@@ -61,8 +61,8 @@ def web_html():
         "let {timeout=295000,retries=0,...fetchOpt}=opt;")
     page = page.replace("Check the VORTEX server in Terminal.", "Retry after the server finishes or check the deployment logs.")
     page = page.replace("Check that VORTEX is still running in Terminal.", "Check the network or deployment status.")
-    page = _replace_once(page, "navigator.serviceWorker.register('/sw.js?v=",
-        "navigator.serviceWorker.getRegistrations().then(rs=>Promise.all(rs.map(r=>r.unregister())));/* disabled on hosted deployment */void('/sw.js?v=")
+    page = _replace_between(page, "navigator.serviceWorker.register('/sw.js?v=", ".catch(()=>{})",
+        "navigator.serviceWorker.getRegistrations().then(rs=>Promise.all(rs.map(r=>r.unregister())))")
     # Live rank sampling has separate state and remains explicitly unavailable in this hosted beta.
     page = _replace_once(page, "async function liveRankStart(){",
         "async function liveRankStart(){toast('Live-rank sampling requires a durable worker and is not available in the hosted beta.');return;")
