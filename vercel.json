@@ -1,0 +1,11 @@
+{
+  "framework": null,
+  "buildCommand": "python3 scripts/build_data_json.py && python3 scripts/validate_data.py && mkdir -p dist && cp index.html data.json dist/ && cp -R assets dist/",
+  "outputDirectory": "dist",
+  "installCommand": "npm ci",
+  "functions": {
+    "api/manager.js": {
+      "maxDuration": 30
+    }
+  }
+}
