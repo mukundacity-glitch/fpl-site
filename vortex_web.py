@@ -19,6 +19,30 @@ from urllib.parse import quote, parse_qs
 import FPL_VORTEX_9_1_0 as vortex
 import home_pitch_matrix
 
+def _yt_feed_four(xml, cid):
+    """Same channel and feed validation; retain four newest unique uploads."""
+    import xml.etree.ElementTree as ET
+    ns = {"a": "http://www.w3.org/2005/Atom", "yt": "http://www.youtube.com/xml/schemas/2015"}
+    rows = []
+    for entry in ET.fromstring(xml).findall("a:entry", ns):
+        vid = entry.findtext("yt:videoId", default="", namespaces=ns)
+        owner = entry.findtext("yt:channelId", default="", namespaces=ns)
+        if owner != cid or not re.fullmatch(r"[A-Za-z0-9_-]{11}", vid):
+            continue
+        rows.append({"video_id": vid, "title": entry.findtext("a:title", default="FPL VORTEX", namespaces=ns),
+                     "published": entry.findtext("a:published", default="", namespaces=ns),
+                     "channel_id": cid, "stale": False})
+    rows.sort(key=lambda row: row["published"], reverse=True)
+    unique = list({row["video_id"]: row for row in reversed(rows)}.values())
+    unique.sort(key=lambda row: row["published"], reverse=True)
+    if not unique:
+        raise ValueError("No public uploads returned")
+    return {**unique[0], "videos": unique[:4]}
+
+
+vortex._yt_feed_latest = _yt_feed_four
+
+
 _slots = threading.BoundedSemaphore(2)
 _MAX_BODY = 128 * 1024
 _POST = {"/api/squad", "/api/optimize", "/api/transfers", "/api/planner-paths",
