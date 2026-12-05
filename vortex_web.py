@@ -134,13 +134,19 @@ def _validate_payload(data):
 
 def app(environ, start_response):
     err = lambda code, msg, extra=(): _error(environ, start_response, code, msg, extra)
-    password = os.environ.get("VORTEX_PREVIEW_PASSWORD", "")
-    if len(password) < 24:
-        return err(503, "Preview access is not configured.")
-    expected = "Basic " + b64encode(("vortex:" + password).encode()).decode()
-    supplied = environ.get("HTTP_AUTHORIZATION", "")
-    if not hmac.compare_digest(supplied.encode(), expected.encode()):
-        return err(401, "Preview login required.", [("WWW-Authenticate", 'Basic realm="VORTEX preview", charset="UTF-8"')])
+    # Vercel Standard Protection authenticates preview traffic at the edge.
+    # Do not enable this path on a public deployment or another hosting platform.
+    vercel_preview = (os.environ.get("VERCEL") == "1"
+                      and os.environ.get("VERCEL_ENV") == "preview"
+                      and os.environ.get("VERCEL_PROJECT_ID") == "prj_TnVh4fWpTcoLHSsa3JdVspTMscbU")
+    if not vercel_preview:
+        password = os.environ.get("VORTEX_PREVIEW_PASSWORD", "")
+        if len(password) < 24:
+            return err(503, "Preview access is not configured.")
+        expected = "Basic " + b64encode(("vortex:" + password).encode()).decode()
+        supplied = environ.get("HTTP_AUTHORIZATION", "")
+        if not hmac.compare_digest(supplied.encode(), expected.encode()):
+            return err(401, "Preview login required.", [("WWW-Authenticate", 'Basic realm="VORTEX preview", charset="UTF-8"')])
 
     method = environ.get("REQUEST_METHOD", "GET")
     path = environ.get("PATH_INFO", "/")
