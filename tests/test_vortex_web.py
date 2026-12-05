@@ -41,6 +41,13 @@ class PreviewTests(unittest.TestCase):
         self.assertEqual(result["headers"]["Cache-Control"], "no-store")
         self.assertNotIn("Access-Control-Allow-Origin", result["headers"])
 
+    def test_hosted_client_uses_synchronous_endpoints(self):
+        page = self.request()["body"]
+        self.assertIn(b"Computing VORTEX paths", page)
+        self.assertNotIn(b"await api('/api/planner-jobs", page)
+        self.assertNotIn(b"await api('/api/player-stats-job", page)
+        self.assertIn(b"navigator.serviceWorker.getRegistrations", page)
+
     def test_logo(self):
         result = self.request("/logo.png")
         self.assertEqual(result["status"], 200)
@@ -51,19 +58,19 @@ class PreviewTests(unittest.TestCase):
         self.assertEqual(result["status"], 200)
         self.assertEqual(result["body"], b"")
 
-    def test_unsupported_jobs_and_writes(self):
+    def test_unsupported_background_jobs(self):
         for path in ("/api/player-stats-job", "/api/planner-jobs/123", "/api/live-rank/1", "/api/refresh"):
             with self.subTest(path=path):
                 self.assertEqual(self.request(path)["status"], 503)
-        self.assertEqual(self.request("/api/planner-jobs", method="POST")["status"], 405)
+        self.assertEqual(self.request("/api/planner-jobs", method="POST")["status"], 503)
 
     def test_missing_route(self):
         self.assertEqual(self.request("/missing")["status"], 404)
 
     def test_routing(self):
         config = json.loads((Path(__file__).resolve().parents[1] / "vercel.json").read_text())
-        self.assertEqual(set(config["services"]), {"vortex"})
-        self.assertEqual(config["rewrites"][-1]["destination"]["service"], "vortex")
+        self.assertEqual(config["framework"], "python")
+        self.assertEqual(config["functions"]["vortex_web.py"]["maxDuration"], 300)
 
 
 if __name__ == "__main__":
