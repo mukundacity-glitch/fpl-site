@@ -125,7 +125,7 @@ def forecasts(boot, fixtures, base, state, calibration, report, evaluated, marke
     return rows, ledger
 
 
-def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: bool = False, config_path: Path | None = None) -> dict:
+def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: bool = False, config_path: Path | None = None, forecast_only: bool = False) -> dict:
     """Preserve old Drive exports on failure; only publish after complete local verification."""
     started = time.monotonic()
     config = load(config_path)
@@ -288,10 +288,12 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
                'odds_updated_utc':min((r['as_of_utc'] for r in market.values()), default=None),
                'stale':any(f.stale for f in client.feeds.values()), 'warnings':warnings+client.errors, 'market_status':market_status}
     (output/'forecasts.json').write_text(json.dumps(payload,indent=2))
-    stage('Generate Excel, HTML, images and captions')
-    assets = load_assets(client, cache/'assets', boot['teams'], config['presentation'], drive=drive)
-    excel_export(payload, output, config['presentation'], assets)
-    images = render_export(payload, assets, output, config['presentation'])
+    images = []
+    if not forecast_only:
+        stage('Generate Excel, HTML, images and captions')
+        assets = load_assets(client, cache/'assets', boot['teams'], config['presentation'], drive=drive)
+        excel_export(payload, output, config['presentation'], assets)
+        images = render_export(payload, assets, output, config['presentation'])
     # Preserve the latest pre-deadline forecast; completed/post-deadline forecasts cannot rewrite it.
     ledger = dict(previous.get('forecast_ledger',{}))
     deadlines = {e['id']:datetime.fromisoformat(e['deadline_time'].replace('Z','+00:00')) for e in boot['events']}
@@ -307,6 +309,12 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
         if (inputs/name).exists():
             (output/name).write_bytes((inputs/name).read_bytes())
     (output/'failure.json').unlink(missing_ok=True)
+    if forecast_only:
+        if publish:
+            raise ValueError('Website forecast-only runs cannot publish to Drive')
+        if not snapshot:
+            state_path.write_text(json.dumps(new_state,indent=2))
+        return {'status':'generated', 'season':season, 'rows_written':len(rows), 'feeds_stale':[name for name,f in client.feeds.items() if f.stale], 'selected_model':report['selected'], 'backtest_fixtures':len(baseline), 'market_fixtures':len(market), 'execution_mode':payload['execution_mode']}
     # Stable documentation/source package accompanies every replacement run.
     import zipfile
     source_root = Path(__file__).parent

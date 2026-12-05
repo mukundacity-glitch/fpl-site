@@ -62,7 +62,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace
 
-APP_VERSION = "9.0.6-shared-player-profile"
+APP_VERSION = "9.1.0-unified-intelligence-engine"
 XPTS_MODEL = "VORTEX calibrated xPts v5"
 FPL_BASE = "https://fantasy.premierleague.com/api"
 CACHE: dict[str, tuple[float, Any]] = {}
@@ -356,7 +356,7 @@ def _clean_sheet_probability(fdr: int, home: bool, own_team: dict | None, opp_te
 
 
 def fixture_projection(player: dict, own_team: dict | None, opp_team: dict | None,
-                       fdr: int, mins: int, home: bool, is_next: bool = False) -> dict[str, Any]:
+                       fdr: int, mins: int, home: bool, is_next: bool = False, fixture_context: dict | None = None) -> dict[str, Any]:
     """Transparent VORTEX xPts v5 projection for 2026/27.
 
     V3 fixes/extends the v2 model:
@@ -381,7 +381,7 @@ def fixture_projection(player: dict, own_team: dict | None, opp_team: dict | Non
     goal_pts = xg90 * min_factor * goal_value * attack_factor
     assist_pts = xa90 * min_factor * 3.0 * attack_factor
 
-    cs_prob = _clean_sheet_probability(fdr, home, own_team, opp_team)
+    cs_prob = (fixture_context["cs_probability"] if fixture_context and "cs_probability" in fixture_context else _clean_sheet_probability(fdr, home, own_team, opp_team))
     if pos in (1, 2):
         cs_pts = 4.0 * cs_prob * p60
     elif pos == 3:
@@ -487,6 +487,8 @@ def player_verdict(player: dict, xm: int) -> dict[str, str]:
 
 
 def fixture_index(fx: list[dict], tmap: dict[int, dict], start_gw: int, horizon: int) -> dict[int, list[list[dict]]]:
+    from site_fdr import load_rows
+    canonical = load_rows(fx, tmap)
     out: dict[int, list[list[dict]]] = {tid: [[] for _ in range(horizon)] for tid in tmap}
     for m in fx:
         gw = m.get("event")
@@ -494,8 +496,11 @@ def fixture_index(fx: list[dict], tmap: dict[int, dict], start_gw: int, horizon:
             continue
         idx = int(gw) - start_gw
         h, a = int(m["team_h"]), int(m["team_a"])
-        out[h][idx].append({"gw": int(gw), "opp": a, "opp_short": tmap[a].get("short_name"), "home": True, "fdr": int(m.get("team_h_difficulty") or 3)})
-        out[a][idx].append({"gw": int(gw), "opp": h, "opp_short": tmap[h].get("short_name"), "home": False, "fdr": int(m.get("team_a_difficulty") or 3)})
+        for tid, opp, home, key in ((h, a, True, "team_h_difficulty"), (a, h, False, "team_a_difficulty")):
+            row = {"gw": int(gw), "opp": opp, "opp_short": tmap[opp].get("short_name"), "home": home,
+                   "fdr": int(m.get(key) or 3), "source": "Official FPL (fallback)"}
+            row.update(canonical.get((int(m.get("id") or 0), tid), {}))
+            out[tid][idx].append(row)
     return out
 
 
@@ -560,7 +565,7 @@ async def build_pool(horizon: int = 10, overrides: dict[int, float] | None = Non
         for wi, matches in enumerate(fidx.get(int(p["team"]), [[] for _ in range(horizon)])):
             match_rows, week_pts = [], 0.0
             for m in matches:
-                proj = fixture_projection(p, team, tmap.get(int(m["opp"])), m["fdr"], xm, m["home"], is_next=(wi == 0))
+                proj = fixture_projection(p, team, tmap.get(int(m["opp"])), m["fdr"], xm, m["home"], is_next=(wi == 0), fixture_context=m)
                 xp = float(proj["xpts"])
                 week_pts += xp
                 match_rows.append({**m, "xpts": xp, "components": proj.get("components", {})})
@@ -1049,7 +1054,7 @@ async def planner_source_pool(horizon, overrides, ids, start_gw=None):
                 shared=ratings.get((p['team_id'],w['gw'],f['opp_short'],f['home']))
                 if shared:
                     f['fdr']=shared['fdr']; f['source']=shared['source']
-                f.update(fixture_projection(raw,tmap[p['team_id']],tmap.get(f['opp']),max(1,min(5,round(f['fdr']))),p['xmins'],f['home'],is_next=(w['gw']==upcoming)))
+                f.update(fixture_projection(raw,tmap[p['team_id']],tmap.get(f['opp']),max(1,min(5,round(f['fdr']))),p['xmins'],f['home'],is_next=(w['gw']==upcoming),fixture_context=f))
             w['xpts']=round(sum(f['xpts'] for f in w['fixtures']),2)
             if use_original and w['gw']==upcoming:
                 w['xpts']=xp
@@ -1915,7 +1920,7 @@ async def player_stats_database():
             for f in w['fixtures']:
                 shared=ratings.get((p['team_id'],w['gw'],f['opp_short'],f['home']))
                 if shared: f['fdr']=shared['fdr']; f['source']=shared['source']
-                f.update(fixture_projection(rawp,tmap.get(p['team_id']),tmap.get(f['opp']),max(1,min(5,round(f['fdr']))),p['xmins'],f['home'],is_next=wi==0))
+                f.update(fixture_projection(rawp,tmap.get(p['team_id']),tmap.get(f['opp']),max(1,min(5,round(f['fdr']))),p['xmins'],f['home'],is_next=wi==0,fixture_context=f))
             w['xpts']=round(sum(f['xpts'] for f in w['fixtures']),2)
         p['next_xpts']=p['weeks'][0]['xpts'] if p['weeks'] else None
         p['horizon_xpts']=round(sum(w['xpts'] for w in p['weeks']),2)
@@ -2152,15 +2157,6 @@ async def team_matrix(horizon: int = 10):
     _, tmap = maps(boot)
     gw = next_planning_gw(boot)
     fi = fixture_index(fx, tmap, gw, horizon)
-    _, advanced, _ = original_model_snapshot(boot, gw)
-    advanced_index={}
-    for r in advanced:
-        try:
-            for side,venue,other in [('home',True,'away'),('away',False,'home')]:
-                rating=float(r['attack_fdr_'+side]); tid=int(r[side+'_team_id']); opp=int(r[other+'_team_id']); g=int(r['gameweek'])
-                if math.isfinite(rating) and 1<=rating<=5:
-                    advanced_index[(g,tid,opp,venue)]=(rating,r,side)
-        except (KeyError,TypeError,ValueError): continue
     advanced_used=0
     teams = []
     for tid, team in sorted(tmap.items(), key=lambda kv: str(kv[1].get("short_name") or "")):
@@ -2172,18 +2168,12 @@ async def team_matrix(horizon: int = 10):
                 opp = tmap.get(int(m["opp"]))
                 fdr = int(m.get("fdr") or 3)
                 home = bool(m.get("home"))
-                rating=advanced_index.get((gw+wi,tid,int(m['opp']),home))
-                xg=_team_projected_goals(team,opp,home,fdr)
-                cs=round(100*_clean_sheet_probability(fdr,home,team,opp))
-                source='Official FPL'
-                if rating:
-                    fdr,r,side=rating; advanced_used+=1; source='VORTEX Phase 4'
-                    try:
-                        v=float(r['model_lambda_'+side]); c=float(r[side+'_clean_sheet_probability'])
-                        if math.isfinite(v) and v>=0: xg=round(v,2)
-                        if math.isfinite(c) and 0<=c<=1: cs=round(100*c)
-                    except (KeyError,TypeError,ValueError): pass
-                fxs.append({'opp_short':(opp or {}).get('short_name') or m.get('opp_short') or '?','home':home,'fdr':round(fdr,2),'xg':xg,'cs_pct':cs,'source':source})
+                xg=m.get("xg",_team_projected_goals(team,opp,home,fdr))
+                cs=round(100*m.get("cs_probability",_clean_sheet_probability(fdr,home,team,opp)))
+                source=m.get("source","Official FPL (fallback)")
+                if source=="VORTEX canonical FDR": advanced_used+=1
+                fxs.append({'opp_short':(opp or {}).get('short_name') or m.get('opp_short') or '?','home':home,'fdr':round(fdr,2),'xg':round(xg,2),'cs_pct':cs,'source':source,
+                            **{k:m[k] for k in ('attack_fdr','defence_fdr','overall_fdr','cs_probability') if k in m}})
             weeks.append({"gw": gw + wi, "fixtures": fxs})
         all_fdr = [float(f["fdr"]) for w in weeks for f in w.get("fixtures", []) if f.get("fdr") is not None]
         avg_fdr = round(sum(all_fdr) / len(all_fdr), 2) if all_fdr else 9.99
@@ -2196,7 +2186,7 @@ async def team_matrix(horizon: int = 10):
             "avg_fdr": avg_fdr,
         })
     teams.sort(key=lambda t: (float(t.get("avg_fdr") or 9.99), str(t.get("short_name") or "")))
-    return {"gw": gw, "horizon": horizon, "teams": teams, "source": ("VORTEX Phase 4 FDR where available + official fallback" if advanced_used else "official FPL fixtures/FDR + VORTEX xG/CS model")}
+    return {"gw": gw, "horizon": horizon, "teams": teams, "source": ("VORTEX canonical FDR where available + official fallback" if advanced_used else "official FPL fixtures/FDR + VORTEX xG/CS model")}
 
 async def model_feed_status():
     boot=await bootstrap();gw=next_planning_gw(boot);meta={}
@@ -2794,7 +2784,7 @@ HTML = (r'''<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#061426"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/logo-icon.png"><link rel="apple-touch-icon" href="/logo-icon.png">
-<title>FPL VORTEX 9.0.2</title><script>try{document.documentElement.setAttribute("data-theme",localStorage.getItem("vortex_theme")==="light"?"light":"dark")}catch(e){}</script>
+<title>FPL VORTEX 9.1.0</title><script>try{document.documentElement.setAttribute("data-theme",localStorage.getItem("vortex_theme")==="light"?"light":"dark")}catch(e){}</script>
 <style>
 :root{--bg:#030915;--panel:#071727;--panel2:#0b2032;--line:#1b3c52;--text:#f4f9ff;--muted:#8ea8ba;--green:#30f2a2;--cyan:#38d9ff;--gold:#ffc93c;--red:#ff5f6d;--orange:#ff9c38;--pitch1:#0e783f;--pitch2:#116b3a}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif}body{min-height:100vh}.shell{max-width:560px;margin:auto;padding:0 8px 72px}.top{height:54px;display:flex;align-items:center;justify-content:space-between;padding:6px 4px 2px;position:sticky;top:0;background:#030915f2;backdrop-filter:blur(12px);z-index:40}.brand{display:flex;align-items:center;gap:8px}.mark{width:34px;height:34px;border-radius:11px;border:1px solid #7a6525;display:grid;place-items:center;background:linear-gradient(145deg,#0c1d2c,#050a10);font-size:20px;color:var(--gold)}.brand h1{font-size:18px;letter-spacing:2px;margin:0;line-height:1}.brand small{display:block;color:#91a5b5;font-size:8px;letter-spacing:2px;margin-top:4px}.livepill{font-size:9px;border:1px solid #1e6a52;border-radius:999px;padding:7px 9px;color:var(--green);background:#09271d;white-space:nowrap}.installBtn{border:1px solid #31526b;border-radius:9px;background:#0b1d2d;color:#e9f6ff;padding:7px 9px;font-weight:800;font-size:10px;display:none}
