@@ -1,0 +1,24 @@
+name: VORTEX preview checks
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'vortex_web.py'
+      - 'vercel.json'
+      - 'pyproject.toml'
+      - 'tests/**'
+      - 'FPL_VORTEX_9_1_0.py'
+      - 'site_fdr.py'
+      - '.github/workflows/preview-checks.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Run offline regression tests
+        run: python3 -m unittest discover -s tests -v
