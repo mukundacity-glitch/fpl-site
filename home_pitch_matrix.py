@@ -1,11 +1,15 @@
-"""Home-only presentation patch, based on the earlier 9.0.7 layout."""
+"""Home-only presentation patch. Preserve the original 9.1.0 model."""
 import json
 from pathlib import Path
 
 PATCH = json.loads(Path(__file__).with_name("home_pitch_matrix.json").read_text(encoding="utf-8"))
 
 def apply(page):
-    if page.count(PATCH["old"]) != 1 or page.count("</style></head>") != 1:
-        raise RuntimeError("Home layout anchors changed")
-    return page.replace(PATCH["old"], PATCH["new"], 1).replace(
-        "</style></head>", PATCH["css"] + "\n</style></head>", 1)
+    pairs = [(PATCH["old"], PATCH["new"]), *PATCH.get("replacements", [])]
+    for old, new in pairs:
+        if page.count(old) != 1:
+            raise RuntimeError("Home layout anchor changed: " + old[:80])
+        page = page.replace(old, new, 1)
+    if page.count("</style></head>") != 1:
+        raise RuntimeError("Home style anchor changed")
+    return page.replace("</style></head>", PATCH["css"] + "\n</style></head>", 1)
