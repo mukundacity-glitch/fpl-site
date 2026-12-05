@@ -13,12 +13,17 @@ from vortex_web import app
 class PreviewTests(unittest.TestCase):
     password = "unit-test-only-password-123456"
 
-    def request(self, path="/", method="GET", authenticated=True, configured=True):
+    def request(self, path="/", method="GET", authenticated=True, configured=True, payload=None, origin=None):
         env = {}
         setup_testing_defaults(env)
         env.update(PATH_INFO=path, REQUEST_METHOD=method,  **{'wsgi.input': io.BytesIO()})
         if authenticated:
             env["HTTP_AUTHORIZATION"] = "Basic " + b64encode(("vortex:" + self.password).encode()).decode()
+        if payload is not None:
+            raw = json.dumps(payload).encode()
+            env.update(CONTENT_LENGTH=str(len(raw)), CONTENT_TYPE='application/json', **{'wsgi.input': io.BytesIO(raw)})
+        if origin:
+            env['HTTP_ORIGIN'] = origin
         response = {}
         def start(status, headers):
             response.update(status=int(status.split()[0]), headers=dict(headers))
@@ -63,6 +68,19 @@ class PreviewTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertEqual(self.request(path)["status"], 503)
         self.assertEqual(self.request("/api/planner-jobs", method="POST")["status"], 503)
+
+    def test_planner_post_calls_original_engine(self):
+        from unittest.mock import AsyncMock
+        with patch("vortex_web.vortex.planner_paths", new_callable=AsyncMock) as planner:
+            planner.return_value = {"ok": True, "paths": []}
+            r = self.request("/api/planner-paths", "POST", payload={"horizon": 10})
+            self.assertEqual(r["status"], 200)
+            self.assertTrue(json.loads(r["body"])["ok"])
+            planner.assert_awaited_once_with({"horizon": 10})
+
+    def test_reject_cross_origin_and_unbounded_input(self):
+        self.assertEqual(self.request("/api/planner-paths", "POST", payload={}, origin="https://example.org")["status"], 403)
+        self.assertEqual(self.request("/api/planner-paths", "POST", payload={"horizon": 9999})["status"], 400)
 
     def test_missing_route(self):
         self.assertEqual(self.request("/missing")["status"], 404)
