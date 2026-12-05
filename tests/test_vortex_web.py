@@ -67,11 +67,34 @@ class PreviewTests(unittest.TestCase):
     def test_home_pitch_palette(self):
         from vortex_web import web_html
         page = web_html()
-        self.assertIn("--vx-grass-light:#59b661", page)
+        self.assertIn("--vx-grass-light:#29c95b", page)
         self.assertIn("--vx-score:#36013a", page)
         self.assertIn("#pitch .homeSquad .pCard .stat", page)
         self.assertIn("#pitch .homeSquad .benchBox", page)
         self.assertIn("20-TEAM FIXTURE MATRIX", page)
+
+    def test_home_dashboard_stage2(self):
+        from vortex_web import web_html
+        page = web_html()
+        for marker in ('id="homePrice"', 'vxHomeSortState', 'matrix-avg',
+                       'vxRefreshPitchValues', 'LATEST VORTEX VIDEOS',
+                       'PRICE CHANGES', 'TOP PERFORMERS'):
+            self.assertIn(marker, page)
+        self.assertNotIn("setInterval(()=>refreshLive(false),15000)", page)
+
+    def test_four_youtube_uploads(self):
+        from vortex_web import _yt_feed_four
+        cid = "UC" + "a" * 22
+        entries = "".join(
+            f'<entry><yt:videoId>{i:011d}</yt:videoId><yt:channelId>{cid}</yt:channelId>'
+            f'<title>Video {i}</title><published>2026-12-0{i}T00:00:00Z</published></entry>'
+            for i in range(1, 6)
+        )
+        xml = '<feed xmlns="http://www.w3.org/2005/Atom" xmlns:yt="http://www.youtube.com/xml/schemas/2015">' + entries + '</feed>'
+        result = _yt_feed_four(xml, cid)
+        self.assertEqual(len(result["videos"]), 4)
+        self.assertEqual(result["video_id"], "00000000005")
+        self.assertEqual(result["videos"][-1]["video_id"], "00000000002")
 
     def test_logo(self):
         result = self.request("/logo.png")
