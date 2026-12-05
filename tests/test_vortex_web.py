@@ -1,0 +1,70 @@
+import io
+import json
+import os
+import unittest
+from base64 import b64encode
+from pathlib import Path
+from unittest.mock import patch
+from wsgiref.util import setup_testing_defaults
+
+from vortex_web import app
+
+
+class PreviewTests(unittest.TestCase):
+    password = "unit-test-only-password-123456"
+
+    def request(self, path="/", method="GET", authenticated=True, configured=True):
+        env = {}
+        setup_testing_defaults(env)
+        env.update(PATH_INFO=path, REQUEST_METHOD=method,  **{'wsgi.input': io.BytesIO()})
+        if authenticated:
+            env["HTTP_AUTHORIZATION"] = "Basic " + b64encode(("vortex:" + self.password).encode()).decode()
+        response = {}
+        def start(status, headers):
+            response.update(status=int(status.split()[0]), headers=dict(headers))
+        with patch.dict(os.environ, {"VORTEX_PREVIEW_PASSWORD": self.password if configured else ""}):
+            response["body"] = b"".join(app(env, start))
+        return response
+
+    def test_unconfigured_fails_closed(self):
+        self.assertEqual(self.request(configured=False)["status"], 503)
+
+    def test_authentication_required(self):
+        result = self.request(authenticated=False)
+        self.assertEqual(result["status"], 401)
+        self.assertIn("WWW-Authenticate", result["headers"])
+
+    def test_actual_homepage(self):
+        result = self.request()
+        self.assertEqual(result["status"], 200)
+        self.assertIn(b"FPL VORTEX", result["body"])
+        self.assertEqual(result["headers"]["Cache-Control"], "no-store")
+        self.assertNotIn("Access-Control-Allow-Origin", result["headers"])
+
+    def test_logo(self):
+        result = self.request("/logo.png")
+        self.assertEqual(result["status"], 200)
+        self.assertTrue(result["body"].startswith(b"\x89PNG"))
+
+    def test_head(self):
+        result = self.request(method="HEAD")
+        self.assertEqual(result["status"], 200)
+        self.assertEqual(result["body"], b"")
+
+    def test_unsupported_jobs_and_writes(self):
+        for path in ("/api/player-stats-job", "/api/planner-jobs/123", "/api/live-rank/1", "/api/refresh"):
+            with self.subTest(path=path):
+                self.assertEqual(self.request(path)["status"], 503)
+        self.assertEqual(self.request("/api/planner-jobs", method="POST")["status"], 405)
+
+    def test_missing_route(self):
+        self.assertEqual(self.request("/missing")["status"], 404)
+
+    def test_routing(self):
+        config = json.loads((Path(__file__).resolve().parents[1] / "vercel.json").read_text())
+        self.assertEqual(set(config["services"]), {"vortex"})
+        self.assertEqual(config["rewrites"][-1]["destination"]["service"], "vortex")
+
+
+if __name__ == "__main__":
+    unittest.main()
