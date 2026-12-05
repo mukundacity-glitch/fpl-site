@@ -53,6 +53,17 @@ class PreviewTests(unittest.TestCase):
         self.assertNotIn(b"await api('/api/player-stats-job", page)
         self.assertIn(b"navigator.serviceWorker.getRegistrations", page)
 
+    def test_home_pitch_matrix_layout(self):
+        from vortex_web import web_html
+        page = web_html()
+        self.assertIn('class="homeHero"', page)
+        self.assertIn('class="homeSquad"', page)
+        self.assertIn('class="card matrixCard homeMatrix"', page)
+        self.assertIn('grid-template-columns:minmax(0,.90fr) minmax(0,1.10fr)', page)
+        self.assertIn("grp('GK').map(p=>pcard(p))", page)
+        self.assertIn("grp('FWD').map(p=>pcard(p))", page)
+        self.assertIn('20-TEAM FIXTURE MATRIX', page)
+
     def test_logo(self):
         result = self.request("/logo.png")
         self.assertEqual(result["status"], 200)
