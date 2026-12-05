@@ -17,6 +17,7 @@ from http import HTTPStatus
 from urllib.parse import quote, parse_qs
 
 import FPL_VORTEX_9_1_0 as vortex
+import home_pitch_matrix
 
 _slots = threading.BoundedSemaphore(2)
 _MAX_BODY = 128 * 1024
@@ -41,7 +42,7 @@ def _replace_between(text, start, end, replacement):
 
 
 def web_html():
-    page = vortex.HTML
+    page = home_pitch_matrix.apply(vortex.HTML)
     page = _replace_between(page, "    let job, savedJob=null; const signature=JSON.stringify(body);",
         "    const data = status.result;",
         """    run.message='Computing VORTEX paths · keep this tab open';tpUpdateProgress(run);
