@@ -13,7 +13,7 @@ from vortex_web import app
 class PreviewTests(unittest.TestCase):
     password = "unit-test-only-password-123456"
 
-    def request(self, path="/", method="GET", authenticated=True, configured=True, payload=None, origin=None):
+    def request(self, path="/", method="GET", authenticated=True, configured=True, payload=None, origin=None, platform=None):
         env = {}
         setup_testing_defaults(env)
         env.update(PATH_INFO=path, REQUEST_METHOD=method,  **{'wsgi.input': io.BytesIO()})
@@ -27,7 +27,7 @@ class PreviewTests(unittest.TestCase):
         response = {}
         def start(status, headers):
             response.update(status=int(status.split()[0]), headers=dict(headers))
-        with patch.dict(os.environ, {"VORTEX_PREVIEW_PASSWORD": self.password if configured else ""}):
+        with patch.dict(os.environ, {"VORTEX_PREVIEW_PASSWORD": self.password if configured else "", "VERCEL": "", "VERCEL_ENV": "", "VERCEL_PROJECT_ID": "", **(platform or {})}):
             response["body"] = b"".join(app(env, start))
         return response
 
@@ -38,6 +38,20 @@ class PreviewTests(unittest.TestCase):
         result = self.request(authenticated=False)
         self.assertEqual(result["status"], 401)
         self.assertIn("WWW-Authenticate", result["headers"])
+
+    def test_vercel_preview_uses_platform_authentication(self):
+        platform = {"VERCEL": "1", "VERCEL_ENV": "preview",
+                    "VERCEL_PROJECT_ID": "prj_TnVh4fWpTcoLHSsa3JdVspTMscbU"}
+        result = self.request(authenticated=False, configured=False, platform=platform)
+        self.assertEqual(result["status"], 200)
+        self.assertNotIn("WWW-Authenticate", result["headers"])
+
+    def test_production_and_other_projects_require_password(self):
+        platform = {"VERCEL": "1", "VERCEL_ENV": "production",
+                    "VERCEL_PROJECT_ID": "prj_TnVh4fWpTcoLHSsa3JdVspTMscbU"}
+        self.assertEqual(self.request(authenticated=False, platform=platform)["status"], 401)
+        platform.update(VERCEL_ENV="preview", VERCEL_PROJECT_ID="unrecognized")
+        self.assertEqual(self.request(authenticated=False, platform=platform)["status"], 401)
 
     def test_actual_homepage(self):
         result = self.request()
