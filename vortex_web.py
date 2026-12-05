@@ -17,6 +17,9 @@ from http import HTTPStatus
 from urllib.parse import quote, parse_qs
 
 import FPL_VORTEX_9_1_0 as vortex
+import asyncio
+import home_layout
+from pathlib import Path
 
 _slots = threading.BoundedSemaphore(2)
 _MAX_BODY = 128 * 1024
@@ -41,7 +44,7 @@ def _replace_between(text, start, end, replacement):
 
 
 def web_html():
-    page = vortex.HTML
+    page = home_layout.apply(vortex.HTML)
     page = _replace_between(page, "    let job, savedJob=null; const signature=JSON.stringify(body);",
         "    const data = status.result;",
         """    run.message='Computing VORTEX paths · keep this tab open';tpUpdateProgress(run);
@@ -107,6 +110,45 @@ def _validate_payload(data):
     return data
 
 
+
+_recommend_lock = threading.Lock()
+_recommend_cache = None
+_recommend_at = 0.0
+
+async def _compute_recommended():
+    boot = await vortex.bootstrap()
+    gw = vortex.next_planning_gw(boot)
+    pool, _, _, gw = await vortex.build_pool(5, start_gw=gw)
+    result = vortex.solve_multigw(pool, [0], budget=1000, min_xmins=55)
+    if not vortex.valid_squad(result.get("players", [])) or result.get("cost", 1001) > 1000:
+        raise ValueError("No legal recommended squad")
+    line = vortex.lineup_for_week(result["players"], 0)
+    if len(line["starters"]) != 11 or len(line["bench"]) != 4:
+        raise ValueError("Incomplete recommended lineup")
+    def compact(p):
+        return {k:p.get(k) for k in ("id","name","position","team_id","team_short","code","photo","photo_urls","badge_urls","next_xpts")}
+    snapshots = 0
+    try:
+        history = json.loads((Path(__file__).parent / "data/history/price_snapshots.json").read_text())
+        if isinstance(history, list):
+            snapshots = len(history)
+    except (OSError, ValueError):
+        pass
+    return {"gw":gw,"count":len(pool),"horizon":5,"price_snapshots":snapshots,
+            "data_status":"LIVE" if vortex.CACHE_META.get("bootstrap-static/",0) > time.time()-300 else "CACHED",
+            "starters":[compact(p) for p in line["starters"]],
+            "bench":[compact(p) for p in line["bench"]],
+            "captain_id":line["captain"]["id"],"vice_id":line["vice"]["id"],
+            "model":vortex.XPTS_MODEL,"cost":result["cost"]}
+
+def recommended():
+    global _recommend_cache, _recommend_at
+    with _recommend_lock:
+        if _recommend_cache is None or time.time()-_recommend_at > 120:
+            _recommend_cache = asyncio.run(_compute_recommended())
+            _recommend_at = time.time()
+        return _recommend_cache
+
 def app(environ, start_response):
     err = lambda code, msg, extra=(): _error(environ, start_response, code, msg, extra)
     password = os.environ.get("VORTEX_PREVIEW_PASSWORD", "")
@@ -149,6 +191,8 @@ def app(environ, start_response):
     if not _slots.acquire(blocking=False):
         return err(429, "Hosted preview is busy. Retry shortly.", [("Retry-After", "5")])
     try:
+        if path == "/api/recommended-xi" and method != "POST":
+            return _response(environ, start_response, 200, json.dumps(recommended(), ensure_ascii=False).encode())
         if path == "/" and method != "POST":
             return _response(environ, start_response, 200, web_html().encode(), "text/html; charset=utf-8")
         request = object.__new__(_Request)
