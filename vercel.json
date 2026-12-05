@@ -1,24 +1,11 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "services": {
-    "vortex": {
-      "root": ".",
-      "runtime": "python",
-      "entrypoint": "vortex_web:app",
-      "functions": {
-        "vortex_web.py": {
-          "maxDuration": 300,
-          "excludeFiles": "{fpl_fdr/**,wc_fh/**,tests/**,scripts/**,.github/**,.codex/**,.cursor/**}"
-        }
-      }
+  "framework": "python",
+  "functions": {
+    "vortex_web.py": {
+      "maxDuration": 300,
+      "excludeFiles": "{fpl_fdr/**,wc_fh/**,tests/**,scripts/**,.github/**,.codex/**,.cursor/**}"
     }
   },
-  "rewrites": [
-    {
-      "source": "/(.*)",
-      "destination": {
-        "service": "vortex"
-      }
-    }
-  ]
+  "fluid": true
 }
