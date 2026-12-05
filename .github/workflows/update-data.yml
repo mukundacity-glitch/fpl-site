@@ -1,0 +1,57 @@
+name: Refresh VORTEX FDR and historical data
+on:
+  push:
+    branches: [main]
+    paths:
+      - "FPL_VORTEX_9_1_0.py"
+      - "site_fdr.py"
+      - "fpl_fdr/**"
+      - "wc_fh/**"
+      - "scripts/**"
+      - "tests/**"
+      - ".github/workflows/update-data.yml"
+  schedule:
+    - cron: "17 2,8,14,20 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: vortex-data-main
+  cancel-in-progress: false
+jobs:
+  refresh:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install canonical FDR dependencies
+        run: python -m pip install -r fpl_fdr/requirements.txt
+      - name: Syntax and website integration tests
+        run: |
+          python -m py_compile FPL_VORTEX_9_1_0.py site_fdr.py scripts/refresh_site_fdr.py
+          python -m unittest discover -s tests -p "test_*.py" -v
+      - name: Canonical FDR regression tests
+        run: python -m unittest discover -s fpl_fdr/tests -p "test_*.py" -v
+      - name: Fetch official FPL data
+        run: python scripts/fetch_fpl_api.py
+      - name: Refresh historical collection
+        run: python scripts/update_data.py
+      - name: Evaluate prediction history
+        run: python scripts/collect_accuracy.py
+      - name: Generate and validate fresh FDR
+        env:
+          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
+        run: python scripts/refresh_site_fdr.py
+      - name: Commit verified data
+        run: |
+          set -euo pipefail
+          git config user.name "FPL Vortex Data Bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add data/
+          if git diff --staged --quiet; then exit 0; fi
+          git commit -m "chore(data): refresh canonical FDR and historical data"
+          git push origin HEAD:main

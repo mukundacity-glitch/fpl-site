@@ -1,1 +1,9 @@
 node_modules
+__pycache__/
+*.pyc
+.fpl_vortex_cache_v8/
+.fdr-cache/
+fdr-output/
+.env
+.env.*
+*.tmp
