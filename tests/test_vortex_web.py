@@ -64,6 +64,15 @@ class PreviewTests(unittest.TestCase):
         self.assertIn("grp('FWD').map(p=>pcard(p))", page)
         self.assertIn('20-TEAM FIXTURE MATRIX', page)
 
+    def test_home_pitch_palette(self):
+        from vortex_web import web_html
+        page = web_html()
+        self.assertIn("--vx-grass-light:#59b661", page)
+        self.assertIn("--vx-score:#36013a", page)
+        self.assertIn("#pitch .homeSquad .pCard .stat", page)
+        self.assertIn("#pitch .homeSquad .benchBox", page)
+        self.assertIn("20-TEAM FIXTURE MATRIX", page)
+
     def test_logo(self):
         result = self.request("/logo.png")
         self.assertEqual(result["status"], 200)
