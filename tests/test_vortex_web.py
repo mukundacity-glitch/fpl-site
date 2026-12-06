@@ -16,7 +16,8 @@ class PreviewTests(unittest.TestCase):
     def request(self, path="/", method="GET", authenticated=True, configured=True, payload=None, origin=None, platform=None):
         env = {}
         setup_testing_defaults(env)
-        env.update(PATH_INFO=path, REQUEST_METHOD=method,  **{'wsgi.input': io.BytesIO()})
+        request_path, _, query = path.partition("?")
+        env.update(PATH_INFO=request_path, QUERY_STRING=query, REQUEST_METHOD=method, **{'wsgi.input': io.BytesIO()})
         if authenticated:
             env["HTTP_AUTHORIZATION"] = "Basic " + b64encode(("vortex:" + self.password).encode()).decode()
         if payload is not None:
@@ -224,6 +225,16 @@ init().then(()=>{assert.deepEqual(calls,['manager','catalog']);assert.equal(stat
         missing = history_payload(events, results)
         self.assertNotIn(1, missing["available"])
         self.assertEqual(missing["players"]["1"]["avg"]["total_points"], 2.0)
+
+    def test_historical_forecast_endpoint_offline(self):
+        import urllib.request
+        with patch("urllib.request.urlopen", side_effect=AssertionError("No external archive access")):
+            result = self.request("/api/historical-forecast?season=2026-27&before_gw=15")
+        self.assertEqual(result["status"], 200)
+        payload = json.loads(result["body"])
+        self.assertEqual(payload["family"], "phase12")
+        self.assertEqual(payload["available_gameweeks"], [13])
+        self.assertEqual(sum(row["sample_count"] for row in payload["players"].values()), 632)
 
     def test_premium_navigation_and_team_chart(self):
         from vortex_web import web_html
