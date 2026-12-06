@@ -43,3 +43,5 @@ Phase 1 release gate remains NO-GO pending production/rollback verification.
 No production changes, no protected branch deletion. Phase 2 is pending CI,
 authenticated preview verification, remaining source/artifact review and
 activation of scheduled/Phase 12 ingestion.
+
+The real-data CI found 92 COVID-resumption match records in 2019/20 carrying original provider round labels 39–47. The normalized database preserves all matches and the original labels, but leaves the official FPL GW mapping null until verified; these records are excluded from gameweek-based averages. The source CSV is unchanged.

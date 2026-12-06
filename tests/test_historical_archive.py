@@ -27,6 +27,8 @@ class HistoricalArchiveTests(unittest.TestCase):
         self.assertEqual(self.db.execute("SELECT count(*) FROM fixture_archive").fetchone()[0], 380)
         self.assertGreater(self.report["counts"]["actual_player"], 0)
         self.assertGreaterEqual(self.report["counts"]["match_result"], 3040)
+        self.assertEqual(self.report["unmapped_provider_gameweeks"], 92)
+        self.assertEqual(self.db.execute("SELECT count(*) FROM match_result WHERE season='2019-20' AND gw IS NULL AND source_gameweek BETWEEN 39 AND 47").fetchone()[0], 92)
 
     def test_authentic_mean_missing_values_and_coverage(self):
         result = archive.historical_average(self.db, "2026-27", 15)

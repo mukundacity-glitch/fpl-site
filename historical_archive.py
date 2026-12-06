@@ -120,7 +120,7 @@ def schema(db):
             player_id INTEGER, points REAL, minutes REAL,
             PRIMARY KEY(season, version, snapshot_id, player_id));
         CREATE TABLE match_result(season TEXT, provider TEXT, fixture_id TEXT, gw INTEGER,
-            observed_at TEXT, home_id INTEGER, away_id INTEGER, home_goals INTEGER, away_goals INTEGER,
+            source_gameweek INTEGER, observed_at TEXT, home_id INTEGER, away_id INTEGER, home_goals INTEGER, away_goals INTEGER,
             PRIMARY KEY(season, provider, fixture_id, observed_at));
         CREATE TABLE fixture_archive(season TEXT, snapshot_id TEXT, fixture_id INTEGER,
             gw INTEGER, home_id INTEGER, away_id INTEGER,
@@ -367,8 +367,14 @@ def build_database(root=ROOT, database=":memory:"):
                 for row in csv.DictReader(io.StringIO(data.decode("utf-8-sig"))):
                     season = season_key(row["season"])
                     require(instant(row["kickoff_utc"]).year in (int(season[:4]), int(season[:4])+1), "Match season mismatch")
-                    db.execute("INSERT INTO match_result VALUES (?,?,?,?,?,?,?,?,?)",
-                               (season, row["source"], row["source_match_id"], integer(int(row["gameweek"]), 1, 38),
+                    source_gw = integer(int(row["gameweek"]), 1)
+                    # The source retains COVID-resumption round labels 39–47.
+                    # Preserve the original match and label; do not guess an FPL mapping.
+                    require(source_gw <= 38 or (season == "2019-20" and source_gw <= 47),
+                            "Unexpected provider gameweek")
+                    gw = source_gw if source_gw <= 38 else None
+                    db.execute("INSERT INTO match_result VALUES (?,?,?,?,?,?,?,?,?,?)",
+                               (season, row["source"], row["source_match_id"], gw, source_gw,
                                 "", integer(int(row["home_team_code"])), integer(int(row["away_team_code"])),
                                 integer(int(row["home_goals"]), 0), integer(int(row["away_goals"]), 0)))
             elif path.endswith("/match_history/2026-27.json"):
@@ -376,14 +382,15 @@ def build_database(root=ROOT, database=":memory:"):
                 season = season_key(doc["season"])
                 for fid, row in unique(doc["matches"], lambda r: integer(r["fixtureId"])).items():
                     for stamp, version in unique(row["versions"], lambda v: instant(v["observedAt"]).isoformat()).items():
-                        db.execute("INSERT INTO match_result VALUES (?,?,?,?,?,?,?,?,?)",
-                                   (season, doc["source"], str(fid), integer(version["event"], 1, 38), stamp,
+                        db.execute("INSERT INTO match_result VALUES (?,?,?,?,?,?,?,?,?,?)",
+                                   (season, doc["source"], str(fid), integer(version["event"], 1, 38), version["event"], stamp,
                                     integer(row["homeTeamCode"]), integer(row["awayTeamCode"]),
                                     integer(version["homeGoals"], 0), integer(version["awayGoals"], 0)))
         db.commit()
         report["counts"] = {table: db.execute("SELECT COUNT(*) FROM " + table).fetchone()[0]
                             for table in ("snapshot", "prediction", "outcome", "match_result", "fixture_archive",
                                           "fdr_archive", "actual_player", "completed_week")}
+        report["unmapped_provider_gameweeks"] = db.execute("SELECT count(*) FROM match_result WHERE gw IS NULL").fetchone()[0]
         report["model_coverage"] = [dict(zip(("season", "family", "version", "snapshots", "gameweeks"), r))
                                     for r in db.execute("SELECT season,family,version,count(*),count(DISTINCT gw) "
                                                         "FROM snapshot GROUP BY season,family,version")]
