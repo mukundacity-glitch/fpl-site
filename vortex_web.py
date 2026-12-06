@@ -108,14 +108,14 @@ button,summary,a,input,select,textarea{-webkit-tap-highlight-color:transparent}
 .top .mp-top-title{color:var(--vx-accent);text-shadow:none}
 .top .themeSw{background:var(--vx-control);border-color:var(--vx-control-edge);border-radius:var(--vx-radius);gap:3px;padding:3px}
 .top .themeSw i{display:none}
-.top .themeSw button{display:grid;place-items:center;width:40px;height:40px;padding:0;border-radius:8px;color:var(--muted);opacity:1;font-size:0;position:relative}
+.top .themeSw button{display:grid;place-items:center;flex:0 0 auto;min-width:40px;width:40px;height:40px;padding:0;border-radius:8px;color:var(--muted);opacity:1;font-size:0;position:relative}
 .top .themeSw button::before{content:"";display:block;width:22px;height:22px;background:currentColor;mask-position:center;mask-size:contain;mask-repeat:no-repeat}
 .top .themeSw button[data-th=light]::before{mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='4'/%3E%3Cpath d='M12 2v2m0 16v2M2 12h2m16 0h2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42'/%3E%3C/svg%3E")}
 .top .themeSw button[data-th=dark]::before{mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20.9 13.35A9 9 0 0 1 10.65 3.1 9 9 0 1 0 20.9 13.35Z'/%3E%3C/svg%3E")}
 .top .themeSw button.on{background:#28536b;color:#f8fafc}
 .top .themeSw button:not(.on):hover{color:var(--vx-accent)}
 .top .themeSw button:focus-visible{outline:2px solid var(--vx-accent);outline-offset:1px}
-@media(max-width:420px){.top .themeSw button{width:36px;height:36px}}
+@media(max-width:420px){.top .themeSw button{min-width:36px;width:36px;height:36px}}
 .footer{background:var(--vx-surface);border-color:var(--line);box-shadow:0 -4px 18px #0003}
 .footer #tabsBottom .tab{background:var(--vx-control);border-color:var(--vx-control-edge);border-radius:var(--vx-radius);color:var(--text);font-weight:750;letter-spacing:.02em;box-shadow:none}
 .footer #tabsBottom .tab.active,.footer #tabsBottom .tab[data-tab=pitch].active{background:#164a49;border-color:var(--nav-accent,var(--vx-accent));box-shadow:inset 0 -3px var(--nav-accent,var(--vx-accent));color:#f4fff9}
