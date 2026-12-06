@@ -132,7 +132,6 @@ def forecast_history_view(page):
     once("history:0,injury:0", "history:0,forecast:0,injury:0")
     once("function vxRenderHistory(players,tmap){", FORECAST_JS + "\nfunction vxRenderHistory(players,tmap){\n if(vxHistoryMetric==='xpts'){vxRenderForecast(players,tmap);return}")
     once("vxHomePages.history=0;homeRender()", "vxHomePages.history=0;vxHomePages.forecast=0;homeRender()")
-    once("['player','PLAYER'],['avg',earlier.length?", "['player','PLAYER'],['avg',earlier.length?")
     return page
 
 FORECAST_JS = r"""
@@ -156,7 +155,7 @@ function vxRenderForecast(players,tmap){
  }
  const sort=vxHomeSortState.forecast;
  if(sort.k==='avg'||(sort.k.startsWith('gw')&&!gws.includes(+sort.k.slice(2))))sort.k='gw'+gw;
- const cols=[['player','PLAYER'],['avg',gw>1?'AVG xPts GW1–'+(gw-1):'PAST xPts'],...gws.map(g=>['gw'+g,'GW'+g])];
+ const cols=[['player','PLAYER'],[null,gw>1?'AVG xPts GW1–'+(gw-1):'PAST xPts'],...gws.map(g=>['gw'+g,'GW'+g])];
  const note='Historical VORTEX xPts archive unavailable; past values are not reconstructed from actual points or official ep_next. Future xPts uses the existing player model. — = unavailable.';
  const markup=vxHomePaged('forecast','PAST + NEXT 5 GW FORECAST',vxForecastSelect(),cols,rows,r=>'<tr><td>'+vxHomePlayer(r.p,tmap)+'</td><td class="vxForecastPast">—</td>'+gws.map(g=>{
    const canonical=mpHomeWeek(r.model,g),fx=canonical?mpCompactVenue(sharedFixtureChip(r.model,g,'vxForecastFixture')):'<span class="vxForecastFixture blank">—</span>';
