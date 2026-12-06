@@ -74,6 +74,116 @@ def _replace_between(text, start, end, replacement):
     return text[:i] + replacement + text[j:]
 
 
+PREMIUM_STYLE = r"""
+/* VORTEX premium visual system — presentation only.
+   Data-cell fills, player photography, pitch art, status and action semantics
+   retain their established component styles. No markup, data or JS changes. */
+:root {
+  --bg:#091723;
+  --panel:#102333;
+  --panel2:#142b3e;
+  --line:#294357;
+  --text:#f8fafc;
+  --muted:#a7bacb;
+  --vx-surface:#091723;
+  --vx-control:#142b3e;
+  --vx-control-edge:#35536a;
+  --vx-accent:#5ddce7;
+  --vx-action:#087d60;
+  --vx-blue:#205fb7;
+  --vx-danger:#be2340;
+  --vx-radius:10px;
+  --vx-panel-radius:14px;
+  --vx-gap:8px;
+  --vx-font:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;
+}
+html,body{font-family:var(--vx-font);-webkit-font-smoothing:antialiased}
+body{line-height:1.4}
+button,input,select,textarea{font-family:inherit}
+button,summary,a,input,select,textarea{-webkit-tap-highlight-color:transparent}
+.top{background:var(--vx-surface);border-bottom:1px solid var(--line);box-shadow:0 4px 16px #0003}
+.top .brand{align-items:center}
+.top .wordmark{letter-spacing:.055em!important;font-weight:900}
+.top .brandText small{letter-spacing:.12em!important;color:var(--muted)!important}
+.top .mp-top-title{color:var(--vx-accent);text-shadow:none}
+.top .themeSw{background:var(--vx-control);border-color:var(--vx-control-edge);border-radius:var(--vx-radius)}
+.top .themeSw button{border-radius:7px}
+.top .themeSw button.on{background:#28536b}
+.footer{background:var(--vx-surface);border-color:var(--line);box-shadow:0 -4px 18px #0003}
+.footer #tabsBottom .tab{background:var(--vx-control);border-color:var(--vx-control-edge);border-radius:var(--vx-radius);color:var(--text);font-weight:750;letter-spacing:.02em;box-shadow:none}
+.footer #tabsBottom .tab.active,.footer #tabsBottom .tab[data-tab=pitch].active{background:#164a49;border-color:var(--nav-accent,var(--vx-accent));box-shadow:inset 0 -3px var(--nav-accent,var(--vx-accent));color:#f4fff9}
+.page .card,#pitch .homeSquad,#pitch .homeMatrix,#pitch .hpCard,#manualplan .mp-main,#manualplan .mp-market,#manualplan .mp-grid>.mp-fixturepanel,#players .vx-panel,#planner .tp90Landing,#planner .tp90Control,#planner .tp90Paths,#planner .tp90Market,#planner .tp90Draft,#rivals .rv-panel,#minileague .ml-panel{
+  background:var(--panel);border-color:var(--line);border-radius:var(--vx-panel-radius);box-shadow:0 3px 10px #0002
+}
+.page .card{padding:12px;margin-block:9px}
+.page .sectionHead,.page .hpHead,.page .mp-sectionbar,.page .vx-heading,.page .ml-heading{gap:var(--vx-gap)}
+.page .sectionHead h2,.page .card>h2,.page .card>h3,.page .hpHead h3,#manualplan .mp-sectionbar h3,#players .vx-heading h2,#planner .tp90Hero h2,#planner .tp90Head h2,#planner .tp90ControlTitle h3,#planner .tp90Paths h3,#planner .tp90Market h3,#minileague h2,#minileague h3{
+  color:var(--vx-accent);font-weight:850;letter-spacing:.015em;line-height:1.2
+}
+.page .card>h2,.page .sectionHead h2{font-size:clamp(16px,1.4vw,22px)}
+.page .card>h3{font-size:clamp(14px,1.15vw,19px)}
+#rivals h2{background:none;color:var(--vx-accent);letter-spacing:.035em}
+#rivals h3:not(.rv-history-heading){color:var(--vx-accent)}
+#minileague h2{color:var(--vx-accent)}
+#manualplan .mp-sectionbar h3{font-size:clamp(14px,1.25vw,19px)}
+/* Unadorned controls share the same surface and text. Status-specific,
+   destructive, history, chip, forecast and provider-brand colors are excluded. */
+.page .btn:where(:not(.primary,.gold,.red,.mp-history,.rv-compare-btn,.rv-remove-btn,.rv-filter-active,.ml-active,.tpNew)),
+#rivals .btn:where(:not(.primary,.gold,.red,.rv-compare-btn,.rv-remove-btn,.rv-filter-active,.ml-active)),
+#minileague .btn:where(:not(.primary,.gold,.red,.ml-active)),
+#players .vx-btn:not(.vx-on),.page .iconBtn,.page .hpChip:not(.on),.page .hpSeg button:not(.on){
+  background:var(--vx-control);color:var(--text);border-color:var(--vx-control-edge);box-shadow:none
+}
+.page .btn,.page .iconBtn,#rivals .btn,#minileague .btn,#players .vx-btn,.page .hpChip,.page .hpSeg button,#manualplan .mp-plan-actions .mp-more summary{
+  border-radius:8px;font-weight:750;line-height:1.2
+}
+.page .btn.primary:not(.mp-history),#rivals .btn.primary,#minileague .btn.primary{
+  background:var(--vx-action);border:1px solid #2cac8a;color:#fff;box-shadow:none
+}
+#players .vx-btn.vx-on,.page .hpChip.on,.page .hpSeg button.on{background:#176f70;border-color:#57c5ca;color:#fff}
+#manualplan .mp-plan-actions .mp-history{background:var(--vx-blue)!important;color:#fff!important}
+#manualplan .mp-plan-actions .mp-more summary{background:var(--vx-control);color:var(--text)}
+.page .btn:not(:disabled):hover,.page .iconBtn:not(:disabled):hover,#players .vx-btn:not(:disabled):hover{border-color:var(--vx-accent);box-shadow:0 0 0 1px #55dce71c}
+.page .btn:disabled,.page .iconBtn:disabled,#players .vx-btn:disabled{cursor:not-allowed}
+.page .input,.page input:not([type]):not(.mp-search),.page input[type=text],.page input[type=number],.page input[type=search],.page select,.page textarea{
+  background:var(--vx-surface);color:var(--text);border-color:var(--vx-control-edge);border-radius:8px
+}
+.page input::placeholder,.page textarea::placeholder{color:var(--muted)}
+.page input[type=checkbox],.page input[type=radio],.page input[type=range]{accent-color:var(--vx-accent)}
+.page .tableWrap,.page .mp-tablewrap,.page .rv-scroll,.page .ml-scroll,.page .vx-scroll{border-color:var(--line);scrollbar-color:#44657b var(--vx-surface)}
+.page table{font-variant-numeric:tabular-nums}
+.page th{border-bottom-color:var(--line)}
+.page td{border-bottom-color:var(--line)}
+.page :is(.sectionHead,.hpHead,.mp-sectionbar) h3{line-height:1.2}
+.page .miniK,.page .detailStat,.page .chipCard,.page .candRow,.page .rv-metric,.page .ml-kpi,#planner .tp90 .tpKpis>div{
+  border-color:var(--line);border-radius:var(--vx-radius);background:var(--panel2)
+}
+.page .muted,.page .tiny{color:var(--muted)}
+.sheet,.mp-profileinner,.mp-popover,.toast,#mpResetDialog{border-radius:var(--vx-panel-radius);border-color:var(--line)}
+.sheet{background:var(--panel);border-radius:var(--vx-panel-radius) var(--vx-panel-radius) 0 0}
+:where(button,a,input,select,textarea,summary,[tabindex]):focus-visible{outline:2px solid var(--vx-accent);outline-offset:2px}
+@media(prefers-reduced-motion:reduce){.page button,.page a,.footer .tab{transition:none!important;animation:none!important}}
+@media(max-width:450px){.page .card{padding:8px;margin-block:7px}.page .sectionHead,.page .hpHead,.page .mp-sectionbar,.page .vx-heading,.page .ml-heading{gap:5px}.page .sectionHead h2,.page .card>h2{font-size:16px}.footer #tabsBottom .tab{border-radius:8px}}
+
+/* Audit refinements: preserve compact, information-dense table and pitch
+   controls while using the full-size control standard for standalone actions. */
+.page .card>.row .btn,.page .card>.filters+.row .btn,#planner .tp90LandingActions .btn,#rivals .rv-controls>.btn,#minileague .ml-tools>.btn{min-height:40px}
+.page .btn,.page .iconBtn,.page .hpChip,.page .hpSeg button,#players .vx-btn{transition:background-color .16s ease,border-color .16s ease,box-shadow .16s ease}
+.page .btn.red{background:var(--vx-danger);color:#fff;border-color:#e05a72}
+#mpResetDialog .mp-reset-cancel{background:var(--vx-control)!important;color:var(--text)!important;border:1px solid var(--vx-control-edge)}
+#mpResetDialog .mp-reset-ok{background:var(--vx-danger)!important;color:#fff!important;border:1px solid #e05a72}
+#mpResetDialog button{font-weight:750;min-height:44px}
+#mpResetDialog h3{font-weight:800;color:var(--text)}
+#mpResetDialog p{color:var(--muted)}
+@media(prefers-reduced-motion:reduce){.page button,.page a,.footer .tab{transition:none!important;animation:none!important}}
+"""
+
+
+def apply_premium_theme(page):
+    """Append a CSS-only presentation layer; leave the rendered document intact."""
+    return _replace_once(page, "</style></head>", "\n/* VORTEX_PREMIUM_BEGIN */\n" + PREMIUM_STYLE + "\n/* VORTEX_PREMIUM_END */\n</style></head>")
+
+
 def web_html():
     page = home_pitch_matrix.apply(vortex.HTML)
     page = _replace_between(page, "    let job, savedJob=null; const signature=JSON.stringify(body);",
@@ -103,7 +213,7 @@ def web_html():
     # Live rank sampling has separate state and remains explicitly unavailable in this hosted beta.
     page = _replace_once(page, "async function liveRankStart(){",
         "async function liveRankStart(){toast('Live-rank sampling requires a durable worker and is not available in the hosted beta.');return;")
-    return plan_pitch_controls.apply(mini_league.apply(rival_tracker.apply(graphic_share.apply(page))))
+    return apply_premium_theme(plan_pitch_controls.apply(mini_league.apply(rival_tracker.apply(graphic_share.apply(page)))))
 
 
 def _response(environ, start_response, code, body, content_type="application/json; charset=utf-8", extra=()):
