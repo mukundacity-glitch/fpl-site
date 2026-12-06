@@ -1,0 +1,6 @@
+# Local rank data provenance
+
+- elite_cache_gw12.json: unchanged copy of MY-FPL-DATA/output/elite_cache.json, source blob 5786ad9c2876b6355904c1045554821ad286e7b4, GW12, 2026-12-01, 100 overall leaders. It contains marginal per-manager IN/OUT counts, not pairs or a Top 10K snapshot.
+- original_elite_reports.py: verbatim original elite_reports function from MY-FPL-DATA/dashboard.py, source blob aa019e1d7598d4740f20898dfde0f6b56574c678. Reference source only; its standalone dependencies are not imported at runtime. The website collector adapts its per-manager counting and public FPL data method.
+- Live collection uses the official FPL overall league 314 only. Ten stratified standings pages target 100 managers within the selected rank group. Nearby standings target 50 strictly higher and 50 strictly lower ranks, excluding ties and the user's own entry. Counts are actual observed coverage. Historical incoming counts are retrospective from the currently sampled cohort, not a historical leaderboard cohort.
+- No runtime dependency on any other GitHub repository. The archive is packaged with the website. Live sampling is on demand, with a ten-minute cache and bounded request budget. No persistent scheduled job has been added: the deployed preview is not the repository default branch.
