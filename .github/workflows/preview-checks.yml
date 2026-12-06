@@ -6,6 +6,7 @@ on:
       - 'vortex_web.py'
       - 'home_pitch_matrix.py'
       - 'home_history.py'
+      - 'graphic_share.py'
       - 'home_pitch_matrix.json'
       - 'vercel.json'
       - 'pyproject.toml'

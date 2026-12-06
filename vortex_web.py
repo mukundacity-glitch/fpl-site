@@ -19,6 +19,7 @@ from urllib.parse import quote, parse_qs
 import FPL_VORTEX_9_1_0 as vortex
 import home_pitch_matrix
 import home_history
+import graphic_share
 import asyncio
 
 def _yt_feed_four(xml, cid):
@@ -99,7 +100,7 @@ def web_html():
     # Live rank sampling has separate state and remains explicitly unavailable in this hosted beta.
     page = _replace_once(page, "async function liveRankStart(){",
         "async function liveRankStart(){toast('Live-rank sampling requires a durable worker and is not available in the hosted beta.');return;")
-    return page
+    return graphic_share.apply(page)
 
 
 def _response(environ, start_response, code, body, content_type="application/json; charset=utf-8", extra=()):
@@ -189,6 +190,15 @@ def app(environ, start_response):
     if not _slots.acquire(timeout=5):
         return err(429, "Hosted preview is busy. Retry shortly.", [("Retry-After", "5")])
     try:
+        if path == "/api/share-image" and method != "POST":
+            image_url = parse_qs(query).get("url", [""])[0]
+            if not graphic_share.allowed_image(image_url):
+                return err(400, "Unsupported image URL.")
+            try:
+                data, mime = graphic_share.fetch_image(image_url)
+                return _response(environ, start_response, 200, data, mime)
+            except Exception:
+                return err(502, "Image unavailable.")
         if path == "/api/home-bootstrap" and method != "POST":
             boot = asyncio.run(vortex.bootstrap())
             from datetime import datetime, timezone

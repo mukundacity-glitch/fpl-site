@@ -251,6 +251,23 @@ assert.equal(vxTopFitRows(1200,53,181),19);
         self.assertIn(".mp-profile .mp-chart span,.mp-profile .mp-chart small{font-size:14px!important", page)
         self.assertIn(".mp-profile .mp-profsect h4,.mp-profile #mpProfileDetail h3{color:#55efab", page)
 
+    def test_individual_graphic_share_and_community(self):
+        from vortex_web import web_html
+        from graphic_share import allowed_image
+        page = web_html()
+        for marker in ("https://x.com/FPLVORTEXM", "@FPLVORTEXM",
+                       "repeat(4,minmax(0,1fr))", "vxShareButton",
+                       "navigator.canShare", "canvas.toBlob", "image/png",
+                       "Discord discord.gg/b2npa8EgH", "safeClone(node)",
+                       "#pitch .homeSquad,#pitch .homeMatrix"):
+            self.assertIn(marker, page)
+        self.assertTrue(allowed_image("https://resources.premierleague.com/premierleague26/photos/players/500x500/123.png"))
+        self.assertTrue(allowed_image("https://resources.premierleague.com/premierleague/badges/100/t3.png"))
+        for bad in ("https://localhost/image.png", "http://resources.premierleague.com/premierleague/badges/100/t3.png",
+                    "https://resources.premierleague.com.evil.test/premierleague/badges/100/t3.png",
+                    "https://resources.premierleague.com/premierleague/badges/100/t3.png?x=1"):
+            self.assertFalse(allowed_image(bad))
+
     def test_top_performer_metric_columns(self):
         from vortex_web import web_html
         page = web_html()
