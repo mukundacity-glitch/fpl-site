@@ -164,7 +164,7 @@ async def manager_snapshot(mid):
 
 def apply(page):
     anchors = {
-        "['players','Players']": "['rivals','Rival Tracker'],['players','Players']",
+        "['ownership','Ownership']": "['rivals','Rival Tracker'],['ownership','Ownership']",
         "const PRIMARY_TABS=['pitch','manualplan','players','planner'];": "const PRIMARY_TABS=['pitch','manualplan','rivals','players','planner'];",
         'const VX_NAV_ICONS={': 'const VX_NAV_ICONS={"rivals":"<circle cx=\'8\' cy=\'7\' r=\'3\'/><circle cx=\'17\' cy=\'7\' r=\'3\'/><path d=\'M2 19v-2a6 6 0 0 1 12 0v2M15 12a5 5 0 0 1 7 5v2M10 21h4\'/>",',
         '<section id="ownership" class="page"></section>': '<section id="rivals" class="page"></section><section id="ownership" class="page"></section>',
