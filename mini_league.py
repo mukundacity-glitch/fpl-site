@@ -186,10 +186,24 @@ def apply(page):
     start = page.index("function homeSocial(){")
     end = page.index("\n", start)
     page = page[:start] + SOCIAL_JS + page[end:]
-    anchor = '<section id="pitch" class="page active">'
+    anchor = '</main>\n<nav class="footer">'
     if page.count(anchor) != 1:
         raise RuntimeError("Shared community insertion changed")
-    return page.replace(anchor, '<nav id="vxCommunityStrip" aria-label="VORTEX COMMUNITY"></nav>'+anchor, 1)
+    page = page.replace(anchor, '<nav id="vxCommunityStrip" aria-label="VORTEX COMMUNITY"></nav>'+anchor, 1)
+    # Presentation-only cleanup after all existing page templates are applied.
+    notes = {
+        "Actual official FPL statistics. AVG = earlier played gameweeks; — = no appearance or missing data.": "",
+        " *Current GW may still change.": "",
+        "Official FPL gameweek transfer totals.": "",
+        "Official FPL injury, doubt and suspension statuses only. News dates are supplied by FPL; older active injuries remain visible. Loans and departed players excluded.": "",
+        " · current price and ownership. Click any column to sort.": "",
+        "Official FPL price-change predictor · scheduled 00:00 UK daily · estimates are not guarantees. Dashboard refreshes every 30 minutes.": "Price forecasts · estimates",
+        "Published overall rank, logarithmic scale, best rank at top. Current page only; not historic mini-league rank.": "Overall rank · log scale · displayed managers",
+        "*FT is next-GW opening allowance reconstructed from published history. Data is enriched in batches of 10; unavailable data stays blank.": "*FT = reconstructed next-GW allowance.",
+    }
+    for old,new in notes.items():
+        page=page.replace(old,new)
+    return page.replace("</script></body></html>", CHIP_DISPLAY_JS+"\n</script></body></html>",1)
 
 
 SOCIAL_JS = r"""HOME_CFG.tiktok='https://www.tiktok.com/@fpl_vortex';SOC_ICONS.tiktok='<svg viewBox="0 0 24 24"><path d="M16.6 2c.4 2.8 2 4.5 4.8 4.7v3.5a9 9 0 0 1-4.8-1.5v7.1a6.2 6.2 0 1 1-6.2-6.2c.4 0 .8 0 1.2.1v3.6a2.8 2.8 0 1 0 1.5 2.5V2z"/></svg>';function homeSocial(){const labels={youtube:'YouTube',discord:'Discord',telegram:'Telegram',x:'X',tiktok:'TikTok'};return Object.keys(labels).map(k=>'<a class="socBtn '+k+'" href="'+esc(HOME_CFG[k])+'" target="_blank" rel="noopener noreferrer" aria-label="'+labels[k]+'" title="'+labels[k]+'"><span class="socIc" aria-hidden="true">'+SOC_ICONS[k]+'</span></a>').join('')}
@@ -288,6 +302,17 @@ html[data-theme=light] #rivals .ml-launch-btn{filter:hue-rotate(180deg) invert(1
 @media(max-width:550px){#minileague .ml-table.ml-reflow tr{grid-template-columns:repeat(3,minmax(0,1fr))}#minileague .ml-table.ml-reflow td.ml-name{grid-column:span 2}#minileague .ml-table.ml-reflow td.ml-c-captain{grid-column:1/-1}#minileague .ml-table.ml-reflow td.ml-c-form{grid-column:1/-1}}
 
 @media(max-width:360px){#minileague .ml-table.ml-reflow tr{grid-template-columns:repeat(2,minmax(0,1fr));max-width:100%;min-width:0}#minileague .ml-table.ml-reflow td.ml-name{grid-column:1/-1}#minileague .ml-table.ml-reflow td.ml-c-position{grid-column:1/-1}#minileague .ml-table.ml-reflow td{min-width:0!important;max-width:100%;box-sizing:border-box}}
+
+/* Shared chip marks based on the existing VORTEX glyph set. */
+.vx-chip-mark{display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;width:1.6em;height:1.6em;min-width:1.6em;border-radius:7px;background:#37003c;color:#fff;line-height:1;font-size:1em;font-weight:950;margin-inline-end:.3em;border:1px solid #d9a5e0;box-sizing:border-box}
+.vx-chip-mark[data-chip="BB"]{background:#14795e;border-color:#80e8c6}
+.vx-chip-mark[data-chip="TC"]{background:#613c86;border-color:#d4b6ff}
+.vx-chip-mark[data-chip="FH"]{background:#235ca1;border-color:#9bd1ff}
+.vx-chip-mark[data-chip="WC"]{background:#87511d;border-color:#ffc981}
+.chipGlyph .vx-chip-mark{margin:0}
+html[data-theme=light] .vx-chip-mark{filter:hue-rotate(180deg) invert(1)}
+html[data-theme=light] dialog .vx-chip-mark{filter:none}
+
 '''
 
 JS=r'''
@@ -413,4 +438,44 @@ function mlDraw(){
 window.addEventListener('resize',mlFitTables);
 try{const saved=JSON.parse(localStorage.getItem('vortex_ml_columns')||'null');if(Array.isArray(saved))ML.columns=saved.filter(x=>ML_COLS.some(c=>c[0]===x))}catch(_){}
 setInterval(()=>{if(document.visibilityState==='visible'&&$('#minileague')?.classList.contains('active')&&ML.league&&!ML.busy&&Date.now()-ML.updated>55000)mlLoad()},60000);
+'''
+
+# Use the existing site glyphs consistently. Official FPL image URLs could not
+# be verified; these are local VORTEX marks, not claimed official artwork.
+CHIP_DISPLAY_JS = r'''
+function vxChipMark(code){
+ const glyph={BB:'▥',TC:'3×',FH:'⚡',WC:'↻'},s=document.createElement('span');
+ s.className='vx-chip-mark';s.dataset.chip=code;s.setAttribute('aria-hidden','true');s.textContent=glyph[code];return s
+}
+function vxDecorateChipLabels(root){
+ if(!root||root.nodeType!==1||root.closest('.vx-chip-mark,script,style,select,textarea,input,[contenteditable]'))return;
+ const names={'bench boost':'BB','benchboost':'BB','triple captain':'TC','free hit':'FH','wildcard':'WC','wild card':'WC'};
+ const direct='button,b,strong,span,small,th,td,h2,h3,h4,label,.ml-kpi';
+ const nodes=[...(root.matches(direct)?[root]:[]),...root.querySelectorAll(direct)];
+ for(const el of nodes){
+  if(el.closest('.vx-chip-mark,script,style,select,textarea,input,[contenteditable]')||el.querySelector('.vx-chip-mark'))continue;
+  if(el.classList.contains('chipGlyph')){
+   const c=({ '▥':'BB','3×':'TC','⚡':'FH','↻':'WC'})[el.textContent.trim()];
+   if(c)el.replaceChildren(vxChipMark(c));continue
+  }
+  // Exact visible labels or chip usage labels; don't rewrite player/team names.
+  if(el.closest('.ml-name,.rv-watch-identity,.rv-identity,.vxPlayer,.pCard,.mp-profile'))continue;
+  if(el.closest('.homeChip,.plannerChip'))continue;
+  if(!el.closest('#chips,#manualplan,#planner,#rivals,#minileague,#modalBody,#rvHistorical,#pitch'))continue;
+  const t=[...el.childNodes].find(n=>n.nodeType===3&&n.textContent.trim());
+  if(!t)continue;
+  const raw=t.textContent.trim(),match=raw.match(/^(bench boost|benchboost|triple captain|free hit|wildcard|wild card)(?=$|\s*[·:–-]|\s+GW\s*\d)/i);
+  const short=el.matches('button')&&/\bmpChip\(/.test(el.getAttribute('onclick')||'')&&/^(BB|TC|FH|WC)$/.test(raw)?raw:null;
+  const code=short||(match?names[match[1].toLowerCase()]:null);
+  if(code)el.insertBefore(vxChipMark(code),t);
+ }
+}
+const vxChipObserver=new MutationObserver(records=>{
+ for(const record of records)for(const n of record.addedNodes){
+  if(n.nodeType===1)vxDecorateChipLabels(n);
+  else if(n.nodeType===3)vxDecorateChipLabels(n.parentElement);
+ }
+});
+vxDecorateChipLabels(document.body);
+vxChipObserver.observe(document.body,{childList:true,subtree:true});
 '''
