@@ -1,5 +1,7 @@
 # FPL VORTEX 9.1.0 — Unified Intelligence Engine
 
+**Website development starts on [`vercel-python-preview`](https://github.com/mukundacity-glitch/fpl-site/tree/vercel-python-preview)**. Read the [final design and continuation record](https://github.com/mukundacity-glitch/fpl-site/blob/vercel-python-preview/VORTEX_DESIGN.md) and AGENTS.md. This default branch is retained for canonical data refreshes; do not overwrite its data with an old application branch. The single stable website URL is https://fpl-site-git-vercel-python-preview-ermuku-1848.vercel.app/.
+
 The single application is `FPL_VORTEX_9_1_0.py`. Run it locally with
 `python FPL_VORTEX_9_1_0.py` and open the printed loopback URL. The original
 9.0.6 is preserved in commit b094b91744aa5523b67360997f53279760983fc5.
