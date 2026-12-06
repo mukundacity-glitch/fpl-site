@@ -21,6 +21,7 @@ import home_pitch_matrix
 import home_history
 import graphic_share
 import rival_tracker
+import mini_league
 import asyncio
 
 def _yt_feed_four(xml, cid):
@@ -101,7 +102,7 @@ def web_html():
     # Live rank sampling has separate state and remains explicitly unavailable in this hosted beta.
     page = _replace_once(page, "async function liveRankStart(){",
         "async function liveRankStart(){toast('Live-rank sampling requires a durable worker and is not available in the hosted beta.');return;")
-    return rival_tracker.apply(graphic_share.apply(page))
+    return mini_league.apply(rival_tracker.apply(graphic_share.apply(page)))
 
 
 def _response(environ, start_response, code, body, content_type="application/json; charset=utf-8", extra=()):
@@ -191,6 +192,22 @@ def app(environ, start_response):
     if not _slots.acquire(timeout=5):
         return err(429, "Hosted preview is busy. Retry shortly.", [("Retry-After", "5")])
     try:
+        if path.startswith("/api/mini-leagues/") and method == "GET":
+            parts = path.removeprefix("/api/mini-leagues/").split("/")
+            if not parts or not rival_tracker.valid_id(parts[0]):
+                return err(400, "Invalid manager.")
+            try:
+                if len(parts) == 1:
+                    result = asyncio.run(mini_league.directory(int(parts[0])))
+                elif len(parts) == 5 and parts[1] in ("classic","h2h") and rival_tracker.valid_id(parts[2]) and all(p.isdigit() and len(p)<=7 for p in parts[3:]):
+                    result = asyncio.run(mini_league.standings(int(parts[0]),parts[1],int(parts[2]),int(parts[3]),int(parts[4])))
+                else:
+                    return err(400, "Invalid league request.")
+            except ValueError:
+                return err(404, "Published league data unavailable.")
+            except Exception:
+                return err(502, "Official FPL league temporarily unavailable.")
+            return _response(environ,start_response,200,json.dumps(result,ensure_ascii=False).encode())
         if path == "/api/rivals-market" and method != "POST":
             try:
                 result = asyncio.run(rival_tracker.market_snapshot())
