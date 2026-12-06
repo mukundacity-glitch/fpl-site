@@ -19,7 +19,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -37,3 +37,7 @@ jobs:
           Path("/tmp/vortex-preview.js").write_text("\n".join(scripts), encoding="utf-8")
           PY
           node --check /tmp/vortex-preview.js
+      - name: Verify actual branded PNG export in Chrome
+        run: |
+          npm install --prefix /tmp/vortex-share-test --no-save --no-package-lock --ignore-scripts playwright@1.51.1 html2canvas@1.4.1
+          NODE_PATH=/tmp/vortex-share-test/node_modules node tests/share_browser.cjs
