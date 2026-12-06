@@ -252,10 +252,14 @@ FIXTURE_CSS=r'''
 #manualplan .mp-cardweek .mp-card-xpts{display:block;background:#0b2537;color:#fff;font-size:10px;line-height:1.05;padding:1px 0;border-radius:2px;font-variant-numeric:tabular-nums}
 @container (min-width:132px){#manualplan .mp-cardforecasts{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @container (max-width:65px){#manualplan .mp-cardforecasts{grid-template-columns:1fr}}
-#manualplan .mp-plan-ids{display:flex;flex-wrap:wrap;align-items:end;gap:6px;padding:5px 8px;margin-bottom:5px;border:1px solid var(--line);border-radius:7px;background:var(--panel)}
-#manualplan .mp-plan-ids label{display:grid;gap:2px;min-width:0;flex:1 1 115px;color:var(--muted);font-size:11px}
-#manualplan .mp-plan-ids input{min-width:0;width:100%;font-size:12px;min-height:29px}
-#manualplan .mp-plan-ids small{font-size:10px;color:var(--muted);flex:1 1 100%}
+#manualplan .mp-plan-ids{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:10px 14px;margin-bottom:5px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+#manualplan .mp-plan-ids label{display:grid;gap:3px;min-width:0;flex:0 1 auto;color:var(--text);font-size:15px}
+#manualplan .mp-plan-ids .mp-id-title{font-size:18px;font-weight:850;line-height:1.2;color:var(--vx-accent,#5ddce7)}
+#manualplan .mp-plan-ids .mp-id-help{font-size:13px;line-height:1.35;color:var(--muted)}
+#manualplan .mp-plan-ids #mpTeamId{flex:1 1 220px;max-width:360px;min-width:0;width:100%;font-size:16px;font-weight:750;min-height:44px;padding:8px 12px;border:1px solid var(--vx-control-edge,#35536a);border-radius:9px;box-sizing:border-box;font-variant-numeric:tabular-nums}
+#manualplan .mp-plan-ids #mpTeamId:focus-visible{outline:2px solid var(--vx-accent,#5ddce7);outline-offset:2px}
+@media(max-width:480px){#manualplan .mp-plan-ids{gap:8px;padding:10px}#manualplan .mp-plan-ids label{flex:1 0 100%}#manualplan .mp-plan-ids #mpTeamId{max-width:none}}
+
 #manualplan .mp-instruction:empty,#manualplan .mp-notice:empty{display:none}
 #manualplan .mp-grid>.mp-fixturepanel{grid-column:1/-1;min-width:0;width:100%;margin:0;background:var(--panel);border:1px solid var(--line);border-radius:9px;box-sizing:border-box;overflow:hidden}
 #manualplan .mp-fixturepanel .mp-sectionbar{justify-content:flex-start;flex-wrap:wrap;gap:8px;padding:5px 8px}
@@ -315,18 +319,11 @@ function mpRefreshPitchForecasts(){
  }
 }
 function mpPlanIds(){
- const rivals=storageJson(RV_KEY,[]),saved=Array.isArray(rivals)?rivals.filter(RV_VALID):[];
- return '<div class="mp-plan-ids"><label>Team ID<input id="mpTeamId" class="input" inputmode="numeric" autocomplete="off" value="'+esc(state.managerId||'')+'" placeholder="FPL manager ID" onchange="mpSavePlanId(\'team\',this.value)" onkeydown="if(event.key===\'Enter\')this.blur()"></label><label>Rival ID<input id="mpRivalId" class="input" inputmode="numeric" autocomplete="off" value="'+esc(saved.at(-1)||'')+'" placeholder="Rival manager ID" onchange="mpSavePlanId(\'rival\',this.value)" onkeydown="if(event.key===\'Enter\')this.blur()"></label><small>IDs saved on this browser when you finish entering them.'+(saved.length?' · Tracked: '+saved.map(esc).join(', '):'')+'</small></div>'
+ return '<div class="mp-plan-ids"><label for="mpTeamId"><span class="mp-id-title">Team ID</span><span class="mp-id-help" id="mpTeamHelp">Your FPL manager ID · saved automatically on this browser</span></label><input id="mpTeamId" class="input" inputmode="numeric" autocomplete="off" aria-describedby="mpTeamHelp" value="'+esc(state.managerId||'')+'" placeholder="Enter your FPL manager ID" onchange="mpSavePlanId(this.value)" onkeydown="if(event.key===\'Enter\')this.blur()"></div>'
 }
-async function mpSavePlanId(kind,raw){
+async function mpSavePlanId(raw){
  const id=String(raw).trim();
- if(kind==='rival'){
-   if(!RV_VALID(id))return toast('Enter a valid FPL manager ID');
-   rvLoadIds();if(!RV.ids.includes(id))rvAdd(id);
-   if(RV.ids.includes(id)){const box=document.querySelector('#manualplan .mp-plan-ids');if(box)box.outerHTML=mpPlanIds()}
-   return
- }
- if(kind!=='team'||!RV_VALID(id))return toast('Enter a valid FPL manager ID');
+ if(!RV_VALID(id))return toast('Enter a valid FPL manager ID');
  if(id===String(state.managerId))return;
  if(managerSyncPending)return toast('Current team sync is active. Re-enter the ID after it finishes.');
  const ok=await syncManager(true,id);
