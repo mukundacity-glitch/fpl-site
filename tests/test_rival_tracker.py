@@ -82,7 +82,7 @@ class RivalTrackerTests(unittest.TestCase):
         from pathlib import Path
         p=Path(__file__).resolve().parents[1]/"data/rank_insights/elite_cache_gw12.json"
         raw=p.read_bytes()
-        self.assertEqual(hashlib.sha1(b"blob "+str(len(raw)).encode()+b"\\0"+raw).hexdigest(),"5786ad9c2876b6355904c1045554821ad286e7b4")
+        self.assertEqual(hashlib.sha1(b"blob "+str(len(raw)).encode()+bytes([0])+raw).hexdigest(),"5786ad9c2876b6355904c1045554821ad286e7b4")
         boot={"events":[{"id":12,"deadline_time":"2026-11-21T12:00:00Z"}]}
         a=archived_elite(boot,{366:{"web_name":"P","team":1}}, {})
         self.assertEqual(a["sample"],100)
