@@ -160,7 +160,8 @@ html[data-theme=light] .top .themeSw button.on{background:#d4e8ef;color:#105c73}
 .page input::placeholder,.page textarea::placeholder{color:var(--muted)}
 .page input[type=checkbox],.page input[type=radio],.page input[type=range]{accent-color:var(--vx-accent)}
 .page .tableWrap,.page .mp-tablewrap,.page .rv-scroll,.page .ml-scroll,.page .vx-scroll{border-color:var(--line);scrollbar-color:#44657b var(--vx-surface)}
-.page table{font-family:var(--vx-font);font-variant-numeric:tabular-nums}
+.page table{font-variant-numeric:tabular-nums}
+#pitch .vxHomeTable{font-family:var(--vx-font)}
 #pitch .vxHomeGrid .hpHead{background:var(--panel);border-color:var(--line)}
 #pitch .vxHomeTable th{background:var(--panel);color:var(--muted)}
 #pitch .vxHomeTable td,#pitch .vxHomeTable th{border-bottom-color:var(--line)}
