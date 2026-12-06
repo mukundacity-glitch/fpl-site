@@ -305,7 +305,7 @@ function mlHistory(rows){
  const series=rows.filter(r=>r.history?.some(h=>h.rank>0)).slice(0,10);
  const all=series.flatMap(r=>r.history.filter(h=>h.rank>0&&h.gw>0));
  if(!all.length)return '<p class="ml-sub">No published overall-rank history for these managers.</p>';
- const maxGW=Math.max(...all.map(x=>x.gw),2),min=Math.min(...all.map(x=>Math.log10(x.rank))),max=Math.max(...all.map(x=>Math.log10(x.rank)),span=Math.max(max-min,.1);
+ const maxGW=Math.max(...all.map(x=>x.gw),2),min=Math.min(...all.map(x=>Math.log10(x.rank))),max=Math.max(...all.map(x=>Math.log10(x.rank))),span=Math.max(max-min,.1);
  const X=g=>56+(g-1)/(maxGW-1)*710,Y=r=>20+(Math.log10(r)-min)/span*210;
  const ticks=Array.from({length:5},(_,i)=>({r:Math.round(10**(min+span*i/4)),y:20+210*i/4}));
  const paths=series.map((r,i)=>{let prior=null,parts=[];for(const h of r.history){if(!(h.rank>0)){prior=null;continue}parts.push((prior===h.gw-1?'L':'M')+X(h.gw).toFixed(1)+' '+Y(h.rank).toFixed(1));prior=h.gw}return '<path d="'+parts.join(' ')+'" fill="none" stroke="'+colors[i]+'" stroke-width="2.8" stroke-linejoin="round"/>'}).join('');
