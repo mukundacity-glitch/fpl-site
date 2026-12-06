@@ -20,6 +20,7 @@ import FPL_VORTEX_9_1_0 as vortex
 import home_pitch_matrix
 import home_history
 import graphic_share
+import rival_tracker
 import asyncio
 
 def _yt_feed_four(xml, cid):
@@ -100,7 +101,7 @@ def web_html():
     # Live rank sampling has separate state and remains explicitly unavailable in this hosted beta.
     page = _replace_once(page, "async function liveRankStart(){",
         "async function liveRankStart(){toast('Live-rank sampling requires a durable worker and is not available in the hosted beta.');return;")
-    return graphic_share.apply(page)
+    return rival_tracker.apply(graphic_share.apply(page))
 
 
 def _response(environ, start_response, code, body, content_type="application/json; charset=utf-8", extra=()):
@@ -190,6 +191,17 @@ def app(environ, start_response):
     if not _slots.acquire(timeout=5):
         return err(429, "Hosted preview is busy. Retry shortly.", [("Retry-After", "5")])
     try:
+        if path.startswith("/api/rivals/") and method != "POST":
+            mid = path.removeprefix("/api/rivals/")
+            if not rival_tracker.valid_id(mid):
+                return err(400, "Invalid FPL manager ID.")
+            try:
+                result = asyncio.run(rival_tracker.manager_snapshot(int(mid)))
+            except ValueError:
+                return err(404, "Manager unavailable.")
+            except Exception:
+                return err(502, "Public FPL manager data temporarily unavailable.")
+            return _response(environ, start_response, 200, json.dumps(result, ensure_ascii=False).encode())
         if path == "/api/share-image" and method != "POST":
             image_url = parse_qs(query).get("url", [""])[0]
             if not graphic_share.allowed_image(image_url):
