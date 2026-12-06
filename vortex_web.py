@@ -46,6 +46,9 @@ vortex._yt_feed_latest = _yt_feed_four
 
 
 _slots = threading.BoundedSemaphore(2)
+_history_lock = threading.Lock()
+_history_cache = None
+_history_cached_at = 0.0
 _MAX_BODY = 128 * 1024
 _POST = {"/api/squad", "/api/optimize", "/api/transfers", "/api/planner-paths",
          "/api/chips", "/api/chip-strategy", "/api/chip-strategy-recalc", "/api/chip-candidates"}
@@ -86,6 +89,9 @@ def web_html():
 """)
     page = _replace_once(page, "let {timeout=22000,retries=0,...fetchOpt}=opt;",
         "let {timeout=295000,retries=0,...fetchOpt}=opt;")
+    page = _replace_once(page, "if(e.httpStatus&&e.httpStatus<500)throw e;", "if(e.httpStatus&&e.httpStatus<500&&e.httpStatus!==429)throw e;")
+    page = _replace_once(page, "Math.min(5000,700*2**attempt)", "Math.min(12000,2500*2**attempt)")
+    page = _replace_once(page, "let {timeout=295000,retries=0,...fetchOpt}=opt;", "let {timeout=295000,retries=3,...fetchOpt}=opt;if(fetchOpt.method==='POST')retries=0;")
     page = page.replace("Check the VORTEX server in Terminal.", "Retry after the server finishes or check the deployment logs.")
     page = page.replace("Check that VORTEX is still running in Terminal.", "Check the network or deployment status.")
     page = _replace_between(page, "navigator.serviceWorker.register('/sw.js?v=", ".catch(()=>{})",
@@ -135,6 +141,7 @@ def _validate_payload(data):
 
 
 def app(environ, start_response):
+    global _history_cache, _history_cached_at
     err = lambda code, msg, extra=(): _error(environ, start_response, code, msg, extra)
     # Vercel Standard Protection authenticates preview traffic at the edge.
     # Do not enable this path on a public deployment or another hosting platform.
@@ -179,11 +186,21 @@ def app(environ, start_response):
             _validate_payload(json.loads(body, parse_constant=lambda x: (_ for _ in ()).throw(ValueError(x))))
         except (ValueError, TypeError, KeyError, UnicodeError, RecursionError):
             return err(400, "Invalid JSON request.")
-    if not _slots.acquire(blocking=False):
+    if not _slots.acquire(timeout=5):
         return err(429, "Hosted preview is busy. Retry shortly.", [("Retry-After", "5")])
     try:
         if path == "/api/home-history" and method != "POST":
-            data = asyncio.run(home_history.home_history())
+            with _history_lock:
+                now = time.monotonic()
+                if _history_cache is None or now - _history_cached_at >= 1800:
+                    data = asyncio.run(home_history.home_history())
+                    if not data.get("available"):
+                        if _history_cache is None:
+                            return err(502, "Official gameweek history temporarily unavailable.")
+                    elif _history_cache is None or len(data["available"]) >= len(_history_cache["available"]):
+                        _history_cache = data
+                        _history_cached_at = now
+                data = _history_cache
             return _response(environ, start_response, 200, json.dumps(data, ensure_ascii=False).encode())
         if path == "/" and method != "POST":
             return _response(environ, start_response, 200, web_html().encode(), "text/html; charset=utf-8")
