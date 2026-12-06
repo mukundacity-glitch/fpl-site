@@ -946,11 +946,11 @@ async function rvProfile(id){
  if(!mpProfilePlayer(id,'rival')){try{state.catalog=await api('/api/catalog');}catch(_){}}
  mpProfile(id,'rival');
 }
-async function rvChipOpen(mid,gw){
+async function rvChipOpen(mid,gw,mode='chip'){
  if(!RV_VALID(mid)||!Number.isInteger(gw)||gw<1||gw>38)return;
  let dlg=$('#rvHistorical');if(!dlg){dlg=document.createElement('dialog');dlg.id='rvHistorical';dlg.className='rv-history-dialog';dlg.setAttribute('aria-labelledby','rvHistoricalTitle');document.body.append(dlg)}
  const token=(RV.historyToken||0)+1;RV.historyToken=token;
- dlg.innerHTML='<header><h2 id="rvHistoricalTitle">GW '+gw+' · CHIP SQUAD</h2><button type="button" class="rv-dialog-close" aria-label="Close historical squad" onclick="this.closest(\'dialog\').close()">×</button></header><div class="rv-history-content" role="status">Loading published squad…</div>';
+ dlg.innerHTML='<header><h2 id="rvHistoricalTitle">GW '+gw+' · '+(mode==='league'?'TEAM VIEW':'CHIP SQUAD')+'</h2><button type="button" class="rv-dialog-close" aria-label="Close historical squad" onclick="this.closest(\'dialog\').close()">×</button></header><div class="rv-history-content" role="status">Loading published squad…</div>';
  if(!dlg.open)dlg.showModal();
  try{
   const d=await api('/api/rivals/'+mid+'/gw/'+gw,{timeout:45000,retries:0});
