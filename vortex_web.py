@@ -18,6 +18,8 @@ from urllib.parse import quote, parse_qs
 
 import FPL_VORTEX_9_1_0 as vortex
 import home_pitch_matrix
+import home_history
+import asyncio
 
 def _yt_feed_four(xml, cid):
     """Same channel and feed validation; retain four newest unique uploads."""
@@ -180,6 +182,9 @@ def app(environ, start_response):
     if not _slots.acquire(blocking=False):
         return err(429, "Hosted preview is busy. Retry shortly.", [("Retry-After", "5")])
     try:
+        if path == "/api/home-history" and method != "POST":
+            data = asyncio.run(home_history.home_history())
+            return _response(environ, start_response, 200, json.dumps(data, ensure_ascii=False).encode())
         if path == "/" and method != "POST":
             return _response(environ, start_response, 200, web_html().encode(), "text/html; charset=utf-8")
         request = object.__new__(_Request)
