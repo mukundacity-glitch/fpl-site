@@ -168,7 +168,7 @@ const {execFileSync}=require('node:child_process');
   assert(await page.locator('#minileague').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
   await page.setViewportSize({width:1440,height:900});
   await page.getByRole('button',{name:'ALL LEAGUES',exact:true}).click();
-  await page.getByRole('button',{name:'RIVAL TRACKER',exact:true}).click();
+  await page.locator('#minileague').getByRole('button',{name:'RIVAL TRACKER',exact:true}).click();
   await page.locator('#rivals .rv-pitch').first().waitFor();
 
   await page.setViewportSize({width:375,height:812});
