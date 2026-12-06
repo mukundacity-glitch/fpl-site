@@ -22,11 +22,24 @@ def apply(page):
     once("mpFmt(mpNum(x.xpts))}</td>" + chr(96) + ").join(''):''}", "mpFmt(mpNum(x.xpts))}</td>" + chr(96) + ").join('')}")
     once("<th>GW" + "$" + "{x.gw}</th>" + chr(96) + ").join(''):''}", "<th>GW" + "$" + "{x.gw}</th>" + chr(96) + ").join('')}")
     once("#manualplan .mp-fixturepanel .matrixSwipe{margin:3px 6px;font-size:10px}", "")
+    once("<b class=\"mp-xp\">${mpFmt(mpXp(p,w.i))}</b>", "")
+    once(".mp-xp,.mp-arm{", ".mp-arm{")
+    once("${mpFixture(p,w.i)}</button>`}", "${mpCardForecasts(p,w)}</button>`}")
+    once("${out?`onclick=\"mpBuy(${p.id})\"`: ''}", "${out?`data-mp-buy=\"${p.id}\"`: ''}")
+    once("onclick=\"event.stopPropagation();mpProfile(${p.id},'plan')\"", "${out?'type=\"button\"':`onclick=\"event.stopPropagation();mpProfile(${p.id},'plan')\"`}")
+    once("onclick=\"event.stopPropagation();mpBuy(${p.id})\"", "type=\"button\"")
+    once("function mpBuy(id){let out=MP.out,w=MP.weeks[MP.wi];if(!out)return;let p=MP.data.candidates.find(x=>x.id===id);if(!p)return;if(mpChange(d=>{let s=mpStep(d);s.actions.push({out,in:id});if(s.xi)s.xi=s.xi.map(x=>x===out?id:x);if(s.bench)s.bench=s.bench.map(x=>x===out?id:x);if(s.cap===out)s.cap=id;if(s.vice===out)s.vice=id})){MP.out=0;MP.pos='ALL';MP.page=0;MP.withinBudget=false;renderManualPlan();document.querySelector('#manualplan .mp-pitch')?.scrollIntoView({block:'nearest',behavior:'smooth'});toast('Transfer added to local draft')}}", "function mpBuy(id){let out=MP.out,w=MP.weeks[MP.wi];if(!out)return;let p=MP.data.candidates.find(x=>x.id===id);if(!p)return;let prev={out:MP.out,pos:MP.pos,page:MP.page,withinBudget:MP.withinBudget};MP.out=0;MP.pos='ALL';MP.page=0;MP.withinBudget=false;if(mpChange(d=>{let s=mpStep(d);(s.actions||(s.actions=[])).push({out,in:id});if(s.switches)mpRemapSwitches(s,x=>x===out?id:x);if(s.xi)s.xi=s.xi.map(x=>x===out?id:x);if(s.bench)s.bench=s.bench.map(x=>x===out?id:x);if(s.cap===out)s.cap=id;if(s.vice===out)s.vice=id})){document.querySelector('#manualplan .mp-pitch')?.scrollIntoView({block:'nearest',behavior:'smooth'});toast('Transfer added to local draft')}else{Object.assign(MP,prev);renderManualPlan()}}")
+    once("if(w.vice===out)s.vice=inp})){closeModal()}", "if(w.vice===out)s.vice=inp;mpRecordSwitch(s,out,inp)})){closeModal()}")
+    once("nextFt=protectedFt?ft:Math.min(5,Math.max(0,ft-n)+1)", "remainingFt=protectedFt?ft:Math.max(0,ft-n),nextFt=protectedFt?ft:Math.min(5,remainingFt+1)")
+    once("result.push({gw,i,players,star,bench,cap,vice,bank,ft,nextFt,hits,n,moves,chip", "result.push({gw,i,players,star,bench,cap,vice,bank,ft,remainingFt,nextFt,hits,n,moves,chip")
+    once("${w.n}/${w.ft}</b><small>Transfers</small>", "${w.remainingFt}</b><small title=\"${w.ft} starting FT · ${w.n} moves · ${w.nextFt} next GW\">Free transfers left</small>")
+    once("${x.ft} FT · <strong>", "${x.remainingFt} FT left · <strong>")
+    once("Build your next ten.</h2><p>Manual squad planning · Your decisions, your route.</p>", "Build your next ten.</h2><p>Manual squad planning · Your decisions, your route.</p>${mpPlanIds()}")
+    once("</details></header>${MP.error?", "</details></header>${mpPlanIds()}${MP.error?")
+    once("function rvAdd(){const input=$('#rvId'),id=(input?.value||'').trim();", "function rvAdd(planId){const input=$('#rvId'),id=String(planId??input?.value??'').trim();")
     start = page.index("function mpFixturePanel(w){")
     end = page.index("function mpStat(", start)
     page = page[:start] + page[end:]
-    once("$" + "{mpTransferSummary(w)}" + "$" + '{mpFixturePanel(w)}</section><section id="mpMarket"', "$" + '{mpTransferSummary(w)}</section><section id="mpMarket"')
-    once("Next ›</button></div></section></div></div>" + chr(96) + ";mpDrawMarket()", "Next ›</button></div></section>" + "$" + "{mpFixturePanel(w)}</div></div>" + chr(96) + ";mpDrawMarket()")
     # Wrap the original pitch button with sibling quick actions, never nest buttons.
     page=page.replace("</style></head>",CSS+"\n"+FIXTURE_CSS+"\n</style></head>",1)
     return page.replace("</script></body></html>",JS+"\n"+FIXTURE_JS+"\n</script></body></html>",1)
@@ -148,6 +161,7 @@ function mpUndoTransfer(outId){
       if(step.bench)step.bench=step.bench.map(replace);
       if(step.cap!=null)step.cap=replace(step.cap);
       if(step.vice!=null)step.vice=replace(step.vice);
+      if(step.switches)mpRemapSwitches(step,replace);
       if(step.sales)for(const id of ids)delete step.sales[id]
     }
  })){
@@ -166,30 +180,76 @@ function mpFitTransferRows(){
 const mpRenderBeforeFit=renderManualPlan;
 renderManualPlan=function(){mpRenderBeforeFit();mpFitTransferRows()};
 window.addEventListener('resize',mpFitTransferRows);
+function mpRecordSwitch(step,out,inp){
+ const rows=step.switches||(step.switches=[]),i=rows.findLastIndex(m=>[m.out,m.in].some(id=>id===out||id===inp));
+ if(i>=0&&rows[i].out===inp&&rows[i].in===out)rows.splice(i,1);
+ else rows.push({out,in:inp})
+}
+function mpRemapSwitches(step,replace){
+ step.switches=step.switches.map(m=>({out:replace(m.out),in:replace(m.in)})).filter(m=>m.out!==m.in)
+}
+function mpUndoSwitch(i){
+ const w=MP.weeks[MP.wi],rows=MP.draft.steps[w.gw]?.switches||[],m=rows[i];
+ if(!m)return;
+ if(rows.slice(i+1).some(x=>[x.out,x.in].some(id=>id===m.out||id===m.in)))return toast('Undo the dependent switch first');
+ if(!w.star.includes(m.in)||!w.bench.includes(m.out)||!mpLegalSwap(m.in,m.out,w))return toast('Undo dependent lineup changes first');
+ mpSwap(m.in,m.out)
+}
+function mpMoveRow(m,kind,index){
+ const transfer=kind==='transfer',label=transfer?'Undo transfer ':'Undo switch ';
+ return '<div class="mp-transfer-row" data-mp-move="'+kind+'"><span class="mp-transfer-out">'+esc(m.out)+(transfer?' <span class="mp-transfer-price">'+money(m.out_price)+'</span>':'')+'</span><span aria-hidden="true">→</span><span class="mp-transfer-in">'+esc(m.in)+(transfer?' <span class="mp-transfer-price">'+money(m.in_price)+'</span>':'')+'</span><button type="button" class="mp-transfer-reset" aria-label="'+label+esc(m.out)+' to '+esc(m.in)+'" onclick="'+(transfer?'mpUndoTransfer('+m.out_id+')':'mpUndoSwitch('+index+')')+'">×</button></div>'
+}
 mpTransferSummary=function(w){
- const chains=mpTransferChains(w),step=MP.draft.steps[w.gw]||{},changes=[step.xi?'Lineup updated':'',step.cap!=null||step.vice!=null?'Captaincy updated':'',w.chip?CHIP_NAMES[w.chip]:''].filter(Boolean);
- return '<section class="mp-moves mp-transfer-summary" aria-live="polite"><div class="mp-transfer-heading"><b>GW'+w.gw+' TRANSFERS</b><span class="'+(w.hits?'mp-hit':'mp-positive')+'">'+(w.hits?'−'+4*w.hits+' pts':w.n?'0 pts hit':w.nextFt+' FT next GW')+'</span></div>'+
- (chains.length?'<div class="mp-transfer-pills">'+chains.map(m=>'<div class="mp-transfer-row"><span class="mp-transfer-out">'+esc(m.out)+' <span class="mp-transfer-price">'+money(m.out_price)+'</span></span><span aria-hidden="true">→</span><span class="mp-transfer-in">'+esc(m.in)+' <span class="mp-transfer-price">'+money(m.in_price)+'</span></span><button type="button" class="mp-transfer-reset" aria-label="Undo transfer '+esc(m.out)+' to '+esc(m.in)+'" onclick="mpUndoTransfer('+m.out_id+')">×</button></div>').join('')+'</div>':'<div class="mp-roll">'+(MP.out?'Replacement pending':w.chip==='WC'||w.chip==='FH'?'No transfers yet · chip active':'No transfers / roll')+'</div>')+
+ const chains=mpTransferChains(w),step=MP.draft.steps[w.gw]||{},by=Object.fromEntries(w.players.map(p=>[p.id,p])),switches=(step.switches||[]).map((m,i)=>by[m.out]&&by[m.in]?mpMoveRow({out:by[m.out].name,in:by[m.in].name},'switch',i):'').join(''),changes=[step.xi&&!switches?'Lineup updated':'',step.cap!=null||step.vice!=null?'Captaincy updated':'',w.chip?CHIP_NAMES[w.chip]:''].filter(Boolean);
+ const rows=chains.map(m=>mpMoveRow(m,'transfer')).join('')+switches;
+ return '<section class="mp-moves mp-transfer-summary" aria-live="polite"><div class="mp-transfer-heading"><b>GW'+w.gw+' TRANSFERS &amp; SWITCHES</b><span class="'+(w.hits?'mp-hit':'mp-positive')+'">'+w.remainingFt+' FT left · '+w.nextFt+' next GW'+(w.hits?' · −'+4*w.hits+' pts':'')+'</span></div>'+
+ (rows?'<div class="mp-transfer-pills">'+rows+'</div>':'<div class="mp-roll">'+(MP.out?'Replacement pending':w.chip==='WC'||w.chip==='FH'?'No transfers yet · chip active':'No transfers / roll')+'</div>')+
  (changes.length?'<small class="mp-plan-changes">'+esc(changes.join(' · '))+'</small>':'')+(w.chip==='FH'?'<small>Free Hit squad reverts next week.</small>':'')+'</section>'
 };
+document.addEventListener('click',e=>{
+ if(!(e.target instanceof Element)||e.target.closest('.mp-infobtn'))return;
+ const row=e.target.closest('#manualplan.active #mpRows tr[data-mp-buy]');
+ if(!row||!MP.out)return;
+ e.preventDefault();e.stopImmediatePropagation();
+ const id=Number(row.dataset.mpBuy);
+ if(Number.isSafeInteger(id)&&id>0)mpBuy(id)
+},true);
 '''
 
 
-# Plan-only full-width fixture sections. Keep the approved FDR palette and chip sizes.
+# Plan-only half-page club fixture matrix; retain the canonical palette.
 FIXTURE_CSS=r'''
+
+#manualplan .mp-field{gap:3px;padding-block:3px}
+#manualplan .mp-bench{margin-top:4px;padding-block:3px}
+#manualplan .mp-person{container-type:inline-size}
+#manualplan .mp-cardforecasts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;padding:1px 0}
+#manualplan .mp-cardweek{display:flex;flex-direction:column;align-items:stretch;min-width:0;justify-content:flex-end;gap:1px}
+#manualplan .mp-cardweek .mp-fx{font-size:9px!important;padding:1px 0!important;line-height:1.05;border-radius:3px!important;white-space:nowrap!important;min-width:0;max-width:100%;overflow:hidden;text-overflow:clip;letter-spacing:-.15px}
+#manualplan .mp-cardweek .mp-card-xpts{display:block;background:#0b2537;color:#fff;font-size:10px;line-height:1.05;padding:1px 0;border-radius:2px;font-variant-numeric:tabular-nums}
+@container (min-width:132px){#manualplan .mp-cardforecasts{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@container (max-width:65px){#manualplan .mp-cardforecasts{grid-template-columns:1fr}}
+#manualplan .mp-plan-ids{display:flex;flex-wrap:wrap;align-items:end;gap:6px;padding:5px 8px;margin-bottom:5px;border:1px solid var(--line);border-radius:7px;background:var(--panel)}
+#manualplan .mp-plan-ids label{display:grid;gap:2px;min-width:0;flex:1 1 115px;color:var(--muted);font-size:11px}
+#manualplan .mp-plan-ids input{min-width:0;width:100%;font-size:12px;min-height:29px}
+#manualplan .mp-plan-ids small{font-size:10px;color:var(--muted);flex:1 1 100%}
 #manualplan .mp-instruction:empty,#manualplan .mp-notice:empty{display:none}
-#manualplan .mp-grid>.mp-fixturepanel{grid-column:1/-1;min-width:0;width:100%;margin:0;background:var(--panel);border:1px solid var(--line);border-radius:14px;box-sizing:border-box}
+#manualplan .mp-main>.mp-fixturepanel{min-width:0;width:100%;margin:0;background:var(--panel);border-top:1px solid var(--line);box-sizing:border-box}
 #manualplan .mp-range{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:6px 9px}
 #manualplan .mp-range label{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--muted)}
 #manualplan .mp-range select{width:auto;min-height:32px;font-size:12px}
 #manualplan .mp-range-status{padding:0 9px 7px;color:var(--muted);font-size:11px}
 #manualplan .mp-fixturewrap{width:100%;max-width:100%;overflow:visible!important;touch-action:auto;padding:0 4px 8px;box-sizing:border-box}
-#manualplan .mp-fixturewrap table{width:100%!important;min-width:0!important;max-width:100%;table-layout:fixed!important;border-spacing:0 3px!important}
-#manualplan .mp-fixturewrap col.mp-fx-name{width:100px}
-#manualplan .mp-fixturewrap col.mp-fx-avg{width:70px}
+#manualplan .mp-fixturewrap table{width:100%!important;min-width:0!important;max-width:100%;table-layout:fixed!important;border-spacing:0 1px!important}
+#manualplan .mp-fixturewrap col.mp-fx-name{width:66px}
+#manualplan .mp-fixturewrap col.mp-fx-avg{width:48px}
 #manualplan .mp-fixturewrap th,#manualplan .mp-fixturewrap td{box-sizing:border-box;position:static!important;white-space:normal;min-width:0!important;max-width:none!important;overflow-wrap:anywhere}
-#manualplan .mp-fixturewrap th:first-child,#manualplan .mp-fixturewrap td:first-child{width:100px;min-width:0!important;box-shadow:none}
-#manualplan .mp-fixturewrap .matrixCell{box-sizing:border-box;min-width:68px!important;max-width:100%}
+#manualplan .mp-fixturewrap th:first-child,#manualplan .mp-fixturewrap td:first-child{width:66px;min-width:0!important;box-shadow:none}
+#manualplan .mp-fixturewrap .matrixCell{box-sizing:border-box;min-width:0!important;max-width:100%;min-height:29px!important;padding:2px 1px!important;gap:0!important;white-space:nowrap!important;overflow:visible!important;display:flex;flex-direction:column;justify-content:center;align-items:center}
+#manualplan .mp-fixturewrap .matrixCell b{font-size:12px!important;line-height:1.05!important}
+#manualplan .mp-fixturewrap .matrixCell small{font-size:10px!important;line-height:1.1!important;white-space:nowrap!important}
+#manualplan .mp-fixturewrap th,#manualplan .mp-fixturewrap td{padding:1px 2px!important}
+#manualplan .mp-fixturewrap .mp-clubname{font-size:11px;font-weight:800;overflow-wrap:anywhere}
 #manualplan .mp-fixturewrap th button{display:inline-flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:3px;min-height:28px;min-width:24px;padding:2px;white-space:normal;line-height:1.2;font-weight:inherit}
 #manualplan .mp-fixturewrap th button:focus-visible,#manualplan .mp-range select:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
 #manualplan .mp-fixturewrap th[aria-sort=ascending],#manualplan .mp-fixturewrap th[aria-sort=descending]{color:var(--cyan)}
@@ -203,17 +263,58 @@ FIXTURE_JS=r'''
 // The fixture range is a read-only view of the existing canonical matrix.
 // The ten-GW projection and transfer replay engines are deliberately untouched.
 const mpFxView={key:null,from:0,to:0,sort:null,dir:'easy',data:null,pending:false,error:'',cols:0,observer:null};
+
+function mpCompactVenue(markup){return markup.replaceAll(' (H)','[H]').replaceAll(' (A)','[A]')}
+function mpCardForecasts(p,w){
+ const full=mpFxView.data?.teams?.find(t=>+t.id===+p.team_id);
+ const subject=full?{...p,display_fixtures:full.weeks}:p;
+ const count=Math.min(4,39-w.gw);
+ return '<div class="mp-cardforecasts" aria-label="Upcoming fixtures and projected points">'+Array.from({length:count},(_,j)=>{
+   const gw=w.gw+j,i=p.weeks?.findIndex(x=>+x.gw===gw)??-1;
+   const fx=mpCompactVenue(sharedFixtureChip(subject,gw));
+   const xp=i>=0?mpFmt(mpXp(p,i)):'—';
+   return '<div class="mp-cardweek" title="GW'+gw+'">'+fx+'<b class="mp-card-xpts">'+xp+'</b></div>'
+ }).join('')+'</div>'
+}
+function mpRefreshPitchForecasts(){
+ const w=MP.weeks[MP.wi];if(!w)return;
+ for(const el of document.querySelectorAll('#manualplan.active .mp-pitch [data-mpid] .mp-cardforecasts')){
+   const p=w.players.find(x=>+x.id===+el.closest('[data-mpid]').dataset.mpid);
+   if(p)el.outerHTML=mpCardForecasts(p,w)
+ }
+}
+function mpPlanIds(){
+ const rivals=storageJson(RV_KEY,[]),saved=Array.isArray(rivals)?rivals.filter(RV_VALID):[];
+ return '<div class="mp-plan-ids"><label>Team ID<input id="mpTeamId" class="input" inputmode="numeric" autocomplete="off" value="'+esc(state.managerId||'')+'" placeholder="FPL manager ID" onchange="mpSavePlanId(\'team\',this.value)" onkeydown="if(event.key===\'Enter\')this.blur()"></label><label>Rival ID<input id="mpRivalId" class="input" inputmode="numeric" autocomplete="off" value="'+esc(saved.at(-1)||'')+'" placeholder="Rival manager ID" onchange="mpSavePlanId(\'rival\',this.value)" onkeydown="if(event.key===\'Enter\')this.blur()"></label><small>IDs saved on this browser when you finish entering them.'+(saved.length?' · Tracked: '+saved.map(esc).join(', '):'')+'</small></div>'
+}
+async function mpSavePlanId(kind,raw){
+ const id=String(raw).trim();
+ if(kind==='rival'){
+   if(!RV_VALID(id))return toast('Enter a valid FPL manager ID');
+   rvLoadIds();if(!RV.ids.includes(id))rvAdd(id);
+   if(RV.ids.includes(id)){const box=document.querySelector('#manualplan .mp-plan-ids');if(box)box.outerHTML=mpPlanIds()}
+   return
+ }
+ if(kind!=='team'||!RV_VALID(id))return toast('Enter a valid FPL manager ID');
+ if(id===String(state.managerId))return;
+ if(managerSyncPending)return toast('Current team sync is active. Re-enter the ID after it finishes.');
+ const ok=await syncManager(true,id);
+ if(!document.querySelector('#manualplan.active'))return;
+ MP.data=null;MP.weeks=[];MP.wi=0;MP.out=0;MP.subId=0;MP.key='';
+ if(ok)mpOpen();else{MP.error='Team ID saved; public squad sync unavailable. Use Home to retry.';renderManualPlan()}
+}
+
 function mpFxStart(){return Math.max(1,Math.min(38,Number(MP.data?.gw)||Number(MP.weeks[0]?.gw)||1))}
 function mpFxReset(){
  const first=mpFxStart(),key=String(first);
  if(mpFxView.key===key)return;
  Object.assign(mpFxView,{key,from:first,to:Math.min(38,first+9),sort:null,dir:'easy',data:null,pending:false,error:''})
 }
-function mpFxWidth(){const grid=document.querySelector('#manualplan .mp-grid'),root=document.querySelector('#manualplan');return grid?.clientWidth||root?.clientWidth||Math.min(innerWidth,1024)}
-function mpFxCols(width){return Math.max(1,Math.floor((width-192)/80))}
-function mpFxTeam(p,gws){
- const full=mpFxView.data?.teams?.find(t=>+t.id===+p.team_id);
- const shared=state.teamMatrix?.teams?.find(t=>+t.id===+p.team_id);
+function mpFxWidth(){const panel=document.querySelector('#manualplan .mp-fixturepanel'),main=document.querySelector('#manualplan .mp-main'),root=document.querySelector('#manualplan');return panel?.clientWidth||main?.clientWidth||(innerWidth>850?Math.floor((root?.clientWidth||innerWidth)*1.16/2.16)-8:(root?.clientWidth||innerWidth))}
+function mpFxCols(width){return Math.max(1,Math.floor((width-126)/57))}
+function mpFxTeam(id,gws){
+ const full=mpFxView.data?.teams?.find(t=>+t.id===+id);
+ const shared=state.teamMatrix?.teams?.find(t=>+t.id===+id);
  return {weeks:gws.map(g=>full?.weeks?.find(x=>+x.gw===g)||shared?.weeks?.find(x=>+x.gw===g)||null)}
 }
 function mpFxAvg(t){
@@ -256,20 +357,20 @@ function mpFxHeader(key,label,w){
 function mpFixturePanel(w){
  mpFxReset();
  const first=mpFxStart(),gws=Array.from({length:mpFxView.to-mpFxView.from+1},(_,i)=>mpFxView.from+i);
- const by=Object.fromEntries(w.players.map(p=>[p.id,p]));
- let rows=[...w.star,...w.bench].map((id,index)=>({p:by[id],index,team:mpFxTeam(by[id],gws)}));
+ const clubs=mpFxView.data?.teams||state.teamMatrix?.teams||state.catalog?.teams||[];
+ let rows=clubs.map((club,index)=>({club,index,team:mpFxTeam(club.id,gws)}));
  if(mpFxView.sort!==null)rows.sort((a,b)=>mpFxCompare(a,b,mpFxView.sort,mpFxView.dir));
  const cols=mpFxCols(mpFxWidth());mpFxView.cols=cols;
  const opts=(selected)=>Array.from({length:39-first},(_,i)=>first+i).map(g=>'<option value="'+g+'" '+(g===selected?'selected':'')+'>GW'+g+'</option>').join('');
  const blocks=[];
  for(let offset=0;offset<gws.length;offset+=cols){
    const chunk=gws.slice(offset,offset+cols);
-   blocks.push('<div class="mp-tablewrap mp-fixturewrap teamTable"><div class="mp-fx-block-label">GW'+chunk[0]+'–GW'+chunk.at(-1)+' · AVG covers entire selected range</div><table class="mp-table" aria-label="Squad fixtures GW'+chunk[0]+' to GW'+chunk.at(-1)+'"><colgroup><col class="mp-fx-name">'+chunk.map(()=>'<col>').join('')+'<col class="mp-fx-avg"></colgroup><thead><tr><th scope="col">PLAYER</th>'+chunk.map(g=>mpFxHeader(g,'GW'+g,w)).join('')+mpFxHeader('avg','AVG',w)+'</tr></thead><tbody>'+rows.map(({p,team})=>{
+   blocks.push('<div class="mp-tablewrap mp-fixturewrap teamTable"><div class="mp-fx-block-label">GW'+chunk[0]+'–GW'+chunk.at(-1)+' · AVG covers entire selected range</div><table class="mp-table" aria-label="Club fixtures GW'+chunk[0]+' to GW'+chunk.at(-1)+'"><colgroup><col class="mp-fx-name">'+chunk.map(()=>'<col>').join('')+'<col class="mp-fx-avg"></colgroup><thead><tr><th scope="col">TEAM</th>'+chunk.map(g=>mpFxHeader(g,'GW'+g,w)).join('')+mpFxHeader('avg','AVG',w)+'</tr></thead><tbody>'+rows.map(({club,team})=>{
      const avg=mpFxAvg(team);
-     return '<tr data-mp-fx-player="'+p.id+'"><td><button class="mp-rowname mp-profilelink" onclick="mpProfile('+p.id+')">'+imgTag(p,'mp-mini')+'<b>'+esc(p.name)+'</b></button></td>'+chunk.map(g=>{const week=team.weeks[g-mpFxView.from];return '<td>'+(week?matrixCell(week,'FDR'):'<div class="matrixCell blank" title="Canonical fixture data unavailable">—</div>')+'</td>'}).join('')+'<td class="mp-fx-average">'+(avg===null?'—':avg.toFixed(2))+'</td></tr>'
+     return '<tr data-mp-fx-team="'+club.id+'"><td><span class="mp-clubname" title="'+esc(club.name||club.short_name||'')+'">'+esc(club.short_name||club.name||'—')+'</span></td>'+chunk.map(g=>{const week=team.weeks[g-mpFxView.from];return '<td>'+(week?mpCompactVenue(matrixCell(week,'FDR')):'<div class="matrixCell blank" title="Canonical fixture data unavailable">—</div>')+'</td>'}).join('')+'<td class="mp-fx-average">'+(avg===null?'—':avg.toFixed(2))+'</td></tr>'
    }).join('')+'</tbody></table></div>')
  }
- return '<section class="mp-fixturepanel"><div class="mp-sectionbar"><h3>FIXTURES</h3><small>GW'+mpFxView.from+'–GW'+mpFxView.to+'</small></div><div class="mp-range"><label>From <select class="input" data-mp-fx-key="from" onchange="mpFxSetRange(\'from\',this.value)">'+opts(mpFxView.from)+'</select></label><label>Through <select class="input" data-mp-fx-key="to" onchange="mpFxSetRange(\'to\',this.value)">'+opts(mpFxView.to)+'</select></label><span class="tiny">Lower FDR = easier · AVG per fixture</span></div><div class="mp-range-status" role="status">'+(mpFxView.pending?'Loading season fixtures…':mpFxView.error?esc(mpFxView.error)+' <button type="button" class="btn" onclick="mpFxEnsure(true)">Retry fixtures</button>':mpFxView.data?'VORTEX canonical FDR · blanks excluded, doubles counted per fixture':'Using loaded Home fixtures until season data is available.')+'</div>'+blocks.join('')+'</section>'
+ return '<section class="mp-fixturepanel"><div class="mp-sectionbar"><h3>Fixture Table</h3><small>GW'+mpFxView.from+'–GW'+mpFxView.to+' · '+rows.length+' clubs</small></div><div class="mp-range"><label>From <select class="input" data-mp-fx-key="from" onchange="mpFxSetRange(\'from\',this.value)">'+opts(mpFxView.from)+'</select></label><label>Through <select class="input" data-mp-fx-key="to" onchange="mpFxSetRange(\'to\',this.value)">'+opts(mpFxView.to)+'</select></label><span class="tiny">Lower FDR = easier · AVG per fixture</span></div><div class="mp-range-status" role="status">'+(mpFxView.pending?'Loading season fixtures…':mpFxView.error?esc(mpFxView.error)+' <button type="button" class="btn" onclick="mpFxEnsure(true)">Retry fixtures</button>':mpFxView.data?'VORTEX canonical FDR · blanks excluded, doubles counted per fixture':'Using loaded Home fixtures until season data is available.')+'</div>'+blocks.join('')+'</section>'
 }
 function mpFxRedraw(focusKey){
  const old=document.querySelector('#manualplan .mp-fixturepanel'),w=MP.weeks[MP.wi];if(!old||!w)return;
@@ -286,7 +387,7 @@ async function mpFxEnsure(force=false){
    if(!Array.isArray(data.teams)||!data.teams.length||+data.gw!==+key||data.source!=='VORTEX canonical FDR')throw Error('Fixture source or gameweek changed; refresh Plan.');
    mpFxView.data=data
  }catch(e){if(mpFxView.key===key)mpFxView.error='Season fixtures unavailable; loaded Home data retained.'}
- finally{if(mpFxView.key===key){mpFxView.pending=false;mpFxRedraw()}}
+ finally{if(mpFxView.key===key){mpFxView.pending=false;mpFxRedraw();mpRefreshPitchForecasts()}}
 }
 function mpAlignMarket(){
  const market=document.querySelector('#manualplan.active .mp-market'),pitch=document.querySelector('#manualplan.active .mp-pitch'),wrap=market?.querySelector('.mp-tablewrap'),footer=wrap?.nextElementSibling;
@@ -298,7 +399,7 @@ function mpAlignMarket(){
 }
 const mpRenderBeforeRange=renderManualPlan;
 renderManualPlan=function(){
- mpRenderBeforeRange();mpAlignMarket();
+ mpRenderBeforeRange();if(mpFxView.cols!==mpFxCols(mpFxWidth()))mpFxRedraw();mpAlignMarket();
  const pitch=document.querySelector('#manualplan.active .mp-pitch');
  if(mpFxView.observer)mpFxView.observer.disconnect();
  if(pitch&&typeof ResizeObserver!=='undefined'){mpFxView.observer=new ResizeObserver(mpAlignMarket);mpFxView.observer.observe(pitch)}
