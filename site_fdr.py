@@ -4,6 +4,9 @@ from __future__ import annotations
 import json
 import math
 import os
+import time
+from functools import lru_cache
+from urllib.request import Request, urlopen
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -11,6 +14,19 @@ ROOT = Path(__file__).resolve().parent
 DEFAULT_FEED = ROOT / "data" / "fdr" / "forecasts.json"
 MAX_AGE = timedelta(hours=12)
 SOURCE = "VORTEX canonical FDR"
+FEED_URL = "https://raw.githubusercontent.com/mukundacity-glitch/fpl-site/main/data/fdr/forecasts.json"
+
+class FDRUnavailable(RuntimeError):
+    """A fixture cannot be scored without the fresh canonical model."""
+
+@lru_cache(maxsize=1)
+def _remote_payload(minute):
+    request = Request(FEED_URL, headers={"User-Agent": "VORTEX-FDR-site", "Cache-Control": "no-cache"})
+    with urlopen(request, timeout=8) as response:
+        data = response.read(2_000_001)
+    if len(data) > 2_000_000:
+        raise ValueError("Forecast feed exceeds size limit")
+    return json.loads(data)
 
 def instant(value):
     result = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
@@ -67,7 +83,7 @@ def validated_rows(payload, fixtures, teams, now=None):
             if not attack.is_integer() or not defence.is_integer() or abs(overall - (attack + defence) / 2) > 1e-6:
                 invalid.add(fid)
                 continue
-            rows[(fid, tid)] = {"fdr": int(attack), "attack_fdr": int(attack),
+            rows[(fid, tid)] = {"fdr": overall, "attack_fdr": int(attack),
                                "defence_fdr": int(defence), "overall_fdr": overall,
                                "xg": number(r["projected_goals"], 0, 20),
                                "cs_probability": number(r["cs_probability"], 0, 1),
@@ -80,8 +96,9 @@ def validated_rows(payload, fixtures, teams, now=None):
                                              for side in ("team_h", "team_a"))}
 
 def load_rows(fixtures, teams):
-    path = Path(os.environ.get("VORTEX_FDR_FILE", str(DEFAULT_FEED)))
+    path = os.environ.get("VORTEX_FDR_FILE")
     try:
-        return validated_rows(json.loads(path.read_text(encoding="utf-8")), fixtures, teams)
-    except (OSError, ValueError, KeyError, TypeError, OverflowError):
-        return {}
+        payload = json.loads(Path(path).read_text(encoding="utf-8")) if path else _remote_payload(int(time.time() // 60))
+        return validated_rows(payload, fixtures, teams)
+    except (OSError, ValueError, KeyError, TypeError, OverflowError) as exc:
+        raise FDRUnavailable("Fresh VORTEX FDR unavailable; no substitute ratings used") from exc
