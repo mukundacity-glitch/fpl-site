@@ -2173,7 +2173,7 @@ async def team_matrix(horizon: int = 10):
                 cs=int((Decimal(str(m["cs_probability"]))*100).quantize(Decimal("1"), rounding=ROUND_HALF_DOWN))
                 source=m["source"]
                 if source=="VORTEX canonical FDR": advanced_used+=1
-                fxs.append({'opp_short':(opp or {}).get('short_name') or m.get('opp_short') or '?','home':home,'fdr':round(fdr,2),'xg':round(xg,2),'cs_pct':cs,'source':source,
+                fxs.append({'opp_short':(opp or {}).get('short_name') or m.get('opp_short') or '?','home':home,'fdr':round(fdr,2),'xg':float(Decimal(str(xg)).quantize(Decimal('0.01'), rounding=ROUND_HALF_DOWN)),'cs_pct':cs,'source':source,
                             **{k:m[k] for k in ('attack_fdr','defence_fdr','overall_fdr','cs_probability') if k in m}})
             weeks.append({"gw": gw + wi, "fixtures": fxs})
         all_fdr = [float(f["fdr"]) for w in weeks for f in w.get("fixtures", []) if f.get("fdr") is not None]
