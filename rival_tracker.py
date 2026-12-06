@@ -690,7 +690,7 @@ function rvIdentity(p,name){
 }
 async function rvProfile(id){
  if(!Number.isSafeInteger(id)||id<=0)return;
- const dlg=$('#rvHistorical');if(dlg?.open)dlg.close();
+ const dlg=$('#rvHistorical');if(dlg?.open)dlg.close();const playing=$('#rvPlayingDialog');if(playing?.open)playing.close();
  if(!mpProfilePlayer(id,'rival')){try{state.catalog=await api('/api/catalog');}catch(_){}}
  mpProfile(id,'rival');
 }
