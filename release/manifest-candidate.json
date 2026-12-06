@@ -1,0 +1,112 @@
+{
+  "schema_version": 1,
+  "record_date": "2026-12-06",
+  "status": "NO_GO",
+  "scope": "mukundacity-glitch/fpl-site",
+  "repository": {
+    "id": "1386720741",
+    "default_data_branch": "main",
+    "data_commit": "ced8256a04172868fdd78e0ecdb990be7354143e",
+    "data_tree": "73eb4d3af9a737bae1eb7fba7ed1b009d619bf2c",
+    "application_branch": "vercel-python-preview",
+    "candidate_commit": "a3e7b7ccd75beb0575301bc427d471252d45a370",
+    "candidate_tree": "05cccbefaf6b94d71606ca988460ddec7a805156",
+    "latest_merged_pr": 34,
+    "open_prs_at_capture": []
+  },
+  "vercel": {
+    "team": "ermuku-1848",
+    "project_id": "prj_TnVh4fWpTcoLHSsa3JdVspTMscbU",
+    "project": "fpl-site",
+    "framework": "python",
+    "node_config": "26.x",
+    "python_constraint": ">=3.12,<3.15",
+    "actual_python_runtime": null,
+    "production_domain": "fpl-site-five.vercel.app",
+    "production_deployment": null,
+    "production_sha": null,
+    "production_lookup": "404 not_found; three listed production attempts ERROR",
+    "production_attempts": [
+      {
+        "id": "dpl_3g22ZEYadnXjxvECM2bH9Dm9riRo",
+        "sha": "9882bc14e3b023a3dfbe485c11507f9033c499c6"
+      },
+      {
+        "id": "dpl_2cq4R5ptnvveizLuED6eQicmBaGr",
+        "sha": "73a3b380f7eea5913fae9dc0ef1cfc8052abf467"
+      },
+      {
+        "id": "dpl_3iEChheFjv1YyAMJ1XvQaSRDzSZX",
+        "sha": "110bbcc6c9f49761051ad1a315066e1974964bf9"
+      }
+    ],
+    "stable_preview": {
+      "alias": "fpl-site-git-vercel-python-preview-ermuku-1848.vercel.app",
+      "id": "dpl_GDUkgRNmV8RTX1E3f7kunyzJVkae",
+      "sha": "544819d9df8f6a5d7853a91bfcebb1479475b9ac",
+      "status": "READY",
+      "target": "preview",
+      "candidate_ahead_by": 22,
+      "changed_files": 8,
+      "http_smoke_this_run": null
+    },
+    "newest_ready_feature_preview": {
+      "id": "dpl_HJRvtqJ8tyZ3qVmpTw3S3aNZNAqq",
+      "sha": "688bc1f0136c8cb2825e33fb0cc6f00e75e14df9",
+      "url": "fpl-site-fcx552yeh-ermuku-1848.vercel.app",
+      "candidate_ahead_by": 2,
+      "difference": "tests/rival_browser.cjs",
+      "target": "preview"
+    },
+    "production_rollback_target": null,
+    "preview_recovery_candidate": "dpl_GDUkgRNmV8RTX1E3f7kunyzJVkae",
+    "preview_recovery_verified": false
+  },
+  "data": {
+    "season": "2026-2027",
+    "fdr_blob_sha": "fa2762dc73bef3c3b1a2a6d8049c30833f5852af",
+    "fdr_feed": "https://raw.githubusercontent.com/mukundacity-glitch/fpl-site/main/data/fdr/forecasts.json",
+    "fixture_revision": null,
+    "model_snapshot_id": null,
+    "model_version": null,
+    "archive_revision": "5b3fa23c5c5278cc58309236aba137872c7668bf",
+    "archive_revision_type": "Git tree SHA, not validated VORTEX archive checksum",
+    "historical_vortex_archive_checksum": null,
+    "history_prediction_files": [
+      "GW6.json",
+      "GW15.json"
+    ],
+    "history_classification": "FPL ep_next; generated empty; not verified VORTEX pre-deadline snapshots",
+    "match_history": {
+      "application": "2025/26 GW1–38; 2026/27 GW1–13",
+      "main": "2026/27 GW1–14"
+    },
+    "external_sources": [
+      "Official FPL API",
+      "olbauday/FPL-Core-Insights (raw historical data; attribution/terms review required)",
+      "VORTEX imported FDR pipeline",
+      "wc_fh forecast compatibility loader",
+      "Premier League assets",
+      "Google News RSS",
+      "YouTube feed"
+    ]
+  },
+  "checks": {
+    "candidate_push_security_scan": {
+      "id": 47710621542,
+      "conclusion": "success"
+    },
+    "candidate_vercel_status": "failure; build-rate-limit link",
+    "full_candidate_suite": "not verified this run",
+    "production_smoke": "not run",
+    "preview_smoke": "not run"
+  },
+  "blockers": [
+    "No READY production deployment or verified production rollback target",
+    "Stable preview is 22 commits behind candidate",
+    "Candidate deployment status failure",
+    "Model snapshot/fixture revision and historical VORTEX archive provenance unverified",
+    "Runtime smoke and complete test evidence absent"
+  ],
+  "production_authorized": false
+}
