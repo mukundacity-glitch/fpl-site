@@ -45,3 +45,5 @@ authenticated preview verification, remaining source/artifact review and
 activation of scheduled/Phase 12 ingestion.
 
 The real-data CI found 92 COVID-resumption match records in 2019/20 carrying original provider round labels 39–47. The normalized database preserves all matches and the original labels, but leaves the official FPL GW mapping null until verified; these records are excluded from gameweek-based averages. The source CSV is unchanged.
+
+CI uncovered four legitimate same-date/model snapshot names shared by adjacent gameweeks. The database now includes the gameweek in the archived snapshot identity. Original names, model values and source checksums are unchanged. A regression requires all 41 alternate-model snapshots to validate without quarantine.

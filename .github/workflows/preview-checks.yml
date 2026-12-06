@@ -31,7 +31,9 @@ jobs:
       - name: Run offline regression tests
         run: python3 -m unittest discover -s tests -v
       - name: Validate immutable archive and generate offline database
-        run: python3 historical_archive.py --database /tmp/vortex-history.sqlite --report /tmp/vortex-history-validation.json
+        run: |
+          python3 historical_archive.py --database /tmp/vortex-history.sqlite --report /tmp/vortex-history-validation.json
+          python3 -c 'import json; r=json.load(open("/tmp/vortex-history-validation.json")); print("ARCHIVE_SHA256="+json.dumps(r["checksums"],separators=(",",":")))'
       - name: Parse hosted browser JavaScript
         run: |
           python3 - <<'PY'

@@ -241,7 +241,7 @@ def typescript_package(db, doc, path, official):
         row = weeks[gw]
         rows.append((pid, roster[pid]["code"], row["points"], row["expectedMinutes"]))
     # File identity keeps multiple genuine observations of the same input distinct.
-    sid = Path(path).name.removesuffix(".json.gz")
+    sid = f"gw{gw}/" + Path(path).name.removesuffix(".json.gz")
     store_predictions(db, (season, gw, "typescript", version, sid, generated.isoformat(),
                           deadline.isoformat(), path, "calibration_unverified"), rows)
     return season, gw, version, sid, doc["inputId"], deadline, set(roster)

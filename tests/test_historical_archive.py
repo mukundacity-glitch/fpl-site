@@ -102,6 +102,10 @@ class HistoricalArchiveTests(unittest.TestCase):
     def test_model_families_remain_separate(self):
         versions = self.report["model_coverage"]
         self.assertTrue(any(r["family"] == "typescript" for r in versions))
+        # Same date/model at the boundary of two gameweeks is not a duplicate.
+        self.assertEqual(self.db.execute("SELECT count(*) FROM snapshot WHERE family='typescript'").fetchone()[0], 41)
+        self.assertEqual(self.report["quarantined"], [])
+        self.assertEqual(self.db.execute("SELECT count(DISTINCT gw) FROM snapshot WHERE family='typescript'").fetchone()[0], 6)
         self.assertTrue(any(r["family"] == "phase12" for r in versions))
         for row in self.db.execute("SELECT family,version FROM snapshot"):
             self.assertEqual(row[0] == "typescript", row[1].startswith("typescript-mechanistic-"))
