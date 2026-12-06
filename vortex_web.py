@@ -193,6 +193,14 @@ def app(environ, start_response):
     if not _slots.acquire(timeout=5):
         return err(429, "Hosted preview is busy. Retry shortly.", [("Retry-After", "5")])
     try:
+        # Plan-only season fixture range; reuse the canonical Home matrix builder.
+        # The default ten-GW route and every projection/replay path stay unchanged.
+        if path == "/api/plan-fixture-matrix" and method in ("GET", "HEAD"):
+            try:
+                result = asyncio.run(vortex.team_matrix(38, plan_season=True))
+            except Exception:
+                return err(502, "Fresh canonical VORTEX fixture difficulty unavailable.")
+            return _response(environ, start_response, 200, json.dumps(result, ensure_ascii=False).encode())
         if path.startswith("/api/mini-leagues/") and method == "GET":
             parts = path.removeprefix("/api/mini-leagues/").split("/")
             if not parts or not rival_tracker.valid_id(parts[0]):

@@ -2148,17 +2148,19 @@ def _team_projected_goals(own_team: dict | None, opp_team: dict | None, home: bo
     return round(_clamp(base * f * strength, 0.28, 3.35), 2)
 
 
-async def team_matrix(horizon: int = 10):
+async def team_matrix(horizon: int = 10, *, plan_season: bool = False):
     """Return the next-10-GW planning matrix for every FPL club.
 
     The window always starts with FPL's next gameweek, never the currently
     active gameweek. All ratings, projected goals and clean-sheet probabilities
     come from the same verified VORTEX export. Double gameweeks preserve each fixture.
     """
-    horizon = max(1, min(int(horizon), 10))
+    horizon = max(1, min(int(horizon), 38 if plan_season else 10))
     boot, fx = await asyncio.gather(bootstrap(), fixtures())
     _, tmap = maps(boot)
     gw = next_planning_gw(boot)
+    if plan_season:
+        horizon = min(horizon, max(0, 39 - gw))
     fi = fixture_index(fx, tmap, gw, horizon)
     advanced_used=0
     teams = []
