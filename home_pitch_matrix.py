@@ -139,25 +139,38 @@ FORECAST_JS = r"""
 function vxForecastSelect(){
  return '<select class="input vxHistorySelect" aria-label="Gameweek statistic" data-vx-focus="history-metric" onchange="vxHistoryMetric=this.value;vxHomePages.history=0;vxHomePages.forecast=0;homeRender()">'+vxHistoryMetrics.map(([k,l])=>'<option value="'+k+'" '+(k===vxHistoryMetric?'selected':'')+'>'+esc(l)+'</option>').join('')+'</select>'
 }
-async function vxForecastRetry(){
- try{await ensurePlayerDb(true)}catch(e){toast(e.message||'Forecast unavailable')}finally{homeRender()}
+let vxForecastPlayers=[],vxForecastBusy=false,vxForecastAttempt=0,vxForecastAt=0,vxForecastError='';
+const VX_FORECAST_REFRESH=300000;
+async function vxForecastRefresh(force=false){
+ if(vxForecastBusy||(!force&&(Date.now()-vxForecastAttempt<60000||Date.now()-vxForecastAt<VX_FORECAST_REFRESH)))return;
+ vxForecastBusy=true;vxForecastAttempt=Date.now();vxForecastError='';
+ try{
+   const d=await api('/api/players?horizon=10');
+   if(!Array.isArray(d?.players)||!d.players.length)throw Error('No VORTEX forecast data returned');
+   vxForecastPlayers=d.players;vxForecastAt=Date.now();
+ }catch(e){vxForecastError=e.message||'Forecast unavailable';if(force)toast(vxForecastError)}
+ finally{vxForecastBusy=false;homeRender()}
 }
+function vxForecastRetry(){return vxForecastRefresh(true)}
+setInterval(()=>{if(document.visibilityState==='visible'&&$('#pitch')?.classList.contains('active')&&vxHistoryMetric==='xpts')vxForecastRefresh()},60000);
 function vxRenderForecast(players,tmap){
  const root=$('#homeHistory');if(!root)return;
  const gw=Number(state.teamMatrix?.gw),gws=Number.isInteger(gw)&&gw>=1&&gw<=38?Array.from({length:Math.min(5,39-gw)},(_,i)=>gw+i):[];
- const pool=new Map((state.playerDb||[]).filter(p=>!p._fallback&&Array.isArray(p.weeks)&&+p.weeks[0]?.gw===gw).map(p=>[+p.id,p]));
+ const pool=new Map([...(state.playerDb||[]),...vxForecastPlayers].filter(p=>!p._fallback&&Array.isArray(p.weeks)&&p.weeks.some(w=>+w.gw===gw)).map(p=>[+p.id,p]));
  const rows=players.filter(p=>!p.removed&&pool.has(+p.id)).map(p=>{
    const model=pool.get(+p.id),r={p,model,player:p.web_name,avg:null};
    for(const g of gws)r['gw'+g]=mpNum(model.weeks.find(w=>+w.gw===g)?.xpts);
    return r
  });
+ if(gws.length&&players.length&&document.visibilityState==='visible'&&$('#pitch')?.classList.contains('active'))void vxForecastRefresh();
  if(!gws.length||!rows.length){
-   vxHomePut(root,'<div class="hp"><div class="hpHead"><h3>PAST + NEXT 5 GW FORECAST</h3>'+vxForecastSelect()+'</div><div class="hpEmpty">Waiting for the existing VORTEX player forecasts and canonical fixtures.</div><button class="btn" onclick="vxForecastRetry()">RETRY</button></div>');return
+   const message=vxForecastError?'Forecast refresh failed: '+vxForecastError:'Loading VORTEX player forecasts and canonical fixtures…';
+   vxHomePut(root,'<div class="hp"><div class="hpHead"><h3>PAST + NEXT 5 GW FORECAST</h3>'+vxForecastSelect()+'</div><div class="hpEmpty" role="status">'+esc(message)+'</div><button class="btn" onclick="vxForecastRetry()">RETRY</button></div>');return
  }
  const sort=vxHomeSortState.forecast;
  if(sort.k==='avg'||(sort.k.startsWith('gw')&&!gws.includes(+sort.k.slice(2))))sort.k='gw'+gw;
  const cols=[['player','PLAYER'],[null,gw>1?'AVG xPts GW1–'+(gw-1):'PAST xPts'],...gws.map(g=>['gw'+g,'GW'+g])];
- const note='Historical VORTEX xPts archive unavailable; past values are not reconstructed from actual points or official ep_next. Future xPts uses the existing player model. — = unavailable.';
+ const note='Historical VORTEX xPts archive unavailable; past values are not reconstructed from actual points or official ep_next. Future xPts uses the existing player model. — = unavailable.'+(vxForecastError?' Refresh failed; showing available forecasts.':vxForecastAt?' Updated '+new Date(vxForecastAt).toLocaleTimeString()+'.':'');
  const markup=vxHomePaged('forecast','PAST + NEXT 5 GW FORECAST',vxForecastSelect(),cols,rows,r=>'<tr><td>'+vxHomePlayer(r.p,tmap)+'</td><td class="vxForecastPast">—</td>'+gws.map(g=>{
    const canonical=mpHomeWeek(r.model,g),fx=canonical?mpCompactVenue(sharedFixtureChip(r.model,g,'vxForecastFixture')):'<span class="vxForecastFixture blank">—</span>';
    return '<td class="vxForecastCell">'+fx+'<b class="vxForecastPoints">'+mpFmt(r['gw'+g])+'</b></td>'
