@@ -18,7 +18,7 @@ const {execFileSync}=require('node:child_process');
    if(tx){const gw=+tx[2],id=+tx[1];return route.fulfill({json:{id,gw,count:1,hits:4,delta:gw===14?5:-2,complete:true,final:gw!==14,rows:[{type:3,matched:true,out:{id:22,name:gw===14?'Fixture out':'Earlier out',type:3,points:gw===14?3:6,has_temporary_code:true},in:{id:21,name:gw===14?'Fixture in':'Earlier in',type:3,points:gw===14?12:8,has_temporary_code:true}}]}})}
 
    const rank=url.pathname.match(/^\/api\/rivals\/(\d+)\/rank-insights\/(10000|100000)$/);
-   if(rank)return route.fulfill({json:{gw:14,limit:+rank[2],target:20,sample:20,transfer_sample:20,transfers:[{out:{id:1,name:'Player 1',points:3,has_temporary_code:true},in:{id:5,name:'Player 5',points:8,has_temporary_code:true},percent:15,delta:5}],threats:[{player:{id:1,name:'Player 1',points:3,has_temporary_code:true},eo_delta:-50,lost:1.5,status:'played',owned:true,bench:false,price_pressure:34}]}});
+   if(rank)return route.fulfill({json:{gw:14,limit:+rank[2],target:100,sample:100,transfer_sample:100,near_sample:100,above_sample:50,below_sample:50,anchor_rank:123,history_sample:100,incoming_history:{'12':[{player:{id:1,name:'Player 1',has_temporary_code:true},count:34,percent:34}]},archive:{gw:12,date:'2026-12-01',sample:100,incoming:[{player:{id:5,name:'Player 5',has_temporary_code:true},count:32,percent:32}]},transfers:[{out:{id:1,name:'Player 1',points:3,has_temporary_code:true},in:{id:5,name:'Player 5',points:8,has_temporary_code:true},percent:15,delta:5}],threats:[{player:{id:111,name:'Unowned player',points:3,has_temporary_code:true},near_eo:50,elite_eo:60,lost:1.5,elite_loss:1.8,status:'played',price_tenths:70,price_change_tenths:1}]}});
    if(url.pathname==='/api/rivals-market')return route.fulfill({json:{source_time:1760000000,gw:14,next_gw:15,players:[{id:111,name:'Fixture outgoing',element_type:4,team_id:4,price_tenths:55,transfers_out_event:1000,transfers_in_event:20,status:'a'},{id:1001,name:'Fixture incoming',element_type:4,team_id:20,price_tenths:50,transfers_in_event:2500,transfers_out_event:100,status:'a'},{id:1002,name:'Wrong position',element_type:3,team_id:20,price_tenths:50,transfers_in_event:9000,transfers_out_event:0,status:'a'}]}});
    if(url.pathname.startsWith('/api/manual-plan/profile/'))return route.fulfill({json:{history:[],totals:{},ranks:{}}});
    if(url.pathname==='/')return route.fulfill({body:html,contentType:'text/html'});
@@ -94,6 +94,11 @@ const {execFileSync}=require('node:child_process');
   await page.locator('#rivals .rv-pop-row').first().waitFor();
   assert.equal(await page.locator('#rivals .rv-pop-row .rv-history-photo').count(),2);
   assert.equal(await page.locator('#rivals .rv-threat-row .rv-history-photo').count(),1);
+  assert(await page.locator('#rivals .rv-threat-row').getByText('£7.0m',{exact:true}).isVisible());
+  await page.getByRole('combobox',{name:'Rank transfer gameweek'}).selectOption('archive');
+  assert(await page.locator('#rivals .rv-in-row').getByText('32.0%',{exact:true}).isVisible());
+  await page.getByRole('combobox',{name:'Rank transfer gameweek'}).selectOption('current');
+  assert.equal(await page.locator('#rivals .rv-pop-row').count(),1);
   assert.equal(await page.locator('#rivals').getByText('VORTEX · YOUR RANK IMPROVEMENT PLAN',{exact:true}).count(),0);
   await page.getByRole('combobox',{name:'Rank group'}).selectOption('100000');
   await page.locator('#rivals .rv-rank-card').getByText('POPULAR TRANSFERS · TOP 100K SAMPLE',{exact:true}).waitFor();
