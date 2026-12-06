@@ -5,6 +5,7 @@ on:
     paths:
       - 'vortex_web.py'
       - 'home_pitch_matrix.py'
+      - 'home_history.py'
       - 'home_pitch_matrix.json'
       - 'vercel.json'
       - 'pyproject.toml'
