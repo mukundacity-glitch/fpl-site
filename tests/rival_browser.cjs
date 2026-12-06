@@ -33,12 +33,12 @@ const {execFileSync}=require('node:child_process');
   await page.goto('https://vortex.test/');
   // Shared design tokens are applied to the real hosted document in either theme.
   const colors=await page.evaluate(()=>{const s=getComputedStyle(document.documentElement);return ['--vx-surface','--vx-control','--vx-accent','--vx-action'].map(k=>s.getPropertyValue(k).trim())});
-  assert.deepEqual(colors,['#081522','#142b3e','#55dce7','#087c59']);
+  assert.deepEqual(colors,['#091723','#142b3e','#5ddce7','#087d60']);
   const luminance=h=>{let c=h.slice(1).match(/../g).map(x=>parseInt(x,16)/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4);return c[0]*.2126+c[1]*.7152+c[2]*.0722};
-  for(const [fg,bg] of [['#f4f9ff','#081522'],['#f4f9ff','#142b3e'],['#55dce7','#081522'],['#ffffff','#087c59'],['#a8bfce','#0b1a27']]){
+  for(const [fg,bg] of [['#f8fafc','#091723'],['#f8fafc','#142b3e'],['#5ddce7','#091723'],['#ffffff','#087d60'],['#a7bacb','#102333']]){
     let a=luminance(fg),b=luminance(bg);assert((Math.max(a,b)+.05)/(Math.min(a,b)+.05)>=4.5,'theme contrast '+fg+' '+bg)
   }
-  assert.equal(await page.locator('header.top').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(8, 21, 34)');
+  assert.equal(await page.locator('header.top').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(9, 23, 35)');
   const community=page.locator('#vxCommunityStrip');
   await community.waitFor();
   assert.equal(await community.locator('a svg').count(),5);
@@ -387,7 +387,7 @@ const {execFileSync}=require('node:child_process');
   assert(await page.locator('#manualplan .mp-week-controls').evaluate(e=>e.children[0].tagName==='B'&&e.children[1].classList.contains('mp-plan-actions')&&e.children[2].classList.contains('mp-chip-controls')));
   const plan=page.locator('#manualplan'),more=plan.locator('.mp-more summary');
   const undo=plan.getByRole('button',{name:'Undo',exact:true}),redo=plan.getByRole('button',{name:'Redo',exact:true});
-  assert.equal(await undo.evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(25, 94, 185)');
+  assert.equal(await undo.evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(32, 95, 183)');
   await undo.click();
   assert.equal(await page.evaluate(()=>MP.weeks[0].n),0);
   await redo.click();
@@ -398,8 +398,8 @@ const {execFileSync}=require('node:child_process');
   await plan.getByRole('button',{name:'Reset plan',exact:true}).click();
   const reset=page.locator('#mpResetDialog');
   assert(await reset.isVisible());
-  assert.equal(await reset.getByRole('button',{name:'Cancel',exact:true}).evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(184, 32, 56)');
-  assert.equal(await reset.getByRole('button',{name:'OK',exact:true}).evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(67, 223, 140)');
+  assert.equal(await reset.getByRole('button',{name:'Cancel',exact:true}).evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(20, 43, 62)');
+  assert.equal(await reset.getByRole('button',{name:'OK',exact:true}).evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(190, 35, 64)');
   await reset.getByRole('button',{name:'Cancel',exact:true}).click();
   assert.equal(await page.evaluate(()=>MP.weeks[0].n),1);
   await more.click();
@@ -506,8 +506,8 @@ const {execFileSync}=require('node:child_process');
   }
   await page.evaluate(()=>showTab('settings'));
   const settingsButton=page.locator('#settings .btn.primary').first();
-  assert.equal(await settingsButton.evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(8, 124, 89)');
-  assert.equal(await page.locator('#settings .card').first().evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(11, 26, 39)');
+  assert.equal(await settingsButton.evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(8, 125, 96)');
+  assert.equal(await page.locator('#settings .card').first().evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(16, 35, 51)');
   await settingsButton.focus();await page.keyboard.press('Tab');
   assert(await page.evaluate(()=>document.activeElement.matches(':focus-visible')&&getComputedStyle(document.activeElement).outlineStyle!=='none'));
   await page.evaluate(()=>setTheme('light'));
