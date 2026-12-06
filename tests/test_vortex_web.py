@@ -240,6 +240,17 @@ assert.equal(vxTopFitRows(1200,53,181),19);
             self.assertIn(key, matrix)
         self.assertIn(".mp-profile .mp-table{font-size:15px!important", page)
 
+
+    def test_profile_fixture_table_and_readable_stats(self):
+        from vortex_web import web_html
+        page = web_html()
+        self.assertIn("vxProfileFixtureTable(p)", page)
+        self.assertIn("let html=matrixCell(week,'FDR')", page)
+        self.assertIn("let week=mpHomeWeek(p,gw)", page)
+        self.assertIn("vxProfileClub(r.opponent,r.opponent)", page)
+        self.assertIn(".mp-profile .mp-chart span,.mp-profile .mp-chart small{font-size:14px!important", page)
+        self.assertIn(".mp-profile .mp-profsect h4,.mp-profile #mpProfileDetail h3{color:#55efab", page)
+
     def test_top_performer_metric_columns(self):
         from vortex_web import web_html
         page = web_html()

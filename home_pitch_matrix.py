@@ -13,7 +13,8 @@ def apply(page):
     if page.count("</style></head>") != 1:
         raise RuntimeError("Home style anchor changed")
     page = compact_matrix_header(page)
-    return page.replace("</style></head>", PATCH["css"] + COMPACT_CSS + "\n</style></head>", 1)
+    page = readable_profile(page)
+    return page.replace("</style></head>", PATCH["css"] + COMPACT_CSS + PROFILE_CSS + "\n</style></head>", 1)
 
 def compact_matrix_header(page):
     """Update only the hosted Home matrix header and profile history typography."""
@@ -60,4 +61,59 @@ html[data-theme=dark] #pitch .homeMatrix .vxMatrixHeading h3 span:last-child{col
 .mp-profile .mp-table td:first-child,.mp-profile .mp-table th:first-child{text-align:left}
 .mp-profile #mpProfileDetail h3{font-size:20px;line-height:1.2;margin:14px 0 9px}
 .mp-profile .mp-tablewrap{overflow-x:auto;max-width:100%}
+"""
+
+def readable_profile(page):
+    """Profile-only fixture and typography presentation."""
+    start = page.index("function mpRenderProfile(){")
+    end = page.index("\n", start)
+    render = page[start:end]
+    fixture = '<div class="mp-weektable">${p.weeks.map((x,i)=>`<div><small>GW${x.gw}</small>${mpFixture(p,i)}<b>${mpFmt(mpNum(x.xpts))}</b></div>`).join(\'\')}</div>'
+    if render.count(fixture) != 1:
+        raise RuntimeError("Profile fixture strip anchor changed")
+    render = render.replace(fixture, '${vxProfileFixtureTable(p)}')
+    render = render.replace('${badgeTag(p)} ${vxTeamText(p.team_id??p.team_short,p.team)}', '${vxProfileClub(p.team_id??p.team_short,p.team)}')
+    page = page[:start] + render + page[end:]
+    start = page.index("function mpProfileBody(p,d,w){")
+    end = page.index("\n", start)
+    body = page[start:end]
+    body = body.replace('${esc(r.opponent)}', '${vxProfileClub(r.opponent,r.opponent)}')
+    body = body.replace("esc(f.opp_short)+' ('", "vxProfileClub(f.opp_short,f.opp_short)+' ('")
+    body = body.replace('${mpFixture(p,i)}', '${vxProfileFixtureCell(p,x.gw)}')
+    page = page[:start] + PROFILE_JS + "\n" + body + page[end:]
+    start = page.index("function vxProfileSummary(p,d,w){")
+    end = page.index("\n", start)
+    summary = page[start:end]
+    summary = summary.replace("(team?teamBadge(team):'')+vxTeamText(o,o)", "vxProfileClub(o,o)")
+    return page[:start] + summary + page[end:]
+
+
+PROFILE_JS = r"""
+function vxProfileClub(key,label){let team=vxFindTeam(key);return '<span class="vxProfileClub">'+vxTeamText(key,label)+(team?teamBadge(team):'')+'</span>'}
+function vxProfileFixtureCell(p,gw){let week=mpHomeWeek(p,gw);if(!week)return '<div class="matrixCell blank">—</div>';let html=matrixCell(week,'FDR');for(let f of week.fixtures||[]){let name=vxTeamText(f.opp_short,f.opp_short);html=html.replace(name,vxProfileClub(f.opp_short,f.opp_short))}return html}
+function vxProfileFixtureTable(p){let weeks=p.weeks||[];if(!weeks.length)return '<p class="tiny">Fixture data unavailable.</p>';return '<div class="vxProfileFixtureScroll" tabindex="0" aria-label="Upcoming fixture difficulty"><table class="vxProfileFixtureTable"><thead><tr><th>GAMEWEEK</th>'+weeks.map(w=>'<th scope="col">GW'+esc(w.gw)+'</th>').join('')+'</tr></thead><tbody><tr><th scope="row">FDR</th>'+weeks.map(w=>'<td>'+vxProfileFixtureCell(p,w.gw)+'</td>').join('')+'</tr><tr><th scope="row">xPts</th>'+weeks.map(w=>'<td><b>'+mpFmt(mpNum(w.xpts))+'</b></td>').join('')+'</tr></tbody></table></div>'}
+"""
+
+PROFILE_CSS = """
+/* Player profile only. Preserve the canonical FDR cells and model. */
+.mp-profile .mp-profsect h4,.mp-profile #mpProfileDetail h3{color:#55efab!important;font-size:18px!important;font-weight:850;line-height:1.3;letter-spacing:.025em}
+html[data-theme=light] .mp-profile .mp-profsect h4,html[data-theme=light] .mp-profile #mpProfileDetail h3{color:#087b34!important;filter:hue-rotate(180deg) invert(1)}
+.mp-profile .mp-profsect h4 span{font-size:16px!important}
+.mp-profile .mp-transfernums{font-size:16px!important}
+.mp-profile .mp-chart>div{min-height:115px;flex:1 0 32px}
+.mp-profile .mp-chart span,.mp-profile .mp-chart small{font-size:14px!important;font-weight:750;line-height:1.4}
+.mp-profile .mp-profsect .tiny,.mp-profile .mp-statrow,.mp-profile .mp-pointsummary small,.mp-profile .vxProfileKpis small,.mp-profile .vxProfileForm small,.mp-profile .vxProfileForm span,.mp-profile .mp-profilefixtures>div{font-size:15px!important;line-height:1.4}
+.mp-profile .vxProfileKpis b,.mp-profile .vxProfileForm b{font-size:18px!important}
+.mp-profile .mp-statrow b{font-size:16px!important}
+.mp-profile .vxProfileClub{display:inline-flex!important;align-items:center;gap:4px;white-space:nowrap;vertical-align:middle;font-size:inherit!important}
+.mp-profile .vxProfileClub .teamBadge{display:inline-block!important;width:18px!important;height:18px!important;object-fit:contain;flex:0 0 18px!important;margin:0!important}
+.mp-profile .vxProfileFixtureScroll{overflow-x:auto;max-width:100%;padding:2px 0 8px;scrollbar-width:thin}
+.mp-profile .vxProfileFixtureTable{border-collapse:separate;border-spacing:3px 3px;min-width:100%;width:max-content;font-size:14px;font-family:Arial,"Liberation Sans",sans-serif;text-align:center;font-variant-numeric:tabular-nums}
+.mp-profile .vxProfileFixtureTable th{white-space:nowrap;padding:3px 4px;font-weight:800}
+.mp-profile .vxProfileFixtureTable td{min-width:64px;padding:0;vertical-align:middle}
+.mp-profile .vxProfileFixtureTable .matrixCell,.mp-profile .mp-profilefixtures .matrixCell{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:44px;min-width:62px;gap:3px;padding:4px 3px;margin:0;line-height:1.2;border-radius:5px}
+.mp-profile .vxProfileFixtureTable .matrixCell b,.mp-profile .mp-profilefixtures .matrixCell b{font-size:16px!important}
+.mp-profile .vxProfileFixtureTable .matrixCell small,.mp-profile .mp-profilefixtures .matrixCell small{font-size:12px!important;white-space:nowrap}
+.mp-profile .vxProfileFixtureTable tbody tr:last-child b{font-size:15px}
+.mp-profile .vxProfileFixtureTable th:first-child{font-size:13px}
 """
