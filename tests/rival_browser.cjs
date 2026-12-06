@@ -255,6 +255,26 @@ const {execFileSync}=require('node:child_process');
   await page.evaluate(()=>mpBuy(21));
   assert.equal(await page.locator('#manualplan .mp-transfer-reset').count(),1);
   assert(await page.locator('#manualplan .mp-transfer-row').first().textContent().then(s=>s.includes('Plan 2')&&s.includes('£5.2m')&&s.includes('New 21')&&s.includes('£6.0m')));
+  // Complete transfer pills must remain on one line at desktop width.
+  await page.evaluate(()=>{
+    const w=MP.weeks[0],fixture={...w,moves:[
+      {out:'Muharemović',out_id:2,out_price:52,in:'Gabriel',in_id:21,in_price:82},
+      {out:'Tavernier',out_id:3,out_price:66,in:'B. Fernandes',in_id:23,in_price:116}
+    ]};
+    document.querySelector('#manualplan .mp-transfer-summary').outerHTML=mpTransferSummary(fixture);
+    mpFitTransferRows();
+  });
+  assert.equal(await page.locator('#manualplan .mp-transfer-row').count(),2);
+  assert(await page.locator('#manualplan .mp-transfer-row').evaluateAll(rows=>rows.every(row=>{
+    const children=[...row.children].map(e=>e.getBoundingClientRect());
+    const first=children[0];
+    return !row.classList.contains('mp-transfer-narrow')&&row.scrollWidth<=row.clientWidth+1&&children.every(r=>Math.abs((r.top+r.bottom)/2-(first.top+first.bottom)/2)<3)&&children.every((r,i)=>!i||r.left>=children[i-1].right-1);
+  })));
+  await page.setViewportSize({width:375,height:700});
+  await page.evaluate(()=>mpFitTransferRows());
+  assert(await page.locator('#manualplan .mp-transfer-row').evaluateAll(rows=>rows.every(row=>row.scrollWidth<=row.clientWidth+1)));
+  await page.setViewportSize({width:1440,height:900});
+  await page.evaluate(()=>renderManualPlan());
   await page.evaluate(()=>{mpReplace(21);mpBuy(22)});
   assert.equal(await page.locator('#manualplan .mp-transfer-reset').count(),1);
   await page.locator('#manualplan .mp-transfer-reset').first().click();
