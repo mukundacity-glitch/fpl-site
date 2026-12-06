@@ -553,7 +553,7 @@ const {execFileSync}=require('node:child_process');
     const player={id:99001,web_name:'Forecast Test',team:1,element_type:3,has_temporary_code:true};
     try{
       state.teamMatrix={gw:15,teams:[{id:1,short_name:'ARS',weeks}]};
-      state.playerDb=[{...player,team_id:1,weeks}];vxHistoryMetric='xpts';
+      state.playerDb=[{...player,team_id:1,weeks:[{gw:14,xpts:0,fixtures:[]},...weeks]}];vxHistoryMetric='xpts';
       vxRenderForecast([player],new Map([[1,{id:1,short_name:'ARS'}]]));
       const root=document.querySelector('#homeHistory'),table=root.querySelector('.vxTable-forecast');
       const cols=[...table.querySelectorAll('th')].map(e=>e.textContent.trim().replace(/[↑↓↕]/g,'').trim());
