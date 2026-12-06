@@ -109,7 +109,7 @@ init().then(()=>{assert.deepEqual(calls,['manager','catalog']);assert.equal(stat
         self.assertIn('grid-template-columns:minmax(0,.90fr) minmax(0,1.10fr)', page)
         self.assertIn("grp('GK').map(p=>pcard(p))", page)
         self.assertIn("grp('FWD').map(p=>pcard(p))", page)
-        self.assertIn('20-TEAM FIXTURE MATRIX', page)
+        self.assertIn('Fixture Difficulty Rating Table', page)
 
     def test_home_pitch_palette(self):
         from vortex_web import web_html
@@ -118,7 +118,7 @@ init().then(()=>{assert.deepEqual(calls,['manager','catalog']);assert.equal(stat
         self.assertIn("--vx-score:#36013a", page)
         self.assertIn("#pitch .homeSquad .pCard .stat", page)
         self.assertIn("#pitch .homeSquad .benchBox", page)
-        self.assertIn("20-TEAM FIXTURE MATRIX", page)
+        self.assertIn("Fixture Difficulty Rating Table", page)
 
     def test_home_dashboard_stage2(self):
         from vortex_web import web_html
@@ -225,6 +225,20 @@ assert.equal(vxTopFitRows(1200,53,181),19);
                        "vortexMetricRound(r.value,2).toFixed(2)"):
             self.assertIn(marker, page)
         self.assertNotIn("T=HOME.tm?.teams||state.teamMatrix?.teams", page)
+
+
+    def test_compact_matrix_header_and_profile_history(self):
+        from vortex_web import web_html
+        page = web_html()
+        home = next(line for line in page.splitlines() if line.startswith("function renderPitchInner()"))
+        matrix = next(line for line in page.splitlines() if line.startswith("function renderTeamMatrix()"))
+        self.assertIn("Fixture Difficulty Rating Table", home)
+        self.assertNotIn("NEXT 10", home)
+        self.assertNotIn("SWIPE LEFT", matrix)
+        self.assertNotIn("GW${first}–GW${last}", matrix)
+        for key in ("vxMatrixTab-fdr", "vxMatrixTab-xg", "vxMatrixTab-cs", "aria-pressed"):
+            self.assertIn(key, matrix)
+        self.assertIn(".mp-profile .mp-table{font-size:15px!important", page)
 
     def test_top_performer_metric_columns(self):
         from vortex_web import web_html
