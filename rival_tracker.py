@@ -37,6 +37,7 @@ def estimate_ft(history, first_gw, last_gw):
         if chips.get(gw) in ("wildcard", "freehit"):
             if hit:
                 return None
+            continue  # WC/FH preserve the opening allowance.
         else:
             if hit != 4 * max(0, n - ft):
                 return None
@@ -48,6 +49,42 @@ def estimate_ft(history, first_gw, last_gw):
 def rank_movement(current, previous):
     a, b = current.get("overall_rank"), previous.get("overall_rank")
     return b - a if type(a) is int and type(b) is int and a > 0 and b > 0 else None
+
+
+def published_rank(entry, history, gw):
+    rows = [r for r in history.get("current", []) if type(r.get("event")) is int and gw and r["event"] <= gw]
+    rank = entry.get("summary_overall_rank")
+    valid = lambda n: type(n) is int and n > 0
+    latest = max(rows, key=lambda r:r["event"], default={})
+    if not valid(rank):
+        rank = latest.get("overall_rank")
+        anchor = latest
+    else:
+        anchor = max((r for r in rows if r.get("overall_rank")==rank and r.get("total_points")==entry.get("summary_overall_points")),key=lambda r:r["event"],default={})
+    prior = next((r for r in rows if r["event"]==anchor.get("event",0)-1),{})
+    current = next((r for r in rows if r["event"]==gw),{})
+    return {"official_rank":rank if valid(rank) else None,
+            "rank_gw":anchor.get("event"), "rank_change":rank_movement({"overall_rank":rank},prior),
+            "gw_rank":current.get("rank") if valid(current.get("rank")) else None}
+
+
+def season_summary(history):
+    if not isinstance(history.get("past"),list):
+        return {"season_count":None,"season_avg":None,"season_avg_n":0}
+    rows={r["season_name"]:r for r in history["past"] if isinstance(r.get("season_name"),str) and r["season_name"]}
+    last=sorted(rows,reverse=True)[:3]
+    ranks=[rows[k].get("rank") for k in last]
+    return {"season_count":len(rows),"season_avg":round(sum(ranks)/len(ranks)) if ranks and all(type(v) is int and v>0 for v in ranks) else None,"season_avg_n":len(last)}
+
+
+def finance_summary(entry, eh, pick_gw):
+    if pick_gw and entry.get("current_event")==pick_gw and all(type(entry.get(k)) is int for k in ("last_deadline_value","last_deadline_bank")):
+        value,bank=entry["last_deadline_value"],entry["last_deadline_bank"]
+    else:
+        value,bank=eh.get("value"),eh.get("bank")
+    if type(value) is not int or type(bank) is not int or not 0<=bank<=value:
+        return {"value":None,"bank":None,"squad_value":None}
+    return {"value":value,"bank":bank,"squad_value":value-bank}
 
 
 def player_visual(pid, pmap, tmap):
@@ -456,7 +493,13 @@ async def manager_snapshot(mid):
     chips = [{"name": r.get("name"), "gw": r.get("event")} for r in hist.get("chips", [])
              if pick_gw and isinstance(r.get("event"), int) and r["event"] <= pick_gw]
     first = entry.get("started_event")
-    ft = estimate_ft(hist, first, pick_gw) if pick_gw else None
+    ft_history = {"current":list(hist.get("current",[])), "chips":list(hist.get("chips",[]))}
+    if pick_gw and eh.get("event")==pick_gw and type(eh.get("event_transfers")) is int and type(eh.get("event_transfers_cost")) is int:
+        ft_history["current"]=[r for r in ft_history["current"] if r.get("event")!=pick_gw]+[eh]
+        ft_history["chips"]=[r for r in ft_history["chips"] if r.get("event")!=pick_gw]
+        if picks.get("active_chip"):
+            ft_history["chips"].append({"event":pick_gw,"name":picks["active_chip"]})
+    ft = estimate_ft(ft_history, first, pick_gw) if pick_gw else None
     # Suppress player score placeholders if the official live feed was unavailable.
     if pick_gw and not vx.CACHE_META.get(f"event/{pick_gw}/live/", 0):
         for p in players:
@@ -473,20 +516,40 @@ async def manager_snapshot(mid):
     live_stamp = vx.CACHE_META.get(f"event/{pick_gw}/live/", 0) if pick_gw else 0
     play_ready = bool(live_stamp and time.time() - live_stamp <= 180 and (live or {}).get("live_available") and (live or {}).get("fixtures", {}).get("total", 0))
     in_play = in_play_summary(players, (picks or {}).get("active_chip"), play_ready)
-    official = (live or {}).get("official")
     summary = (live or {}).get("summary") or {}
+    event = next((e for e in boot.get("events",[]) if e.get("id")==pick_gw),{})
+    finalized = bool(event.get("finished") and event.get("data_checked") and type(current.get("points")) is int and type(current.get("total_points")) is int)
+    hits = current.get("event_transfers_cost") if finalized else eh.get("event_transfers_cost")
+    gross = current.get("points") if finalized else summary.get("gross") if play_ready else None
+    net = gross-hits if type(gross) is int and type(hits) is int else None
+    baseline = 0 if first==pick_gw else previous.get("total_points")
+    calculated = baseline+net if type(baseline) is int and type(net) is int else None
+    total = current.get("total_points") if finalized else calculated if calculated is not None else entry.get("summary_overall_points")
+    if not play_ready and not finalized:
+        for p in players:
+            p.update(points=None, contribution=None, mult=None, sub=None)
+    rank = published_rank(entry,hist,gw)
+    finance = finance_summary(entry,eh,pick_gw)
+    estimate = None
+    st = vx.RANK_SAMPLES.get(gw)
+    if play_ready and not finalized and pick_gw==gw and st and st.get("ok",0)>=100 and type(calculated) is int and boot.get("total_players"):
+        try:
+            ld,fx = await vx._live_inputs(gw)
+            if ld.get("elements") and fx:
+                estimate = vx.estimate_rank(calculated,list(st["rows"]),vx.live_player_scores(ld,fx),vx._pinfo(pmap),vx.team_fixture_status(fx),int(boot["total_players"]))
+        except Exception:
+            estimate = None
     return {
         "id": mid, "manager": " ".join(str(entry.get(k) or "").strip() for k in ("player_first_name", "player_last_name")).strip(),
         "team": entry.get("name"), "region": entry.get("player_region_name"), "region_short": region,
         "flag": flag if re.fullmatch(r"[A-Z]{3}", flag) else None,
         "gw": gw, "pick_gw": pick_gw, "next_gw": vx.next_planning_gw(boot),
         "players": players, "chip": (picks or {}).get("active_chip"), "in_play": in_play,
-        "bank": eh.get("bank"), "value": eh.get("value"), "hits": eh.get("event_transfers_cost"),
-        "next_ft": ft, "official_rank": current.get("overall_rank"), "rank_change": rank_movement(current, previous),
-        "official_total": current.get("total_points"), "gw_rank": current.get("rank"),
-        "live_net": official.get("net_points") if official else summary.get("live_points") if live_stamp else None,
-        "live_total": official.get("total_points") if official else summary.get("projected_total") if live_stamp else None,
-        "final": bool(official), "transfers": tr, "chips": chips,
+        **finance, **rank, **season_summary(hist), "hits": hits,
+        "next_ft": ft, "ft_gw":pick_gw+1 if ft is not None else None,
+        "official_total": entry.get("summary_overall_points"), "rank_estimate":estimate,
+        "live_gross":gross,"live_net":net,"live_total":total,
+        "final":finalized,"total_published":not finalized and calculated is None,"transfers": tr, "chips": chips,
         "past": [{"season": r.get("season_name"), "rank": r.get("rank"), "points": r.get("total_points")}
                  for r in hist.get("past", [])],
         "fresh": fresh, "oldest_source": min(stamps) if stamps and all(stamps) else None,
@@ -903,6 +966,21 @@ html[data-theme=light] #rivals .rv-pitch img{filter:none}
 .rv-history-dialog .ml-team-transfers .rv-clubline{display:none}
 .rv-history-dialog .ml-team-transfers .rv-identity-text{overflow-wrap:anywhere}
 
+
+/* Responsive watchlist: intrinsic columns on desktop; cards when narrow. */
+#rivals .rv-watch-table{table-layout:auto}
+#rivals .rv-watch-table thead th{width:auto!important}
+#rivals .rv-watch-table td:not(.rv-watch-identity){text-align:center}
+#rivals .rv-watch-table td small{display:block;line-height:1.2}
+#rivals .rv-watch-table .rv-gw-badge{display:inline-block;background:#b9233e;color:white;border-radius:5px;padding:3px 6px;font-size:15px;font-weight:900;white-space:nowrap}
+#rivals .rv-rank-up{color:var(--rv-mint)}
+#rivals .rv-rank-down{color:var(--red)}
+#rivals .rv-season-link{color:#38bdf8!important;font-weight:900}
+#rivals .rv-watch-table td[data-label="TEAM VALUE"] strong{color:var(--rv-gold)}
+#rivals .rv-watch-table td[data-label="LIVE RANK"] strong{white-space:normal}
+@media(max-width:1200px){#rivals .rv-watch-table,#rivals .rv-watch-table tbody{display:block;width:100%}#rivals .rv-watch-table thead{display:none}#rivals .rv-watch-table tr{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:5px 0;border-bottom:1px solid var(--line)}#rivals .rv-watch-table td{display:block;min-width:0!important;width:auto!important;max-width:100%;background:var(--panel2);border:0;border-radius:5px;text-align:left!important}#rivals .rv-watch-table td:before{content:attr(data-label);display:block;font-size:11px;color:var(--rv-muted);font-weight:900}#rivals .rv-watch-table td.rv-watch-identity{grid-column:span 3}#rivals .rv-watch-table td[data-label="TEAM VALUE"],#rivals .rv-watch-table td[data-label="FPL HISTORY"],#rivals .rv-watch-table td.rv-watch-action{grid-column:span 2}}
+@media(max-width:600px){#rivals .rv-watch-table tr{grid-template-columns:repeat(2,minmax(0,1fr))}#rivals .rv-watch-table td.rv-watch-identity{grid-column:span 1}#rivals .rv-watch-table td[data-label="TEAM VALUE"],#rivals .rv-watch-table td[data-label="FPL HISTORY"],#rivals .rv-watch-table td.rv-watch-action{grid-column:1/-1}}
+
 '''
 
 JS = r'''
@@ -1019,7 +1097,7 @@ function rvHistory(d){
  if(!d)return '';
  const chips=d.chips||[],chipClass={bboost:'bb',freehit:'fh','3xc':'tc',wildcard:'wc',manager:'am'};
  const chipHtml=chips.map(c=>'<button type="button" onclick="rvChipOpen('+Number(d.id)+','+Number(c.gw)+')" class="rv-chip rv-chip-'+(chipClass[c.name]||'other')+'"><b>'+esc(rvChipName(c.name))+'</b><small>GW '+rvNum(c.gw)+'</small></button>').join('');
- return '<section class="rv-panel rv-history"><h3 class="rv-history-heading">'+esc(d.manager)+' · PUBLIC HISTORY</h3><div class="rv-metrics rv-wallet"><div class="rv-metric"><span class="rv-sub">LAST PUBLIC BANK</span><strong>'+rvMoney(d.bank)+'</strong></div><div class="rv-metric"><span class="rv-sub">NEXT GW FREE TRANSFERS*</span><strong>'+rvNum(d.next_ft)+'</strong></div><div class="rv-metric"><span class="rv-sub">SQUAD VALUE</span><strong>'+rvMoney(d.value)+'</strong></div></div><h3 class="rv-subheading">CHIPS USED</h3><div class="rv-chips">'+(chipHtml||'<p class="rv-sub">No chips published.</p>')+'</div></section>'
+ return '<section class="rv-panel rv-history"><h3 class="rv-history-heading">'+esc(d.manager)+' · PUBLIC HISTORY</h3><div class="rv-metrics rv-wallet"><div class="rv-metric"><span class="rv-sub">LAST PUBLIC BANK</span><strong>'+rvMoney(d.bank)+'</strong></div><div class="rv-metric"><span class="rv-sub">NEXT GW FREE TRANSFERS*</span><strong>'+rvNum(d.next_ft)+'</strong></div><div class="rv-metric"><span class="rv-sub">SQUAD VALUE</span><strong>'+rvMoney(d.squad_value)+'</strong></div></div><h3 class="rv-subheading">CHIPS USED</h3><div class="rv-chips">'+(chipHtml||'<p class="rv-sub">No chips published.</p>')+'</div></section>'
 }
 function rvTransferGW(a,b){return RV.transferGW||Math.max(a?.gw||a?.pick_gw||0,b?.gw||b?.pick_gw||0)}
 function rvTransferSelect(value){
@@ -1144,16 +1222,31 @@ function rvOpenPlaying(id){
  '<small>Uses FPL live minutes and ongoing fixture status; does not confirm a player is still physically on the pitch.'+(d.chip==='bboost'?' Bench Boost includes all 15 players.':'')+'</small>';
  if(!dlg.open)dlg.showModal();
 }
+function rvRankChangeCell(v,number=true){const valid=Number.isInteger(v),cl=v>0?'rv-rank-up':v<0?'rv-rank-down':'',arrow=v>0?'▲':v<0?'▼':'';return '<span class="'+cl+'">'+arrow+(number?' '+rvDiff(valid?v:null):'')+'</span>'}
+function rvRankCell(d,err){
+ const e=d?.rank_estimate;
+ return '<strong>'+rvNum(d?.official_rank)+' '+rvRankChangeCell(d?.rank_change,false)+'</strong><small>GW: '+rvNum(d?.gw_rank)+'</small><small>'+(err||d&&!d.fresh?'CACHED · ':'')+'Published'+(d?.rank_gw?' GW '+d.rank_gw:'')+'</small>'+(e&&!err&&d.fresh?'<small title="Sample estimate, not exact global rank. '+rvNum(e.sample_n)+' managers">Est. '+rvNum(e.estimated_rank)+'</small>':'')
+}
 function rvDraw(){
  const root=$('#rivals');if(!root?.classList.contains('active'))return;
  const input=$('#rvId'),typed=input?.value||'',focused=input===document.activeElement;
  const own=rvOwn(),a=RV.data.get(own),b=RV.data.get(RV.selected);
  const records=[...(own?[own]:[]),...RV.ids].map(id=>({id,d:RV.data.get(id),err:RV.errors.get(id),own:id===own}));
  records.sort((x,y)=>(y.d?.live_total??-1)-(x.d?.live_total??-1));
- root.innerHTML='<div class="rv-panel"><h2>RIVAL TRACKER</h2><div class="rv-sub">Official FPL public data · '+RV.ids.length+'/10 rivals · '+(RV.busy?'Refreshing…':RV.updated?'Last refresh attempt '+new Date(RV.updated).toLocaleTimeString():'Ready')+'</div><div class="rv-controls"><input class="input" id="rvId" aria-label="Rival FPL manager ID" inputmode="numeric" placeholder="Enter FPL manager ID" onkeydown="if(event.key===\'Enter\')rvAdd()"><button class="btn" onclick="rvAdd()">ADD MANAGER</button><button class="btn" onclick="rvRefresh()" '+(RV.busy?'disabled':'')+'>REFRESH</button></div><div class="rv-watch"><table class="rv-watch-table"><thead><tr><th>#</th><th>MANAGER / TEAM</th><th>TOTAL</th><th class="rv-live-col">LIVE GW</th><th class="rv-playing-col">IN PLAY</th><th>RANK</th><th>CHANGE</th><th>FT*</th><th>STATUS</th><th>ACTION</th></tr></thead><tbody>'+records.map((r,i)=>{
+ const nextMarkup=document.createElement('template');nextMarkup.innerHTML='<div class="rv-panel"><h2>RIVAL TRACKER</h2><div class="rv-sub">Official FPL public data · '+RV.ids.length+'/10 rivals · '+(RV.busy?'Refreshing…':RV.updated?'Last refresh attempt '+new Date(RV.updated).toLocaleTimeString():'Ready')+'</div><div class="rv-controls"><input class="input" id="rvId" aria-label="Rival FPL manager ID" inputmode="numeric" placeholder="Enter FPL manager ID" onkeydown="if(event.key===\'Enter\')rvAdd()"><button class="btn" onclick="rvAdd()">ADD MANAGER</button><button class="btn" onclick="rvRefresh()" '+(RV.busy?'disabled':'')+'>REFRESH</button></div><div class="rv-watch"><table class="rv-watch-table"><thead><tr><th>#</th><th>MANAGER / TEAM</th><th>TOTAL</th><th class="rv-live-col">LIVE GW</th><th class="rv-playing-col">IN PLAY</th><th>LIVE RANK</th><th>CHANGE</th><th>FT*</th><th>TEAM VALUE</th><th>FPL HISTORY</th><th>ACTION</th></tr></thead><tbody>'+records.map((r,i)=>{
  const d=r.d,flag=d?.flag&&/^[A-Z]{3}$/.test(d.flag)?'<img class="rv-flag" alt="'+esc(d.region||'')+'" src="https://fantasy.premierleague.com/img/flags/'+d.flag+'.svg" onerror="this.hidden=true">':'';
- return '<tr><td data-label="#">'+(i+1)+'</td><td class="rv-watch-identity" data-label="MANAGER">'+flag+'<a target="_blank" rel="noopener noreferrer" href="https://fantasy.premierleague.com/entry/'+r.id+(Number.isInteger(d?.pick_gw)&&d.pick_gw>=1&&d.pick_gw<=38?'/event/'+d.pick_gw:'')+'" title="Open official FPL team">'+esc(d?.manager||'ID '+r.id)+'</a>'+(r.own?' · You':'')+'<br><small>'+esc(d?.region||'')+'</small><br><b>'+esc(d?.team||'—')+'</b></td><td data-label="TOTAL">'+rvNum(d?.live_total)+'</td><td class="rv-live-col" data-label="LIVE GW"><strong>'+rvNum(d?.live_net)+'</strong><small>GW '+rvNum(d?.pick_gw)+'</small></td><td class="rv-playing-col" data-label="IN PLAY">'+rvPlayingButton(r.id,d,r.err)+'</td><td data-label="RANK">'+rvNum(d?.official_rank)+'</td><td data-label="CHANGE">'+rvDiff(d?.rank_change)+'</td><td data-label="FREE TRANSFERS*">'+rvNum(d?.next_ft)+'</td><td data-label="STATUS">GW '+rvNum(d?.pick_gw)+' · '+(r.err?'Stale/error':d?.fresh?'Fresh':d?'Cached / incomplete':'Pending')+'</td><td class="rv-watch-action" data-label="ACTION">'+(r.own?'Home':'<div class="rv-action-pair"><button class="btn rv-compare-btn '+(RV.selected===r.id?'rv-selected':'')+'" onclick="rvSelect(\''+r.id+'\')">'+(RV.selected===r.id?'SELECTED':'COMPARE')+'</button><button class="btn rv-remove-btn" aria-label="Remove manager '+r.id+'" onclick="rvRemove(\''+r.id+'\')">×</button></div>')+'</td></tr>'
- }).join('')+'</tbody></table></div>'+records.filter(r=>r.err).map(r=>'<p class="rv-error">'+esc(r.id+': '+r.err)+'</p>').join('')+'<p class="rv-sub">*FT = next-GW opening allowance from published history. Actual private remaining balance is unavailable. Watchlist ranked by available season points.</p></div>'+rvCompare(a,b)+rvTransferCompare(a,b)+rvHistory(b)+rvSeasonCompare(a,b)+(b?rvMarketSection(b):'')+rvRankPanels(a);
+ return '<tr data-rv-manager="'+r.id+'"><td data-label="#">'+(i+1)+'</td><td class="rv-watch-identity" data-label="MANAGER">'+flag+'<a target="_blank" rel="noopener noreferrer" href="https://fantasy.premierleague.com/entry/'+r.id+(Number.isInteger(d?.pick_gw)&&d.pick_gw>=1&&d.pick_gw<=38?'/event/'+d.pick_gw:'')+'" title="Open official FPL team">'+esc(d?.manager||'ID '+r.id)+'</a>'+(r.own?' · You':'')+'<br><small>'+esc(d?.region||'')+'</small><br><b>'+esc(d?.team||'—')+'</b></td><td data-label="TOTAL">'+rvNum(d?.live_total)+(d?.total_published?'<small>Published</small>':'')+'</td><td class="rv-live-col" data-label="LIVE GW"><span class="rv-gw-badge">GW '+rvNum(d?.pick_gw)+'</span><small>'+rvNum(d?.live_gross)+' − '+rvNum(d?.hits)+'</small><strong>'+rvNum(d?.live_net)+'</strong></td><td class="rv-playing-col" data-label="IN PLAY">'+rvPlayingButton(r.id,d,r.err)+'</td><td data-label="LIVE RANK">'+rvRankCell(d,r.err)+'</td><td data-label="CHANGE">'+rvRankChangeCell(d?.rank_change)+'</td><td data-label="FREE TRANSFERS*">'+rvNum(d?.next_ft)+'<small>GW '+rvNum(d?.ft_gw)+'</small></td><td data-label="TEAM VALUE"><strong>'+rvMoney(d?.value)+'</strong><small>'+rvMoney(d?.squad_value)+' + '+rvMoney(d?.bank)+' bank</small></td><td data-label="FPL HISTORY"><a class="rv-season-link" href="https://fantasy.premierleague.com/entry/'+r.id+'/history" target="_blank" rel="noopener noreferrer">'+rvNum(d?.season_count)+' seasons</a><small>Last '+rvNum(d?.season_avg_n)+' avg.: '+rvNum(d?.season_avg)+'</small></td><td class="rv-watch-action" data-label="ACTION">'+(r.own?'Home':'<div class="rv-action-pair"><button class="btn rv-compare-btn '+(RV.selected===r.id?'rv-selected':'')+'" onclick="rvSelect(\''+r.id+'\')">'+(RV.selected===r.id?'SELECTED':'COMPARE')+'</button><button class="btn rv-remove-btn" aria-label="Remove manager '+r.id+'" onclick="rvRemove(\''+r.id+'\')">×</button></div>')+'</td></tr>'
+ }).join('')+'</tbody></table></div>'+records.filter(r=>r.err).map(r=>'<p class="rv-error">'+esc(r.id+': '+r.err)+'</p>').join('')+'<p class="rv-sub">*FT = next-GW opening allowance from published history. Actual private remaining balance is unavailable. Ranks are published by FPL; estimates are labeled.</p></div>'+rvCompare(a,b)+rvTransferCompare(a,b)+rvHistory(b)+rvSeasonCompare(a,b)+(b?rvMarketSection(b):'')+rvRankPanels(a);
+ // Preserve each unchanged watchlist cell across refreshes.
+ const oldRows=new Map([...root.querySelectorAll('.rv-watch-table tbody tr')].map(tr=>[tr.dataset.rvManager,tr]));
+ for(const tr of nextMarkup.content.querySelectorAll('.rv-watch-table tbody tr')){
+   const old=oldRows.get(tr.dataset.rvManager);
+   if(old&&old.cells.length===tr.cells.length){
+     [...tr.cells].forEach((cell,i)=>{if(old.cells[i].innerHTML!==cell.innerHTML)old.cells[i].innerHTML=cell.innerHTML});
+     tr.replaceWith(old);
+   }
+ }
+ root.replaceChildren(nextMarkup.content);
  const next=$('#rvId');if(next){next.value=typed;if(focused)next.focus()}
 }
 setInterval(()=>{if(document.visibilityState==='visible'&&$('#rivals')?.classList.contains('active'))rvRefresh()},60000);

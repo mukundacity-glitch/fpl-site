@@ -1,7 +1,7 @@
 import asyncio
 import unittest
 from unittest.mock import AsyncMock, patch
-from rival_tracker import estimate_ft, valid_id, rank_movement, manager_snapshot, player_visual, historical_snapshot, market_snapshot, transfer_summary, in_play_summary, cohort_pages, rank_insights, neighbour_ids, archived_elite
+from rival_tracker import estimate_ft, valid_id, rank_movement, manager_snapshot, player_visual, historical_snapshot, market_snapshot, transfer_summary, in_play_summary, cohort_pages, rank_insights, neighbour_ids, archived_elite, published_rank, season_summary, finance_summary
 from vortex_web import web_html
 import test_vortex_web
 
@@ -103,10 +103,23 @@ class RivalTrackerTests(unittest.TestCase):
         self.assertEqual(estimate_ft(history((0,0)),1,1),1)
         self.assertEqual(estimate_ft(history(*[(0,0)]*8),1,8),5)
         self.assertEqual(estimate_ft(history((0,0),(0,0),(3,4)),1,3),1)
-        self.assertEqual(estimate_ft(history((0,0),(0,0),(12,0),chips=((3,"wildcard"),)),1,3),3)
-        self.assertEqual(estimate_ft(history((0,0),(0,0),(12,0),chips=((3,"freehit"),)),1,3),3)
+        self.assertEqual(estimate_ft(history((0,0),(0,0),(12,0),chips=((3,"wildcard"),)),1,3),2)
+        self.assertEqual(estimate_ft(history((0,0),(0,0),(12,0),chips=((3,"freehit"),)),1,3),2)
         self.assertIsNone(estimate_ft(history((0,0),(2,0)),1,2))
         self.assertIsNone(estimate_ft(history((0,0)),1,3))
+
+    def test_published_rank_and_finance(self):
+        h={"current":[{"event":13,"overall_rank":180000,"total_points":800},{"event":14,"overall_rank":160242,"rank":397581,"total_points":868}]}
+        d=published_rank({"summary_overall_rank":160242,"summary_overall_points":868},h,14)
+        self.assertEqual(d,{"official_rank":160242,"rank_gw":14,"rank_change":19758,"gw_rank":397581})
+        d=published_rank({"summary_overall_rank":190000,"summary_overall_points":870},h,14)
+        self.assertEqual(d["official_rank"],190000)
+        self.assertIsNone(d["rank_change"])
+        self.assertEqual(finance_summary({},{"value":1042,"bank":4},14),{"value":1042,"bank":4,"squad_value":1038})
+        self.assertIsNone(finance_summary({},{"value":3,"bank":4},14)["value"])
+        h={"past":[{"season_name":"2023/24","rank":100},{"season_name":"2025/26","rank":300},{"season_name":"2024/25","rank":200},{"season_name":"2022/23","rank":999}]}
+        self.assertEqual(season_summary(h),{"season_count":4,"season_avg":200,"season_avg_n":3})
+        self.assertEqual(estimate_ft(history((0,0),(0,0),(12,0),(9,0),(3,4),chips=((3,"wildcard"),(4,"freehit"))),1,5),1)
 
     def test_player_visual_identity(self):
         players = {7: {"web_name": "Example", "team": 3, "code": 9876}}
