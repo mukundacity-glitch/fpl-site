@@ -164,7 +164,9 @@ async def manager_snapshot(mid):
 
 def apply(page):
     anchors = {
-        "['ownership','Ownership']": "['rivals','Rival Tracker'],['ownership','Ownership']",
+        "['players','Players']": "['rivals','Rival Tracker'],['players','Players']",
+        "const PRIMARY_TABS=['pitch','manualplan','players','planner'];": "const PRIMARY_TABS=['pitch','manualplan','rivals','players','planner'];",
+        'const VX_NAV_ICONS={': 'const VX_NAV_ICONS={"rivals":"<circle cx=\'8\' cy=\'7\' r=\'3\'/><circle cx=\'17\' cy=\'7\' r=\'3\'/><path d=\'M2 19v-2a6 6 0 0 1 12 0v2M15 12a5 5 0 0 1 7 5v2M10 21h4\'/>",',
         '<section id="ownership" class="page"></section>': '<section id="rivals" class="page"></section><section id="ownership" class="page"></section>',
         "if(id==='ownership')renderOwnership();": "if(id==='rivals')rvOpen();if(id==='ownership')renderOwnership();",
         "</style></head>": CSS + "\n</style></head>",
@@ -284,6 +286,27 @@ html[data-theme=light] #rivals{--rv-gold:#805400;--rv-mint:#086944;--rv-blue:#14
 #rivals .rv-season-table td:nth-child(2){color:var(--rv-gold);font-weight:900}
 #rivals .rv-season-table td:nth-child(3){color:var(--rv-mint);font-weight:900}
 @media(max-width:600px){#rivals .rv-panel{padding:11px}#rivals table{font-size:14px}#rivals th{font-size:12px}#rivals .rv-transfer-table th:first-child{width:42px}#rivals .rv-transfer-table th,#rivals .rv-transfer-table td{padding:7px 5px}#rivals .rv-transfer-table .rv-identity{gap:5px}#rivals .rv-transfer-table .rv-avatar{width:32px;height:42px;flex-basis:32px}#rivals .rv-transfer-table .rv-identity-text{font-size:13px}#rivals .rv-gw{padding:4px 6px}#rivals .rv-player{font-size:11px}#rivals .rv-row{min-height:94px}#rivals .rv-pitch-club{width:15px;height:15px}}
+
+
+/* Bottom navigation only: six stable destinations with distinct accents. */
+.footer{background:linear-gradient(180deg,#071421f7,#07111dfc);border-top:1px solid #345a72;box-shadow:0 -5px 25px #0005;backdrop-filter:blur(16px)}
+.footer #tabsBottom{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));max-width:1080px;gap:7px;padding:5px 3px;overflow:visible}
+.footer #tabsBottom .tab{--nav-accent:#83caff;display:flex;flex-direction:row;justify-content:center;align-items:center;min-width:0;min-height:53px;gap:7px;padding:8px 5px;background:linear-gradient(145deg,#183449,#102338);border:1px solid #36536d;border-radius:12px;font-size:clamp(11px,1.25vw,15px)!important;font-weight:900;color:#e1f0fa;line-height:1.18;letter-spacing:.015em;box-shadow:0 2px 6px #0003}
+.footer #tabsBottom .tab span{min-width:0;overflow-wrap:normal;text-align:center}
+.footer #tabsBottom .tab .vxNavIcon{color:var(--nav-accent);width:22px;height:22px;flex-basis:22px}
+.footer #tabsBottom .tab[data-tab=pitch]{--nav-accent:#ffd06c}
+.footer #tabsBottom .tab[data-tab=manualplan]{--nav-accent:#67edc2}
+.footer #tabsBottom .tab[data-tab=rivals]{--nav-accent:#ff9caa}
+.footer #tabsBottom .tab[data-tab=players]{--nav-accent:#80cbff}
+.footer #tabsBottom .tab[data-tab=planner]{--nav-accent:#c8aeff}
+.footer #tabsBottom #moreBtn{--nav-accent:#a9bfce}
+.footer #tabsBottom .tab.active{border-color:var(--nav-accent);box-shadow:inset 0 -3px var(--nav-accent),0 0 12px #5eb5c822;background:linear-gradient(145deg,#28485a,#102738);color:#fff}
+.footer #tabsBottom .tab[data-tab=pitch].active{border-color:var(--nav-accent);color:#fff;background:linear-gradient(145deg,#4b3c24,#172b3a)}
+.footer #tabsBottom .tab:focus-visible{outline:2px solid var(--nav-accent);outline-offset:2px}
+.footer .moreItem{min-height:44px;border-radius:10px;font-weight:850}
+@media(max-width:850px){.footer #tabsBottom{gap:4px}.footer #tabsBottom .tab{flex-direction:column;gap:3px;min-height:59px;padding:5px 2px;font-size:clamp(9px,1.7vw,12px)!important;letter-spacing:0}.footer #tabsBottom .tab .vxNavIcon{width:20px;height:20px;flex-basis:20px}.footer #tabsBottom .tab[data-tab=planner] span{overflow-wrap:anywhere}.footer #tabsBottom .vxNavCaret{display:none}}
+@media(max-width:380px){.footer #tabsBottom{gap:3px;padding-inline:0}.footer #tabsBottom .tab{font-size:9px!important;border-radius:8px;min-height:61px}.footer #tabsBottom .tab .vxNavIcon{width:18px;height:18px;flex-basis:18px}}
+@media(prefers-reduced-motion:reduce){.footer #tabsBottom .tab{transition:none}}
 
 '''
 
