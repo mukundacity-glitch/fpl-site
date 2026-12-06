@@ -1,5 +1,11 @@
 # Repository agent instructions
 
+## Mandatory VORTEX continuation baseline
+
+For website work, use **vercel-python-preview**, not the default data branch or historical feature branches. Read the [canonical website design and continuation record](https://github.com/mukundacity-glitch/fpl-site/blob/vercel-python-preview/VORTEX_DESIGN.md) first. PRs #3–#28 are merged there; preserve the approved premium design, content, canonical FDR colors, mathematical models, all data and working functions. Check actual live deployment separately from merged code. The stable protected website is https://fpl-site-git-vercel-python-preview-ermuku-1848.vercel.app/.
+
+`main` is retained for the scheduled data feed consumed by the website. Do not merge obsolete dashboards, overwrite main, force-push, remove protection or change billing. Use verified temporary branches for application changes; update the canonical record after significant changes. Follow the validation and release workflow in that record.
+
 ## Google Stitch design workflow
 
 For any task that creates, changes, reviews, or refactors a user-facing UI (web, mobile, dashboard, landing page, component system, or visual design):
