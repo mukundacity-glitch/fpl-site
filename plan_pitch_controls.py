@@ -47,7 +47,14 @@ CSS=r'''
 #mpPopover.mp-pitch-pop .mp-poplink{font-size:clamp(18px,2.2vw,34px)!important;padding:12px 5px}
 #manualplan .mp-transfer-summary{height:auto!important;max-height:none!important;overflow:visible!important}
 #manualplan .mp-transfer-pills{display:flex;flex-wrap:wrap;gap:8px;padding:5px 0;align-items:flex-start}
-#manualplan .mp-transfer-summary .mp-transfer-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-start;gap:7px;border:1px solid var(--line);background:var(--panel2);border-radius:18px;min-height:48px;padding:8px 10px;max-width:100%;width:fit-content;height:auto}
+#manualplan .mp-transfer-summary .mp-transfer-row{display:flex;flex-wrap:nowrap;align-items:center;justify-content:flex-start;gap:7px;border:1px solid var(--line);background:var(--panel2);border-radius:18px;min-height:48px;padding:8px 10px;max-width:100%;width:max-content;height:auto;box-sizing:border-box}
+#manualplan .mp-transfer-row .mp-transfer-out,#manualplan .mp-transfer-row .mp-transfer-in{display:inline-flex;align-items:baseline;gap:4px;white-space:nowrap;flex:0 0 auto}
+#manualplan .mp-transfer-row .mp-transfer-price{display:inline;flex:none}
+#manualplan .mp-transfer-row>span[aria-hidden],#manualplan .mp-transfer-row .mp-transfer-reset{flex:none}
+#manualplan .mp-transfer-pills{container-type:inline-size}
+#manualplan .mp-transfer-row.mp-transfer-narrow{width:100%;flex-wrap:wrap;gap:4px 7px}
+#manualplan .mp-transfer-row.mp-transfer-narrow .mp-transfer-out,#manualplan .mp-transfer-row.mp-transfer-narrow .mp-transfer-in{max-width:100%;white-space:normal;flex-wrap:wrap;overflow-wrap:anywhere}
+#manualplan .mp-transfer-row.mp-transfer-narrow .mp-transfer-reset{margin-left:auto}
 #manualplan .mp-transfer-row .mp-transfer-out{color:#ff6577;font-weight:850}
 #manualplan .mp-transfer-row .mp-transfer-in{color:#43e4a0;font-weight:850}
 #manualplan .mp-transfer-row .mp-transfer-price{color:var(--muted);font-weight:700;white-space:nowrap}
@@ -126,6 +133,18 @@ function mpUndoTransfer(outId){
    MP.out=0;MP.subId=0;MP.pos='ALL';MP.page=0;MP.withinBudget=false;renderManualPlan();toast('Transfer reset')
  }
 }
+function mpFitTransferRows(){
+ const root=document.querySelector('#manualplan.active .mp-transfer-pills');if(!root)return;
+ for(const row of root.querySelectorAll('.mp-transfer-row')){
+   row.classList.remove('mp-transfer-narrow');
+   // Keep every transfer atomic. Fall back to two lines only when its full
+   // content physically cannot fit, rather than overlap or shrink fonts.
+   if(row.scrollWidth>row.clientWidth+1)row.classList.add('mp-transfer-narrow')
+ }
+}
+const mpRenderBeforeFit=renderManualPlan;
+renderManualPlan=function(){mpRenderBeforeFit();mpFitTransferRows()};
+window.addEventListener('resize',mpFitTransferRows);
 mpTransferSummary=function(w){
  const chains=mpTransferChains(w),step=MP.draft.steps[w.gw]||{},changes=[step.xi?'Lineup updated':'',step.cap!=null||step.vice!=null?'Captaincy updated':'',w.chip?CHIP_NAMES[w.chip]:''].filter(Boolean);
  return '<section class="mp-moves mp-transfer-summary" aria-live="polite"><div class="mp-transfer-heading"><b>GW'+w.gw+' TRANSFERS</b><span class="'+(w.hits?'mp-hit':'mp-positive')+'">'+(w.hits?'−'+4*w.hits+' pts':w.n?'0 pts hit':w.nextFt+' FT next GW')+'</span></div>'+
