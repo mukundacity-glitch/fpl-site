@@ -1,7 +1,7 @@
 import asyncio
 import unittest
 from unittest.mock import AsyncMock, patch
-from rival_tracker import estimate_ft, valid_id, rank_movement, manager_snapshot, player_visual, historical_snapshot, market_snapshot
+from rival_tracker import estimate_ft, valid_id, rank_movement, manager_snapshot, player_visual, historical_snapshot, market_snapshot, transfer_summary
 from vortex_web import web_html
 import test_vortex_web
 
@@ -81,11 +81,33 @@ class RivalTrackerTests(unittest.TestCase):
         self.assertIsNone(p["transfers_out_event"])
         self.assertEqual(p["price_tenths"], 59)
 
+    def test_transfer_summary_raw_points_and_hits(self):
+        pmap = {i: {"web_name": f"P{i}", "element_type": 3 if i <= 4 else 2} for i in range(1,7)}
+        moves = [{"event":14,"element_out":1,"element_in":2},{"event":14,"element_out":3,"element_in":4},
+                 {"event":13,"element_out":5,"element_in":6}]
+        points = {1:3,2:16,3:5,4:1}
+        d = transfer_summary(moves,14,pmap,{},points,2,4,None)
+        self.assertEqual(d["delta"],5)
+        self.assertEqual(len(d["rows"]),2)
+        self.assertTrue(d["complete"])
+        self.assertIsNone(transfer_summary(moves,14,pmap,{},points,3,4,None)["delta"])
+        self.assertIsNone(transfer_summary(moves,14,pmap,{}, {1:3},2,4,None)["delta"])
+        self.assertEqual(transfer_summary([],14,pmap,{}, {},0,0,None)["delta"],0)
+
+    def test_transfer_summary_matches_positions(self):
+        pmap = {1:{"element_type":2},2:{"element_type":3},3:{"element_type":3},4:{"element_type":2}}
+        moves = [{"event":7,"element_out":1,"element_in":2},{"event":7,"element_out":3,"element_in":4}]
+        rows = transfer_summary(moves,7,pmap,{}, {},2,0,"wildcard")["rows"]
+        self.assertEqual([(r["out"]["type"],r["in"]["type"]) for r in rows],[(2,2),(3,3)])
+        self.assertTrue(all(not r["matched"] for r in rows))
+
     def test_historical_route_validation(self):
         req = test_vortex_web.PreviewTests().request
         self.assertEqual(req("/api/rivals/179777/gw/39")["status"], 400)
         self.assertEqual(req("/api/rivals/179777/gw/4", authenticated=False)["status"], 401)
         self.assertEqual(req("/api/rivals-market", authenticated=False)["status"], 401)
+        self.assertEqual(req("/api/rivals/179777/transfers/39")["status"], 400)
+        self.assertEqual(req("/api/rivals/179777/transfers/14", authenticated=False)["status"], 401)
 
     def test_unpublished_squad_not_fabricated(self):
         boot={"events":[{"id":2,"is_current":True},{"id":3,"is_next":True}],"elements":[],"teams":[]}
