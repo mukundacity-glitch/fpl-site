@@ -236,7 +236,7 @@ const {execFileSync}=require('node:child_process');
   await page.evaluate(()=>{
     const ps=['GK','DEF','DEF','DEF','MID','MID','MID','MID','MID','FWD','FWD','GK','DEF','DEF','FWD'];
     const players=ps.map((position,i)=>({id:i+1,name:'Plan '+(i+1),position,team_id:Math.floor(i/3)+1,team_short:'TST',price_tenths:55,selling_price_tenths:52,selected_by_percent:10,xmins:85,has_temporary_code:true,weeks:Array.from({length:10},(_,j)=>({gw:15+j,xpts:4,fixtures:[{opp_short:'BOU',home:true,fdr:2.5}]}))}));
-    const extras=[21,22,23].map((id,i)=>({...players[1],id,name:'New '+id,team_id:10+i,price_tenths:60+i,selling_price_tenths:60+i}));
+    const extras=[21,22,23].map((id,i)=>({...players[1],id,name:'New '+id,team_id:10+i,price_tenths:60+i,selling_price_tenths:60+i,status:i===0?'i':'a',news:i===0?'Test injury':'',transfers_in_event:10000*(i+1),transfers_out_event:10000*(3-i),price_pressure:{cost_change_event:i===0?-.1:i===2?.1:0,label:i===0?'HOT FALL':i===2?'HOT RISE':'STABLE'},weeks:players[1].weeks.map((v,j)=>({...v,xpts:2+i*3+j/10}))}));
     MP.data={gw:15,horizon:10,candidates:players.concat(extras),model:{source:{}},paths:[{weeks:[{all_players:players,starters:players.slice(0,11),bench:players.slice(11),captain_id:5,vice_id:6}]}]};
     MP.draft={gw:15,steps:{},bank:20,ft:2};MP.key='test_plan_pitch';MP.wi=0;MP.out=0;MP.subId=0;MP.pitchList=false;MP.error='';MP.undo=[];MP.redo=[];
     // Isolate fixture lineup from Home's separate API state.
@@ -261,6 +261,47 @@ const {execFileSync}=require('node:child_process');
   assert(await page.locator('#manualplan .mp-pitch [data-mpid="2"] .mp-fx').first().textContent().then(x=>x.includes('[H]')));
   assert(await page.locator('#manualplan .mp-fixturepanel .matrixCell small').first().textContent().then(x=>x.includes('[H]')));
   assert.equal(await page.locator('#manualplan #mpTeamId').inputValue(),'123');
+  // Plan market: 8 GW columns only, one shared FDR block with its xPts underneath.
+  const marketHead=page.locator('#mpMarketHead');
+  const marketRows=page.locator('#mpRows');
+  assert.equal(await marketHead.locator('button[data-mp-sort^="gw:"]').count(),8);
+  assert.equal(await marketHead.locator('th').last().locator('button').getAttribute('data-mp-sort'),'avg');
+  assert.equal(await marketRows.locator('tr[data-mp-market-id="2"] .mp-gwcell').count(),9);
+  assert.equal(await marketRows.locator('tr[data-mp-market-id="2"] .mp-gwcell').first().locator('.mp-inline-xpts').textContent(),'4.0');
+  assert(await marketRows.locator('tr[data-mp-market-id="2"] .mp-gwcell').first().evaluate(e=>e.querySelector('.matrixCell').getBoundingClientRect().bottom<=e.querySelector('.mp-inline-xpts').getBoundingClientRect().top+1));
+  assert.equal(await marketRows.locator('tr').first().getAttribute('data-mp-market-id'),'23');
+  await marketHead.locator('button[data-mp-sort="gw:15"]').click();
+  assert.equal(await marketRows.locator('tr').first().getAttribute('data-mp-market-id'),'21');
+  await marketHead.locator('button[data-mp-sort="avg"]').click();
+  assert.equal(await marketRows.locator('tr').first().getAttribute('data-mp-market-id'),'23');
+  assert.equal(await marketRows.locator('tr[data-mp-market-id="23"] .mp-gwcell').last().locator('.mp-inline-xpts').textContent(),'8.4');
+  await page.evaluate(()=>mpWeek(8));
+  assert.equal(await marketHead.locator('button[data-mp-sort^="gw:"]').count(),2);
+  await page.evaluate(()=>mpWeek(0));
+  assert.equal(await marketHead.locator('button[data-mp-sort^="gw:"]').count(),8);
+  assert(await page.locator('#manualplan .mp-fixturepanel').evaluate(e=>e.previousElementSibling.classList.contains('mp-pitch')));
+  // Actual price delta, separate transfer counts, shared photo/badge/fixture and flags.
+  await page.locator('#mpMarket').getByRole('button',{name:'Price changes',exact:true}).click();
+  assert.equal(await marketHead.locator('th').count(),4);
+  assert.equal(await marketRows.locator('tr').first().getAttribute('data-mp-market-id'),'23');
+  await marketHead.locator('button[data-mp-sort="out"]').click();
+  assert.equal(await marketRows.locator('tr').first().getAttribute('data-mp-market-id'),'21');
+  await marketHead.locator('button[data-mp-sort="change"]').click();
+  assert.equal(await marketRows.locator('tr').first().getAttribute('data-mp-market-id'),'23');
+  await marketHead.locator('button[data-mp-sort="change"]').click();
+  assert.equal(await marketRows.locator('tr').first().getAttribute('data-mp-market-id'),'21');
+  const falling=marketRows.locator('tr[data-mp-market-id="21"]');
+  assert(await falling.locator('.mp-price-move').textContent().then(s=>s.includes('−£0.1m')&&s.includes('HOT FALL')));
+  assert.equal(await falling.locator('.mp-mini').count(),1);
+  assert.equal(await falling.locator('.badge').count(),1);
+  assert.equal(await falling.locator('.mp-injury').count(),1);
+  assert.equal(await falling.locator('.mp-price-fixture .mp-fx').count(),1);
+  await page.setViewportSize({width:375,height:700});
+  assert(await page.locator('#mpMarket .mp-market-wrap').evaluate(e=>e.scrollWidth<=e.clientWidth+2));
+  await page.setViewportSize({width:1440,height:900});
+  await page.locator('#mpMarket').getByRole('button',{name:'Players',exact:true}).click();
+  assert.equal(await marketHead.locator('button[data-mp-sort^="gw:"]').count(),8);
+
   await page.locator('#manualplan [data-mp-fx-key="to"]').selectOption('38');
   const allWeeks=()=>page.locator('#manualplan .mp-fixturepanel th button[data-mp-fx-key]').evaluateAll(es=>es.map(e=>e.dataset.mpFxKey).filter(k=>k!=='avg'));
   assert.deepEqual(await allWeeks(),Array.from({length:24},(_,i)=>String(15+i)));
