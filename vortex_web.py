@@ -92,6 +92,7 @@ PREMIUM_STYLE = r"""
   --vx-action:#087d60;
   --vx-blue:#205fb7;
   --vx-danger:#be2340;
+  --vx-confirm:#43df8c;
   --vx-radius:10px;
   --vx-panel-radius:14px;
   --vx-gap:8px;
@@ -177,8 +178,6 @@ button,summary,a,input,select,textarea{-webkit-tap-highlight-color:transparent}
 .page .card>.row .btn,.page .card>.filters+.row .btn,#planner .tp90LandingActions .btn,#rivals .rv-controls>.btn,#minileague .ml-tools>.btn{min-height:40px}
 .page .btn,.page .iconBtn,.page .hpChip,.page .hpSeg button,#players .vx-btn{transition:background-color .16s ease,border-color .16s ease,box-shadow .16s ease}
 .page .btn.red{background:var(--vx-danger);color:#fff;border-color:#e05a72}
-#mpResetDialog .mp-reset-cancel{background:var(--vx-control)!important;color:var(--text)!important;border:1px solid var(--vx-control-edge)}
-#mpResetDialog .mp-reset-ok{background:var(--vx-danger)!important;color:#fff!important;border:1px solid #e05a72}
 #mpResetDialog button{font-weight:750;min-height:44px}
 #mpResetDialog h3{font-weight:800;color:var(--text)}
 #mpResetDialog p{color:var(--muted)}

@@ -38,7 +38,6 @@ def apply(page):
     once("if(!confirm(later?'Clear this week and every later edit?':'Reset the entire manual plan to your Home squad?'))return;", "return mpResetDialog(later);}\nfunction mpApplyReset(later=false){")
     once("MP.out=0;MP.subId=0;MP.pos='ALL';mpChange(d=>{if(later){let gw=MP.weeks[MP.wi].gw;Object.keys(d.steps).filter(k=>+k>=gw).forEach(k=>delete d.steps[k])}else d.steps={}})", "MP.out=0;MP.subId=0;MP.pos='ALL';return mpChange(d=>{if(later){let gw=MP.weeks[MP.wi].gw;Object.keys(d.steps).filter(k=>+k>=gw).forEach(k=>delete d.steps[k])}else d.steps={}})")
 
-    once("function rvAdd(){const input=$('#rvId'),id=(input?.value||'').trim();", "function rvAdd(planId){const input=$('#rvId'),id=String(planId??input?.value??'').trim();")
     # Retain the original candidate filter, pagination and replay entry points.
     # Replace only the Plan market renderer and its table header.
     start = page.index("function mpDrawMarket(){")
@@ -603,7 +602,7 @@ body:has(#manualplan.active) .mp-top-title{display:block;flex:1 1 auto;min-width
 #manualplan .mp-week-controls>b{flex:none;font-size:15px;white-space:nowrap}
 #manualplan .mp-week-controls .mp-plan-actions,#manualplan .mp-week-controls .mp-chip-controls{display:flex;align-items:center;flex-wrap:wrap;gap:4px;min-width:0}
 #manualplan .mp-week-controls .mp-chip-controls{margin-left:auto}
-#manualplan .mp-week-controls .mp-plan-actions .btn,#manualplan .mp-week-controls .mp-more summary{display:inline-flex;justify-content:center;align-items:center;gap:3px;min-height:34px;padding:4px 6px;font-size:11px;font-weight:800;white-space:nowrap}
+#manualplan .mp-week-controls .mp-plan-actions .btn,#manualplan .mp-week-controls .mp-more summary{display:inline-flex;justify-content:center;align-items:center;gap:3px;min-height:36px;padding:5px 7px;font-size:13px;font-weight:800;white-space:nowrap}
 #manualplan .mp-plan-actions .mp-history{background:#195eb9!important;color:white!important;border:1px solid #69a9ff!important;border-radius:7px}
 #manualplan .mp-plan-actions .mp-history:disabled{opacity:.45;cursor:not-allowed}
 #manualplan .mp-plan-actions .mp-history svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round}
@@ -613,7 +612,7 @@ body:has(#manualplan.active) .mp-top-title{display:block;flex:1 1 auto;min-width
 #manualplan .mp-plan-actions .mp-more summary::-webkit-details-marker{display:none}
 #manualplan .mp-plan-actions .mp-more .mp-action-menu{position:absolute;z-index:39;top:calc(100% + 4px);right:0;left:auto;min-width:180px;width:max-content;max-width:calc(100vw - 24px);padding:7px;gap:5px;display:grid;box-shadow:0 8px 26px #0007}
 #manualplan .mp-plan-actions .mp-more:not([open]) .mp-action-menu{display:none}
-#manualplan .mp-action-menu label{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:4px;font-size:12px}
+#manualplan .mp-action-menu label{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:4px;font-size:13px}
 #manualplan .mp-action-menu .btn{width:100%;justify-content:flex-start}
 #manualplan .mp-plan-actions button:focus-visible,#manualplan .mp-more summary:focus-visible{outline:2px solid #79c9ff;outline-offset:2px}
 #manualplan .mp-plan-ids{margin-top:0;margin-bottom:4px}
@@ -623,12 +622,12 @@ body:has(#manualplan.active) .mp-top-title{display:block;flex:1 1 auto;min-width
 #mpResetDialog p{font-size:14px;line-height:1.45;margin:0 0 18px}
 #mpResetDialog .mp-dialog-actions{display:flex;justify-content:flex-end;gap:10px}
 #mpResetDialog button{min-height:42px;min-width:94px;padding:8px 16px;font-weight:900;border:0;border-radius:8px;cursor:pointer}
-#mpResetDialog .mp-reset-cancel{background:#b82038!important;color:#fff!important}
-#mpResetDialog .mp-reset-ok{background:#43df8c!important;color:#071b12!important}
+#mpResetDialog .mp-reset-cancel{background:var(--vx-danger,#be2340)!important;color:#fff!important;border:1px solid #e05a72}
+#mpResetDialog .mp-reset-ok{background:var(--vx-confirm,#43df8c)!important;color:#000!important;border:1px solid var(--vx-confirm,#43df8c)}
 #mpResetDialog button:focus-visible{outline:2px solid #72caff;outline-offset:3px}
 html[data-theme=light] #mpResetDialog{filter:none}
 @media(max-width:700px){body:has(#manualplan.active) .mp-top-title{flex:1 1 120px;font-size:17px}#manualplan .mp-week-controls .mp-chip-controls{margin-left:0}}
-@media(max-width:420px){body:has(#manualplan.active) .top{row-gap:4px}body:has(#manualplan.active) .mp-top-title{order:1;flex:1 0 100%;font-size:18px}#manualplan .mp-week-controls .mp-plan-actions .btn{font-size:10px}}
+@media(max-width:420px){body:has(#manualplan.active) .top{row-gap:4px}body:has(#manualplan.active) .mp-top-title{order:1;flex:1 0 100%;font-size:18px}#manualplan .mp-week-controls .mp-plan-actions .btn{font-size:12px}}
 '''
 
 ACTION_JS=r'''
