@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 
-from site_fdr import validated_rows, SOURCE
+from site_fdr import validated_rows, SOURCE, FDRUnavailable
 from FPL_VORTEX_9_1_0 import fixture_index
 
 class FDRIntegrationTests(unittest.TestCase):
@@ -27,7 +27,8 @@ class FDRIntegrationTests(unittest.TestCase):
                 "overall_fdr":3,"projected_goals":1.7,"cs_probability":0.3})
     def test_matches_both_sides(self):
         rows=validated_rows(self.payload,self.fx,self.teams,self.now)
-        self.assertEqual(rows[(99,1)]["fdr"],2)
+        self.assertEqual(rows[(99,1)]["fdr"],3)
+        self.assertEqual(rows[(99,1)]["attack_fdr"],2)
         self.assertEqual(rows[(99,2)]["defence_fdr"],2)
     def test_stale_rejected(self):
         self.payload["as_of_utc"]=(self.now-timedelta(hours=13)).isoformat()
@@ -44,17 +45,17 @@ class FDRIntegrationTests(unittest.TestCase):
         self.payload["teams"][0]["code"]=999
         with self.assertRaises(ValueError):
             validated_rows(self.payload,self.fx,self.teams,self.now)
-    def test_shared_index_and_fallback(self):
+    def test_shared_index_rejects_missing_canonical_feed(self):
         with tempfile.TemporaryDirectory() as d:
             path=Path(d)/"forecasts.json"
             path.write_text(json.dumps(self.payload))
             with patch.dict(os.environ,{"VORTEX_FDR_FILE":str(path)}):
                 result=fixture_index(self.fx,self.teams,12,2)
-                self.assertEqual(result[1][0][0]["fdr"],2)
+                self.assertEqual(result[1][0][0]["fdr"],3)
+                self.assertEqual(result[1][0][0]["attack_fdr"],2)
                 self.assertEqual(result[1][0][0]["source"],SOURCE)
                 path.unlink()
-                result=fixture_index(self.fx,self.teams,12,2)
-                self.assertEqual(result[1][0][0]["fdr"],4)
-                self.assertEqual(result[1][0][0]["source"],"Official FPL (fallback)")
+                with self.assertRaises(FDRUnavailable):
+                    fixture_index(self.fx,self.teams,12,2)
 if __name__ == "__main__":
     unittest.main()

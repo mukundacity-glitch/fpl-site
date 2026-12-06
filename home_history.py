@@ -1,0 +1,56 @@
+import asyncio
+import math
+
+HISTORY_METRICS = ("total_points", "minutes", "goals_scored", "assists", "expected_goals",
+                   "expected_assists", "expected_goal_involvements", "clean_sheets",
+                   "defensive_contribution", "saves", "bonus", "bps", "yellow_cards")
+
+def history_payload(events, results):
+    """Official event statistics, no invented values for missing weeks or DNPs."""
+    weeks = sorted(int(e["id"]) for e in events)
+    latest = weeks[-4:]
+    earlier = weeks[:-4]
+    data = {}
+    available = []
+    for gw, result in zip(weeks, results):
+        if not isinstance(result, dict) or not result.get("elements"):
+            continue
+        available.append(gw)
+        for el in result["elements"]:
+            st = el.get("stats") or {}
+            if not st.get("minutes") and not st.get("total_points"):
+                continue
+            vals = {}
+            for metric in HISTORY_METRICS:
+                if st.get(metric) is not None:
+                    try:
+                        value = float(st[metric])
+                        if math.isfinite(value):
+                            vals[metric] = value
+                    except (ValueError, TypeError):
+                        pass
+            data.setdefault(str(int(el["id"])), {})[str(gw)] = vals
+    rows = {}
+    for pid, by_week in data.items():
+        avg = {}
+        for metric in HISTORY_METRICS:
+            values = [by_week[str(g)][metric] for g in earlier
+                      if metric in by_week.get(str(g), {})]
+            if values:
+                avg[metric] = round(sum(values) / len(values), 3)
+        rows[pid] = {"avg": avg, "weeks": {str(g): by_week[str(g)] for g in latest if str(g) in by_week}}
+    return {"weeks": latest, "earlier": earlier, "available": available, "players": rows,
+            "live": [int(e["id"]) for e in events if not e.get("finished")]}
+
+async def home_history():
+    import FPL_VORTEX_9_1_0 as vortex
+    boot = await vortex.bootstrap()
+    events = sorted((e for e in boot.get("events", []) if e.get("finished") or e.get("is_current")), key=lambda e: int(e["id"]))
+    slots = asyncio.Semaphore(4)
+    async def one(e):
+        async with slots:
+            try:
+                return await vortex.fpl_get(f"event/{int(e['id'])}/live/", 86400 if e.get("finished") and e.get("data_checked") else 1800, allow_fail=True)
+            except Exception:
+                return None
+    return history_payload(events, await asyncio.gather(*(one(e) for e in events)))

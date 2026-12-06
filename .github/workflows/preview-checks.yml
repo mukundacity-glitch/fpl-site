@@ -1,0 +1,38 @@
+name: VORTEX preview checks
+on:
+  pull_request:
+    branches: [main, vercel-python-preview]
+    paths:
+      - 'vortex_web.py'
+      - 'home_pitch_matrix.py'
+      - 'home_history.py'
+      - 'home_pitch_matrix.json'
+      - 'vercel.json'
+      - 'pyproject.toml'
+      - 'tests/**'
+      - 'FPL_VORTEX_9_1_0.py'
+      - 'site_fdr.py'
+      - '.github/workflows/preview-checks.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Run offline regression tests
+        run: python3 -m unittest discover -s tests -v
+      - name: Parse hosted browser JavaScript
+        run: |
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          from vortex_web import web_html
+          scripts = re.findall(r'<script(?:\s[^>]*)?>(.*?)</script>', web_html(), re.S | re.I)
+          assert scripts, "No browser JavaScript found"
+          Path("/tmp/vortex-preview.js").write_text("\n".join(scripts), encoding="utf-8")
+          PY
+          node --check /tmp/vortex-preview.js

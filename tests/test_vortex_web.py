@@ -1,0 +1,300 @@
+import io
+import json
+import os
+import unittest
+from base64 import b64encode
+from pathlib import Path
+from unittest.mock import patch
+from wsgiref.util import setup_testing_defaults
+
+from vortex_web import app
+
+
+class PreviewTests(unittest.TestCase):
+    password = "unit-test-only-password-123456"
+
+    def request(self, path="/", method="GET", authenticated=True, configured=True, payload=None, origin=None, platform=None):
+        env = {}
+        setup_testing_defaults(env)
+        env.update(PATH_INFO=path, REQUEST_METHOD=method,  **{'wsgi.input': io.BytesIO()})
+        if authenticated:
+            env["HTTP_AUTHORIZATION"] = "Basic " + b64encode(("vortex:" + self.password).encode()).decode()
+        if payload is not None:
+            raw = json.dumps(payload).encode()
+            env.update(CONTENT_LENGTH=str(len(raw)), CONTENT_TYPE='application/json', **{'wsgi.input': io.BytesIO(raw)})
+        if origin:
+            env['HTTP_ORIGIN'] = origin
+        response = {}
+        def start(status, headers):
+            response.update(status=int(status.split()[0]), headers=dict(headers))
+        with patch.dict(os.environ, {"VORTEX_PREVIEW_PASSWORD": self.password if configured else "", "VERCEL": "", "VERCEL_ENV": "", "VERCEL_PROJECT_ID": "", **(platform or {})}):
+            response["body"] = b"".join(app(env, start))
+        return response
+
+    def test_unconfigured_fails_closed(self):
+        self.assertEqual(self.request(configured=False)["status"], 503)
+
+    def test_authentication_required(self):
+        result = self.request(authenticated=False)
+        self.assertEqual(result["status"], 401)
+        self.assertIn("WWW-Authenticate", result["headers"])
+
+    def test_vercel_preview_uses_platform_authentication(self):
+        platform = {"VERCEL": "1", "VERCEL_ENV": "preview",
+                    "VERCEL_PROJECT_ID": "prj_TnVh4fWpTcoLHSsa3JdVspTMscbU"}
+        result = self.request(authenticated=False, configured=False, platform=platform)
+        self.assertEqual(result["status"], 200)
+        self.assertNotIn("WWW-Authenticate", result["headers"])
+
+    def test_production_and_other_projects_require_password(self):
+        platform = {"VERCEL": "1", "VERCEL_ENV": "production",
+                    "VERCEL_PROJECT_ID": "prj_TnVh4fWpTcoLHSsa3JdVspTMscbU"}
+        self.assertEqual(self.request(authenticated=False, platform=platform)["status"], 401)
+        platform.update(VERCEL_ENV="preview", VERCEL_PROJECT_ID="unrecognized")
+        self.assertEqual(self.request(authenticated=False, platform=platform)["status"], 401)
+
+    def test_actual_homepage(self):
+        result = self.request()
+        self.assertEqual(result["status"], 200)
+        self.assertIn(b"FPL VORTEX", result["body"])
+        self.assertEqual(result["headers"]["Cache-Control"], "no-store")
+        self.assertNotIn("Access-Control-Allow-Origin", result["headers"])
+
+
+    def test_saved_manager_auto_restores_before_catalog_and_draft(self):
+        import shutil
+        import subprocess
+        from vortex_web import web_html
+        if not shutil.which("node"):
+            self.skipTest("Node.js is needed for browser startup regression")
+        page = web_html()
+        start = next(line for line in page.splitlines() if line.startswith("async function init(){"))
+        harness = """
+const assert = require('node:assert/strict');
+let calls=[];
+let state={managerId:'12345',squad:[],draftIds:[1],gw:1};
+let localStorage={getItem:()=>null,setItem:()=>{}};
+let document={visibilityState:'visible'}, navigator={};
+const tabs=()=>{}, plannerWallet=()=>({ft:2}), storageJson=(k,d)=>d;
+const PLANNER_LAST_APPLIED_KEY='test';
+const loadSnapshot=()=>false, renderPitch=()=>{};
+const retrySavedManager=async()=>{calls.push('manager');state.squad=[{id:1}];return true};
+const api=async()=>{calls.push('catalog');throw Error('offline')};
+const loadDraft=async()=>{calls.push('draft');throw Error('draft')};
+const applyDuePlannerPlan=async()=>{};
+const refreshLive=async()=>{},ensureTeamMatrix=async()=>{},ensurePlayerDb=async()=>{};
+const $=()=>({textContent:'',classList:{add:()=>{}}});
+""" + start + """
+init().then(()=>{assert.deepEqual(calls,['manager','catalog']);assert.equal(state.managerId,'12345');assert.equal(state.squad.length,1)}).catch(e=>{console.error(e);process.exitCode=1});
+"""
+        run = subprocess.run(["node", "-e", harness], capture_output=True, text=True, timeout=10)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertIn("managerRestoreNeeded=true", page)
+        self.assertIn("localStorage.setItem('vortex_manager',String(mid))", page)
+        self.assertIn("setInterval(()=>retrySavedManager()", page)
+
+    def test_hosted_client_uses_synchronous_endpoints(self):
+        page = self.request()["body"]
+        self.assertIn(b"Computing VORTEX paths", page)
+        self.assertNotIn(b"await api('/api/planner-jobs", page)
+        self.assertNotIn(b"await api('/api/player-stats-job", page)
+        self.assertIn(b"navigator.serviceWorker.getRegistrations", page)
+
+    def test_home_pitch_matrix_layout(self):
+        from vortex_web import web_html
+        page = web_html()
+        self.assertIn('class="homeHero"', page)
+        self.assertIn('class="homeSquad"', page)
+        self.assertIn('class="card matrixCard homeMatrix"', page)
+        self.assertIn('grid-template-columns:minmax(0,.90fr) minmax(0,1.10fr)', page)
+        self.assertIn("grp('GK').map(p=>pcard(p))", page)
+        self.assertIn("grp('FWD').map(p=>pcard(p))", page)
+        self.assertIn('Fixture Difficulty Rating Table', page)
+
+    def test_home_pitch_palette(self):
+        from vortex_web import web_html
+        page = web_html()
+        self.assertIn("--vx-grass-light:#29c95b", page)
+        self.assertIn("--vx-score:#36013a", page)
+        self.assertIn("#pitch .homeSquad .pCard .stat", page)
+        self.assertIn("#pitch .homeSquad .benchBox", page)
+        self.assertIn("Fixture Difficulty Rating Table", page)
+
+    def test_home_dashboard_stage2(self):
+        from vortex_web import web_html
+        page = web_html()
+        for marker in ('id="homePrice"', 'vxHomeSortState', 'matrix-avg',
+                       'vxRefreshPitchValues', 'LATEST VORTEX VIDEOS',
+                       'PRICE CHANGES', 'TOP PERFORMERS'):
+            self.assertIn(marker, page)
+        self.assertNotIn("setInterval(()=>refreshLive(false),15000)", page)
+
+    def test_four_youtube_uploads(self):
+        from vortex_web import _yt_feed_four
+        cid = "UC" + "a" * 22
+        entries = "".join(
+            f'<entry><yt:videoId>{i:011d}</yt:videoId><yt:channelId>{cid}</yt:channelId>'
+            f'<title>Video {i}</title><published>2026-12-0{i}T00:00:00Z</published></entry>'
+            for i in range(1, 6)
+        )
+        xml = '<feed xmlns="http://www.w3.org/2005/Atom" xmlns:yt="http://www.youtube.com/xml/schemas/2015">' + entries + '</feed>'
+        result = _yt_feed_four(xml, cid)
+        self.assertEqual(len(result["videos"]), 4)
+        self.assertEqual(result["video_id"], "00000000005")
+        self.assertEqual(result["videos"][-1]["video_id"], "00000000002")
+
+    def test_home_dashboard_stage3(self):
+        from vortex_web import web_html
+        page = web_html()
+        for marker in ('id="homeHistory"', 'id="homeInjuries"', 'vxNextPriceMidnight',
+                       'price_change_projections', 'price_change_percent', 'vxPriceCountdown',
+                       'repeat(3,minmax(0,1fr))', '1800000', '500x500/', 'matrix-avg'):
+            self.assertIn(marker, page)
+
+    def test_official_history_prior_average_and_latest_four(self):
+        from home_history import history_payload
+        events = [{"id": i, "finished": i < 6} for i in range(1, 7)]
+        results = [
+            {"elements": [{"id": 1, "stats": {"minutes": 90, "total_points": i}},
+                          {"id": 2, "stats": {"minutes": 0, "total_points": 0}}]}
+            for i in range(1, 7)
+        ]
+        data = history_payload(events, results)
+        self.assertEqual(data["weeks"], [3, 4, 5, 6])
+        self.assertEqual(data["earlier"], [1, 2])
+        self.assertEqual(data["players"]["1"]["avg"]["total_points"], 1.5)
+        self.assertEqual(data["players"]["1"]["weeks"]["6"]["total_points"], 6.0)
+        self.assertEqual(data["live"], [6])
+        self.assertNotIn("2", data["players"])
+        results[0] = None
+        missing = history_payload(events, results)
+        self.assertNotIn(1, missing["available"])
+        self.assertEqual(missing["players"]["1"]["avg"]["total_points"], 2.0)
+
+    def test_premium_navigation_and_team_chart(self):
+        from vortex_web import web_html
+        page = web_html()
+        for marker in ("VX_NAV_ICONS", "vxNavIcon", "vxTeamDetail", "vxSelectTeam",
+                       "Market feed not connected", "news_added", "vxNewsDate",
+                       "/api/home-bootstrap", "aria-pressed", "FPL FETCHED"):
+            self.assertIn(marker, page)
+        self.assertIn("['i','d','s'].includes(p.status)", page)
+
+
+    def test_compact_home_defcon_uses_official_actions(self):
+        from vortex_web import web_html
+        import shutil
+        import subprocess
+        page = web_html()
+        for marker in ("min-width:54px!important;padding-inline:1px!important",
+                       "#pitch #homeProj .vxTable-proj td",
+                       "vxTopFitRows(projectHeight,rowHeight,topOverhead)",
+                       "DEFCON = official defensive actions, not fantasy points.",
+                       "aria-pressed", "vxDefconTab"):
+            self.assertIn(marker, page)
+        controls = next(line for line in page.splitlines() if "let topSeg=" in line)
+        self.assertLess(controls.index("DEFCON</button>"), controls.index("GW "))
+        self.assertIn("font-size:16px!important", page)
+        self.assertIn(".vortex-fdr.vfdrGreen{background:#47df81!important", page)
+        self.assertIn(".vortex-fdr.vfdrRed{background:#da265c!important", page)
+        if not shutil.which("node"):
+            self.skipTest("Node.js is needed for DEFCON data regression")
+        helpers = "\n".join(line for line in page.splitlines() if line.startswith(("function vxDefconValue(", "function vxTopFitRows(")))
+        script = "const assert=require('node:assert/strict');\n" + helpers + """
+assert.equal(vxDefconValue({id:7,element_type:2,defensive_contribution:40},{7:{defensive_contribution:12}},true),12);
+assert.equal(vxDefconValue({id:7,element_type:2,defensive_contribution:40},{},false),40);
+assert.equal(vxDefconValue({id:7,element_type:2},{7:{defensive_contribution:0}},true),0);
+assert.equal(vxDefconValue({id:7,element_type:2},{},true),null);
+assert.equal(vxDefconValue({id:7,element_type:1,defensive_contribution:0},{},false),null);
+assert.equal(vxTopFitRows(700,53,181),9);
+assert.equal(vxTopFitRows(1200,53,181),19);
+"""
+        run = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=10)
+        self.assertEqual(run.returncode, 0, run.stderr)
+
+
+    def test_unified_player_profiles_and_canonical_projection(self):
+        from vortex_web import web_html
+        page = web_html()
+        for marker in ("vxRememberPlayer", "vxProfileSummary", "RECENT FORM",
+                       "vxKitPortrait", "vxOneName", "vxFitNames",
+                       "vxProfileReturnFocus", "vxEnhancePlayers",
+                       "mpProfile(id,'plan')", "mpProfile(${p.id},'legacyplanner')",
+                       "T=state.teamMatrix?.teams||[]",
+                       "value=matrixWeekValue(t,'XG',gw)",
+                       "vortexMetricRound(r.value,2).toFixed(2)"):
+            self.assertIn(marker, page)
+        self.assertNotIn("T=HOME.tm?.teams||state.teamMatrix?.teams", page)
+
+
+    def test_compact_matrix_header_and_profile_history(self):
+        from vortex_web import web_html
+        page = web_html()
+        home = next(line for line in page.splitlines() if line.startswith("function renderPitchInner()"))
+        matrix = next(line for line in page.splitlines() if line.startswith("function renderTeamMatrix()"))
+        self.assertIn("Fixture Difficulty Rating Table", home)
+        self.assertNotIn("NEXT 10", home)
+        self.assertNotIn("SWIPE LEFT", matrix)
+        self.assertNotIn("GW${first}–GW${last}", matrix)
+        for key in ("vxMatrixTab-fdr", "vxMatrixTab-xg", "vxMatrixTab-cs", "aria-pressed"):
+            self.assertIn(key, matrix)
+        self.assertIn(".mp-profile .mp-table{font-size:15px!important", page)
+
+    def test_top_performer_metric_columns(self):
+        from vortex_web import web_html
+        page = web_html()
+        for marker in ("vxTopPlayer", "vxTopClub", "vxTopScope", "topRows",
+                       "['price','PRICE']", "['goals','GOALS']", "['points','POINTS']",
+                       "['own','OWN %']", "top:[39,17,13,15,16]"):
+            self.assertIn(marker, page)
+        self.assertNotIn("let chips='<div class=\"hpChips\">'+HOME_STATS.map", page)
+
+    def test_shared_team_dialog(self):
+        from vortex_web import web_html
+        page = web_html()
+        for marker in ("vxTeamDialog", "vxBarColor", "vxCloseTeam",
+                       "vxTeamData", "data-vx-team", "vxTeamTrigger",
+                       "vxTeamSetMode", "d.showModal()", "addEventListener('cancel'"):
+            self.assertIn(marker, page)
+        self.assertIn("vxTeamText(t.id,t.short_name)", page)
+
+    def test_logo(self):
+        result = self.request("/logo.png")
+        self.assertEqual(result["status"], 200)
+        self.assertTrue(result["body"].startswith(b"\x89PNG"))
+
+    def test_head(self):
+        result = self.request(method="HEAD")
+        self.assertEqual(result["status"], 200)
+        self.assertEqual(result["body"], b"")
+
+    def test_unsupported_background_jobs(self):
+        for path in ("/api/player-stats-job", "/api/planner-jobs/123", "/api/live-rank/1", "/api/refresh"):
+            with self.subTest(path=path):
+                self.assertEqual(self.request(path)["status"], 503)
+        self.assertEqual(self.request("/api/planner-jobs", method="POST")["status"], 503)
+
+    def test_planner_post_calls_original_engine(self):
+        from unittest.mock import AsyncMock
+        with patch("vortex_web.vortex.planner_paths", new_callable=AsyncMock) as planner:
+            planner.return_value = {"ok": True, "paths": []}
+            r = self.request("/api/planner-paths", "POST", payload={"horizon": 10})
+            self.assertEqual(r["status"], 200)
+            self.assertTrue(json.loads(r["body"])["ok"])
+            planner.assert_awaited_once_with({"horizon": 10})
+
+    def test_reject_cross_origin_and_unbounded_input(self):
+        self.assertEqual(self.request("/api/planner-paths", "POST", payload={}, origin="https://example.org")["status"], 403)
+        self.assertEqual(self.request("/api/planner-paths", "POST", payload={"horizon": 9999})["status"], 400)
+
+    def test_missing_route(self):
+        self.assertEqual(self.request("/missing")["status"], 404)
+
+    def test_routing(self):
+        config = json.loads((Path(__file__).resolve().parents[1] / "vercel.json").read_text())
+        self.assertEqual(config["framework"], "python")
+        self.assertEqual(config["functions"]["vortex_web.py"]["maxDuration"], 300)
+
+
+if __name__ == "__main__":
+    unittest.main()
