@@ -27,7 +27,17 @@ def apply(page):
     once("${w.n}/${w.ft}</b><small>Transfers</small>", "${w.remainingFt}</b><small title=\"${w.ft} starting FT · ${w.n} moves · ${w.nextFt} next GW\">Free transfers left</small>")
     once("${x.ft} FT · <strong>", "${x.remainingFt} FT left · <strong>")
     once("Build your next ten.</h2><p>Manual squad planning · Your decisions, your route.</p>", "Build your next ten.</h2><p>Manual squad planning · Your decisions, your route.</p>${mpPlanIds()}")
-    once("</details></header>${MP.error?", "</details></header>${mpPlanIds()}${MP.error?")
+    # The global brand remains unchanged on other pages. The Plan-only heading
+    # sits between the brand and theme controls; remove the redundant Plan card.
+    once('<div class="row topActions">', '<h2 class="mp-top-title">Gameweek Planner</h2><div class="row topActions">')
+    start = page.index('<header class="mp-head">', page.index("function renderManualPlan(){"))
+    end = page.index('</header>', start) + len('</header>')
+    page = page[:start] + "$" + "{mpPlanIds()}" + page[end:]
+    once('<div class="mp-controls"><b>GW' + "$" + '{w.gw}</b><div>', '<div class="mp-controls mp-week-controls"><b>GW' + "$" + '{w.gw}</b>' + "$" + '{mpPlanActions()}<div class="mp-chip-controls">')
+    # Preserve the reset replay transaction; replace only its browser-native prompt.
+    once("if(!confirm(later?'Clear this week and every later edit?':'Reset the entire manual plan to your Home squad?'))return;", "return mpResetDialog(later);}\nfunction mpApplyReset(later=false){")
+    once("MP.out=0;MP.subId=0;MP.pos='ALL';mpChange(d=>{if(later){let gw=MP.weeks[MP.wi].gw;Object.keys(d.steps).filter(k=>+k>=gw).forEach(k=>delete d.steps[k])}else d.steps={}})", "MP.out=0;MP.subId=0;MP.pos='ALL';return mpChange(d=>{if(later){let gw=MP.weeks[MP.wi].gw;Object.keys(d.steps).filter(k=>+k>=gw).forEach(k=>delete d.steps[k])}else d.steps={}})")
+
     once("function rvAdd(){const input=$('#rvId'),id=(input?.value||'').trim();", "function rvAdd(planId){const input=$('#rvId'),id=String(planId??input?.value??'').trim();")
     # Retain the original candidate filter, pagination and replay entry points.
     # Replace only the Plan market renderer and its table header.
@@ -54,8 +64,8 @@ def apply(page):
     end = page.index("function mpStat(", start)
     page = page[:start] + page[end:]
     # Wrap the original pitch button with sibling quick actions, never nest buttons.
-    page=page.replace("</style></head>",CSS+"\n"+FIXTURE_CSS+"\n"+MARKET_CSS+"\n</style></head>",1)
-    return page.replace("</script></body></html>",JS+"\n"+FIXTURE_JS+"\n"+MARKET_JS+"\n</script></body></html>",1)
+    page=page.replace("</style></head>",CSS+"\n"+FIXTURE_CSS+"\n"+MARKET_CSS+"\n"+ACTION_CSS+"\n</style></head>",1)
+    return page.replace("</script></body></html>",JS+"\n"+FIXTURE_JS+"\n"+MARKET_JS+"\n"+ACTION_JS+"\n</script></body></html>",1)
 
 
 CSS=r'''
@@ -584,4 +594,81 @@ function mpRenderMarketRows(root,w,out,owned,arr){
  $('#mpCount').textContent=arr.length+' players · '+(MP.page+1)+'/'+pages+(MP.tab==='players'?' · GW headers sort by xPts':MP.tab==='market'?' · Actual price Δ; outlook is an estimate':'');
  $('#mpPrev').disabled=MP.page===0;$('#mpNext').disabled=MP.page>=pages-1
 }
+'''
+
+
+# Compact Plan actions and the in-app confirmation. No shared navigation or
+# replay engine changes.
+ACTION_CSS=r'''
+.mp-top-title{display:none}
+body:has(#manualplan.active) .mp-top-title{display:block;flex:1 1 auto;min-width:0;margin:0;text-align:center;font-size:clamp(17px,2.3vw,31px);font-weight:950;font-style:italic;line-height:1.15;letter-spacing:.025em;color:var(--cyan,#49d6ee);text-shadow:0 2px 12px #23c6dd35}
+#manualplan .mp-week-controls{gap:5px;position:relative;padding:5px 8px}
+#manualplan .mp-week-controls>b{flex:none;font-size:15px;white-space:nowrap}
+#manualplan .mp-week-controls .mp-plan-actions,#manualplan .mp-week-controls .mp-chip-controls{display:flex;align-items:center;flex-wrap:wrap;gap:4px;min-width:0}
+#manualplan .mp-week-controls .mp-chip-controls{margin-left:auto}
+#manualplan .mp-week-controls .mp-plan-actions .btn,#manualplan .mp-week-controls .mp-more summary{display:inline-flex;justify-content:center;align-items:center;gap:3px;min-height:34px;padding:4px 6px;font-size:11px;font-weight:800;white-space:nowrap}
+#manualplan .mp-plan-actions .mp-history{background:#195eb9!important;color:white!important;border:1px solid #69a9ff!important;border-radius:7px}
+#manualplan .mp-plan-actions .mp-history:disabled{opacity:.45;cursor:not-allowed}
+#manualplan .mp-plan-actions .mp-history svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round}
+#manualplan .mp-main{overflow:visible}
+#manualplan .mp-plan-actions .mp-more{position:relative}
+#manualplan .mp-plan-actions .mp-more summary{cursor:pointer;border:1px solid var(--line);border-radius:6px;min-width:34px;font-size:22px;line-height:1;list-style:none}
+#manualplan .mp-plan-actions .mp-more summary::-webkit-details-marker{display:none}
+#manualplan .mp-plan-actions .mp-more .mp-action-menu{position:absolute;z-index:39;top:calc(100% + 4px);right:0;left:auto;min-width:180px;width:max-content;max-width:calc(100vw - 24px);padding:7px;gap:5px;display:grid;box-shadow:0 8px 26px #0007}
+#manualplan .mp-plan-actions .mp-more:not([open]) .mp-action-menu{display:none}
+#manualplan .mp-action-menu label{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:4px;font-size:12px}
+#manualplan .mp-action-menu .btn{width:100%;justify-content:flex-start}
+#manualplan .mp-plan-actions button:focus-visible,#manualplan .mp-more summary:focus-visible{outline:2px solid #79c9ff;outline-offset:2px}
+#manualplan .mp-plan-ids{margin-top:0;margin-bottom:4px}
+#mpResetDialog{width:min(420px,calc(100vw - 32px));max-width:calc(100vw - 32px);box-sizing:border-box;background:var(--panel,#102434);color:var(--text,#e6f3fa);border:1px solid var(--line,#45697a);border-radius:13px;padding:18px;box-shadow:0 14px 45px #0009;font-family:inherit}
+#mpResetDialog::backdrop{background:#050c17b0}
+#mpResetDialog h3{font-size:19px;margin:0 0 8px}
+#mpResetDialog p{font-size:14px;line-height:1.45;margin:0 0 18px}
+#mpResetDialog .mp-dialog-actions{display:flex;justify-content:flex-end;gap:10px}
+#mpResetDialog button{min-height:42px;min-width:94px;padding:8px 16px;font-weight:900;border:0;border-radius:8px;cursor:pointer}
+#mpResetDialog .mp-reset-cancel{background:#b82038!important;color:#fff!important}
+#mpResetDialog .mp-reset-ok{background:#43df8c!important;color:#071b12!important}
+#mpResetDialog button:focus-visible{outline:2px solid #72caff;outline-offset:3px}
+html[data-theme=light] #mpResetDialog{filter:none}
+@media(max-width:700px){body:has(#manualplan.active) .mp-top-title{flex:1 1 120px;font-size:17px}#manualplan .mp-week-controls .mp-chip-controls{margin-left:0}}
+@media(max-width:420px){body:has(#manualplan.active) .top{row-gap:4px}body:has(#manualplan.active) .mp-top-title{order:1;flex:1 0 100%;font-size:18px}#manualplan .mp-week-controls .mp-plan-actions .btn{font-size:10px}}
+'''
+
+ACTION_JS=r'''
+function mpPlanActions(){
+ const icon=(redo=false)=>'<svg aria-hidden="true" viewBox="0 0 24 24">'+(redo?'<path d="M15 3l6 6-6 6M21 9H9a5 5 0 0 0 0 10"/>':'<path d="M9 3L3 9l6 6M3 9h12a5 5 0 0 1 0 10"/>')+'</svg>';
+ const busy=MP.loading?' disabled':'';
+ return '<div class="mp-plan-actions"><button type="button" class="btn mp-history" aria-label="Undo" title="Undo last edit" onclick="mpHistory()"'+(!MP.undo.length||MP.loading?' disabled':'')+'>'+icon()+'<span>Undo</span></button><button type="button" class="btn mp-history" aria-label="Redo" title="Redo last edit" onclick="mpHistory(true)"'+(!MP.redo.length||MP.loading?' disabled':'')+'>'+icon(true)+'<span>Redo</span></button><button type="button" class="btn primary" onclick="mpConfirmSave()"'+busy+'>✓ Save</button><details class="mp-more"><summary aria-label="Plan actions" title="Plan actions">⋯</summary><div class="mp-action-menu"><button type="button" class="btn" onclick="mpPlanRefresh()"'+busy+'>'+(MP.loading?'Refreshing…':'Refresh data')+'</button><button type="button" class="btn" onclick="mpReset()"'+busy+'>Reset plan</button><button type="button" class="btn" onclick="mpReset(true)"'+busy+'>Clear this and later</button><label>Initial FT <select class="input" aria-label="Initial free transfers" onchange="mpSetInitialFt(this.value)"'+busy+'>'+[0,1,2,3,4,5].map(n=>'<option value="'+n+'" '+(n===MP.draft.ft?'selected':'')+'>'+n+'</option>').join('')+'</select></label></div></details></div>'
+}
+function mpCloseActionMenu(){const menu=document.querySelector('#manualplan .mp-more[open]');if(menu)menu.open=false}
+async function mpPlanRefresh(){
+ if(MP.loading)return;
+ mpCloseActionMenu();
+ if(state.squad.length!==15)return toast('Load your Home squad before refreshing');
+ toast('Refreshing Plan forecasts…');
+ await mpLoad();
+ if(!MP.error&&MP.data)toast('Plan forecasts refreshed');
+ else if(MP.error)toast(MP.error);
+}
+function mpSetInitialFt(value){
+ const n=Number(value);
+ if(MP.loading||!Number.isInteger(n)||n<0||n>5)return;
+ mpCloseActionMenu();if(mpChange(d=>d.ft=n))toast('Initial free transfers updated')
+}
+function mpResetDialog(later=false){
+ if(MP.loading||!MP.weeks.length)return;
+ mpCloseActionMenu();
+ let dialog=document.querySelector('#mpResetDialog');
+ if(dialog?.open)return;
+ if(!dialog){
+   dialog=document.createElement('dialog');dialog.id='mpResetDialog';dialog.setAttribute('aria-labelledby','mpResetTitle');dialog.setAttribute('aria-describedby','mpResetMessage');
+   document.body.append(dialog)
+ }
+ dialog.innerHTML='<form method="dialog"><h3 id="mpResetTitle">'+(later?'Clear this and later':'Reset Plan')+'</h3><p id="mpResetMessage">'+(later?'Clear all edits for this gameweek and later gameweeks?':'Reset all Plan edits to your Home squad?')+'</p><div class="mp-dialog-actions"><button type="submit" value="cancel" class="mp-reset-cancel" autofocus>Cancel</button><button type="submit" value="ok" class="mp-reset-ok">OK</button></div></form>';
+ dialog.returnValue='cancel';
+ dialog.onclose=()=>{if(dialog.returnValue==='ok'&&mpApplyReset(later))toast(later?'Later Plan edits cleared':'Plan reset');document.querySelector('#manualplan .mp-more summary')?.focus({preventScroll:true})};
+ dialog.showModal()
+}
+document.addEventListener('click',e=>{const menu=document.querySelector('#manualplan .mp-more[open]');if(menu&&!menu.contains(e.target))menu.open=false});
+document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;const d=document.querySelector('#mpResetDialog[open]');if(d){e.preventDefault();e.stopImmediatePropagation();d.close('cancel');return}const menu=document.querySelector('#manualplan .mp-more[open]');if(menu){e.preventDefault();e.stopImmediatePropagation();menu.open=false;menu.querySelector('summary')?.focus()}},true);
 '''
