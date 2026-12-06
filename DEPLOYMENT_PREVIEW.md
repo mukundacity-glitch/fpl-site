@@ -11,3 +11,6 @@ Run: python -m unittest discover -s tests -v
 ## Preview login
 
 The named Vercel project uses Standard Protection / Vercel Authentication for every preview URL. The adapter omits its duplicate Basic password prompt only for that project's Preview runtime (VERCEL=1, VERCEL_ENV=preview, VERCEL_PROJECT_ID matching the project). Keep Vercel Authentication enabled, never exempt preview domains, and never disable protection while this adapter is deployed. Production and local/other-host execution still require the separate app password. Use the stable branch preview URL to retain the browser session between deployments.
+
+## Remembered Manager ID
+Use the stable preview branch URL https://fpl-site-git-vercel-python-preview-ermuku-1848.vercel.app/ rather than a per-deployment URL. Browser storage is origin-specific, so changing hostname, browser profile, device, or clearing site data requires re-entering the ID once. On the stable URL the saved ID is restored immediately and synced on startup independently of catalogue/draft loading, with retry after transient failures. No Manager ID is hardcoded or stored on the shared server.

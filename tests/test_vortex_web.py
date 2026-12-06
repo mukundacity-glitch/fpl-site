@@ -60,6 +60,39 @@ class PreviewTests(unittest.TestCase):
         self.assertEqual(result["headers"]["Cache-Control"], "no-store")
         self.assertNotIn("Access-Control-Allow-Origin", result["headers"])
 
+
+    def test_saved_manager_auto_restores_before_catalog_and_draft(self):
+        import shutil
+        import subprocess
+        from vortex_web import web_html
+        if not shutil.which("node"):
+            self.skipTest("Node.js is needed for browser startup regression")
+        page = web_html()
+        start = next(line for line in page.splitlines() if line.startswith("async function init(){"))
+        harness = """
+const assert = require('node:assert/strict');
+let calls=[];
+let state={managerId:'12345',squad:[],draftIds:[1],gw:1};
+let localStorage={getItem:()=>null,setItem:()=>{}};
+let document={visibilityState:'visible'}, navigator={};
+const tabs=()=>{}, plannerWallet=()=>({ft:2}), storageJson=(k,d)=>d;
+const PLANNER_LAST_APPLIED_KEY='test';
+const loadSnapshot=()=>false, renderPitch=()=>{};
+const retrySavedManager=async()=>{calls.push('manager');state.squad=[{id:1}];return true};
+const api=async()=>{calls.push('catalog');throw Error('offline')};
+const loadDraft=async()=>{calls.push('draft');throw Error('draft')};
+const applyDuePlannerPlan=async()=>{};
+const refreshLive=async()=>{},ensureTeamMatrix=async()=>{},ensurePlayerDb=async()=>{};
+const $=()=>({textContent:'',classList:{add:()=>{}}});
+""" + start + """
+init().then(()=>{assert.deepEqual(calls,['manager','catalog']);assert.equal(state.managerId,'12345');assert.equal(state.squad.length,1)}).catch(e=>{console.error(e);process.exitCode=1});
+"""
+        run = subprocess.run(["node", "-e", harness], capture_output=True, text=True, timeout=10)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertIn("managerRestoreNeeded=true", page)
+        self.assertIn("localStorage.setItem('vortex_manager',String(mid))", page)
+        self.assertIn("setInterval(()=>retrySavedManager()", page)
+
     def test_hosted_client_uses_synchronous_endpoints(self):
         page = self.request()["body"]
         self.assertIn(b"Computing VORTEX paths", page)
