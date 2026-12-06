@@ -87,6 +87,7 @@ def validated_rows(payload, fixtures, teams, now=None):
                                "defence_fdr": int(defence), "overall_fdr": overall,
                                "xg": number(r["projected_goals"], 0, 20),
                                "cs_probability": number(r["cs_probability"], 0, 1),
+                               **({"win_probability": number(r["win_probability"], 0, 1)} if r.get("win_probability") is not None else {}),
                                "source": SOURCE}
         except (KeyError, ValueError, TypeError, OverflowError):
             if isinstance(r, dict) and str(r.get("fixture_id", "")).isdigit():

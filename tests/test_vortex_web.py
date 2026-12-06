@@ -212,6 +212,20 @@ assert.equal(vxTopFitRows(1200,53,181),19);
         run = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=10)
         self.assertEqual(run.returncode, 0, run.stderr)
 
+
+    def test_unified_player_profiles_and_canonical_projection(self):
+        from vortex_web import web_html
+        page = web_html()
+        for marker in ("vxRememberPlayer", "vxProfileSummary", "RECENT FORM",
+                       "vxKitPortrait", "vxOneName", "vxFitNames",
+                       "vxProfileReturnFocus", "vxEnhancePlayers",
+                       "mpProfile(id,'plan')", "mpProfile(${p.id},'legacyplanner')",
+                       "T=state.teamMatrix?.teams||[]",
+                       "value=matrixWeekValue(t,'XG',gw)",
+                       "vortexMetricRound(r.value,2).toFixed(2)"):
+            self.assertIn(marker, page)
+        self.assertNotIn("T=HOME.tm?.teams||state.teamMatrix?.teams", page)
+
     def test_top_performer_metric_columns(self):
         from vortex_web import web_html
         page = web_html()

@@ -1985,7 +1985,10 @@ async def manual_plan_profile(pid: int):
         r={k:h.get(k) for k in ('round','fixture','kickoff_time','was_home','team_h_score','team_a_score','total_points','minutes','starts','goals_scored','assists','expected_goals','expected_assists','expected_goal_involvements','clean_sheets','goals_conceded','saves','penalties_saved','bonus','value','selected','transfers_balance','transfers_in','transfers_out')}
         r['opponent']=teams.get(h.get('opponent_team'),'—'); r['dc_actions']=dc_actions(h,pos)
         rows.append(r)
-    return {'totals':totals,'ranks':ranks,'peer_count':len(peers),'history':rows,'history_unavailable':history_unavailable,'transfers_in':raw.get('transfers_in_event'),'transfers_out':raw.get('transfers_out_event'),'news':raw.get('news'),'status':raw.get('status'),'price_change_event':raw.get('cost_change_event'),'price_change_season':raw.get('cost_change_start'),'price_pressure':price_pressure(raw) if all(stat_number(raw.get(k)) is not None for k in ('transfers_in_event','transfers_out_event','selected_by_percent')) else None}
+    past = detail.get('history_past') if isinstance(detail, dict) else None
+    past_fields = ('season_name','total_points','minutes','starts','goals_scored','assists','clean_sheets','goals_conceded','saves','bonus','expected_goals','expected_assists','expected_goal_involvements')
+    past_rows = [{k:r.get(k) for k in past_fields} for r in (past or []) if isinstance(r,dict)]
+    return {'totals':totals,'ranks':ranks,'peer_count':len(peers),'history':rows,'history_past':past_rows,'history_unavailable':history_unavailable,'transfers_in':raw.get('transfers_in_event'),'transfers_out':raw.get('transfers_out_event'),'news':raw.get('news'),'status':raw.get('status'),'price_change_event':raw.get('cost_change_event'),'price_change_season':raw.get('cost_change_start'),'price_pressure':price_pressure(raw) if all(stat_number(raw.get(k)) is not None for k in ('transfers_in_event','transfers_out_event','selected_by_percent')) else None}
 
 
 async def player_detail(pid:int,horizon:int=10):
@@ -2173,8 +2176,8 @@ async def team_matrix(horizon: int = 10):
                 cs=int((Decimal(str(m["cs_probability"]))*100).quantize(Decimal("1"), rounding=ROUND_HALF_DOWN))
                 source=m["source"]
                 if source=="VORTEX canonical FDR": advanced_used+=1
-                fxs.append({'opp_short':(opp or {}).get('short_name') or m.get('opp_short') or '?','home':home,'fdr':round(fdr,2),'xg':round(xg,2),'cs_pct':cs,'source':source,
-                            **{k:m[k] for k in ('attack_fdr','defence_fdr','overall_fdr','cs_probability') if k in m}})
+                fxs.append({'opp_short':(opp or {}).get('short_name') or m.get('opp_short') or '?','home':home,'fdr':round(fdr,2),'xg':float(Decimal(str(xg)).quantize(Decimal('0.01'), rounding=ROUND_HALF_DOWN)),'cs_pct':cs,'source':source,'projected_goals_raw':xg,
+                            **{k:m[k] for k in ('attack_fdr','defence_fdr','overall_fdr','cs_probability','win_probability') if k in m}})
             weeks.append({"gw": gw + wi, "fixtures": fxs})
         all_fdr = [float(f["fdr"]) for w in weeks for f in w.get("fixtures", []) if f.get("fdr") is not None]
         avg_fdr = round(sum(all_fdr) / len(all_fdr), 2) if all_fdr else 9.99
