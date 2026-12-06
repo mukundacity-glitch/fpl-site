@@ -147,6 +147,15 @@ class PreviewTests(unittest.TestCase):
             self.assertIn(marker, page)
         self.assertIn("['i','d','s'].includes(p.status)", page)
 
+    def test_top_performer_metric_columns(self):
+        from vortex_web import web_html
+        page = web_html()
+        for marker in ("vxTopPlayer", "vxTopClub", "vxTopScope", "topRows",
+                       "['price','PRICE']", "['goals','GOALS']", "['points','POINTS']",
+                       "['own','OWN %']", "top:[39,17,13,15,16]"):
+            self.assertIn(marker, page)
+        self.assertNotIn("let chips='<div class=\"hpChips\">'+HOME_STATS.map", page)
+
     def test_logo(self):
         result = self.request("/logo.png")
         self.assertEqual(result["status"], 200)
