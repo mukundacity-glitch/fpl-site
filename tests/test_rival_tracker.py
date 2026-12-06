@@ -1,7 +1,7 @@
 import asyncio
 import unittest
 from unittest.mock import AsyncMock, patch
-from rival_tracker import estimate_ft, valid_id, rank_movement, manager_snapshot, player_visual, historical_snapshot, market_snapshot, transfer_summary
+from rival_tracker import estimate_ft, valid_id, rank_movement, manager_snapshot, player_visual, historical_snapshot, market_snapshot, transfer_summary, in_play_summary
 from vortex_web import web_html
 import test_vortex_web
 
@@ -13,6 +13,20 @@ def history(*counts, chips=()):
 
 
 class RivalTrackerTests(unittest.TestCase):
+    def test_in_play_effective_scoring_players(self):
+        players = [{"id": i, "mult": 2 if i == 1 else (1 if i <= 11 else 0),
+                    "playing_now": i in (1, 12)} for i in range(1,16)]
+        self.assertEqual(in_play_summary(players,None,True),{"count":1,"denominator":11,"player_ids":[1]})
+        players[11]["mult"] = 1
+        players[1]["mult"] = 0
+        self.assertEqual(in_play_summary(players,None,True)["player_ids"],[1,12])
+        for p in players:
+            p["mult"] = 1
+        self.assertEqual(in_play_summary(players,"bboost",True),{"count":2,"denominator":15,"player_ids":[1,12]})
+        self.assertIsNone(in_play_summary(players,None,False)["count"])
+        players[0]["playing_now"] = None
+        self.assertIsNone(in_play_summary(players,None,True)["count"])
+
     def test_valid_ids(self):
         self.assertTrue(valid_id("179777"))
         for x in ("", "0", "-1", "123/4", "1e3", "999999999", "01", "abc"):
