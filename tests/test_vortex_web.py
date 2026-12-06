@@ -156,6 +156,15 @@ class PreviewTests(unittest.TestCase):
             self.assertIn(marker, page)
         self.assertNotIn("let chips='<div class=\"hpChips\">'+HOME_STATS.map", page)
 
+    def test_shared_team_dialog(self):
+        from vortex_web import web_html
+        page = web_html()
+        for marker in ("vxTeamDialog", "vxBarColor", "vxCloseTeam",
+                       "vxTeamData", "data-vx-team", "vxTeamTrigger",
+                       "vxTeamSetMode", "d.showModal()", "addEventListener('cancel'"):
+            self.assertIn(marker, page)
+        self.assertIn("vxTeamText(t.id,t.short_name)", page)
+
     def test_logo(self):
         result = self.request("/logo.png")
         self.assertEqual(result["status"], 200)
