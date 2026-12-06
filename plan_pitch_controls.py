@@ -43,7 +43,7 @@ def apply(page):
     page = page[:start] + "function mpSort(k){mpMarketSort(k)}" + page[end:]
     start = page.index('<div class="mp-tablewrap"><table class="mp-table"><thead>', page.index("function renderManualPlan(){"))
     end = page.index('<tbody id="mpRows">', start)
-    page = page[:start] + '<div class="mp-tablewrap mp-market-wrap"><table class="mp-table"><thead id="mpMarketHead">' + "$" + '{mpMarketHeader(w,out)}</thead>' + page[end:]
+    page = page[:start] + '<div class="mp-tablewrap mp-market-wrap"><div class="mp-sectionbar mp-market-sharehead"><span>Player table</span></div><table class="mp-table"><thead id="mpMarketHead">' + "$" + '{mpMarketHeader(w,out)}</thead>' + page[end:]
     once("$" + "{mpTransferSummary(w)}" + "$" + "{mpFixturePanel(w)}", "$" + "{mpFixturePanel(w)}" + "$" + "{mpTransferSummary(w)}")
     start = page.index("function mpFixturePanel(w){")
     end = page.index("function mpStat(", start)
@@ -426,6 +426,8 @@ MARKET_CSS=r'''
 #manualplan .mp-fixturepanel .mp-range{padding:2px 8px 4px}
 #manualplan .mp-fixturepanel .mp-range-status{padding-bottom:4px}
 #manualplan .mp-market-wrap{overflow:auto}
+#manualplan .mp-market-sharehead{display:flex;align-items:center;justify-content:space-between;padding:2px 4px;min-height:31px;font-size:10px;color:var(--muted)}
+#manualplan .mp-market-wrap th button{scroll-margin-block:80px 12px}
 #manualplan .mp-market-wrap table{border-spacing:0;width:100%;min-width:100%;table-layout:auto}
 #manualplan .mp-market-wrap th,#manualplan .mp-market-wrap td{padding:2px 3px;vertical-align:middle}
 #manualplan .mp-market-wrap th{font-size:10px}
