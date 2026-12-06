@@ -101,7 +101,7 @@ async def standings(mid,kind,lid,page,window):
     mid,lid=int(mid),int(lid)
     entry=await vx.manager_entry(mid)
     membership=next((x for x in memberships(entry) if x["id"]==lid and x["kind"]==kind),None)
-    if not membership:
+    if entry.get("id")!=mid or not membership:
         raise ValueError("League not found in manager's memberships")
     boot=await vx.bootstrap()
     gw=vx.live_target_gw(boot)
@@ -140,7 +140,7 @@ async def standings(mid,kind,lid,page,window):
             async with sem:
                 try:
                     picks,hist=await asyncio.gather(vx.manager_picks(row["id"],gw),vx.manager_history(row["id"]))
-                    if not isinstance(hist,dict) or not isinstance(picks,dict):
+                    if not isinstance(hist,dict) or not isinstance(picks,dict) or time.time()-vx.CACHE_META.get(f"entry/{row['id']}/event/{gw}/picks/",0)>180 or time.time()-vx.CACHE_META.get(f"entry/{row['id']}/history/",0)>300:
                         return row
                     return detailed_row(row,picks,hist,pmap,tmap,scores,tfx,gw,event,kind,start,live_ok)
                 except Exception:
@@ -151,7 +151,16 @@ async def standings(mid,kind,lid,page,window):
     if ranked:
         for x in rows:
             x["live_rank"]=1+sum(y["live_total"]>x["live_total"] for y in rows)
-    return {"league":{**membership,"name":league.get("name") or membership["name"],"start_event":start},
+    matches=None
+    if kind=="h2h" and gw:
+        try:
+            match_key=f"leagues-h2h-matches/league/{lid}/?event={gw}&page={page}"
+            m=await vx.fpl_get(match_key,60)
+            if isinstance(m.get("results"),list) and time.time()-vx.CACHE_META.get(match_key,0)<180:
+                matches=[{"home":x.get("entry_1_name"),"away":x.get("entry_2_name"),"home_points":number(x.get("entry_1_points")),"away_points":number(x.get("entry_2_points")),"finished":x.get("finished")} for x in m["results"] if x.get("event")==gw]
+        except Exception:
+            pass
+    return {"matches":matches,"league":{**membership,"name":league.get("name") or membership["name"],"start_event":start},
             "gw":gw,"page":page,"window":window,"page_count":len(raw),"has_next":bool(block.get("has_next")),
             "rows":rows,"live_rank_complete":ranked,"live_available":live_ok,"live_source_time":stamp,
             "standings_source_time":vx.CACHE_META.get(key),"final":bool(event.get("finished") and event.get("data_checked"))}
@@ -210,6 +219,7 @@ html[data-theme=light] #rivals .ml-launch-btn{filter:hue-rotate(180deg) invert(1
 #minileague .ml-chart{width:100%;height:auto;display:block;background:var(--panel);border:1px solid var(--line);border-radius:10px}
 #minileague .ml-legend{display:flex;flex-wrap:wrap;gap:10px;font-size:14px;margin-top:6px}
 #minileague button:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+#minileague .ml-match{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;padding:7px;background:var(--panel2);border-bottom:1px solid var(--line);overflow-wrap:anywhere}#minileague .ml-match strong{color:var(--ml-green)}#minileague .ml-match b:last-child{text-align:right}
 #minileague .ml-chip{display:inline-block;border:1px solid #a78bfa;background:#503477;color:#fff;border-radius:6px;padding:3px 5px;font-size:13px;font-weight:850;cursor:pointer}
 @media(max-width:1000px){#minileague .ml-table,#minileague .ml-table tbody{display:block;width:100%}#minileague .ml-table thead{display:none}#minileague .ml-table tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;padding:5px;border-bottom:1px solid var(--line)}#minileague .ml-table td{display:block;min-width:0;background:var(--panel2);border:0;border-radius:4px}#minileague .ml-table td:before{display:block;content:attr(data-label);font-size:10px;color:var(--muted);font-weight:900}#minileague .ml-table td.ml-name{grid-column:span 2}}
 @media(max-width:550px){#minileague .ml-directory td,#minileague .ml-directory th{font-size:13px!important}#minileague .ml-directory th:first-child{width:46%}#minileague .ml-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -274,17 +284,18 @@ function GenMLNoTeam(id){window.open('https://fantasy.premierleague.com/entry/'+
 function mlCap(r){return r.captain?'<button class="ml-link ml-cap" onclick="rvProfile('+Number(r.captain.id)+')">'+imgTag(r.captain,'ml-photo')+'<span>'+esc(r.captain.name)+'<br>'+rvNum(r.captain_points)+' PTS</span></button>':'—'}
 function mlForm(r){return '<div class="ml-form">'+(r.recent||[]).map(x=>'<b title="GW '+x.gw+'">'+rvNum(x.points)+'</b>').join('')+'</div>'}
 function mlColumn(r,k){
- const map={total:rvNum(ML.league.kind==='h2h'?r.h2h_points:r.total),live:rvNum(r.live_net),rank:rvNum(r.live_total)+(r.live_rank==null?'':' · #'+rvNum(r.live_rank)),captain:mlCap(r),play:r.in_play?.count==null?'—':r.in_play.count+'/'+r.in_play.denominator,bench:rvNum(r.bench),transfers:rvNum(r.transfers)+' / '+(r.hits==null?'—':rvDiff(-r.hits)),value:rvMoney(r.value),form:mlForm(r),bank:rvMoney(r.bank),ft:rvNum(r.next_ft)};
+ const map={record:[r.won,r.drawn,r.lost].map(rvNum).join(' / '),total:rvNum(ML.league.kind==='h2h'?r.h2h_points:r.total),live:rvNum(r.live_net),rank:rvNum(r.live_total)+(r.live_rank==null?'':' · #'+rvNum(r.live_rank)),captain:mlCap(r),play:r.in_play?.count==null?'—':r.in_play.count+'/'+r.in_play.denominator,bench:rvNum(r.bench),transfers:rvNum(r.transfers)+' / '+(r.hits==null?'—':rvDiff(-r.hits)),value:rvMoney(r.value),form:mlForm(r),bank:rvMoney(r.bank),ft:rvNum(r.next_ft)};
  return map[k]??'—'
 }
 function mlStandings(rows){
- const h2h=ML.league.kind==='h2h',cols=ML_COLS.filter(([k])=>ML.columns.includes(k)&&!(h2h&&k==='rank'));
+ const h2h=ML.league.kind==='h2h',cols=ML_COLS.filter(([k])=>ML.columns.includes(k)&&!(h2h&&k==='rank'));if(h2h)cols.splice(1,0,['record','W / D / L']);
  return '<table class="ml-table"><thead><tr><th>RANK</th><th>TEAM / MANAGER</th>'+cols.map(([k,n])=>'<th class="'+(k==='live'?'ml-live':'')+'">'+(k==='total'&&h2h?'H2H PTS':n)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr class="'+(String(r.id)===String(ML.owner)?'ml-own':'')+'">'+mlCell('RANK',rvNum(r.rank)+'<br><small>'+mlChange(r.movement)+'</small>')+mlCell('TEAM / MANAGER',mlManager(r),'ml-name')+cols.map(([k,n])=>mlCell(n,mlColumn(r,k),k==='live'?'ml-live':'')).join('')+'</tr>').join('')+'</tbody></table>'
 }
 function mlStats(rows){
  const chips=['bboost','freehit','3xc','wildcard'];
  if(ML.view==='gw'){
-  return '<h3>GAMEWEEK '+rvNum(ML.data?.gw)+' · CURRENT PAGE</h3><table class="ml-table"><thead><tr><th>RANK</th><th>TEAM</th><th>LIVE GW</th><th>CAPTAIN</th><th>YET TO PLAY</th><th>BENCH</th><th>CHIP</th></tr></thead><tbody>'+[...rows].sort((a,b)=>(b.live_net??-Infinity)-(a.live_net??-Infinity)).map(r=>'<tr>'+mlCell('RANK',rvNum(r.rank))+mlCell('TEAM',mlManager(r),'ml-name')+mlCell('LIVE GW',rvNum(r.live_net),'ml-live')+mlCell('CAPTAIN',mlCap(r))+mlCell('YET TO PLAY',rvNum(r.yet_to_play))+mlCell('BENCH',rvNum(r.bench))+mlCell('CHIP',esc(rvChipName(r.chip)))+'</tr>').join('')+'</tbody></table>'
+  const m=ML.data?.matches,matchHtml=ML.league.kind==='h2h'?'<h3>HEAD-TO-HEAD MATCHES</h3>'+(Array.isArray(m)?m.map(x=>'<div class="ml-match"><b>'+esc(x.home||'—')+'</b><strong>'+rvNum(x.home_points)+' : '+rvNum(x.away_points)+'</strong><b>'+esc(x.away||'—')+'</b></div>').join('')||'<p class="ml-sub">No matches published for this page.</p>':'<p class="ml-sub">Official H2H match feed unavailable.</p>'):'';
+  return matchHtml+'<h3>GAMEWEEK '+rvNum(ML.data?.gw)+' · CURRENT PAGE</h3><table class="ml-table"><thead><tr><th>RANK</th><th>TEAM</th><th>LIVE GW</th><th>CAPTAIN</th><th>YET TO PLAY</th><th>BENCH</th><th>CHIP</th></tr></thead><tbody>'+[...rows].sort((a,b)=>(b.live_net??-Infinity)-(a.live_net??-Infinity)).map(r=>'<tr>'+mlCell('RANK',rvNum(r.rank))+mlCell('TEAM',mlManager(r),'ml-name')+mlCell('LIVE GW',rvNum(r.live_net),'ml-live')+mlCell('CAPTAIN',mlCap(r))+mlCell('YET TO PLAY',rvNum(r.yet_to_play))+mlCell('BENCH',rvNum(r.bench))+mlCell('CHIP',esc(rvChipName(r.chip)))+'</tr>').join('')+'</tbody></table>'
  }
  const available=rows.filter(r=>Array.isArray(r.chips)),counts=chips.map(n=>({n,count:available.filter(r=>r.chips.some(x=>x.name===n)).length}));
  return '<h3>CHIP USAGE · CURRENT PAGE</h3><p class="ml-sub">'+available.length+'/'+rows.length+' managers with published history.</p><div class="ml-summary">'+counts.map(x=>'<div class="ml-kpi">'+esc(rvChipName(x.n))+'<b>'+x.count+'/'+available.length+'</b></div>').join('')+'</div><table class="ml-table"><thead><tr><th>RANK</th><th>TEAM</th><th>CHIPS PLAYED</th><th>LAST 5 GW</th><th>VALUE</th></tr></thead><tbody>'+rows.map(r=>'<tr>'+mlCell('RANK',rvNum(r.rank))+mlCell('TEAM',mlManager(r),'ml-name')+mlCell('CHIPS',(r.chips||[]).map(x=>'<button class="ml-chip" onclick="rvChipOpen('+r.id+','+Number(x.gw)+')">'+esc(rvChipName(x.name))+' GW '+rvNum(x.gw)+'</button>').join(' ')||'—')+mlCell('LAST 5 GW',mlForm(r))+mlCell('VALUE',rvMoney(r.value))+'</tr>').join('')+'</tbody></table>'
@@ -307,7 +318,7 @@ function mlDraw(){
  const err=ML.error?'<p role="alert" class="ml-sub">'+esc(ML.error)+'</p>':'';
  let body='';
  if(!ML.owner)body='<p>Set your manager ID in Home first.</p>';
- else if(!league)body='<h3>'+esc(ML.dir?.team||'YOUR LEAGUES')+'</h3><p class="ml-sub">'+rvNum(ML.dir?.leagues?.length)+' public memberships · classic and head-to-head</p>'+ (ML.dir?mlDirectoryTable():'');
+ else if(!league)body='<div class="ml-tools"><button class="btn" onclick="mlDirectory()" '+(ML.busy?'disabled':'')+'>REFRESH LEAGUES</button></div><h3>'+esc(ML.dir?.team||'YOUR LEAGUES')+'</h3><p class="ml-sub">'+rvNum(ML.dir?.leagues?.length)+' public memberships · classic and head-to-head</p>'+ (ML.dir?mlDirectoryTable():'');
  else{
   const official='https://fantasy.premierleague.com/leagues/'+league.id+'/standings/'+(league.kind==='h2h'?'h':'c');
   body='<h3>'+esc(league.name)+'</h3><div class="ml-summary"><div class="ml-kpi">YOUR OFFICIAL RANK<b>'+rvNum(league.rank)+'</b></div><div class="ml-kpi">MEMBERS<b>'+rvNum(league.size)+'</b></div><div class="ml-kpi">GAMEWEEK<b>'+rvNum(d?.gw)+'</b></div></div><div class="ml-tools">'+[['standings','STANDINGS'],['gw','GW STATS'],['season','SEASON STATS'],['history','HISTORY']].map(([v,n])=>'<button class="btn '+(ML.view===v?'ml-active':'')+'" onclick="mlView(\''+v+'\')">'+n+'</button>').join('')+'<a href="'+official+'" target="_blank" rel="noopener noreferrer">OFFICIAL FPL</a></div>'+
