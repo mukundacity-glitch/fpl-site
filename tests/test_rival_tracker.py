@@ -1,7 +1,7 @@
 import asyncio
 import unittest
 from unittest.mock import AsyncMock, patch
-from rival_tracker import estimate_ft, valid_id, rank_movement, manager_snapshot, player_visual, historical_snapshot, market_snapshot, transfer_summary, in_play_summary, cohort_pages, rank_insights
+from rival_tracker import estimate_ft, valid_id, rank_movement, manager_snapshot, player_visual, historical_snapshot, market_snapshot, transfer_summary, in_play_summary, cohort_pages, rank_insights, neighbour_ids, archived_elite
 from vortex_web import web_html
 import test_vortex_web
 
@@ -28,8 +28,8 @@ class RivalTrackerTests(unittest.TestCase):
         self.assertIsNone(in_play_summary(players,None,True)["count"])
 
     def test_rank_cohort_stratification(self):
-        self.assertEqual(cohort_pages(10000), [21,61,101,141,181])
-        self.assertEqual(cohort_pages(100000), [201,601,1001,1401,1801])
+        self.assertEqual(cohort_pages(10000), [11,31,51,71,91,111,131,151,171,191])
+        self.assertEqual(cohort_pages(100000), [101,301,501,701,901,1101,1301,1501,1701,1901])
         with self.assertRaises(ValueError):
             cohort_pages(100)
 
@@ -51,10 +51,43 @@ class RivalTrackerTests(unittest.TestCase):
         result=rank_insights(members,own,scores,pmap,{},tfx)
         self.assertEqual(result["transfers"][0]["percent"],90)
         self.assertEqual(result["transfers"][0]["delta"],-11)
+        self.assertFalse(any(x["player"]["id"]==5 for x in result["threats"]))
+        # Player 5 is unowned; player 16 takes his place in the user's 15.
+        own=[{"id":16 if i==5 else i,"mult":1} for i in range(1,16)]
+        pmap[5].update(now_cost=95,cost_change_event=-1)
+        result=rank_insights(members,own,scores,pmap,{},tfx,members)
         threat=next(x for x in result["threats"] if x["player"]["id"]==5)
-        self.assertEqual(threat["eo_delta"],-200)
+        self.assertEqual(threat["near_eo"],200)
+        self.assertEqual(threat["elite_eo"],200)
         self.assertEqual(threat["lost"],10)
-        self.assertIsNone(threat["price_pressure"])
+        self.assertEqual(threat["price_tenths"],95)
+        self.assertEqual(threat["price_change_tenths"],-1)
+        members[0]["history"]=[{"event":12,"element_in":5},{"event":12,"element_in":5}]
+        for m in members[1:]: m["history"]=[]
+        result=rank_insights(members,own,scores,pmap,{},tfx,members)
+        self.assertEqual(result["incoming_history"]["12"][0]["count"],1)
+        self.assertEqual(result["incoming_history"]["12"][0]["percent"],10)
+
+    def test_neighbours_exact_rank_exclude_ties(self):
+        rows=[{"entry":i,"rank":i} for i in range(1,202)]
+        rows.append({"entry":500,"rank":101})
+        a,b=neighbour_ids(rows,101,101)
+        self.assertEqual(a,list(range(100,50,-1)))
+        self.assertEqual(b,list(range(102,152)))
+        self.assertEqual(neighbour_ids(rows,999,101),([],[]))
+        self.assertEqual(neighbour_ids(rows,101,102),([],[]))
+
+    def test_copied_archive_is_not_top10k(self):
+        import hashlib
+        from pathlib import Path
+        p=Path(__file__).resolve().parents[1]/"data/rank_insights/elite_cache_gw12.json"
+        raw=p.read_bytes()
+        self.assertEqual(hashlib.sha1(b"blob "+str(len(raw)).encode()+b"\\0"+raw).hexdigest(),"5786ad9c2876b6355904c1045554821ad286e7b4")
+        boot={"events":[{"id":12,"deadline_time":"2026-11-21T12:00:00Z"}]}
+        a=archived_elite(boot,{366:{"web_name":"P","team":1}}, {})
+        self.assertEqual(a["sample"],100)
+        self.assertEqual(a["incoming"][0]["count"],34)
+        self.assertEqual(a["gw"],12)
 
     def test_rank_route_validation(self):
         req=test_vortex_web.PreviewTests().request
