@@ -2,6 +2,7 @@
 import asyncio
 import re
 import time
+from collections import Counter
 
 import FPL_VORTEX_9_1_0 as vx
 
@@ -152,6 +153,121 @@ async def transfer_snapshot(mid, gw):
     result = transfer_summary(transfers,gw,pmap,tmap,points,eh.get("event_transfers"),eh.get("event_transfers_cost"),picks.get("active_chip"))
     return {**result,"id":mid,"gw":gw,"manager":" ".join(str(entry.get(k) or "").strip() for k in ("player_first_name","player_last_name")).strip(),
             "final":bool(event.get("finished") and event.get("data_checked")), "source_time":vx.CACHE_META.get(f"event/{gw}/live/")}
+
+
+# Adapted from MY-FPL-DATA/dashboard.py elite_reports: public standings,
+# published picks and real transfer records. Sample across rank bands, not just rank 1.
+_COHORT_CACHE = {}
+
+def cohort_pages(limit):
+    if limit not in (10000, 100000):
+        raise ValueError("Unsupported rank cohort")
+    return [1 + ((2*i+1)*(limit//50))//10 for i in range(5)]
+
+
+async def cohort_members(gw, limit, pmap):
+    key = (gw, limit)
+    cached = _COHORT_CACHE.get(key)
+    if cached and time.time()-cached[0] < 600:
+        return cached[1]
+    sem = asyncio.Semaphore(4)
+    async def page(n):
+        async with sem:
+            try:
+                d = await vx.fpl_get(f"leagues-classic/314/standings/?page_standings={n}", 600)
+                rows = d["standings"]["results"]
+                if len(rows) != 50:
+                    return []
+                return [rows[i] for i in (5,17,30,42) if 1 <= rows[i].get("rank",0) <= limit and valid_id(rows[i].get("entry"))]
+            except Exception:
+                return []
+    batches = await asyncio.gather(*(page(n) for n in cohort_pages(limit)))
+    ids = list(dict.fromkeys(int(x["entry"]) for batch in batches for x in batch))
+    async def member(mid):
+        async with sem:
+            try:
+                d = await vx.manager_picks(mid, gw)
+                picks = d["picks"]
+                if len(picks)!=15 or len({p["element"] for p in picks})!=15 or any(p["element"] not in pmap for p in picks) or sorted(p["position"] for p in picks)!=list(range(1,16)):
+                    return None
+                result = {"picks":picks,"chip":d.get("active_chip"),"moves":None}
+                try:
+                    transfers = await vx.manager_transfers(mid)
+                    moves = [t for t in transfers if t.get("event")==gw]
+                    if isinstance(transfers,list) and all(t.get("element_out") in pmap and t.get("element_in") in pmap for t in moves):
+                        result["moves"]=moves
+                except Exception:
+                    pass
+                return result
+            except Exception:
+                return None
+    members = [x for x in await asyncio.gather(*(member(mid) for mid in ids)) if x]
+    if len(members)>=10:
+        _COHORT_CACHE[key]=(time.time(),members)
+        for k in list(_COHORT_CACHE):
+            if k[0]!=gw:
+                _COHORT_CACHE.pop(k,None)
+    return members
+
+
+def rank_insights(members, own_rows, scores, pmap, tmap, tfx):
+    """Percentage of sampled managers making each recorded pair; EO is effective
+    scoring multiplier mean. Net exposure loss is relative to cohort average."""
+    pairs, eo = Counter(), Counter()
+    transfer_n = 0
+    for m in members:
+        if m["moves"] is not None:
+            transfer_n += 1
+            pairs.update({(t["element_out"],t["element_in"]) for t in m["moves"]})
+        res = vx.score_team(m["picks"],m["chip"],0,scores,vx._pinfo(pmap),tfx)
+        for row in res["rows"]:
+            eo[row["id"]] += row["mult"]
+    own = {p["id"]:p for p in own_rows}
+    def visual(pid):
+        p = player_visual(pid,pmap,tmap)
+        p["points"]=scores.get(pid,{}).get("points")
+        return p
+    transfers=[]
+    if transfer_n>=10:
+        for (out,inc),count in pairs.most_common(10):
+            a,b=visual(out),visual(inc)
+            transfers.append({"out":a,"in":b,"percent":100*count/transfer_n,
+                              "delta":b["points"]-a["points"] if a["points"] is not None and b["points"] is not None else None})
+    threats=[]
+    if len(members)>=10 and len(own)==15 and all(type(p.get("mult")) is int for p in own_rows):
+        for pid,total in eo.items():
+            exposure=100*(own.get(pid,{}).get("mult",0)-total/len(members))
+            p=visual(pid)
+            if exposure>=0 or p["points"] is None:
+                continue
+            raw=pmap[pid];tf=tfx.get(raw.get("team"),{"total":0,"started":0,"finished":0})
+            mins=scores.get(pid,{}).get("minutes",0)
+            status="playing" if tf["started"]>tf["finished"] and mins>0 else "played" if mins>0 else "to play" if tf["finished"]<tf["total"] else "didn't play"
+            pressure=vx.price_pressure(raw)["score"] if all(vx.stat_number(raw.get(k)) is not None for k in ("transfers_in_event","transfers_out_event","selected_by_percent")) else None
+            threats.append({"player":p,"eo_delta":exposure,"lost":-exposure*p["points"]/100,
+                            "status":status,"owned":pid in own,"bench":pid in own and own[pid]["mult"]==0,"price_pressure":pressure})
+        threats.sort(key=lambda p:(-p["lost"],p["eo_delta"]))
+    return {"sample":len(members),"transfer_sample":transfer_n,"transfers":transfers,"threats":threats}
+
+
+async def rank_snapshot(mid, limit):
+    if not valid_id(mid) or limit not in (10000,100000):
+        raise ValueError("Invalid rank insights request")
+    boot=await vx.bootstrap()
+    gw=vx.live_target_gw(boot)
+    if not gw:
+        raise ValueError("No published gameweek")
+    pmap,tmap=vx.maps(boot)
+    own,inputs=await asyncio.gather(vx.live_manager(int(mid),gw),vx._live_inputs(gw))
+    live,fx=inputs
+    if not own.get("live_available") or own.get("gw")!=gw or not live.get("elements") or not fx:
+        raise ValueError("Current gameweek data unavailable")
+    stamp=vx.CACHE_META.get(f"event/{gw}/live/")
+    if not stamp or time.time()-stamp>180:
+        raise ValueError("Current live feed unavailable")
+    members=await cohort_members(gw,limit,pmap)
+    result=rank_insights(members,own.get("players",[]),vx.live_player_scores(live,fx),pmap,tmap,vx.team_fixture_status(fx))
+    return {**result,"gw":gw,"limit":limit,"source_time":stamp,"target":20}
 
 
 async def market_snapshot():
@@ -643,6 +759,30 @@ html[data-theme=light] #rivals .rv-pitch img,html[data-theme=light] .rv-history-
 @media(max-width:1050px) and (min-width:851px){#rivals .rv-watch-table tbody td{font-size:16px!important}#rivals .rv-watch-table thead th{font-size:12px!important}#rivals .rv-watch-table .rv-action-pair .btn{font-size:11px!important}#rivals .rv-watch-table .rv-action-pair .rv-remove-btn{flex-basis:25px;width:25px!important}}
 @media(max-width:850px){#rivals .rv-watch-table td.rv-watch-action{grid-column:span 2}#rivals .rv-watch-table td.rv-live-col,#rivals .rv-watch-table td.rv-playing-col{text-align:left}#rivals .rv-playing-btn{width:auto;min-width:65px}#rivals .rv-live-col strong,#rivals .rv-live-col small{display:inline-block;margin-right:5px}}
 
+
+#rivals .rv-rank-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:7px}
+#rivals .rv-rank-tools h3{flex:1 1 180px;margin:0;color:var(--rv-gold)}
+#rivals .rv-rank-tools label{font-size:14px;font-weight:850}
+#rivals .rv-rank-tools select{background:var(--panel2);color:var(--text);font:inherit;border:1px solid var(--line);border-radius:7px;padding:6px}
+#rivals .rv-rank-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#rivals .rv-rank-card{min-width:0;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:7px}
+#rivals .rv-rank-card h4{font-size:clamp(18px,1.7vw,24px);color:var(--rv-blue);margin:2px 0 5px}
+#rivals .rv-rank-meta{font-size:13px;color:var(--rv-muted);line-height:1.3}
+#rivals .rv-pop-row,#rivals .rv-pop-head{display:grid;grid-template-columns:minmax(0,.65fr) minmax(0,1.6fr) minmax(0,.43fr) minmax(0,1.6fr) minmax(0,.43fr) minmax(0,.5fr);gap:4px;align-items:center}
+#rivals .rv-threat-row,#rivals .rv-threat-head{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,.85fr) minmax(0,.5fr) minmax(0,.65fr) minmax(0,.8fr);gap:4px;align-items:center}
+#rivals .rv-pop-head,#rivals .rv-threat-head{background:#193d57;color:#eaf5ff;font-size:12px;font-weight:900;padding:6px 3px;overflow-wrap:anywhere}
+#rivals .rv-pop-row,#rivals .rv-threat-row{border-bottom:1px solid var(--line);padding:4px 3px;font-size:clamp(15px,1.3vw,19px);font-weight:850;overflow-wrap:anywhere}
+#rivals .rv-rank-card .rv-identity{min-width:0;font-size:inherit;gap:4px}
+#rivals .rv-rank-card .rv-avatar{width:46px;height:54px;flex:0 0 46px}
+#rivals .rv-rank-card .rv-clubline{display:none}
+#rivals .rv-rank-filters{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0}
+#rivals .rv-rank-filters .btn{min-height:30px;padding:4px 6px;font-size:11px}
+#rivals .rv-rank-filters .rv-filter-active{background:#155c43;border-color:#67f4c0}
+#rivals .rv-rank-card .rv-positive{color:var(--rv-mint)}
+#rivals .rv-rank-card .rv-negative{color:var(--red)}
+@media(max-width:1100px){#rivals .rv-rank-grid{grid-template-columns:1fr}}
+@media(max-width:500px){#rivals .rv-pop-row,#rivals .rv-threat-row{font-size:14px}#rivals .rv-rank-card .rv-identity{flex-wrap:wrap;justify-content:center;text-align:center}#rivals .rv-pop-head,#rivals .rv-threat-head{font-size:10px}#rivals .rv-rank-card{padding:4px}}
+
 '''
 
 JS = r'''
@@ -675,7 +815,7 @@ async function rvRefresh(){
    }));rvDraw();
   }
   RV.updated=Date.now();
- }finally{RV.busy=false;rvDraw();rvTransferLoad();rvMarketLoad();const a=RV.data.get(rvOwn()),b=RV.data.get(RV.selected);if($('#rivals')?.classList.contains('active')&&a&&b&&a.pick_gw===b.pick_gw&&a.next_gw>a.pick_gw&&RV.forecast?.gw!==a.next_gw&&!RV.modelBusy&&Date.now()-(RV.modelAttempt||0)>180000)rvModel()}
+ }finally{RV.busy=false;rvDraw();rvTransferLoad();rvMarketLoad();rvRankLoad()}
 }
 function rvChipName(name){return ({bboost:'Bench Boost',freehit:'Free Hit','3xc':'Triple Captain',wildcard:'Wildcard',manager:'Assistant Manager'})[name]||name||'No active chip'}
 function rvClub(p,cls='rv-club'){
@@ -802,31 +942,6 @@ function rvTransferCompare(a,b){
  };
  return '<section class="rv-panel rv-transfer-comparison"><div class="rv-transfer-head"><h3>TRANSFER COMPARISON · GW '+rvNum(gw)+'</h3><label>GAMEWEEK <input type="number" min="1" max="'+max+'" list="rvGWs" value="'+gw+'" aria-label="Transfer gameweek" onchange="rvTransferSelect(this.value)"><datalist id="rvGWs">'+Array.from({length:max},(_,i)=>'<option value="'+(max-i)+'">GW '+(max-i)+'</option>').join('')+'</datalist></label><button class="btn" onclick="rvTransferSelect('+max+')">CURRENT GW</button></div><div class="rv-gw-grid">'+card(a,data[0])+card(b,data[1])+'</div><small class="rv-transfer-foot" title="Incoming raw GW points minus outgoing raw GW points minus transfer hits; excludes captaincy, bench and counterfactual lineup effects.">Raw player GW points − hits</small></section>'
 }
-async function rvModel(){
- const a=RV.data.get(rvOwn()),b=RV.data.get(RV.selected);
- if(RV.modelBusy||!a||!b||!a.pick_gw||a.pick_gw!==b.pick_gw||a.next_gw<=a.pick_gw)return;
- RV.modelBusy=true;RV.modelAttempt=Date.now();RV.forecast=null;rvDraw();
- try{const f=await api('/api/players?horizon=3&start_gw='+a.next_gw,{timeout:120000,retries:0});if(+f.gw!==+a.next_gw||!Array.isArray(f.players))throw Error('Forecast gameweek mismatch');RV.forecast=f}
- catch(e){toast('VORTEX forecast unavailable: '+e.message)}
- finally{RV.modelBusy=false;rvDraw()}
-}
-function rvSuggestions(d,f){
- if(!d?.players||d.players.length!==15||d.chip==='freehit'||d.pick_gw+1!==f.gw)return [];
- const pool=new Map(f.players.map(p=>[p.id,p])),owned=new Set(d.players.map(p=>p.id)),teamCounts=new Map();
- d.players.forEach(p=>teamCounts.set(p.team_id,(teamCounts.get(p.team_id)||0)+1));
- const options=[];
- for(const out of d.players){
-  const old=pool.get(out.id);if(!old||old.horizon_xpts==null||!Number.isFinite(+old.horizon_xpts)||d.bank==null)continue;
-  const sale=out.selling_price_tenths, ceiling=sale??out.price_tenths;
-  if(ceiling==null)continue;
-  for(const p of f.players){
-   if(owned.has(p.id)||p.element_type!==out.type||p.status!=='a'||p.xmins<55||p.price_tenths==null||p.price_tenths>ceiling+d.bank)continue;
-   if((teamCounts.get(p.team_id)||0)-(p.team_id===out.team_id?1:0)>=3)continue;
-   const gain=+p.horizon_xpts- +old.horizon_xpts;if(Number.isFinite(gain)&&gain>0)options.push({out:old,in:p,gain,conditional:sale==null,requiredSale:Math.max(0,p.price_tenths-d.bank)});
-  }
- }
- return options.sort((x,y)=>y.gain-x.gain).slice(0,4);
-}
 async function rvMarketLoad(){
  if(RV.marketBusy||!$('#rivals')?.classList.contains('active')||Date.now()-(RV.marketAttempt||0)<60000)return;
  RV.marketBusy=true;RV.marketAttempt=Date.now();
@@ -854,19 +969,37 @@ function rvMarketSection(d){
  return '<section class="rv-panel rv-market"><h3>POSSIBLE RIVAL MOVES · '+esc(d.manager||d.team)+'</h3><p class="rv-sub">Official FPL event transfer-in/out counters · position-matched, club-limit checked, independent possibilities, not confirmed rival moves. '+(m?.source_time?'Source fetched '+new Date(m.source_time*1000).toLocaleTimeString():'Loading data…')+(RV.marketError?' · Refresh failed: '+esc(RV.marketError):'')+'</p>'+
  (rows.length?rows.map(x=>'<div class="rv-market-pair"><div><small>TRANSFER OUT</small>'+rvIdentity(x.out,x.out.name)+'<b class="rv-market-out">'+count(x.out,'transfers_out_event')+' OUT</b><span>'+rvMoney(x.out.price_tenths)+' · '+rvPercent(x.out.selected_by_percent)+' OWN</span></div><div><small>TRANSFER IN</small>'+rvIdentity(x.in,x.in.name)+'<b class="rv-market-in">'+count(x.in,'transfers_in_event')+' IN</b><span>'+rvMoney(x.in.price_tenths)+' · '+rvPercent(x.in.selected_by_percent)+' OWN</span></div><p>'+(['','GK','DEF','MID','FWD'][x.in.element_type]||'POSITION')+' · '+(x.conditional?(x.requiredSale==null?'Budget unavailable; verify affordability':'Actual sale price needed: '+rvMoney(x.requiredSale)):'Fits last public selling value and bank')+'</p></div>').join(''):'<p class="rv-sub">'+(RV.marketBusy?'Loading official transfer counters…':'No position-matched options with available public data.')+'</p>')+'</section>';
 }
-function rvAdvice(a,b){
- if(!a||!b||!a.pick_gw||a.pick_gw!==b.pick_gw)return '';
- const f=RV.forecast,ready=f&&+f.gw===+a.next_gw&&a.next_gw>a.pick_gw;
- let html='<div class="rv-panel"><h3>VORTEX · YOUR RANK IMPROVEMENT PLAN</h3><p class="rv-sub">Read-only hypotheses, not revealed transfers. Evaluate three future GWs with the existing VORTEX xPTS, xMins and FDR model. No paid AI. Conditional options use a market-price ceiling and show the required actual sale value.</p><button class="btn" onclick="rvModel()" '+(RV.modelBusy||a.next_gw<=a.pick_gw?'disabled':'')+'>'+(RV.modelBusy?'Calculating…':'ANALYZE NEXT MOVES')+'</button>';
- if(!ready)return html+'</div>';
- const explain=(d,own)=>{
-  const choices=rvSuggestions(d,f),pool=new Map(f.players.map(p=>[p.id,p])),enemy=new Set((own?b:a).players.map(p=>p.id));
-  const cap=d.chip==='freehit'?null:d.players.filter(p=>p.position<=11).map(p=>pool.get(p.id)).filter(p=>p&&p.xmins>=55).sort((x,y)=>y.next_xpts-x.next_xpts)[0];
-  const options=choices.map(x=>'<div class="rv-advice"><div class="rv-target-pair"><div><small>OUT</small>'+rvIdentity(x.out,x.out.name)+'</div><div><small>IN</small>'+rvIdentity(x.in,x.in.name)+'</div></div><b class="rv-target-gain">+'+x.gain.toFixed(2)+' squad xPTS / 3 GWs</b><br>'+rvMoney(x.in.price_tenths)+' · '+rvNum(x.in.xmins)+' xMins'+(x.conditional?' · needs actual sale value ≥ '+rvMoney(x.requiredSale):' · affordable on last public values')+(enemy.has(x.in.id)?' · reduces differential':' · differential target')+'</div>').join('');
-  return '<h3 style="margin-top:14px">'+(own?'PLAYERS TO TARGET FOR YOUR PLAN':'POSSIBLE RIVAL MOVES')+'</h3>'+(options||'<p class="rv-sub">No plausible improvement found with the available public data. Free Hit squads require a restored baseline. Conditional options require actual selling prices to be checked.</p>')+(cap?'<p>Captain candidate: <b>'+esc(cap.name)+'</b> · '+(+cap.next_xpts).toFixed(2)+' next-GW xPTS (before multiplier; assumes same XI).</p>':'')
- };
- const gap=rvGap(a.live_total,b.live_total);
- return html+'<p class="rv-sub">GW '+rvNum(f.gw)+' · '+esc(f.model||'VORTEX')+' · estimates from last public squad. Alternatives are independent one-transfer scenarios, not a combined plan. Squad xPTS gain is not guaranteed starting-XI gain.</p>'+explain(a,true)+'<button class="btn" onclick="showTab(\'manualplan\')">OPEN MY PLAN</button><p class="rv-sub">'+(gap==null?'Points gap unavailable.':gap<0?'Chasing '+rvNum(-gap)+' points: favor high projected-points differentials over copying every rival pick.':gap>0?'Leading by '+rvNum(gap)+' points: preserve strong shared assets and avoid unnecessary hits.':'Level on points: prioritize projected points and captaincy.')+' Verify actual available transfers and sale prices in FPL before acting. Use the existing Optimization and Chips tabs for legal multi-transfer paths and chip strategy.</p></div>'
+function rvAnalyzePlan(){showTab('manualplan')}
+function rvRankChange(v){const n=Number(v);if(![10000,100000].includes(n))return;RV.rankLimit=n;RV.rankResult=null;rvDraw();rvRankLoad(true)}
+function rvThreatFilter(v){RV.threatFilter=v;rvDraw()}
+async function rvRankLoad(force=false){
+ const a=RV.data.get(rvOwn()),limit=RV.rankLimit||10000;
+ if(!a?.pick_gw||!$('#rivals')?.classList.contains('active'))return;
+ const key=[a.id,a.pick_gw,limit].join(':');
+ if(RV.rankBusy===key||(!force&&RV.rankAttempt?.key===key&&Date.now()-RV.rankAttempt.at<60000))return;
+ RV.rankAttempt={key,at:Date.now()};RV.rankBusy=key;
+ const token=(RV.rankToken||0)+1;RV.rankToken=token;
+ rvDraw();
+ try{
+   const d=await api('/api/rivals/'+a.id+'/rank-insights/'+limit,{timeout:150000,retries:0});
+   if(d.gw!==a.pick_gw||d.limit!==limit||!Array.isArray(d.transfers)||!Array.isArray(d.threats))throw Error('Rank data mismatch');
+   if(token===RV.rankToken){RV.rankResult={key,d};RV.rankError=''}
+ }catch(e){if(token===RV.rankToken){RV.rankResult=null;RV.rankError=e.message||'Rank data unavailable'}}
+ finally{if(token===RV.rankToken){RV.rankBusy=null;rvDraw()}}
+}
+function rvRankPanels(a){
+ const limit=RV.rankLimit||10000,key=[a?.id,a?.pick_gw,limit].join(':'),d=RV.rankResult?.key===key?RV.rankResult.d:null;
+ const fmt=v=>v==null?'—':Number(v).toFixed(1),signed=v=>v==null?'—':(v>0?'+':'')+fmt(v),cls=v=>v>0?'rv-positive':v<0?'rv-negative':'';
+ const wait=RV.rankBusy===key?'Loading public rank sample…':RV.rankError?esc(RV.rankError):'Rank sample unavailable';
+ const status=RV.threatFilter||'all',filters=[['all','ALL'],['played','PLAYED'],['playing','PLAYING'],['to play','TO PLAY'],["didn't play","DID NOT PLAY"],['bench','YOUR BENCH']];
+ const threats=(d?.threats||[]).filter(x=>status==='all'||(status==='bench'?x.bench:x.status===status)).slice(0,20);
+ return '<section class="rv-panel rv-rank-insights"><div class="rv-rank-tools"><h3>RANK INTELLIGENCE</h3><label>RANK GROUP <select aria-label="Rank group" onchange="rvRankChange(this.value)"><option value="10000" '+(limit===10000?'selected':'')+'>TOP 10K</option><option value="100000" '+(limit===100000?'selected':'')+'>TOP 100K</option></select></label><button class="btn" onclick="rvAnalyzePlan()">ANALYZE MY NEXT MOVE</button></div><div class="rv-rank-grid"><div class="rv-rank-card"><h4>POPULAR TRANSFERS · TOP '+(limit/1000)+'K SAMPLE</h4><p class="rv-rank-meta">'+(d?'GW '+d.gw+' · '+d.transfer_sample+'/'+d.target+' sampled managers with transfer records · % of sampled managers':wait)+'</p>'+
+ '<div class="rv-pop-head"><span>%</span><span>OUT</span><span>PTS</span><span>IN</span><span>PTS</span><span>Δ</span></div>'+
+ (d?.transfers.length?d.transfers.map(x=>'<div class="rv-pop-row"><b class="rv-positive">'+fmt(x.percent)+'%</b>'+rvIdentity(x.out,x.out.name)+'<b>'+rvNum(x.out.points)+'</b>'+rvIdentity(x.in,x.in.name)+'<b>'+rvNum(x.in.points)+'</b><b class="'+cls(x.delta)+'">'+rvDiff(x.delta)+'</b></div>').join(''):'<p class="rv-sub">'+(d&&d.transfer_sample>=10?'No recorded transfers in sample.':d?'Insufficient transfer sample.':wait)+'</p>')+
+ '</div><div class="rv-rank-card"><h4>MAIN THREATS TO YOUR RANK</h4><p class="rv-rank-meta">'+(d?'GW '+d.gw+' · '+d.sample+'/'+d.target+' sampled managers · points lost vs sample average':wait)+'</p><div class="rv-rank-filters">'+filters.map(([v,n])=>'<button class="btn '+(status===v?'rv-filter-active':'')+'" onclick="rvThreatFilter('+esc(JSON.stringify(v))+')">'+n+'</button>').join('')+'</div>'+
+ '<div class="rv-threat-head"><span>PLAYER</span><span>EO Δ</span><span>PTS</span><span>LOST</span><span>PRICE PRESSURE</span></div>'+
+ (threats.length?threats.map(x=>'<div class="rv-threat-row">'+rvIdentity(x.player,x.player.name)+'<b class="rv-negative">'+signed(x.eo_delta)+'%</b><b>'+rvNum(x.player.points)+'</b><b class="'+cls(-x.lost)+'">'+fmt(x.lost)+'</b><b class="'+cls(x.price_pressure)+'">'+signed(x.price_pressure)+'</b></div>').join(''):'<p class="rv-sub">'+(d&&d.sample>=10?'No matching threats.':d?'Insufficient ownership sample.':wait)+'</p>')+
+ '<small class="rv-rank-meta">Price pressure: existing VORTEX score, not a rise/fall probability.</small></div></div></section>'
 }
 function rvPlayingButton(id,d,err){
  const p=d?.in_play,valid=!err&&Number.isInteger(p?.count)&&Number.isInteger(p?.denominator);
@@ -893,7 +1026,7 @@ function rvDraw(){
  root.innerHTML='<div class="rv-panel"><h2>RIVAL TRACKER</h2><div class="rv-sub">Official FPL public data · '+RV.ids.length+'/10 rivals · '+(RV.busy?'Refreshing…':RV.updated?'Last refresh attempt '+new Date(RV.updated).toLocaleTimeString():'Ready')+'</div><div class="rv-controls"><input class="input" id="rvId" aria-label="Rival FPL manager ID" inputmode="numeric" placeholder="Enter FPL manager ID" onkeydown="if(event.key===\'Enter\')rvAdd()"><button class="btn" onclick="rvAdd()">ADD MANAGER</button><button class="btn" onclick="rvRefresh()" '+(RV.busy?'disabled':'')+'>REFRESH</button></div><div class="rv-watch"><table class="rv-watch-table"><thead><tr><th>#</th><th>MANAGER / TEAM</th><th>TOTAL</th><th class="rv-live-col">LIVE GW</th><th class="rv-playing-col">IN PLAY</th><th>RANK</th><th>CHANGE</th><th>FT*</th><th>STATUS</th><th>ACTION</th></tr></thead><tbody>'+records.map((r,i)=>{
  const d=r.d,flag=d?.flag&&/^[A-Z]{3}$/.test(d.flag)?'<img class="rv-flag" alt="'+esc(d.region||'')+'" src="https://fantasy.premierleague.com/img/flags/'+d.flag+'.svg" onerror="this.hidden=true">':'';
  return '<tr><td data-label="#">'+(i+1)+'</td><td class="rv-watch-identity" data-label="MANAGER">'+flag+'<a target="_blank" rel="noopener noreferrer" href="https://fantasy.premierleague.com/entry/'+r.id+(Number.isInteger(d?.pick_gw)&&d.pick_gw>=1&&d.pick_gw<=38?'/event/'+d.pick_gw:'')+'" title="Open official FPL team">'+esc(d?.manager||'ID '+r.id)+'</a>'+(r.own?' · You':'')+'<br><small>'+esc(d?.region||'')+'</small><br><b>'+esc(d?.team||'—')+'</b></td><td data-label="TOTAL">'+rvNum(d?.live_total)+'</td><td class="rv-live-col" data-label="LIVE GW"><strong>'+rvNum(d?.live_net)+'</strong><small>GW '+rvNum(d?.pick_gw)+'</small></td><td class="rv-playing-col" data-label="IN PLAY">'+rvPlayingButton(r.id,d,r.err)+'</td><td data-label="RANK">'+rvNum(d?.official_rank)+'</td><td data-label="CHANGE">'+rvDiff(d?.rank_change)+'</td><td data-label="FREE TRANSFERS*">'+rvNum(d?.next_ft)+'</td><td data-label="STATUS">GW '+rvNum(d?.pick_gw)+' · '+(r.err?'Stale/error':d?.fresh?'Fresh':d?'Cached / incomplete':'Pending')+'</td><td class="rv-watch-action" data-label="ACTION">'+(r.own?'Home':'<div class="rv-action-pair"><button class="btn rv-compare-btn '+(RV.selected===r.id?'rv-selected':'')+'" onclick="rvSelect(\''+r.id+'\')">'+(RV.selected===r.id?'SELECTED':'COMPARE')+'</button><button class="btn rv-remove-btn" aria-label="Remove manager '+r.id+'" onclick="rvRemove(\''+r.id+'\')">×</button></div>')+'</td></tr>'
- }).join('')+'</tbody></table></div>'+records.filter(r=>r.err).map(r=>'<p class="rv-error">'+esc(r.id+': '+r.err)+'</p>').join('')+'<p class="rv-sub">*FT = next-GW opening allowance from published history. Actual private remaining balance is unavailable. Watchlist ranked by available season points.</p></div>'+rvCompare(a,b)+rvTransferCompare(a,b)+rvHistory(b)+rvSeasonCompare(a,b)+(b?rvMarketSection(b):'')+rvAdvice(a,b);
+ }).join('')+'</tbody></table></div>'+records.filter(r=>r.err).map(r=>'<p class="rv-error">'+esc(r.id+': '+r.err)+'</p>').join('')+'<p class="rv-sub">*FT = next-GW opening allowance from published history. Actual private remaining balance is unavailable. Watchlist ranked by available season points.</p></div>'+rvCompare(a,b)+rvTransferCompare(a,b)+rvHistory(b)+rvSeasonCompare(a,b)+(b?rvMarketSection(b):'')+rvRankPanels(a);
  const next=$('#rvId');if(next){next.value=typed;if(focused)next.focus()}
 }
 setInterval(()=>{if(document.visibilityState==='visible'&&$('#rivals')?.classList.contains('active'))rvRefresh()},60000);
