@@ -368,6 +368,14 @@ html[data-theme=light] #rivals{--rv-gold:#805400;--rv-mint:#086944;--rv-blue:#14
 @media(max-width:850px){#rivals .rv-watch-table,#rivals .rv-watch-table tbody{display:block;width:100%}#rivals .rv-watch-table thead{display:none}#rivals .rv-watch-table tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;padding:6px;border-bottom:1px solid var(--line)}#rivals .rv-watch-table td{display:block;border:0;padding:3px 5px;background:var(--panel2)!important;border-radius:4px;font-size:16px}#rivals .rv-watch-table td:before{content:attr(data-label);display:block;font-size:11px;color:var(--rv-muted);font-weight:900}#rivals .rv-watch-table td.rv-watch-identity{grid-column:span 2}#rivals .rv-watch-table td.rv-watch-action{grid-column:span 2;display:flex;align-items:center;gap:5px}#rivals .rv-watch-table td.rv-watch-action .btn:first-child{width:auto}#rivals .rv-watch-table td.rv-watch-action:before{display:none}}
 @media(max-width:600px){#rivals .rv-scoreboard{grid-template-columns:repeat(2,minmax(0,1fr))}#rivals .rv-diff-grid{gap:4px}#rivals .rv-diff-item .rv-identity{font-size:14px;gap:3px}#rivals .rv-diff-item .rv-avatar{flex-basis:46px;width:46px;height:54px}#rivals .rv-diff-item{flex-wrap:wrap}#rivals .rv-diff-pts{font-size:15px}#rivals .rv-season-compare td,#rivals .rv-season-compare tbody th{font-size:14px;padding:4px 2px}#rivals .rv-season-compare thead th{font-size:12px}#rivals .rv-transfer-table .rv-identity-text{font-size:14px}#rivals .rv-player .rv-name,#rivals .rv-player .rv-score{font-size:12px}}
 
+
+/* Guard against inherited table/row minimum widths. */
+.shell:has(#rivals.active){width:100%;max-width:1440px!important;min-width:0;box-sizing:border-box}
+#rivals,#rivals .rv-watch,#rivals .rv-watch-table,#rivals .rv-watch-table tbody,#rivals .rv-watch-table tr,#rivals .rv-watch-table td,#rivals .rv-fit-table{min-width:0!important;max-width:100%;box-sizing:border-box}
+#rivals .rv-watch-table td .btn{min-width:0!important;max-width:100%;white-space:normal;overflow-wrap:anywhere;flex-shrink:1}
+@media(max-width:850px){#rivals .rv-watch-table,#rivals .rv-watch-table tbody,#rivals .rv-watch-table tr{width:100%!important;min-width:0!important;max-width:100%!important}#rivals .rv-watch-table td{width:auto!important;min-width:0!important;max-width:none!important}#rivals .rv-watch-table .rv-watch-action{flex-wrap:wrap;min-width:0!important}#rivals .rv-watch-table .rv-watch-action .btn:first-child{flex:1 1 80px;width:auto!important}#rivals .rv-watch-table .rv-watch-action .btn:last-child{flex:0 0 32px}}
+@media(max-width:380px){#rivals .rv-diff-grid{grid-template-columns:1fr}#rivals .rv-diff-item{flex-wrap:nowrap}}
+
 '''
 
 JS = r'''
