@@ -192,7 +192,7 @@ def apply(page):
     return page.replace(anchor, '<nav id="vxCommunityStrip" aria-label="VORTEX COMMUNITY"></nav>'+anchor, 1)
 
 
-SOCIAL_JS = r"""function homeSocial(){const labels={youtube:'YouTube',discord:'Discord',telegram:'Telegram',x:'X'};return Object.keys(labels).map(k=>'<a class="socBtn '+k+'" href="'+esc(HOME_CFG[k])+'" target="_blank" rel="noopener noreferrer" aria-label="'+labels[k]+'" title="'+labels[k]+'"><span class="socIc" aria-hidden="true">'+SOC_ICONS[k]+'</span></a>').join('')}
+SOCIAL_JS = r"""HOME_CFG.tiktok='https://www.tiktok.com/@fpl_vortex';SOC_ICONS.tiktok='<svg viewBox="0 0 24 24"><path d="M16.6 2c.4 2.8 2 4.5 4.8 4.7v3.5a9 9 0 0 1-4.8-1.5v7.1a6.2 6.2 0 1 1-6.2-6.2c.4 0 .8 0 1.2.1v3.6a2.8 2.8 0 1 0 1.5 2.5V2z"/></svg>';function homeSocial(){const labels={youtube:'YouTube',discord:'Discord',telegram:'Telegram',x:'X',tiktok:'TikTok'};return Object.keys(labels).map(k=>'<a class="socBtn '+k+'" href="'+esc(HOME_CFG[k])+'" target="_blank" rel="noopener noreferrer" aria-label="'+labels[k]+'" title="'+labels[k]+'"><span class="socIc" aria-hidden="true">'+SOC_ICONS[k]+'</span></a>').join('')}
 document.getElementById('vxCommunityStrip').innerHTML=homeSocial();"""
 
 
@@ -244,7 +244,7 @@ html[data-theme=light] #rivals .ml-launch-btn{filter:hue-rotate(180deg) invert(1
 #vxCommunityStrip .socBtn{padding:0!important;min-height:0!important;border:0;background:none;display:grid;place-items:center;flex:0 0 42px;width:42px;height:42px;border-radius:12px}
 #vxCommunityStrip .socIc{width:42px;height:42px;border-radius:11px;box-shadow:none}
 #vxCommunityStrip .socIc svg{width:24px;height:24px}
-#vxCommunityStrip .socBtn.x .socIc{background:#111}
+#vxCommunityStrip .socBtn.x .socIc,#vxCommunityStrip .socBtn.tiktok .socIc{background:#111}
 #vxCommunityStrip .socBtn:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
 #pitch .vxHomeMedia{grid-template-columns:minmax(0,1fr)!important}
 /* Mini League: distribute space according to content, not equal column widths. */
@@ -263,7 +263,7 @@ html[data-theme=light] #rivals .ml-launch-btn{filter:hue-rotate(180deg) invert(1
 #minileague .ml-standings .ml-c-transfers,#minileague .ml-standings .ml-c-rank{min-width:96px!important}
 #minileague .ml-standings .ml-c-value,#minileague .ml-standings .ml-c-bank{min-width:89px!important}
 #minileague .ml-cap{display:flex;align-items:center;gap:6px;width:max-content;max-width:none!important;white-space:nowrap!important;overflow-wrap:normal!important}
-#minileague .ml-cap img{width:40px;height:48px;flex:0 0 40px}
+#minileague .ml-cap img{width:40px!important;height:48px!important;max-height:none!important;flex:0 0 40px}
 #minileague .ml-cap-info{display:flex;flex-direction:column;gap:1px;white-space:nowrap!important;overflow-wrap:normal!important}
 #minileague .ml-cap-name{display:block;white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important}
 #minileague .ml-cap-points{color:var(--ml-green);font-weight:900}
@@ -281,8 +281,9 @@ html[data-theme=light] #rivals .ml-launch-btn{filter:hue-rotate(180deg) invert(1
 #minileague .ml-table.ml-reflow td{display:block;min-width:0!important;width:auto!important;max-width:100%;background:var(--panel2);border:0;border-radius:5px;text-align:left!important;white-space:normal!important}
 #minileague .ml-table.ml-reflow td:before{display:block;content:attr(data-label);font-size:11px;color:var(--muted);font-weight:900;margin-bottom:2px}
 #minileague .ml-table.ml-reflow td.ml-name{grid-column:span 3}
-#minileague .ml-table.ml-reflow td.ml-c-captain{grid-column:span 2}
+#minileague .ml-table.ml-reflow td.ml-c-captain{grid-column:1/-1}
 #minileague .ml-table.ml-reflow td.ml-c-form{grid-column:span 2}
+#minileague .ml-table.ml-reflow .ml-form{min-width:0}#minileague .ml-table.ml-reflow td{overflow-wrap:anywhere}
 @media(max-width:550px){#minileague .ml-table.ml-reflow tr{grid-template-columns:repeat(3,minmax(0,1fr))}#minileague .ml-table.ml-reflow td.ml-name{grid-column:span 2}#minileague .ml-table.ml-reflow td.ml-c-captain{grid-column:1/-1}#minileague .ml-table.ml-reflow td.ml-c-form{grid-column:1/-1}}
 
 '''
@@ -358,7 +359,7 @@ function mlFitTables(){
    const parent=t.parentElement,style=getComputedStyle(parent),available=parent.clientWidth-parseFloat(style.paddingLeft||0)-parseFloat(style.paddingRight||0);
    // Auto table sizing respects the intrinsic width of names and numbers.
    // If every selected column cannot fit, reflow the same data into cards.
-   if(available<720||t.getBoundingClientRect().width>available+1||t.scrollWidth>available+1)t.classList.add('ml-reflow');
+   if(available<1080||t.getBoundingClientRect().width>available+1||t.scrollWidth>available+1)t.classList.add('ml-reflow');
  })
 }
 function mlStandings(rows){
