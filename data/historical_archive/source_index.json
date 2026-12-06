@@ -1,0 +1,698 @@
+{
+  "schema_version": 1,
+  "created_date": "2026-12-06",
+  "status": "imported_bytes_not_yet_semantically_validated",
+  "source_commit_attestation": {
+    "0a74bac1a8ac1a7e94b6a338950e53cf6eef8d2c": "2026-12-01T13:43:21Z"
+  },
+  "entries": [
+    {
+      "path": "data/historical_archive/2026-27/phase12/gw13/manifest.json",
+      "git_blob_sha": "1ea67c80273f297abe7327f4fc127ab6685cbf2b",
+      "source_repository": "mukundacity-glitch/MY-FPL-DATA",
+      "source_commit": "0a74bac1a8ac1a7e94b6a338950e53cf6eef8d2c",
+      "source_path": "data/seed/manifest.json",
+      "kind": "phase12_seed"
+    },
+    {
+      "path": "data/historical_archive/2026-27/phase12/gw13/player_gameweek_forecast.json",
+      "git_blob_sha": "a5d350001414e3fffb169cdc943cf6bfeba14d15",
+      "source_repository": "mukundacity-glitch/MY-FPL-DATA",
+      "source_commit": "0a74bac1a8ac1a7e94b6a338950e53cf6eef8d2c",
+      "source_path": "data/seed/player_gameweek_forecast.json",
+      "kind": "phase12_seed"
+    },
+    {
+      "path": "data/historical_archive/2026-27/phase12/gw13/team_fdr.json",
+      "git_blob_sha": "1866927c46e7386ae16a8aeaf275b1b32a70987f",
+      "source_repository": "mukundacity-glitch/MY-FPL-DATA",
+      "source_commit": "0a74bac1a8ac1a7e94b6a338950e53cf6eef8d2c",
+      "source_path": "data/seed/team_fdr.json",
+      "kind": "phase12_seed"
+    },
+    {
+      "path": "data/historical_archive/2026-27/phase12/gw13/fixtures_raw.json",
+      "git_blob_sha": "234f31ce6b26d57aa18148ab3b86a33f6b26fa19",
+      "source_repository": "mukundacity-glitch/MY-FPL-DATA",
+      "source_commit": "0a74bac1a8ac1a7e94b6a338950e53cf6eef8d2c",
+      "source_path": "data/seed/fixtures_raw.json",
+      "kind": "phase12_seed"
+    },
+    {
+      "path": "data/historical_archive/2026-27/observations/gw13/latest.json.gz",
+      "git_blob_sha": "4d81a942baf3274583b1b49c69f20edcfec82829",
+      "source_repository": "mukundacity-glitch/MY-FPL-DATA",
+      "source_commit": "828d288b4dc82c38b0dfabc2b10a125487b3f4a4",
+      "source_path": "independent_data/archive/latest.json.gz",
+      "kind": "observations"
+    },
+    {
+      "path": "data/historical_archive/2026-27/observations/gw13/status.json",
+      "git_blob_sha": "93b1043ad07ed36819eece59c6d22e99cc03c487",
+      "source_repository": "mukundacity-glitch/MY-FPL-DATA",
+      "source_commit": "828d288b4dc82c38b0dfabc2b10a125487b3f4a4",
+      "source_path": "independent_data/archive/status.json",
+      "kind": "observations"
+    },
+    {
+      "path": "data/historical_archive/2026-27/observations/gw13/game_state.csv",
+      "git_blob_sha": "1bb55aec6a7317c6e977c623a3a18b26d644542f",
+      "source_repository": "mukundacity-glitch/MY-FPL-DATA",
+      "source_commit": "828d288b4dc82c38b0dfabc2b10a125487b3f4a4",
+      "source_path": "independent_data/archive/game_state.csv",
+      "kind": "observations"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw10/2026-11-03-typescript-mechanistic-110b947cd0bee7ff.json.gz",
+      "git_blob_sha": "4ca4bf0b074daf3b4ad3b1f20dc0d929e45f983a",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw10/2026-11-03-typescript-mechanistic-110b947cd0bee7ff.json.gz",
+      "kind": "typescript_forecast"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw10/2026-11-03-typescript-mechanistic-110b947cd0bee7ff.outcome.json.gz",
+      "git_blob_sha": "7db46e38f7b4366826bb415871113ef3f836d3aa",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw10/2026-11-03-typescript-mechanistic-110b947cd0bee7ff.outcome.json.gz",
+      "kind": "typescript_outcome"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw10/2026-11-03-typescript-mechanistic-45ecae2de8ea6852.json.gz",
+      "git_blob_sha": "8092fb7a4d89fa8d9683687b219802c79cce7809",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw10/2026-11-03-typescript-mechanistic-45ecae2de8ea6852.json.gz",
+      "kind": "typescript_forecast"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw10/2026-11-03-typescript-mechanistic-45ecae2de8ea6852.outcome.json.gz",
+      "git_blob_sha": "22d5b428d40f482c69d82125c960ecb2478ac393",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw10/2026-11-03-typescript-mechanistic-45ecae2de8ea6852.outcome.json.gz",
+      "kind": "typescript_outcome"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw10/2026-11-03-typescript-mechanistic-f91db5a8816f997d.json.gz",
+      "git_blob_sha": "4bcd646a3844b5cee878a7304c11397a667dc2c2",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw10/2026-11-03-typescript-mechanistic-f91db5a8816f997d.json.gz",
+      "kind": "typescript_forecast"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw10/2026-11-03-typescript-mechanistic-f91db5a8816f997d.outcome.json.gz",
+      "git_blob_sha": "c195957ac21ffd12e98eea3f690b1f51b210b069",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw10/2026-11-03-typescript-mechanistic-f91db5a8816f997d.outcome.json.gz",
+      "kind": "typescript_outcome"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw10/2026-11-04-typescript-mechanistic-061b8b630d45fe3e.json.gz",
+      "git_blob_sha": "988667c62e53f7ee7320086bef7142638c7cab1b",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw10/2026-11-04-typescript-mechanistic-061b8b630d45fe3e.json.gz",
+      "kind": "typescript_forecast"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw10/2026-11-04-typescript-mechanistic-061b8b630d45fe3e.outcome.json.gz",
+      "git_blob_sha": "40729faf484682b86c20151d176dc001f59f1485",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw10/2026-11-04-typescript-mechanistic-061b8b630d45fe3e.outcome.json.gz",
+      "kind": "typescript_outcome"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw10/2026-11-04-typescript-mechanistic-a83e9855afe39e38.json.gz",
+      "git_blob_sha": "02b59ed9fd594ccc9f39e8c125570efe4dcf7bf3",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw10/2026-11-04-typescript-mechanistic-a83e9855afe39e38.json.gz",
+      "kind": "typescript_forecast"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw10/2026-11-04-typescript-mechanistic-a83e9855afe39e38.outcome.json.gz",
+      "git_blob_sha": "52c8ad593637d92bb15a02a08c348a5ea6282c93",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw10/2026-11-04-typescript-mechanistic-a83e9855afe39e38.outcome.json.gz",
+      "kind": "typescript_outcome"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw10/2026-11-05-typescript-mechanistic-061b8b630d45fe3e.json.gz",
+      "git_blob_sha": "b5b07d8eb83e84743d2fdb8a7d759c14bb8b3460",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw10/2026-11-05-typescript-mechanistic-061b8b630d45fe3e.json.gz",
+      "kind": "typescript_forecast"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw10/2026-11-05-typescript-mechanistic-061b8b630d45fe3e.outcome.json.gz",
+      "git_blob_sha": "e43db0025018558847d5ff391f15c0fff054fe3f",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw10/2026-11-05-typescript-mechanistic-061b8b630d45fe3e.outcome.json.gz",
+      "kind": "typescript_outcome"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw10/2026-11-06-typescript-mechanistic-061b8b630d45fe3e.json.gz",
+      "git_blob_sha": "f6ec36788f1b3caa15ec2c13b083825f9906dc77",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw10/2026-11-06-typescript-mechanistic-061b8b630d45fe3e.json.gz",
+      "kind": "typescript_forecast"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw10/2026-11-06-typescript-mechanistic-061b8b630d45fe3e.outcome.json.gz",
+      "git_blob_sha": "a75a3e338aeab29b7f4732cc33f8a5271f850619",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw10/2026-11-06-typescript-mechanistic-061b8b630d45fe3e.outcome.json.gz",
+      "kind": "typescript_outcome"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw11/2026-11-06-typescript-mechanistic-061b8b630d45fe3e.json.gz",
+      "git_blob_sha": "6ffb4b42a740456b4e4060d68d8dafcf9d223d97",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw11/2026-11-06-typescript-mechanistic-061b8b630d45fe3e.json.gz",
+      "kind": "typescript_forecast"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw11/2026-11-06-typescript-mechanistic-061b8b630d45fe3e.outcome.json.gz",
+      "git_blob_sha": "8e1f0cd6b29a892983e9e445a81b9ffcebff8087",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw11/2026-11-06-typescript-mechanistic-061b8b630d45fe3e.outcome.json.gz",
+      "kind": "typescript_outcome"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw11/2026-11-07-typescript-mechanistic-061b8b630d45fe3e.json.gz",
+      "git_blob_sha": "6316887f95cc9df8cc24a5a8f41bc6f1eb71c872",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw11/2026-11-07-typescript-mechanistic-061b8b630d45fe3e.json.gz",
+      "kind": "typescript_forecast"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw11/2026-11-07-typescript-mechanistic-061b8b630d45fe3e.outcome.json.gz",
+      "git_blob_sha": "43a78c9ff0ff618f92e485255ad39e3f91d5574a",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw11/2026-11-07-typescript-mechanistic-061b8b630d45fe3e.outcome.json.gz",
+      "kind": "typescript_outcome"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw11/2026-11-08-typescript-mechanistic-061b8b630d45fe3e.json.gz",
+      "git_blob_sha": "ec770742e2350fc68403858b3b112a7e77b16da4",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw11/2026-11-08-typescript-mechanistic-061b8b630d45fe3e.json.gz",
+      "kind": "typescript_forecast"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw11/2026-11-08-typescript-mechanistic-061b8b630d45fe3e.outcome.json.gz",
+      "git_blob_sha": "3154eed5b74c9424556a6b5513a6bf2099d0b7b3",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw11/2026-11-08-typescript-mechanistic-061b8b630d45fe3e.outcome.json.gz",
+      "kind": "typescript_outcome"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw11/2026-11-09-typescript-mechanistic-061b8b630d45fe3e.json.gz",
+      "git_blob_sha": "7b62e9328b7733b343c66aaf9f3dd9dab74e0e0a",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw11/2026-11-09-typescript-mechanistic-061b8b630d45fe3e.json.gz",
+      "kind": "typescript_forecast"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw11/2026-11-09-typescript-mechanistic-061b8b630d45fe3e.outcome.json.gz",
+      "git_blob_sha": "a5f13907ad51876bbe5d2654d564de946f401f2c",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw11/2026-11-09-typescript-mechanistic-061b8b630d45fe3e.outcome.json.gz",
+      "kind": "typescript_outcome"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw11/2026-11-10-typescript-mechanistic-061b8b630d45fe3e.json.gz",
+      "git_blob_sha": "c0b1790c7ad3648caddbb802bfc5b8030e377318",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw11/2026-11-10-typescript-mechanistic-061b8b630d45fe3e.json.gz",
+      "kind": "typescript_forecast"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw11/2026-11-10-typescript-mechanistic-061b8b630d45fe3e.outcome.json.gz",
+      "git_blob_sha": "cd4a32816bc7b1e7138ffb8ec258f6c4f04409b7",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw11/2026-11-10-typescript-mechanistic-061b8b630d45fe3e.outcome.json.gz",
+      "kind": "typescript_outcome"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw11/2026-11-11-typescript-mechanistic-061b8b630d45fe3e.json.gz",
+      "git_blob_sha": "1675f98be35c512c7408515413cf6010029969d1",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw11/2026-11-11-typescript-mechanistic-061b8b630d45fe3e.json.gz",
+      "kind": "typescript_forecast"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw11/2026-11-11-typescript-mechanistic-061b8b630d45fe3e.outcome.json.gz",
+      "git_blob_sha": "10d97a4261a85f6b71344bb837ccb491a2644236",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw11/2026-11-11-typescript-mechanistic-061b8b630d45fe3e.outcome.json.gz",
+      "kind": "typescript_outcome"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw11/2026-11-12-typescript-mechanistic-061b8b630d45fe3e.json.gz",
+      "git_blob_sha": "ee8a0aeaaad6b4eaf07a0d34e4c38174c6002fb7",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw11/2026-11-12-typescript-mechanistic-061b8b630d45fe3e.json.gz",
+      "kind": "typescript_forecast"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw11/2026-11-12-typescript-mechanistic-061b8b630d45fe3e.outcome.json.gz",
+      "git_blob_sha": "5d2e182fe229ce3b5f1084898edeae88eae9d282",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw11/2026-11-12-typescript-mechanistic-061b8b630d45fe3e.outcome.json.gz",
+      "kind": "typescript_outcome"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw11/2026-11-13-typescript-mechanistic-061b8b630d45fe3e.json.gz",
+      "git_blob_sha": "52017e15ebe559a74d5bf1e1cb476ae0e456e48e",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw11/2026-11-13-typescript-mechanistic-061b8b630d45fe3e.json.gz",
+      "kind": "typescript_forecast"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw11/2026-11-13-typescript-mechanistic-061b8b630d45fe3e.outcome.json.gz",
+      "git_blob_sha": "52086ed7efea2156ebaecca41f02f43fd997e1c8",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw11/2026-11-13-typescript-mechanistic-061b8b630d45fe3e.outcome.json.gz",
+      "kind": "typescript_outcome"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw11/2026-11-14-typescript-mechanistic-061b8b630d45fe3e.json.gz",
+      "git_blob_sha": "c868549c4bd72342fecc86aaedf683d29530d6e4",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw11/2026-11-14-typescript-mechanistic-061b8b630d45fe3e.json.gz",
+      "kind": "typescript_forecast"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw11/2026-11-14-typescript-mechanistic-061b8b630d45fe3e.outcome.json.gz",
+      "git_blob_sha": "ec127170e11304bc2eb2666748046de086d5edaf",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw11/2026-11-14-typescript-mechanistic-061b8b630d45fe3e.outcome.json.gz",
+      "kind": "typescript_outcome"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw11/2026-11-15-typescript-mechanistic-061b8b630d45fe3e.json.gz",
+      "git_blob_sha": "d0cedfa8ff8dc6e02a27f968dc2a55ccfeacb01e",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw11/2026-11-15-typescript-mechanistic-061b8b630d45fe3e.json.gz",
+      "kind": "typescript_forecast"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw11/2026-11-15-typescript-mechanistic-061b8b630d45fe3e.outcome.json.gz",
+      "git_blob_sha": "43b2e71fc1b391d612f9a6d713f32a0df6e474f3",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw11/2026-11-15-typescript-mechanistic-061b8b630d45fe3e.outcome.json.gz",
+      "kind": "typescript_outcome"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw11/2026-11-16-typescript-mechanistic-061b8b630d45fe3e.json.gz",
+      "git_blob_sha": "6df81f07de30c26afdb24b78e688504f7bfe891a",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw11/2026-11-16-typescript-mechanistic-061b8b630d45fe3e.json.gz",
+      "kind": "typescript_forecast"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw11/2026-11-16-typescript-mechanistic-061b8b630d45fe3e.outcome.json.gz",
+      "git_blob_sha": "e4738b8f1af745bfe2e8cac873971b9e3009c655",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw11/2026-11-16-typescript-mechanistic-061b8b630d45fe3e.outcome.json.gz",
+      "kind": "typescript_outcome"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw11/2026-11-17-typescript-mechanistic-061b8b630d45fe3e.json.gz",
+      "git_blob_sha": "8270be1e35e2d9f0bdc16d21a6930b80c744f636",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw11/2026-11-17-typescript-mechanistic-061b8b630d45fe3e.json.gz",
+      "kind": "typescript_forecast"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw11/2026-11-17-typescript-mechanistic-061b8b630d45fe3e.outcome.json.gz",
+      "git_blob_sha": "5d6e411fa7868917da3ddc3fd1d965c03cbc23a4",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw11/2026-11-17-typescript-mechanistic-061b8b630d45fe3e.outcome.json.gz",
+      "kind": "typescript_outcome"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw11/2026-11-18-typescript-mechanistic-061b8b630d45fe3e.json.gz",
+      "git_blob_sha": "720e3904064a2ba983097c202d29f10edbd44bea",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw11/2026-11-18-typescript-mechanistic-061b8b630d45fe3e.json.gz",
+      "kind": "typescript_forecast"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw11/2026-11-18-typescript-mechanistic-061b8b630d45fe3e.outcome.json.gz",
+      "git_blob_sha": "ed7d46246f07b557f38996e6ba6c9275e87cc262",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw11/2026-11-18-typescript-mechanistic-061b8b630d45fe3e.outcome.json.gz",
+      "kind": "typescript_outcome"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw11/2026-11-19-typescript-mechanistic-061b8b630d45fe3e.json.gz",
+      "git_blob_sha": "f34895ebf46293bcec3d8100c3c73b85cd2c9e11",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw11/2026-11-19-typescript-mechanistic-061b8b630d45fe3e.json.gz",
+      "kind": "typescript_forecast"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw11/2026-11-19-typescript-mechanistic-061b8b630d45fe3e.outcome.json.gz",
+      "git_blob_sha": "882255f7eb44c3c90cf72c60bb37b5f674dd8a13",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw11/2026-11-19-typescript-mechanistic-061b8b630d45fe3e.outcome.json.gz",
+      "kind": "typescript_outcome"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw11/2026-11-20-typescript-mechanistic-061b8b630d45fe3e.json.gz",
+      "git_blob_sha": "a75730d74f73777a95deee5783110d44024d8bd9",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw11/2026-11-20-typescript-mechanistic-061b8b630d45fe3e.json.gz",
+      "kind": "typescript_forecast"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw11/2026-11-20-typescript-mechanistic-061b8b630d45fe3e.outcome.json.gz",
+      "git_blob_sha": "468d26ac35cb69e4842df278ead16d68870baa55",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw11/2026-11-20-typescript-mechanistic-061b8b630d45fe3e.outcome.json.gz",
+      "kind": "typescript_outcome"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw11/2026-11-21-typescript-mechanistic-061b8b630d45fe3e.json.gz",
+      "git_blob_sha": "caa6b952e724c63f1adae9b1d343e219668c9817",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw11/2026-11-21-typescript-mechanistic-061b8b630d45fe3e.json.gz",
+      "kind": "typescript_forecast"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw11/2026-11-21-typescript-mechanistic-061b8b630d45fe3e.outcome.json.gz",
+      "git_blob_sha": "0547f009d5d18ca245733d5080fcb54721a86e19",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw11/2026-11-21-typescript-mechanistic-061b8b630d45fe3e.outcome.json.gz",
+      "kind": "typescript_outcome"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw12/2026-11-21-typescript-mechanistic-061b8b630d45fe3e.json.gz",
+      "git_blob_sha": "53e1927c8c21db2f1270dcb2d77aea3f022aaf18",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw12/2026-11-21-typescript-mechanistic-061b8b630d45fe3e.json.gz",
+      "kind": "typescript_forecast"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw12/2026-11-21-typescript-mechanistic-061b8b630d45fe3e.outcome.json.gz",
+      "git_blob_sha": "deda79c69e978daa51a8e8ab0a7c2715ea7fa6f3",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw12/2026-11-21-typescript-mechanistic-061b8b630d45fe3e.outcome.json.gz",
+      "kind": "typescript_outcome"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw12/2026-11-22-typescript-mechanistic-061b8b630d45fe3e.json.gz",
+      "git_blob_sha": "1860619397d261e4eaf660327d861d2fc8e5332c",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw12/2026-11-22-typescript-mechanistic-061b8b630d45fe3e.json.gz",
+      "kind": "typescript_forecast"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw12/2026-11-22-typescript-mechanistic-061b8b630d45fe3e.outcome.json.gz",
+      "git_blob_sha": "178665ddcfa5c2a30deb50a3d6e73d0695fc0396",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw12/2026-11-22-typescript-mechanistic-061b8b630d45fe3e.outcome.json.gz",
+      "kind": "typescript_outcome"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw12/2026-11-23-typescript-mechanistic-061b8b630d45fe3e.json.gz",
+      "git_blob_sha": "5f0f53628569ba0fd73e9b05b78401b539877880",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw12/2026-11-23-typescript-mechanistic-061b8b630d45fe3e.json.gz",
+      "kind": "typescript_forecast"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw12/2026-11-23-typescript-mechanistic-061b8b630d45fe3e.outcome.json.gz",
+      "git_blob_sha": "6e0bbeda76f858f887a34232353f8b6aae7e66ab",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw12/2026-11-23-typescript-mechanistic-061b8b630d45fe3e.outcome.json.gz",
+      "kind": "typescript_outcome"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw12/2026-11-24-typescript-mechanistic-061b8b630d45fe3e.json.gz",
+      "git_blob_sha": "0141accc5f906ffbafabb00288574eef50bd22e4",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw12/2026-11-24-typescript-mechanistic-061b8b630d45fe3e.json.gz",
+      "kind": "typescript_forecast"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw12/2026-11-24-typescript-mechanistic-061b8b630d45fe3e.outcome.json.gz",
+      "git_blob_sha": "a28883402ac841eb9c41375cf968f5346ee857cb",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw12/2026-11-24-typescript-mechanistic-061b8b630d45fe3e.outcome.json.gz",
+      "kind": "typescript_outcome"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw12/2026-11-25-typescript-mechanistic-061b8b630d45fe3e.json.gz",
+      "git_blob_sha": "b489737ed9c4ce32f885bb528fe8ed69f2ac1cd2",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw12/2026-11-25-typescript-mechanistic-061b8b630d45fe3e.json.gz",
+      "kind": "typescript_forecast"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw12/2026-11-25-typescript-mechanistic-061b8b630d45fe3e.outcome.json.gz",
+      "git_blob_sha": "538f97cf2f2be94e060935afbe8b60810fb88875",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw12/2026-11-25-typescript-mechanistic-061b8b630d45fe3e.outcome.json.gz",
+      "kind": "typescript_outcome"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw12/2026-11-26-typescript-mechanistic-061b8b630d45fe3e.json.gz",
+      "git_blob_sha": "9da3e8a9fac281515d38943a1d70e27811612d00",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw12/2026-11-26-typescript-mechanistic-061b8b630d45fe3e.json.gz",
+      "kind": "typescript_forecast"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw12/2026-11-26-typescript-mechanistic-061b8b630d45fe3e.outcome.json.gz",
+      "git_blob_sha": "2acf397e84a13423772a8649d457748f9eee2c55",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw12/2026-11-26-typescript-mechanistic-061b8b630d45fe3e.outcome.json.gz",
+      "kind": "typescript_outcome"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw12/2026-11-27-typescript-mechanistic-bd2dab8069fff49a.json.gz",
+      "git_blob_sha": "31179a2bcf3a9d4c9c75b3f1ce966e5dbc7766cc",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw12/2026-11-27-typescript-mechanistic-bd2dab8069fff49a.json.gz",
+      "kind": "typescript_forecast"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw12/2026-11-27-typescript-mechanistic-bd2dab8069fff49a.outcome.json.gz",
+      "git_blob_sha": "bdf4324eb32dc3cdd6b5a9b159e1807362b4291d",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw12/2026-11-27-typescript-mechanistic-bd2dab8069fff49a.outcome.json.gz",
+      "kind": "typescript_outcome"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw13/2026-11-27-typescript-mechanistic-bd2dab8069fff49a.json.gz",
+      "git_blob_sha": "2f496ed979f1ef5723483e7d4264b4002cf799e5",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw13/2026-11-27-typescript-mechanistic-bd2dab8069fff49a.json.gz",
+      "kind": "typescript_forecast"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw13/2026-11-27-typescript-mechanistic-bd2dab8069fff49a.outcome.json.gz",
+      "git_blob_sha": "a0baaf5cfac3157785ad8d015ba3cbf3253e1b34",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw13/2026-11-27-typescript-mechanistic-bd2dab8069fff49a.outcome.json.gz",
+      "kind": "typescript_outcome"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw13/2026-11-28-typescript-mechanistic-bd2dab8069fff49a.json.gz",
+      "git_blob_sha": "5161652349c8215db8362277b2cf12b509cc87da",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw13/2026-11-28-typescript-mechanistic-bd2dab8069fff49a.json.gz",
+      "kind": "typescript_forecast"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw13/2026-11-28-typescript-mechanistic-bd2dab8069fff49a.outcome.json.gz",
+      "git_blob_sha": "f11457ffd2b22a30e026f60e40c27b70e8d31dd9",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw13/2026-11-28-typescript-mechanistic-bd2dab8069fff49a.outcome.json.gz",
+      "kind": "typescript_outcome"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw13/2026-11-29-typescript-mechanistic-bd2dab8069fff49a.json.gz",
+      "git_blob_sha": "11a7bf26c64ed3bc3f2b7394a613a016865d6f42",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw13/2026-11-29-typescript-mechanistic-bd2dab8069fff49a.json.gz",
+      "kind": "typescript_forecast"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw13/2026-11-29-typescript-mechanistic-bd2dab8069fff49a.outcome.json.gz",
+      "git_blob_sha": "06bbd06aa413a9d18ef9d300bef77d4d68bdad6d",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw13/2026-11-29-typescript-mechanistic-bd2dab8069fff49a.outcome.json.gz",
+      "kind": "typescript_outcome"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw13/2026-11-30-typescript-mechanistic-bd2dab8069fff49a.json.gz",
+      "git_blob_sha": "63b67f8e269cf529643e83b020f10d7f955a63f4",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw13/2026-11-30-typescript-mechanistic-bd2dab8069fff49a.json.gz",
+      "kind": "typescript_forecast"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw13/2026-11-30-typescript-mechanistic-bd2dab8069fff49a.outcome.json.gz",
+      "git_blob_sha": "c02c74ef17c78299b167aad46dd35301a6a4109e",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw13/2026-11-30-typescript-mechanistic-bd2dab8069fff49a.outcome.json.gz",
+      "kind": "typescript_outcome"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw13/2026-12-01-typescript-mechanistic-bd2dab8069fff49a.json.gz",
+      "git_blob_sha": "ff6a7a6ba14375d3050a998d9f2f5ec69454f9ce",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw13/2026-12-01-typescript-mechanistic-bd2dab8069fff49a.json.gz",
+      "kind": "typescript_forecast"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw13/2026-12-01-typescript-mechanistic-bd2dab8069fff49a.outcome.json.gz",
+      "git_blob_sha": "a3b693099d98db64ca6d009fbf4f6dbdb0d8fc6e",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw13/2026-12-01-typescript-mechanistic-bd2dab8069fff49a.outcome.json.gz",
+      "kind": "typescript_outcome"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw14/2026-12-02-typescript-mechanistic-bd2dab8069fff49a.json.gz",
+      "git_blob_sha": "bb7e1ba9bb9942a25289e7e02f77929c39bd3289",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw14/2026-12-02-typescript-mechanistic-bd2dab8069fff49a.json.gz",
+      "kind": "typescript_forecast"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw14/2026-12-03-typescript-mechanistic-bd2dab8069fff49a.json.gz",
+      "git_blob_sha": "5c9fb888fd5d3cf8b838f094430b879412059b36",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw14/2026-12-03-typescript-mechanistic-bd2dab8069fff49a.json.gz",
+      "kind": "typescript_forecast"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw14/2026-12-04-typescript-mechanistic-bd2dab8069fff49a.json.gz",
+      "git_blob_sha": "45a30ea3b67695198ec2b8125b5479ff0fefeac3",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw14/2026-12-04-typescript-mechanistic-bd2dab8069fff49a.json.gz",
+      "kind": "typescript_forecast"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw14/2026-12-05-typescript-mechanistic-bd2dab8069fff49a.json.gz",
+      "git_blob_sha": "5c82c2ca96d48d75fda20ae4d31198e1cbbd3304",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw14/2026-12-05-typescript-mechanistic-bd2dab8069fff49a.json.gz",
+      "kind": "typescript_forecast"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw15/2026-12-05-typescript-mechanistic-bd2dab8069fff49a.json.gz",
+      "git_blob_sha": "01b170d53b649652fd87d7a1f43c72674d584450",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw15/2026-12-05-typescript-mechanistic-bd2dab8069fff49a.json.gz",
+      "kind": "typescript_forecast"
+    },
+    {
+      "path": "data/historical_archive/typescript/2026-27/gw15/2026-12-06-typescript-mechanistic-bd2dab8069fff49a.json.gz",
+      "git_blob_sha": "2f69b877461a79d5c2408f5565b3d86840f09b77",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/forecast-archive/2026-27/gw15/2026-12-06-typescript-mechanistic-bd2dab8069fff49a.json.gz",
+      "kind": "typescript_forecast"
+    },
+    {
+      "path": "data/historical_archive/match_history/2026-27.json",
+      "git_blob_sha": "3d271c4b78b19b914c35ea30efaa9bc487890b08",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/fpl-match-history/2026-27.json",
+      "kind": "match_history"
+    },
+    {
+      "path": "data/historical_archive/match_history/vaastav-2018-2026.csv",
+      "git_blob_sha": "193cf92e8a59401a11dcd4e85fdf444ac91aad0e",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/fpl-match-history/vaastav-2018-2026.csv",
+      "kind": "match_history"
+    },
+    {
+      "path": "data/historical_archive/match_history/vaastav-source-manifest.json",
+      "git_blob_sha": "bfa344d3aad64bb95e43fae6a64927195f130a53",
+      "source_repository": "mukudahal/FPLVORTEX",
+      "source_commit": "29fa4b52516006c2accb27b4ba1da02ddfb8aec3",
+      "source_path": "data/fpl-match-history/vaastav-source-manifest.json",
+      "kind": "match_history"
+    }
+  ]
+}
