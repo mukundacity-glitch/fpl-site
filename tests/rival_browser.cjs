@@ -31,6 +31,14 @@ const {execFileSync}=require('node:child_process');
   await page.addInitScript(()=>{if(!localStorage.getItem('vortex_manager'))localStorage.setItem('vortex_manager','123')});
   await page.route('https://resources.premierleague.com/**',r=>r.fulfill({body:'<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect width="20" height="20" fill="#aaa"/></svg>',contentType:'image/svg+xml'}));
   await page.goto('https://vortex.test/');
+  // Shared design tokens are applied to the real hosted document in either theme.
+  const colors=await page.evaluate(()=>{const s=getComputedStyle(document.documentElement);return ['--vx-surface','--vx-control','--vx-accent','--vx-action'].map(k=>s.getPropertyValue(k).trim())});
+  assert.deepEqual(colors,['#081522','#142b3e','#55dce7','#087c59']);
+  const luminance=h=>{let c=h.slice(1).match(/../g).map(x=>parseInt(x,16)/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4);return c[0]*.2126+c[1]*.7152+c[2]*.0722};
+  for(const [fg,bg] of [['#f4f9ff','#081522'],['#f4f9ff','#142b3e'],['#55dce7','#081522'],['#ffffff','#087c59'],['#a8bfce','#0b1a27']]){
+    let a=luminance(fg),b=luminance(bg);assert((Math.max(a,b)+.05)/(Math.min(a,b)+.05)>=4.5,'theme contrast '+fg+' '+bg)
+  }
+  assert.equal(await page.locator('header.top').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(8, 21, 34)');
   const community=page.locator('#vxCommunityStrip');
   await community.waitFor();
   assert.equal(await community.locator('a svg').count(),5);
@@ -256,6 +264,17 @@ const {execFileSync}=require('node:child_process');
   assert.equal(await page.locator('#manualplan .mp-fixturepanel').evaluate(e=>e.parentElement.classList.contains('mp-grid')),true);
   assert.equal(await page.locator('#manualplan .mp-fixturepanel h3').textContent(),'Fixture Table');
   assert.equal(await page.locator('#manualplan .mp-fixturepanel table').first().locator('tbody tr').count(),20);
+  // Existing metric fill/text colors are unchanged by the new visual layer.
+  const palette=await page.evaluate(()=>{
+    const style=[...document.querySelectorAll('style')].find(e=>e.textContent.includes('VORTEX_PREMIUM_BEGIN')),raw=style.textContent;
+    const capture=()=>[...document.querySelectorAll('#manualplan .mp-fixturewrap .matrixCell:not(.blank),#manualplan .mp-cardweek .mp-fx:not(.blank)')].map(e=>{const s=getComputedStyle(e);return [s.backgroundColor,s.color,e.textContent]});
+    const after=capture();
+    style.textContent=raw.replace(/\/\* VORTEX_PREMIUM_BEGIN \*\/[\s\S]*?\/\* VORTEX_PREMIUM_END \*\//,'');
+    const before=capture();style.textContent=raw;
+    return {equal:JSON.stringify(after)===JSON.stringify(before),count:after.length}
+  });
+  assert(palette.equal&&palette.count>100,'canonical fixture palette or text changed');
+
   assert.equal(await page.locator('#manualplan .mp-pitch .mp-xp').count(),0);
   assert.equal(await page.locator('#manualplan .mp-pitch [data-mpid="2"] .mp-cardweek').count(),4);
   assert.deepEqual(await page.locator('#manualplan .mp-pitch [data-mpid="2"] .mp-card-xpts').allTextContents(),['4.0','4.0','4.0','4.0']);
@@ -473,6 +492,28 @@ const {execFileSync}=require('node:child_process');
   await page.locator('#tabsBottom [data-tab=manualplan]').click();
   assert.equal(await page.locator('#mpTeamId').inputValue(),'123456');
   assert.equal(await page.locator('#mpRivalId').inputValue(),'179777');
+  // Exercise every existing page navigation, including secondary tabs.
+  const pages=await page.locator('main > section.page').evaluateAll(es=>es.map(e=>e.id));
+  assert(pages.length>=14);
+  for(const width of [375,1440]){
+    await page.setViewportSize({width,height:900});
+    for(const id of pages){
+      await page.evaluate(id=>showTab(id),id);
+      assert.equal(await page.locator('main > section.page.active').getAttribute('id'),id);
+      assert(await page.locator('header.top').evaluate(e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1}),'header overflow '+id+' '+width);
+      assert(await page.locator('#tabsBottom').evaluate(e=>e.scrollWidth<=e.clientWidth+1),'footer overflow '+id+' '+width);
+    }
+  }
+  await page.evaluate(()=>showTab('settings'));
+  const settingsButton=page.locator('#settings .btn.primary').first();
+  assert.equal(await settingsButton.evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(8, 124, 89)');
+  assert.equal(await page.locator('#settings .card').first().evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(11, 26, 39)');
+  await settingsButton.focus();await page.keyboard.press('Tab');
+  assert(await page.evaluate(()=>document.activeElement.matches(':focus-visible')&&getComputedStyle(document.activeElement).outlineStyle!=='none'));
+  await page.evaluate(()=>setTheme('light'));
+  assert.equal(await page.locator('html').getAttribute('data-theme'),'light');
+  await page.evaluate(()=>setTheme('dark'));
+  console.log('Premium theme checks passed: unchanged canonical fixture palette, contrast, navigation across '+pages.length+' pages and keyboard focus.');
   console.log('Plan browser checks passed: actual replacement clicks, switch undo, replay FT, 20 clubs, range and responsive fixture layout, manager/rival persistence.');
   console.log('Rival Tracker browser smoke passed: saved IDs, add/remove, real tab, dual pitch, bench, captain, compact mobile layout and differential comparison.');
  }finally{await browser.close()}
