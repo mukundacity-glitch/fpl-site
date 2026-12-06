@@ -1071,13 +1071,13 @@ function rvMarketSection(d){
  (rows.length?rows.map(x=>'<div class="rv-market-pair"><div><small>TRANSFER OUT</small>'+rvIdentity(x.out,x.out.name)+'<b class="rv-market-out">'+count(x.out,'transfers_out_event')+' OUT</b><span>'+rvMoney(x.out.price_tenths)+' · '+rvPercent(x.out.selected_by_percent)+' OWN</span></div><div><small>TRANSFER IN</small>'+rvIdentity(x.in,x.in.name)+'<b class="rv-market-in">'+count(x.in,'transfers_in_event')+' IN</b><span>'+rvMoney(x.in.price_tenths)+' · '+rvPercent(x.in.selected_by_percent)+' OWN</span></div><p>'+(['','GK','DEF','MID','FWD'][x.in.element_type]||'POSITION')+' · '+(x.conditional?(x.requiredSale==null?'Budget unavailable; verify affordability':'Actual sale price needed: '+rvMoney(x.requiredSale)):'Fits last public selling value and bank')+'</p></div>').join(''):'<p class="rv-sub">'+(RV.marketBusy?'Loading official transfer counters…':'No position-matched options with available public data.')+'</p>')+'</section>';
 }
 function rvAnalyzePlan(){showTab('manualplan')}
-function rvRankChange(v){const n=Number(v);if(![10000,100000].includes(n))return;RV.rankLimit=n;RV.rankResult=null;rvDraw();rvRankLoad(true)}
+function rvRankChange(v){const n=Number(v);if(![10000,100000].includes(n))return;RV.rankLimit=n;RV.rankHistory='current';RV.rankResult=null;rvDraw();rvRankLoad(true)}
 function rvThreatFilter(v){RV.threatFilter=v;rvDraw()}
 async function rvRankLoad(force=false){
  const a=RV.data.get(rvOwn()),limit=RV.rankLimit||10000;
  if(!a?.pick_gw||!$('#rivals')?.classList.contains('active'))return;
  const key=[a.id,a.pick_gw,limit].join(':');
- if(RV.rankBusy===key||(!force&&RV.rankAttempt?.key===key&&Date.now()-RV.rankAttempt.at<600000))return;
+ if(RV.rankBusy||(!force&&RV.rankAttempt?.key===key&&Date.now()-RV.rankAttempt.at<600000))return;
  RV.rankAttempt={key,at:Date.now()};RV.rankBusy=key;
  const token=(RV.rankToken||0)+1;RV.rankToken=token;
  rvDraw();
@@ -1086,7 +1086,7 @@ async function rvRankLoad(force=false){
    if(d.gw!==a.pick_gw||d.limit!==limit||!Array.isArray(d.transfers)||!Array.isArray(d.threats))throw Error('Rank data mismatch');
    if(token===RV.rankToken){RV.rankResult={key,d};RV.rankError=''}
  }catch(e){if(token===RV.rankToken){RV.rankResult=null;RV.rankError=e.message||'Rank data unavailable'}}
- finally{if(token===RV.rankToken){RV.rankBusy=null;rvDraw()}}
+ finally{if(token===RV.rankToken){RV.rankBusy=null;rvDraw();if((RV.rankLimit||10000)!==limit)rvRankLoad(true)}}
 }
 function rvRankPanels(a){
  const limit=RV.rankLimit||10000,key=[a?.id,a?.pick_gw,limit].join(':'),d=RV.rankResult?.key===key?RV.rankResult.d:null;
@@ -1101,7 +1101,7 @@ function rvRankPanels(a){
  '<div class="rv-in-head"><span>PLAYER</span><span>MANAGERS</span><span>IN %</span></div>'+
  (incoming?.length?incoming.map(x=>'<div class="rv-in-row">'+rvIdentity(x.player,x.player.name)+'<b>'+rvNum(x.count)+'</b><b class="rv-positive">'+fmt(x.percent)+'%</b></div>').join(''):'<p class="rv-sub">No verified incoming records for this selection.</p>');
  const historyMeta=selected==='archive'&&d?.archive?'Original Top 100 · GW '+d.archive.gw+' · '+esc(d.archive.date)+' · n='+d.archive.sample:selected==='current'?'GW '+d?.gw+' · '+d?.transfer_sample+'/'+d?.target+' transfer records':'GW '+selected+' · retrospective current cohort · n='+rvNum(d?.history_sample);
- return '<section class="rv-panel rv-rank-insights"><div class="rv-rank-tools"><h3>RANK INTELLIGENCE</h3><label>RANK GROUP <select aria-label="Rank group" onchange="rvRankChange(this.value)"><option value="10000" '+(limit===10000?'selected':'')+'>TOP 10K</option><option value="100000" '+(limit===100000?'selected':'')+'>TOP 100K</option></select></label><button class="btn" onclick="rvAnalyzePlan()">ANALYZE MY NEXT MOVE</button></div><div class="rv-rank-grid"><div class="rv-rank-card"><h4>'+(selected==='archive'?'ORIGINAL TOP 100 TRANSFERS':'POPULAR TRANSFERS · TOP '+(limit/1000)+'K SAMPLE')+'</h4><label>GAMEWEEK <select aria-label="Rank transfer gameweek" onchange="RV.rankHistory=this.value;rvDraw()"><option value="current">CURRENT GW · PAIRS</option>'+historyOptions+'</select></label><p class="rv-rank-meta">'+(d?historyMeta:wait)+'</p>'+transferRows+
+ return '<section class="rv-panel rv-rank-insights"><div class="rv-rank-tools"><h3>RANK INTELLIGENCE</h3><label>RANK GROUP <select aria-label="Rank group" onchange="rvRankChange(this.value)"><option value="10000" '+(limit===10000?'selected':'')+'>TOP 10K</option><option value="100000" '+(limit===100000?'selected':'')+'>TOP 100K</option></select></label><button class="btn" onclick="rvAnalyzePlan()">ANALYZE MY NEXT MOVE</button></div><div class="rv-rank-grid"><div class="rv-rank-card"><h4>'+(selected==='archive'?'ORIGINAL TOP 100 TRANSFERS':'POPULAR TRANSFERS · TOP '+(limit/1000)+'K SAMPLE')+'</h4><label>GAMEWEEK <select aria-label="Rank transfer gameweek" onchange="RV.rankHistory=this.value;rvDraw()"><option value="current" '+(selected==='current'?'selected':'')+'>CURRENT GW · PAIRS</option>'+historyOptions+'</select></label><p class="rv-rank-meta">'+(d?historyMeta:wait)+'</p>'+transferRows+
  '</div><div class="rv-rank-card"><h4>MAIN THREATS TO YOUR RANK</h4><p class="rv-rank-meta">'+(d?'GW '+d.gw+' · RANK '+rvNum(d.anchor_rank)+' · '+rvNum(d.above_sample)+'/50 ABOVE · '+rvNum(d.below_sample)+'/50 BELOW · ELITE '+d.sample+'/'+d.target:wait)+'</p><div class="rv-rank-filters">'+filters.map(([v,n])=>'<button class="btn '+(status===v?'rv-filter-active':'')+'" onclick="rvThreatFilter('+esc(JSON.stringify(v))+')">'+n+'</button>').join('')+'</div>'+
  '<div class="rv-threat-head"><span>PLAYER</span><span>PRICE</span><span>CHANGE</span><span>NEAR EO</span><span>ELITE EO</span><span>LOSS</span></div>'+
  (threats.length?threats.map(x=>'<div class="rv-threat-row">'+rvIdentity(x.player,x.player.name)+'<b>'+rvMoney(x.price_tenths)+'</b><b class="'+cls(x.price_change_tenths)+'">'+(x.price_change_tenths==null?'—':signed(x.price_change_tenths/10))+'</b><b>'+fmt(x.near_eo)+(x.near_eo==null?'':'%')+'</b><b>'+fmt(x.elite_eo)+(x.elite_eo==null?'':'%')+'</b><div class="rv-loss-cell"><b class="'+cls(-x.lost)+'">'+fmt(x.lost)+'</b><small>ELITE '+fmt(x.elite_loss)+'</small><small>'+rvNum(x.player.points)+' PTS</small></div></div>').join(''):'<p class="rv-sub">'+(d?'No verified unowned threats for this filter.':wait)+'</p>')+
