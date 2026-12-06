@@ -55,4 +55,13 @@ Inter with system-font fallback; tabular numerals for analytics. Clear page and 
 6. Update this canonical record with significant approved changes, tests, deployment status and exact next action. Do not create competing design documents.
 
 ## Release status at consolidation
-PRs #3–#28 all merged into vercel-python-preview. PR #28 final audit palette passed offline tests, JavaScript syntax, PNG export, browser regression and security checks (Actions runs 47699539701 and 47699539708). Full manual screenshot review remains outstanding. The current approved code is newer than the last verified live release: Vercel reported free daily deployment quota (402, api-deployments-free-per-day), and stable URL previously returned HTTP 200 without the premium marker. Verify deployment state again before declaring the redesign live. Preserve the stable origin to retain saved browser data. Earlier experimental branches are not the active application; unique history remains archival, not a basis for new changes.
+PRs #3–#28 all merged into vercel-python-preview. PR #28 final audit palette passed offline tests, JavaScript syntax, PNG export, browser regression and security checks (Actions runs 47699539701 and 47699539708). Full manual screenshot review remains outstanding.
+
+- Final application commit: `bb4e5d1f70c126f09349e7ce1d9ba5d74eb073c2` (PR #28).
+- Verified deployment source: `19054a1c896aad6ca2f240dd47b7977d2c739f4b` (application identical to PR #28; documentation-only changes).
+- Vercel deployment: `dpl_Hj8FbAjSM3ZaMHZpGmKdkPSm6ArN`, READY.
+- Stable protected URL: https://fpl-site-git-vercel-python-preview-ermuku-1848.vercel.app/
+- Verified on 2026-12-06: deployment returned HTTP 200, all approved palette tokens and the preceding Plan/fixture/player-market application markers; stable alias reassigned and rechecked HTTP 200 with premium stylesheet and approved accent. The prior quota blocker was cleared for this deployment.
+- PR #1 and #2 closed as superseded proposals, not merged into main; zero open PRs at consolidation. The `main` data refresh branch and unique historical branches remain intact. Earlier experimental branches are not active application sources. Branch deletion is not supported by the available repository connector; no unique code, live data, or rollback deployments were removed.
+
+This record is a documentation-only follow-up to the verified deployment. Future agents should inspect the latest branch head and deployment before making changes, preserve the stable origin, and follow the required continuation workflow above.
