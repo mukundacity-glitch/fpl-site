@@ -21,7 +21,7 @@ const {execFileSync}=require('node:child_process');
    if(rank)return route.fulfill({json:{gw:14,limit:+rank[2],target:100,sample:100,transfer_sample:100,near_sample:100,above_sample:50,below_sample:50,anchor_rank:123,history_sample:100,incoming_history:{'12':[{player:{id:1,name:'Player 1',has_temporary_code:true},count:34,percent:34}]},archive:{gw:12,date:'2026-12-01',sample:100,incoming:[{player:{id:5,name:'Player 5',has_temporary_code:true},count:32,percent:32}]},transfers:[{out:{id:1,name:'Player 1',points:3,has_temporary_code:true},in:{id:5,name:'Player 5',points:8,has_temporary_code:true},percent:15,delta:5}],threats:[{player:{id:111,name:'Unowned player',points:3,has_temporary_code:true},near_eo:50,elite_eo:60,lost:1.5,elite_loss:1.8,status:'played',price_tenths:70,price_change_tenths:1}]}});
    if(url.pathname==='/api/mini-leagues/123')return route.fulfill({json:{id:123,team:'Fixture 123',leagues:[{id:7,kind:'classic',name:'Fixture League',rank:2,size:2},{id:9,kind:'h2h',name:'Fixture H2H',rank:1,size:2}]}});
    const ml=url.pathname.match(/^\/api\/mini-leagues\/123\/(classic|h2h)\/(7|9)\/(\d+)\/(\d+)$/);
-   if(ml){const kind=ml[1],id=+ml[2];return route.fulfill({json:{league:{id,kind,name:kind==='classic'?'Fixture League':'Fixture H2H'},gw:14,page:+ml[3],window:+ml[4],page_count:2,has_next:false,live_rank_complete:kind==='classic',live_available:true,rows:[{id:123,team:'Fixture 123',manager:'Test Owner',rank:1,total:800,live_net:45,live_total:805,live_rank:1,h2h_points:12,won:4,drawn:0,lost:0,captain:{id:1,name:'Player 1',has_temporary_code:true},captain_points:4,in_play:{count:1,denominator:11},recent:[{gw:13,points:50}],chips:[{name:'bboost',gw:1}],history:[{gw:1,rank:200},{gw:2,rank:100}]},{id:179777,team:'Fixture 179777',manager:'Test Rival',rank:2,total:795,live_net:40,live_total:795,live_rank:2,h2h_points:6,won:2,drawn:0,lost:2,history:[{gw:1,rank:100},{gw:2,rank:200}],chips:[]}],matches:kind==='h2h'?[{home:'Fixture 123',away:'Fixture 179777',home_points:45,away_points:40}]:null}})}
+   if(ml){const kind=ml[1],id=+ml[2];return route.fulfill({json:{league:{id,kind,name:kind==='classic'?'Fixture League':'Fixture H2H'},gw:14,page:+ml[3],window:+ml[4],page_count:2,has_next:false,live_rank_complete:kind==='classic',live_available:true,rows:[{id:123,team:'Fixture 123',manager:'Test Owner',rank:1,total:800,live_net:45,live_total:805,live_rank:1,h2h_points:12,won:4,drawn:0,lost:0,captain:{id:1,name:'Calvert-Lewin',has_temporary_code:true},captain_points:4,in_play:{count:1,denominator:11},recent:[{gw:13,points:50}],chips:[{name:'bboost',gw:1}],history:[{gw:1,rank:200},{gw:2,rank:100}]},{id:179777,team:'Fixture 179777',manager:'Test Rival',rank:2,total:795,live_net:40,live_total:795,live_rank:2,h2h_points:6,won:2,drawn:0,lost:2,captain:{id:5,name:'B.Fernandes',has_temporary_code:true},captain_points:32,history:[{gw:1,rank:100},{gw:2,rank:200}],chips:[]}],matches:kind==='h2h'?[{home:'Fixture 123',away:'Fixture 179777',home_points:45,away_points:40}]:null}})}
    if(url.pathname==='/api/rivals-market')return route.fulfill({json:{source_time:1760000000,gw:14,next_gw:15,players:[{id:111,name:'Fixture outgoing',element_type:4,team_id:4,price_tenths:55,transfers_out_event:1000,transfers_in_event:20,status:'a'},{id:1001,name:'Fixture incoming',element_type:4,team_id:20,price_tenths:50,transfers_in_event:2500,transfers_out_event:100,status:'a'},{id:1002,name:'Wrong position',element_type:3,team_id:20,price_tenths:50,transfers_in_event:9000,transfers_out_event:0,status:'a'}]}});
    if(url.pathname.startsWith('/api/manual-plan/profile/'))return route.fulfill({json:{history:[],totals:{},ranks:{}}});
    if(url.pathname==='/')return route.fulfill({body:html,contentType:'text/html'});
@@ -31,6 +31,15 @@ const {execFileSync}=require('node:child_process');
   await page.addInitScript(()=>localStorage.setItem('vortex_manager','123'));
   await page.route('https://resources.premierleague.com/**',r=>r.fulfill({body:'<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect width="20" height="20" fill="#aaa"/></svg>',contentType:'image/svg+xml'}));
   await page.goto('https://vortex.test/');
+  const community=page.locator('#vxCommunityStrip');
+  await community.waitFor();
+  assert.equal(await community.locator('a svg').count(),4);
+  assert.equal((await community.textContent()).trim(),'');
+  assert.deepEqual(await community.locator('a').evaluateAll(els=>els.map(e=>[e.getAttribute('aria-label'),e.getAttribute('href')])),[
+    ['YouTube','https://youtube.com/@fplvortex?si=EuDK4OY9_J8zduD1'],['Discord','https://discord.gg/b2npa8EgH'],['Telegram','https://t.me/FPLVortexDailyBot'],['X','https://x.com/FPLVORTEXM']]);
+  assert(await community.evaluate(e=>e.getBoundingClientRect().height<=55));
+  assert.equal(await page.locator('#pitch .hxSoc').count(),0);
+
   assert.deepEqual(await page.locator('#tabsBottom [data-tab]').evaluateAll(es=>es.map(e=>e.dataset.tab)),['pitch','manualplan','rivals','players','planner']);
   assert.equal(await page.locator('#moreMenu [data-tab=rivals]').count(),0);
   await page.locator('#tabsBottom [data-tab=rivals]').click();
@@ -148,6 +157,30 @@ const {execFileSync}=require('node:child_process');
   await page.getByRole('button',{name:'Fixture League',exact:true}).click();
   await page.locator('#minileague .ml-table tbody tr').first().waitFor();
   assert.equal(await page.locator('#minileague .ml-table tbody tr').count(),2);
+  assert(await community.isVisible());
+  assert.equal(await page.locator('#minileague .ml-table.ml-reflow').count(),0);
+  const assertFit=async()=>{
+    const ok=await page.locator('#minileague .ml-table').evaluate(t=>{
+      const p=t.parentElement,box=p.getBoundingClientRect(),style=getComputedStyle(p);
+      const right=box.right-parseFloat(style.paddingRight)-parseFloat(style.borderRightWidth);
+      const names=[...t.querySelectorAll('.ml-cap-name')];
+      return t.getBoundingClientRect().right<=right+2&&t.scrollWidth<=t.clientWidth+2&&names.every(n=>{const range=document.createRange();range.selectNodeContents(n);const rs=range.getClientRects();return rs.length===1&&getComputedStyle(n).whiteSpace==='nowrap'&&rs[0].right<=right+2})&&[...t.querySelectorAll('.ml-cap img')].every(i=>i.getBoundingClientRect().height===48);
+    });
+    assert(ok,'League table or player name overflow');
+  };
+  await assertFit();
+  await page.getByRole('button',{name:'COLUMNS',exact:true}).click();
+  const options=page.locator('#minileague .ml-columns input');
+  for(let i=0;i<await options.count();i++)if(!await options.nth(i).isChecked())await options.nth(i).check();
+  for(const w of [1920,1440,1280,1024,768,375,320]){
+    await page.setViewportSize({width:w,height:900});
+    await page.evaluate(()=>mlFitTables());
+    await assertFit();
+    assert(await community.isVisible());
+  }
+  await page.setViewportSize({width:1440,height:900});
+  await page.getByRole('button',{name:'COLUMNS',exact:true}).click();
+
   await page.getByRole('button',{name:'Fixture 123',exact:true}).click();
   await page.locator('#rvHistorical .rv-player').first().waitFor();
   assert.equal(await page.locator('#rvHistorical .rv-player').count(),15);
