@@ -527,6 +527,27 @@ const {execFileSync}=require('node:child_process');
   await darkModeButton.click();
   assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
   assert(await darkModeButton.evaluate(e=>e.classList.contains('on')));
+  // Home forecast reads the existing per-GW xPts without substituting actual points or old forecasts.
+  const forecastCheck=await page.evaluate(()=>{
+    const old={matrix:state.teamMatrix,pool:state.playerDb,metric:vxHistoryMetric};
+    const weeks=Array.from({length:6},(_,i)=>({gw:15+i,xpts:4.6+i,fixtures:[{opp_short:'TOT',home:true,fdr:2.1}]}));
+    const player={id:99001,web_name:'Forecast Test',team:1,element_type:3,has_temporary_code:true};
+    try{
+      state.teamMatrix={gw:15,teams:[{id:1,short_name:'ARS',weeks}]};
+      state.playerDb=[{...player,team_id:1,weeks}];vxHistoryMetric='xpts';
+      vxRenderForecast([player],new Map([[1,{id:1,short_name:'ARS'}]]));
+      const root=document.querySelector('#homeHistory'),table=root.querySelector('.vxTable-forecast');
+      const cols=[...table.querySelectorAll('th')].map(e=>e.textContent.trim().replace(/[↑↓↕]/g,'').trim());
+      const cells=[...table.querySelectorAll('.vxForecastPoints')].map(e=>Number(e.textContent));
+      const chip=table.querySelector('.vxForecastFixture');
+      return {cols,cells,past:table.querySelector('.vxForecastPast').textContent,fixture:chip.textContent,band:chip.classList.contains(fdrClassVal(2.1)),historyNote:root.textContent.includes('Historical VORTEX xPts archive unavailable')};
+    }finally{state.teamMatrix=old.matrix;state.playerDb=old.pool;vxHistoryMetric=old.metric}
+  });
+  assert.deepEqual(forecastCheck.cols,['PLAYER','AVG xPts GW1–14','GW15','GW16','GW17','GW18','GW19']);
+  assert.deepEqual(forecastCheck.cells,[4.6,5.6,6.6,7.6,8.6]);
+  assert.equal(forecastCheck.past,'—');
+  assert.equal(forecastCheck.fixture,'TOT[H]');
+  assert(forecastCheck.band&&forecastCheck.historyNote);
   console.log('Premium theme checks passed: unchanged canonical fixture palette, contrast, navigation across '+pages.length+' pages and keyboard focus.');
   console.log('Plan browser checks passed: actual replacement clicks, switch undo, replay FT, 20 clubs, range and responsive fixture layout, manager/rival persistence.');
   console.log('Rival Tracker browser smoke passed: saved IDs, add/remove, real tab, dual pitch, bench, captain, compact mobile layout and differential comparison.');
