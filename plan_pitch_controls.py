@@ -16,18 +16,10 @@ def apply(page):
     once('<div class="mp-controls"><button class="btn" onclick="MP.detail=!MP.detail;renderManualPlan()">' + "$" + "{MP.detail?'Hide':'Show'} 10-GW xPts columns</button></div>", "")
     once(":'Tap a player on the pitch to replace, swap or assign captaincy.'", ":''")
     once(":'Tap a player to substitute, transfer or select captain.'", ":''")
-    once("MP.detail?p.weeks.map(x=>", "p.weeks.map(x=>")
-    once("MP.detail?MP.weeks.map(x=>", "MP.weeks.map(x=>")
-    # Both former conditional expressions end with the same join; target the exact columns.
-    once("mpFmt(mpNum(x.xpts))}</td>" + chr(96) + ").join(''):''}", "mpFmt(mpNum(x.xpts))}</td>" + chr(96) + ").join('')}")
-    once("<th>GW" + "$" + "{x.gw}</th>" + chr(96) + ").join(''):''}", "<th>GW" + "$" + "{x.gw}</th>" + chr(96) + ").join('')}")
     once("#manualplan .mp-fixturepanel .matrixSwipe{margin:3px 6px;font-size:10px}", "")
     once("<b class=\"mp-xp\">${mpFmt(mpXp(p,w.i))}</b>", "")
     once(".mp-xp,.mp-arm{", ".mp-arm{")
     once("${mpFixture(p,w.i)}</button>`}", "${mpCardForecasts(p,w)}</button>`}")
-    once("${out?`onclick=\"mpBuy(${p.id})\"`: ''}", "${out?`data-mp-buy=\"${p.id}\"`: ''}")
-    once("onclick=\"event.stopPropagation();mpProfile(${p.id},'plan')\"", "${out?'type=\"button\"':`onclick=\"event.stopPropagation();mpProfile(${p.id},'plan')\"`}")
-    once("onclick=\"event.stopPropagation();mpBuy(${p.id})\"", "type=\"button\"")
     once("function mpBuy(id){let out=MP.out,w=MP.weeks[MP.wi];if(!out)return;let p=MP.data.candidates.find(x=>x.id===id);if(!p)return;if(mpChange(d=>{let s=mpStep(d);s.actions.push({out,in:id});if(s.xi)s.xi=s.xi.map(x=>x===out?id:x);if(s.bench)s.bench=s.bench.map(x=>x===out?id:x);if(s.cap===out)s.cap=id;if(s.vice===out)s.vice=id})){MP.out=0;MP.pos='ALL';MP.page=0;MP.withinBudget=false;renderManualPlan();document.querySelector('#manualplan .mp-pitch')?.scrollIntoView({block:'nearest',behavior:'smooth'});toast('Transfer added to local draft')}}", "function mpBuy(id){let out=MP.out,w=MP.weeks[MP.wi];if(!out)return;let p=MP.data.candidates.find(x=>x.id===id);if(!p)return;let prev={out:MP.out,pos:MP.pos,page:MP.page,withinBudget:MP.withinBudget};MP.out=0;MP.pos='ALL';MP.page=0;MP.withinBudget=false;if(mpChange(d=>{let s=mpStep(d);(s.actions||(s.actions=[])).push({out,in:id});if(s.switches)mpRemapSwitches(s,x=>x===out?id:x);if(s.xi)s.xi=s.xi.map(x=>x===out?id:x);if(s.bench)s.bench=s.bench.map(x=>x===out?id:x);if(s.cap===out)s.cap=id;if(s.vice===out)s.vice=id})){document.querySelector('#manualplan .mp-pitch')?.scrollIntoView({block:'nearest',behavior:'smooth'});toast('Transfer added to local draft')}else{Object.assign(MP,prev);renderManualPlan()}}")
     once("if(w.vice===out)s.vice=inp})){closeModal()}", "if(w.vice===out)s.vice=inp;mpRecordSwitch(s,out,inp)})){closeModal()}")
     once("nextFt=protectedFt?ft:Math.min(5,Math.max(0,ft-n)+1)", "remainingFt=protectedFt?ft:Math.max(0,ft-n),nextFt=protectedFt?ft:Math.min(5,remainingFt+1)")
@@ -37,12 +29,28 @@ def apply(page):
     once("Build your next ten.</h2><p>Manual squad planning · Your decisions, your route.</p>", "Build your next ten.</h2><p>Manual squad planning · Your decisions, your route.</p>${mpPlanIds()}")
     once("</details></header>${MP.error?", "</details></header>${mpPlanIds()}${MP.error?")
     once("function rvAdd(){const input=$('#rvId'),id=(input?.value||'').trim();", "function rvAdd(planId){const input=$('#rvId'),id=String(planId??input?.value??'').trim();")
+    # Retain the original candidate filter, pagination and replay entry points.
+    # Replace only the Plan market renderer and its table header.
+    start = page.index("function mpDrawMarket(){")
+    end = page.index("function renderManualPlan(){", start)
+    old_market = page[start:end]
+    marker = ";let val=p=>"
+    if old_market.count(marker) != 1:
+        raise RuntimeError("Plan candidate filter anchor changed")
+    page = page[:start] + old_market.split(marker)[0] + ";mpRenderMarketRows(root,w,out,owned,arr)}\n" + page[end:]
+    start = page.index("function mpSort(k){")
+    end = page.index("\n", start)
+    page = page[:start] + "function mpSort(k){mpMarketSort(k)}" + page[end:]
+    start = page.index('<div class="mp-tablewrap"><table class="mp-table"><thead>', page.index("function renderManualPlan(){"))
+    end = page.index('<tbody id="mpRows">', start)
+    page = page[:start] + '<div class="mp-tablewrap mp-market-wrap"><div class="mp-sectionbar mp-market-sharehead"><span>Player table</span></div><table class="mp-table"><thead id="mpMarketHead">' + "$" + '{mpMarketHeader(w,out)}</thead>' + page[end:]
+    once("$" + "{mpTransferSummary(w)}" + "$" + "{mpFixturePanel(w)}", "$" + "{mpFixturePanel(w)}" + "$" + "{mpTransferSummary(w)}")
     start = page.index("function mpFixturePanel(w){")
     end = page.index("function mpStat(", start)
     page = page[:start] + page[end:]
     # Wrap the original pitch button with sibling quick actions, never nest buttons.
-    page=page.replace("</style></head>",CSS+"\n"+FIXTURE_CSS+"\n</style></head>",1)
-    return page.replace("</script></body></html>",JS+"\n"+FIXTURE_JS+"\n</script></body></html>",1)
+    page=page.replace("</style></head>",CSS+"\n"+FIXTURE_CSS+"\n"+MARKET_CSS+"\n</style></head>",1)
+    return page.replace("</script></body></html>",JS+"\n"+FIXTURE_JS+"\n"+MARKET_JS+"\n</script></body></html>",1)
 
 
 CSS=r'''
@@ -315,7 +323,7 @@ function mpFxCols(width){return Math.max(1,Math.floor((width-126)/57))}
 function mpFxTeam(id,gws){
  const full=mpFxView.data?.teams?.find(t=>+t.id===+id);
  const shared=state.teamMatrix?.teams?.find(t=>+t.id===+id);
- return {weeks:gws.map(g=>full?.weeks?.find(x=>+x.gw===g)||shared?.weeks?.find(x=>+x.gw===g)||null)}
+ return {weeks:gws.map(g=>(full||shared)?.weeks?.find(x=>+x.gw===g)||null)}
 }
 function mpFxAvg(t){
  // Canonical Home modeAvg weights every fixture equally; a blank GW contributes none.
@@ -387,7 +395,7 @@ async function mpFxEnsure(force=false){
    if(!Array.isArray(data.teams)||!data.teams.length||+data.gw!==+key||data.source!=='VORTEX canonical FDR')throw Error('Fixture source or gameweek changed; refresh Plan.');
    mpFxView.data=data
  }catch(e){if(mpFxView.key===key)mpFxView.error='Season fixtures unavailable; loaded Home data retained.'}
- finally{if(mpFxView.key===key){mpFxView.pending=false;mpFxRedraw();mpRefreshPitchForecasts()}}
+ finally{if(mpFxView.key===key){mpFxView.pending=false;mpFxRedraw();mpRefreshPitchForecasts();mpDrawMarket()}}
 }
 function mpAlignMarket(){
  const market=document.querySelector('#manualplan.active .mp-market'),pitch=document.querySelector('#manualplan.active .mp-pitch'),wrap=market?.querySelector('.mp-tablewrap'),footer=wrap?.nextElementSibling;
@@ -408,4 +416,147 @@ renderManualPlan=function(){
 const mpLoadBeforeRange=mpLoad;
 mpLoad=async function(){mpFxView.data=null;mpFxView.error='';await mpLoadBeforeRange();mpFxEnsure()};
 window.addEventListener('resize',()=>{if(!document.querySelector('#manualplan.active'))return;if(mpFxView.cols!==mpFxCols(mpFxWidth()))mpFxRedraw();mpAlignMarket()});
+'''
+
+
+# Plan market only. Reuse shared fixture, image, badge, number and pressure styles.
+MARKET_CSS=r'''
+#manualplan .mp-main>.mp-fixturepanel{margin:0!important;padding-top:0}
+#manualplan .mp-fixturepanel .mp-sectionbar{padding:5px 8px}
+#manualplan .mp-fixturepanel .mp-range{padding:2px 8px 4px}
+#manualplan .mp-fixturepanel .mp-range-status{padding-bottom:4px}
+#manualplan .mp-market-wrap{overflow:auto}
+#manualplan .mp-market-sharehead{display:flex;align-items:center;justify-content:space-between;padding:2px 4px;min-height:31px;font-size:10px;color:var(--muted)}
+#manualplan .mp-market-wrap th button{scroll-margin-block:80px 12px}
+#manualplan .mp-market-wrap table{border-spacing:0;width:100%;min-width:100%;table-layout:auto}
+#manualplan .mp-market-wrap th,#manualplan .mp-market-wrap td{padding:2px 3px;vertical-align:middle}
+#manualplan .mp-market-wrap th{font-size:10px}
+#manualplan .mp-market-wrap th button{padding:3px 1px;display:block;margin:auto;min-height:24px;font-weight:800;white-space:nowrap}
+#manualplan .mp-market-wrap th button small{display:block;font-size:9px;color:var(--muted);font-weight:600}
+#manualplan .mp-market-wrap th[aria-sort=ascending] button,#manualplan .mp-market-wrap th[aria-sort=descending] button{color:var(--cyan)}
+#manualplan .mp-market-wrap th button:focus-visible{outline:2px solid var(--cyan);outline-offset:-2px}
+#manualplan .mp-market-wrap td:first-child{min-width:115px;max-width:180px}
+#manualplan .mp-market-wrap .mp-rowname{width:100%;min-width:0;gap:4px;text-align:left}
+#manualplan .mp-market-wrap .mp-rowname>span{min-width:0}
+#manualplan .mp-market-wrap .mp-rowname b{display:block;white-space:normal;overflow-wrap:anywhere;font-size:12px}
+#manualplan .mp-market-wrap .mp-rowname small{display:flex;align-items:center;flex-wrap:wrap;gap:2px;white-space:normal}
+#manualplan .mp-market-wrap .mp-rowname .badge{width:14px;height:14px;object-fit:contain;flex:none}
+#manualplan .mp-market-wrap .mp-mini{flex:none}
+#manualplan .mp-market-wrap .mp-gwcell{min-width:47px;padding:2px}
+#manualplan .mp-market-wrap .matrixCell{min-width:0!important;min-height:24px!important;max-width:100%;padding:2px 1px!important;gap:0!important;white-space:nowrap;display:flex;flex-direction:column;justify-content:center;align-items:center}
+#manualplan .mp-market-wrap .matrixCell b{font-size:11px!important;line-height:1.05}
+#manualplan .mp-market-wrap .matrixCell small{font-size:9px!important;line-height:1.1}
+#manualplan .mp-market-wrap .mp-inline-xpts{display:block;color:var(--text);font-size:12px;font-weight:800;line-height:1.2;padding-top:2px;font-variant-numeric:tabular-nums}
+#manualplan .mp-market-wrap .mp-avg-fdr{font-weight:800;font-size:12px;padding:3px 1px;border-radius:3px}
+#manualplan .mp-market-wrap .mp-injury{color:#ff7b88;margin-right:2px}
+#manualplan .mp-market-wrap .mp-price-fixture{display:block;margin-top:2px}
+#manualplan .mp-market-wrap .mp-price-fixture .mp-fx{padding:1px 3px;font-size:10px}
+#manualplan .mp-market-wrap .mp-price-in,#manualplan .mp-market-wrap .mp-price-out,#manualplan .mp-market-wrap .mp-price-move{font-size:11px;font-variant-numeric:tabular-nums}
+#manualplan .mp-market-wrap .mp-price-in{color:var(--text);font-weight:900}
+#manualplan .mp-market-wrap .mp-price-out{color:var(--muted)}
+#manualplan .mp-market-wrap .mp-price-move{font-weight:700;color:var(--muted)}
+#manualplan .mp-market-wrap .mp-price-move.rise{color:#30f2a2}
+#manualplan .mp-market-wrap .mp-price-move.fall{color:#ff7b88}
+#manualplan .mp-market-wrap .mp-price-move small{display:block;white-space:normal;font-size:9px;font-weight:600}
+#manualplan .mp-market-wrap .mp-price-note{font-size:10px;color:var(--muted)}
+'''
+
+MARKET_JS=r'''
+// Only presentation and sorting of already-computed values. No new forecast engine.
+const mpMarketView={key:null,dir:-1,tab:null};
+function mpMarketGws(w){return MP.weeks.slice(w.i,w.i+8).map(x=>x.gw)}
+function mpMarketWeek(p,gw){
+ const canonical=mpFxTeam(p.team_id,[gw]).weeks[0];
+ return canonical||sharedFixtureWeek(p,gw)||null
+}
+function mpMarketXp(p,gw){const i=p.weeks?.findIndex(x=>+x.gw===+gw)??-1;return i<0?null:mpXp(p,i)}
+function mpMarketAverages(p,gws){
+ const fdr=mpFxAvg({weeks:gws.map(g=>mpMarketWeek(p,g))});
+ const weeks=gws.map(g=>p.weeks?.find(x=>+x.gw===+g));
+ // Use the existing total helper on the displayed projection slice.
+ const total=weeks.every(Boolean)?mpTotal({...p,weeks}):null;
+ return {fdr,xp:total==null||!gws.length?null:total/gws.length}
+}
+function mpMarketDefault(w){
+ if(MP.tab==='market')return 'in';
+ if(MP.tab==='injuries')return 'name';
+ return 'gw:'+w.gw
+}
+function mpMarketKeys(w){
+ return MP.tab==='market'?['name','price','in','out','change']:
+ MP.tab==='injuries'?['name','price','own','news',...mpMarketGws(w).map(g=>'gw:'+g),'avg']:
+ ['name','price','own',...mpMarketGws(w).map(g=>'gw:'+g),'avg']
+}
+function mpMarketEnsureSort(w){
+ if(mpMarketView.tab!==MP.tab||!mpMarketKeys(w).includes(mpMarketView.key)){
+   mpMarketView.tab=MP.tab;mpMarketView.key=mpMarketDefault(w);mpMarketView.dir=MP.tab==='injuries'?1:-1
+ }
+}
+function mpMarketSort(key){
+ const w=MP.weeks[MP.wi];if(!w||!mpMarketKeys(w).includes(key))return;
+ mpMarketEnsureSort(w);
+ if(mpMarketView.key===key)mpMarketView.dir*=-1;
+ else {mpMarketView.key=key;mpMarketView.dir=key==='name'||key==='price'||key==='news'?1:-1}
+ MP.page=0;mpDrawMarket();
+ document.querySelector('#mpMarketHead [data-mp-sort="'+key+'"]')?.focus({preventScroll:true})
+}
+function mpMarketTh(key,label,sub=''){
+ const active=mpMarketView.key===key,dir=mpMarketView.dir;
+ return '<th scope="col" aria-sort="'+(active?(dir<0?'descending':'ascending'):'none')+'"><button type="button" data-mp-sort="'+key+'" onclick="mpSort(\''+key+'\')">'+label+' '+(active?(dir<0?'▾':'▴'):'⇅')+(sub?'<small>'+sub+'</small>':'')+'</button></th>'
+}
+function mpMarketHeader(w,out){
+ mpMarketEnsureSort(w);
+ const player=mpMarketTh('price','Player / £','Price');
+ if(MP.tab==='market')return '<tr>'+player+mpMarketTh('in','IN')+mpMarketTh('out','OUT')+mpMarketTh('change','PRICE Δ','Actual GW')+'</tr>';
+ return '<tr>'+player+mpMarketTh('own','OWN%')+(MP.tab==='injuries'?mpMarketTh('news','NEWS'):'')+
+ mpMarketGws(w).map(g=>mpMarketTh('gw:'+g,'GW'+g,'FDR / xPts')).join('')+mpMarketTh('avg','AVG','FDR / xPts')+'</tr>'
+}
+function mpMarketValue(p,w,key){
+ if(key.startsWith('gw:'))return mpMarketXp(p,+key.slice(3));
+ if(key==='avg')return mpMarketAverages(p,mpMarketGws(w)).xp;
+ if(key==='price')return mpNum(p.price_tenths);
+ if(key==='own')return mpNum(p.selected_by_percent);
+ if(key==='in')return mpNum(p.transfers_in_event);
+ if(key==='out')return mpNum(p.transfers_out_event);
+ if(key==='change')return mpNum(p.price_pressure?.cost_change_event);
+ if(key==='news')return String(p.news||p.status||'');
+ return String(p.name||'')
+}
+function mpMarketIdentity(p,w,out){
+ const flag=p.status&&p.status!=='a'?'<span class="mp-injury" title="'+esc(p.news||'Flagged by official FPL status')+'" aria-label="Flagged player">⚠ </span>':'';
+ const select=out?'':' onclick="event.stopPropagation();mpProfile('+p.id+',\'plan\')"';
+ const fixture=MP.tab==='market'?'<span class="mp-price-fixture">'+sharedFixtureChip(p,w.gw)+'</span>':'';
+ return '<td><button type="button" class="mp-rowname mp-profilelink"'+select+'>'+imgTag(p,'mp-mini')+'<span><b>'+flag+esc(p.name)+'</b><small>'+badgeTag(p)+' '+esc(p.position)+' · '+money(p.price_tenths)+'</small>'+fixture+'</span></button>'+
+ (out?'<button type="button" class="mp-infobtn" aria-label="View '+esc(p.name)+' profile" onclick="event.stopPropagation();mpProfile('+p.id+')">ⓘ</button>':'')+'</td>'
+}
+function mpMarketCell(p,gw){
+ const week=mpMarketWeek(p,gw);
+ return '<td class="mp-gwcell">'+(week?mpCompactVenue(matrixCell(week,'FDR')):'<div class="matrixCell blank">—</div>')+
+ '<b class="mp-inline-xpts">'+mpFmt(mpMarketXp(p,gw))+'</b></td>'
+}
+function mpMarketAvgCell(p,gws){
+ const a=mpMarketAverages(p,gws);
+ return '<td class="mp-gwcell"><div class="mp-avg-fdr vortex-fdr '+fdrClassVal(a.fdr)+'">'+(a.fdr==null?'—':a.fdr.toFixed(1))+'</div><b class="mp-inline-xpts">'+mpFmt(a.xp)+'</b></td>'
+}
+function mpPriceCells(p){
+ const ins=mpNum(p.transfers_in_event),outs=mpNum(p.transfers_out_event),delta=mpNum(p.price_pressure?.cost_change_event),label=p.price_pressure?.label;
+ const cl=delta==null||delta===0?'':delta>0?'rise':'fall';
+ const change=delta==null?'—':(delta>0?'+':delta<0?'−':'')+'£'+Math.abs(delta).toFixed(1)+'m';
+ return '<td class="mp-price-in">'+(ins==null?'—':homeK(ins))+'</td><td class="mp-price-out">'+(outs==null?'—':homeK(outs))+'</td><td class="mp-price-move '+cl+'">'+change+(label?'<small title="Existing VORTEX transfer-pressure estimate, not a guaranteed price prediction">'+esc(label)+'</small>':'')+'</td>'
+}
+function mpRenderMarketRows(root,w,out,owned,arr){
+ mpMarketEnsureSort(w);const gws=mpMarketGws(w),key=mpMarketView.key,dir=mpMarketView.dir;
+ const vals=new Map(arr.map(p=>[p.id,mpMarketValue(p,w,key)]));
+ arr.sort((a,b)=>{const x=vals.get(a.id),y=vals.get(b.id);if(x==null)return y==null?0:1;if(y==null)return -1;return dir*(typeof x==='string'?x.localeCompare(y):x-y)});
+ const pages=Math.max(1,Math.ceil(arr.length/40));MP.page=Math.min(MP.page,pages-1);
+ const head=$('#mpMarketHead');if(head)head.innerHTML=mpMarketHeader(w,out);
+ const ncols=MP.tab==='market'?4:3+gws.length+(MP.tab==='injuries'?1:0);
+ root.innerHTML=arr.slice(MP.page*40,MP.page*40+40).map(p=>{
+   const row='<tr data-mp-market-id="'+p.id+'" '+(out?'data-mp-buy="'+p.id+'"':'')+' class="'+(out&&p.price_tenths>mpAvailable(w,out)?'mp-overprice':'')+'">'+mpMarketIdentity(p,w,out);
+   if(MP.tab==='market')return row+mpPriceCells(p)+'</tr>';
+   return row+'<td>'+esc(p.selected_by_percent??'—')+'%</td>'+(MP.tab==='injuries'?'<td>'+esc(p.news||p.status||'—')+'</td>':'')+gws.map(g=>mpMarketCell(p,g)).join('')+mpMarketAvgCell(p,gws)+'</tr>'
+ }).join('')||'<tr><td colspan="'+ncols+'">No matching players. Change your filters.</td></tr>';
+ $('#mpCount').textContent=arr.length+' players · '+(MP.page+1)+'/'+pages+(MP.tab==='players'?' · GW headers sort by xPts':MP.tab==='market'?' · Actual price Δ; outlook is an estimate':'');
+ $('#mpPrev').disabled=MP.page===0;$('#mpNext').disabled=MP.page>=pages-1
+}
 '''
