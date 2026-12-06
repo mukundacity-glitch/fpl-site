@@ -180,6 +180,38 @@ init().then(()=>{assert.deepEqual(calls,['manager','catalog']);assert.equal(stat
             self.assertIn(marker, page)
         self.assertIn("['i','d','s'].includes(p.status)", page)
 
+
+    def test_compact_home_defcon_uses_official_actions(self):
+        from vortex_web import web_html
+        import shutil
+        import subprocess
+        page = web_html()
+        for marker in ("min-width:54px!important;padding-inline:1px!important",
+                       "#pitch #homeProj .vxTable-proj td",
+                       "vxTopFitRows(projectHeight,rowHeight,topOverhead)",
+                       "DEFCON = official defensive actions, not fantasy points.",
+                       "aria-pressed", "vxDefconTab"):
+            self.assertIn(marker, page)
+        controls = next(line for line in page.splitlines() if "let topSeg=" in line)
+        self.assertLess(controls.index("DEFCON</button>"), controls.index("GW "))
+        self.assertIn("font-size:16px!important", page)
+        self.assertIn(".vortex-fdr.vfdrGreen{background:#47df81!important", page)
+        self.assertIn(".vortex-fdr.vfdrRed{background:#da265c!important", page)
+        if not shutil.which("node"):
+            self.skipTest("Node.js is needed for DEFCON data regression")
+        helpers = "\n".join(line for line in page.splitlines() if line.startswith(("function vxDefconValue(", "function vxTopFitRows(")))
+        script = "const assert=require('node:assert/strict');\n" + helpers + """
+assert.equal(vxDefconValue({id:7,element_type:2,defensive_contribution:40},{7:{defensive_contribution:12}},true),12);
+assert.equal(vxDefconValue({id:7,element_type:2,defensive_contribution:40},{},false),40);
+assert.equal(vxDefconValue({id:7,element_type:2},{7:{defensive_contribution:0}},true),0);
+assert.equal(vxDefconValue({id:7,element_type:2},{},true),null);
+assert.equal(vxDefconValue({id:7,element_type:1,defensive_contribution:0},{},false),null);
+assert.equal(vxTopFitRows(700,53,181),9);
+assert.equal(vxTopFitRows(1200,53,181),19);
+"""
+        run = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=10)
+        self.assertEqual(run.returncode, 0, run.stderr)
+
     def test_top_performer_metric_columns(self):
         from vortex_web import web_html
         page = web_html()
