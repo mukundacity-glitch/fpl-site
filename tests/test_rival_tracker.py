@@ -1,7 +1,7 @@
 import asyncio
 import unittest
 from unittest.mock import AsyncMock, patch
-from rival_tracker import estimate_ft, valid_id, rank_movement, manager_snapshot, player_visual, historical_snapshot, market_snapshot, transfer_summary, in_play_summary
+from rival_tracker import estimate_ft, valid_id, rank_movement, manager_snapshot, player_visual, historical_snapshot, market_snapshot, transfer_summary, in_play_summary, cohort_pages, rank_insights
 from vortex_web import web_html
 import test_vortex_web
 
@@ -26,6 +26,40 @@ class RivalTrackerTests(unittest.TestCase):
         self.assertIsNone(in_play_summary(players,None,False)["count"])
         players[0]["playing_now"] = None
         self.assertIsNone(in_play_summary(players,None,True)["count"])
+
+    def test_rank_cohort_stratification(self):
+        self.assertEqual(cohort_pages(10000), [21,61,101,141,181])
+        self.assertEqual(cohort_pages(100000), [201,601,1001,1401,1801])
+        with self.assertRaises(ValueError):
+            cohort_pages(100)
+
+    def test_rank_insights_actual_pairs_and_effective_exposure(self):
+        types=[1,2,2,2,3,3,3,3,3,4,4,1,2,2,4,3]
+        pmap={i+1:{"team":1,"element_type":t,"web_name":f"P{i+1}"} for i,t in enumerate(types)}
+        picks=[{"element":i,"position":i,"is_captain":i==5,"is_vice_captain":i==6} for i in range(1,16)]
+        scores={i:{"minutes":90,"points":i} for i in pmap}
+        tfx={1:{"total":1,"started":1,"finished":1}}
+        members=[{"picks":picks,"chip":None,"moves":[{"element_out":16,"element_in":5}]} for _ in range(10)]
+        members[0]["moves"].append({"element_out":16,"element_in":5})
+        members[1]["moves"]=None
+        own=[{"id":i,"mult":1 if i<=11 and i!=5 else 0} for i in range(1,16)]
+        result=rank_insights(members,own,scores,pmap,{},tfx)
+        self.assertEqual(result["sample"],10)
+        self.assertEqual(result["transfer_sample"],9)
+        self.assertEqual(result["transfers"],[])
+        members[1]["moves"]=[]
+        result=rank_insights(members,own,scores,pmap,{},tfx)
+        self.assertEqual(result["transfers"][0]["percent"],90)
+        self.assertEqual(result["transfers"][0]["delta"],-11)
+        threat=next(x for x in result["threats"] if x["player"]["id"]==5)
+        self.assertEqual(threat["eo_delta"],-200)
+        self.assertEqual(threat["lost"],10)
+        self.assertIsNone(threat["price_pressure"])
+
+    def test_rank_route_validation(self):
+        req=test_vortex_web.PreviewTests().request
+        self.assertEqual(req("/api/rivals/179777/rank-insights/100")["status"],400)
+        self.assertEqual(req("/api/rivals/179777/rank-insights/10000",authenticated=False)["status"],401)
 
     def test_valid_ids(self):
         self.assertTrue(valid_id("179777"))
@@ -58,7 +92,7 @@ class RivalTrackerTests(unittest.TestCase):
     def test_hosted_tab_and_routes(self):
         page=web_html()
         for item in ("['rivals','Rival Tracker']", 'id="rivals"', "vortex_rivals_v1",
-                     "function rvCompare(", "function rvSuggestions(", "imgTag(p,'rv-photo')"):
+                     "function rvCompare(", "function rvRankPanels(", "imgTag(p,'rv-photo')"):
             self.assertIn(item,page)
         req=test_vortex_web.PreviewTests().request
         self.assertEqual(req("/api/rivals/not-an-id")["status"],400)
