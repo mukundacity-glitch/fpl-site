@@ -96,6 +96,64 @@ async def historical_snapshot(mid, gw):
             "final": bool(event.get("finished"))}
 
 
+def transfer_summary(transfers, gw, pmap, tmap, points, expected, hits, chip):
+    """Raw player GW points, not counterfactual squad points."""
+    if not isinstance(transfers, list):
+        return {"rows": [], "count": expected, "hits": hits, "delta": None, "complete": False}
+    moves = [t for t in transfers if t.get("event") == gw]
+    moves.sort(key=lambda t: str(t.get("time", "")))
+    def player(pid):
+        row = player_visual(pid, pmap, tmap) or {"id": pid, "name": "Unavailable"}
+        row.update(type=pmap.get(pid, {}).get("element_type"), points=points.get(pid))
+        return row
+    rows, pending_out, pending_in = [], [], []
+    for move in moves:
+        out, incoming = player(move.get("element_out")), player(move.get("element_in"))
+        if out["type"] in (1,2,3,4) and out["type"] == incoming["type"]:
+            rows.append({"out": out, "in": incoming, "type": out["type"], "matched": True})
+        else:
+            pending_out.append(out)
+            pending_in.append(incoming)
+    # Preserve exact published pairs when possible; only compare by position otherwise.
+    for pos in (1,2,3,4,None):
+        oo = [p for p in pending_out if p["type"] == pos]
+        ii = [p for p in pending_in if p["type"] == pos]
+        for i in range(max(len(oo),len(ii))):
+            rows.append({"out": oo[i] if i < len(oo) else None, "in": ii[i] if i < len(ii) else None,
+                         "type": pos, "matched": False})
+    rows.sort(key=lambda row: row["type"] or 99)
+    complete = type(expected) is int and expected == len(moves)
+    all_points = all(type(points.get(t.get(key))) is int for t in moves for key in ("element_out","element_in"))
+    delta = None
+    if complete and all_points and type(hits) is int:
+        delta = sum(points[t["element_in"]]-points[t["element_out"]] for t in moves)-hits
+    return {"rows": rows, "count": expected if type(expected) is int else len(moves),
+            "hits": hits, "delta": delta, "complete": complete, "chip": chip}
+
+
+async def transfer_snapshot(mid, gw):
+    if not valid_id(mid) or type(gw) is not int or not 1 <= gw <= 38:
+        raise ValueError("Invalid manager or gameweek")
+    mid = int(mid)
+    boot = await vx.bootstrap()
+    current = vx.live_target_gw(boot)
+    event = next((e for e in boot.get("events",[]) if e.get("id") == gw), None)
+    if not event or not current or gw > current:
+        raise ValueError("Gameweek transfers not published")
+    entry, picks, transfers, live = await asyncio.gather(
+        vx.manager_entry(mid), vx.manager_picks(mid,gw), vx.manager_transfers(mid), vx.live_event(gw))
+    if entry.get("id") != mid or len(picks.get("picks",[])) != 15:
+        raise ValueError("Published gameweek unavailable")
+    eh = picks.get("entry_history") or {}
+    pmap,tmap = vx.maps(boot)
+    points = {p["id"]:p.get("stats",{}).get("total_points") for p in (live or {}).get("elements",[])}
+    if not vx.CACHE_META.get(f"event/{gw}/live/",0):
+        points = {}
+    result = transfer_summary(transfers,gw,pmap,tmap,points,eh.get("event_transfers"),eh.get("event_transfers_cost"),picks.get("active_chip"))
+    return {**result,"id":mid,"gw":gw,"manager":" ".join(str(entry.get(k) or "").strip() for k in ("player_first_name","player_last_name")).strip(),
+            "final":bool(event.get("finished") and event.get("data_checked")), "source_time":vx.CACHE_META.get(f"event/{gw}/live/")}
+
+
 async def market_snapshot():
     """Official FPL event transfer counts, independent of model availability."""
     boot = await vx.bootstrap()
@@ -498,6 +556,41 @@ html[data-theme=light] #rivals .rv-pitch img,html[data-theme=light] .rv-history-
 @media(max-width:1100px){#rivals .rv-comparison-grid{grid-template-columns:1fr}#rivals .rv-diff-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:650px){#rivals .rv-diff-grid{grid-template-columns:1fr}#rivals .rv-diff-item .rv-identity{font-size:15px!important}#rivals .rv-diff-table-head{font-size:12px}#rivals .rv-watch-table tbody td{font-size:18px!important}#rivals .rv-h2h thead th{font-size:15px!important}#rivals .rv-watch-table .rv-action-pair .btn{font-size:13px!important}#rivals .rv-market-pair .rv-identity{font-size:15px}}
 
+
+/* Compact GW transfer comparison, matching position groups and existing VORTEX theme. */
+#rivals .rv-position-grid{display:block}
+#rivals .rv-position-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;align-items:stretch}
+#rivals .rv-position-pair>*{min-width:0}
+#rivals .rv-position-label{font-size:14px;font-weight:900;color:var(--rv-blue);background:var(--panel2);border-left:3px solid var(--rv-blue);padding:3px 6px;margin:5px 0 1px}
+#rivals .rv-empty-slot{display:flex;justify-content:center;color:var(--rv-muted)}
+#rivals .rv-diff-table-head{font-size:12px;overflow-wrap:anywhere}
+#rivals .rv-transfer-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px}
+#rivals .rv-transfer-head h3{flex:1 1 230px;margin:0;color:var(--rv-gold)}
+#rivals .rv-transfer-head label{font-weight:900;font-size:14px;display:flex;gap:5px;align-items:center}
+#rivals .rv-transfer-head input{width:76px;border:1px solid var(--line);border-radius:7px;background:var(--panel2);color:var(--text);font:inherit;padding:7px}
+#rivals .rv-gw-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#rivals .rv-gw-card{min-width:0;border:1px solid var(--line);border-radius:10px;background:var(--panel2);padding:6px}
+#rivals .rv-gw-card h4{font-size:clamp(17px,1.6vw,24px);margin:2px 0 4px}
+#rivals .rv-transfer-summary{display:flex;align-items:center;justify-content:space-between;padding:3px 5px;color:var(--rv-blue);font-size:17px;font-weight:900}
+#rivals .rv-gw-transfers{table-layout:fixed;width:100%;border-spacing:0}
+#rivals .rv-gw-transfers th:nth-child(1),#rivals .rv-gw-transfers th:nth-child(3){width:39%}
+#rivals .rv-gw-transfers th:nth-child(2),#rivals .rv-gw-transfers th:nth-child(4){width:11%;text-align:center}
+#rivals .rv-gw-transfers th{font-size:14px!important;padding:4px 3px!important}
+#rivals .rv-gw-transfers td{padding:3px 4px!important;position:relative;font-size:16px!important;overflow-wrap:anywhere}
+#rivals .rv-gw-transfers .rv-out{background:#9e29451e;color:var(--text)}
+#rivals .rv-gw-transfers .rv-in{background:#168f5622;color:var(--text)}
+#rivals .rv-gw-transfers .rv-identity{gap:5px;font-size:clamp(14px,1.15vw,18px)!important;width:100%}
+#rivals .rv-gw-transfers .rv-avatar{width:46px;height:54px;flex:0 0 46px}
+#rivals .rv-gw-transfers .rv-clubline{display:none}
+#rivals .rv-gw-transfers .rv-raw-points{font-size:clamp(16px,1.5vw,23px)!important;text-align:center;font-weight:900}
+#rivals .rv-pos-tag{font-size:10px!important;color:var(--rv-muted);position:absolute;right:3px;bottom:1px}
+#rivals .rv-transfer-total{display:grid;grid-template-columns:1fr auto;gap:4px;padding:7px 5px;border-top:1px solid var(--line);font-size:clamp(15px,1.25vw,19px);font-weight:900}
+#rivals .rv-transfer-total strong{font-size:20px;text-align:right}
+#rivals .rv-hit{color:var(--red)}
+#rivals .rv-transfer-foot{display:block;font-size:12px;color:var(--rv-muted);margin:3px 0}
+@media(max-width:850px){#rivals .rv-gw-grid{grid-template-columns:1fr}}
+@media(max-width:650px){#rivals .rv-position-pair{gap:3px}#rivals .rv-position-pair .rv-diff-item{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,.7fr)}#rivals .rv-position-pair .rv-diff-item .rv-identity{grid-column:1/-1}#rivals .rv-position-pair .rv-diff-table-head{grid-template-columns:repeat(3,minmax(0,1fr))}#rivals .rv-position-pair .rv-diff-table-head span:first-child{grid-column:1/-1}#rivals .rv-position-pair .rv-empty-slot{display:flex}#rivals .rv-gw-transfers .rv-identity{font-size:14px!important}}
+
 '''
 
 JS = r'''
@@ -514,7 +607,7 @@ function rvGap(a,b){return a==null||b==null?null:a-b}
 function rvOpen(){rvLoadIds();if(!RV.ids.includes(RV.selected))RV.selected=RV.ids[0]||null;rvDraw();rvRefresh()}
 function rvAdd(){const input=$('#rvId'),id=(input?.value||'').trim();if(!RV_VALID(id))return toast('Enter a valid FPL manager ID');if(id===rvOwn()||RV.ids.includes(id))return toast('Manager already tracked');if(RV.ids.length>=10)return toast('Maximum 10 rivals');RV.ids.push(id);RV.selected=id;rvSave();rvDraw();rvRefresh()}
 function rvRemove(id){RV.ids=RV.ids.filter(x=>x!==id);RV.data.delete(id);RV.errors.delete(id);if(RV.selected===id)RV.selected=RV.ids[0]||null;rvSave();rvDraw()}
-function rvSelect(id){if(!RV.ids.includes(id))return;RV.selected=id;rvDraw()}
+function rvSelect(id){if(!RV.ids.includes(id))return;RV.selected=id;rvDraw();rvTransferLoad()}
 async function rvRefresh(){
  if(RV.busy||!$('#rivals')?.classList.contains('active'))return;
  const ids=[...new Set([rvOwn(),...RV.ids].filter(Boolean))], own=rvOwn();
@@ -530,7 +623,7 @@ async function rvRefresh(){
    }));rvDraw();
   }
   RV.updated=Date.now();
- }finally{RV.busy=false;rvDraw();rvMarketLoad();const a=RV.data.get(rvOwn()),b=RV.data.get(RV.selected);if($('#rivals')?.classList.contains('active')&&a&&b&&a.pick_gw===b.pick_gw&&a.next_gw>a.pick_gw&&RV.forecast?.gw!==a.next_gw&&!RV.modelBusy&&Date.now()-(RV.modelAttempt||0)>180000)rvModel()}
+ }finally{RV.busy=false;rvDraw();rvTransferLoad();rvMarketLoad();const a=RV.data.get(rvOwn()),b=RV.data.get(RV.selected);if($('#rivals')?.classList.contains('active')&&a&&b&&a.pick_gw===b.pick_gw&&a.next_gw>a.pick_gw&&RV.forecast?.gw!==a.next_gw&&!RV.modelBusy&&Date.now()-(RV.modelAttempt||0)>180000)rvModel()}
 }
 function rvChipName(name){return ({bboost:'Bench Boost',freehit:'Free Hit','3xc':'Triple Captain',wildcard:'Wildcard',manager:'Assistant Manager'})[name]||name||'No active chip'}
 function rvClub(p,cls='rv-club'){
@@ -588,10 +681,19 @@ function rvCompare(a,b){
  const gap=(x)=>x==null?'':x<0?'rv-kpi-loss':x>0?'rv-kpi-win':'';
  const gwGap=rvGap(a.live_net,b.live_net),seasonGap=rvGap(a.live_total,b.live_total);
  const different=(d,other)=>d.players.filter(p=>!other.has(p.id)).sort((x,y)=>(y.contribution??-Infinity)-(x.contribution??-Infinity)||x.position-y.position);
- const column=(d,other)=>'<div class="rv-diff-column"><h4>'+esc(d.manager||d.team)+'</h4><div class="rv-diff-table-head"><span>PLAYER</span><span>PRICE</span><span>EO%</span><span>PTS</span></div>'+ (different(d,other).map(p=>'<div class="rv-diff-item">'+rvIdentity(p,p.name)+'<span class="rv-diff-stat">'+rvMoney(p.price_tenths)+'</span><span class="rv-diff-stat">'+rvPercent(rvTrackedEO(p,d.pick_gw))+'</span><strong class="rv-diff-pts">'+rvNum(p.contribution)+'</strong></div>').join('')||'<p class="rv-sub">No unique players.</p>')+'</div>';
+ const diffCell=(p,d)=>p?'<div class="rv-diff-item">'+rvIdentity(p,p.name)+'<span class="rv-diff-stat">'+rvMoney(p.price_tenths)+'</span><span class="rv-diff-stat">'+rvPercent(rvTrackedEO(p,d.pick_gw))+'</span><strong class="rv-diff-pts">'+rvNum(p.contribution)+'</strong></div>':'<div class="rv-diff-item rv-empty-slot">—</div>';
+ const diffHead='<div class="rv-diff-table-head"><span>PLAYER</span><span>PRICE</span><span title="Effective ownership among tracked managers">TRACKED EO%</span><span>PTS</span></div>';
+ const diffRows=[1,2,3,4].map(pos=>{
+   const x=different(a,bm).filter(p=>p.type===pos),y=different(b,am).filter(p=>p.type===pos);
+   if(!x.length&&!y.length)return '';
+   return '<div class="rv-position-label">'+['','GOALKEEPERS','DEFENDERS','MIDFIELDERS','FORWARDS'][pos]+'</div>'+Array.from({length:Math.max(x.length,y.length)},(_,i)=>'<div class="rv-position-pair">'+diffCell(x[i],a)+diffCell(y[i],b)+'</div>').join('');
+ }).join('');
+ const unknownA=different(a,bm).filter(p=>![1,2,3,4].includes(p.type)),unknownB=different(b,am).filter(p=>![1,2,3,4].includes(p.type));
+ const unknownRows=unknownA.length||unknownB.length?'<div class="rv-position-label">POSITION UNAVAILABLE</div>'+Array.from({length:Math.max(unknownA.length,unknownB.length)},(_,i)=>'<div class="rv-position-pair">'+diffCell(unknownA[i],a)+diffCell(unknownB[i],b)+'</div>').join(''):'';
+ const differential='<div class="rv-position-pair"><h4>'+esc(a.manager||a.team)+'</h4><h4>'+esc(b.manager||b.team)+'</h4></div><div class="rv-position-pair">'+diffHead+diffHead+'</div>'+(diffRows+unknownRows||'<p class="rv-sub">No unique players.</p>');
  const line=(label,left,right)=>'<tr><th scope="row"><span class="rv-metric-label">'+label+'</span></th><td><span class="rv-metric-value">'+left+'</span></td><td><span class="rv-metric-value">'+right+'</span></td></tr>';
  const chip=(d,n)=>(d.chips||[]).filter(c=>c.name===n).map(c=>'<button type="button" class="rv-chip-gw" onclick="rvChipOpen('+Number(d.id)+','+Number(c.gw)+')">GW '+rvNum(c.gw)+'</button>').join(' ')||'NOT USED';
- return '<div class="rv-metrics rv-scoreboard">'+metric('GW NET GAP',rvDiff(gwGap),gap(gwGap))+metric('SEASON POINTS GAP',rvDiff(seasonGap),gap(seasonGap))+metric('SHARED SQUAD',common+'/15','rv-kpi-shared')+metric('YOUR DIFFERENTIALS',15-common,'rv-kpi-diff')+'</div><div class="rv-pitches">'+rvPitch(a,b)+rvPitch(b,a)+'</div><section class="rv-panel rv-comparison"><h3>HEAD-TO-HEAD INTELLIGENCE</h3><div class="rv-comparison-grid"><div><h4>CHIPS, TRANSFERS &amp; FINANCE</h4><table class="rv-fit-table rv-h2h"><thead><tr><th>METRIC</th><th>'+esc(a.manager||a.team)+'</th><th>'+esc(b.manager||b.team)+'</th></tr></thead><tbody>'+line('Bench Boost',chip(a,'bboost'),chip(b,'bboost'))+line('Free Hit',chip(a,'freehit'),chip(b,'freehit'))+line('Triple Captain',chip(a,'3xc'),chip(b,'3xc'))+line('Wildcard',chip(a,'wildcard'),chip(b,'wildcard'))+line('Free transfers*',rvNum(a.next_ft),rvNum(b.next_ft))+line('GW hit points',rvNum(a.hits),rvNum(b.hits))+line('Team value',rvMoney(a.value),rvMoney(b.value))+line('In the bank',rvMoney(a.bank),rvMoney(b.bank))+'</tbody></table></div><div><h4>BIGGEST DIFFERENTIALS</h4><div class="rv-diff-grid">'+column(a,bm)+column(b,am)+'</div><p class="rv-sub">EO% is effective ownership among the tracked managers, calculated from same-GW effective multipliers. It is not global EO. Prices are current official FPL prices.</p></div></div></section>'
+ return '<div class="rv-metrics rv-scoreboard">'+metric('GW NET GAP',rvDiff(gwGap),gap(gwGap))+metric('SEASON POINTS GAP',rvDiff(seasonGap),gap(seasonGap))+metric('SHARED SQUAD',common+'/15','rv-kpi-shared')+metric('YOUR DIFFERENTIALS',15-common,'rv-kpi-diff')+'</div><div class="rv-pitches">'+rvPitch(a,b)+rvPitch(b,a)+'</div><section class="rv-panel rv-comparison"><h3>HEAD-TO-HEAD INTELLIGENCE</h3><div class="rv-comparison-grid"><div><h4>CHIPS, TRANSFERS &amp; FINANCE</h4><table class="rv-fit-table rv-h2h"><thead><tr><th>METRIC</th><th>'+esc(a.manager||a.team)+'</th><th>'+esc(b.manager||b.team)+'</th></tr></thead><tbody>'+line('Bench Boost',chip(a,'bboost'),chip(b,'bboost'))+line('Free Hit',chip(a,'freehit'),chip(b,'freehit'))+line('Triple Captain',chip(a,'3xc'),chip(b,'3xc'))+line('Wildcard',chip(a,'wildcard'),chip(b,'wildcard'))+line('Free transfers*',rvNum(a.next_ft),rvNum(b.next_ft))+line('GW hit points',rvNum(a.hits),rvNum(b.hits))+line('Team value',rvMoney(a.value),rvMoney(b.value))+line('In the bank',rvMoney(a.bank),rvMoney(b.bank))+'</tbody></table></div><div><h4>BIGGEST DIFFERENTIALS</h4><div class="rv-diff-grid rv-position-grid">'+differential+'</div></div></div></section>'
 }
 function rvSeasonCompare(a,b){
  if(!a||!b)return '';
@@ -601,10 +703,52 @@ function rvSeasonCompare(a,b){
 }
 function rvHistory(d){
  if(!d)return '';
- const ts=d.transfers||[],past=d.past||[],chips=d.chips||[];
- const chipClass={bboost:'bb',freehit:'fh','3xc':'tc',wildcard:'wc',manager:'am'};
+ const chips=d.chips||[],chipClass={bboost:'bb',freehit:'fh','3xc':'tc',wildcard:'wc',manager:'am'};
  const chipHtml=chips.map(c=>'<button type="button" onclick="rvChipOpen('+Number(d.id)+','+Number(c.gw)+')" class="rv-chip rv-chip-'+(chipClass[c.name]||'other')+'"><b>'+esc(rvChipName(c.name))+'</b><small>GW '+rvNum(c.gw)+'</small></button>').join('');
- return '<section class="rv-panel rv-history"><h3 class="rv-history-heading">'+esc(d.manager)+' · PUBLIC HISTORY</h3><div class="rv-metrics rv-wallet"><div class="rv-metric"><span class="rv-sub">LAST PUBLIC BANK</span><strong>'+rvMoney(d.bank)+'</strong></div><div class="rv-metric"><span class="rv-sub">NEXT GW FREE TRANSFERS*</span><strong>'+rvNum(d.next_ft)+'</strong></div><div class="rv-metric"><span class="rv-sub">SQUAD VALUE</span><strong>'+rvMoney(d.value)+'</strong></div></div><div class="rv-ft-note"><b>PUBLIC FREE TRANSFER RECONSTRUCTION</b><p>Opening allowance calculated from complete published history under 2026/27 rules. Private pre-deadline transfers can change the remaining balance.</p></div><h3 class="rv-subheading">CHIPS USED</h3><div class="rv-chips">'+(chipHtml||'<p class="rv-sub">No chips published.</p>')+'</div><h3 class="rv-subheading">TRANSFER HISTORY</h3><p class="rv-sub">Player portraits and current club crests from official FPL data. Latest 30 published moves.</p><div class="rv-scroll"><table class="rv-transfer-table"><thead><tr><th scope="col">GW</th><th scope="col">TRANSFER OUT</th><th scope="col">TRANSFER IN</th></tr></thead><tbody>'+(ts.length?ts.map(t=>'<tr><td><span class="rv-gw">'+rvNum(t.gw)+'</span></td><td class="rv-out">'+rvIdentity(t.out_player,t.out)+'</td><td class="rv-in">'+rvIdentity(t.in_player,t.in)+'</td></tr>').join(''):'<tr><td colspan="3">No transfers published.</td></tr>')+'</tbody></table></div></section>'
+ return '<section class="rv-panel rv-history"><h3 class="rv-history-heading">'+esc(d.manager)+' · PUBLIC HISTORY</h3><div class="rv-metrics rv-wallet"><div class="rv-metric"><span class="rv-sub">LAST PUBLIC BANK</span><strong>'+rvMoney(d.bank)+'</strong></div><div class="rv-metric"><span class="rv-sub">NEXT GW FREE TRANSFERS*</span><strong>'+rvNum(d.next_ft)+'</strong></div><div class="rv-metric"><span class="rv-sub">SQUAD VALUE</span><strong>'+rvMoney(d.value)+'</strong></div></div><h3 class="rv-subheading">CHIPS USED</h3><div class="rv-chips">'+(chipHtml||'<p class="rv-sub">No chips published.</p>')+'</div></section>'
+}
+function rvTransferGW(a,b){return RV.transferGW||Math.max(a?.gw||a?.pick_gw||0,b?.gw||b?.pick_gw||0)}
+function rvTransferSelect(value){
+ const gw=Number(value),a=RV.data.get(rvOwn()),b=RV.data.get(RV.selected),max=Math.max(a?.gw||a?.pick_gw||0,b?.gw||b?.pick_gw||0);
+ if(!Number.isInteger(gw)||gw<1||gw>max)return toast('Choose a published gameweek from 1 to '+max);
+ RV.transferGW=gw===max?null:gw;rvDraw();rvTransferLoad(true)
+}
+async function rvTransferLoad(force=false){
+ const a=RV.data.get(rvOwn()),b=RV.data.get(RV.selected);if(!a||!b||!$('#rivals')?.classList.contains('active'))return;
+ const gw=rvTransferGW(a,b),key=[a.id,b.id,gw].join(':');
+ if(!gw||RV.transferBusy===key||(!force&&RV.transferResult?.key===key&&Date.now()-RV.transferResult.at<55000))return;
+ const token=(RV.transferToken||0)+1;RV.transferToken=token;RV.transferBusy=key;rvDraw();
+ const results=await Promise.all([a,b].map(async d=>{
+  try{const x=await api('/api/rivals/'+d.id+'/transfers/'+gw,{timeout:45000,retries:0});if(+x.id!==+d.id||x.gw!==gw)throw Error('Gameweek mismatch');return x}
+  catch(e){return {id:d.id,gw,error:e.message||'Transfers unavailable'}}
+ }));
+ if(token!==RV.transferToken)return;
+ RV.transferResult={key,at:Date.now(),results};RV.transferBusy=null;rvDraw()
+}
+function rvTransferCompare(a,b){
+ if(!a||!b)return '';
+ const max=Math.max(a.gw||a.pick_gw||0,b.gw||b.pick_gw||0),gw=rvTransferGW(a,b),key=[a.id,b.id,gw].join(':'),data=RV.transferResult?.key===key?RV.transferResult.results:[];
+ const names=['','GK','DEF','MID','FWD'];
+ const player=p=>p?rvIdentity(p,p.name):'<span>—</span>';
+ const points=p=>p?rvNum(p.points):'—';
+ const card=(d,x)=>{
+  let body='';
+  if(!x)body='<p class="rv-sub">Loading published transfers…</p>';
+  else if(x.error)body='<p class="rv-sub">Published transfers unavailable.</p>';
+  else{
+   const rows=x.rows||[];
+   body='<div class="rv-transfer-summary"><b>'+rvNum(x.count)+' TRANSFERS</b><strong class="rv-hit">'+(x.hits==null?'—':x.hits===0?'0':rvDiff(-x.hits))+' PTS</strong></div>'+
+    '<table class="rv-fit-table rv-gw-transfers"><thead><tr><th>OUT</th><th>PTS</th><th>IN</th><th>PTS</th></tr></thead><tbody>'+
+    (rows.length?rows.map(r=>'<tr data-position="'+(r.type||0)+'"><td class="rv-out">'+player(r.out)+(r.type?'<small class="rv-pos-tag">'+names[r.type]+'</small>':'')+'</td><td class="rv-out rv-raw-points">'+points(r.out)+'</td><td class="rv-in">'+player(r.in)+'</td><td class="rv-in rv-raw-points">'+points(r.in)+'</td></tr>').join(''):'<tr><td colspan="4">'+(x.complete?'NO TRANSFERS':'TRANSFER RECORD UNAVAILABLE')+'</td></tr>')+'</tbody></table>'+
+    '<div class="rv-transfer-total"><b>TRANSFER COST</b><strong class="rv-hit">'+(x.hits==null?'—':x.hits===0?'0':rvDiff(-x.hits))+'</strong><b>NET POINTS DIFFERENCE</b><strong class="'+(x.delta>0?'rv-positive':x.delta<0?'rv-negative':'')+'">'+rvDiff(x.delta)+'</strong></div>'+
+    (x.chip?'<small class="rv-transfer-foot">'+esc(rvChipName(x.chip))+'</small>':'')+
+    (!x.complete?'<small class="rv-transfer-foot">Published records incomplete.</small>':'')+
+    (rows.some(r=>!r.matched)?'<small class="rv-transfer-foot">Position-grouped comparison.</small>':'')+
+    (!x.final?'<small class="rv-transfer-foot">Provisional GW points.</small>':'');
+  }
+  return '<div class="rv-gw-card"><h4>'+esc(d.manager||d.team)+'</h4>'+body+'</div>'
+ };
+ return '<section class="rv-panel rv-transfer-comparison"><div class="rv-transfer-head"><h3>TRANSFER COMPARISON · GW '+rvNum(gw)+'</h3><label>GAMEWEEK <input type="number" min="1" max="'+max+'" list="rvGWs" value="'+gw+'" aria-label="Transfer gameweek" onchange="rvTransferSelect(this.value)"><datalist id="rvGWs">'+Array.from({length:max},(_,i)=>'<option value="'+(max-i)+'">GW '+(max-i)+'</option>').join('')+'</datalist></label><button class="btn" onclick="rvTransferSelect('+max+')">CURRENT GW</button></div><div class="rv-gw-grid">'+card(a,data[0])+card(b,data[1])+'</div><small class="rv-transfer-foot" title="Incoming raw GW points minus outgoing raw GW points minus transfer hits; excludes captaincy, bench and counterfactual lineup effects.">Raw player GW points − hits</small></section>'
 }
 async function rvModel(){
  const a=RV.data.get(rvOwn()),b=RV.data.get(RV.selected);
@@ -681,7 +825,7 @@ function rvDraw(){
  root.innerHTML='<div class="rv-panel"><h2>RIVAL TRACKER</h2><div class="rv-sub">Official FPL public data · '+RV.ids.length+'/10 rivals · '+(RV.busy?'Refreshing…':RV.updated?'Last refresh attempt '+new Date(RV.updated).toLocaleTimeString():'Ready')+'</div><div class="rv-controls"><input class="input" id="rvId" aria-label="Rival FPL manager ID" inputmode="numeric" placeholder="Enter FPL manager ID" onkeydown="if(event.key===\'Enter\')rvAdd()"><button class="btn" onclick="rvAdd()">ADD MANAGER</button><button class="btn" onclick="rvRefresh()" '+(RV.busy?'disabled':'')+'>REFRESH</button></div><p class="rv-sub">Your own manager: '+(own?esc(own):'not set — add your ID on Home')+'. IDs saved only in this browser. Private changes appear after the deadline. Live points are provisional until FPL finalizes them.</p><div class="rv-watch"><table class="rv-watch-table"><thead><tr><th>#</th><th>MANAGER / TEAM</th><th>TOTAL</th><th>GW</th><th>RANK</th><th>CHANGE</th><th>FT*</th><th>STATUS</th><th>ACTION</th></tr></thead><tbody>'+records.map((r,i)=>{
  const d=r.d,flag=d?.flag&&/^[A-Z]{3}$/.test(d.flag)?'<img class="rv-flag" alt="'+esc(d.region||'')+'" src="https://fantasy.premierleague.com/img/flags/'+d.flag+'.svg" onerror="this.hidden=true">':'';
  return '<tr><td data-label="#">'+(i+1)+'</td><td class="rv-watch-identity" data-label="MANAGER">'+flag+'<a target="_blank" rel="noopener noreferrer" href="https://fantasy.premierleague.com/entry/'+r.id+'/history">'+esc(d?.manager||'ID '+r.id)+'</a>'+(r.own?' · You':'')+'<br><small>'+esc(d?.region||'')+'</small><br><b>'+esc(d?.team||'—')+'</b></td><td data-label="TOTAL">'+rvNum(d?.live_total)+'</td><td data-label="GW POINTS">'+rvNum(d?.live_net)+'</td><td data-label="RANK">'+rvNum(d?.official_rank)+'</td><td data-label="CHANGE">'+rvDiff(d?.rank_change)+'</td><td data-label="FREE TRANSFERS*">'+rvNum(d?.next_ft)+'</td><td data-label="STATUS">GW '+rvNum(d?.pick_gw)+' · '+(r.err?'Stale/error':d?.fresh?'Fresh':d?'Cached / incomplete':'Pending')+'</td><td class="rv-watch-action" data-label="ACTION">'+(r.own?'Home':'<div class="rv-action-pair"><button class="btn rv-compare-btn '+(RV.selected===r.id?'rv-selected':'')+'" onclick="rvSelect(\''+r.id+'\')">'+(RV.selected===r.id?'SELECTED':'COMPARE')+'</button><button class="btn rv-remove-btn" aria-label="Remove manager '+r.id+'" onclick="rvRemove(\''+r.id+'\')">×</button></div>')+'</td></tr>'
- }).join('')+'</tbody></table></div>'+records.filter(r=>r.err).map(r=>'<p class="rv-error">'+esc(r.id+': '+r.err)+'</p>').join('')+'<p class="rv-sub">*FT = next-GW opening allowance from published history. Actual private remaining balance is unavailable. Watchlist ranked by available season points.</p></div>'+rvCompare(a,b)+rvHistory(b)+rvSeasonCompare(a,b)+(b?rvMarketSection(b):'')+rvAdvice(a,b);
+ }).join('')+'</tbody></table></div>'+records.filter(r=>r.err).map(r=>'<p class="rv-error">'+esc(r.id+': '+r.err)+'</p>').join('')+'<p class="rv-sub">*FT = next-GW opening allowance from published history. Actual private remaining balance is unavailable. Watchlist ranked by available season points.</p></div>'+rvCompare(a,b)+rvTransferCompare(a,b)+rvHistory(b)+rvSeasonCompare(a,b)+(b?rvMarketSection(b):'')+rvAdvice(a,b);
  const next=$('#rvId');if(next){next.value=typed;if(focused)next.focus()}
 }
 setInterval(()=>{if(document.visibilityState==='visible'&&$('#rivals')?.classList.contains('active'))rvRefresh()},60000);
