@@ -1,7 +1,7 @@
 import asyncio
 import unittest
 from unittest.mock import AsyncMock, patch
-from rival_tracker import estimate_ft, valid_id, rank_movement, manager_snapshot, player_visual
+from rival_tracker import estimate_ft, valid_id, rank_movement, manager_snapshot, player_visual, historical_snapshot, market_snapshot
 from vortex_web import web_html
 import test_vortex_web
 
@@ -49,6 +49,43 @@ class RivalTrackerTests(unittest.TestCase):
         req=test_vortex_web.PreviewTests().request
         self.assertEqual(req("/api/rivals/not-an-id")["status"],400)
         self.assertEqual(req("/api/rivals/179777",authenticated=False)["status"],401)
+
+    def test_historical_squad_uses_requested_gw(self):
+        boot = {"events": [{"id": 4, "finished": True}, {"id": 14, "is_current": True}],
+                "elements": [{"id": i, "element_type": 3, "team": 1, "web_name": f"P{i}"} for i in range(1,16)],
+                "teams": [{"id": 1, "code": 1, "short_name": "TST"}]}
+        picks = {"picks": [{"element": i, "position": i, "multiplier": 2 if i == 1 else 1} for i in range(1,16)],
+                 "active_chip": "bboost", "entry_history": {"points": 75, "event_transfers_cost": 4}}
+        live = {"elements": [{"id": i, "stats": {"total_points": 5}} for i in range(1,16)]}
+        with patch("rival_tracker.vx.bootstrap", new=AsyncMock(return_value=boot)), \
+             patch("rival_tracker.vx.manager_entry", new=AsyncMock(return_value={"id": 179777, "name": "Rival"})), \
+             patch("rival_tracker.vx.manager_picks", new=AsyncMock(return_value=picks)) as fetch, \
+             patch("rival_tracker.vx.live_event", new=AsyncMock(return_value=live)), \
+             patch.dict("rival_tracker.vx.CACHE_META", {"event/4/live/": 1}):
+            d = asyncio.run(historical_snapshot(179777, 4))
+            fetch.assert_awaited_once_with(179777, 4)
+            self.assertEqual(d["pick_gw"], 4)
+            self.assertEqual(d["players"][0]["contribution"], 10)
+            self.assertEqual(d["live_net"], 71)
+            self.assertEqual(len(d["players"]), 15)
+            with self.assertRaises(ValueError):
+                asyncio.run(historical_snapshot(179777, 15))
+
+    def test_market_counters_are_not_invented(self):
+        boot = {"events": [{"id": 14,"is_current": True}],
+                "elements": [{"id": 7, "team": 1, "element_type": 3, "now_cost": 59, "transfers_in_event": 12345, "selected_by_percent": "3.5"}],
+                "teams": [{"id": 1, "code": 1, "short_name": "TST"}]}
+        with patch("rival_tracker.vx.bootstrap", new=AsyncMock(return_value=boot)):
+            p = asyncio.run(market_snapshot())["players"][0]
+        self.assertEqual(p["transfers_in_event"], 12345)
+        self.assertIsNone(p["transfers_out_event"])
+        self.assertEqual(p["price_tenths"], 59)
+
+    def test_historical_route_validation(self):
+        req = test_vortex_web.PreviewTests().request
+        self.assertEqual(req("/api/rivals/179777/gw/39")["status"], 400)
+        self.assertEqual(req("/api/rivals/179777/gw/4", authenticated=False)["status"], 401)
+        self.assertEqual(req("/api/rivals-market", authenticated=False)["status"], 401)
 
     def test_unpublished_squad_not_fabricated(self):
         boot={"events":[{"id":2,"is_current":True},{"id":3,"is_next":True}],"elements":[],"teams":[]}
