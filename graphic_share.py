@@ -1,0 +1,223 @@
+"""Opt-in, browser-local graphic sharing for the hosted preview."""
+import re
+from functools import lru_cache
+from urllib.parse import urlsplit
+from urllib.request import Request, build_opener, HTTPRedirectHandler
+
+class _NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+def allowed_image(url):
+    try:
+        u = urlsplit(url)
+        if u.scheme != "https" or u.username or u.password or u.port not in (None, 443) or u.query or u.fragment:
+            return False
+        if u.hostname == "resources.premierleague.com":
+            return bool(re.fullmatch(r"/premierleague(?:25|26)?/(?:photos/players/(?:110x140|250x250|500x500)/p?[1-9][0-9]{0,9}|badges/(?:20|50|100|200)/t[1-9][0-9]{0,5})\.png", u.path))
+        if u.hostname == "i.ytimg.com":
+            return bool(re.fullmatch(r"/vi/[A-Za-z0-9_-]{11}/(?:mqdefault|hqdefault|default)\.jpg", u.path))
+        return False
+    except (ValueError, TypeError):
+        return False
+
+@lru_cache(maxsize=48)
+def fetch_image(url):
+    if not allowed_image(url):
+        raise ValueError("Unsupported image URL")
+    opener = build_opener(_NoRedirect())
+    with opener.open(Request(url, headers={"User-Agent":"VORTEX graphic export"}), timeout=6) as response:
+        mime = response.headers.get_content_type()
+        data = response.read(1024 * 1024 + 1)
+    if len(data) > 1024 * 1024 or not ((mime == "image/png" and data.startswith(b"\x89PNG\r\n\x1a\n")) or (mime == "image/jpeg" and data.startswith(b"\xff\xd8\xff"))):
+        raise ValueError("Invalid image")
+    return data, mime
+
+def apply(page):
+    old = "['telegram','TELEGRAM','@FPLVortexDailyBot']"
+    if page.count(old) != 1:
+        raise RuntimeError("VORTEX community anchor changed")
+    page = page.replace(old, old + ",['x','X','@FPLVORTEXM']")
+    # Separate constants are kept inside the existing browser script.
+    old = "const HOME_CFG={"
+    page = page.replace(old, old + "x:'https://x.com/FPLVORTEXM',", 1)
+    old = "const SOC_ICONS={"
+    page = page.replace(old, old + """x:'<svg viewBox="0 0 24 24"><path d="M18.9 2H22l-6.8 7.8L23.2 22h-6.3l-4.9-7.4L5.5 22H2.4l8-9.2L.8 2h6.5l4.5 6.8L18.9 2zm-1.1 18h1.7L6.4 4H4.6l13.2 16z"/></svg>',""", 1)
+    page = page.replace("</style></head>", SHARE_CSS + "\n</style></head>", 1)
+    end = "</script></body></html>"
+    if page.count(end) != 1:
+        raise RuntimeError("VORTEX sharing script anchor changed")
+    return page.replace(end, SHARE_JS + "\n" + end, 1)
+
+SHARE_CSS = r"""
+#pitch .vxHomeMedia{grid-template-columns:minmax(0,1fr)!important}
+#pitch .vxHomeMedia .socGrid{grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:6px}
+#pitch .vxHomeMedia .socBtn{display:flex;flex-direction:column;justify-content:center;text-align:center;align-items:center;gap:3px;min-width:0;padding:7px 3px;min-height:65px}
+#pitch .vxHomeMedia .socBtn b{font-size:12px}
+#pitch .vxHomeMedia .socBtn small{font-size:11px;overflow-wrap:anywhere;line-height:1.2}
+#pitch .socBtn.x .socIc{background:#111;color:#fff}
+@media(max-width:420px){#pitch .vxHomeMedia .socBtn b{font-size:11px}#pitch .vxHomeMedia .socBtn small{font-size:10px}}
+.vxShareAnchor{position:relative}
+.vxShareButton{display:inline-flex;align-items:center;justify-content:center;flex:0 0 29px;width:29px;height:29px;padding:5px;background:#143a4d;color:#7df4cc;border:1px solid #39768b;border-radius:8px;cursor:pointer;margin-left:4px;z-index:2}
+.vxShareButton svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8}
+.vxShareButton:focus-visible{outline:2px solid #61d9f1;outline-offset:2px}
+.vxShareCorner{position:absolute;right:5px;top:5px;margin:0}
+#pitch .homeMatrix .vxMatrixHeading{position:relative;padding-inline:32px!important}
+#pitch .homeMatrix .vxMatrixHeading .vxShareButton{position:absolute;right:0;top:0}
+#vxShareDialog{border:1px solid #39768b;border-radius:16px;max-width:min(92vw,540px);width:540px;max-height:90dvh;overflow:auto;padding:18px;background:#102434;color:#e9f8ff;font-family:Arial,"Liberation Sans",sans-serif;box-shadow:0 12px 44px #0008;z-index:10020}
+#vxShareDialog::backdrop{background:#06101dbb}
+#vxShareDialog h3{margin:0 32px 8px 0;font-size:20px;color:#55efab}
+#vxShareDialog p{font-size:14px;line-height:1.4}
+#vxShareDialog .vxShareClose{position:absolute;right:12px;top:10px;border:0;background:transparent;color:inherit;font-size:25px;cursor:pointer}
+#vxShareDialog .vxShareActions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:12px}
+#vxShareDialog .vxShareActions button{min-height:40px;padding:7px;border:1px solid #39768b;border-radius:8px;background:#183c52;color:#fff;font-weight:750;cursor:pointer}
+#vxShareDialog .vxShareActions button:disabled{opacity:.4;cursor:default}
+#vxShareDialog .vxShareActions .vxShareDownload{background:#087c59}
+#vxShareDialog img{display:block;width:auto;max-width:100%;max-height:44dvh;object-fit:contain;margin:auto;border-radius:6px}
+html[data-theme=light] #vxShareDialog{filter:hue-rotate(180deg) invert(1)}
+html[data-theme=light] #vxShareDialog img{filter:none}
+"""
+SHARE_JS = r"""
+(()=> {
+"use strict";
+const icon='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.7 10.5l6.6-4M8.7 13.5l6.6 4"/></svg>';
+const handles=['YouTube @fplvortex','Discord discord.gg/b2npa8EgH','Telegram @FPLVortexDailyBot','X @FPLVORTEXM'];
+const selector='#pitch .homeSquad,#pitch .homeMatrix,#pitch .vxHomeGrid>section,#pitch .homeVideoPanel,#manualplan .mp-pitch,#manualplan .mp-fixturepanel,#planner .tpPitch,#mpProfile .mp-profsect,#vxTeamDialog .vxTeamDetail,.page:not(#pitch):not(#settings) .card,.page:not(#pitch):not(#settings) .vx-scroll,.page:not(#pitch):not(#settings) .mp-tablewrap';
+const targets=new WeakMap();
+let pending=false, dialog=null, file=null, url=null, token=0, renderer=null;
+function titleOf(node){
+ if(node.matches('.homeSquad,.tpPitch,.mp-pitch'))return 'MY PITCH';
+ if(node.matches('.homeMatrix'))return 'FIXTURE DIFFICULTY RATING TABLE · '+(node.querySelector('.matrixMode.active')?.textContent?.trim()||'FDR');
+ return node.querySelector('h2,h3,h4')?.textContent?.trim()||node.closest('.page')?.id?.replaceAll('-',' ').toUpperCase()||'VORTEX GRAPHIC';
+}
+function attach(){
+ pending=false;
+ for(const node of document.querySelectorAll(selector)){
+   if(node.closest('#vxShareDialog,#vxShareStage'))continue;
+   if(node.matches('.vx-scroll,.mp-tablewrap')&&node.parentElement?.closest('.card,.mp-fixturepanel'))continue;
+   if(!node.querySelector('table,canvas,svg,.pitchWrap,.mp-field,.pCard,.mp-chart,.vxProfileKpis,.mp-transferbar,.dbRow,.homeVideoGrid,.vxForecastChart,.mp-statrow,.mp-pointsummary,.vxProfileFixtureTable,.mp-proftabs,.vxHomeTable,.lvRow')&&!node.matches('.homeSquad,.homeMatrix,.tpPitch,.mp-pitch'))continue;
+   if(targets.get(node)?.isConnected)continue;
+   const head=node.querySelector('.sectionHead,.hpHead,.mp-sectionbar,.tp90Head,h4,h3');
+   const button=document.createElement('button');button.type='button';button.className='vxShareButton';button.innerHTML=icon;button.title='Share as PNG';button.setAttribute('aria-label','Share '+titleOf(node)+' as PNG');
+   button.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();openShare(node,button)});
+   if(head&&!head.matches('h3,h4'))head.append(button);else{node.classList.add('vxShareAnchor');button.classList.add('vxShareCorner');node.append(button)}
+   targets.set(node,button);
+ }
+}
+function queue(){if(!pending){pending=true;requestAnimationFrame(attach)}}
+new MutationObserver(records=>{if(records.some(r=>[...r.addedNodes,...r.removedNodes].some(n=>n.nodeType===1&&!n.matches('.vxShareButton,#vxShareDialog,#vxShareStage')&&!n.closest('#vxShareDialog,#vxShareStage'))))queue()}).observe(document.body,{childList:true,subtree:true});
+queue();
+function loadRenderer(){
+ if(typeof window.html2canvas==='function')return Promise.resolve(window.html2canvas);
+ if(renderer)return renderer;
+ renderer=new Promise((resolve,reject)=>{
+  const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js';s.integrity='sha256-6H5VB5QyLldKH9oMFUmjxw2uWpPZETQXpCkBaDjquMs=';s.crossOrigin='anonymous';s.referrerPolicy='no-referrer';
+  const fail=()=>{s.remove();renderer=null;reject(Error('PNG renderer could not load. Please retry.'))};
+  const timer=setTimeout(fail,15000);s.onload=()=>{clearTimeout(timer);typeof window.html2canvas==='function'?resolve(window.html2canvas):fail()};s.onerror=()=>{clearTimeout(timer);fail()};document.head.append(s);
+ });
+ return renderer;
+}
+const excluded='.vxShareButton,.tools,.manualDetails,.idBar,.sourceLine,.vxPager,.mp-profileclose,.vxTeamClose,.mp-profile-actions,.mp-proftabs,.vxPageNav,.matrixSwipe,.vxPager button,.mp-controls,.mp-infobtn,script,iframe,video,input,select,textarea';
+const expand='.teamTable,.tableWrap,.vxHomeScroll,.mp-tablewrap,.vxProfileFixtureScroll,.mp-weektable,.vx-scroll,.mp-chart,.mp-profilefixtures';
+function safeClone(node){
+ const copy=node.cloneNode(true),src=[node,...node.querySelectorAll('*')],dst=[copy,...copy.querySelectorAll('*')];
+ for(let i=0;i<src.length;i++){
+  const s=src[i],d=dst[i],cs=getComputedStyle(s);
+  if(d instanceof HTMLElement||d instanceof SVGElement){
+   for(const key of cs)d.style.setProperty(key,cs.getPropertyValue(key),'important');
+   if(s.matches(expand)||s.id==='teamMatrix')d.setAttribute('data-vx-export-expand','1');d.removeAttribute('id');d.removeAttribute('onclick');d.removeAttribute('onload');d.removeAttribute('onerror');d.removeAttribute('tabindex');
+   if(cs.position==='sticky'||cs.position==='fixed'){d.style.setProperty('position','relative','important');d.style.setProperty('top','auto','important');d.style.setProperty('left','auto','important');d.style.setProperty('right','auto','important');d.style.setProperty('bottom','auto','important')}
+   if(s instanceof HTMLImageElement){d.dataset.vxSrc=s.currentSrc||s.src;d.removeAttribute('srcset');d.removeAttribute('sizes');d.loading='eager'}
+   if(s instanceof HTMLCanvasElement){const img=document.createElement('img');img.src=s.toDataURL('image/png');img.style.cssText=d.style.cssText;d.replaceWith(img)}
+  }
+ }
+ copy.querySelectorAll(excluded).forEach(n=>n.remove());
+ for(const e of [copy,...copy.querySelectorAll('[data-vx-export-expand]')]){
+  for(const [k,v] of Object.entries({overflow:'visible','overflow-x':'visible','overflow-y':'visible',height:'auto','max-height':'none','min-height':'0px','max-width':'none',flex:'none'}))e.style.setProperty(k,v,'important');
+ }
+ for(const e of copy.querySelectorAll('[data-vx-export-expand],.homeMatrix,.mp-profileinner')){e.style.setProperty('height','auto','important');e.style.setProperty('max-height','none','important');e.style.setProperty('width','100%','important');e.style.setProperty('max-width','none','important')}
+ for(const e of copy.querySelectorAll('table')){e.style.setProperty('width','max-content','important');e.style.setProperty('min-width','100%','important');e.style.setProperty('max-width','none','important')}
+ copy.style.setProperty('width','100%','important');copy.style.setProperty('margin','0','important');copy.style.setProperty('box-sizing','border-box','important');
+ return copy;
+}
+function blobData(blob){return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(blob)})}
+async function embedImage(img,cache){
+ const src=img.dataset.vxSrc||img.src;
+ if(!src||src.startsWith('data:'))return true;
+ if(!cache.has(src))cache.set(src,(async()=>{
+  let u=new URL(src,location.href),r;
+  if(u.origin===location.origin)r=await fetch(u,{credentials:'same-origin',signal:AbortSignal.timeout(10000)});
+  else{try{r=await fetch(u,{mode:'cors',credentials:'omit',signal:AbortSignal.timeout(6000)});if(!r.ok)throw Error()}catch(_){r=await fetch('/api/share-image?url='+encodeURIComponent(u.href),{credentials:'same-origin',signal:AbortSignal.timeout(12000)})}}
+  if(!r.ok)throw Error('Image unavailable');return blobData(await r.blob());
+ })());
+ try{img.src=await cache.get(src);await img.decode();return true}catch(_){img.removeAttribute('src');img.style.visibility='hidden';return false}
+}
+function makeStage(node,title){
+ const stage=document.createElement('div');stage.id='vxShareStage';stage.setAttribute('aria-hidden','true');
+ const light=document.documentElement.dataset.theme==='light';
+ const visibleWidth=Math.ceil(node.getBoundingClientRect().width);
+ const scrollWidths=[...node.querySelectorAll(expand)].map(n=>n.scrollWidth+32);
+ const width=Math.min(3000,Math.max(800,visibleWidth+32,...scrollWidths));
+ stage.style.cssText='position:absolute;left:-100000px;top:0;width:'+width+'px;box-sizing:border-box;background:'+(light?'#071522':'#071522')+';color:#e6f3fa;padding:16px;font:16px Arial,sans-serif;overflow:visible;pointer-events:none';
+ const header=document.createElement('div');header.style.cssText='display:flex;align-items:center;gap:12px;margin-bottom:12px;padding-bottom:9px;border-bottom:1px solid #365d78';
+ const logo=document.createElement('img');logo.src='/logo.png';logo.alt='FPL VORTEX';logo.style.cssText='width:68px;height:68px;object-fit:contain;filter:none';header.append(logo);
+ const label=document.createElement('div');const brand=document.createElement('strong');brand.textContent='FPL VORTEX';brand.style.cssText='display:block;color:#55efab;font-size:24px;font-weight:900';const sub=document.createElement('div');sub.textContent=title;sub.style.cssText='color:#d8dee9;font-size:16px;font-weight:700';label.append(brand,sub);header.append(label);
+ const content=safeClone(node);
+ const foot=document.createElement('div');foot.style.cssText='margin-top:12px;border-top:1px solid #365d78;padding-top:10px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;font-size:13px;font-weight:700;color:#d8dee9;text-align:center;overflow-wrap:anywhere';
+ handles.forEach((h,i)=>{let el=document.createElement('span');el.textContent=h;el.style.color=['#ff7b85','#a6adff','#61d9f1','#d8dee9'][i];foot.append(el)});
+ stage.append(header,content,foot);document.body.append(stage);
+ return {stage,light};
+}
+async function createPNG(node,title){
+ const render=await loadRenderer();
+ const {stage,light}=makeStage(node,title);
+ try{
+  const images=[...stage.querySelectorAll('img')],cache=new Map();
+  const results=new Array(images.length);let next=0;await Promise.all(Array.from({length:Math.min(6,images.length)},async()=>{while(next<images.length){let i=next++;results[i]=await embedImage(images[i],cache)}}));
+  if(!results[0])throw Error('VORTEX logo could not load; retry export.');
+  const width=Math.ceil(stage.scrollWidth),height=Math.ceil(stage.scrollHeight);
+  if(width>3200||height>10000)throw Error('Graphic is too large. Choose a smaller section.');
+  const scale=Math.min(2,Math.sqrt(16000000/(width*height)),4096/Math.max(width,height));
+  if(!(scale>0))throw Error('Invalid graphic size.');
+  const options={scale,backgroundColor:null,width,height,logging:false,useCORS:true,allowTaint:false,removeContainer:true,windowWidth:Math.max(innerWidth,width),windowHeight:Math.max(innerHeight,height),onclone:(doc)=>{let n=doc.getElementById('vxShareStage');n.style.left='0';n.style.top='0';doc.documentElement.style.filter='none';if(light)n.style.filter='invert(1) hue-rotate(180deg)'}};
+  let canvas,approximate=false;
+  try{canvas=await render(stage,{...options,foreignObjectRendering:true});let px=canvas.getContext('2d').getImageData(0,0,Math.min(32,canvas.width),Math.min(32,canvas.height)).data;if(!px.some((v,i)=>i%4===3&&v))throw Error('Empty capture')}
+  catch(_){canvas=await render(stage,{...options,backgroundColor:'#071522',foreignObjectRendering:false});approximate=light}
+  const blob=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('PNG generation failed')),'image/png'));
+  return {blob,missing:results.filter(x=>!x).length,approximate};
+ }finally{stage.remove()}
+}
+function release(){if(url)URL.revokeObjectURL(url);url=null;file=null}
+function buildDialog(){
+ if(dialog?.isConnected)return dialog;
+ dialog=document.createElement('dialog');dialog.id='vxShareDialog';dialog.setAttribute('aria-labelledby','vxShareTitle');
+ dialog.innerHTML='<button class="vxShareClose" type="button" aria-label="Close">×</button><h3 id="vxShareTitle">SHARE GRAPHIC</h3><p role="status" id="vxShareStatus"></p><img id="vxSharePreview" alt="PNG preview" hidden><div class="vxShareActions"><button type="button" data-action="native">Share PNG…</button><button type="button" class="vxShareDownload" data-action="download">Download PNG</button><button type="button" data-action="x">X</button><button type="button" data-action="facebook">Facebook</button><button type="button" data-action="messenger">Messenger</button></div><p>On desktop, X, Facebook and Messenger open separately after the PNG downloads. Attach the downloaded image to your post or message. The native share menu can send the file directly when supported.</p>';
+ dialog.querySelector('.vxShareClose').onclick=()=>dialog.close();
+ dialog.addEventListener('close',()=>{token++;release()});
+ dialog.querySelectorAll('[data-action]').forEach(b=>b.addEventListener('click',()=>shareAction(b.dataset.action)));
+ document.body.append(dialog);return dialog;
+}
+function download(){if(!file||!url)return;const a=document.createElement('a');a.href=url;a.download=file.name;document.body.append(a);a.click();a.remove()}
+function nativeSupported(){return !!(file&&navigator.share&&navigator.canShare&&navigator.canShare({files:[file]}))}
+async function shareAction(action){
+ if(!file)return;
+ if(action==='native'){try{await navigator.share({files:[file],title:'FPL VORTEX'})}catch(e){if(e.name!=='AbortError'){download();dialog.querySelector('#vxShareStatus').textContent='File sharing unavailable. PNG downloaded instead.'}}return}
+ if(action==='download'){download();return}
+ download();const links={x:'https://x.com/intent/post?text='+encodeURIComponent('FPL VORTEX #FPL #FPLVortex'),facebook:'https://www.facebook.com/',messenger:'https://www.messenger.com/'};
+ if(links[action])window.open(links[action],'_blank','noopener,noreferrer');
+ dialog.querySelector('#vxShareStatus').textContent='PNG downloaded. Attach it in '+({x:'X',facebook:'Facebook',messenger:'Messenger'}[action]||'your app')+'.';
+}
+async function openShare(node,trigger){
+ let d=buildDialog();release();const id=++token,title=titleOf(node);
+ d.querySelector('#vxShareTitle').textContent=title;const status=d.querySelector('#vxShareStatus'),preview=d.querySelector('#vxSharePreview');
+ status.textContent='Preparing branded PNG…';preview.hidden=true;preview.removeAttribute('src');d.querySelectorAll('[data-action]').forEach(b=>b.disabled=true);
+ if(!d.open)d.showModal();
+ try{
+  const {blob,missing,approximate}=await createPNG(node,title);if(id!==token||!d.open)return;
+  file=new File([blob],'FPL-VORTEX-'+title.replace(/[^a-z0-9]+/gi,'-').slice(0,65)+'-'+new Date().toISOString().slice(0,10)+'.png',{type:'image/png'});url=URL.createObjectURL(blob);preview.src=url;preview.hidden=false;
+  status.textContent=missing?'PNG ready. '+missing+' image asset(s) unavailable; check preview before sharing.':'PNG ready. Preview it, then choose where to share.';if(approximate)status.textContent+=' Light-mode colors may differ in this browser.';
+  d.querySelectorAll('[data-action]').forEach(b=>b.disabled=b.dataset.action==='native'&&!nativeSupported());
+ }catch(e){if(id===token&&d.open)status.textContent=e.message||'Export failed. Close and retry.'}
+}
+})();
+"""
