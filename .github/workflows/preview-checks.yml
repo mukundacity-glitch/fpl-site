@@ -7,6 +7,7 @@ on:
       - 'home_pitch_matrix.py'
       - 'home_history.py'
       - 'graphic_share.py'
+      - 'rival_tracker.py'
       - 'home_pitch_matrix.json'
       - 'vercel.json'
       - 'pyproject.toml'
@@ -41,3 +42,5 @@ jobs:
         run: |
           npm install --prefix /tmp/vortex-share-test --no-save --no-package-lock --ignore-scripts playwright@1.51.1 html2canvas@1.4.1
           NODE_PATH=/tmp/vortex-share-test/node_modules node tests/share_browser.cjs
+      - name: Verify Rival Tracker browser interactions
+        run: NODE_PATH=/tmp/vortex-share-test/node_modules node tests/rival_browser.cjs
