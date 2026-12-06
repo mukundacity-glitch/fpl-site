@@ -47,6 +47,20 @@ def rank_movement(current, previous):
     return b - a if type(a) is int and type(b) is int and a > 0 and b > 0 else None
 
 
+def player_visual(pid, pmap, tmap):
+    """Use season-local element IDs only for identity; stable PL codes for assets."""
+    p = pmap.get(pid)
+    if not p:
+        return None
+    t = tmap.get(p.get("team"), {})
+    return {"id": pid, "name": p.get("web_name") or "Unavailable",
+            "team": t.get("short_name", ""), "team_id": p.get("team"),
+            "code": p.get("code"), "photo": p.get("photo"),
+            "has_temporary_code": p.get("has_temporary_code"),
+            "photo_urls": vx.player_asset_candidates(p),
+            "badge_urls": vx.badge_candidates(t)}
+
+
 async def manager_snapshot(mid):
     if not valid_id(mid):
         raise ValueError("Invalid FPL manager ID")
@@ -92,6 +106,7 @@ async def manager_snapshot(mid):
             "code": p.get("code"), "photo": p.get("photo"),
             "has_temporary_code": p.get("has_temporary_code"),
             "photo_urls": vx.player_asset_candidates(p),
+            "badge_urls": vx.badge_candidates(t),
             "price_tenths": p.get("now_cost"),
             "selling_price_tenths": pick.get("selling_price"),
             "status": p.get("status"), "news": p.get("news"),
@@ -105,7 +120,9 @@ async def manager_snapshot(mid):
     tr = sorted(tr, key=lambda r: (r["event"], str(r.get("time", ""))), reverse=True)
     tr = [{"gw": r["event"], "time": r.get("time"),
            "in": pmap.get(r.get("element_in"), {}).get("web_name") or "Unavailable",
-           "out": pmap.get(r.get("element_out"), {}).get("web_name") or "Unavailable"} for r in tr[:30]]
+           "out": pmap.get(r.get("element_out"), {}).get("web_name") or "Unavailable",
+           "in_player": player_visual(r.get("element_in"), pmap, tmap),
+           "out_player": player_visual(r.get("element_out"), pmap, tmap)} for r in tr[:30]]
     chips = [{"name": r.get("name"), "gw": r.get("event")} for r in hist.get("chips", [])
              if pick_gw and isinstance(r.get("event"), int) and r["event"] <= pick_gw]
     first = entry.get("started_event")
@@ -195,6 +212,79 @@ CSS = r'''
 #rivals .rv-advice{line-height:1.55;margin:10px 0;padding:10px;border:1px solid var(--line);border-radius:8px}
 @media(max-width:600px){#rivals .rv-pitches{grid-template-columns:1fr}#rivals .rv-row{min-height:89px}}
 @media(prefers-reduced-motion:reduce){#rivals *{animation:none!important;transition:none!important}}
+
+/* Premium VORTEX rival graphics; no styles outside this tab. */
+#rivals{--rv-gold:#ffcf69;--rv-mint:#67f4c0;--rv-blue:#83caff;--rv-violet:#c8b2ff;--rv-ink:#eaf5ff;--rv-muted:#b8cfe1;font-size:16px;line-height:1.5}
+html[data-theme=light] #rivals{--rv-gold:#805400;--rv-mint:#086944;--rv-blue:#145e99;--rv-violet:#6240a0;--rv-ink:var(--text);--rv-muted:var(--muted)}
+#rivals .rv-panel{padding:clamp(12px,1.5vw,24px);border-radius:18px;background:linear-gradient(145deg,var(--panel2),var(--panel));box-shadow:0 8px 24px #0002;margin:15px 0}
+#rivals h2{font-size:clamp(29px,4vw,48px);font-weight:950;letter-spacing:.045em;line-height:1.15;color:var(--rv-mint);margin:0 0 10px;text-transform:uppercase}
+@supports(background-clip:text){#rivals h2{background:linear-gradient(100deg,var(--rv-gold),var(--rv-mint) 45%,var(--rv-blue) 85%);background-clip:text;color:transparent}}
+#rivals h3{font-size:clamp(19px,2.1vw,26px);font-weight:900;line-height:1.25;color:var(--rv-blue);letter-spacing:.035em;text-transform:uppercase;margin:0 0 12px}
+#rivals h3.rv-history-heading{color:var(--rv-gold);border-bottom:2px solid var(--rv-gold);padding-bottom:12px}
+#rivals h3.rv-subheading{font-size:clamp(18px,1.6vw,23px);margin:22px 0 10px;color:var(--rv-mint)}
+#rivals .rv-sub,#rivals p{font-size:15px;line-height:1.6;color:var(--rv-muted)}
+#rivals .rv-controls{gap:10px;margin:15px 0}
+#rivals .rv-controls input,#rivals .btn{min-height:44px;font-size:13px;font-weight:850;letter-spacing:.02em}
+#rivals .btn{background:linear-gradient(135deg,#14504b,#17394e);border:1px solid #55cbb4;color:#eafff9;border-radius:10px;padding:9px 13px}
+#rivals .btn:disabled{opacity:.6}
+#rivals .rv-scroll{border:1px solid var(--line);border-radius:12px;margin:8px 0 12px}
+#rivals table{font-size:15px;border-collapse:separate;border-spacing:0}
+#rivals th{font-size:13px;text-transform:uppercase;letter-spacing:.04em;font-weight:900;background:#183b55;color:#e6f4ff}
+#rivals td,#rivals th{padding:12px 13px;text-align:left}
+#rivals tbody tr:nth-child(odd) td{background:var(--panel)}
+#rivals tbody tr:nth-child(even) td{background:var(--panel2)}
+#rivals tbody tr:hover td{box-shadow:inset 0 -1px var(--rv-blue)}
+#rivals td{font-weight:650}
+#rivals td small{font-size:13px;color:var(--rv-muted)}
+#rivals td.rv-positive{color:var(--rv-mint);font-weight:900}
+#rivals td.rv-negative{color:var(--red);font-weight:900}
+#rivals .rv-metrics{grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:10px}
+#rivals .rv-metric{background:var(--panel2);border:1px solid var(--line);border-top:3px solid var(--rv-blue);padding:14px;border-radius:12px;font-size:14px;font-weight:800}
+#rivals .rv-metric strong{font-size:clamp(24px,3vw,32px);line-height:1.2;color:var(--rv-blue);margin-top:7px}
+#rivals .rv-wallet .rv-metric:nth-child(1){border-top-color:var(--rv-mint)}
+#rivals .rv-wallet .rv-metric:nth-child(1) strong{color:var(--rv-mint)}
+#rivals .rv-wallet .rv-metric:nth-child(2){border-top-color:var(--rv-gold)}
+#rivals .rv-wallet .rv-metric:nth-child(2) strong{color:var(--rv-gold)}
+#rivals .rv-wallet .rv-metric:nth-child(3){border-top-color:var(--rv-violet)}
+#rivals .rv-wallet .rv-metric:nth-child(3) strong{color:var(--rv-violet)}
+#rivals .rv-ft-note{border-left:4px solid var(--rv-gold);padding:12px 14px;background:var(--panel2);border-radius:8px;margin:14px 0;color:var(--rv-gold);font-size:14px}
+#rivals .rv-ft-note p{margin:3px 0 0}
+#rivals .rv-chips{display:flex;flex-wrap:wrap;gap:8px}
+#rivals .rv-chip{display:flex;align-items:center;gap:12px;border-radius:9px;padding:9px 12px;background:#173954;color:#effaff;font-size:14px;border:1px solid #6a99bf}
+#rivals .rv-chip b{text-transform:uppercase}
+#rivals .rv-chip small{font-size:13px;font-weight:800;white-space:nowrap;background:#0003;padding:2px 6px;border-radius:4px}
+#rivals .rv-chip-bb{background:#165348;border-color:#54ddac}
+#rivals .rv-chip-fh{background:#20487e;border-color:#80b9ff}
+#rivals .rv-chip-tc{background:#67431a;border-color:#e9ba64}
+#rivals .rv-chip-wc{background:#513779;border-color:#c3a2ff}
+#rivals .rv-transfer-table{min-width:0;table-layout:fixed}
+#rivals .rv-transfer-table th:first-child{width:62px}
+#rivals .rv-transfer-table th:nth-child(2){background:#742f3c;color:#fff}
+#rivals .rv-transfer-table th:nth-child(3){background:#155c43;color:#fff}
+#rivals .rv-transfer-table td{white-space:normal;vertical-align:middle;padding:8px}
+#rivals .rv-transfer-table .rv-out{background:linear-gradient(90deg,#c7455620,transparent),var(--panel)}
+#rivals .rv-transfer-table .rv-in{background:linear-gradient(90deg,#29bc7920,transparent),var(--panel)}
+#rivals .rv-gw{display:inline-block;border-radius:7px;background:#1d4565;color:#f1faff;font-weight:900;padding:5px 9px}
+#rivals .rv-identity{display:flex;align-items:center;gap:9px;min-width:0}
+#rivals .rv-identity-text{display:flex;flex-direction:column;min-width:0;overflow-wrap:anywhere}
+#rivals .rv-avatar{width:46px;height:54px;flex:0 0 46px;background:var(--panel2);border:1px solid var(--line);border-radius:9px;overflow:hidden}
+#rivals .rv-history-photo{width:100%;height:100%;object-fit:contain;object-position:bottom;display:block}
+#rivals .rv-clubline{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--rv-muted);font-weight:750;margin-top:3px}
+#rivals .rv-club{width:19px;height:19px;object-fit:contain}
+#rivals .rv-club[hidden],#rivals .rv-pitch-club[hidden]{display:none}
+#rivals .rv-pitch{background:repeating-linear-gradient(180deg,#16824b 0 53px,#116e40 53px 106px);padding:12px 6px}
+#rivals .rv-player{font-size:13px;flex-basis:90px;line-height:1.25}
+#rivals .rv-player .rv-photo{height:clamp(55px,5.8vw,86px)}
+#rivals .rv-row{min-height:108px}
+#rivals .rv-name,#rivals .rv-score{font-weight:850;padding:4px 2px}
+#rivals .rv-pitch-club{position:absolute;top:2px;left:1px;width:19px;height:19px;object-fit:contain;filter:drop-shadow(0 1px 2px #0008)}
+#rivals .rv-arm{font-size:12px}
+#rivals .rv-bench{padding:12px 5px;gap:6px}
+#rivals .rv-advice{padding:15px;background:var(--panel2);border-left:3px solid var(--rv-mint);font-size:15px}
+#rivals .rv-season-table td:nth-child(2){color:var(--rv-gold);font-weight:900}
+#rivals .rv-season-table td:nth-child(3){color:var(--rv-mint);font-weight:900}
+@media(max-width:600px){#rivals .rv-panel{padding:11px}#rivals table{font-size:14px}#rivals th{font-size:12px}#rivals .rv-transfer-table th:first-child{width:42px}#rivals .rv-transfer-table th,#rivals .rv-transfer-table td{padding:7px 5px}#rivals .rv-transfer-table .rv-identity{gap:5px}#rivals .rv-transfer-table .rv-avatar{width:32px;height:42px;flex-basis:32px}#rivals .rv-transfer-table .rv-identity-text{font-size:13px}#rivals .rv-gw{padding:4px 6px}#rivals .rv-player{font-size:11px}#rivals .rv-row{min-height:94px}#rivals .rv-pitch-club{width:15px;height:15px}}
+
 '''
 
 JS = r'''
@@ -229,13 +319,21 @@ async function rvRefresh(){
   RV.updated=Date.now();
  }finally{RV.busy=false;rvDraw()}
 }
+function rvChipName(name){return ({bboost:'Bench Boost',freehit:'Free Hit','3xc':'Triple Captain',wildcard:'Wildcard',manager:'Assistant Manager'})[name]||name||'No active chip'}
+function rvClub(p,cls='rv-club'){
+ const urls=(p?.badge_urls||[]).filter(u=>typeof u==='string'&&/^https:\/\/resources\.premierleague\.com\//.test(u));
+ if(!urls.length)return '';
+ return '<img class="'+cls+'" src="'+esc(urls[0])+'" data-rv-urls="'+esc(JSON.stringify(urls))+'" data-rv-index="0" alt="'+esc((p.team_short||p.team||'Club')+' crest')+'" decoding="async" onerror="rvClubNext(this)">';
+}
+function rvClubNext(img){let u=[];try{u=JSON.parse(img.dataset.rvUrls||'[]')}catch(_){}const i=+img.dataset.rvIndex+1;if(i<u.length){img.dataset.rvIndex=i;img.src=u[i]}else img.hidden=true}
+function rvIdentity(p,name){return '<span class="rv-identity">'+(p?'<span class="rv-avatar">'+imgTag(p,'rv-history-photo')+'</span>':'')+'<span class="rv-identity-text"><b>'+esc(p?.name||name||'Unavailable')+'</b>'+(p?.team?'<span class="rv-clubline">'+rvClub(p)+esc(p.team)+'</span>':'')+'</span></span>'}
 function rvPlayer(p,other,bench=false){
  const distinct=!other.has(p.id),cap=p.is_captain?'C':p.is_vice?'V':'';
- return '<div class="rv-player '+(distinct?'rv-diff':'')+'">'+(bench?'<div>'+esc(p.type===1?'GK':p.position-12===1?'1st':p.position-12===2?'2nd':'3rd')+'</div>':'')+imgTag(p,'rv-photo')+(cap?'<span class="rv-arm">'+cap+'</span>':'')+'<span class="rv-name">'+esc(p.name)+'</span><span class="rv-score">'+rvNum(p.contribution)+' pts'+(p.sub?' · '+esc(p.sub):'')+'</span></div>'
+ return '<div class="rv-player '+(distinct?'rv-diff':'')+'">'+(bench?'<div>'+esc(p.type===1?'GK':p.position-12===1?'1st':p.position-12===2?'2nd':'3rd')+'</div>':'')+imgTag(p,'rv-photo')+rvClub(p,'rv-pitch-club')+(cap?'<span class="rv-arm">'+cap+'</span>':'')+'<span class="rv-name">'+esc(p.name)+'</span><span class="rv-score">'+rvNum(p.contribution)+' pts'+(p.sub?' · '+esc(p.sub):'')+'</span></div>'
 }
 function rvPitch(d,other){
  const p=d?.players||[],otherIds=new Set((other?.players||[]).map(x=>x.id)),name=d?.team||'No team loaded';
- return '<div class="rv-panel"><h3>'+esc(name)+'</h3><div class="rv-sub">GW '+rvNum(d?.pick_gw)+' · '+rvNum(d?.live_net)+' net points · '+esc(d?.chip||'No active chip')+'</div>'+
+ return '<div class="rv-panel"><h3>'+esc(name)+'</h3><div class="rv-sub">GW '+rvNum(d?.pick_gw)+' · '+rvNum(d?.live_net)+' net points · '+esc(rvChipName(d?.chip))+'</div>'+
  (p.length?'<div class="rv-pitch">'+[1,2,3,4].map(t=>'<div class="rv-row">'+p.filter(x=>x.position<=11&&x.type===t).map(x=>rvPlayer(x,otherIds)).join('')+'</div>').join('')+'</div><div class="rv-bench">'+p.filter(x=>x.position>11).sort((a,b)=>a.position-b.position).map(x=>rvPlayer(x,otherIds,true)).join('')+'</div>':'<p class="rv-sub">Published squad unavailable.</p>')+'</div>'
 }
 function rvCompare(a,b){
@@ -245,12 +343,14 @@ function rvCompare(a,b){
  const rows=ids.map(id=>{const x=am.get(id),y=bm.get(id);const px=x?x.contribution:0,py=y?y.contribution:0;return {p:x||y,x,y,px,py,g:rvGap(px,py)}}).sort((x,y)=>Math.abs(y.g??0)-Math.abs(x.g??0));
  const common=a.players.filter(p=>bm.has(p.id)).length;
  const metric=(n,v)=>'<div class="rv-metric"><span class="rv-sub">'+n+'</span><strong>'+v+'</strong></div>';
- return '<div class="rv-metrics">'+metric('GW net gap',rvDiff(rvGap(a.live_net,b.live_net)))+metric('Season points gap',rvDiff(rvGap(a.live_total,b.live_total)))+metric('Shared squad',common+'/15')+metric('Your differentials',15-common)+'</div><div class="rv-pitches">'+rvPitch(a,b)+rvPitch(b,a)+'</div><div class="rv-panel"><h3>Player differential ledger</h3><p class="rv-sub">Published XI and bench order; points include effective captain and auto-sub multipliers from the existing live scorer. Transfer hits are separate. Blue names mark players absent from the other squad.</p><div class="rv-scroll"><table><thead><tr><th>Player</th><th>My position / pts</th><th>Rival position / pts</th><th>Net swing</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+esc(r.p.name)+' · '+esc(r.p.team)+'</td><td>'+(r.x?rvNum(r.x.position)+' / '+rvNum(r.px):'—')+'</td><td>'+(r.y?rvNum(r.y.position)+' / '+rvNum(r.py):'—')+'</td><td class="'+(r.g>0?'rv-positive':r.g<0?'rv-negative':'')+'">'+rvDiff(r.g)+'</td></tr>').join('')+'<tr><td>Transfer deductions</td><td>'+rvNum(a.hits)+'</td><td>'+rvNum(b.hits)+'</td><td>'+rvDiff(rvGap(b.hits,a.hits))+'</td></tr></tbody></table></div></div>'
+ return '<div class="rv-metrics">'+metric('GW net gap',rvDiff(rvGap(a.live_net,b.live_net)))+metric('Season points gap',rvDiff(rvGap(a.live_total,b.live_total)))+metric('Shared squad',common+'/15')+metric('Your differentials',15-common)+'</div><div class="rv-pitches">'+rvPitch(a,b)+rvPitch(b,a)+'</div><div class="rv-panel"><h3>Player differential ledger</h3><p class="rv-sub">Published XI and bench order; points include effective captain and auto-sub multipliers from the existing live scorer. Transfer hits are separate. Blue names mark players absent from the other squad.</p><div class="rv-scroll"><table><thead><tr><th>Player</th><th>My position / pts</th><th>Rival position / pts</th><th>Net swing</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+rvIdentity(r.p,r.p.name)+'</td><td>'+(r.x?rvNum(r.x.position)+' / '+rvNum(r.px):'—')+'</td><td>'+(r.y?rvNum(r.y.position)+' / '+rvNum(r.py):'—')+'</td><td class="'+(r.g>0?'rv-positive':r.g<0?'rv-negative':'')+'">'+rvDiff(r.g)+'</td></tr>').join('')+'<tr><td>Transfer deductions</td><td>'+rvNum(a.hits)+'</td><td>'+rvNum(b.hits)+'</td><td>'+rvDiff(rvGap(b.hits,a.hits))+'</td></tr></tbody></table></div></div>'
 }
 function rvHistory(d){
  if(!d)return '';
  const ts=d.transfers||[],past=d.past||[],chips=d.chips||[];
- return '<div class="rv-panel"><h3>'+esc(d.manager)+' · public history</h3><div class="rv-metrics"><div class="rv-metric">Last public bank<strong>'+rvMoney(d.bank)+'</strong></div><div class="rv-metric">Est. next GW FT<strong>'+rvNum(d.next_ft)+'</strong></div><div class="rv-metric">Last published squad value<strong>'+rvMoney(d.value)+'</strong></div></div><p class="rv-sub">Free transfers are reconstructed using 2026/27 rules, not private balances. Chips: '+esc(chips.map(c=>c.name+' GW'+c.gw).join(' · ')||'None published')+'</p><div class="rv-scroll"><table><thead><tr><th>GW</th><th>Out</th><th>In</th></tr></thead><tbody>'+ts.map(t=>'<tr><td>'+rvNum(t.gw)+'</td><td>'+esc(t.out)+'</td><td>'+esc(t.in)+'</td></tr>').join('')+'</tbody></table></div><h3 style="margin-top:14px">Official season finishes</h3><div class="rv-scroll"><table><thead><tr><th>Season</th><th>Overall rank</th><th>Points</th></tr></thead><tbody>'+past.slice().reverse().map(t=>'<tr><td>'+esc(t.season)+'</td><td>'+rvNum(t.rank)+'</td><td>'+rvNum(t.points)+'</td></tr>').join('')+'</tbody></table></div></div>'
+ const chipClass={bboost:'bb',freehit:'fh','3xc':'tc',wildcard:'wc',manager:'am'};
+ const chipHtml=chips.map(c=>'<span class="rv-chip rv-chip-'+(chipClass[c.name]||'other')+'"><b>'+esc(rvChipName(c.name))+'</b><small>GW '+rvNum(c.gw)+'</small></span>').join('');
+ return '<section class="rv-panel rv-history"><h3 class="rv-history-heading">'+esc(d.manager)+' · PUBLIC HISTORY</h3><div class="rv-metrics rv-wallet"><div class="rv-metric"><span class="rv-sub">LAST PUBLIC BANK</span><strong>'+rvMoney(d.bank)+'</strong></div><div class="rv-metric"><span class="rv-sub">EST. NEXT GW FREE TRANSFERS</span><strong>'+rvNum(d.next_ft)+'</strong></div><div class="rv-metric"><span class="rv-sub">LAST PUBLISHED SQUAD VALUE</span><strong>'+rvMoney(d.value)+'</strong></div></div><div class="rv-ft-note"><b>FREE TRANSFER ESTIMATE</b><p>Calculated from public transfer history using 2026/27 rules. Private pre-deadline balances are not visible.</p></div><h3 class="rv-subheading">CHIPS USED</h3><div class="rv-chips">'+(chipHtml||'<p class="rv-sub">No chips published.</p>')+'</div><h3 class="rv-subheading">TRANSFER HISTORY</h3><p class="rv-sub">Player portraits and current club crests from official FPL data. Latest 30 published moves.</p><div class="rv-scroll"><table class="rv-transfer-table"><thead><tr><th scope="col">GW</th><th scope="col">TRANSFER OUT</th><th scope="col">TRANSFER IN</th></tr></thead><tbody>'+(ts.length?ts.map(t=>'<tr><td><span class="rv-gw">'+rvNum(t.gw)+'</span></td><td class="rv-out">'+rvIdentity(t.out_player,t.out)+'</td><td class="rv-in">'+rvIdentity(t.in_player,t.in)+'</td></tr>').join(''):'<tr><td colspan="3">No transfers published.</td></tr>')+'</tbody></table></div><h3 class="rv-subheading">OFFICIAL SEASON FINISHES</h3><div class="rv-scroll"><table class="rv-season-table"><thead><tr><th scope="col">SEASON</th><th scope="col">OVERALL RANK</th><th scope="col">POINTS</th></tr></thead><tbody>'+(past.length?past.slice().reverse().map(t=>'<tr><td>'+esc(t.season)+'</td><td>'+rvNum(t.rank)+'</td><td>'+rvNum(t.points)+'</td></tr>').join(''):'<tr><td colspan="3">No previous seasons published.</td></tr>')+'</tbody></table></div></section>'
 }
 async function rvModel(){
  const a=RV.data.get(rvOwn()),b=RV.data.get(RV.selected);
