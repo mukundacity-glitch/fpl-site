@@ -15,6 +15,7 @@ def apply(page):
     page = compact_matrix_header(page)
     page = readable_profile(page)
     page = forecast_history_view(page)
+    page = home_net_points_view(page)
     return page.replace("</style></head>", PATCH["css"] + COMPACT_CSS + PROFILE_CSS + FORECAST_CSS + "\n</style></head>", 1)
 
 def compact_matrix_header(page):
@@ -176,5 +177,33 @@ FORECAST_CSS = """
 #pitch #homeHistory .vxForecastPast{color:var(--muted)}
 #pitch #homeHistory .vxTable-history,#pitch #homeHistory .vxTable-history td,#pitch #homeHistory .vxTable-history th,#pitch #homeHistory .vxTable-history b{font-family:var(--vx-font,Inter,system-ui,sans-serif);font-variant-numeric:tabular-nums}
 #pitch #homeHistory .vxTable-history td,#pitch #homeHistory .vxTable-history th{border-color:var(--line)}
-@media(max-width:699px){#pitch #homeHistory .vxTable-forecast{min-width:560px!important}#pitch #homeHistory .vxHomeScroll{overflow-x:auto}}
+@media(max-width:699px){#pitch #homeHistory .vxTable-forecast{min-width:560px!important}#pitch #homeHistory .vxHomeScroll:has(.vxTable-forecast){overflow-x:auto!important;overflow-y:hidden!important;max-width:100%}}
+"""
+
+def home_net_points_view(page):
+    """Present official transfer costs once on Home, without changing scoring math."""
+    def once(old, new):
+        nonlocal page
+        if page.count(old) != 1:
+            raise RuntimeError("Home score anchor changed: " + old[:80])
+        page = page.replace(old, new, 1)
+    once("state.entry=d.entry||state.entry;state.history=d.history||state.history;", "state.entry=d.entry||state.entry;state.history=d.history||state.history;state.homeHit=d.public_picks_available?{manager:String(mid),gw:Number(d.gw),cost:mpNum(d.entry_history?.event_transfers_cost)}:null;")
+    once("function topSummary(){let sc=liveScore()", HOME_NET_JS + "\nfunction topSummary(){let sc=vxHomeNetScore()")
+    once("${(+sc.value||0).toFixed(sc.label==='LIVE'?0:1)}</b><span>${sc.label}</span>", "${sc.display}</b><span>${sc.label}</span>${sc.detail}")
+    return page
+
+HOME_NET_JS = r"""
+function vxHomeNetScore(){
+ const sc=liveScore(),gross=Number(sc.value)||0;
+ if(sc.label!=='LIVE')return {...sc,display:gross.toFixed(1),detail:''};
+ const id=String(state.managerId||''),gw=Number(state.gw);
+ // Only deduct a cost for the official published squad for the same manager and GW.
+ if(state.source!=='manager'||!id||String(state.entry?.id||'')!==id)
+   return {...sc,label:'LIVE GROSS',display:gross.toFixed(0),detail:''};
+ const pick=state.homeHit,history=state.history?.current?.find(r=>Number(r.event)===gw);
+ const hit=pick?.manager===id&&pick.gw===gw&&pick.cost!=null?mpNum(pick.cost):mpNum(history?.event_transfers_cost);
+ if(hit==null||hit<0)return {...sc,label:'LIVE GROSS',display:gross.toFixed(0),detail:''};
+ const net=gross-hit;
+ return {...sc,value:net,label:'LIVE NET',display:net.toFixed(0),detail:hit?'<small class="vxNetBreakdown" aria-label="Gross points minus transfer hits equals net points">'+gross.toFixed(0)+' − '+hit.toFixed(0)+' = '+net.toFixed(0)+'</small>':''}
+}
 """

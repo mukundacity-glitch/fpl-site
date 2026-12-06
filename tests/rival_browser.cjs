@@ -524,8 +524,8 @@ const {execFileSync}=require('node:child_process');
   assert(await page.evaluate(()=>document.activeElement.matches(':focus-visible')&&getComputedStyle(document.activeElement).outlineStyle!=='none'));
   const lightModeButton=page.getByRole('button',{name:'Light mode',exact:true}),darkModeButton=page.getByRole('button',{name:'Dark mode',exact:true});
   assert.equal(await page.locator('#themeSw i').isVisible(),false);
-  assert(await lightModeButton.evaluate(e=>getComputedStyle(e,'::before').maskImage!=='none'&&getComputedStyle(e,'::before').width==='22px'));
-  assert(await darkModeButton.evaluate(e=>getComputedStyle(e,'::before').maskImage!=='none'&&e.getBoundingClientRect().width>=36));
+  assert(await lightModeButton.evaluate(e=>e.querySelectorAll('svg').length===1&&getComputedStyle(e,'::before').content==='none'&&getComputedStyle(e.querySelector('svg')).width==='22px'));
+  assert(await darkModeButton.evaluate(e=>e.querySelectorAll('svg').length===1&&getComputedStyle(e,'::before').content==='none'&&e.getBoundingClientRect().width>=36));
   await lightModeButton.click();
   assert.equal(await page.locator('html').getAttribute('data-theme'),'light');
   assert(await lightModeButton.evaluate(e=>e.classList.contains('on')));
@@ -533,6 +533,20 @@ const {execFileSync}=require('node:child_process');
   assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
   assert(await darkModeButton.evaluate(e=>e.classList.contains('on')));
   // Home forecast reads the existing per-GW xPts without substituting actual points or old forecasts.
+  const netCheck=await page.evaluate(()=>{
+    const old={source:state.source,managerId:state.managerId,entry:state.entry,history:state.history,homeHit:state.homeHit,gw:state.gw,squad:state.squad,liveMap:state.liveMap,pBonus:state.pBonus,liveStarted:state.liveStarted};
+    try{
+      Object.assign(state,{source:'manager',managerId:'123',entry:{id:123,summary_overall_points:900},history:{current:[{event:13,event_transfers_cost:8},{event:14,event_transfers_cost:4}]},homeHit:null,gw:14,squad:[{id:99901,multiplier:1,price_tenths:50}],liveMap:{99901:{stats:{minutes:90,total_points:72,bonus:3}}},pBonus:{}});
+      const hit=vxHomeNetScore(),markup=topSummary();
+      state.history={current:[{event:13,event_transfers_cost:8}]};const unknown=vxHomeNetScore();
+      state.homeHit={manager:'123',gw:14,cost:0};const nohit=vxHomeNetScore();
+      state.homeHit={manager:'123',gw:14,cost:4};const pick=vxHomeNetScore();
+      return {net:hit.value,display:hit.display,detail:hit.detail,markup,unknown:unknown.label,nohit:nohit.value,pick:pick.value}
+    }finally{Object.assign(state,old)}
+  });
+  assert.equal(netCheck.net,68);assert.equal(netCheck.display,'68');
+  assert(netCheck.detail.includes('72 − 4 = 68')&&netCheck.markup.includes('72 − 4 = 68'));
+  assert.equal(netCheck.unknown,'LIVE GROSS');assert.equal(netCheck.nohit,72);assert.equal(netCheck.pick,68);
   const forecastCheck=await page.evaluate(()=>{
     const old={matrix:state.teamMatrix,pool:state.playerDb,metric:vxHistoryMetric};
     const weeks=Array.from({length:6},(_,i)=>({gw:15+i,xpts:4.6+i,fixtures:[{opp_short:'TOT',home:true,fdr:2.1}]}));

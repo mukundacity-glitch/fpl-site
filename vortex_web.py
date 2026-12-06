@@ -107,20 +107,21 @@ button,summary,a,input,select,textarea{-webkit-tap-highlight-color:transparent}
 .top .wordmark{letter-spacing:.055em!important;font-weight:900}
 .top .brandText small{letter-spacing:.12em!important;color:var(--muted)!important}
 .top .mp-top-title{color:var(--vx-accent);text-shadow:none}
-.top .themeSw{background:var(--vx-control);border-color:var(--vx-control-edge);border-radius:var(--vx-radius);gap:3px;padding:3px}
+.top .themeSw{background:var(--vx-control);border-color:var(--vx-control-edge);border-radius:var(--vx-radius);gap:3px;padding:3px;box-shadow:none}
+html[data-theme=light] .top .themeSw{background:#edf3f7;border-color:#c0d1dd}
+html[data-theme=light] .top .themeSw button{color:#435c70}
+html[data-theme=light] .top .themeSw button.on{background:#d4e8ef;color:#105c73}
 .top .themeSw i{display:none}
 .top .themeSw button{display:grid;place-items:center;flex:0 0 auto;min-width:40px;width:40px;height:40px;padding:0;border-radius:8px;color:var(--muted);opacity:1;font-size:0;position:relative}
-.top .themeSw button::before{content:"";display:block;width:22px;height:22px;background:currentColor;mask-position:center;mask-size:contain;mask-repeat:no-repeat}
-.top .themeSw button[data-th=light]::before{mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='4'/%3E%3Cpath d='M12 2v2m0 16v2M2 12h2m16 0h2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42'/%3E%3C/svg%3E")}
-.top .themeSw button[data-th=dark]::before{mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20.9 13.35A9 9 0 0 1 10.65 3.1 9 9 0 1 0 20.9 13.35Z'/%3E%3C/svg%3E")}
-.top .themeSw button.on{background:#28536b;color:#f8fafc}
+.top .themeSw button svg{display:block;width:22px;height:22px;flex:none}
+.top .themeSw button.on{background:var(--vx-control-edge);color:var(--vx-accent)}
 .top .themeSw button:not(.on):hover{color:var(--vx-accent)}
 .top .themeSw button:focus-visible{outline:2px solid var(--vx-accent);outline-offset:1px}
 @media(max-width:420px){.top .themeSw button{min-width:36px;width:36px;height:36px}}
 .footer{background:var(--vx-surface);border-color:var(--line);box-shadow:0 -4px 18px #0003}
 .footer #tabsBottom .tab{background:var(--vx-control);border-color:var(--vx-control-edge);border-radius:var(--vx-radius);color:var(--text);font-weight:750;letter-spacing:.02em;box-shadow:none}
 .footer #tabsBottom .tab.active,.footer #tabsBottom .tab[data-tab=pitch].active{background:#164a49;border-color:var(--nav-accent,var(--vx-accent));box-shadow:inset 0 -3px var(--nav-accent,var(--vx-accent));color:#f4fff9}
-.page .card,#pitch .homeSquad,#pitch .homeMatrix,#pitch .hpCard,#manualplan .mp-main,#manualplan .mp-market,#manualplan .mp-grid>.mp-fixturepanel,#players .vx-panel,#planner .tp90Landing,#planner .tp90Control,#planner .tp90Paths,#planner .tp90Market,#planner .tp90Draft,#rivals .rv-panel,#minileague .ml-panel{
+.page .card,#pitch .vxHomeGrid .hp,#pitch .homeSquad,#pitch .homeMatrix,#pitch .hpCard,#manualplan .mp-main,#manualplan .mp-market,#manualplan .mp-grid>.mp-fixturepanel,#players .vx-panel,#planner .tp90Landing,#planner .tp90Control,#planner .tp90Paths,#planner .tp90Market,#planner .tp90Draft,#rivals .rv-panel,#minileague .ml-panel{
   background:var(--panel);border-color:var(--line);border-radius:var(--vx-panel-radius);box-shadow:0 3px 10px #0002
 }
 .page .card{padding:12px;margin-block:9px}
@@ -160,6 +161,17 @@ button,summary,a,input,select,textarea{-webkit-tap-highlight-color:transparent}
 .page input[type=checkbox],.page input[type=radio],.page input[type=range]{accent-color:var(--vx-accent)}
 .page .tableWrap,.page .mp-tablewrap,.page .rv-scroll,.page .ml-scroll,.page .vx-scroll{border-color:var(--line);scrollbar-color:#44657b var(--vx-surface)}
 .page table{font-variant-numeric:tabular-nums}
+#pitch .vxHomeTable{font-family:var(--vx-font)}
+#pitch .vxHomeGrid .hpHead{background:var(--panel);border-color:var(--line)}
+#pitch .vxHomeTable th{background:var(--panel);color:var(--muted)}
+#pitch .vxHomeTable td,#pitch .vxHomeTable th{border-bottom-color:var(--line)}
+#pitch .vxTable-forecast .vxForecastPoints{font-size:clamp(14px,1.3vw,20px)!important;font-weight:850}
+#pitch .scorebar{height:auto;min-height:39px;align-items:stretch}
+#pitch .scorebar .miniK{background:var(--panel);border:1px solid var(--line);box-shadow:none;padding:6px 2px}
+#pitch .scorebar .miniK b{font-variant-numeric:tabular-nums}
+#pitch .scorebar .miniK span{color:var(--muted);font-size:9px;letter-spacing:.03em}
+#pitch .scorebar .vxNetBreakdown{display:block;font-size:clamp(9px,1vw,13px);font-weight:750;line-height:1.2;color:var(--muted);white-space:normal;overflow-wrap:normal;font-variant-numeric:tabular-nums}
+
 .page th{border-bottom-color:var(--line)}
 .page td{border-bottom-color:var(--line)}
 .page :is(.sectionHead,.hpHead,.mp-sectionbar) h3{line-height:1.2}
@@ -178,7 +190,8 @@ button,summary,a,input,select,textarea{-webkit-tap-highlight-color:transparent}
 .page .card>.row .btn,.page .card>.filters+.row .btn,#planner .tp90LandingActions .btn,#rivals .rv-controls>.btn,#minileague .ml-tools>.btn{min-height:40px}
 .page .btn,.page .iconBtn,.page .hpChip,.page .hpSeg button,#players .vx-btn{transition:background-color .16s ease,border-color .16s ease,box-shadow .16s ease}
 .page .btn.red{background:var(--vx-danger);color:#fff;border-color:#e05a72}
-#mpResetDialog button{font-weight:750;min-height:44px}
+#mpResetDialog button{flex:1;min-width:0;font-weight:750;min-height:44px}
+#mpResetDialog .mp-dialog-actions{justify-content:stretch}
 #mpResetDialog h3{font-weight:800;color:var(--text)}
 #mpResetDialog p{color:var(--muted)}
 @media(prefers-reduced-motion:reduce){.page button,.page a,.footer .tab{transition:none!important;animation:none!important}}
