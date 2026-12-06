@@ -3,6 +3,8 @@ import asyncio
 import re
 import time
 from collections import Counter
+from pathlib import Path
+import json
 
 import FPL_VORTEX_9_1_0 as vx
 
@@ -158,116 +160,206 @@ async def transfer_snapshot(mid, gw):
 # Adapted from MY-FPL-DATA/dashboard.py elite_reports: public standings,
 # published picks and real transfer records. Sample across rank bands, not just rank 1.
 _COHORT_CACHE = {}
+SAMPLE_TARGET = 100
+MIN_SAMPLE = 10
+
 
 def cohort_pages(limit):
     if limit not in (10000, 100000):
         raise ValueError("Unsupported rank cohort")
-    return [1 + ((2*i+1)*(limit//50))//10 for i in range(5)]
+    return [1 + ((2*i+1)*(limit//50))//20 for i in range(10)]
 
 
-async def cohort_members(gw, limit, pmap):
-    key = (gw, limit)
-    cached = _COHORT_CACHE.get(key)
-    if cached and time.time()-cached[0] < 600:
-        return cached[1]
-    sem = asyncio.Semaphore(4)
-    async def page(n):
-        async with sem:
-            try:
-                d = await vx.fpl_get(f"leagues-classic/314/standings/?page_standings={n}", 600)
-                rows = d["standings"]["results"]
-                if len(rows) != 50:
-                    return []
-                return [rows[i] for i in (5,17,30,42) if 1 <= rows[i].get("rank",0) <= limit and valid_id(rows[i].get("entry"))]
-            except Exception:
+def neighbour_ids(rows, mid, rank):
+    """Strictly above/below published rank. Tied ranks aren't mislabelled."""
+    unique = {int(x["entry"]): x for x in rows if valid_id(x.get("entry")) and type(x.get("rank")) is int and x["rank"]>0}
+    if mid not in unique or unique[mid]["rank"] != rank:
+        return [], []
+    above = sorted((x for x in unique.values() if x["rank"]<rank), key=lambda x:(-x["rank"],x["entry"]))[:50]
+    below = sorted((x for x in unique.values() if x["rank"]>rank), key=lambda x:(x["rank"],x["entry"]))[:50]
+    return [x["entry"] for x in above], [x["entry"] for x in below]
+
+
+async def standings_page(n, sem):
+    key=f"leagues-classic/314/standings/?page_standings={n}"
+    async with sem:
+        try:
+            d=await vx.fpl_get(key,600)
+            if time.time()-vx.CACHE_META.get(key,0)>900:
                 return []
-    batches = await asyncio.gather(*(page(n) for n in cohort_pages(limit)))
-    ids = list(dict.fromkeys(int(x["entry"]) for batch in batches for x in batch))
-    async def member(mid):
+            return d["standings"]["results"]
+        except Exception:
+            return []
+
+
+async def cohort_members(gw, limit, pmap, mid, rank):
+    key=(gw,limit,mid,rank)
+    cached=_COHORT_CACHE.get(key)
+    if cached and time.time()-cached[0]<600:
+        return cached[1]
+    sem=asyncio.Semaphore(6)
+    pages=cohort_pages(limit)
+    batches=await asyncio.gather(*(standings_page(n,sem) for n in pages))
+    elite=list(dict.fromkeys(int(rows[i]["entry"]) for rows in batches for i in range(2,50,5)
+              if len(rows)>i and 1<=rows[i].get("rank",0)<=limit and valid_id(rows[i].get("entry")) and int(rows[i]["entry"])!=mid))
+    above,below=[],[]
+    if type(rank) is int and rank>0:
+        centre=(rank-1)//50+1
+        nearby=await asyncio.gather(*(standings_page(n,sem) for n in range(max(1,centre-3),centre+4)))
+        above,below=neighbour_ids([x for batch in nearby for x in batch],mid,rank)
+    ids=list(dict.fromkeys(elite+above+below))
+    async def member(e):
         async with sem:
             try:
-                d = await vx.manager_picks(mid, gw)
-                picks = d["picks"]
+                d=await vx.manager_picks(e,gw)
+                picks=d["picks"]
                 if len(picks)!=15 or len({p["element"] for p in picks})!=15 or any(p["element"] not in pmap for p in picks) or sorted(p["position"] for p in picks)!=list(range(1,16)):
                     return None
-                result = {"picks":picks,"chip":d.get("active_chip"),"moves":None}
-                try:
-                    transfers = await vx.manager_transfers(mid)
-                    moves = [t for t in transfers if t.get("event")==gw]
-                    if isinstance(transfers,list) and all(t.get("element_out") in pmap and t.get("element_in") in pmap for t in moves):
-                        result["moves"]=moves
-                except Exception:
-                    pass
+                if time.time()-vx.CACHE_META.get(f"entry/{e}/event/{gw}/picks/",0)>900:
+                    return None
+                result={"picks":picks,"chip":d.get("active_chip"),"moves":None,"history":None}
+                if e in elite:
+                    try:
+                        transfers=await vx.manager_transfers(e)
+                        if isinstance(transfers,list) and time.time()-vx.CACHE_META.get(f"entry/{e}/transfers/",0)<=900:
+                            history=[t for t in transfers if type(t.get("event")) is int and 1<=t["event"]<=gw]
+                            if all(t.get("element_out") in pmap and t.get("element_in") in pmap for t in history):
+                                result["history"]=history
+                                result["moves"]=[t for t in history if t["event"]==gw]
+                    except Exception:
+                        pass
                 return result
             except Exception:
                 return None
-    members = [x for x in await asyncio.gather(*(member(mid) for mid in ids)) if x]
-    if len(members)>=10:
-        _COHORT_CACHE[key]=(time.time(),members)
+    # Bounded collection: retain successful records; never claim target coverage.
+    tasks={asyncio.create_task(member(e)):e for e in ids}
+    done,pending=await asyncio.wait(tasks,timeout=125) if tasks else (set(),set())
+    for task in pending:
+        task.cancel()
+    if pending:
+        await asyncio.gather(*pending,return_exceptions=True)
+    found={tasks[t]:t.result() for t in done if not t.cancelled() and t.result() is not None}
+    result={"elite":[found[e] for e in elite if e in found],
+            "above":[found[e] for e in above if e in found],
+            "below":[found[e] for e in below if e in found],
+            "rank":rank}
+    if len(result["elite"])>=MIN_SAMPLE:
+        _COHORT_CACHE[key]=(time.time(),result)
         for k in list(_COHORT_CACHE):
-            if k[0]!=gw:
+            if k[0]!=gw or time.time()-_COHORT_CACHE[k][0]>600:
                 _COHORT_CACHE.pop(k,None)
-    return members
+    return result
 
 
-def rank_insights(members, own_rows, scores, pmap, tmap, tfx):
-    """Percentage of sampled managers making each recorded pair; EO is effective
-    scoring multiplier mean. Net exposure loss is relative to cohort average."""
-    pairs, eo = Counter(), Counter()
-    transfer_n = 0
+def aggregate_cohort(members,scores,pmap,tfx):
+    eo=Counter()
+    for m in members:
+        res=vx.score_team(m["picks"],m["chip"],0,scores,vx._pinfo(pmap),tfx)
+        for row in res["rows"]:
+            eo[row["id"]]+=row["mult"]
+    return eo
+
+
+def rank_insights(members, own_rows, scores, pmap, tmap, tfx, neighbours=None):
+    """Original collector's unique per-manager IN/OUT counts, extended with
+    actual pairs and separately measured near-rank effective multipliers."""
+    neighbours=neighbours or []
+    pairs,eo=Counter(),aggregate_cohort(members,scores,pmap,tfx)
+    near=aggregate_cohort(neighbours,scores,pmap,tfx)
+    historical={}
+    transfer_n=0
     for m in members:
         if m["moves"] is not None:
-            transfer_n += 1
+            transfer_n+=1
             pairs.update({(t["element_out"],t["element_in"]) for t in m["moves"]})
-        res = vx.score_team(m["picks"],m["chip"],0,scores,vx._pinfo(pmap),tfx)
-        for row in res["rows"]:
-            eo[row["id"]] += row["mult"]
-    own = {p["id"]:p for p in own_rows}
+        if m.get("history") is not None:
+            by_gw={}
+            for t in m["history"]:
+                by_gw.setdefault(t["event"],set()).add(t["element_in"])
+            for gw,ids in by_gw.items():
+                historical.setdefault(gw,Counter()).update(ids)
+    hist_n=sum(m.get("history") is not None for m in members)
+    owned={p["id"] for p in own_rows}
     def visual(pid):
-        p = player_visual(pid,pmap,tmap)
+        p=player_visual(pid,pmap,tmap)
         p["points"]=scores.get(pid,{}).get("points")
         return p
     transfers=[]
-    if transfer_n>=10:
-        for (out,inc),count in pairs.most_common(10):
+    if transfer_n>=MIN_SAMPLE:
+        for (out,inc),count in sorted(pairs.items(),key=lambda x:(-x[1],x[0]))[:10]:
             a,b=visual(out),visual(inc)
             transfers.append({"out":a,"in":b,"percent":100*count/transfer_n,
                               "delta":b["points"]-a["points"] if a["points"] is not None and b["points"] is not None else None})
+    incoming={}
+    if hist_n>=MIN_SAMPLE:
+        for gw,counts in historical.items():
+            incoming[str(gw)]=[{"player":player_visual(pid,pmap,tmap),"count":n,"percent":100*n/hist_n}
+                 for pid,n in sorted(counts.items(),key=lambda x:(-x[1],x[0]))[:15]]
     threats=[]
-    if len(members)>=10 and len(own)==15 and all(type(p.get("mult")) is int for p in own_rows):
-        for pid,total in eo.items():
-            exposure=100*(own.get(pid,{}).get("mult",0)-total/len(members))
+    if len(owned)==15:
+        for pid in sorted(set(eo)|set(near)):
+            if pid in owned:
+                continue
             p=visual(pid)
-            if exposure>=0 or p["points"] is None:
+            if p["points"] is None:
+                continue
+            elite_eo=100*eo[pid]/len(members) if len(members)>=MIN_SAMPLE else None
+            near_eo=100*near[pid]/len(neighbours) if len(neighbours)>=MIN_SAMPLE else None
+            elite_loss=p["points"]*elite_eo/100 if elite_eo is not None else None
+            near_loss=p["points"]*near_eo/100 if near_eo is not None else None
+            if not any(x is not None and x>0 for x in (elite_loss,near_loss)):
                 continue
             raw=pmap[pid];tf=tfx.get(raw.get("team"),{"total":0,"started":0,"finished":0})
             mins=scores.get(pid,{}).get("minutes",0)
             status="playing" if tf["started"]>tf["finished"] and mins>0 else "played" if mins>0 else "to play" if tf["finished"]<tf["total"] else "didn't play"
-            pressure=vx.price_pressure(raw)["score"] if all(vx.stat_number(raw.get(k)) is not None for k in ("transfers_in_event","transfers_out_event","selected_by_percent")) else None
-            threats.append({"player":p,"eo_delta":exposure,"lost":-exposure*p["points"]/100,
-                            "status":status,"owned":pid in own,"bench":pid in own and own[pid]["mult"]==0,"price_pressure":pressure})
-        threats.sort(key=lambda p:(-p["lost"],p["eo_delta"]))
-    return {"sample":len(members),"transfer_sample":transfer_n,"transfers":transfers,"threats":threats}
+            price=raw.get("now_cost");change=raw.get("cost_change_event")
+            threats.append({"player":p,"elite_eo":elite_eo,"near_eo":near_eo,"elite_loss":elite_loss,"lost":near_loss,
+                            "price_tenths":price if type(price) is int else None,"price_change_tenths":change if type(change) is int else None,"status":status})
+        threats.sort(key=lambda p:(-(p["lost"] if p["lost"] is not None else p["elite_loss"] or 0),p["player"]["id"]))
+    return {"sample":len(members),"transfer_sample":transfer_n,"transfers":transfers,"threats":threats,
+            "near_sample":len(neighbours),"incoming_history":incoming,"history_sample":hist_n}
+
+
+def archived_elite(boot,pmap,tmap):
+    """Exact local GW12 aggregate; never infer transfer pairs or new cohorts."""
+    try:
+        data=json.loads((Path(__file__).resolve().parent/"data/rank_insights/elite_cache_gw12.json").read_text())
+        event=next(e for e in boot.get("events",[]) if e.get("id")==data["gw"])
+        if not str(event.get("deadline_time","")).startswith("2026-") or data["sample"]!=100 or data["gw"]!=12:
+            return None
+        return {"gw":data["gw"],"date":data["date"],"sample":data["sample"],
+                "incoming":[{"player":player_visual(int(pid),pmap,tmap),"count":n,"percent":100*n/data["sample"]}
+                            for pid,n in sorted(data["in"].items(),key=lambda x:(-x[1],int(x[0])))[:15] if int(pid) in pmap]}
+    except (OSError,ValueError,KeyError,StopIteration,TypeError):
+        return None
 
 
 async def rank_snapshot(mid, limit):
     if not valid_id(mid) or limit not in (10000,100000):
         raise ValueError("Invalid rank insights request")
+    mid=int(mid)
     boot=await vx.bootstrap()
     gw=vx.live_target_gw(boot)
     if not gw:
         raise ValueError("No published gameweek")
     pmap,tmap=vx.maps(boot)
-    own,inputs=await asyncio.gather(vx.live_manager(int(mid),gw),vx._live_inputs(gw))
-    live,fx=inputs
-    if not own.get("live_available") or own.get("gw")!=gw or not live.get("elements") or not fx:
-        raise ValueError("Current gameweek data unavailable")
+    own,entry=await asyncio.gather(vx.live_manager(mid,gw),vx.manager_entry(mid))
+    if not own.get("live_available") or own.get("gw")!=gw:
+        raise ValueError("Published squad unavailable")
+    rank=entry.get("summary_overall_rank")
+    league=next((x for x in (entry.get("leagues") or {}).get("classic",[]) if x.get("id")==314),None)
+    if league and type(league.get("entry_rank")) is int:
+        rank=league["entry_rank"]
+    groups=await cohort_members(gw,limit,pmap,mid,rank)
+    # Re-read live feed after the slower standings collection.
+    live,fx=await vx._live_inputs(gw)
     stamp=vx.CACHE_META.get(f"event/{gw}/live/")
-    if not stamp or time.time()-stamp>180:
+    if not live.get("elements") or not fx or not stamp or time.time()-stamp>180:
         raise ValueError("Current live feed unavailable")
-    members=await cohort_members(gw,limit,pmap)
-    result=rank_insights(members,own.get("players",[]),vx.live_player_scores(live,fx),pmap,tmap,vx.team_fixture_status(fx))
-    return {**result,"gw":gw,"limit":limit,"source_time":stamp,"target":20}
+    result=rank_insights(groups["elite"],own.get("players",[]),vx.live_player_scores(live,fx),pmap,tmap,vx.team_fixture_status(fx),groups["above"]+groups["below"])
+    return {**result,"gw":gw,"limit":limit,"source_time":stamp,"target":SAMPLE_TARGET,
+            "above_sample":len(groups["above"]),"below_sample":len(groups["below"]),"anchor_rank":rank,
+            "archive":archived_elite(boot,pmap,tmap)}
 
 
 async def market_snapshot():
@@ -783,6 +875,15 @@ html[data-theme=light] #rivals .rv-pitch img,html[data-theme=light] .rv-history-
 @media(max-width:1100px){#rivals .rv-rank-grid{grid-template-columns:1fr}}
 @media(max-width:500px){#rivals .rv-pop-row,#rivals .rv-threat-row{font-size:14px}#rivals .rv-rank-card .rv-identity{flex-wrap:wrap;justify-content:center;text-align:center}#rivals .rv-pop-head,#rivals .rv-threat-head{font-size:10px}#rivals .rv-rank-card{padding:4px}}
 
+
+#rivals .rv-rank-card select{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:5px;font-size:14px;font-weight:800;max-width:100%}
+#rivals .rv-in-row,#rivals .rv-in-head{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(0,.7fr) minmax(0,.6fr);gap:5px;align-items:center;padding:4px 3px;font-size:17px;font-weight:850;border-bottom:1px solid var(--line)}
+#rivals .rv-in-head{background:#193d57;color:#eaf5ff;font-size:13px}
+#rivals .rv-threat-row,#rivals .rv-threat-head{grid-template-columns:minmax(0,1.6fr) minmax(0,.7fr) minmax(0,.6fr) minmax(0,.65fr) minmax(0,.65fr) minmax(0,.75fr);gap:3px}
+#rivals .rv-loss-cell{min-width:0;display:flex;flex-direction:column;gap:1px}
+#rivals .rv-loss-cell small{font-size:11px;color:var(--rv-muted);line-height:1.15}
+@media(max-width:500px){#rivals .rv-threat-row{font-size:12px}#rivals .rv-threat-head{font-size:10px}#rivals .rv-loss-cell small{font-size:10px}}
+
 '''
 
 JS = r'''
@@ -976,12 +1077,12 @@ async function rvRankLoad(force=false){
  const a=RV.data.get(rvOwn()),limit=RV.rankLimit||10000;
  if(!a?.pick_gw||!$('#rivals')?.classList.contains('active'))return;
  const key=[a.id,a.pick_gw,limit].join(':');
- if(RV.rankBusy===key||(!force&&RV.rankAttempt?.key===key&&Date.now()-RV.rankAttempt.at<60000))return;
+ if(RV.rankBusy===key||(!force&&RV.rankAttempt?.key===key&&Date.now()-RV.rankAttempt.at<600000))return;
  RV.rankAttempt={key,at:Date.now()};RV.rankBusy=key;
  const token=(RV.rankToken||0)+1;RV.rankToken=token;
  rvDraw();
  try{
-   const d=await api('/api/rivals/'+a.id+'/rank-insights/'+limit,{timeout:150000,retries:0});
+   const d=await api('/api/rivals/'+a.id+'/rank-insights/'+limit,{timeout:240000,retries:0});
    if(d.gw!==a.pick_gw||d.limit!==limit||!Array.isArray(d.transfers)||!Array.isArray(d.threats))throw Error('Rank data mismatch');
    if(token===RV.rankToken){RV.rankResult={key,d};RV.rankError=''}
  }catch(e){if(token===RV.rankToken){RV.rankResult=null;RV.rankError=e.message||'Rank data unavailable'}}
@@ -990,16 +1091,21 @@ async function rvRankLoad(force=false){
 function rvRankPanels(a){
  const limit=RV.rankLimit||10000,key=[a?.id,a?.pick_gw,limit].join(':'),d=RV.rankResult?.key===key?RV.rankResult.d:null;
  const fmt=v=>v==null?'—':Number(v).toFixed(1),signed=v=>v==null?'—':(v>0?'+':'')+fmt(v),cls=v=>v>0?'rv-positive':v<0?'rv-negative':'';
- const wait=RV.rankBusy===key?'Loading public rank sample…':RV.rankError?esc(RV.rankError):'Rank sample unavailable';
- const status=RV.threatFilter||'all',filters=[['all','ALL'],['played','PLAYED'],['playing','PLAYING'],['to play','TO PLAY'],["didn't play","DID NOT PLAY"],['bench','YOUR BENCH']];
- const threats=(d?.threats||[]).filter(x=>status==='all'||(status==='bench'?x.bench:x.status===status)).slice(0,20);
- return '<section class="rv-panel rv-rank-insights"><div class="rv-rank-tools"><h3>RANK INTELLIGENCE</h3><label>RANK GROUP <select aria-label="Rank group" onchange="rvRankChange(this.value)"><option value="10000" '+(limit===10000?'selected':'')+'>TOP 10K</option><option value="100000" '+(limit===100000?'selected':'')+'>TOP 100K</option></select></label><button class="btn" onclick="rvAnalyzePlan()">ANALYZE MY NEXT MOVE</button></div><div class="rv-rank-grid"><div class="rv-rank-card"><h4>POPULAR TRANSFERS · TOP '+(limit/1000)+'K SAMPLE</h4><p class="rv-rank-meta">'+(d?'GW '+d.gw+' · '+d.transfer_sample+'/'+d.target+' sampled managers with transfer records · % of sampled managers':wait)+'</p>'+
- '<div class="rv-pop-head"><span>%</span><span>OUT</span><span>PTS</span><span>IN</span><span>PTS</span><span>Δ</span></div>'+
- (d?.transfers.length?d.transfers.map(x=>'<div class="rv-pop-row"><b class="rv-positive">'+fmt(x.percent)+'%</b>'+rvIdentity(x.out,x.out.name)+'<b>'+rvNum(x.out.points)+'</b>'+rvIdentity(x.in,x.in.name)+'<b>'+rvNum(x.in.points)+'</b><b class="'+cls(x.delta)+'">'+rvDiff(x.delta)+'</b></div>').join(''):'<p class="rv-sub">'+(d&&d.transfer_sample>=10?'No recorded transfers in sample.':d?'Insufficient transfer sample.':wait)+'</p>')+
- '</div><div class="rv-rank-card"><h4>MAIN THREATS TO YOUR RANK</h4><p class="rv-rank-meta">'+(d?'GW '+d.gw+' · '+d.sample+'/'+d.target+' sampled managers · points lost vs sample average':wait)+'</p><div class="rv-rank-filters">'+filters.map(([v,n])=>'<button class="btn '+(status===v?'rv-filter-active':'')+'" onclick="rvThreatFilter('+esc(JSON.stringify(v))+')">'+n+'</button>').join('')+'</div>'+
- '<div class="rv-threat-head"><span>PLAYER</span><span>EO Δ</span><span>PTS</span><span>LOST</span><span>PRICE PRESSURE</span></div>'+
- (threats.length?threats.map(x=>'<div class="rv-threat-row">'+rvIdentity(x.player,x.player.name)+'<b class="rv-negative">'+signed(x.eo_delta)+'%</b><b>'+rvNum(x.player.points)+'</b><b class="'+cls(-x.lost)+'">'+fmt(x.lost)+'</b><b class="'+cls(x.price_pressure)+'">'+signed(x.price_pressure)+'</b></div>').join(''):'<p class="rv-sub">'+(d&&d.sample>=10?'No matching threats.':d?'Insufficient ownership sample.':wait)+'</p>')+
- '<small class="rv-rank-meta">Price pressure: existing VORTEX score, not a rise/fall probability.</small></div></div></section>'
+ const wait=RV.rankBusy===key?'Collecting published manager samples…':RV.rankError?esc(RV.rankError):'Rank sample unavailable';
+ const status=RV.threatFilter||'all',filters=[['all','ALL'],['played','PLAYED'],['playing','PLAYING'],['to play','TO PLAY'],["didn't play","DID NOT PLAY"]];
+ const threats=(d?.threats||[]).filter(x=>status==='all'||x.status===status).slice(0,20);
+ const selected=RV.rankHistory||'current',incoming=selected==='archive'?d?.archive?.incoming:d?.incoming_history?.[selected];
+ const historyOptions=(d?Array.from({length:d.gw},(_,i)=>d.gw-i).map(g=>'<option value="'+g+'" '+(String(g)===selected?'selected':'')+'>GW '+g+' · IN</option>').join(''):'')+(d?.archive?'<option value="archive" '+(selected==='archive'?'selected':'')+'>ARCHIVE · TOP 100 · GW '+d.archive.gw+'</option>':'');
+ const transferRows=selected==='current'?'<div class="rv-pop-head"><span>%</span><span>OUT</span><span>PTS</span><span>IN</span><span>PTS</span><span>Δ</span></div>'+
+ (d?.transfers.length?d.transfers.map(x=>'<div class="rv-pop-row"><b class="rv-positive">'+fmt(x.percent)+'%</b>'+rvIdentity(x.out,x.out.name)+'<b>'+rvNum(x.out.points)+'</b>'+rvIdentity(x.in,x.in.name)+'<b>'+rvNum(x.in.points)+'</b><b class="'+cls(x.delta)+'">'+rvDiff(x.delta)+'</b></div>').join(''):'<p class="rv-sub">'+(d&&d.transfer_sample>=10?'No recorded transfers in sample.':d?'Insufficient transfer sample.':wait)+'</p>'):
+ '<div class="rv-in-head"><span>PLAYER</span><span>MANAGERS</span><span>IN %</span></div>'+
+ (incoming?.length?incoming.map(x=>'<div class="rv-in-row">'+rvIdentity(x.player,x.player.name)+'<b>'+rvNum(x.count)+'</b><b class="rv-positive">'+fmt(x.percent)+'%</b></div>').join(''):'<p class="rv-sub">No verified incoming records for this selection.</p>');
+ const historyMeta=selected==='archive'&&d?.archive?'Original Top 100 · GW '+d.archive.gw+' · '+esc(d.archive.date)+' · n='+d.archive.sample:selected==='current'?'GW '+d?.gw+' · '+d?.transfer_sample+'/'+d?.target+' transfer records':'GW '+selected+' · retrospective current cohort · n='+rvNum(d?.history_sample);
+ return '<section class="rv-panel rv-rank-insights"><div class="rv-rank-tools"><h3>RANK INTELLIGENCE</h3><label>RANK GROUP <select aria-label="Rank group" onchange="rvRankChange(this.value)"><option value="10000" '+(limit===10000?'selected':'')+'>TOP 10K</option><option value="100000" '+(limit===100000?'selected':'')+'>TOP 100K</option></select></label><button class="btn" onclick="rvAnalyzePlan()">ANALYZE MY NEXT MOVE</button></div><div class="rv-rank-grid"><div class="rv-rank-card"><h4>'+(selected==='archive'?'ORIGINAL TOP 100 TRANSFERS':'POPULAR TRANSFERS · TOP '+(limit/1000)+'K SAMPLE')+'</h4><label>GAMEWEEK <select aria-label="Rank transfer gameweek" onchange="RV.rankHistory=this.value;rvDraw()"><option value="current">CURRENT GW · PAIRS</option>'+historyOptions+'</select></label><p class="rv-rank-meta">'+(d?historyMeta:wait)+'</p>'+transferRows+
+ '</div><div class="rv-rank-card"><h4>MAIN THREATS TO YOUR RANK</h4><p class="rv-rank-meta">'+(d?'GW '+d.gw+' · RANK '+rvNum(d.anchor_rank)+' · '+rvNum(d.above_sample)+'/50 ABOVE · '+rvNum(d.below_sample)+'/50 BELOW · ELITE '+d.sample+'/'+d.target:wait)+'</p><div class="rv-rank-filters">'+filters.map(([v,n])=>'<button class="btn '+(status===v?'rv-filter-active':'')+'" onclick="rvThreatFilter('+esc(JSON.stringify(v))+')">'+n+'</button>').join('')+'</div>'+
+ '<div class="rv-threat-head"><span>PLAYER</span><span>PRICE</span><span>CHANGE</span><span>NEAR EO</span><span>ELITE EO</span><span>LOSS</span></div>'+
+ (threats.length?threats.map(x=>'<div class="rv-threat-row">'+rvIdentity(x.player,x.player.name)+'<b>'+rvMoney(x.price_tenths)+'</b><b class="'+cls(x.price_change_tenths)+'">'+(x.price_change_tenths==null?'—':signed(x.price_change_tenths/10))+'</b><b>'+fmt(x.near_eo)+(x.near_eo==null?'':'%')+'</b><b>'+fmt(x.elite_eo)+(x.elite_eo==null?'':'%')+'</b><div class="rv-loss-cell"><b class="'+cls(-x.lost)+'">'+fmt(x.lost)+'</b><small>ELITE '+fmt(x.elite_loss)+'</small><small>'+rvNum(x.player.points)+' PTS</small></div></div>').join(''):'<p class="rv-sub">'+(d?'No verified unowned threats for this filter.':wait)+'</p>')+
+ '<small class="rv-rank-meta">LOSS = live player points × sample effective ownership; near-rank loss first, elite loss below. Price change is confirmed GW change (£m).</small></div></div></section>'
 }
 function rvPlayingButton(id,d,err){
  const p=d?.in_play,valid=!err&&Number.isInteger(p?.count)&&Number.isInteger(p?.denominator);
