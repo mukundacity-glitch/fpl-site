@@ -355,7 +355,7 @@ function mlFitTables(){
  const root=$('#minileague');if(!root?.classList.contains('active'))return;
  root.querySelectorAll('.ml-table').forEach(t=>{
    t.classList.remove('ml-reflow');
-   const available=t.parentElement.clientWidth;
+   const parent=t.parentElement,style=getComputedStyle(parent),available=parent.clientWidth-parseFloat(style.paddingLeft||0)-parseFloat(style.paddingRight||0);
    // Auto table sizing respects the intrinsic width of names and numbers.
    // If every selected column cannot fit, reflow the same data into cards.
    if(available<720||t.getBoundingClientRect().width>available+1||t.scrollWidth>available+1)t.classList.add('ml-reflow');
