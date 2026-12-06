@@ -110,6 +110,10 @@ async def manager_snapshot(mid):
              if pick_gw and isinstance(r.get("event"), int) and r["event"] <= pick_gw]
     first = entry.get("started_event")
     ft = estimate_ft(hist, first, pick_gw) if pick_gw else None
+    # Suppress player score placeholders if the official live feed was unavailable.
+    if pick_gw and not vx.CACHE_META.get(f"event/{pick_gw}/live/", 0):
+        for p in players:
+            p.update(points=None, contribution=None, mult=None, sub=None)
     region = str(entry.get("player_region_iso_code_short") or "")
     # FPL's flag assets use the three-letter short code when provided.
     flag = str(entry.get("player_region_iso_code_long") or "")
@@ -226,7 +230,7 @@ async function rvRefresh(){
  }finally{RV.busy=false;rvDraw()}
 }
 function rvPlayer(p,other,bench=false){
- const distinct=!other.has(p.id),cap=p.is_captain?'C':p.is_vice?'V':'',slot=bench?(p.type===1?'GK':Math.max(1,p.position-12)+'st'.replace('st','')):'';
+ const distinct=!other.has(p.id),cap=p.is_captain?'C':p.is_vice?'V':'';
  return '<div class="rv-player '+(distinct?'rv-diff':'')+'">'+(bench?'<div>'+esc(p.type===1?'GK':p.position-12===1?'1st':p.position-12===2?'2nd':'3rd')+'</div>':'')+imgTag(p,'rv-photo')+(cap?'<span class="rv-arm">'+cap+'</span>':'')+'<span class="rv-name">'+esc(p.name)+'</span><span class="rv-score">'+rvNum(p.contribution)+' pts'+(p.sub?' · '+esc(p.sub):'')+'</span></div>'
 }
 function rvPitch(d,other){
@@ -262,11 +266,13 @@ function rvSuggestions(d,f){
  d.players.forEach(p=>teamCounts.set(p.team_id,(teamCounts.get(p.team_id)||0)+1));
  const options=[];
  for(const out of d.players){
-  const old=pool.get(out.id);if(!old||!Number.isFinite(+old.horizon_xpts)||out.selling_price_tenths==null||d.bank==null)continue;
+  const old=pool.get(out.id);if(!old||old.horizon_xpts==null||!Number.isFinite(+old.horizon_xpts)||d.bank==null)continue;
+  const sale=out.selling_price_tenths, ceiling=sale??out.price_tenths;
+  if(ceiling==null)continue;
   for(const p of f.players){
-   if(owned.has(p.id)||p.element_type!==out.type||p.status!=='a'||p.xmins<55||p.price_tenths==null||p.price_tenths>out.selling_price_tenths+d.bank)continue;
+   if(owned.has(p.id)||p.element_type!==out.type||p.status!=='a'||p.xmins<55||p.price_tenths==null||p.price_tenths>ceiling+d.bank)continue;
    if((teamCounts.get(p.team_id)||0)-(p.team_id===out.team_id?1:0)>=3)continue;
-   const gain=+p.horizon_xpts- +old.horizon_xpts;if(Number.isFinite(gain)&&gain>0)options.push({out:old,in:p,gain});
+   const gain=+p.horizon_xpts- +old.horizon_xpts;if(Number.isFinite(gain)&&gain>0)options.push({out:old,in:p,gain,conditional:sale==null,requiredSale:Math.max(0,p.price_tenths-d.bank)});
   }
  }
  return options.sort((x,y)=>y.gain-x.gain).slice(0,4);
@@ -274,13 +280,13 @@ function rvSuggestions(d,f){
 function rvAdvice(a,b){
  if(!a||!b||!a.pick_gw||a.pick_gw!==b.pick_gw)return '';
  const f=RV.forecast,ready=f&&+f.gw===+a.next_gw&&a.next_gw>a.pick_gw;
- let html='<div class="rv-panel"><h3>VORTEX rival intelligence</h3><p class="rv-sub">Read-only hypotheses, not revealed transfers. Evaluate three future GWs with the existing VORTEX xPTS, xMins and FDR model. No paid AI or guessed private budget.</p><button class="btn" onclick="rvModel()" '+(RV.modelBusy||a.next_gw<=a.pick_gw?'disabled':'')+'>'+(RV.modelBusy?'Calculating…':'ANALYZE NEXT MOVES')+'</button>';
+ let html='<div class="rv-panel"><h3>VORTEX rival intelligence</h3><p class="rv-sub">Read-only hypotheses, not revealed transfers. Evaluate three future GWs with the existing VORTEX xPTS, xMins and FDR model. No paid AI. Conditional options use a market-price ceiling and show the required actual sale value.</p><button class="btn" onclick="rvModel()" '+(RV.modelBusy||a.next_gw<=a.pick_gw?'disabled':'')+'>'+(RV.modelBusy?'Calculating…':'ANALYZE NEXT MOVES')+'</button>';
  if(!ready)return html+'</div>';
  const explain=(d,own)=>{
   const choices=rvSuggestions(d,f),pool=new Map(f.players.map(p=>[p.id,p])),enemy=new Set((own?b:a).players.map(p=>p.id));
   const cap=d.chip==='freehit'?null:d.players.filter(p=>p.position<=11).map(p=>pool.get(p.id)).filter(p=>p&&p.xmins>=55).sort((x,y)=>y.next_xpts-x.next_xpts)[0];
-  const options=choices.map(x=>'<div class="rv-advice"><b>'+esc(x.out.name)+' → '+esc(x.in.name)+'</b><br>+'+x.gain.toFixed(2)+' squad xPTS across 3 GWs · '+rvMoney(x.in.price_tenths)+' · '+rvNum(x.in.xmins)+' xMins'+(enemy.has(x.in.id)?' · reduces differential':' · differential target')+'</div>').join('');
-  return '<h3 style="margin-top:14px">'+(own?'Your options':'Possible rival moves')+'</h3>'+(options||'<p class="rv-sub">No verified affordable improvement found. Selling prices are often private; no invented budget. Free Hit squads also require a restored baseline.</p>')+(cap?'<p>Captain candidate: <b>'+esc(cap.name)+'</b> · '+(+cap.next_xpts).toFixed(2)+' next-GW xPTS (before multiplier; assumes same XI).</p>':'')
+  const options=choices.map(x=>'<div class="rv-advice"><b>'+esc(x.out.name)+' → '+esc(x.in.name)+'</b><br>+'+x.gain.toFixed(2)+' squad xPTS across 3 GWs · '+rvMoney(x.in.price_tenths)+' · '+rvNum(x.in.xmins)+' xMins'+(x.conditional?' · needs actual sale value ≥ '+rvMoney(x.requiredSale):' · affordable on last public values')+(enemy.has(x.in.id)?' · reduces differential':' · differential target')+'</div>').join('');
+  return '<h3 style="margin-top:14px">'+(own?'Your options':'Possible rival moves')+'</h3>'+(options||'<p class="rv-sub">No plausible improvement found with the available public data. Free Hit squads require a restored baseline. Conditional options require actual selling prices to be checked.</p>')+(cap?'<p>Captain candidate: <b>'+esc(cap.name)+'</b> · '+(+cap.next_xpts).toFixed(2)+' next-GW xPTS (before multiplier; assumes same XI).</p>':'')
  };
  const gap=rvGap(a.live_total,b.live_total);
  return html+'<p class="rv-sub">GW '+rvNum(f.gw)+' · '+esc(f.model||'VORTEX')+' · estimates from last public squad. Alternatives are independent one-transfer scenarios, not a combined plan. Squad xPTS gain is not guaranteed starting-XI gain.</p>'+explain(b,false)+explain(a,true)+'<p class="rv-sub">'+(gap==null?'Points gap unavailable.':gap<0?'Chasing '+rvNum(-gap)+' points: favor high projected-points differentials over copying every rival pick.':gap>0?'Leading by '+rvNum(gap)+' points: preserve strong shared assets and avoid unnecessary hits.':'Level on points: prioritize projected points and captaincy.')+' Verify actual available transfers and sale prices in FPL before acting. Use the existing Optimization and Chips tabs for legal multi-transfer paths and chip strategy.</p></div>'
