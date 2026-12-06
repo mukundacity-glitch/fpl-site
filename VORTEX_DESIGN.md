@@ -1,8 +1,8 @@
 # FPL VORTEX — Canonical website design and continuation record
 
-Last consolidated: 2026-12-06.
+Last consolidated: 2026-12-06T16:38:46-05:00 (December 6, 2026).
 Canonical application branch: `vercel-python-preview`.
-Approved application baseline: `bb4e5d1f70c126f09349e7ce1d9ba5d74eb073c2` (PR #28).
+Approved merged application baseline: `00b3e5ba90de1b47dfecad85255f8f8c03739ad9` (PR #31; deployment pending).
 Stable protected preview: https://fpl-site-git-vercel-python-preview-ermuku-1848.vercel.app/
 
 ## Start here
@@ -19,13 +19,14 @@ Premium sports analytics, not a generic dashboard. Preserve the FPL VORTEX logo 
 | Brand cyan | #5DDCE7 |
 | Undo/redo blue | #205FB7 |
 | Save / success green | #087D60 |
-| Destructive action red | #BE2340 |
+| Destructive action red / Plan Cancel | #BE2340 |
+| Plan OK confirmation | #43DF8C |
 | Main text | #F8FAFC |
 | Muted text | #A7BACB |
 | Border | #294357 |
 | Control border | #35536A |
 
-Inter with system-font fallback; tabular numerals for analytics. Clear page and section hierarchy; compact but readable data tables. Standard card radius 14px, shared control radius 8–10px, subtle borders and shadows, 8px shared gap. Target standalone actions 40–44px where practical; preserve density of pitch, table, fixture and chip controls. Restrained 160ms transitions; reduced-motion support; visible keyboard focus. Preserve existing light/dark toggle. Maintain readable layouts at 320, 375, 768, 1024, 1440 and 1920px. Wide data tables may use controlled internal scroll; no page-wide overflow. Never recolor canonical FDR, xG/CS scales, injury indicators, team badges, pitch art or player photos as generic UI surfaces. Reset dialog uses neutral Cancel and red destructive confirmation; preserve its working transaction.
+Inter with system-font fallback; tabular numerals for analytics. Clear page and section hierarchy; compact but readable data tables. Standard card radius 14px, shared control radius 8–10px, subtle borders and shadows, 8px shared gap. Target standalone actions 40–44px where practical; preserve density of pitch, table, fixture and chip controls. Restrained 160ms transitions; reduced-motion support; visible keyboard focus. Preserve existing light/dark toggle. Maintain readable layouts at 320, 375, 768, 1024, 1440 and 1920px. Wide data tables may use controlled internal scroll; no page-wide overflow. Never recolor canonical FDR, xG/CS scales, injury indicators, team badges, pitch art or player photos as generic UI surfaces. Plan Reset dialog uses red Cancel with white text and bright green OK with black text, exactly as requested December 6; preserve its working transaction.
 
 ## Completed feature and design releases
 - #3–#9: canonical FDR only, saved manager ID, compact Home and DEFCON, unified player profile and fixture format, branded PNG sharing and community links.
@@ -36,6 +37,10 @@ Inter with system-font fallback; tabular numerals for analytics. Clear page and 
 - #26: single full-width fixture table, transfers immediately below pitch, FDR/Projected Goals/Clean Sheet modes, range selector and sortable headers.
 - #27: Gameweek Planner heading, compact toolbar, blue undo/redo, working save/refresh/reset/clear-later/free-transfer controls and native in-app confirmation.
 - #28: global premium palette, typography, panels, controls, navigation and CSS-only presentation layer across the website. No change to existing HTML/JS or analytical engine in this PR.
+
+- #29: larger persisted Team ID and clean accessible sun/moon icons; removed redundant Plan rival input; dedicated Rival Tracker remains intact.
+- #30: Home forecast view defaults to next five model xPts columns, with canonical FDR venue chips above xPts and tabular fonts. Original historical statistic modes remain. Past model xPts is explicitly missing: official ep_next snapshots cannot be substituted. Do not reconstruct historical predictions using current model inputs.
+- #31: readable blue undo/redo toolbar, actual action handlers retained, Plan reset colors match latest user requirement. Removed duplicate reset rules and unused Plan-only rival handler.
 
 ## Implementation map
 - `FPL_VORTEX_9_1_0.py`: original Python analytical engine and core frontend. Protect formulas and data contracts.
@@ -55,13 +60,14 @@ Inter with system-font fallback; tabular numerals for analytics. Clear page and 
 6. Update this canonical record with significant approved changes, tests, deployment status and exact next action. Do not create competing design documents.
 
 ## Release status at consolidation
-PRs #3–#28 all merged into vercel-python-preview. PR #28 final audit palette passed offline tests, JavaScript syntax, PNG export, browser regression and security checks (Actions runs 47699539701 and 47699539708). Full manual screenshot review remains outstanding.
+Release verification: 2026-12-06T16:38:46-05:00 (December 6, 2026, America/New_York). Application baseline: `00b3e5ba90de1b47dfecad85255f8f8c03739ad9` (PR #31; PRs #3–#31 merged). Stable protected preview: https://fpl-site-git-vercel-python-preview-ermuku-1848.vercel.app/ — verified HTTP 200 on PR #29 commit `544819d9df8f6a5d7853a91bfcebb1479475b9ac`, deployment `dpl_GDUkgRNmV8RTX1E3f7kunyzJVkae`. PRs #30–#31 are merged and tested but not live: Vercel returned 402 `api-deployments-free-per-day` (100 deployments/day). Do not describe the stable preview as serving PR #31 until a matching READY deployment and HTTP/content checks pass.
 
-- Final application commit: `bb4e5d1f70c126f09349e7ce1d9ba5d74eb073c2` (PR #28).
-- Verified deployment source: `19054a1c896aad6ca2f240dd47b7977d2c739f4b` (application identical to PR #28; documentation-only changes).
-- Vercel deployment: `dpl_Hj8FbAjSM3ZaMHZpGmKdkPSm6ArN`, READY.
-- Stable protected URL: https://fpl-site-git-vercel-python-preview-ermuku-1848.vercel.app/
-- Verified on 2026-12-06: deployment returned HTTP 200, all approved palette tokens and the preceding Plan/fixture/player-market application markers; stable alias reassigned and rechecked HTTP 200 with premium stylesheet and approved accent. The prior quota blocker was cleared for this deployment.
-- PR #1 and #2 closed as superseded proposals, not merged into main; zero open PRs at consolidation. The `main` data refresh branch and unique historical branches remain intact. Earlier experimental branches are not active application sources. Branch deletion is not supported by the available repository connector; no unique code, live data, or rollback deployments were removed.
+- PR #29 CI: 47703879387 and 47703879419 — passed.
+- PR #30 CI: 47704847036 and 47704847027 — passed.
+- PR #31 CI: 47705029030 and 47705028957 — passed.
+- PR #30 and #31 diff changes presentation modules and browser tests only; original analytical engine, canonical feed and active data unchanged. Automated tests covered offline regression, JavaScript syntax, PNG export, browser interactions and security. Manual visual review of the latest live release is pending deployment.
+- Safe cleanup: conflicting reset CSS and unused Plan-only rival-ID hook removed. Historical data, active fallback handling outside the requested section, active branches and rollback deployments preserved. Branch deletion is not available through the current repository connector. Do not delete unique history or data just because it is old.
+- Next action: after Vercel quota allows, deploy the merged application commit (or the current docs-only successor with an identical app tree) to this existing protected preview project. Verify READY, commit/tree equivalence, HTTP 200, `vxRenderForecast`, `--vx-confirm:#43df8c`, and real browser functionality. Only then update the stable alias, recheck it, and record the new live commit and timestamp. Do not alter billing or protection.
+- Historical data follow-up: locate a complete, identity-validated archive of actual pre-deadline VORTEX xPts before populating cumulative averages. Do not use actual points or official ep_next as a substitute.
 
-This record is a documentation-only follow-up to the verified deployment. Future agents should inspect the latest branch head and deployment before making changes, preserve the stable origin, and follow the required continuation workflow above.
+PR #1 and #2 were closed as superseded proposals. The main data branch remains separate. Future agents must read this record and verify the real branch head and deployment before work.
