@@ -163,7 +163,7 @@ async def fpl_get(path: str, ttl: int = 90, allow_fail: bool = False) -> Any:
 
 
 async def bootstrap() -> dict[str, Any]:
-    return await fpl_get("bootstrap-static/", 90)
+    return await fpl_get("bootstrap-static/", 60)
 
 async def fixtures() -> list[dict[str, Any]]:
     return await fpl_get("fixtures/", 120)
@@ -178,10 +178,10 @@ async def manager_picks(mid: int, gw: int) -> dict[str, Any]:
     return await fpl_get(f"entry/{mid}/event/{gw}/picks/", 60)
 
 async def manager_history(mid: int) -> dict[str, Any]:
-    return await fpl_get(f"entry/{mid}/history/", 120)
+    return await fpl_get(f"entry/{mid}/history/", 60)
 
 async def manager_transfers(mid: int) -> list[dict[str, Any]]:
-    return await fpl_get(f"entry/{mid}/transfers/", 120)
+    return await fpl_get(f"entry/{mid}/transfers/", 60)
 
 async def live_event(gw: int) -> dict[str, Any] | None:
     return await fpl_get(f"event/{gw}/live/", 15, allow_fail=True)
