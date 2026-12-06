@@ -284,8 +284,10 @@ html[data-theme=light] #rivals .ml-launch-btn{filter:hue-rotate(180deg) invert(1
 #minileague .ml-table.ml-reflow td.ml-c-captain{grid-column:1/-1}
 #minileague .ml-table.ml-reflow td.ml-c-form{grid-column:span 2}
 #minileague .ml-table.ml-reflow .ml-form{min-width:0}#minileague .ml-table.ml-reflow td{overflow-wrap:anywhere}
+#minileague .ml-standings.ml-reflow td:not(.ml-c-name):not(.ml-c-captain){white-space:normal!important;overflow-wrap:anywhere!important}
 @media(max-width:550px){#minileague .ml-table.ml-reflow tr{grid-template-columns:repeat(3,minmax(0,1fr))}#minileague .ml-table.ml-reflow td.ml-name{grid-column:span 2}#minileague .ml-table.ml-reflow td.ml-c-captain{grid-column:1/-1}#minileague .ml-table.ml-reflow td.ml-c-form{grid-column:1/-1}}
 
+@media(max-width:360px){#minileague .ml-table.ml-reflow tr{grid-template-columns:repeat(2,minmax(0,1fr));max-width:100%;min-width:0}#minileague .ml-table.ml-reflow td.ml-name{grid-column:1/-1}#minileague .ml-table.ml-reflow td.ml-c-position{grid-column:1/-1}#minileague .ml-table.ml-reflow td{min-width:0!important;max-width:100%;box-sizing:border-box}}
 '''
 
 JS=r'''
