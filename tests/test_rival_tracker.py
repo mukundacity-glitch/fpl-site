@@ -3,7 +3,7 @@ import unittest
 from unittest.mock import AsyncMock, patch
 from rival_tracker import estimate_ft, valid_id, rank_movement, manager_snapshot
 from vortex_web import web_html
-from test_vortex_web import PreviewTests
+import test_vortex_web
 
 
 def history(*counts, chips=()):
@@ -36,7 +36,7 @@ class RivalTrackerTests(unittest.TestCase):
         for item in ("['rivals','Rival Tracker']", 'id="rivals"', "vortex_rivals_v1",
                      "function rvCompare(", "function rvSuggestions(", "imgTag(p,'rv-photo')"):
             self.assertIn(item,page)
-        req=PreviewTests().request
+        req=test_vortex_web.PreviewTests().request
         self.assertEqual(req("/api/rivals/not-an-id")["status"],400)
         self.assertEqual(req("/api/rivals/179777",authenticated=False)["status"],401)
 
