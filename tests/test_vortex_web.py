@@ -138,6 +138,15 @@ class PreviewTests(unittest.TestCase):
         self.assertNotIn(1, missing["available"])
         self.assertEqual(missing["players"]["1"]["avg"]["total_points"], 2.0)
 
+    def test_premium_navigation_and_team_chart(self):
+        from vortex_web import web_html
+        page = web_html()
+        for marker in ("VX_NAV_ICONS", "vxNavIcon", "vxTeamDetail", "vxSelectTeam",
+                       "Market feed not connected", "news_added", "vxNewsDate",
+                       "/api/home-bootstrap", "aria-pressed", "FPL FETCHED"):
+            self.assertIn(marker, page)
+        self.assertIn("['i','d','s'].includes(p.status)", page)
+
     def test_logo(self):
         result = self.request("/logo.png")
         self.assertEqual(result["status"], 200)
