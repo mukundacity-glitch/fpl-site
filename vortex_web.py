@@ -191,7 +191,24 @@ def app(environ, start_response):
     if not _slots.acquire(timeout=5):
         return err(429, "Hosted preview is busy. Retry shortly.", [("Retry-After", "5")])
     try:
+        if path == "/api/rivals-market" and method != "POST":
+            try:
+                result = asyncio.run(rival_tracker.market_snapshot())
+            except Exception:
+                return err(502, "Official FPL transfer market temporarily unavailable.")
+            return _response(environ, start_response, 200, json.dumps(result, ensure_ascii=False).encode())
         if path.startswith("/api/rivals/") and method != "POST":
+            parts = path.removeprefix("/api/rivals/").split("/")
+            if len(parts) == 3 and parts[1] == "gw":
+                if not rival_tracker.valid_id(parts[0]) or not parts[2].isdigit() or len(parts[2]) > 2 or not 1 <= int(parts[2]) <= 38:
+                    return err(400, "Invalid FPL manager ID or gameweek.")
+                try:
+                    result = asyncio.run(rival_tracker.historical_snapshot(int(parts[0]), int(parts[2])))
+                except ValueError:
+                    return err(404, "Historical squad unavailable.")
+                except Exception:
+                    return err(502, "Public FPL historical data temporarily unavailable.")
+                return _response(environ, start_response, 200, json.dumps(result, ensure_ascii=False).encode())
             mid = path.removeprefix("/api/rivals/")
             if not rival_tracker.valid_id(mid):
                 return err(400, "Invalid FPL manager ID.")
