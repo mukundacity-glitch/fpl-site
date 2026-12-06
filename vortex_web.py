@@ -199,6 +199,16 @@ def app(environ, start_response):
             return _response(environ, start_response, 200, json.dumps(result, ensure_ascii=False).encode())
         if path.startswith("/api/rivals/") and method != "POST":
             parts = path.removeprefix("/api/rivals/").split("/")
+            if len(parts) == 3 and parts[1] == "transfers":
+                if not rival_tracker.valid_id(parts[0]) or not parts[2].isdigit() or len(parts[2]) > 2 or not 1 <= int(parts[2]) <= 38:
+                    return err(400, "Invalid FPL manager ID or gameweek.")
+                try:
+                    result = asyncio.run(rival_tracker.transfer_snapshot(int(parts[0]), int(parts[2])))
+                except ValueError:
+                    return err(404, "Published transfers unavailable.")
+                except Exception:
+                    return err(502, "Public FPL transfer data temporarily unavailable.")
+                return _response(environ, start_response, 200, json.dumps(result, ensure_ascii=False).encode())
             if len(parts) == 3 and parts[1] == "gw":
                 if not rival_tracker.valid_id(parts[0]) or not parts[2].isdigit() or len(parts[2]) > 2 or not 1 <= int(parts[2]) <= 38:
                     return err(400, "Invalid FPL manager ID or gameweek.")
