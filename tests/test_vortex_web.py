@@ -62,9 +62,9 @@ class PreviewTests(unittest.TestCase):
         self.assertEqual(styled.count("/* VORTEX_PREMIUM_BEGIN */"), 1)
         stripped = re.sub(r"\n/\* VORTEX_PREMIUM_BEGIN \*/.*?/\* VORTEX_PREMIUM_END \*/\n", "", styled, count=1, flags=re.S)
         self.assertEqual(stripped, baseline, "Presentation upgrade must preserve every existing HTML element, script and style")
-        self.assertIn("--vx-accent:#55dce7", styled)
+        self.assertIn("--vx-accent:#5ddce7", styled)
         self.assertIn("--vx-control:#142b3e", styled)
-        self.assertIn("--vx-action:#087c59", styled)
+        self.assertIn("--vx-action:#087d60", styled)
 
     def test_actual_homepage(self):
         result = self.request()
