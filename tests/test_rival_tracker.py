@@ -1,7 +1,7 @@
 import asyncio
 import unittest
 from unittest.mock import AsyncMock, patch
-from rival_tracker import estimate_ft, valid_id, rank_movement, manager_snapshot
+from rival_tracker import estimate_ft, valid_id, rank_movement, manager_snapshot, player_visual
 from vortex_web import web_html
 import test_vortex_web
 
@@ -26,6 +26,16 @@ class RivalTrackerTests(unittest.TestCase):
         self.assertEqual(estimate_ft(history((0,0),(0,0),(12,0),chips=((3,"freehit"),)),1,3),3)
         self.assertIsNone(estimate_ft(history((0,0),(2,0)),1,2))
         self.assertIsNone(estimate_ft(history((0,0)),1,3))
+
+    def test_player_visual_identity(self):
+        players = {7: {"web_name": "Example", "team": 3, "code": 9876}}
+        teams = {3: {"short_name": "TST", "code": 44}}
+        row = player_visual(7, players, teams)
+        self.assertEqual(row["id"], 7)
+        self.assertEqual(row["team"], "TST")
+        self.assertTrue(any("9876" in url for url in row["photo_urls"]))
+        self.assertTrue(any("44" in url for url in row["badge_urls"]))
+        self.assertIsNone(player_visual(999, players, teams))
 
     def test_rank_movement(self):
         self.assertEqual(rank_movement({"overall_rank": 40},{"overall_rank": 100}),60)
