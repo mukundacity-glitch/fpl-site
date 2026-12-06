@@ -79,17 +79,19 @@ PREMIUM_STYLE = r"""
    Data-cell fills, player photography, pitch art, status and action semantics
    retain their established component styles. No markup, data or JS changes. */
 :root {
-  --bg:#07111c;
-  --panel:#0b1a27;
+  --bg:#091723;
+  --panel:#102333;
   --panel2:#142b3e;
   --line:#294357;
-  --text:#f4f9ff;
-  --muted:#a8bfce;
-  --vx-surface:#081522;
+  --text:#f8fafc;
+  --muted:#a7bacb;
+  --vx-surface:#091723;
   --vx-control:#142b3e;
   --vx-control-edge:#35536a;
-  --vx-accent:#55dce7;
-  --vx-action:#087c59;
+  --vx-accent:#5ddce7;
+  --vx-action:#087d60;
+  --vx-blue:#205fb7;
+  --vx-danger:#be2340;
   --vx-radius:10px;
   --vx-panel-radius:14px;
   --vx-gap:8px;
@@ -139,7 +141,7 @@ button,summary,a,input,select,textarea{-webkit-tap-highlight-color:transparent}
   background:var(--vx-action);border:1px solid #2cac8a;color:#fff;box-shadow:none
 }
 #players .vx-btn.vx-on,.page .hpChip.on,.page .hpSeg button.on{background:#176f70;border-color:#57c5ca;color:#fff}
-#manualplan .mp-plan-actions .mp-history{background:#195eb9!important;color:#fff!important}
+#manualplan .mp-plan-actions .mp-history{background:var(--vx-blue)!important;color:#fff!important}
 #manualplan .mp-plan-actions .mp-more summary{background:var(--vx-control);color:var(--text)}
 .page .btn:not(:disabled):hover,.page .iconBtn:not(:disabled):hover,#players .vx-btn:not(:disabled):hover{border-color:var(--vx-accent);box-shadow:0 0 0 1px #55dce71c}
 .page .btn:disabled,.page .iconBtn:disabled,#players .vx-btn:disabled{cursor:not-allowed}
@@ -162,6 +164,18 @@ button,summary,a,input,select,textarea{-webkit-tap-highlight-color:transparent}
 :where(button,a,input,select,textarea,summary,[tabindex]):focus-visible{outline:2px solid var(--vx-accent);outline-offset:2px}
 @media(prefers-reduced-motion:reduce){.page button,.page a,.footer .tab{transition:none!important;animation:none!important}}
 @media(max-width:450px){.page .card{padding:8px;margin-block:7px}.page .sectionHead,.page .hpHead,.page .mp-sectionbar,.page .vx-heading,.page .ml-heading{gap:5px}.page .sectionHead h2,.page .card>h2{font-size:16px}.footer #tabsBottom .tab{border-radius:8px}}
+
+/* Audit refinements: preserve compact, information-dense table and pitch
+   controls while using the full-size control standard for standalone actions. */
+.page .card>.row .btn,.page .card>.filters+.row .btn,#planner .tp90LandingActions .btn,#rivals .rv-controls>.btn,#minileague .ml-tools>.btn{min-height:40px}
+.page .btn,.page .iconBtn,.page .hpChip,.page .hpSeg button,#players .vx-btn{transition:background-color .16s ease,border-color .16s ease,box-shadow .16s ease}
+.page .btn.red{background:var(--vx-danger);color:#fff;border-color:#e05a72}
+#mpResetDialog .mp-reset-cancel{background:var(--vx-control)!important;color:var(--text)!important;border:1px solid var(--vx-control-edge)}
+#mpResetDialog .mp-reset-ok{background:var(--vx-danger)!important;color:#fff!important;border:1px solid #e05a72}
+#mpResetDialog button{font-weight:750;min-height:44px}
+#mpResetDialog h3{font-weight:800;color:var(--text)}
+#mpResetDialog p{color:var(--muted)}
+@media(prefers-reduced-motion:reduce){.page button,.page a,.footer .tab{transition:none!important;animation:none!important}}
 """
 
 
