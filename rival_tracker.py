@@ -884,6 +884,17 @@ html[data-theme=light] #rivals .rv-pitch img,html[data-theme=light] .rv-history-
 #rivals .rv-loss-cell small{font-size:11px;color:var(--rv-muted);line-height:1.15}
 @media(max-width:500px){#rivals .rv-threat-row{font-size:12px}#rivals .rv-threat-head{font-size:10px}#rivals .rv-loss-cell small{font-size:10px}}
 
+
+/* Native dialog top-layer is outside the root filter compositing group.
+   Do not apply the document's portrait counter-filter again inside it. */
+html[data-theme=light] .rv-playing-dialog img,
+html[data-theme=light] .rv-history-dialog img,
+html[data-theme=light] .rv-history-dialog .rv-pitch{filter:none!important}
+html[data-theme=light] .rv-playing-dialog,
+html[data-theme=light] .rv-history-dialog{color:#142c3e;background:#f4f8fc;border-color:#b6cddd;--panel:#fff;--panel2:#e8f0f7;--text:#142c3e;--muted:#435d70;--line:#c6d7e4;--cyan:#12618d}
+html[data-theme=light] #rivals img{filter:hue-rotate(180deg) invert(1)}
+html[data-theme=light] #rivals .rv-pitch img{filter:none}
+
 '''
 
 JS = r'''
