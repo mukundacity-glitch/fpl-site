@@ -231,6 +231,62 @@ const {execFileSync}=require('node:child_process');
   await page.locator('#rivals').getByText('Test Rival 179777',{exact:false}).first().waitFor();
   await page.getByRole('button',{name:'Remove manager 179777'}).click();
   assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('vortex_rivals_v1'))),[]);
+
+  await page.setViewportSize({width:1440,height:900});
+  await page.evaluate(()=>{
+    const ps=['GK','DEF','DEF','DEF','MID','MID','MID','MID','MID','FWD','FWD','GK','DEF','DEF','FWD'];
+    const players=ps.map((position,i)=>({id:i+1,name:'Plan '+(i+1),position,team_id:Math.floor(i/3)+1,team_short:'TST',price_tenths:55,selling_price_tenths:52,selected_by_percent:10,xmins:85,has_temporary_code:true,weeks:Array.from({length:10},(_,j)=>({gw:15+j,xpts:4,fixtures:[{opp_short:'BOU',home:true,fdr:2.5}]}))}));
+    const extras=[21,22,23].map((id,i)=>({...players[1],id,name:'New '+id,team_id:10+i,price_tenths:60+i,selling_price_tenths:60+i}));
+    MP.data={gw:15,horizon:10,candidates:players.concat(extras),model:{source:{}},paths:[{weeks:[{all_players:players,starters:players.slice(0,11),bench:players.slice(11),captain_id:5,vice_id:6}]}]};
+    MP.draft={gw:15,steps:{},bank:20,ft:2};MP.key='test_plan_pitch';MP.wi=0;MP.out=0;MP.subId=0;MP.pitchList=false;MP.error='';MP.undo=[];MP.redo=[];
+    // Isolate fixture lineup from Home's separate API state.
+    mpInitial=()=>null;
+    MP.weeks=mpRecalc(MP.draft);
+    document.querySelectorAll('.page').forEach(e=>e.classList.remove('active'));
+    document.querySelector('#manualplan').classList.add('active');
+    renderManualPlan();
+  });
+  await page.locator('#manualplan .mp-pitch button[data-mpid="2"]').click();
+  await page.locator('#mpPopover.mp-pitch-pop').waitFor();
+  assert.equal(await page.locator('#mpPopover .mp-eight > div').count(),8);
+  assert(await page.locator('#mpPopover .mp-transfer-badge').isVisible());
+  assert(await page.locator('#mpPopover .mp-switch-badge').isVisible());
+  await page.locator('#mpPopover .mp-transfer-badge').click();
+  await page.evaluate(()=>mpBuy(21));
+  assert.equal(await page.locator('#manualplan .mp-transfer-reset').count(),1);
+  assert(await page.locator('#manualplan .mp-transfer-row').first().textContent().then(s=>s.includes('Plan 2')&&s.includes('£5.2m')&&s.includes('New 21')&&s.includes('£6.0m')));
+  // Complete transfer pills must remain on one line at desktop width.
+  await page.evaluate(()=>{
+    const w=MP.weeks[0],fixture={...w,moves:[
+      {out:'Muharemović',out_id:2,out_price:52,in:'Gabriel',in_id:21,in_price:82},
+      {out:'Tavernier',out_id:3,out_price:66,in:'B. Fernandes',in_id:23,in_price:116}
+    ]};
+    document.querySelector('#manualplan .mp-transfer-summary').outerHTML=mpTransferSummary(fixture);
+    mpFitTransferRows();
+  });
+  assert.equal(await page.locator('#manualplan .mp-transfer-row').count(),2);
+  assert(await page.locator('#manualplan .mp-transfer-row').evaluateAll(rows=>rows.every(row=>{
+    const children=[...row.children].map(e=>e.getBoundingClientRect());
+    const first=children[0];
+    return !row.classList.contains('mp-transfer-narrow')&&row.scrollWidth<=row.clientWidth+1&&children.every(r=>Math.abs((r.top+r.bottom)/2-(first.top+first.bottom)/2)<3)&&children.every((r,i)=>!i||r.left>=children[i-1].right-1);
+  })));
+  await page.setViewportSize({width:375,height:700});
+  await page.evaluate(()=>mpFitTransferRows());
+  assert(await page.locator('#manualplan .mp-transfer-row').evaluateAll(rows=>rows.every(row=>row.scrollWidth<=row.clientWidth+1)));
+  await page.setViewportSize({width:1440,height:900});
+  await page.evaluate(()=>renderManualPlan());
+  await page.evaluate(()=>{mpReplace(21);mpBuy(22)});
+  assert.equal(await page.locator('#manualplan .mp-transfer-reset').count(),1);
+  await page.locator('#manualplan .mp-transfer-reset').first().click();
+  assert.deepEqual(await page.evaluate(()=>[MP.weeks[0].bank,MP.weeks[0].n,MP.weeks[0].nextFt,MP.weeks[0].players.some(p=>p.id===2)]),[20,0,3,true]);
+  await page.locator('#manualplan .mp-pitchslot').filter({has:page.locator('button[data-mpid="2"]')}).hover();
+  await page.getByRole('button',{name:'Switch Plan 2',exact:true}).click();
+  assert.equal(await page.evaluate(()=>MP.subId),2);
+  await page.evaluate(()=>mpCancelSub());
+  await page.setViewportSize({width:375,height:700});
+  await page.locator('#manualplan .mp-pitch button[data-mpid="2"]').click();
+  assert(await page.locator('#mpPopover').evaluate(e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight+1}));
+  await page.locator('#mpPopover .mp-close').click();
   console.log('Rival Tracker browser smoke passed: saved IDs, add/remove, real tab, dual pitch, bench, captain, compact mobile layout and differential comparison.');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

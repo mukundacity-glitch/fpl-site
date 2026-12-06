@@ -22,6 +22,7 @@ import home_history
 import graphic_share
 import rival_tracker
 import mini_league
+import plan_pitch_controls
 import asyncio
 
 def _yt_feed_four(xml, cid):
@@ -102,7 +103,7 @@ def web_html():
     # Live rank sampling has separate state and remains explicitly unavailable in this hosted beta.
     page = _replace_once(page, "async function liveRankStart(){",
         "async function liveRankStart(){toast('Live-rank sampling requires a durable worker and is not available in the hosted beta.');return;")
-    return mini_league.apply(rival_tracker.apply(graphic_share.apply(page)))
+    return plan_pitch_controls.apply(mini_league.apply(rival_tracker.apply(graphic_share.apply(page))))
 
 
 def _response(environ, start_response, code, body, content_type="application/json; charset=utf-8", extra=()):
