@@ -1,7 +1,7 @@
 name: VORTEX preview checks
 on:
   pull_request:
-    branches: [main]
+    branches: [main, vercel-python-preview]
     paths:
       - 'vortex_web.py'
       - 'home_pitch_matrix.py'
