@@ -59,5 +59,17 @@ async def home_history():
                 return await vortex.fpl_get(f"event/{int(e['id'])}/live/", 86400 if e.get("finished") and e.get("data_checked") else 1800, allow_fail=True)
             except Exception:
                 return None
-    return history_payload(events, await asyncio.gather(*(one(e) for e in events)),
-                           next_gw=vortex.next_planning_gw(boot))
+    results = await asyncio.gather(*(one(e) for e in events))
+    # Only fill unavailable settled weeks from the local verified season archive.
+    # Live results and current successful official calls retain precedence.
+    if any(not isinstance(r, dict) or not r.get("elements") for r in results):
+        try:
+            from historical_archive import archived_actuals, official_season
+            stored = await asyncio.to_thread(archived_actuals, official_season(boot))
+            results = [stored.get(int(e["id"]), r)
+                       if e.get("finished") and e.get("data_checked")
+                       and (not isinstance(r, dict) or not r.get("elements")) else r
+                       for e, r in zip(events, results)]
+        except (ValueError, OSError, KeyError):
+            pass
+    return history_payload(events, results, next_gw=vortex.next_planning_gw(boot))

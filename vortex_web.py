@@ -19,6 +19,7 @@ from urllib.parse import quote, parse_qs
 import FPL_VORTEX_9_1_0 as vortex
 import home_pitch_matrix
 import home_history
+import historical_archive
 import graphic_share
 import rival_tracker
 import mini_league
@@ -410,6 +411,18 @@ def app(environ, start_response):
             meta = {"fetched_at": datetime.fromtimestamp(stamp, timezone.utc).isoformat() if stamp else None,
                     "stale": not stamp or time.time() - stamp > 1800}
             return _response(environ, start_response, 200, json.dumps({**boot, "_vortex_source": meta}, ensure_ascii=False).encode())
+        if path == "/api/historical-forecast" and method == "GET":
+            params = parse_qs(query)
+            try:
+                season = historical_archive.season_key(params.get("season", [""])[0])
+                before = historical_archive.integer(int(params.get("before_gw", ["0"])[0]), 1, 39)
+            except (ValueError, TypeError):
+                return err(400, "Invalid historical season or gameweek.")
+            try:
+                data = historical_archive.historical_summary(season, before)
+            except (ValueError, OSError, KeyError):
+                return err(503, "Verified historical forecast archive unavailable.")
+            return _response(environ, start_response, 200, json.dumps(data, ensure_ascii=False, allow_nan=False).encode())
         if path == "/api/home-history" and method != "POST":
             with _history_lock:
                 now = time.monotonic()
