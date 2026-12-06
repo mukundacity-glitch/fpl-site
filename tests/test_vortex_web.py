@@ -219,7 +219,7 @@ assert.equal(vxTopFitRows(1200,53,181),19);
         for marker in ("vxRememberPlayer", "vxProfileSummary", "RECENT FORM",
                        "vxKitPortrait", "vxOneName", "vxFitNames",
                        "vxProfileReturnFocus", "vxEnhancePlayers",
-                       "mpProfile(id,'plan')", "mpProfile(${p.id},'legacyplanner')",
+                       "mpPlayer(id,true)", "mpProfile(${p.id},'legacyplanner')",
                        "T=state.teamMatrix?.teams||[]",
                        "value=matrixWeekValue(t,'XG',gw)",
                        "vortexMetricRound(r.value,2).toFixed(2)"):
