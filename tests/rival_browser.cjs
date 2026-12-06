@@ -39,6 +39,8 @@ const {execFileSync}=require('node:child_process');
     ['YouTube','https://youtube.com/@fplvortex?si=EuDK4OY9_J8zduD1'],['Discord','https://discord.gg/b2npa8EgH'],['Telegram','https://t.me/FPLVortexDailyBot'],['X','https://x.com/FPLVORTEXM'],['TikTok','https://www.tiktok.com/@fpl_vortex']]);
   assert(await community.evaluate(e=>e.getBoundingClientRect().height<=55));
   assert.equal(await page.locator('#pitch .hxSoc').count(),0);
+  assert(await community.evaluate(e=>e.parentElement.tagName==='MAIN'&&e===e.parentElement.lastElementChild));
+  assert(await page.locator('#pitch').evaluate(e=>!e.textContent.includes('Actual official FPL statistics. AVG = earlier played gameweeks')));
 
   assert.deepEqual(await page.locator('#tabsBottom [data-tab]').evaluateAll(es=>es.map(e=>e.dataset.tab)),['pitch','manualplan','rivals','players','planner']);
   assert.equal(await page.locator('#moreMenu [data-tab=rivals]').count(),0);
@@ -190,6 +192,9 @@ const {execFileSync}=require('node:child_process');
   assert(await page.locator('#minileague').getByText('GAMEWEEK 14 · CURRENT PAGE',{exact:true}).isVisible());
   await page.getByRole('button',{name:'SEASON STATS',exact:true}).click();
   assert(await page.locator('#minileague .ml-chip').first().isVisible());
+  await page.locator('#minileague .ml-chip .vx-chip-mark[data-chip="BB"]').first().waitFor();
+  assert.equal(await page.locator('#minileague .ml-chip .vx-chip-mark[data-chip="BB"]').first().getAttribute('aria-hidden'),'true');
+  assert(await community.evaluate(e=>e===e.parentElement.lastElementChild));
   await page.getByRole('button',{name:'HISTORY',exact:true}).click();
   assert.equal(await page.locator('#minileague .ml-chart').count(),1);
   await page.getByRole('button',{name:'ALL LEAGUES',exact:true}).click();
