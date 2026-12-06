@@ -53,6 +53,19 @@ class PreviewTests(unittest.TestCase):
         platform.update(VERCEL_ENV="preview", VERCEL_PROJECT_ID="unrecognized")
         self.assertEqual(self.request(authenticated=False, platform=platform)["status"], 401)
 
+    def test_premium_theme_only_adds_css(self):
+        import re
+        from vortex_web import web_html
+        with patch("vortex_web.apply_premium_theme", side_effect=lambda page: page):
+            baseline = web_html()
+        styled = web_html()
+        self.assertEqual(styled.count("/* VORTEX_PREMIUM_BEGIN */"), 1)
+        stripped = re.sub(r"\n/\* VORTEX_PREMIUM_BEGIN \*/.*?/\* VORTEX_PREMIUM_END \*/\n", "", styled, count=1, flags=re.S)
+        self.assertEqual(stripped, baseline, "Presentation upgrade must preserve every existing HTML element, script and style")
+        self.assertIn("--vx-accent:#55dce7", styled)
+        self.assertIn("--vx-control:#142b3e", styled)
+        self.assertIn("--vx-action:#087c59", styled)
+
     def test_actual_homepage(self):
         result = self.request()
         self.assertEqual(result["status"], 200)
