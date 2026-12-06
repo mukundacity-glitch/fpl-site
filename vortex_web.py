@@ -189,6 +189,13 @@ def app(environ, start_response):
     if not _slots.acquire(timeout=5):
         return err(429, "Hosted preview is busy. Retry shortly.", [("Retry-After", "5")])
     try:
+        if path == "/api/home-bootstrap" and method != "POST":
+            boot = asyncio.run(vortex.bootstrap())
+            from datetime import datetime, timezone
+            stamp = vortex.CACHE_META.get("bootstrap-static/", 0)
+            meta = {"fetched_at": datetime.fromtimestamp(stamp, timezone.utc).isoformat() if stamp else None,
+                    "stale": not stamp or time.time() - stamp > 1800}
+            return _response(environ, start_response, 200, json.dumps({**boot, "_vortex_source": meta}, ensure_ascii=False).encode())
         if path == "/api/home-history" and method != "POST":
             with _history_lock:
                 now = time.monotonic()
