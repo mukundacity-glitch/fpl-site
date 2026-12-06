@@ -486,7 +486,7 @@ const {execFileSync}=require('node:child_process');
   // Rival management remains on the dedicated Rival Tracker, not Plan.
   await page.locator('#tabsBottom [data-tab=rivals]').click();
   await page.locator('#rvId').fill('179777');
-  await page.locator('#rivals').getByRole('button',{name:'Add rival',exact:false}).click();
+  await page.getByRole('button',{name:'ADD MANAGER',exact:true}).click();
   await page.waitForFunction(()=>JSON.parse(localStorage.getItem('vortex_rivals_v1')||'[]').includes('179777'));
   await page.locator('#tabsBottom [data-tab=manualplan]').click();
   assert.equal(await page.locator('#mpRivalId').count(),0);
