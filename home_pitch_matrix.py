@@ -188,7 +188,7 @@ def home_net_points_view(page):
             raise RuntimeError("Home score anchor changed: " + old[:80])
         page = page.replace(old, new, 1)
     once("state.entry=d.entry||state.entry;state.history=d.history||state.history;", "state.entry=d.entry||state.entry;state.history=d.history||state.history;state.homeHit=d.public_picks_available?{manager:String(mid),gw:Number(d.gw),cost:mpNum(d.entry_history?.event_transfers_cost)}:null;")
-    once("function topSummary(){let sc=liveScore()", HOME_NET_JS + "\\nfunction topSummary(){let sc=vxHomeNetScore()")
+    once("function topSummary(){let sc=liveScore()", HOME_NET_JS + "\nfunction topSummary(){let sc=vxHomeNetScore()")
     once("${(+sc.value||0).toFixed(sc.label==='LIVE'?0:1)}</b><span>${sc.label}</span>", "${sc.display}</b><span>${sc.label}</span>${sc.detail}")
     return page
 
