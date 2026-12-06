@@ -33,10 +33,10 @@ const {execFileSync}=require('node:child_process');
   await page.goto('https://vortex.test/');
   const community=page.locator('#vxCommunityStrip');
   await community.waitFor();
-  assert.equal(await community.locator('a svg').count(),4);
+  assert.equal(await community.locator('a svg').count(),5);
   assert.equal((await community.textContent()).trim(),'');
   assert.deepEqual(await community.locator('a').evaluateAll(els=>els.map(e=>[e.getAttribute('aria-label'),e.getAttribute('href')])),[
-    ['YouTube','https://youtube.com/@fplvortex?si=EuDK4OY9_J8zduD1'],['Discord','https://discord.gg/b2npa8EgH'],['Telegram','https://t.me/FPLVortexDailyBot'],['X','https://x.com/FPLVORTEXM']]);
+    ['YouTube','https://youtube.com/@fplvortex?si=EuDK4OY9_J8zduD1'],['Discord','https://discord.gg/b2npa8EgH'],['Telegram','https://t.me/FPLVortexDailyBot'],['X','https://x.com/FPLVORTEXM'],['TikTok','https://www.tiktok.com/@fpl_vortex']]);
   assert(await community.evaluate(e=>e.getBoundingClientRect().height<=55));
   assert.equal(await page.locator('#pitch .hxSoc').count(),0);
 
@@ -164,9 +164,9 @@ const {execFileSync}=require('node:child_process');
       const p=t.parentElement,box=p.getBoundingClientRect(),style=getComputedStyle(p);
       const right=box.right-parseFloat(style.paddingRight)-parseFloat(style.borderRightWidth);
       const names=[...t.querySelectorAll('.ml-cap-name')];
-      return t.getBoundingClientRect().right<=right+2&&t.scrollWidth<=t.clientWidth+2&&names.every(n=>{const range=document.createRange();range.selectNodeContents(n);const rs=range.getClientRects();return rs.length===1&&getComputedStyle(n).whiteSpace==='nowrap'&&rs[0].right<=right+2})&&[...t.querySelectorAll('.ml-cap img')].every(i=>i.getBoundingClientRect().height===48);
+      return {width:innerWidth,right,tableRight:t.getBoundingClientRect().right,scroll:t.scrollWidth,client:t.clientWidth,reflow:t.classList.contains('ml-reflow'),names:names.map(n=>{const range=document.createRange();range.selectNodeContents(n);const rs=range.getClientRects();return {text:n.textContent,lines:rs.length,space:getComputedStyle(n).whiteSpace,right:rs[0]?.right}}),images:[...t.querySelectorAll('.ml-cap img')].map(i=>i.getBoundingClientRect().height)};
     });
-    assert(ok,'League table or player name overflow');
+    assert(ok.tableRight<=ok.right+2&&ok.scroll<=ok.client+2&&ok.names.every(n=>n.lines===1&&n.space==='nowrap'&&n.right<=ok.right+2)&&ok.images.every(h=>h===48),'League table or player name overflow: '+JSON.stringify(ok));
   };
   await assertFit();
   await page.getByRole('button',{name:'COLUMNS',exact:true}).click();
