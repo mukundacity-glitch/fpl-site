@@ -199,6 +199,16 @@ def app(environ, start_response):
             return _response(environ, start_response, 200, json.dumps(result, ensure_ascii=False).encode())
         if path.startswith("/api/rivals/") and method != "POST":
             parts = path.removeprefix("/api/rivals/").split("/")
+            if len(parts) == 3 and parts[1] == "rank-insights":
+                if not rival_tracker.valid_id(parts[0]) or parts[2] not in ("10000","100000"):
+                    return err(400, "Invalid manager or rank group.")
+                try:
+                    result = asyncio.run(rival_tracker.rank_snapshot(int(parts[0]), int(parts[2])))
+                except ValueError:
+                    return err(404, "Published rank insights unavailable.")
+                except Exception:
+                    return err(502, "Official FPL rank data temporarily unavailable.")
+                return _response(environ, start_response, 200, json.dumps(result, ensure_ascii=False).encode())
             if len(parts) == 3 and parts[1] == "transfers":
                 if not rival_tracker.valid_id(parts[0]) or not parts[2].isdigit() or len(parts[2]) > 2 or not 1 <= int(parts[2]) <= 38:
                     return err(400, "Invalid FPL manager ID or gameweek.")
