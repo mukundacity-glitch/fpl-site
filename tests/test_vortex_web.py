@@ -93,6 +93,47 @@ init().then(()=>{assert.deepEqual(calls,['manager','catalog']);assert.equal(stat
         self.assertIn("localStorage.setItem('vortex_manager',String(mid))", page)
         self.assertIn("setInterval(()=>retrySavedManager()", page)
 
+    def test_plan_season_matrix_uses_canonical_builder_and_preserves_auth(self):
+        from unittest.mock import AsyncMock
+        payload = {"gw": 15, "horizon": 24, "teams": [], "source": "VORTEX canonical FDR"}
+        with patch("vortex_web.vortex.team_matrix", new_callable=AsyncMock, return_value=payload) as build:
+            self.assertEqual(self.request("/api/plan-fixture-matrix", authenticated=False)["status"], 401)
+            build.assert_not_awaited()
+            result = self.request("/api/plan-fixture-matrix")
+            self.assertEqual(result["status"], 200)
+            self.assertEqual(json.loads(result["body"]), payload)
+            build.assert_awaited_once_with(38, plan_season=True)
+        with patch("vortex_web.vortex.team_matrix", new_callable=AsyncMock, side_effect=RuntimeError("stale")):
+            self.assertEqual(self.request("/api/plan-fixture-matrix")["status"], 502)
+
+    def test_plan_season_matrix_window_and_fixture_weighting(self):
+        import asyncio
+        from unittest.mock import AsyncMock
+        import FPL_VORTEX_9_1_0 as model
+        def index(fx, teams, gw, horizon):
+            rows = [[] for _ in range(horizon)]
+            if horizon:
+                rows[0] = [{"opp": 2, "overall_fdr": 1, "home": True, "xg": 1.5, "cs_probability": .25, "source": "VORTEX canonical FDR"},
+                           {"opp": 2, "overall_fdr": 3, "home": False, "xg": 1.5, "cs_probability": .25, "source": "VORTEX canonical FDR"}]
+            if horizon > 2:
+                rows[2] = [{"opp": 2, "overall_fdr": 5, "home": True, "xg": 1.5, "cs_probability": .25, "source": "VORTEX canonical FDR"}]
+            return {1: rows, 2: [[] for _ in range(horizon)]}
+        teams = {1: {"id": 1, "code": 1, "short_name": "A"}, 2: {"id": 2, "code": 2, "short_name": "B"}}
+        with patch.object(model, "bootstrap", new_callable=AsyncMock, return_value={}), patch.object(model, "fixtures", new_callable=AsyncMock, return_value=[]), patch.object(model, "maps", return_value=({}, teams)), patch.object(model, "next_planning_gw", return_value=15), patch.object(model, "fixture_index", side_effect=index):
+            home = asyncio.run(model.team_matrix(38))
+            plan = asyncio.run(model.team_matrix(38, plan_season=True))
+            self.assertEqual(home["horizon"], 10)
+            self.assertEqual(plan["horizon"], 24)
+            self.assertEqual(plan["teams"][0]["weeks"][-1]["gw"], 38)
+            self.assertEqual(plan["teams"][0]["avg_fdr"], 3.0)
+            self.assertEqual(plan["teams"][0]["weeks"][1]["fixtures"], [])
+            self.assertEqual(len(plan["teams"][0]["weeks"][0]["fixtures"]), 2)
+            self.assertEqual(plan["teams"][0]["weeks"][:10], home["teams"][0]["weeks"])
+        with patch.object(model, "bootstrap", new_callable=AsyncMock, return_value={}), patch.object(model, "fixtures", new_callable=AsyncMock, return_value=[]), patch.object(model, "maps", return_value=({}, teams)), patch.object(model, "next_planning_gw", return_value=38), patch.object(model, "fixture_index", side_effect=index):
+            plan = asyncio.run(model.team_matrix(38, plan_season=True))
+            self.assertEqual(plan["horizon"], 1)
+            self.assertEqual(plan["teams"][0]["weeks"][0]["gw"], 38)
+
     def test_hosted_client_uses_synchronous_endpoints(self):
         page = self.request()["body"]
         self.assertIn(b"Computing VORTEX paths", page)
