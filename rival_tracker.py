@@ -895,6 +895,14 @@ html[data-theme=light] .rv-history-dialog{color:#142c3e;background:#f4f8fc;borde
 html[data-theme=light] #rivals img{filter:hue-rotate(180deg) invert(1)}
 html[data-theme=light] #rivals .rv-pitch img{filter:none}
 
+
+.rv-history-dialog .ml-team-transfer{display:grid;grid-template-columns:minmax(0,1fr) auto auto minmax(0,1fr) auto;gap:5px;align-items:center;padding:4px;border-bottom:1px solid var(--line);font-weight:800}
+.rv-history-dialog .ml-team-transfers .rv-identity{display:flex;gap:4px;align-items:center;background:none;border:0;color:inherit;font:inherit;text-align:left;padding:0;min-width:0;cursor:pointer}
+.rv-history-dialog .ml-team-transfers .rv-avatar{width:40px;height:48px;flex:0 0 40px}
+.rv-history-dialog .ml-team-transfers .rv-history-photo{width:100%;height:100%;object-fit:contain}
+.rv-history-dialog .ml-team-transfers .rv-clubline{display:none}
+.rv-history-dialog .ml-team-transfers .rv-identity-text{overflow-wrap:anywhere}
+
 '''
 
 JS = r'''
@@ -953,11 +961,13 @@ async function rvChipOpen(mid,gw,mode='chip'){
  dlg.innerHTML='<header><h2 id="rvHistoricalTitle">GW '+gw+' · '+(mode==='league'?'TEAM VIEW':'CHIP SQUAD')+'</h2><button type="button" class="rv-dialog-close" aria-label="Close historical squad" onclick="this.closest(\'dialog\').close()">×</button></header><div class="rv-history-content" role="status">Loading published squad…</div>';
  if(!dlg.open)dlg.showModal();
  try{
-  const d=await api('/api/rivals/'+mid+'/gw/'+gw,{timeout:45000,retries:0});
+  let d=mode==='league'?await api('/api/rivals/'+mid,{timeout:45000,retries:0}):null;
+  if(!d||d.pick_gw!==gw)d=await api('/api/rivals/'+mid+'/gw/'+gw,{timeout:45000,retries:0});
   if(RV.historyToken!==token||!dlg.open)return;
   if(+d.id!==+mid||d.pick_gw!==gw||d.players?.length!==15)throw Error('Requested historical squad unavailable');
   dlg.querySelector('#rvHistoricalTitle').textContent=(d.manager||d.team)+' · '+rvChipName(d.chip)+' · GW '+gw;
-  dlg.querySelector('.rv-history-content').innerHTML='<p>Published picks and historical GW points. Current official player photos and club crests.</p><div id="rvHistoricalPitch">'+rvPitch(d,null)+'</div>';
+  dlg.querySelector('.rv-history-content').innerHTML='<p>'+(mode==='league'?'Published team · live points when available.':'Published picks and historical GW points.')+' Current official player photos and club crests.</p><div id="rvHistoricalPitch">'+rvPitch(d,null)+'</div>'+(mode==='league'?'<div class="ml-team-transfers" role="status">Loading transfers…</div>':'');
+  if(mode==='league'){try{const tr=await api('/api/rivals/'+mid+'/transfers/'+gw,{timeout:45000,retries:0});if(RV.historyToken===token&&dlg.open&&tr.gw===gw&&+tr.id===+mid)dlg.querySelector('.ml-team-transfers').innerHTML='<h3>GW '+gw+' TRANSFERS · '+rvNum(tr.count)+' ('+(tr.hits==null?'—':rvDiff(-tr.hits))+')</h3>'+((tr.rows||[]).map(row=>'<div class="ml-team-transfer">'+(row.out?rvIdentity(row.out,row.out.name):'—')+'<b>'+rvNum(row.out?.points)+'</b><span>→</span>'+(row.in?rvIdentity(row.in,row.in.name):'—')+'<b>'+rvNum(row.in?.points)+'</b></div>').join('')||'<p>'+(tr.complete?'NO TRANSFERS':'Transfer records unavailable')+'</p>')+'<p>RAW POINTS DIFFERENCE AFTER HITS: <b>'+rvDiff(tr.delta)+'</b></p>'}catch(_){if(RV.historyToken===token&&dlg.open)dlg.querySelector('.ml-team-transfers').textContent='Transfer records unavailable.'}}
  }catch(e){if(RV.historyToken===token&&dlg.open)dlg.querySelector('.rv-history-content').textContent=e.message||'Historical squad unavailable.'}
 }
 function rvTrackedEO(p,gw){
