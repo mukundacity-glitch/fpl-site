@@ -110,6 +110,34 @@ class PreviewTests(unittest.TestCase):
         self.assertEqual(result["video_id"], "00000000005")
         self.assertEqual(result["videos"][-1]["video_id"], "00000000002")
 
+    def test_home_dashboard_stage3(self):
+        from vortex_web import web_html
+        page = web_html()
+        for marker in ('id="homeHistory"', 'id="homeInjuries"', 'vxNextPriceMidnight',
+                       'price_change_projections', 'price_change_percent', 'vxPriceCountdown',
+                       'repeat(3,minmax(0,1fr))', '1800000', '500x500/', 'matrix-avg'):
+            self.assertIn(marker, page)
+
+    def test_official_history_prior_average_and_latest_four(self):
+        from home_history import history_payload
+        events = [{"id": i, "finished": i < 6} for i in range(1, 7)]
+        results = [
+            {"elements": [{"id": 1, "stats": {"minutes": 90, "total_points": i}},
+                          {"id": 2, "stats": {"minutes": 0, "total_points": 0}}]}
+            for i in range(1, 7)
+        ]
+        data = history_payload(events, results)
+        self.assertEqual(data["weeks"], [3, 4, 5, 6])
+        self.assertEqual(data["earlier"], [1, 2])
+        self.assertEqual(data["players"]["1"]["avg"]["total_points"], 1.5)
+        self.assertEqual(data["players"]["1"]["weeks"]["6"]["total_points"], 6.0)
+        self.assertEqual(data["live"], [6])
+        self.assertNotIn("2", data["players"])
+        results[0] = None
+        missing = history_payload(events, results)
+        self.assertNotIn(1, missing["available"])
+        self.assertEqual(missing["players"]["1"]["avg"]["total_points"], 2.0)
+
     def test_logo(self):
         result = self.request("/logo.png")
         self.assertEqual(result["status"], 200)
