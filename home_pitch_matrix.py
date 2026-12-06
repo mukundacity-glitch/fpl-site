@@ -14,7 +14,8 @@ def apply(page):
         raise RuntimeError("Home style anchor changed")
     page = compact_matrix_header(page)
     page = readable_profile(page)
-    return page.replace("</style></head>", PATCH["css"] + COMPACT_CSS + PROFILE_CSS + "\n</style></head>", 1)
+    page = forecast_history_view(page)
+    return page.replace("</style></head>", PATCH["css"] + COMPACT_CSS + PROFILE_CSS + FORECAST_CSS + "\n</style></head>", 1)
 
 def compact_matrix_header(page):
     """Update only the hosted Home matrix header and profile history typography."""
@@ -116,4 +117,65 @@ html[data-theme=light] .mp-profile .mp-profsect h4,html[data-theme=light] .mp-pr
 .mp-profile .vxProfileFixtureTable .matrixCell small,.mp-profile .mp-profilefixtures .matrixCell small{font-size:12px!important;white-space:nowrap}
 .mp-profile .vxProfileFixtureTable tbody tr:last-child b{font-size:15px}
 .mp-profile .vxProfileFixtureTable th:first-child{font-size:13px}
+"""
+
+def forecast_history_view(page):
+    """Reuse the existing player pool, gameweek matrix and history table controls."""
+    def once(old, new):
+        nonlocal page
+        if page.count(old) != 1:
+            raise RuntimeError("Forecast view anchor changed: " + old[:80])
+        page = page.replace(old, new, 1)
+    once("let vxHistoryMetric='total_points';", "let vxHistoryMetric='xpts';")
+    once("const vxHistoryMetrics=[", "const vxHistoryMetrics=[['xpts','xPts FORECAST'],")
+    once("history:{k:'avg',dir:-1},injury:", "history:{k:'avg',dir:-1},forecast:{k:'avg',dir:-1},injury:")
+    once("history:0,injury:0", "history:0,forecast:0,injury:0")
+    once("function vxRenderHistory(players,tmap){", FORECAST_JS + "\nfunction vxRenderHistory(players,tmap){\n if(vxHistoryMetric==='xpts'){vxRenderForecast(players,tmap);return}")
+    once("vxHomePages.history=0;homeRender()", "vxHomePages.history=0;vxHomePages.forecast=0;homeRender()")
+    once("['player','PLAYER'],['avg',earlier.length?", "['player','PLAYER'],['avg',earlier.length?")
+    return page
+
+FORECAST_JS = r"""
+function vxForecastSelect(){
+ return '<select class="input vxHistorySelect" aria-label="Gameweek statistic" data-vx-focus="history-metric" onchange="vxHistoryMetric=this.value;vxHomePages.history=0;vxHomePages.forecast=0;homeRender()">'+vxHistoryMetrics.map(([k,l])=>'<option value="'+k+'" '+(k===vxHistoryMetric?'selected':'')+'>'+esc(l)+'</option>').join('')+'</select>'
+}
+async function vxForecastRetry(){
+ try{await ensurePlayerDb(true)}catch(e){toast(e.message||'Forecast unavailable')}finally{homeRender()}
+}
+function vxRenderForecast(players,tmap){
+ const root=$('#homeHistory');if(!root)return;
+ const gw=Number(state.teamMatrix?.gw),gws=Number.isInteger(gw)&&gw>=1&&gw<=38?Array.from({length:Math.min(5,39-gw)},(_,i)=>gw+i):[];
+ const pool=new Map((state.playerDb||[]).filter(p=>!p._fallback&&Array.isArray(p.weeks)&&+p.weeks[0]?.gw===gw).map(p=>[+p.id,p]));
+ const rows=players.filter(p=>!p.removed&&pool.has(+p.id)).map(p=>{
+   const model=pool.get(+p.id),r={p,model,player:p.web_name,avg:null};
+   for(const g of gws)r['gw'+g]=mpNum(model.weeks.find(w=>+w.gw===g)?.xpts);
+   return r
+ });
+ if(!gws.length||!rows.length){
+   vxHomePut(root,'<div class="hp"><div class="hpHead"><h3>PAST + NEXT 5 GW FORECAST</h3>'+vxForecastSelect()+'</div><div class="hpEmpty">Waiting for the existing VORTEX player forecasts and canonical fixtures.</div><button class="btn" onclick="vxForecastRetry()">RETRY</button></div>');return
+ }
+ const sort=vxHomeSortState.forecast;
+ if(sort.k==='avg'||(sort.k.startsWith('gw')&&!gws.includes(+sort.k.slice(2))))sort.k='gw'+gw;
+ const cols=[['player','PLAYER'],['avg',gw>1?'AVG xPts GW1–'+(gw-1):'PAST xPts'],...gws.map(g=>['gw'+g,'GW'+g])];
+ const note='Historical VORTEX xPts archive unavailable; past values are not reconstructed from actual points or official ep_next. Future xPts uses the existing player model. — = unavailable.';
+ const markup=vxHomePaged('forecast','PAST + NEXT 5 GW FORECAST',vxForecastSelect(),cols,rows,r=>'<tr><td>'+vxHomePlayer(r.p,tmap)+'</td><td class="vxForecastPast">—</td>'+gws.map(g=>{
+   const canonical=mpHomeWeek(r.model,g),fx=canonical?mpCompactVenue(sharedFixtureChip(r.model,g,'vxForecastFixture')):'<span class="vxForecastFixture blank">—</span>';
+   return '<td class="vxForecastCell">'+fx+'<b class="vxForecastPoints">'+mpFmt(r['gw'+g])+'</b></td>'
+ }).join('')+'</tr>',note,10);
+ vxHomePut(root,markup)
+}
+"""
+
+FORECAST_CSS = """
+#pitch #homeHistory .vxTable-forecast{font-family:var(--vx-font,Inter,system-ui,sans-serif);font-variant-numeric:tabular-nums;border-collapse:collapse!important}
+#pitch #homeHistory .vxTable-forecast th:first-child{width:30%!important}
+#pitch #homeHistory .vxTable-forecast th:nth-child(2){width:15%!important}
+#pitch #homeHistory .vxTable-forecast th:not(:first-child),#pitch #homeHistory .vxTable-forecast td:not(:first-child){text-align:center}
+#pitch #homeHistory .vxTable-forecast td,#pitch #homeHistory .vxTable-forecast th{border-bottom:1px solid var(--line);padding:5px 3px!important}
+#pitch #homeHistory .vxForecastFixture{display:block;border-radius:5px;padding:3px 1px;font-family:inherit;font-weight:800;font-size:clamp(10px,1vw,13px);line-height:1.15;white-space:nowrap;margin:1px 0;text-align:center}
+#pitch #homeHistory .vxForecastPoints{display:block;font-family:inherit;font-variant-numeric:tabular-nums;font-weight:800;font-size:14px!important;color:var(--text);line-height:1.3;margin-top:3px}
+#pitch #homeHistory .vxForecastPast{color:var(--muted)}
+#pitch #homeHistory .vxTable-history,#pitch #homeHistory .vxTable-history td,#pitch #homeHistory .vxTable-history th,#pitch #homeHistory .vxTable-history b{font-family:var(--vx-font,Inter,system-ui,sans-serif);font-variant-numeric:tabular-nums}
+#pitch #homeHistory .vxTable-history td,#pitch #homeHistory .vxTable-history th{border-color:var(--line)}
+@media(max-width:699px){#pitch #homeHistory .vxTable-forecast{min-width:560px!important}#pitch #homeHistory .vxHomeScroll{overflow-x:auto}}
 """
