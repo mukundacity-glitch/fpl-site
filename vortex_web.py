@@ -22,6 +22,7 @@ import home_studio
 import player_presentation
 import compact_views
 import plan_compact
+import optimization_layout
 import home_history
 import graphic_share
 import rival_tracker
@@ -236,7 +237,7 @@ def web_html():
     # Live rank sampling has separate state and remains explicitly unavailable in this hosted beta.
     page = _replace_once(page, "async function liveRankStart(){",
         "async function liveRankStart(){toast('Live-rank sampling requires a durable worker and is not available in the hosted beta.');return;")
-    return plan_compact.apply(compact_views.apply(player_presentation.apply(home_studio.apply(apply_premium_theme(plan_pitch_controls.apply(mini_league.apply(rival_tracker.apply(graphic_share.apply(page)))))))))
+    return optimization_layout.apply(plan_compact.apply(compact_views.apply(player_presentation.apply(home_studio.apply(apply_premium_theme(plan_pitch_controls.apply(mini_league.apply(rival_tracker.apply(graphic_share.apply(page))))))))))
 
 
 def _response(environ, start_response, code, body, content_type="application/json; charset=utf-8", extra=()):

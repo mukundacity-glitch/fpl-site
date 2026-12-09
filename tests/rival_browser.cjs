@@ -622,6 +622,41 @@ const {execFileSync}=require('node:child_process');
   assert.equal(await cand.locator(':scope > .btn').textContent(),'IN');
   assert(await cand.locator(':scope > .btn').isEnabled());
   console.log('Optimization candidate and Rival comparison geometry checks passed at narrow and wide viewport sizes.');
+  // Exercise actual optimization screen, not just its candidate list.
+  await page.evaluate(()=>{
+    const t=state.teamPlanner,base=t.data.candidates[0];
+    const positions=['GK','DEF','DEF','DEF','MID','MID','MID','MID','FWD','FWD','FWD','GK','DEF','DEF','MID'];
+    const squad=positions.map((position,i)=>({...base,id:98800+i,name:'Fixture '+(i+1),position,element_type:{GK:1,DEF:2,MID:3,FWD:4}[position],team_id:Math.floor(i/3)+1,weeks:Array.from({length:10},(_,j)=>({gw:15+j,xpts:3+j/10,fixtures:[{opp_short:'ARS',home:j%2===0,fdr:2.1}]}))}));
+    t.data.paths=[{id:'baseline',label:'Hold',weeks:Array.from({length:10},(_,j)=>({gw:15+j,all_players:squad,starters:squad.slice(0,11),bench:squad.slice(11),captain_id:squad[4].id,vice_id:squad[5].id,score_net:44+j,score:44+j,bank:20,ft_before:2,ft_after:3,hits:0,transfers:[]}))}];
+    t.data.model={source:{}};t.selected='baseline';t.wi=0;t.replaceOutId=0;state.tp90Entered=true;state.tpRun=null;renderPlanner();
+  });
+  const nav=page.locator('#planner .tpWeekGrid');
+  assert.equal(await nav.locator('button').count(),10);
+  for(const width of [320,375,412,768,1440]){
+    await page.setViewportSize({width,height:812});
+    const geo=await page.locator('#planner .tp90').evaluate(e=>{
+      const nav=e.querySelector('.tpWeekNav').getBoundingClientRect(),control=e.querySelector('.tp90Control').getBoundingClientRect(),pitch=e.querySelector('.tpPitch').getBoundingClientRect();
+      const buttons=[...e.querySelectorAll('.tpWeekGrid button')].map(b=>b.getBoundingClientRect());
+      return {ordered:nav.bottom<=control.top+1&&control.bottom<=pitch.top+1,inside:buttons.every(b=>b.left>=nav.left&&b.right<=nav.right+1),rows:new Set(buttons.map(b=>Math.round(b.top))).size};
+    });
+    assert(geo.ordered&&geo.inside&&geo.rows===(width<=700?2:1),'Optimization navigation layout '+width+' '+JSON.stringify(geo));
+    assert.equal(await page.locator('#planner .tpPitch .pCard').count(),15);
+  }
+  await page.setViewportSize({width:375,height:812});
+  for(let i=0;i<10;i++){
+    await page.getByRole('button',{name:'Gameweek '+(15+i),exact:true}).click();
+    assert.equal(await page.evaluate(()=>state.teamPlanner.wi),i);
+    assert((await page.locator('#planner .tpPitchHead h3').textContent()).includes('GW'+(15+i)));
+    assert.equal(await page.locator('#planner .tpPitch .pCard .stat').first().textContent(),(3+i/10).toFixed(1)+' xPts');
+    assert.equal(await nav.locator('button[aria-pressed=true]').count(),1);
+  }
+  assert(await page.getByRole('button',{name:'Next gameweek',exact:true}).isDisabled());
+  await page.getByRole('button',{name:'Previous gameweek',exact:true}).click();
+  assert.equal(await page.evaluate(()=>state.teamPlanner.wi),8);
+  await page.evaluate(()=>tpGoWeek(99));
+  assert.equal(await page.evaluate(()=>state.teamPlanner.wi),8);
+  console.log('Optimization 10-week selector, pitch order and all gameweek interactions passed.');
+
   console.log('Premium theme checks passed: unchanged canonical fixture palette, contrast, navigation across '+pages.length+' pages and keyboard focus.');
   console.log('Plan browser checks passed: actual replacement clicks, switch undo, replay FT, 20 clubs, range and responsive fixture layout, manager/rival persistence.');
   console.log('Rival Tracker browser smoke passed: saved IDs, add/remove, real tab, dual pitch, bench, captain, compact mobile layout and differential comparison.');
