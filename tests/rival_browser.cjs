@@ -132,6 +132,25 @@ const {execFileSync}=require('node:child_process');
   assert(await page.locator('#rivals .rv-market').getByText('2,500 IN',{exact:true}).isVisible());
   await page.locator('#rivals .rv-pop-row').first().waitFor();
   assert.equal(await page.locator('#rivals .rv-pop-row .rv-history-photo').count(),2);
+  // Regression: popular-transfer comparison must retain six aligned columns
+  // with both short and long player names at phone widths.
+  const comparison=page.locator('#rivals .rv-pop-row').first();
+  const originalNames=await comparison.locator('.rv-identity-text b').allTextContents();
+  await comparison.locator('.rv-identity-text b').evaluateAll(es=>{es[0].textContent='B. Fernandes';es[1].textContent='Calvert-Lewin'});
+  for(const width of [320,375,412,1440]){
+    await page.setViewportSize({width,height:812});
+    const geometry=await comparison.evaluate(row=>{
+      const children=[...row.children],boxes=children.map(e=>e.getBoundingClientRect()),r=row.getBoundingClientRect();
+      const mid=b=>(b.top+b.bottom)/2;
+      return {count:boxes.length,ordered:boxes.every((b,i)=>!i||b.left>=boxes[i-1].right-1),bounded:boxes.every(b=>b.left>=r.left-1&&b.right<=r.right+1),aligned:[0,2,4,5].every(i=>Math.abs(mid(boxes[i])-mid(boxes[0]))<2),
+        names:children.filter(e=>e.classList.contains('rv-identity')).map(e=>{const img=e.querySelector('.rv-avatar'),text=e.querySelector('.rv-identity-text'),a=img.getBoundingClientRect(),b=text.getBoundingClientRect();return {nonoverlap:a.right<=b.left+1||a.bottom<=b.top+1,visible:text.scrollWidth<=text.clientWidth+2}}),height:r.height};
+    });
+    assert.equal(geometry.count,6);
+    assert(geometry.ordered&&geometry.bounded&&geometry.aligned&&geometry.names.every(x=>x.nonoverlap&&x.visible)&&geometry.height<=100,'Rival popular transfer alignment '+width+' '+JSON.stringify(geometry));
+  }
+  await comparison.locator('.rv-identity-text b').evaluateAll((es,names)=>es.forEach((e,i)=>e.textContent=names[i]),originalNames);
+  await page.setViewportSize({width:1440,height:900});
+
   assert.equal(await page.locator('#rivals .rv-threat-row .rv-history-photo').count(),1);
   assert(await page.locator('#rivals .rv-threat-row').getByText('£7.0m',{exact:true}).isVisible());
   await page.getByRole('combobox',{name:'Rank transfer gameweek'}).selectOption('archive');
@@ -574,6 +593,35 @@ const {execFileSync}=require('node:child_process');
   assert.equal(forecastCheck.past,'—');
   assert.equal(forecastCheck.fixture,'TOT[H]');
   assert(forecastCheck.band&&forecastCheck.historyNote);
+
+  // Actual hosted Optimization renderer with a synthetic 10-week payload.
+  // Include the crest which previously became an unassigned grid child.
+  await page.evaluate(()=>{
+    const weeks=Array.from({length:10},(_,i)=>({gw:15+i,xpts:4.8,fixtures:[{opp_short:'ARS',home:i%2===0,fdr:2.1}]}));
+    const owned={id:98701,name:'Owned defender',position:'DEF',element_type:2,team_id:987,team_short:'TST',price_tenths:55,selling_price_tenths:55,xmins:85,weeks,has_temporary_code:true};
+    const candidate={...owned,id:98702,name:'Long-name Candidate',team_id:988,price_tenths:60,horizon_xpts:48,selected_by_percent:28.5,forecast_source:'VORTEX Estimated',badge_urls:['https://resources.premierleague.com/test-crest.png']};
+    state.teamPlanner={data:{gw:15,candidates:[candidate],paths:[{id:'baseline',weeks:[{gw:15,all_players:[owned],bank:20}]}]},selected:'baseline',wi:0,manual:{},replaceOutId:0,q:'',pos:'ALL',team:'ALL'};
+    document.querySelectorAll('.page').forEach(e=>e.classList.remove('active'));
+    const root=document.querySelector('#planner');root.classList.add('active');
+    root.innerHTML='<div class="tpShell tp90">'+tpCandidateRows()+'</div>';
+    vxEnhancePlayers();
+  });
+  const cand=page.locator('#planner .tpCand').first();
+  assert.equal(await cand.locator('.vxCandFixtures .fdrDot').count(),10);
+  assert.equal(await cand.locator(':scope > .vxCandIdentity img.badge').count(),1);
+  for(const width of [320,375,412,768,1440]){
+    await page.setViewportSize({width,height:812});
+    const geometry=await cand.evaluate(row=>{
+      const get=s=>row.querySelector(s).getBoundingClientRect(),r=row.getBoundingClientRect(),p=get('.vxCandIdentity'),s=get('.grow'),a=get(':scope > .btn'),f=get('.vxCandFixtures'),chips=[...row.querySelectorAll('.vxCandFixtures .fdrDot')].map(e=>e.getBoundingClientRect());
+      return {children:row.children.length,stats:s.width,height:r.height,nonoverlap:p.right<=s.left+1&&s.right<=a.left+1,fixturesBelow:f.top>=Math.max(p.bottom,s.bottom,a.bottom)-1,oneLine:chips.every(c=>Math.abs(c.top-chips[0].top)<2),bounded:f.left>=r.left-1&&f.right<=r.right+1&&a.right<=r.right+1};
+    });
+    assert(geometry.children===4&&geometry.stats>=100&&geometry.height<=150&&geometry.nonoverlap&&geometry.fixturesBelow&&geometry.oneLine&&geometry.bounded,'Optimization candidate overflow '+width+' '+JSON.stringify(geometry));
+    assert(await cand.locator(':scope > .btn').isDisabled());
+  }
+  await page.evaluate(()=>{state.teamPlanner.replaceOutId=98701;const root=document.querySelector('#planner');root.innerHTML='<div class="tpShell tp90">'+tpCandidateRows()+'</div>';vxEnhancePlayers()});
+  assert.equal(await cand.locator(':scope > .btn').textContent(),'IN');
+  assert(await cand.locator(':scope > .btn').isEnabled());
+  console.log('Optimization candidate and Rival comparison geometry checks passed at narrow and wide viewport sizes.');
   console.log('Premium theme checks passed: unchanged canonical fixture palette, contrast, navigation across '+pages.length+' pages and keyboard focus.');
   console.log('Plan browser checks passed: actual replacement clicks, switch undo, replay FT, 20 clubs, range and responsive fixture layout, manager/rival persistence.');
   console.log('Rival Tracker browser smoke passed: saved IDs, add/remove, real tab, dual pitch, bench, captain, compact mobile layout and differential comparison.');
