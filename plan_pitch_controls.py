@@ -34,6 +34,8 @@ def apply(page):
     end = page.index('</header>', start) + len('</header>')
     page = page[:start] + "$" + "{mpPlanIds()}" + page[end:]
     once('<div class="mp-controls"><b>GW' + "$" + '{w.gw}</b><div>', '<div class="mp-controls mp-week-controls"><b>GW' + "$" + '{w.gw}</b>' + "$" + '{mpPlanActions()}<div class="mp-chip-controls">')
+    # A mobile browser resize (e.g. address bar) must not dismiss the action menu.
+    once("window.addEventListener('resize',mpClosePop);", "window.addEventListener('resize',()=>{const p=document.querySelector('#mpPopover');if(p&&!p.classList.contains('mp-pitch-pop'))mpClosePop()});")
     # Preserve the reset replay transaction; replace only its browser-native prompt.
     once("if(!confirm(later?'Clear this week and every later edit?':'Reset the entire manual plan to your Home squad?'))return;", "return mpResetDialog(later);}\nfunction mpApplyReset(later=false){")
     once("MP.out=0;MP.subId=0;MP.pos='ALL';mpChange(d=>{if(later){let gw=MP.weeks[MP.wi].gw;Object.keys(d.steps).filter(k=>+k>=gw).forEach(k=>delete d.steps[k])}else d.steps={}})", "MP.out=0;MP.subId=0;MP.pos='ALL';return mpChange(d=>{if(later){let gw=MP.weeks[MP.wi].gw;Object.keys(d.steps).filter(k=>+k>=gw).forEach(k=>delete d.steps[k])}else d.steps={}})")
@@ -146,8 +148,9 @@ mpPlayer=function(id,pitch=false){
  const actions=box.querySelector('.mp-popactions');
  if(actions){
    const swap=actions.querySelector('button[onclick*="mpSwapMenu"]'),transfer=actions.querySelector('button[onclick*="mpReplace"]');
-   if(transfer){transfer.classList.remove('mp-danger');transfer.innerHTML='<span class="mp-action-icon mp-transfer-icon" aria-hidden="true"><span>←</span><span>→</span></span><small class="mp-transfer-badge">TRANSFER</small>';actions.insertBefore(transfer,swap||null)}
-   if(swap)swap.innerHTML='<span class="mp-action-icon mp-switch-icon" aria-hidden="true">⟳</span><small class="mp-switch-badge">SWITCH</small>'
+   if(transfer){transfer.classList.remove('mp-danger');transfer.setAttribute('aria-label','Transfer out');transfer.innerHTML='<span class="mp-action-icon mp-transfer-icon" aria-hidden="true">⇄</span><small class="mp-transfer-badge">Transfer out</small>';actions.prepend(transfer)}
+   if(swap){swap.setAttribute('aria-label','Substitute / switch');swap.innerHTML='<span class="mp-action-icon mp-switch-icon" aria-hidden="true">⟳</span><small class="mp-switch-badge">Substitute</small>';if(transfer)transfer.after(swap)}
+   box.querySelector('.mp-pophead')?.after(actions)
  }
  // Center enlarged popup and keep it within the visible viewport.
  box.style.left=Math.max(8,(innerWidth-box.offsetWidth)/2)+'px';
@@ -302,13 +305,10 @@ function mpCompactVenue(markup){return markup.replaceAll(' (H)','[H]').replaceAl
 function mpCardForecasts(p,w){
  const full=mpFxView.data?.teams?.find(t=>+t.id===+p.team_id);
  const subject=full?{...p,display_fixtures:full.weeks}:p;
- const count=Math.min(4,39-w.gw);
- return '<div class="mp-cardforecasts" aria-label="Upcoming fixtures and projected points">'+Array.from({length:count},(_,j)=>{
-   const gw=w.gw+j,i=p.weeks?.findIndex(x=>+x.gw===gw)??-1;
-   const fx=mpCompactVenue(sharedFixtureChip(subject,gw));
-   const xp=i>=0?mpFmt(mpXp(p,i)):'—';
-   return '<div class="mp-cardweek" title="GW'+gw+'">'+fx+'<b class="mp-card-xpts">'+xp+'</b></div>'
- }).join('')+'</div>'
+ const gw=w.gw,i=p.weeks?.findIndex(x=>+x.gw===gw)??-1;
+ const fx=sharedFixtureChip(subject,gw);
+ const xp=i>=0?mpFmt(mpXp(p,i)):'—';
+ return '<div class="mp-cardforecasts" aria-label="Selected gameweek fixture and projected points"><div class="mp-cardweek" title="GW'+gw+'"><div class="mp-card-fixtures">'+fx+'</div><b class="mp-card-xpts">'+xp+' xPts</b></div></div>'
 }
 function mpRefreshPitchForecasts(){
  const w=MP.weeks[MP.wi];if(!w)return;
