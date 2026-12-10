@@ -71,3 +71,6 @@ Release verification: 2026-12-06T16:38:46-05:00 (December 6, 2026, America/New_Y
 - Historical data follow-up: locate a complete, identity-validated archive of actual pre-deadline VORTEX xPts before populating cumulative averages. Do not use actual points or official ep_next as a substitute.
 
 PR #1 and #2 were closed as superseded proposals. The main data branch remains separate. Future agents must read this record and verify the real branch head and deployment before work.
+
+## 2026-12-09 — Home-only responsive update
+Original application branch retained at user request. Home presentation uses a compact GW heading, existing KPI summary, responsive pitch, player points badges, one selected fixture row, bench and pitch/list toggle. Existing team ID, chip controls, profile actions, export and forecast matrix remain. No prediction model or data workflow changes. Prior commit `a3e7b7ccd75beb0575301bc427d471252d45a370` is the rollback baseline. Browser acceptance: 11 starters + 4 bench; valid geometry at 320–1920px, functional list/pitch toggle, existing checks.

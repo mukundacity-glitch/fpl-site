@@ -567,6 +567,37 @@ const {execFileSync}=require('node:child_process');
   assert.equal(forecastCheck.past,'—');
   assert.equal(forecastCheck.fixture,'TOT[H]');
   assert(forecastCheck.band&&forecastCheck.historyNote);
+
+  // Home: actual hosted pitch rendering with 15 test players, no live API writes.
+  await page.evaluate(()=>{
+    const positions=['GK','DEF','DEF','DEF','MID','MID','MID','MID','FWD','FWD','FWD','GK','DEF','DEF','MID'];
+    const players=positions.map((position,i)=>({id:99010+i,name:i===2?'Calvert-Lewin':'Home Player '+(i+1),position,team_id:Math.floor(i/3)+1,team_short:'TST',price_tenths:55,xmins:90,next_xpts:4.6,has_temporary_code:true,weeks:[{gw:15,xpts:4.6,fixtures:[{opp_short:'ARS',home:false,fdr:4}]}]}));
+    state.squad=players;state.manualStarterIds=players.slice(0,11).map(p=>p.id);state.manualBenchIds=players.slice(11).map(p=>p.id);state.captainId=players[4].id;state.viceId=players[5].id;state.liveStarted=false;state.gw=15;state.bank=20;state.liveMap={};state.pBonus={};state.teamMatrix=null;
+    document.querySelectorAll('.page').forEach(e=>e.classList.remove('active'));document.querySelector('#pitch').classList.add('active');
+    // Suppress unrelated network refresh in this isolated layout fixture.
+    homeAfter=()=>{};saveSnapshot=()=>{};renderPitchInner();vxEnhancePlayers();
+  });
+  const home=page.locator('#pitch .homeSquad');
+  assert.equal(await home.locator('.pitchRows .pCard').count(),11);
+  assert.equal(await home.locator('.benchRow .pCard').count(),4);
+  assert.equal(await home.locator('.pCard .vxHomeFixture').first().textContent(),'ARS (A)');
+  assert.equal(await home.locator('.pCard .vxHomePortrait .stat').first().textContent(),'4.6');
+  for(const width of [320,375,412,768,1024,1440,1920]){
+    await page.setViewportSize({width,height:900});
+    const geo=await home.evaluate(e=>{
+      const pitch=e.querySelector('.pitchWrap').getBoundingClientRect(),cards=[...e.querySelectorAll('.pitchRows .pCard')].map(c=>c.getBoundingClientRect());
+      const rows=[...e.querySelectorAll('.pitchRow')].map(r=>[...r.querySelectorAll('.pCard')].map(c=>c.getBoundingClientRect()));
+      return {inside:cards.every(c=>c.left>=pitch.left-1&&c.right<=pitch.right+1&&c.top>=pitch.top-1&&c.bottom<=pitch.bottom+1),noOverlap:rows.every(r=>r.every((c,i)=>!i||c.left>=r[i-1].right-1)),width:pitch.width,height:pitch.height,header:document.querySelector('header.top').getBoundingClientRect().right<=innerWidth+1};
+    });
+    assert(geo.inside&&geo.noOverlap&&geo.header&&geo.width<=width,'Home pitch layout '+width+' '+JSON.stringify(geo));
+  }
+  await page.setViewportSize({width:375,height:812});
+  await home.getByRole('button',{name:'List',exact:true}).click();
+  assert.equal(await home.getAttribute('data-home-view'),'list');
+  assert.equal(await home.locator('.pCard').count(),15);
+  await home.getByRole('button',{name:'Pitch',exact:true}).click();
+  assert.equal(await home.getAttribute('data-home-view'),'pitch');
+  console.log('Home compact pitch and list passed across seven viewport widths.');
   console.log('Premium theme checks passed: unchanged canonical fixture palette, contrast, navigation across '+pages.length+' pages and keyboard focus.');
   console.log('Plan browser checks passed: actual replacement clicks, switch undo, replay FT, 20 clubs, range and responsive fixture layout, manager/rival persistence.');
   console.log('Rival Tracker browser smoke passed: saved IDs, add/remove, real tab, dual pitch, bench, captain, compact mobile layout and differential comparison.');
