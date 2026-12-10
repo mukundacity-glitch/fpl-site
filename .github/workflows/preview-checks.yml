@@ -1,8 +1,18 @@
 name: VORTEX preview checks
 on:
+  push:
+    branches: [vercel-python-preview]
+    paths:
+      - 'home_premium.py'
+      - 'vortex_web.py'
+      - 'home_pitch_matrix.py'
+      - 'home_pitch_matrix.json'
+      - 'tests/**'
+      - '.github/workflows/preview-checks.yml'
   pull_request:
     branches: [main, vercel-python-preview]
     paths:
+      - 'home_premium.py'
       - 'vortex_web.py'
       - 'home_pitch_matrix.py'
       - 'home_history.py'
