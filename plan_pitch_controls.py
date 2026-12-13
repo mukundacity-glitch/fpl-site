@@ -17,15 +17,14 @@ def apply(page):
     once(":'Tap a player on the pitch to replace, swap or assign captaincy.'", ":''")
     once(":'Tap a player to substitute, transfer or select captain.'", ":''")
     once("#manualplan .mp-fixturepanel .matrixSwipe{margin:3px 6px;font-size:10px}", "")
-    once("<b class=\"mp-xp\">${mpFmt(mpXp(p,w.i))}</b>", "")
+    once('style="${vxPortraitStyle(p)}"', """style="${cls==='mp-photo'?'':vxPortraitStyle(p)}" """.strip())
+    once('<b class="mp-xp">${mpFmt(mpXp(p,w.i))}</b>', '<b class="mp-card-xpts">${mpFmt(mpProjected(p,w.gw))}</b>')
+    once("${bench===0?'GK':'B'+bench}", "${p.position==='GK'?'GKP':p.position}")
     once(".mp-xp,.mp-arm{", ".mp-arm{")
     once("${mpFixture(p,w.i)}</button>`}", "${mpCardForecasts(p,w)}</button>`}")
     once("function mpBuy(id){let out=MP.out,w=MP.weeks[MP.wi];if(!out)return;let p=MP.data.candidates.find(x=>x.id===id);if(!p)return;if(mpChange(d=>{let s=mpStep(d);s.actions.push({out,in:id});if(s.xi)s.xi=s.xi.map(x=>x===out?id:x);if(s.bench)s.bench=s.bench.map(x=>x===out?id:x);if(s.cap===out)s.cap=id;if(s.vice===out)s.vice=id})){MP.out=0;MP.pos='ALL';MP.page=0;MP.withinBudget=false;renderManualPlan();document.querySelector('#manualplan .mp-pitch')?.scrollIntoView({block:'nearest',behavior:'smooth'});toast('Transfer added to local draft')}}", "function mpBuy(id){let out=MP.out,w=MP.weeks[MP.wi];if(!out)return;let p=MP.data.candidates.find(x=>x.id===id);if(!p)return;let prev={out:MP.out,pos:MP.pos,page:MP.page,withinBudget:MP.withinBudget};MP.out=0;MP.pos='ALL';MP.page=0;MP.withinBudget=false;if(mpChange(d=>{let s=mpStep(d);(s.actions||(s.actions=[])).push({out,in:id});if(s.switches)mpRemapSwitches(s,x=>x===out?id:x);if(s.xi)s.xi=s.xi.map(x=>x===out?id:x);if(s.bench)s.bench=s.bench.map(x=>x===out?id:x);if(s.cap===out)s.cap=id;if(s.vice===out)s.vice=id})){document.querySelector('#manualplan .mp-pitch')?.scrollIntoView({block:'nearest',behavior:'smooth'});toast('Transfer added to local draft')}else{Object.assign(MP,prev);renderManualPlan()}}")
     once("if(w.vice===out)s.vice=inp})){closeModal()}", "if(w.vice===out)s.vice=inp;mpRecordSwitch(s,out,inp)})){closeModal()}")
-    once("nextFt=protectedFt?ft:Math.min(5,Math.max(0,ft-n)+1)", "remainingFt=protectedFt?ft:Math.max(0,ft-n),nextFt=protectedFt?ft:Math.min(5,remainingFt+1)")
-    once("result.push({gw,i,players,star,bench,cap,vice,bank,ft,nextFt,hits,n,moves,chip", "result.push({gw,i,players,star,bench,cap,vice,bank,ft,remainingFt,nextFt,hits,n,moves,chip")
     once("${w.n}/${w.ft}</b><small>Transfers</small>", "${w.remainingFt}</b><small title=\"${w.ft} starting FT · ${w.n} moves · ${w.nextFt} next GW\">Free transfers left</small>")
-    once("${x.ft} FT · <strong>", "${x.remainingFt} FT left · <strong>")
     once("Build your next ten.</h2><p>Manual squad planning · Your decisions, your route.</p>", "Build your next ten.</h2><p>Manual squad planning · Your decisions, your route.</p>${mpPlanIds()}")
     # The global brand remains unchanged on other pages. The Plan-only heading
     # sits between the brand and theme controls; remove the redundant Plan card.
@@ -34,6 +33,9 @@ def apply(page):
     end = page.index('</header>', start) + len('</header>')
     page = page[:start] + "$" + "{mpPlanIds()}" + page[end:]
     once('<div class="mp-controls"><b>GW' + "$" + '{w.gw}</b><div>', '<div class="mp-controls mp-week-controls"><b>GW' + "$" + '{w.gw}</b>' + "$" + '{mpPlanActions()}<div class="mp-chip-controls">')
+    start = page.index('<div class="mp-strip">', page.index("function renderManualPlan(){"))
+    end = page.index('<div class="mp-source">', start)
+    page = page[:start] + "${mpOutlook()}" + page[end:]
     # Preserve the reset replay transaction; replace only its browser-native prompt.
     once("if(!confirm(later?'Clear this week and every later edit?':'Reset the entire manual plan to your Home squad?'))return;", "return mpResetDialog(later);}\nfunction mpApplyReset(later=false){")
     once("MP.out=0;MP.subId=0;MP.pos='ALL';mpChange(d=>{if(later){let gw=MP.weeks[MP.wi].gw;Object.keys(d.steps).filter(k=>+k>=gw).forEach(k=>delete d.steps[k])}else d.steps={}})", "MP.out=0;MP.subId=0;MP.pos='ALL';return mpChange(d=>{if(later){let gw=MP.weeks[MP.wi].gw;Object.keys(d.steps).filter(k=>+k>=gw).forEach(k=>delete d.steps[k])}else d.steps={}})")
@@ -242,15 +244,34 @@ document.addEventListener('click',e=>{
 # Plan-only half-page club fixture matrix; retain the canonical palette.
 FIXTURE_CSS=r'''
 
-#manualplan .mp-field{gap:3px;padding-block:3px}
-#manualplan .mp-bench{margin-top:4px;padding-block:3px}
+html[data-theme=light] #manualplan .mp-pitch{filter:hue-rotate(180deg) invert(1)}
+html[data-theme=light] #manualplan .mp-pitch img{filter:none}
+#manualplan .mp-pitch .mp-pitchbrand{padding-right:48px}
+#manualplan .mp-pitch .mp-name .vxOneName{white-space:normal;overflow-wrap:anywhere;overflow:visible;font-size:clamp(9px,13cqi,15px)}
+#manualplan .mp-field .mp-line:first-child{position:relative}
+#manualplan .mp-field .mp-line:first-child:before{content:'';position:absolute;inset:8% 42% 55%;border:2px solid #fffc;background:repeating-linear-gradient(45deg,#fff6 0 1px,transparent 1px 7px),repeating-linear-gradient(-45deg,#fff6 0 1px,transparent 1px 7px)}
+#manualplan .mp-field .mp-line:first-child:after{content:'';position:absolute;inset:44% 17% auto;border-top:2px solid #fffd;z-index:-1}
+#manualplan .mp-pitch{background:linear-gradient(120deg,#08f0ff,#6479ff 68%,#904cff)}
+#manualplan .mp-field{gap:clamp(9px,1.3vw,24px);padding:4px 2px 12px;border:0;background:none}
+#manualplan .mp-field:before{inset:0 -4px -4px;clip-path:polygon(14% 5%,86% 5%,100% 78%,100% 100%,0 100%,0 78%);border:0;background:linear-gradient(transparent 79%,#fffd 79% 79.4%,transparent 79.4%),repeating-linear-gradient(#5db867 0 10%,#53ac5d 10% 20%)}
+#manualplan .mp-field:after{top:79%;width:22%;aspect-ratio:1.65;border-color:#fffd}
+#manualplan .mp-pitch .mp-bench{background:#439b4f;margin:0 -4px -4px;padding:9px 0;border-radius:0;box-shadow:inset 0 90px #ffffff36}
+#manualplan .mp-pitch .mp-slot{color:#37003c;font-size:12px;font-weight:850}
 #manualplan .mp-person{container-type:inline-size}
-#manualplan .mp-cardforecasts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;padding:1px 0}
-#manualplan .mp-cardweek{display:flex;flex-direction:column;align-items:stretch;min-width:0;justify-content:flex-end;gap:1px}
-#manualplan .mp-cardweek .mp-fx{font-size:9px!important;padding:1px 0!important;line-height:1.05;border-radius:3px!important;white-space:nowrap!important;min-width:0;max-width:100%;overflow:hidden;text-overflow:clip;letter-spacing:-.15px}
-#manualplan .mp-cardweek .mp-card-xpts{display:block;background:#0b2537;color:#fff;font-size:10px;line-height:1.05;padding:1px 0;border-radius:2px;font-variant-numeric:tabular-nums}
-@container (min-width:132px){#manualplan .mp-cardforecasts{grid-template-columns:repeat(4,minmax(0,1fr))}}
-@container (max-width:65px){#manualplan .mp-cardforecasts{grid-template-columns:1fr}}
+#manualplan .mp-pitch .mp-portrait{height:clamp(43px,74cqi,100px)}
+#manualplan .mp-portrait:before{content:'';position:absolute;inset:35% 0 0;border:1px solid #ffffff66;border-radius:7px 7px 0 0;background:#ffffff24}
+#manualplan .mp-portrait .mp-photo{position:relative;object-position:bottom;filter:none}
+#manualplan .mp-pitch .mp-portrait .badge{display:none}
+#manualplan .mp-portrait .mp-arm,#manualplan .mp-portrait .mp-card-xpts{position:absolute;z-index:2;left:auto;right:0;background:#37003c;color:white;border-radius:99px;font-weight:800;font-size:clamp(10px,14cqi,16px);line-height:1.2;padding:1px 4px}
+#manualplan .mp-portrait .mp-arm{top:0;bottom:auto;border:2px solid white}
+#manualplan .mp-portrait .mp-card-xpts{bottom:2px;top:auto}
+#manualplan .mp-pitch .mp-person .mp-name{background:white;color:black;min-height:1.65em;padding:2px 1px;border-radius:6px 6px 0 0;font-weight:750}
+#manualplan .mp-cardweek{display:flex;overflow:hidden;border-radius:0 0 6px 6px;border-top:1px solid #0002}
+#manualplan .mp-cardweek .mp-fx{flex:1;min-width:0;border-radius:0;padding:3px 0;line-height:1.15;font-size:clamp(10px,14cqi,16px);font-weight:750;background:#e7e7e7;color:black}
+#manualplan .mp-cardweek .easy{background:#09fc7a}
+#manualplan .mp-cardweek .hard{background:#ff1651;color:white}
+#manualplan .mp-cardweek.multi .mp-fx{font-size:clamp(8px,10cqi,12px);white-space:normal}
+@container(max-width:85px){#manualplan .mp-cardweek.multi .mp-fx span{display:block}}
 #manualplan .mp-plan-ids{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:10px 14px;margin-bottom:5px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
 #manualplan .mp-plan-ids label{display:grid;gap:3px;min-width:0;flex:0 1 auto;color:var(--text);font-size:15px}
 #manualplan .mp-plan-ids .mp-id-title{font-size:18px;font-weight:850;line-height:1.2;color:var(--vx-accent,#5ddce7)}
@@ -269,7 +290,29 @@ FIXTURE_CSS=r'''
 #manualplan .mp-range label select{background:var(--panel2);color:var(--text)}
 #manualplan .mp-range{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:6px 9px}
 #manualplan .mp-range label{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--muted)}
-#manualplan .mp-range select{width:auto;min-height:32px;font-size:12px}
+#manualplan .mp-range select{width:auto;min-height:40px;font-size:13px}
+@media(max-width:600px){
+ #manualplan .mp-shell .mp-plan-ids{display:grid;grid-template-columns:1fr 40%;padding:6px 10px;gap:6px}
+ #manualplan .mp-shell .mp-plan-ids .mp-id-title{font-size:14px}
+ #manualplan .mp-shell .mp-plan-ids .mp-id-help{font-size:11px}
+ body:has(#manualplan.active) .top .brand{min-width:0;flex:1 1 0;gap:5px}
+ body:has(#manualplan.active) .top .brandLogo{width:38px;height:38px;object-fit:contain}
+ body:has(#manualplan.active) .top .brandText small{display:none}
+ body:has(#manualplan.active) .top .wordmark{font-size:13px}
+}
+#manualplan .mp-horizon{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:6px 0 9px;color:var(--muted);font-size:12px}
+#manualplan .mp-horizon b{color:var(--text)}
+#manualplan .mp-horizon strong{font-size:17px;color:var(--cyan)}
+#manualplan .mp-shell .mp-strip{gap:7px;padding:3px;scrollbar-width:thin}
+#manualplan .mp-shell .mp-strip button{flex:1 0 92px;min-width:0;padding:9px;gap:5px;text-align:left;border-radius:12px;font-variant-numeric:tabular-nums}
+#manualplan .mp-shell .mp-strip strong{font-size:20px;line-height:1.1}
+#manualplan .mp-shell .mp-strip .on{background:linear-gradient(135deg,#154c60,#102333);color:white}
+#manualplan .mp-strip .on small{color:#dbfaff}
+#manualplan .mp-meter{height:3px;border-radius:4px;background:var(--line)}
+#manualplan .mp-meter i{display:block;height:100%;background:var(--cyan);border-radius:inherit}
+#manualplan .mp-person .mp-name{white-space:normal;overflow-wrap:anywhere;line-height:1.12;display:grid;place-items:center;min-height:2.4em;font-size:clamp(10px,14cqi,14px)}
+#manualplan .mp-source{color:var(--muted);font-size:12px;padding:7px 3px 12px}
+
 #manualplan .mp-range-status{padding:0 9px 7px;color:var(--muted);font-size:11px}
 #manualplan .mp-fixturewrap{width:100%;max-width:100%;max-height:none!important;overflow-x:auto!important;overflow-y:visible!important;touch-action:auto;padding:0 4px 5px;box-sizing:border-box}
 #manualplan .mp-fixturewrap table{width:100%!important;min-width:calc(114px + var(--mp-fx-weeks,1)*47px)!important;max-width:none;table-layout:fixed!important;border-spacing:0 1px!important}
@@ -296,19 +339,29 @@ FIXTURE_CSS=r'''
 FIXTURE_JS=r'''
 // The fixture range is a read-only view of the existing canonical matrix.
 // The ten-GW projection and transfer replay engines are deliberately untouched.
-const mpFxView={key:null,from:0,to:0,mode:'FDR',sort:null,dir:'easy',data:null,pending:false,error:'',observer:null};
+const mpFxView={scope:"all",key:null,from:0,to:0,mode:'FDR',sort:null,dir:'easy',data:null,pending:false,error:'',observer:null};
 
+function mpOutlook(){
+ const weeks=MP.weeks, total=weeks.some(w=>w.net==null)?null:weeks.reduce((sum,w)=>sum+w.net,0);
+ const hits=weeks.reduce((sum,w)=>sum+4*w.hits,0);
+ const peak=Math.max(1,...weeks.map(w=>w.net||0));
+ return `<div class="mp-horizon"><b>GW${weeks[0].gw}–${weeks.at(-1).gw}</b>
+ <span><strong>${mpFmt(total)}</strong> net xPts</span><span>${hits?'−'+hits+' pts in hits':'No hits'}</span></div>
+ <div class="mp-strip">${weeks.map((x,i)=>`<button class="${i===MP.wi?'on':''}" aria-pressed="${i===MP.wi}" onclick="mpWeek(${i})">
+ <b>GW${x.gw}${x.chip?' · '+x.chip:''}</b><strong>${mpFmt(x.net)}</strong>
+ <span class="mp-meter" aria-hidden="true"><i style="width:${100*Math.max(0,x.net||0)/peak}%"></i></span>
+ <small>${x.valid?x.remainingFt+' FT left'+(x.hits?' · −'+4*x.hits:''):'Over budget'}</small></button>`).join('')}</div>`
+}
 function mpCompactVenue(markup){return markup.replaceAll(' (H)','[H]').replaceAll(' (A)','[A]')}
 function mpCardForecasts(p,w){
- const full=mpFxView.data?.teams?.find(t=>+t.id===+p.team_id);
- const subject=full?{...p,display_fixtures:full.weeks}:p;
- const count=Math.min(4,39-w.gw);
- return '<div class="mp-cardforecasts" aria-label="Upcoming fixtures and projected points">'+Array.from({length:count},(_,j)=>{
-   const gw=w.gw+j,i=p.weeks?.findIndex(x=>+x.gw===gw)??-1;
-   const fx=mpCompactVenue(sharedFixtureChip(subject,gw));
-   const xp=i>=0?mpFmt(mpXp(p,i)):'—';
-   return '<div class="mp-cardweek" title="GW'+gw+'">'+fx+'<b class="mp-card-xpts">'+xp+'</b></div>'
- }).join('')+'</div>'
+ const week=mpMarketWeek(p,w.gw), fixtures=week?.fixtures||[];
+ const chips=fixtures.map(f=>{
+   const rating=mpNum(f.fdr);
+   const tone=rating==null?'':rating<3?'easy':rating>3?'hard':'neutral';
+   return '<span class="mp-fx '+tone+'">'+esc(f.opp_short)+' <span>('+(f.home?'H':'A')+')</span></span>'
+ }).join('');
+ return '<div class="mp-cardforecasts"><div class="mp-cardweek'+(fixtures.length>1?' multi':'')+'" title="GW'+w.gw+'">'+
+   (chips||'<span class="mp-fx blank">'+(week?'Blank':'—')+'</span>')+'</div></div>'
 }
 function mpRefreshPitchForecasts(){
  const w=MP.weeks[MP.wi];if(!w)return;
@@ -398,7 +451,10 @@ function mpFixturePanel(w){
  mpFxReset();
  const first=mpFxStart(),gws=Array.from({length:mpFxView.to-mpFxView.from+1},(_,i)=>mpFxView.from+i),mode=mpFxView.mode;
  const clubs=mpFxView.data?.teams||state.teamMatrix?.teams||state.catalog?.teams||[];
- let rows=clubs.map((club,index)=>({club,index,team:mpFxTeam(club.id,gws)}));
+ const squad=new Set(w.players.map(p=>+p.team_id));
+ const scopes=[['all','All clubs'],['squad','My squad'],['other','Outside squad']];
+ const filter='<select aria-label="Filter clubs" class="input" data-mp-fx-key="scope" onchange="mpFxView.scope=this.value;mpFxRedraw(this.dataset.mpFxKey)">'+scopes.map(([value,label])=>'<option value="'+value+'" '+(mpFxView.scope===value?'selected':'')+'>'+label+'</option>').join('')+'</select>';
+ let rows=clubs.filter(c=>mpFxView.scope==='all'||squad.has(+c.id)===(mpFxView.scope==='squad')).map((club,index)=>({club,index,team:mpFxTeam(club.id,gws)}));
  if(mpFxView.sort!==null)rows.sort((a,b)=>mpFxCompare(a,b,mpFxView.sort,mpFxView.dir));
  else if(mode!=='FDR')rows.sort((a,b)=>mpFxCompare(a,b,'avg','easy'));
  const opts=(selected)=>Array.from({length:39-first},(_,i)=>first+i).map(g=>'<option value="'+g+'" '+(g===selected?'selected':'')+'>GW'+g+'</option>').join('');
@@ -408,7 +464,7 @@ function mpFixturePanel(w){
    return '<tr data-mp-fx-team="'+club.id+'"><td><span class="mp-clubname" title="'+esc(club.name||club.short_name||'')+'">'+esc(club.short_name||club.name||'—')+'</span></td>'+team.weeks.map(week=>'<td>'+(week?mpCompactVenue(matrixCell(week,mode)):'<div class="matrixCell blank" title="Canonical fixture data unavailable">—</div>')+'</td>').join('')+'<td class="mp-fx-average">'+(avg===null?'—':avgText(team,mode))+'</td></tr>'
  }).join('')+'</tbody></table></div>';
  const status=mpFxView.pending?'Loading season fixtures…':mpFxView.error?esc(mpFxView.error)+' <button type="button" class="btn" onclick="mpFxEnsure(true)">Retry fixtures</button>':mpFxView.data?'':'Using loaded Home fixtures until season data is available.';
- return '<section class="mp-fixturepanel"><div class="mp-sectionbar"><h3>Fixture Table</h3>'+modes+'</div><div class="mp-range"><label>FROM <select class="input" data-mp-fx-key="from" onchange="mpFxSetRange(\'from\',this.value)">'+opts(mpFxView.from)+'</select></label><label>THROUGH <select class="input" data-mp-fx-key="to" onchange="mpFxSetRange(\'to\',this.value)">'+opts(mpFxView.to)+'</select></label></div>'+(status?'<div class="mp-range-status" role="status">'+status+'</div>':'')+table+'</section>'
+ return '<section class="mp-fixturepanel"><div class="mp-sectionbar"><h3>Fixture Table</h3>'+modes+'</div><div class="mp-range"><label>FROM <select class="input" data-mp-fx-key="from" onchange="mpFxSetRange(\'from\',this.value)">'+opts(mpFxView.from)+'</select></label><label>THROUGH <select class="input" data-mp-fx-key="to" onchange="mpFxSetRange(\'to\',this.value)">'+opts(mpFxView.to)+'</select></label>'+filter+'</div>'+(status?'<div class="mp-range-status" role="status">'+status+'</div>':'')+table+'</section>'
 }
 function mpFxRedraw(focusKey){
  const old=document.querySelector('#manualplan .mp-fixturepanel'),w=MP.weeks[MP.wi];if(!old||!w)return;
@@ -500,7 +556,7 @@ function mpMarketWeek(p,gw){
  const canonical=mpFxTeam(p.team_id,[gw]).weeks[0];
  return canonical||sharedFixtureWeek(p,gw)||null
 }
-function mpMarketXp(p,gw){const i=p.weeks?.findIndex(x=>+x.gw===+gw)??-1;return i<0?null:mpXp(p,i)}
+function mpMarketXp(p,gw){return mpProjected(p,gw)}
 function mpMarketAverages(p,gws){
  const fdr=mpFxAvg({weeks:gws.map(g=>mpMarketWeek(p,g))});
  const weeks=gws.map(g=>p.weeks?.find(x=>+x.gw===+g));
@@ -519,8 +575,8 @@ function mpMarketKeys(w){
  ['name','price','own',...mpMarketGws(w).map(g=>'gw:'+g),'avg']
 }
 function mpMarketEnsureSort(w){
- if(mpMarketView.tab!==MP.tab||!mpMarketKeys(w).includes(mpMarketView.key)){
-   mpMarketView.tab=MP.tab;mpMarketView.key=mpMarketDefault(w);mpMarketView.dir=MP.tab==='injuries'?1:-1
+ if(mpMarketView.gw!==w.gw||mpMarketView.tab!==MP.tab||!mpMarketKeys(w).includes(mpMarketView.key)){
+   mpMarketView.gw=w.gw;mpMarketView.tab=MP.tab;mpMarketView.key=mpMarketDefault(w);mpMarketView.dir=MP.tab==='injuries'?1:-1
  }
 }
 function mpMarketSort(key){
@@ -662,7 +718,13 @@ function mpResetDialog(later=false){
  }
  dialog.innerHTML='<form method="dialog"><h3 id="mpResetTitle">'+(later?'Clear this and later':'Reset Plan')+'</h3><p id="mpResetMessage">'+(later?'Clear all edits for this gameweek and later gameweeks?':'Reset all Plan edits to your Home squad?')+'</p><div class="mp-dialog-actions"><button type="submit" value="cancel" class="mp-reset-cancel" autofocus>Cancel</button><button type="submit" value="ok" class="mp-reset-ok">OK</button></div></form>';
  dialog.returnValue='cancel';
- dialog.onclose=()=>{if(dialog.returnValue==='ok'&&mpApplyReset(later))toast(later?'Later Plan edits cleared':'Plan reset');document.querySelector('#manualplan .mp-more summary')?.focus({preventScroll:true})};
+ dialog.querySelector('form').onsubmit=event=>{
+   event.preventDefault();
+   const confirmed=event.submitter?.value==='ok';
+   dialog.close(confirmed?'ok':'cancel');
+   if(confirmed&&mpApplyReset(later))toast(later?'Later Plan edits cleared':'Plan reset')
+ };
+ dialog.onclose=()=>{document.querySelector('#manualplan .mp-more summary')?.focus({preventScroll:true})};
  dialog.showModal()
 }
 document.addEventListener('click',e=>{const menu=document.querySelector('#manualplan .mp-more[open]');if(menu&&!menu.contains(e.target))menu.open=false});

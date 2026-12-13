@@ -258,6 +258,23 @@ const {execFileSync}=require('node:child_process');
     document.querySelector('#manualplan').classList.add('active');
     renderManualPlan();
   });
+  assert.deepEqual(await page.evaluate(()=>{
+    const w=mpReplay(MP.data,{...MP.draft,steps:{15:{actions:[{out:2,in:21}]}}},null)[0];
+    const sold=MP.data.candidates.find(p=>p.id===2);
+    return [w.bank,mpCanBuy(w,w.players[1],sold,new Set(),new Set(w.moves.map(m=>m.out_id)),new Map())]
+  }),[12,false]);
+  const scope=page.getByLabel('Filter clubs',{exact:true});
+  for(const [value,count] of [['squad',5],['other',15],['all',20]]){
+    await scope.selectOption(value);
+    assert.equal(await page.locator('[data-mp-fx-team]').count(),count);
+  }
+  assert.equal(await page.locator('.mp-horizon strong').textContent(),'480.0');
+  assert.deepEqual(await page.evaluate(()=>{
+    const data=structuredClone(MP.data);
+    data.paths[0].weeks[0].all_players[0].weeks.splice(1,1);
+    const weeks=mpReplay(data,MP.draft,null);
+    return [weeks[1].net,weeks[2].net,mpRestoreDraft({...MP.draft,bank:999}).bank===state.bank]
+  }),[null,48,true]);
   assert.equal(await page.locator('#manualplan').getByText('Hide 10-GW xPts columns',{exact:true}).count(),0);
   assert.equal(await page.locator('#manualplan .matrixSwipe').count(),0);
   assert.equal(await page.locator('#manualplan').getByText('Tap a player on the pitch to replace, swap or assign captaincy.',{exact:true}).count(),0);
@@ -276,11 +293,19 @@ const {execFileSync}=require('node:child_process');
   assert(palette.equal&&palette.count>100,'canonical fixture palette or text changed');
 
   assert.equal(await page.locator('#manualplan .mp-pitch .mp-xp').count(),0);
-  assert.equal(await page.locator('#manualplan .mp-pitch [data-mpid="2"] .mp-cardweek').count(),4);
-  assert.deepEqual(await page.locator('#manualplan .mp-pitch [data-mpid="2"] .mp-card-xpts').allTextContents(),['4.0','4.0','4.0','4.0']);
-  assert(await page.locator('#manualplan .mp-pitch [data-mpid="2"] .mp-fx').first().textContent().then(x=>x.includes('[H]')));
+  assert.equal(await page.locator('#manualplan .mp-pitch [data-mpid="2"] .mp-cardweek').count(),1);
+  assert.deepEqual(await page.locator('#manualplan .mp-pitch [data-mpid="2"] .mp-card-xpts').allTextContents(),['4.0']);
+  assert(await page.locator('#manualplan .mp-pitch [data-mpid="2"] .mp-fx').first().textContent().then(x=>x.includes('(H)')));
   assert(await page.locator('#manualplan .mp-fixturepanel .matrixCell small').first().textContent().then(x=>x.includes('[H]')));
   assert.equal(await page.locator('#manualplan #mpTeamId').inputValue(),'123');
+  const pitchCards=page.locator('#manualplan .mp-pitch [data-mpid]');
+  assert.equal(await pitchCards.locator('.mp-cardweek').count(),15);
+  assert.equal(await pitchCards.locator('.mp-portrait .mp-card-xpts').count(),15);
+  assert.deepEqual(await pitchCards.first().locator('.mp-fx').evaluateAll(es=>es.map(e=>getComputedStyle(e).backgroundColor)),['rgb(9, 252, 122)','rgb(231, 231, 231)']);
+  await page.evaluate(()=>mpWeek(1));
+  assert.equal(await pitchCards.first().locator('.mp-fx').count(),1);
+  assert.equal(await page.locator('#manualplan [data-mpid="4"] .mp-fx').first().evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(255, 22, 81)');
+  await page.evaluate(()=>mpWeek(0));
   // Plan market: 8 GW columns only, one shared FDR block with its xPts underneath.
   const marketHead=page.locator('#mpMarketHead');
   const marketRows=page.locator('#mpRows');
@@ -360,6 +385,8 @@ const {execFileSync}=require('node:child_process');
   for(const width of [320,375,768,1024,1440,1920]){
     await page.setViewportSize({width,height:900});
     await page.evaluate(()=>{mpFxRedraw();mpAlignMarket()});
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'page overflow at '+width);
+    assert(await page.locator('#tabsBottom button').evaluateAll(es=>es.every(e=>e.scrollWidth<=e.clientWidth+1)),'navigation overflow at '+width);
     assert.deepEqual(await allWeeks(),Array.from({length:24},(_,i)=>String(15+i)));
     assert.equal(await page.locator('#manualplan .mp-fixturepanel table').count(),1);
     assert(await page.locator('#manualplan .mp-fixturepanel').evaluate(e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1}), 'fixture panel outside viewport at '+width);

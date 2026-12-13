@@ -25,6 +25,29 @@ class FDRIntegrationTests(unittest.TestCase):
                 "opponent_id":oid,"venue":venue,"kickoff":kickoff,"status":"current research forecast",
                 "finished":False,"started":False,"attack_fdr":att,"defence_fdr":deff,
                 "overall_fdr":3,"projected_goals":1.7,"cs_probability":0.3})
+    def test_rate_limit_reuses_only_fresh_matching_data(self):
+        from site_fdr import load_rows
+        with patch.dict(os.environ, {"VORTEX_FDR_FILE": ""}), \
+             patch("site_fdr._last_feed", None), patch("site_fdr._retry_at", 0), \
+             patch("site_fdr.time.monotonic", side_effect=[1, 65, 66, 67]), \
+             patch("site_fdr._download_feed", side_effect=[self.payload, OSError()]) as fetch:
+            self.assertEqual(len(load_rows(self.fx, self.teams)), 2)
+            self.assertEqual(len(load_rows(self.fx, self.teams)), 2)
+            self.assertFalse(load_rows([dict(self.fx[0], event=13)], self.teams))
+            self.payload["as_of_utc"] = (self.now - timedelta(hours=13)).isoformat()
+            with self.assertRaises(FDRUnavailable):
+                load_rows(self.fx, self.teams)
+            self.assertEqual(fetch.call_count, 2)
+
+    def test_expired_cdn_copy_retries_same_feed(self):
+        from site_fdr import load_rows
+        old = dict(self.payload, as_of_utc=(self.now-timedelta(hours=13)).isoformat())
+        with patch.dict(os.environ, {"VORTEX_FDR_FILE": ""}), \
+             patch("site_fdr._last_feed", None), patch("site_fdr._retry_at", 0), \
+             patch("site_fdr._download_feed", side_effect=[old, self.payload]) as fetch:
+            self.assertEqual(len(load_rows(self.fx, self.teams)), 2)
+            self.assertEqual(fetch.call_count, 2)
+
     def test_matches_both_sides(self):
         rows=validated_rows(self.payload,self.fx,self.teams,self.now)
         self.assertEqual(rows[(99,1)]["fdr"],3)
