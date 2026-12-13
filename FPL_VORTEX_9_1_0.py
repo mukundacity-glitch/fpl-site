@@ -34,6 +34,7 @@ Important
 from __future__ import annotations
 
 import asyncio
+import site_projections
 import base64
 import html
 import json
@@ -500,7 +501,7 @@ def fixture_index(fx: list[dict], tmap: dict[int, dict], start_gw: int, horizon:
             model = canonical.get((int(m.get("id") or 0), tid))
             if model is None:
                 raise FDRUnavailable(f"VORTEX FDR unavailable for fixture {m.get('id')} / GW{gw}")
-            row = {"gw": int(gw), "opp": opp, "opp_short": tmap[opp].get("short_name"), "home": home, **model}
+            row = {"fixture_id": int(m["id"]), "gw": int(gw), "opp": opp, "opp_short": tmap[opp].get("short_name"), "home": home, **model}
             out[tid][idx].append(row)
     return out
 
@@ -555,6 +556,7 @@ async def build_pool(horizon: int = 10, overrides: dict[int, float] | None = Non
     pmap, tmap = maps(boot)
     gw = int(start_gw) if start_gw else current_or_next_gw(boot)
     fidx = fixture_index(fx, tmap, gw, horizon)
+    edition = site_projections.projections(boot, fx, next_planning_gw(boot))
     detailed_ids = list(dict.fromkeys(int(x) for x in detailed_ids))
     smap = await summaries(detailed_ids) if detailed_ids else {}
     pool = []
@@ -597,6 +599,8 @@ async def build_pool(horizon: int = 10, overrides: dict[int, float] | None = Non
             "code": p.get("code"), "photo": p.get("photo"), "has_temporary_code": p.get("has_temporary_code"),
             "photo_urls": player_asset_candidates(p), "badge_urls": badge_candidates(team),
         }
+        if pid not in overrides and site_projections.apply_projection(row, edition):
+            row["verdict"] = player_verdict(p, row["xmins"])
         pool.append(row)
     return pool, pmap, tmap, gw
 
@@ -1016,6 +1020,9 @@ def apply_recent_minutes(p, raw, history, fx, override=None):
     p['recent_starts']=sum(h['starts'] for h in recent) if all(h['starts'] is not None for h in recent) else None
     p['recent_matches']=sum(max(counts[h['gw']],1) for h in recent)
     normalized=[{'minutes':min(90,h['minutes']/max(1,counts[h['gw']])), 'starts':h['starts']} for h in recent]
+    if p.get('xpts_model') == site_projections.MODEL:
+        p['recent_minutes'] = [h['minutes'] for h in recent]
+        return
     xm,conf,_=xmins_estimate(raw,{'history':normalized})
     p['xmins']=xm; p['xmins_confidence']=conf
     p['recent_minutes']=[h['minutes'] for h in recent]
@@ -1041,6 +1048,11 @@ async def planner_source_pool(horizon, overrides, ids, start_gw=None):
             value=p.get('dc_hits' if key=='defensive_contribution_hits' else key)
             if value is not None: raw[key]=value
         apply_recent_minutes(p,raw,history.get(p['id'],[]),fx,overrides.get(p['id']))
+        if p.get('xpts_model') == site_projections.MODEL:
+            matched += 1
+            meta['forecast_at'] = p['forecast_at']
+            p['original_xmins'] = p['xmins']
+            continue
         xp=xm=None
         if r and r.get('player_code')==raw.get('code') and r.get('team_id')==raw.get('team'):
             xp=stat_number(r.get('gameweek_expected_points')); xm=stat_number(r.get('expected_minutes'))
@@ -1067,7 +1079,8 @@ async def planner_source_pool(horizon, overrides, ids, start_gw=None):
             p['original_xmins']=xm
             if len(p['weeks'][0]['fixtures'])<=1: p['xmins']=min(90,xm)
         p['next_xpts']=p['weeks'][0]['xpts']; p['horizon_xpts']=round(sum(w['xpts'] for w in p['weeks']),2)
-    return pool,gw,horizon,{'advanced_count':matched,'forecast_at':meta.get('forecast_at') if matched else None,'fdr_source':matrix['source'],'shared_matrix':matrix,'status':'VORTEX Advanced research next GW + estimated future weeks' if matched else 'VORTEX Estimated','release_flags':meta.get('release_flags',{}),'future_note':'Future weeks use the portable model; shared advanced FDR is rounded only for portable scoring.'}
+    v3_count = sum(p.get('xpts_model') == site_projections.MODEL for p in pool)
+    return pool,gw,horizon,{'v3_count':v3_count,'advanced_count':matched,'forecast_at':meta.get('forecast_at') if matched else None,'fdr_source':matrix['source'],'shared_matrix':matrix,'status':site_projections.MODEL if v3_count else 'VORTEX Advanced research next GW + estimated future weeks' if matched else 'VORTEX Estimated','release_flags':meta.get('release_flags',{}),'future_note':'V3 estimates cover complete windows. Manual scenarios retain their own minutes.' if v3_count else 'Future weeks use the portable model; shared advanced FDR is rounded only for portable scoring.'}
 
 
 async def planner_paths(data: dict, report=None) -> dict:
@@ -1913,8 +1926,15 @@ async def player_stats_database():
                 if p.get(key) is None and value is not None: p[key]=value
         if p['dc_hits'] is not None: rawp['defensive_contribution_hits']=p['dc_hits']
         if p['appearances'] is not None: rawp['appearances']=p['appearances']
-        apply_recent_minutes(p,rawp,history.get(p['id'],[]),fx)
         p['display_fixtures']=by_team.get(p['team_id'],[])
+        apply_recent_minutes(p,rawp,history.get(p['id'],[]),fx)
+        if p.get('xpts_model') == site_projections.MODEL:
+            p['original_xpts'], p['original_xmins'] = p['next_xpts'], p['xmins']
+            p['insights'] = player_insights(p)
+            forecast_meta['forecast_at'] = p['forecast_at']
+            status = site_projections.MODEL
+            matched += 1
+            continue
         # Recompute the portable estimate using verified hit counts, not action totals.
         for wi,w in enumerate(p['weeks']):
             for f in w['fixtures']:

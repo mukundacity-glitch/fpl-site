@@ -74,3 +74,7 @@ PR #1 and #2 were closed as superseded proposals. The main data branch remains s
 
 ## 2026-12-09 — Home-only responsive update
 Original application branch retained at user request. Home presentation uses a compact GW heading, existing KPI summary, responsive pitch, player points badges, one selected fixture row, bench and pitch/list toggle. Existing team ID, chip controls, profile actions, export and forecast matrix remain. No prediction model or data workflow changes. Prior commit `a3e7b7ccd75beb0575301bc427d471252d45a370` is the rollback baseline. Browser acceptance: 11 starters + 4 bench; valid geometry at 320–1920px, functional list/pitch toggle, existing checks.
+
+## Local player forecasts, December 12, 2026
+
+The preview can read a verified local V3 research edition. Generate a fresh file in an empty staging directory with `python -m scripts.site_v3.master --target-gw GW_NUMBER --output STAGE/players.json --history-cache STAGE/history` using the scientific dependencies in `fpl_fdr/requirements.txt`. The reader accepts `VORTEX_SITE_PLAYER_EDITION` or `data/v3/players.json` and its sibling SHA-256 file. The default preview continues using existing estimates when no valid file is present. Complete projections retain fixture-level values through the planner and player pages. Manual overrides remain separate. The existing FDR formula matched the reference on 460 fixture sides. The local player pool matched 6,820 player-weeks. The scheduled feed has not changed. Hosting and automatic refresh remain unverified pending feed integration.
