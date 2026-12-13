@@ -78,3 +78,9 @@ Original application branch retained at user request. Home presentation uses a c
 ## Local player forecasts, December 12, 2026
 
 The preview can read a verified local V3 research edition. Generate a fresh file in an empty staging directory with `python -m scripts.site_v3.master --target-gw GW_NUMBER --output STAGE/players.json --history-cache STAGE/history` using the scientific dependencies in `fpl_fdr/requirements.txt`. The reader accepts `VORTEX_SITE_PLAYER_EDITION` or `data/v3/players.json` and its sibling SHA-256 file. The default preview continues using existing estimates when no valid file is present. Complete projections retain fixture-level values through the planner and player pages. Manual overrides remain separate. The existing FDR formula matched the reference on 460 fixture sides. The local player pool matched 6,820 player-weeks. The scheduled feed has not changed. Hosting and automatic refresh remain unverified pending feed integration.
+
+## December 13, 2026 • Selected gameweek on Plan
+
+The supplied pitch reference supersedes the four-week stack on Plan. Each starter and substitute shows one gameweek, with side-by-side opponents for doubles. Purple #37003c xPts and white names sit above green #09fc7a (below 3), grey #e7e7e7 (3) or pink #ff1651 (above 3) fixture strips. The matrix and player table keep the canonical scale. The outlook uses replayed net xPts and the club filter follows the selected squad.
+
+The core replay owns remaining transfers, ITB and GW-keyed scoring. Hosted controls use the same values. Refresh reconciles starting bank with Home. The FDR reader retries an expired CDN response via the same main file on GitHub Contents and revalidates cached data on every use. The 12-hour limit remains. Local checks covered Chrome at 320–1920px and a live GW16 sample. Check deployment separately.

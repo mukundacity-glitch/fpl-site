@@ -119,6 +119,10 @@ html[data-theme=light] .top .themeSw button.on{background:#d4e8ef;color:#105c73}
 .top .themeSw button:not(.on):hover{color:var(--vx-accent)}
 .top .themeSw button:focus-visible{outline:2px solid var(--vx-accent);outline-offset:1px}
 @media(max-width:420px){.top .themeSw button{min-width:36px;width:36px;height:36px}}
+@media(max-width:560px){
+ .footer #tabsBottom{display:grid;grid-template-columns:1fr 1fr 1.2fr 1.2fr 1.7fr 1fr;gap:2px}
+ .footer #tabsBottom button.tab{min-width:0;padding-inline:0;text-transform:none;letter-spacing:0;font-size:clamp(8px,2.4vw,11px)!important}
+}
 .footer{background:var(--vx-surface);border-color:var(--line);box-shadow:0 -4px 18px #0003}
 .footer #tabsBottom .tab{background:var(--vx-control);border-color:var(--vx-control-edge);border-radius:var(--vx-radius);color:var(--text);font-weight:750;letter-spacing:.02em;box-shadow:none}
 .footer #tabsBottom .tab.active,.footer #tabsBottom .tab[data-tab=pitch].active{background:#164a49;border-color:var(--nav-accent,var(--vx-accent));box-shadow:inset 0 -3px var(--nav-accent,var(--vx-accent));color:#f4fff9}
