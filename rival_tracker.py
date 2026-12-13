@@ -699,7 +699,7 @@ html[data-theme=light] #rivals{--rv-gold:#805400;--rv-mint:#086944;--rv-blue:#14
 .footer #tabsBottom .tab[data-tab=pitch].active{border-color:var(--nav-accent);color:#fff;background:linear-gradient(145deg,#4b3c24,#172b3a)}
 .footer #tabsBottom .tab:focus-visible{outline:2px solid var(--nav-accent);outline-offset:2px}
 .footer .moreItem{min-height:44px;border-radius:10px;font-weight:850}
-@media(max-width:850px){.footer #tabsBottom{gap:4px}.footer #tabsBottom .tab{flex-direction:column;gap:3px;min-height:59px;padding:5px 2px;font-size:clamp(9px,1.7vw,12px)!important;letter-spacing:0}.footer #tabsBottom .tab .vxNavIcon{width:20px;height:20px;flex-basis:20px}.footer #tabsBottom .tab[data-tab=planner] span{overflow-wrap:anywhere}.footer #tabsBottom .vxNavCaret{display:none}}
+@media(max-width:850px){.footer #tabsBottom{gap:4px;grid-template-columns:repeat(6,minmax(min-content,1fr))}.footer #tabsBottom .tab{flex-direction:column;gap:3px;min-height:59px;padding:5px 2px;font-size:clamp(9px,1.7vw,12px)!important;letter-spacing:0}.footer #tabsBottom .tab .vxNavIcon{width:20px;height:20px;flex-basis:20px}.footer #tabsBottom .tab span{overflow-wrap:normal;word-break:normal;hyphens:none}.footer #tabsBottom .vxNavCaret{display:none}}
 @media(max-width:380px){.footer #tabsBottom{gap:3px;padding-inline:0}.footer #tabsBottom .tab{font-size:9px!important;border-radius:8px;min-height:61px}.footer #tabsBottom .tab .vxNavIcon{width:18px;height:18px;flex-basis:18px}}
 @media(prefers-reduced-motion:reduce){.footer #tabsBottom .tab{transition:none}}
 
