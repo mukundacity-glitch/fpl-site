@@ -235,6 +235,14 @@ init().then(()=>{assert.deepEqual(calls,['manager','catalog']);assert.equal(stat
         self.assertIn("['i','d','s'].includes(p.status)", page)
 
 
+    def test_optimization_tab_has_chip_plan(self):
+        from vortex_web import web_html
+        page = web_html()
+        for marker in ("function chipPlanCard()", "async function chipPlanRun()",
+                       "${chipPlanCard()}", "tpOptimizationPanel()+chipPlanCard()",
+                       "'/api/chips'", "tpChipPlan"):
+            self.assertIn(marker, page)
+
     def test_compact_home_defcon_uses_official_actions(self):
         from vortex_web import web_html
         import shutil
