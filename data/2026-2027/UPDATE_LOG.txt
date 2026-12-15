@@ -1,9 +1,9 @@
-2026-12-14 05:08 UTC
-ok       players.csv (682 rows)
-ok       playerstats.csv (9983 rows)
+2026-12-15 05:17 UTC
+ok       players.csv (683 rows)
+ok       playerstats.csv (9984 rows)
 ok       teams.csv (20 rows)
 ok       gameweek_summaries.csv (38 rows)
-ok       team_history.csv (25635 rows)
+ok       team_history.csv (25659 rows)
 ok       matches 2026-2027 GW1 (10 rows)
 ok       matches 2026-2027 GW2 (20 rows)
 ok       matches 2026-2027 GW3 (10 rows)
