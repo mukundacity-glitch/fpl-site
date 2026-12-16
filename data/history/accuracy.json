@@ -1,1 +1,11 @@
-[]
+[
+  {
+    "gw": 15,
+    "mae": 1.165,
+    "median_abs_error": 0.2,
+    "players": 679,
+    "mean_prediction": 1.277,
+    "mean_actual": 1.361,
+    "source": "FPL ep_next"
+  }
+]
