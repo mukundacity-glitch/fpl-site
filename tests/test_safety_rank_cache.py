@@ -47,7 +47,41 @@ for(let n=-10;n<=10;n++) for(let m=-5;m<=5;m++){
         paint = text[text.index("function vxTrackPaint("):text.index("async function vxTrackTick(")]
         self.assertNotIn("vxSafetyArchiveRead(", paint)
         self.assertIn("vortex_safety_v2:", text)
-        self.assertIn("vxSafetyReconcile(d,previous)", text)
+        final = text[text.index("async function vxTrackFinal("):text.index("function vxTrackContext(")]
+        self.assertIn("vxSafetyReconcile(row,previous)", final)
+        self.assertLess(final.index("await get(path+'?summary=1')"), final.index("vxSafetyArchiveRead(ctx)"))
+
+    def test_summary_paints_before_exact_lookup(self):
+        text = SOURCE.read_text(encoding="utf-8")
+        helpers = text[text.index("function vxSafetyRankConsistent("):
+                       text.index("function vxSafetyArchiveRead(")]
+        final = text[text.index("async function vxTrackFinal("):
+                     text.index("function vxTrackContext(")]
+        cases = r"""
+const assert=require('node:assert/strict');
+const ctx={key:'123:15',mid:'123',gw:15};
+const vxFinalSafety=new Map(),vxLiveSafety=new Map(),vxFinalPending=new Set(),vxFinalRetry=new Map();
+const vxSafetyArchiveRead=()=>null,vxSafetyArchiveWrite=()=>{};
+const vxTrackContext=()=>ctx,painted=[];
+const vxTrackPaint=()=>painted.push(vxFinalSafety.get(ctx.key));
+const summary={id:123,gw:15,season_key:'season',final:true,net:66,previous_total:885,rank:164130,
+ previous_rank:161499,rank_change:-2631,safety_verified:false,safety_lower:67,safety_upper:null};
+let release,calls=[];
+const api=async url=>{calls.push(url);return url.endsWith('?summary=1')?summary:new Promise(r=>release=r)};
+(async()=>{
+ const pending=vxTrackFinal(ctx);
+ for(let i=0;i<10&&!release;i++)await Promise.resolve();
+ assert.equal(calls.length,2);
+ assert.equal(painted.at(-1).safety_lower,67);
+ assert.equal(painted.at(-1).safety_verified,false);
+ release({...summary,safety:67,margin:-1,safety_upper:67,safety_verified:true});
+ await pending;
+ assert.equal(painted.at(-1).margin,-1);
+ assert.equal(painted.at(-1).safety_verified,true);
+ assert.equal(vxFinalPending.size,0);
+})().catch(e=>{console.error(e);process.exitCode=1});
+"""
+        subprocess.run(["node", "-e", helpers + final + cases], check=True, timeout=10)
 
 
 if __name__ == "__main__":
