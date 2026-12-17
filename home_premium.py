@@ -66,7 +66,7 @@ function vxDeadlineTick(now=Date.now()){
  const next=now-vxDeadlineFetched<1800000?vxDeadlineNext(vxDeadlineEvents,now):null;
  if(!next){label.textContent='FPL DEADLINE';clock.textContent=vxDeadlineFetched?'UNAVAILABLE':'—';root.removeAttribute('title');return}
  const s=Math.max(0,Math.ceil((next.at-now)/1000)),fmt=n=>String(n).padStart(2,'0');
- label.textContent='GW '+next.id+' DEADLINE';clock.textContent=fmt(Math.floor(s/86400))+'d '+fmt(Math.floor(s/3600)%24)+':'+fmt(Math.floor(s/60)%60)+':'+fmt(s%60);
+ label.textContent='GW '+next.id+' DEADLINE';clock.textContent=fmt(Math.floor(s/3600))+':'+fmt(Math.floor(s/60)%60)+':'+fmt(s%60);
  root.title='Official fantasy deadline: '+new Date(next.at).toLocaleString();root.dataset.gw=String(next.id)
 }
 async function vxDeadlineRefresh(){

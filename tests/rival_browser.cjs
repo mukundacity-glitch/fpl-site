@@ -573,8 +573,19 @@ const {execFileSync}=require('node:child_process');
   await settingsButton.focus();await page.keyboard.press('Tab');
   assert(await page.evaluate(()=>document.activeElement.matches(':focus-visible')&&getComputedStyle(document.activeElement).outlineStyle!=='none'));
   await page.locator('#vxDeadlineTitle').filter({hasText:'GW 16 DEADLINE'}).waitFor();
-  assert.match(await page.locator('#vxDeadlineClock').textContent(),/^\d+d \d{2}:\d{2}:\d{2}$/);
+  assert.match(await page.locator('#vxDeadlineClock').textContent(),/^\d{2,}:\d{2}:\d{2}$/);
   assert.equal(await page.locator('#liveBadge').isVisible(),false);
+  const totalHours=await page.evaluate(()=>{
+    const oldEvents=vxDeadlineEvents,oldFetched=vxDeadlineFetched;
+    try {
+      const now=Date.parse('2026-12-17T18:05:00Z');
+      vxDeadlineEvents=[{id:16,deadline_time:'2026-12-19T11:00:00Z'}];
+      vxDeadlineFetched=now;
+      vxDeadlineTick(now);
+      return {label:document.getElementById('vxDeadlineTitle').textContent,clock:document.getElementById('vxDeadlineClock').textContent};
+    } finally {vxDeadlineEvents=oldEvents;vxDeadlineFetched=oldFetched;vxDeadlineTick()}
+  });
+  assert.deepEqual(totalHours,{label:'GW 16 DEADLINE',clock:'40:55:00'});
   assert.equal(await page.evaluate(()=>vxDeadlineNext([{id:16,deadline_time:'2026-12-19T11:00:00Z'},{id:17,deadline_time:'2026-12-26T11:00:00Z'}],Date.parse('2026-12-19T11:00:00Z')).id),17);
   const themeToggle=page.locator('#themeToggle');
   assert.equal(await page.locator('#themeSw button').count(),1);
