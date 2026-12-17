@@ -559,9 +559,9 @@ CSS = r"""
 #pitch .homeSquad[data-home-view=list] .pCard .arm{left:40px;right:auto}
 @media(max-width:650px){
  body:has(#pitch.active) .shell{padding-inline:5px!important}
- body:has(#pitch.active) .top{display:flex!important;flex-wrap:nowrap!important;align-items:center!important;gap:5px!important;padding:3px 5px!important;min-height:48px!important;height:auto!important}
- body:has(#pitch.active) .top .brand{min-width:0;flex:1;gap:4px}
- body:has(#pitch.active) .top .brandLogo{width:58px!important;max-height:40px;object-fit:contain}
+ body:has(#pitch.active) .top:not(:has(.vxBrand)){display:flex!important;flex-wrap:nowrap!important;align-items:center!important;gap:5px!important;padding:3px 5px!important;min-height:48px!important;height:auto!important}
+ body:has(#pitch.active) .top:not(:has(.vxBrand)) .brand{min-width:0;flex:1;gap:4px}
+ body:has(#pitch.active) .top:not(:has(.vxBrand)) .brandLogo{width:58px!important;max-height:40px;object-fit:contain}
  body:has(#pitch.active) .top .wordmark{font-size:12px!important;letter-spacing:0!important;white-space:nowrap}
  body:has(#pitch.active) .top .brandText small{display:none!important}
  body:has(#pitch.active) .top .topActions{flex-wrap:nowrap!important;gap:3px!important;flex:none}
@@ -575,7 +575,7 @@ CSS = r"""
  #pitch .vxHomeTop{padding:6px}
  #pitch .homeSquad .pCard .nm{font-size:10px!important}
 }
-@media(max-width:350px){body:has(#pitch.active) .top .brandLogo{width:42px!important}body:has(#pitch.active) .top .wordmark{font-size:10px!important}#pitch .homeSquad .pCard .nm{font-size:9px!important}}
+@media(max-width:350px){body:has(#pitch.active) .top:not(:has(.vxBrand)) .brandLogo{width:42px!important}body:has(#pitch.active) .top .wordmark{font-size:10px!important}#pitch .homeSquad .pCard .nm{font-size:9px!important}}
 """
 
 TOOLBAR_CSS = r"""
