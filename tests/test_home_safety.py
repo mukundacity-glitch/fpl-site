@@ -7,6 +7,42 @@ def hist(prev, net, prior_rank, rank, transfers=0, chip=None):
             "chips":[{"event":2,"name":chip}] if chip else []}
 
 class SafetyTests(unittest.TestCase):
+    def test_summary_skips_sampling_and_exact_cache_checks_official_rows(self):
+        import asyncio
+        import time
+        from unittest.mock import AsyncMock, patch
+        import home_live_tracker as tracker
+        boot={"events":[{"id":1,"deadline_time":"test-season"},
+                        {"id":2,"finished":True,"data_checked":True,"average_entry_score":55}]}
+        own=hist(100,66,100,110,2)
+        entry={"id":1,"summary_overall_rank":110,"summary_overall_points":166}
+        metadata={k:time.time() for k in ("bootstrap-static/","entry/1/history/","entry/1/")}
+        async def recover(mid,target,current,gw,history,result):
+            return bound_with_histories(result,history,[hist(100,67,90,99,2),hist(100,66,105,105,1)])
+        sampler=AsyncMock(side_effect=recover)
+        tracker._final_cache.clear()
+        try:
+            with patch.object(tracker.vx,"bootstrap",AsyncMock(return_value=boot)), \
+                 patch.object(tracker.vx,"manager_history",AsyncMock(return_value=own)) as history, \
+                 patch.object(tracker.vx,"manager_entry",AsyncMock(return_value=entry)), \
+                 patch.object(tracker.vx,"CACHE_META",metadata), \
+                 patch.object(tracker.vx,"live_target_gw",return_value=3), \
+                 patch.object(tracker,"_historical_neighbours",sampler):
+                summary=asyncio.run(tracker.completed_safety(1,2,summary_only=True))
+                self.assertEqual((summary["net"],summary["safety_lower"],summary["safety_verified"]),(66,67,False))
+                sampler.assert_not_awaited()
+                full=asyncio.run(tracker.completed_safety(1,2))
+                self.assertEqual((full["safety"],full["margin"]),(67,-1))
+                cached=asyncio.run(tracker.completed_safety(1,2,summary_only=True))
+                self.assertEqual(cached["safety"],67)
+                sampler.assert_awaited_once()
+                history.return_value=hist(100,66,100,111,2)
+                corrected=asyncio.run(tracker.completed_safety(1,2,summary_only=True))
+                self.assertFalse(corrected["safety_verified"])
+                self.assertEqual(corrected["rank"],111)
+        finally:
+            tracker._final_cache.clear()
+
     def test_history_does_not_invent_cutoff(self):
         r=finalized_rank_result(1,2,hist(100,66,100,101))
         self.assertEqual((r["net"],r["rank_change"],r["safety"]),(66,-1,None))
