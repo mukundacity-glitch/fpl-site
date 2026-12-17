@@ -88,15 +88,33 @@ const icon='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r
 const handles=['YouTube @fplvortex','Discord discord.gg/b2npa8EgH','Telegram @FPLVortexDailyBot','X @FPLVORTEXM'];
 const selector='#pitch .homeSquad,#pitch .homeMatrix,#pitch .vxHomeGrid>section,#pitch .homeVideoPanel,#manualplan .mp-pitch,#manualplan .mp-fixturepanel,#planner .tpPitch,#mpProfile .mp-profsect,#vxTeamDialog .vxTeamDetail,.page:not(#pitch):not(#settings) .card,.page:not(#pitch):not(#settings) .vx-scroll,.page:not(#pitch):not(#settings) .mp-tablewrap';
 const targets=new WeakMap();
-let pending=false, dialog=null, file=null, url=null, token=0, renderer=null, caption='', sharing=false;
+let pending=false, dialog=null, file=null, compatibleFile=null, url=null, token=0, renderer=null, caption='', sharing=false, lastShareError='';
+const android=/Android/i.test(navigator.userAgent);
 let prepared=null, preparing=null, prepTimer=null, renderQueue=Promise.resolve();
 function normalizeText(s){return String(s||'').replace(/\s+/g,' ').trim()}
 function captionOf(node,title){
  const home=node.matches('#pitch .homeSquad'),root=node.closest('#pitch'),gw=home?normalizeText(root?.querySelector('#vxDashGw')?.textContent):'';
- const metrics=home?[...root.querySelectorAll('.vxHomeTop .scorebar .miniK')].map(n=>normalizeText(n.textContent)).filter(Boolean):[];
- const notes=[...node.querySelectorAll('[data-share-caption],figcaption,.matrixNote,.hpNote,.vxHomeNote,.mp-note,.tiny')].filter(n=>n.getClientRects().length&&!n.closest('.pCard,.pitchHead,.tools,.manualDetails,.vxPager,.sectionHead')).map(n=>normalizeText(n.textContent)).filter(t=>t.length>12);
- const body=[...new Set([gw?gw+' · '+title:title,metrics.join(' | '),...notes.slice(0,3)])].filter(Boolean).join('\n');
- return body.slice(0,1100)+'\n\n#FPL #FPLVortex #FantasyPremierLeague';
+ const tags='#FPL #FPLVortex #FantasyPremierLeague';
+ const clean=s=>normalizeText(s).replace(/#[\p{L}\p{N}_]+/gu,'').trim();
+ let body='';
+ if(home){
+  const facts=[...root.querySelectorAll('.vxHomeTop .scorebar .miniK')].map(n=>{
+   const label=normalizeText(n.querySelector('span')?.textContent).toUpperCase(),v=normalizeText(n.querySelector('b')?.textContent);
+   return {label,value:v};
+  }).filter(x=>x.label&&x.value&&x.value!=='—');
+  const find=re=>facts.find(x=>re.test(x.label));
+  const points=find(/^(LIVE NET|NET|LIVE GROSS|LIVE|XPTS|POINTS|PTS|PROJECTED)$/),rank=find(/RANK/),ft=find(/^FT$/),bank=find(/BANK/);
+  const stats=[];
+  if(points)stats.push(points.value+' '+(/XPTS|PROJECTED/.test(points.label)?'projected pts':points.label==='LIVE NET'?'net live pts':points.label==='LIVE GROSS'?'gross live pts':points.label==='NET'?'net pts':points.label==='LIVE'?'live pts':'pts'));
+  else {const raw=normalizeText(root.querySelector('.scorebar')?.textContent);const m=raw.match(/LIVE NET\s+(\d+)/i);if(m)stats.push(m[1]+' net live pts')}
+  if(rank)stats.push('Rank '+rank.value);if(ft)stats.push(ft.value+' FT');if(bank)stats.push(bank.value+' bank');
+  body=(gw||'Gameweek squad')+' | FPL VORTEX\n'+(stats.length?stats.join(' · ')+'\n':'')+'Starting XI, captaincy and bench in focus. What would you change?';
+ }else{
+  const name=clean(title).replace(/\s*·\s*/g,' | ');
+  const note=clean([...node.querySelectorAll('[data-share-caption],figcaption,.matrixNote,.hpNote,.vxHomeNote,.mp-note')].find(n=>n.getClientRects().length)?.textContent);
+  body='FPL VORTEX | '+name+'\n'+(note?note+'\n':'')+'The numbers behind the next FPL decision.';
+ }
+ return body.replace(/#[\p{L}\p{N}_]+/gu,'').slice(0,280-tags.length-2).trim()+'\n\n'+tags;
 }
 function snapshotKey(node){
  if(!node?.isConnected||!node.getClientRects().length)return '';
@@ -109,7 +127,9 @@ function snapshotKey(node){
  return JSON.stringify([document.documentElement.dataset.theme,Math.round(node.getBoundingClientRect().width),home?node.closest('#pitch')?.querySelector('#vxDashGw')?.textContent:'',captionOf(node,titleOf(node)),...parts.map(p=>[normalizeText(p.textContent.replace(/×/g,'')),[...p.querySelectorAll('img')].map(i=>i.currentSrc||i.src),[...p.querySelectorAll('.pCard,.homeChip')].map(i=>i.className),Math.round(p.getBoundingClientRect().height)])]);
 }
 function canNative(){try{return typeof navigator.share==='function'&&typeof navigator.canShare==='function'&&navigator.canShare({files:[new File(['test'],'vortex.png',{type:'image/png'})]})}catch(_){return false}}
-function fileFor(blob,title){return new File([blob],'FPL-VORTEX-'+title.replace(/[^a-z0-9]+/gi,'-').slice(0,65)+'-'+new Date().toISOString().slice(0,10)+'.png',{type:'image/png'})}
+function fileFor(blob,title){const jpeg=blob.type==='image/jpeg';return new File([blob],'FPL-VORTEX-'+title.replace(/[^a-z0-9]+/gi,'-').slice(0,65)+'-'+new Date().toISOString().slice(0,10)+(jpeg?'.jpg':'.png'),{type:jpeg?'image/jpeg':'image/png'})}
+function compatibleFor(result,title){return result.jpeg?fileFor(result.jpeg,title):null}
+function preferredFile(png,jpg){return (android||png?.size>5*1024*1024)&&nativeSupported(jpg)?jpg:nativeSupported(png)?png:nativeSupported(jpg)?jpg:null}
 function enqueuePNG(node,title){
  const work=renderQueue.then(()=>createPNG(node,title));renderQueue=work.catch(()=>{});return work
 }
@@ -120,7 +140,7 @@ function prepareHome(){
  const title=titleOf(node),text=captionOf(node,title);
  const task={key,promise:null};preparing=task;
  task.promise=enqueuePNG(node,title).then(result=>{
-  if(snapshotKey(node)===key&&!result.missing&&!result.approximate){prepared={key,file:fileFor(result.blob,title),caption:text,...result};node.querySelector('.vxPitchShare')?.setAttribute('data-share-ready','true')}
+  if(snapshotKey(node)===key&&!result.missing){prepared={key,file:fileFor(result.blob,title),compatibleFile:compatibleFor(result,title),caption:text,...result};node.querySelector('.vxPitchShare')?.setAttribute('data-share-ready','true')}
   return result
  }).catch(()=>null).finally(()=>{if(preparing===task)preparing=null});
 }
@@ -166,11 +186,17 @@ document.addEventListener('visibilitychange',schedulePrepare);
 function loadRenderer(){
  if(typeof window.html2canvas==='function')return Promise.resolve(window.html2canvas);
  if(renderer)return renderer;
- renderer=new Promise((resolve,reject)=>{
-  const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js';s.integrity='sha256-6H5VB5QyLldKH9oMFUmjxw2uWpPZETQXpCkBaDjquMs=';s.crossOrigin='anonymous';s.referrerPolicy='no-referrer';
-  const fail=()=>{s.remove();renderer=null;reject(Error('PNG renderer could not load. Please retry.'))};
-  const timer=setTimeout(fail,15000);s.onload=()=>{clearTimeout(timer);typeof window.html2canvas==='function'?resolve(window.html2canvas):fail()};s.onerror=()=>{clearTimeout(timer);fail()};document.head.append(s);
- });
+ renderer=(async()=>{
+  const sources=['https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js','https://unpkg.com/html2canvas@1.4.1/dist/html2canvas.min.js'];
+  for(const src of sources){
+   try{return await new Promise((resolve,reject)=>{
+    const s=document.createElement('script');s.src=src;s.integrity='sha256-6H5VB5QyLldKH9oMFUmjxw2uWpPZETQXpCkBaDjquMs=';s.crossOrigin='anonymous';s.referrerPolicy='no-referrer';
+    const fail=()=>{clearTimeout(timer);s.remove();reject(Error('Renderer unavailable'))};
+    const timer=setTimeout(fail,10000);s.onload=()=>{clearTimeout(timer);typeof window.html2canvas==='function'?resolve(window.html2canvas):fail()};s.onerror=fail;document.head.append(s);
+   })}catch(_){}
+  }
+  throw Error('Image renderer could not load. Check connection and retry.');
+ })().catch(e=>{renderer=null;throw e});
  return renderer;
 }
 const excluded='.vxShareButton,.vxChipClose,.tools,.manualDetails,.idBar,.sourceLine,.vxPager,.mp-profileclose,.vxTeamClose,.mp-profile-actions,.mp-proftabs,.vxPageNav,.matrixSwipe,.vxPager button,.mp-controls,.mp-infobtn,script,iframe,video,input,select,textarea';
@@ -265,74 +291,98 @@ async function createPNG(node,title){
   if(!(scale>0))throw Error('Invalid graphic size.');
   const options={scale,backgroundColor:null,width,height,logging:false,useCORS:true,allowTaint:false,removeContainer:true,windowWidth:Math.max(innerWidth,width),windowHeight:Math.max(innerHeight,height),onclone:(doc)=>{let n=doc.getElementById('vxShareStage');n.style.left='0';n.style.top='0';doc.documentElement.style.filter='none';if(light)n.style.filter='invert(1) hue-rotate(180deg)'}};
   let canvas,approximate=false;
-  try{canvas=await render(stage,{...options,foreignObjectRendering:true});let px=canvas.getContext('2d').getImageData(0,0,Math.min(32,canvas.width),Math.min(32,canvas.height)).data;if(!px.some((v,i)=>i%4===3&&v))throw Error('Empty capture')}
-  catch(_){canvas=await render(stage,{...options,backgroundColor:'#071522',foreignObjectRendering:false});approximate=light}
-  const blob=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('PNG generation failed')),'image/png'));
-  return {blob,missing:results.filter(x=>!x).length,approximate,width:canvas.width,height:canvas.height};
+  const validate=c=>{if(!c?.width||!c?.height)throw Error('Empty capture');const px=c.getContext('2d').getImageData(0,0,Math.min(32,c.width),Math.min(32,c.height)).data;if(!px.some((v,i)=>i%4===3&&v))throw Error('Empty capture');return c};
+  const modes=android?[false,true]:[true,false];
+  let failure;
+  for(const foreignObjectRendering of modes){
+   try{canvas=validate(await render(stage,{...options,backgroundColor:'#071522',foreignObjectRendering}));approximate=light&&!foreignObjectRendering;break}catch(e){failure=e;canvas=null}
+  }
+  if(!canvas&&home){
+   try{const smaller=validate(await render(stage,{...options,scale:Math.min(2,scale),backgroundColor:'#071522',foreignObjectRendering:false}));canvas=document.createElement('canvas');canvas.width=Math.round(width*scale);canvas.height=Math.round(height*scale);const c=canvas.getContext('2d');c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';c.drawImage(smaller,0,0,canvas.width,canvas.height);smaller.width=smaller.height=0;approximate=true}catch(e){failure=e;canvas=null}
+  }
+  if(!canvas)throw Error('Image rendering failed: '+(failure?.name||'CanvasError')+'. Retry or open in Chrome.');
+  const encode=(type,quality)=>new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('Image encoding failed: '+type)),type,quality));
+  const blob=await encode('image/png');
+  let jpeg=null;try{for(const q of [.94,.88,.80]){jpeg=await encode('image/jpeg',q);if(jpeg.size<=4.5*1024*1024)break}}catch(_){}
+  const result={blob,jpeg,missing:results.filter(x=>!x).length,approximate,width:canvas.width,height:canvas.height};
+  canvas.width=canvas.height=0;return result;
  }finally{stage.remove()}
 }
-function release(){if(url)URL.revokeObjectURL(url);url=null;file=null;caption=''}
+function release(){if(url)URL.revokeObjectURL(url);url=null;file=null;compatibleFile=null;caption='';lastShareError=''}
 function buildDialog(){
  if(dialog?.isConnected)return dialog;
  dialog=document.createElement('dialog');dialog.id='vxShareDialog';dialog.setAttribute('aria-labelledby','vxShareTitle');
- dialog.innerHTML='<button class="vxShareClose" type="button" aria-label="Close">×</button><h3 id="vxShareTitle">SHARE GRAPHIC</h3><p role="status" id="vxShareStatus"></p><img id="vxSharePreview" alt="PNG preview" hidden><div class="vxShareActions"><button type="button" data-action="native">Share PNG…</button><button type="button" data-action="copy">Copy caption</button><button type="button" class="vxShareDownload" data-action="download">Download PNG</button><button type="button" data-action="x">X</button><button type="button" data-action="facebook">Facebook</button><button type="button" data-action="messenger">Messenger</button></div><label for="vxShareCaption">Caption</label><textarea id="vxShareCaption" rows="4" readonly style="width:100%;box-sizing:border-box;resize:vertical"></textarea><p>Native sharing sends the PNG and caption together. Some apps ignore the caption; use Copy caption if needed. If file sharing is unavailable, download the PNG and attach it manually.</p>';
+ dialog.innerHTML='<button class="vxShareClose" type="button" aria-label="Close">×</button><h3 id="vxShareTitle">SHARE GRAPHIC</h3><p role="status" id="vxShareStatus"></p><img id="vxSharePreview" alt="PNG preview" hidden><div class="vxShareActions"><button type="button" data-action="native">Share image</button><button type="button" data-action="compatible">Share JPEG</button><button type="button" data-action="copy">Copy caption</button><button type="button" class="vxShareDownload" data-action="download">Download PNG</button><button type="button" data-action="x">X</button><button type="button" data-action="facebook">Facebook</button><button type="button" data-action="messenger">Messenger</button><button type="button" data-action="retry">Retry image</button></div><label for="vxShareCaption">Caption</label><textarea id="vxShareCaption" rows="4" readonly style="width:100%;box-sizing:border-box;resize:vertical"></textarea><p>Native sharing sends the image and caption together. Share JPEG uses the same 4K dimensions with a smaller file. Some apps ignore captions. If native sharing is blocked, open this page in Chrome or download the PNG and copy its caption.</p>';
  dialog.querySelector('.vxShareClose').onclick=()=>dialog.close();
  dialog.addEventListener('close',()=>{if(!dialog.open){token++;release();schedulePrepare()}});
  dialog.querySelectorAll('[data-action]').forEach(b=>b.addEventListener('click',()=>shareAction(b.dataset.action)));
  document.body.append(dialog);return dialog;
 }
 function download(){if(!file||!url)return;const a=document.createElement('a');a.href=url;a.download=file.name;document.body.append(a);a.click();a.remove()}
-function nativeSupported(f=file){try{return !!(f&&navigator.share&&navigator.canShare&&navigator.canShare({files:[f]}))}catch(_){return false}}
-async function nativeShareNow(current=file,text=caption){
+function nativeSupported(f=file){try{return !!(f&&navigator.share&&(!navigator.canShare||navigator.canShare({files:[f]})))}catch(_){return false}}
+function nativeDiagnostic(f){
+ const policy=document.permissionsPolicy||document.featurePolicy;
+ return 'Browser: '+(window.isSecureContext?'secure':'insecure')+'; '+(window.top===window.self?'top-level':'embedded')+'; file '+(f?Math.round(f.size/1024)+' KB '+f.type:'unavailable')+(policy?.allowsFeature&&!policy.allowsFeature('web-share')?'; web-share policy blocked':'');
+}
+async function nativeShareNow(current=preferredFile(file,compatibleFile),text=caption){
  if(sharing||!nativeSupported(current))return false;
  const currentToken=token;sharing=true;
  try{
-  await navigator.share({files:[current],title:'FPL VORTEX',text});
+  await navigator.share({files:[current],text});
   if(currentToken===token&&dialog?.open)dialog.close();return true
  }catch(e){
   if(currentToken!==token)return true;
   if(e.name==='AbortError'){if(dialog?.open)dialog.close();return true}
-  if(dialog?.open)dialog.querySelector('#vxShareStatus').textContent='PNG ready. Native sharing could not open ('+(e.name||'error')+'). Tap Share PNG… again or download.';
+  lastShareError=(e.name||'ShareError')+(e.message?': '+e.message:'');
+  if(dialog?.open)dialog.querySelector('#vxShareStatus').textContent='Image ready. Native share blocked ('+lastShareError+'). '+nativeDiagnostic(current)+'. Try Share JPEG or open this page in Chrome.';
   return false;
  }finally{sharing=false}
 }
+let retryNode=null,retryTrigger=null;
 async function shareAction(action){
- if(!file)return;
- if(action==='native'){await nativeShareNow();return}
+ if(action==='retry'){if(retryNode?.isConnected)openShare(retryNode,retryTrigger,true);return}
  if(action==='copy'){
   const field=dialog.querySelector('#vxShareCaption');field.focus();field.select();
   try{if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(caption);else if(!document.execCommand('copy'))throw Error();dialog.querySelector('#vxShareStatus').textContent='Caption copied.'}catch(_){dialog.querySelector('#vxShareStatus').textContent='Caption selected. Copy it using your device.'}return
+ }
+ if(!file)return;
+ if(action==='native'||action==='compatible'){
+  const target=action==='compatible'?compatibleFile:preferredFile(file,compatibleFile);
+  if(!nativeSupported(target)){dialog.querySelector('#vxShareStatus').textContent='Native file sharing unavailable. '+nativeDiagnostic(target)+'. Open in Chrome or download.';return}
+  await nativeShareNow(target,caption);return
  }
  if(action==='download'){download();return}
  download();const links={x:'https://x.com/intent/post?text='+encodeURIComponent(caption),facebook:'https://www.facebook.com/',messenger:'https://www.messenger.com/'};
  if(links[action])window.open(links[action],'_blank','noopener,noreferrer');
  dialog.querySelector('#vxShareStatus').textContent='PNG downloaded. Attach it in '+({x:'X',facebook:'Facebook',messenger:'Messenger'}[action]||'your app')+'.';
 }
-async function openShare(node,trigger){
+async function openShare(node,trigger,force=false){
  if(sharing)return;
+ retryNode=node;retryTrigger=trigger;
  const title=titleOf(node),key=snapshotKey(node),text=captionOf(node,title);
- const ready=key&&prepared?.key===key?prepared:null;
+ const ready=!force&&key&&prepared?.key===key?prepared:null;
  // A ready file is handed off inside the original click, with no intervening await.
- if(ready&&nativeSupported(ready.file)){
-  if(await nativeShareNow(ready.file,ready.caption))return;
+ const direct=ready&&preferredFile(ready.file,ready.compatibleFile);
+ if(direct){
+  if(await nativeShareNow(direct,ready.caption))return;
  }
+ const directError=lastShareError;
  let d=buildDialog();release();const id=++token;
  caption=text;d.querySelector('#vxShareCaption').value=caption;
  d.querySelector('#vxShareTitle').textContent=title;const status=d.querySelector('#vxShareStatus'),preview=d.querySelector('#vxSharePreview');
  status.textContent='Preparing branded PNG…';preview.hidden=true;preview.removeAttribute('src');d.querySelectorAll('[data-action]').forEach(b=>b.disabled=true);
  if(!d.open)d.showModal();
  try{
-  const result=ready||(key&&preparing?.key===key?await preparing.promise:null)||await enqueuePNG(node,title);
+  const result=ready||(!force&&key&&preparing?.key===key?await preparing.promise:null)||await enqueuePNG(node,title);
   if(id!==token||!d.open)return;
   const {blob,missing,approximate,width,height}=result;
-  file=result.file||fileFor(blob,title);url=URL.createObjectURL(blob);preview.src=url;preview.hidden=false;
-  if(key&&node.matches('#pitch .homeSquad')&&snapshotKey(node)===key&&!missing&&!approximate)prepared={key,file,caption,...result};
-  const supported=nativeSupported();
-  status.textContent='PNG ready. '+width+' × '+height+' px. '+(missing?missing+' image asset(s) unavailable; check preview before sharing.':supported?'Tap Share PNG… to open your native share sheet.':'Native file sharing unavailable in this browser. Download PNG instead.');if(approximate)status.textContent+=' Light-mode colors may differ in this browser.';
-  d.querySelectorAll('[data-action]').forEach(b=>b.disabled=b.dataset.action==='native'&&!supported);
-  // Cold path: attempt once while activation survives. Otherwise a fresh tap is required.
-  if(!ready&&supported&&!missing&&!approximate&&navigator.userActivation?.isActive)await nativeShareNow();
- }catch(e){if(id===token&&d.open)status.textContent=e.message||'Export failed. Close and retry.'}
+  file=result.file||fileFor(blob,title);compatibleFile=result.compatibleFile||compatibleFor(result,title);url=URL.createObjectURL(blob);preview.src=url;preview.hidden=false;
+  if(key&&node.matches('#pitch .homeSquad')&&snapshotKey(node)===key&&!missing)prepared={key,file,compatibleFile,caption,...result};
+  const target=preferredFile(file,compatibleFile),supported=!!target;
+  status.textContent='PNG ready. '+width+' × '+height+' px. '+(missing?missing+' image asset(s) unavailable; check preview. ':'')+(directError?'Native share blocked ('+directError+'). ':'')+(supported?'Tap Share image to open the native share sheet.':'Native file sharing unavailable. '+nativeDiagnostic(file)+'. Open in Chrome or download.');if(approximate)status.textContent+=' Rendering used a compatibility fallback.';
+  d.querySelectorAll('[data-action]').forEach(b=>b.disabled=b.dataset.action==='native'?!supported:b.dataset.action==='compatible'?!nativeSupported(compatibleFile):false);
+  // Never call native sharing after a cold asynchronous render. Require a fresh tap.
+ }catch(e){if(id===token&&d.open){status.textContent='Image preparation failed: '+(e.message||e.name||'Unknown error');d.querySelector('[data-action=retry]').disabled=false;d.querySelector('[data-action=copy]').disabled=false}}
 }
 })();
 """
