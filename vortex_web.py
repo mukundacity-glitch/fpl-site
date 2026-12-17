@@ -4,6 +4,7 @@ The original local app remains unchanged. Browser-side calls replace process-loc
 job polling, so a second invocation never needs the first invocation's memory.
 """
 import gzip
+from functools import lru_cache
 import hmac
 import io
 import json
@@ -54,6 +55,8 @@ vortex._yt_feed_latest = _yt_feed_four
 
 
 _slots = threading.BoundedSemaphore(2)
+# Historical safety lookups must not occupy both interactive request slots.
+_safety_slots = threading.BoundedSemaphore(1)
 _history_lock = threading.Lock()
 _history_cache = None
 _history_cached_at = 0.0
@@ -298,6 +301,16 @@ def web_html():
     page = _replace_once(page, "if(e.httpStatus&&e.httpStatus<500)throw e;", "if(e.httpStatus&&e.httpStatus<500&&e.httpStatus!==429)throw e;")
     page = _replace_once(page, "Math.min(5000,700*2**attempt)", "Math.min(12000,2500*2**attempt)")
     page = _replace_once(page, "let {timeout=295000,retries=0,...fetchOpt}=opt;", "let {timeout=295000,retries=3,...fetchOpt}=opt;if(fetchOpt.method==='POST')retries=0;")
+    # Coalesce simultaneous Home/Plan matrix loads without changing the data source.
+    page = _replace_once(page, "async function ensureTeamMatrix(force=false){", """let vxMatrixRequest=null;
+async function ensureTeamMatrix(force=false){
+ if(vxMatrixRequest)return vxMatrixRequest;
+ if(state.teamMatrix&&!force)return state.teamMatrix;
+ vxMatrixRequest=vxLoadTeamMatrix(force);
+ try{return await vxMatrixRequest}finally{vxMatrixRequest=null}
+}
+async function vxLoadTeamMatrix(force=false){""")
+    page = _replace_once(page, "api('/api/team-matrix'),HOME.gwLive?", "ensureTeamMatrix(true),HOME.gwLive?")
     page = page.replace("Check the VORTEX server in Terminal.", "Retry after the server finishes or check the deployment logs.")
     page = page.replace("Check that VORTEX is still running in Terminal.", "Check the network or deployment status.")
     page = _replace_between(page, "navigator.serviceWorker.register('/sw.js?v=", ".catch(()=>{})",
@@ -306,6 +319,11 @@ def web_html():
     page = _replace_once(page, "async function liveRankStart(){",
         "async function liveRankStart(){toast('Live-rank sampling requires a durable worker and is not available in the hosted beta.');return;")
     return home_live_tracker.apply(apply_header_branding(home_premium.apply(apply_premium_theme(plan_pitch_controls.apply(mini_league.apply(rival_tracker.apply(graphic_share.apply(page))))))))
+
+
+@lru_cache(maxsize=1)
+def _web_html_bytes():
+    return web_html().encode()
 
 
 def home_next_ft(data):
@@ -413,12 +431,12 @@ def app(environ, start_response):
             _validate_payload(json.loads(body, parse_constant=lambda x: (_ for _ in ()).throw(ValueError(x))))
         except (ValueError, TypeError, KeyError, UnicodeError, RecursionError):
             return err(400, "Invalid JSON request.")
-    if not _slots.acquire(timeout=5):
-        return err(429, "Hosted preview is busy. Retry shortly.", [("Retry-After", "5")])
-    try:
-        # Plan-only season fixture range; reuse the canonical Home matrix builder.
-        # The default ten-GW route and every projection/replay path stay unchanged.
-        if path in ("/1.png", "/logo.png") and method in ("GET", "HEAD"):
+    # Authenticated static assets and the immutable shell require no upstream I/O.
+    # Serve them independently of the bounded analytical request queue.
+    if method in ("GET", "HEAD"):
+        if path == "/":
+            return _response(environ, start_response, 200, _web_html_bytes(), "text/html; charset=utf-8")
+        if path in ("/1.png", "/logo.png"):
             logo = Path(__file__).with_name("1.png").read_bytes()
             return _response(environ, start_response, 200, logo, "image/png")
         if path in home_premium.home_chip_images().values() and method in ("GET", "HEAD"):
@@ -426,6 +444,14 @@ def app(environ, start_response):
             if not image.is_file():
                 return err(404, "Chip artwork unavailable.")
             return _response(environ, start_response, 200, image.read_bytes(), "image/png", cache_control="private, max-age=86400")
+        if path == "/logo-icon.png":
+            return _response(environ, start_response, 200, vortex.LOGO_ICON_PNG, "image/png")
+    slots = _safety_slots if path.startswith("/api/home-safety/") and method == "GET" else _slots
+    if not slots.acquire(timeout=5):
+        return err(429, "Hosted preview is busy. Retry shortly.", [("Retry-After", "5")])
+    try:
+        # Plan-only season fixture range; reuse the canonical Home matrix builder.
+        # The default ten-GW route and every projection/replay path stay unchanged.
         if path == "/api/home-rotation-fdr" and method in ("GET", "HEAD"):
             try:
                 start = int(parse_qs(query).get("gw", ["0"])[0])
@@ -572,8 +598,6 @@ def app(environ, start_response):
                         _history_cached_at = now
                 data = _history_cache
             return _response(environ, start_response, 200, json.dumps(data, ensure_ascii=False).encode())
-        if path == "/" and method != "POST":
-            return _response(environ, start_response, 200, web_html().encode(), "text/html; charset=utf-8")
         request = object.__new__(_Request)
         request.path = quote(path, safe="/:@-._~") + ("?" + query if query else "")
         request.headers = {"Content-Length": str(len(body))}
@@ -596,4 +620,4 @@ def app(environ, start_response):
     except Exception:
         return err(500, "Hosted request failed.")
     finally:
-        _slots.release()
+        slots.release()
