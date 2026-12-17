@@ -66,6 +66,14 @@ class PreviewTests(unittest.TestCase):
         self.assertIn("--vx-control:#142b3e", styled)
         self.assertIn("--vx-action:#087d60", styled)
 
+    def test_no_floating_page_scroll_tools(self):
+        from vortex_web import web_html
+        page = web_html()
+        for token in ("vxPageNav", "vxRail", 'aria-label="Scroll up"', 'aria-label="Scroll down"'):
+            self.assertNotIn(token, page)
+        self.assertIn("data-vx-gw-step", page)
+        self.assertIn("window.scrollTo", page)
+
     def test_single_shared_theme_toggle(self):
         import re
         import shutil

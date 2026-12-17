@@ -645,6 +645,21 @@ const {execFileSync}=require('node:child_process');
   assert.equal(await page.locator('#pitch .scorebar .miniK').last().locator('b').textContent(),'—');
   await page.evaluate(()=>{state.homeFt={manager:'123',gw:15,value:2};renderPitchInner()});
   const home=page.locator('#pitch .homeSquad');
+  // Floating scrolling tools must be absent from the entire document, while native
+  // vertical scrolling and gameweek controls remain available.
+  assert.equal(await page.locator('.vxPageNav,.vxRail,[aria-label="Scroll up"],[aria-label="Scroll down"]').count(),0);
+  for(const width of [320,375,768,1440]){
+    await page.setViewportSize({width,height:600});
+    assert(await page.evaluate(()=>document.scrollingElement.scrollHeight>innerHeight),'Page remains scrollable '+width);
+    await page.evaluate(()=>window.scrollTo(0,0));
+    await page.mouse.move(120,450);
+    await page.mouse.wheel(0,500);
+    await page.waitForFunction(()=>window.scrollY>0);
+    assert.equal(await page.locator('.vxPageNav,.vxRail').count(),0);
+    await page.evaluate(()=>window.scrollTo(0,0));
+  }
+  assert.equal(await page.locator('#pitch [data-vx-gw-step]').count(),2);
+  console.log('No floating scroll tools; native wheel scrolling and GW navigation preserved');
   const tracker=home.locator(':scope > .pitchWrap > .vxLiveTracker');
   await tracker.locator('[data-net]').filter({hasText:'66'}).waitFor();
   assert.equal(await tracker.locator('[data-rank]').textContent(),'12,345');
