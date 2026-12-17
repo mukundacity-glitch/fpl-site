@@ -694,6 +694,48 @@ const {execFileSync}=require('node:child_process');
   assert.equal(await page.locator('#vxDashGw').textContent(),'Gameweek 16');
   assert.equal(await page.locator('#vxDashOther .pCard').count(),15);
   assert.equal(await page.locator('#vxDashOther .stat').first().textContent(),'5.6');
+  assert.equal(await page.locator('#vxDashOther .vxFuturePoints b').textContent(),'67.2');
+  const originalFuture=await page.locator('#vxDashOther .pitchRows .nm').allTextContents();
+  const optTest=await page.evaluate(()=>{
+   const original=JSON.stringify({squad:state.squad,star:state.manualStarterIds,bench:state.manualBenchIds,cap:state.captainId,vice:state.viceId});
+   const values=[2,1,2,3,4,5,6,7,8,9,10,12,11,13,14];
+   state.squad.forEach((p,i)=>p.weeks.find(w=>w.gw===16).xpts=values[i]);
+   vxDashPaint();
+   const base=vxDashFuture(16),opt=vxDashOptimizeXi(base.ps,16),best={score:-Infinity};
+   for(let mask=0;mask<(1<<15);mask++){
+    const ids=base.ps.filter((_,i)=>mask&(1<<i)).map(p=>p.id);if(ids.length!==11||!tpLegalXi(ids,base.ps))continue;
+    const v=ids.map(id=>values[base.ps.findIndex(p=>p.id===id)]),score=v.reduce((a,b)=>a+b,0)+Math.max(...v);
+    best.score=Math.max(best.score,score);
+   }
+   const chipTC=vxDashOptimizeXi(base.ps,16,'TC'),chipBB=vxDashOptimizeXi(base.ps,16,'BB');
+   const incomplete=base.ps.map((p,i)=>i===0?{...p,weeks:[]}:p);
+   const after=JSON.stringify({squad:state.squad,star:state.manualStarterIds,bench:state.manualBenchIds,cap:state.captainId,vice:state.viceId});
+   return {opt,best:best.score,chipTC:chipTC.score,chipBB:chipBB.score,missing:vxDashOptimizeXi(incomplete,16),original,after,baseScore:vxDashTotal(base.ps,base.star,base.bench,base.cap,'',16)};
+  });
+  assert.equal(optTest.opt.score,optTest.best);
+  assert.equal(optTest.chipTC,optTest.best+14);
+  assert.equal(optTest.chipBB,valuesSum([2,1,2,3,4,5,6,7,8,9,10,12,11,13,14])+14);
+  assert.equal(optTest.missing,null);
+  function valuesSum(a){return a.reduce((x,y)=>x+y,0)}
+  const stateBeforeOptimize=await page.evaluate(()=>JSON.stringify({squad:state.squad,star:state.manualStarterIds,bench:state.manualBenchIds,cap:state.captainId,vice:state.viceId}));
+  await page.locator('#vxDashOther .vxFutureOptimize').click();
+  assert.equal(await page.locator('#vxDashOther .vxFuturePoints b').textContent(),optTest.best.toFixed(1));
+  assert.equal(await page.locator('#pitch .scorebar .miniK').first().locator('b').textContent(),optTest.best.toFixed(1));
+  assert.equal(await page.locator('#vxDashOther .vxFutureOptimize').getAttribute('aria-pressed'),'true');
+  assert.deepEqual(await page.locator('#vxDashOther .benchRow .stat').allTextContents(),await page.evaluate(()=>vxDashOptimizeXi(state.squad,16).bench.map(id=>mpFmt(mpProjected(state.squad.find(p=>p.id===id),16)))));
+  assert.equal(await page.locator('#vxDashOther .pitchRows .pCard').count(),11);
+  assert.equal(await page.locator('#vxDashOther .benchRow .pCard').count(),4);
+  for(const width of [320,375,412,768,1024,1440,1920]){
+   await page.setViewportSize({width,height:900});
+   assert(await page.locator('#vxDashOther .vxFutureHeading').evaluate(e=>{const r=e.getBoundingClientRect(),h=e.querySelector('h2').getBoundingClientRect(),o=e.querySelector('.vxFutureOptimize').getBoundingClientRect(),b=e.querySelector('.vxFutureReset').getBoundingClientRect();return h.right<=o.left+1&&o.right<=b.left+1&&b.right<=r.right+1&&o.top<h.bottom&&o.bottom>h.top}),'Future controls '+width);
+   assert(await page.locator('#vxDashOther .vxFuturePoints').evaluate(e=>{const r=e.getBoundingClientRect(),p=e.parentElement.getBoundingClientRect();return r.right<=p.right&&r.top>=p.top&&[...e.parentElement.querySelectorAll('.pCard')].every(c=>{const a=c.getBoundingClientRect();return r.right<=a.left||r.left>=a.right||r.bottom<=a.top||r.top>=a.bottom})}),'Future total overlaps player '+width);
+  }
+  await page.locator('#vxDashOther .vxFutureReset').click();
+  assert.equal(await page.locator('#vxDashOther .vxFuturePoints b').textContent(),optTest.baseScore.toFixed(1));
+  assert.deepEqual(await page.locator('#vxDashOther .pitchRows .nm').allTextContents(),originalFuture);
+  assert.equal(await page.evaluate(()=>JSON.stringify({squad:state.squad,star:state.manualStarterIds,bench:state.manualBenchIds,cap:state.captainId,vice:state.viceId})),stateBeforeOptimize);
+  await page.evaluate(()=>{state.squad.forEach(p=>p.weeks.find(w=>w.gw===16).xpts=5.6);vxDashPaint()});
+  console.log('Future GW Optimize: brute-force maximum, chip scoring, bench order, reset and responsive layout passed');
   await page.locator('#vxDashMatches .cup-label').waitFor();
   assert.equal(await page.locator('#vxDashMatches').getAttribute('data-mode'),'fdr');
   assert.equal(await page.locator('#vxDashMatches h3').textContent(),'ALL COMPETITIONS FDR · GW16–20');
