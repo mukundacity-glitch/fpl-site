@@ -923,6 +923,14 @@ const {execFileSync}=require('node:child_process');
     assert.equal(await historicalTracker.locator('[data-net]').textContent(),'45');
     await historicalTracker.locator('[data-safety]').filter({hasText:gw===11?'42 (+3)':gw===10?'≥46 (≤-1)':'≤45 (≥0)'}).waitFor();
     assert.equal(await historicalTracker.getAttribute('data-tone'),gw===10?'negative':'positive');
+    if(gw===11){
+      await historicalTracker.locator('[data-safety]').click();
+      const calc=page.locator('#vxSafetyCalc');
+      await calc.waitFor({state:'visible'});
+      assert((await calc.textContent()).includes('Safety score42'));
+      await calc.getByRole('button',{name:'Close safety calculation'}).click();
+      assert.equal(await calc.count(),0);
+    }
     assert.equal(await historicalTracker.locator('.vxTrackNet').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(255, 255, 255)');
     assert.equal(await home.locator('.vxShareButton').count(),1);
     const close=page.locator('#vxDashOther .pitchWrap .vxChipClose');

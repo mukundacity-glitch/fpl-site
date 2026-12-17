@@ -1,5 +1,5 @@
 import unittest
-from home_live_tracker import finalized_rank_result, verified_cutoff, _transfer_count, bound_with_histories, coherent_published_live
+from home_live_tracker import finalized_rank_result, verified_cutoff, _transfer_count, bound_with_histories, coherent_published_live, positional_row, next_sample_positions
 
 def hist(prev, net, prior_rank, rank, transfers=0, chip=None):
     return {"current":[{"event":1,"points":prev,"total_points":prev,"overall_rank":prior_rank,"event_transfers":0,"event_transfers_cost":0},
@@ -70,3 +70,17 @@ class SafetyTests(unittest.TestCase):
         for bad in ({**row,"total":165},{**row,"entry":2},{**row,"last_rank":101},{**row,"rank":100}):
             self.assertIsNone(coherent_published_live(1,2,own,entry,bad))
         self.assertIsNone(coherent_published_live(1,2,own,{**entry,"current_event":1},row))
+
+    def test_positional_lookup_without_rank_sort(self):
+        rows=[{"rank":51+i,"entry":1000+i,"total":800-i} for i in range(50)]
+        page={"league":{"id":314},"standings":{"page":2,"has_next":True,"results":rows}}
+        self.assertEqual(positional_row(page,53)["entry"],1002)
+        rows[2]["rank_sort"]=54
+        self.assertIsNone(positional_row(page,53))
+        rows[2].pop("rank_sort")
+        rows[2]["total"]=999
+        self.assertIsNone(positional_row(page,53))
+    def test_adaptive_sample_is_candidate_selection_only(self):
+        positions=next_sample_positions([(1000,900),(2000,2100)],1500)
+        self.assertIn(1500,positions)
+        self.assertTrue(all(p>=1 for p in positions))
