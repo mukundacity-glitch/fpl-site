@@ -4,6 +4,7 @@ on:
     branches: [vercel-python-preview]
     paths:
       - 'home_premium.py'
+      - 'home_live_tracker.py'
       - 'graphic_share.py'
       - 'vortex_web.py'
       - 'home_pitch_matrix.py'
@@ -14,6 +15,7 @@ on:
     branches: [main, vercel-python-preview]
     paths:
       - 'home_premium.py'
+      - 'home_live_tracker.py'
       - 'vortex_web.py'
       - 'home_pitch_matrix.py'
       - 'home_history.py'

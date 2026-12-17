@@ -662,15 +662,17 @@ const {execFileSync}=require('node:child_process');
   console.log('No floating scroll tools; native wheel scrolling and GW navigation preserved');
   const tracker=home.locator(':scope > .pitchWrap > .vxLiveTracker');
   await tracker.locator('[data-net]').filter({hasText:'66'}).waitFor();
-  assert.equal(await tracker.locator('[data-rank]').textContent(),'12,345');
-  assert.equal(await tracker.getAttribute('data-tone'),'positive');
+  assert.match(await tracker.getAttribute('aria-label'),/published rank 12,345/);
+  assert.equal(await tracker.locator('[data-safety]').textContent(),'—');
+  assert.equal(await tracker.getAttribute('data-tone'),'unknown');
   const trackerCheck=await page.evaluate(()=>{
    const ctx=vxTrackContext(),card=ctx.pitch.querySelector('.pCard'),share=ctx.share,box=ctx.pitch.querySelector('.vxLiveTracker'),saved=vxTrack.data;
-   const check=(net)=>{vxTrack.data={...saved,net};vxTrackPaint(ctx);return {tone:box.dataset.tone,color:getComputedStyle(box).color,bg:getComputedStyle(box).backgroundColor}};
-   const negative=check(-1),zero=check(0);vxTrack.data={...saved,fresh:false};vxTrackPaint(ctx);const unknown=box.dataset.tone;vxTrack.data=saved;vxTrackPaint(ctx);
-   return {negative,zero,unknown,unchanged:card===ctx.pitch.querySelector('.pCard')&&share===ctx.pitch.querySelector('.vxPitchShare')&&box===ctx.pitch.querySelector('.vxLiveTracker')}
+   const check=(net)=>{vxTrack.data={...saved,net,safety:67,safety_verified:true};vxTrackPaint(ctx);const upper=box.querySelector('.vxTrackNet'),lower=box.querySelector('.vxTrackSafety');return {tone:box.dataset.tone,upper:getComputedStyle(upper).backgroundColor,upperText:getComputedStyle(upper).color,color:getComputedStyle(lower).color,bg:getComputedStyle(lower).backgroundColor,text:lower.textContent}};
+   const negative=check(66),zero=check(67),positive=check(72);vxTrack.data={...saved,fresh:false,safety:67,safety_verified:true};vxTrackPaint(ctx);const unknown=box.dataset.tone;vxTrack.data=saved;vxTrackPaint(ctx);
+   return {negative,zero,positive,unknown,unchanged:card===ctx.pitch.querySelector('.pCard')&&share===ctx.pitch.querySelector('.vxPitchShare')&&box===ctx.pitch.querySelector('.vxLiveTracker')}
   });
-  assert.deepEqual(trackerCheck,{negative:{tone:'negative',color:'rgb(255, 255, 255)',bg:'rgb(208, 0, 50)'},zero:{tone:'positive',color:'rgb(0, 0, 0)',bg:'rgb(66, 232, 120)'},unknown:'unknown',unchanged:true});
+  const white={upper:'rgb(255, 255, 255)',upperText:'rgb(0, 0, 0)'};
+  assert.deepEqual(trackerCheck,{negative:{tone:'negative',...white,color:'rgb(255, 255, 255)',bg:'rgb(208, 0, 50)',text:'67 (-1)'},zero:{tone:'positive',...white,color:'rgb(0, 0, 0)',bg:'rgb(66, 232, 120)',text:'67 (0)'},positive:{tone:'positive',...white,color:'rgb(0, 0, 0)',bg:'rgb(66, 232, 120)',text:'67 (+5)'},unknown:'unknown',unchanged:true});
   for(const width of [320,375,412,768,1024,1440,1920]){
    await page.setViewportSize({width,height:900});
    assert(await tracker.evaluate(e=>{const r=e.getBoundingClientRect(),s=e.parentElement.querySelector('.vxPitchShare').getBoundingClientRect();return r.top>=s.bottom&&Math.abs(r.left-s.left)<=1&&[...e.parentElement.querySelectorAll('.pCard')].every(c=>{const a=c.getBoundingClientRect();return r.right<=a.left||r.left>=a.right||r.bottom<=a.top||r.top>=a.bottom})}),'Tracker geometry '+width);
@@ -792,6 +794,21 @@ const {execFileSync}=require('node:child_process');
   assert((await profile.locator('.mp-profidentity').textContent()).includes('5.6 xPts'));
   assert.equal(await profile.locator('.mp-profile-actions').count(),0);
   await profile.getByRole('button',{name:'Close profile'}).click();
+  const futureTracker=page.locator('#vxDashOther .pitchWrap>.vxLiveTracker');
+  await futureTracker.waitFor({state:'visible'});
+  assert.equal(await futureTracker.locator('[data-net]').textContent(),'—');
+  assert.equal(await futureTracker.locator('[data-safety]').textContent(),'—');
+  assert.equal(await futureTracker.getAttribute('data-tone'),'unknown');
+  const transition=await page.evaluate(()=>{
+   const ctx=vxTrackContext(),old={...vxTrack},box=ctx.pitch.querySelector('.vxLiveTracker');
+   vxTrack.key=ctx.key;vxTrack.received=Date.now();
+   const d={id:+ctx.mid,gw:16,net:0,rank:12345,rank_kind:'published',fresh:true,source_time:Date.now()/1000,server_time:Date.now()/1000};
+   vxTrack.data={...d,started:false};vxTrackPaint(ctx);const before=box.querySelector('[data-net]').textContent;
+   vxTrack.data={...d,started:true,live:true,net:4};vxTrackPaint(ctx);const after=box.querySelector('[data-net]').textContent;
+   const same=box===ctx.pitch.querySelector('.vxLiveTracker');
+   Object.assign(vxTrack,old);vxTrackPaint(ctx);return {before,after,same}
+  });
+  assert.deepEqual(transition,{before:'—',after:'4',same:true});
   const originalFuture=await page.locator('#vxDashOther .pitchRows .pCard img[data-vortex-player]').evaluateAll(es=>es.map(e=>e.dataset.vortexPlayer));
   const optTest=await page.evaluate(()=>{
    const original=JSON.stringify({squad:state.squad,star:state.manualStarterIds,bench:state.manualBenchIds,cap:state.captainId,vice:state.viceId});
@@ -878,6 +895,10 @@ const {execFileSync}=require('node:child_process');
     assert.equal(await page.locator('#pitch .scorebar .miniK').first().locator('b').textContent(),'45');
     const historyShare=page.locator('#vxDashOther .pitchWrap .vxPitchShare');
     await historyShare.waitFor({state:'visible'});
+    const historicalTracker=page.locator('#vxDashOther .pitchWrap>.vxLiveTracker');
+    await historicalTracker.waitFor({state:'visible'});
+    assert.equal(await historicalTracker.locator('[data-net]').textContent(),'45');
+    assert.equal(await historicalTracker.locator('[data-safety]').textContent(),'—');
     assert.equal(await home.locator('.vxShareButton').count(),1);
     const close=page.locator('#vxDashOther .pitchWrap .vxChipClose');
     assert.equal(await close.count(),1);
