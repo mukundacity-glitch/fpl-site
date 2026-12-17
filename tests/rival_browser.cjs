@@ -31,6 +31,7 @@ const {execFileSync}=require('node:child_process');
 
    if(url.pathname==='/api/raw/fixtures')return route.fulfill({json:[{id:1,event:15,team_h:1,team_a:2,kickoff_time:'2026-12-15T20:00:00Z',started:true,finished:true,team_h_score:2,team_a_score:1}]});
    if(/^\/assets\/chips\/(WC|BB|TC|FH)\.png$/.test(url.pathname))return route.fulfill({path:'.'+url.pathname,contentType:'image/png'});
+   if(url.pathname==='/1.png')return route.fulfill({path:'1.png',contentType:'image/png'});
    if(url.pathname==='/')return route.fulfill({body:html,contentType:'text/html'});
    if(url.pathname==='/silhouette.svg')return route.fulfill({body:'<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect width="20" height="20" fill="#336699"/></svg>',contentType:'image/svg+xml'});
    return route.fulfill({status:404,body:'{}',contentType:'application/json'});
@@ -52,7 +53,7 @@ const {execFileSync}=require('node:child_process');
   assert.equal(await page.locator('header.top .vxBrandPurpose').count(),0);
   for (const theme of ['dark','light']){
     await page.evaluate(t=>document.documentElement.dataset.theme=t,theme);
-    assert(await page.locator('header.top .vxBrandTagline').evaluate(e=>{const s=getComputedStyle(e);return s.backgroundColor==='rgba(0, 0, 0, 0)'&&s.color===getComputedStyle(document.querySelector('header.top')).getPropertyValue('--muted').trim()||s.backgroundColor==='rgba(0, 0, 0, 0)'&&s.color!=='rgba(0, 0, 0, 0)'}));
+    assert(await page.locator('header.top .vxBrandTagline').evaluate(e=>{const s=getComputedStyle(e);const probe=document.createElement('span');probe.style.color='var(--muted)';e.append(probe);const expected=getComputedStyle(probe).color;probe.remove();return s.backgroundColor==='rgba(0, 0, 0, 0)'&&s.color===expected}));
     for(const width of [320,375,768,1024,1440,1920]){
       await page.setViewportSize({width,height:900});
       const layout=await page.locator('header.top').evaluate(async h=>{
@@ -67,7 +68,7 @@ const {execFileSync}=require('node:child_process');
       assert(layout.size>(width<=350?125:width<=650?132:180),'logo not enlarged '+width);
     }
   }
-  await page.setViewportSize({width:390,height:844});
+  await page.setViewportSize({width:1440,height:900});
   await page.evaluate(()=>document.documentElement.dataset.theme='dark');
   const community=page.locator('#vxCommunityStrip');
   await community.waitFor();
