@@ -636,6 +636,27 @@ const {execFileSync}=require('node:child_process');
   assert.equal(await home.locator('.benchRow .pCard').count(),4);
   assert.equal(await home.locator('.pCard .vxHomeFixture').first().textContent(),'ARS (A)');
   assert.equal(await home.locator('.pCard .vxHomePortrait .stat').first().textContent(),'4.6');
+  // Reproduce original grey screen: no Plan data has been loaded.
+  await page.evaluate(()=>{MP.data=null;MP.weeks=[];MP.profileCache={}});
+  const profile=page.locator('#mpProfile');
+  const profileErrors=[];const onProfileError=e=>profileErrors.push(e.message);page.on('pageerror',onProfileError);
+  for(const card of await home.locator(':scope > .pitchWrap .pCard,:scope > .benchBox .pCard').all()){
+   await card.click();
+   await profile.locator('.mp-profhero h2').waitFor();
+   assert.equal(await profile.locator('.mp-profile-actions').count(),0);
+   assert((await profile.locator('.mp-profidentity').textContent()).includes('GW15'));
+   assert((await profile.locator('.mp-profidentity').textContent()).includes('4.6 xPts'));
+   await profile.getByRole('button',{name:'Close profile'}).click();
+   assert.equal(await profile.count(),0);
+   assert(await card.evaluate(e=>document.activeElement===e));
+  }
+  await home.locator(':scope > .pitchWrap .pCard').first().click();
+  await profile.getByRole('button',{name:'Fixtures',exact:true}).click();
+  assert((await profile.locator('#mpProfileDetail').textContent()).includes('GW16'));
+  await page.keyboard.press('Escape');
+  assert.equal(await profile.count(),0);
+  assert.deepEqual(profileErrors,[]);
+  page.off('pageerror',onProfileError);
   for(const width of [320,375,412,768,1024,1440,1920]){
     await page.setViewportSize({width,height:900});
     const geo=await home.evaluate(e=>{
@@ -695,6 +716,12 @@ const {execFileSync}=require('node:child_process');
   assert.equal(await page.locator('#vxDashOther .pCard').count(),15);
   assert.equal(await page.locator('#vxDashOther .stat').first().textContent(),'5.6');
   assert.equal(await page.locator('#vxDashOther .vxFuturePoints b').textContent(),'67.2');
+  await page.locator('#vxDashOther .pitchRows .pCard').first().click();
+  await profile.locator('.mp-profhero h2').waitFor();
+  assert((await profile.locator('.mp-profidentity').textContent()).includes('GW16'));
+  assert((await profile.locator('.mp-profidentity').textContent()).includes('5.6 xPts'));
+  assert.equal(await profile.locator('.mp-profile-actions').count(),0);
+  await profile.getByRole('button',{name:'Close profile'}).click();
   const originalFuture=await page.locator('#vxDashOther .pitchRows .nm').allTextContents();
   const optTest=await page.evaluate(()=>{
    const original=JSON.stringify({squad:state.squad,star:state.manualStarterIds,bench:state.manualBenchIds,cap:state.captainId,vice:state.viceId});
@@ -759,6 +786,11 @@ const {execFileSync}=require('node:child_process');
     assert.equal(await page.locator('#vxDashOther .pitchRows .pCard').count(),11);
     assert.equal(await page.locator('#vxDashOther .benchRow .pCard').count(),4);
     assert.equal(await page.locator('#vxDashOther .stat').first().textContent(),'3');
+    await page.locator('#vxDashOther .pitchRows .pCard').first().click();
+    await profile.locator('.mp-profhero h2').waitFor();
+    assert((await profile.locator('.mp-profidentity').textContent()).includes('GW'+gw));
+    assert.equal(await profile.locator('.mp-profile-actions').count(),0);
+    await profile.getByRole('button',{name:'Close profile'}).click();
     assert.equal(await page.locator('#pitch .scorebar .miniK').first().locator('b').textContent(),'45');
     const historyShare=page.locator('#vxDashOther .pitchWrap .vxPitchShare');
     await historyShare.waitFor({state:'visible'});

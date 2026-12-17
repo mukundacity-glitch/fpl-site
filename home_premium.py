@@ -213,9 +213,19 @@ function vxDashDrawMatches(){
  const markup='<div class="vxDashPanelHead"><h3>GW '+g+' Fixtures</h3><button class="btn" onclick="vxDashLoadMatches(true)">Refresh</button></div><div class="vxDashMatchList">'+(vxDashError&&html?'<p class="tiny">Last loaded fixtures · refresh failed</p>':'')+(html||'<p class="tiny vxDashNotice">'+(vxDashBusy?'Loading official fixtures…':vxDashError?'Fixtures unavailable. Refresh to retry.':'No published fixtures.')+'</p>')+'</div>';
  if(root._vxMarkup!==markup){root.innerHTML=markup;root._vxMarkup=markup}
 }
+function vxHomeOpenProfile(id,trigger){
+ const g=vxDashSelected(),current=Number(state.gw);
+ let player;
+ if(g>current)player=vxDashFuture(g).ps.find(p=>+p.id===+id);
+ else if(g<current){
+  const row=vxDashHistory.get(String(state.managerId||'')+':'+g)?.players?.find(p=>+p.id===+id);
+  if(row){const existing=mpProfilePlayer(id,'home');player=existing?{...existing,name:row.name||existing.name}:{...row,position:({1:'GK',2:'DEF',3:'MID',4:'FWD'})[row.type]||'?',team_short:row.team}}
+ }else player=state.squad.find(p=>+p.id===+id);
+ mpProfile(id,'home',{gw:g,player,trigger})
+}
 function vxDashCard(p,g,past,bench,cap,vice){
  const arm=+p.id===+cap?'C':+p.id===+vice?'V':'',v=past?p.points:mpProjected(p,g),pts=v==null?'—':past?String(v):Number(v).toFixed(1),fix=past?esc(p.team||'—'):sharedFixtureChip(p,g,'vxHomeFixture');
- return '<div class="pCard">'+(arm?'<span class="arm">'+arm+'</span>':'')+'<div class="vxHomePortrait">'+imgTag(p,'photo')+'<span class="stat">'+esc(pts)+'</span></div><div class="nm">'+esc(p.name||'Unavailable')+'</div><div class="fix">'+fix+'</div>'+(bench?'<div class="benchLabel">'+esc(p.position)+'</div>':'')+'</div>'
+ return '<button type="button" class="pCard" onclick="vxHomeOpenProfile('+Number(p.id)+',this)" aria-label="View player profile: '+esc(p.name||'Unavailable')+'">'+(arm?'<span class="arm">'+arm+'</span>':'')+'<div class="vxHomePortrait">'+imgTag(p,'photo')+'<span class="stat">'+esc(pts)+'</span></div><div class="nm">'+esc(p.name||'Unavailable')+'</div><div class="fix">'+fix+'</div>'+(bench?'<div class="benchLabel">'+esc(p.position)+'</div>':'')+'</button>'
 }
 // Home preview only: no mutation of official squad, planner draft or stored picks.
 const vxDashOptimized=new Set();
@@ -343,6 +353,10 @@ DASH_CSS = r"""
 #pitch .vxHomeTop .scorebar .miniK b{font-size:clamp(10px,1.4vw,19px)}
 #pitch .homeSquad[data-vx-dash-week=other]>:not(#vxDashOther){display:none!important}
 #pitch #vxDashOther:empty{display:none}
+#mpProfile .mp-profileclose{position:fixed!important;top:max(8px,env(safe-area-inset-top));right:max(8px,env(safe-area-inset-right));width:40px;height:40px;z-index:10005;display:grid;place-items:center;box-shadow:0 2px 12px #0005}
+#mpProfile .mp-profileclose:focus-visible{outline:3px solid #47df81;outline-offset:2px}
+#mpProfile .mp-profhero{padding-right:46px}
+
 #pitch #vxDashOther .vxFutureHeading h2{color:#47df81!important}
 #pitch #vxDashOther .vxFutureHeading .vxFutureOptimize{background:#087d60;color:#fff;border-color:#49ba92}
 #pitch #vxDashOther .vxFutureHeading .vxFutureOptimize:disabled{opacity:.5;cursor:default}
