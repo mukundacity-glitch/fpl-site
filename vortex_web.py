@@ -270,6 +270,7 @@ def apply_header_branding(page):
  .top:has(.vxBrand)>.topActions{align-self:start}
 }
 @media(max-width:350px){.top:has(.vxBrand){height:58px!important}.top .vxBrand .brandLogo{max-width:156px!important}.top .vxBrandTagline{font-size:7px!important}}
+@media(max-width:650px){body:has(#pitch.active) .top:has(.vxBrand){height:48px!important;padding-block:1px!important}body:has(#pitch.active) .top .vxBrand .brandLogo{max-width:132px!important}body:has(#pitch.active) .top .vxBrandTagline{font-size:7px!important}}
 
 """
     return _replace_once(page, "</style></head>", css + "\n</style></head>")
