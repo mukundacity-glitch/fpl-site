@@ -200,6 +200,9 @@ html[data-theme=light] .top .themeSw button.on{background:#d4e8ef;color:#105c73}
 #mpResetDialog h3{font-weight:800;color:var(--text)}
 #mpResetDialog p{color:var(--muted)}
 @media(prefers-reduced-motion:reduce){.page button,.page a,.footer .tab{transition:none!important;animation:none!important}}
+/* Hide only the floating page navigation widget; normal scrolling is unchanged. */
+.vxPageNav{display:none!important}
+
 """
 
 
