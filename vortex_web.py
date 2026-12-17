@@ -310,7 +310,6 @@ async function ensureTeamMatrix(force=false){
  try{return await vxMatrixRequest}finally{vxMatrixRequest=null}
 }
 async function vxLoadTeamMatrix(force=false){""")
-    page = _replace_once(page, "api('/api/team-matrix'),HOME.gwLive?", "ensureTeamMatrix(true),HOME.gwLive?")
     page = page.replace("Check the VORTEX server in Terminal.", "Retry after the server finishes or check the deployment logs.")
     page = page.replace("Check that VORTEX is still running in Terminal.", "Check the network or deployment status.")
     page = _replace_between(page, "navigator.serviceWorker.register('/sw.js?v=", ".catch(()=>{})",
@@ -318,7 +317,9 @@ async function vxLoadTeamMatrix(force=false){""")
     # Live rank sampling has separate state and remains explicitly unavailable in this hosted beta.
     page = _replace_once(page, "async function liveRankStart(){",
         "async function liveRankStart(){toast('Live-rank sampling requires a durable worker and is not available in the hosted beta.');return;")
-    return home_live_tracker.apply(apply_header_branding(home_premium.apply(apply_premium_theme(plan_pitch_controls.apply(mini_league.apply(rival_tracker.apply(graphic_share.apply(page))))))))
+    page = home_live_tracker.apply(apply_header_branding(home_premium.apply(apply_premium_theme(plan_pitch_controls.apply(mini_league.apply(rival_tracker.apply(graphic_share.apply(page))))))))
+    # Use the same single-flight path for the Home refresh after composition.
+    return page.replace("api('/api/team-matrix'),HOME.gwLive?", "ensureTeamMatrix(true),HOME.gwLive?")
 
 
 @lru_cache(maxsize=1)
