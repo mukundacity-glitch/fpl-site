@@ -11,16 +11,20 @@ def home_chip_images():
 
 RENDER_PAIRS = [
   [
+    "let idBar=`<div class=\"idBar\"><input id=\"pitchManager\" class=\"input\" inputmode=\"numeric\" autocomplete=\"off\" value=\"${esc(state.managerId)}\" placeholder=\"Enter your FPL Manager ID\" onkeydown=\"if(event.key==='Enter')syncManagerFromPitch()\"><button class=\"btn primary\" onclick=\"syncManagerFromPitch()\">${state.managerId?'SYNC ID':'CONNECT'}</button></div>`;",
+    "let idBar=`<div class=\"vxHomeManager\"><input id=\"pitchManager\" class=\"input\" inputmode=\"numeric\" autocomplete=\"off\" aria-label=\"FPL Manager ID\" title=\"FPL Manager ID — saved on this browser\" value=\"${esc(state.managerId)}\" placeholder=\"Manager ID\" onchange=\"vxHomeSaveManager(this)\" onkeydown=\"if(event.key==='Enter'){event.preventDefault();this.blur()}\"></div>`;"
+  ],
+  [
     "let head=`${topSummary()}${idBar}${homePlanBanner()}${chipBar()}`;",
     "let head=`<div class=\"vxHomeTop\"><div class=\"vxHomeHeadline\"><div><small>FPL VORTEX · MY SQUAD</small><div class=\"vxDashNav\"><button type=\"button\" data-vx-gw-step=\"-1\" aria-label=\"Previous gameweek\" onclick=\"vxDashStep(-1)\">‹</button><h2 id=\"vxDashGw\">Gameweek ${esc(state.gw)}</h2><button type=\"button\" data-vx-gw-step=\"1\" aria-label=\"Next gameweek\" onclick=\"vxDashStep(1)\">›</button></div></div></div><div class=\"vxHomeActions\">${vxHomeToolbar()}<button class=\"btn vxHomeFuture\" onclick=\"showTab('manualplan')\">Plan weeks ›</button></div><div class=\"vxHomeMetrics\">${topSummary()}${vxHomeChipBar(vxDashSelected())}</div></div>${homePlanBanner()}`;"
   ],
   [
     "<h2>MY PITCH</h2><div class=\"tools\"><button class=\"iconBtn loadBtn\" id=\"loadBtn\" onclick=\"loadAndRefresh()\">↻ LOAD</button><button class=\"iconBtn manualBtn\" onclick=\"openManualLineup()\">✎ MANUAL</button><button class=\"iconBtn swapBtn\" onclick=\"showTab('players')\">⇄ PLAYERS</button>${hasUndo?'<button class=\"iconBtn\" onclick=\"undoLastTransfer()\">↺ UNDO</button>':''}${state.managerId?'<button class=\"iconBtn\" onclick=\"resetToOfficialSquad()\">⟲ RESET TO OFFICIAL</button>':''}</div></div>",
-    "<h2>STARTING XI</h2><div class=\"tools vxHomeResetTools\">${vxHomeLineupTools(hasUndo)}${state.managerId?'<button type=\"button\" class=\"iconBtn vxHomeReset\" onclick=\"resetToOfficialSquad()\">Reset</button>':''}</div></div>"
+    "<div class=\"vxHomeIdentity\"><h2>STARTING XI</h2>${idBar}</div><div class=\"tools vxHomeResetTools\">${vxHomeLineupTools(hasUndo)}${state.managerId?'<button type=\"button\" class=\"iconBtn vxHomeReset\" onclick=\"resetToOfficialSquad()\">Reset</button>':''}</div></div>"
   ],
   [
     "${head}<div class=\"homeHero\"><section class=\"homeSquad\">${pitchHead}<div class=\"emptyPitch\">",
-    "${head}${idBar}<div class=\"homeHero\"><section class=\"homeSquad\">${pitchHead}<div class=\"emptyPitch\">"
+    "${head}<div class=\"homeHero\"><section class=\"homeSquad\">${pitchHead}<div class=\"emptyPitch\">"
   ],
   [
     "${head}<div class=\"homeHero\"><section class=\"homeSquad\">${pitchHead}${pitch}<div class=\"benchBox\"><div class=\"benchRow\">${bench}</div></div>",
@@ -40,7 +44,7 @@ RENDER_PAIRS = [
   ],
   [
     "${homeExtras()}`;saveSnapshot();",
-    "<div class=\"vxHomeAccount\">${idBar}</div>${homeExtras()}`;saveSnapshot();"
+    "${homeExtras()}`;saveSnapshot();"
   ]
 ]
 CARD_PAIRS = [
@@ -91,6 +95,25 @@ async function vxManualSave(){
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.querySelector('#modal.show .vxManualHead')){e.preventDefault();vxManualClose()}});
 
 
+// The existing manager sync owns persistence and automatic retries. Only a
+// deliberate, valid input change can replace the saved manager ID.
+function vxHomeSaveManager(input){
+ const raw=input.value.trim(),mid=Number(raw);
+ if(!/^\d+$/.test(raw)||!Number.isSafeInteger(mid)||mid<=0){input.value=String(state.managerId||'');toast('Enter a valid Manager ID');return}
+ const id=String(mid);input.value=id;
+ if(id!==String(state.managerId||''))void syncManager(false,id);
+}
+function vxHomeMountManager(account,squad,view,other,focused){
+ if(!account)return;
+ let target=squad.querySelector(':scope > .pitchHead .vxHomeIdentity');
+ if(other){
+  let heading=view.querySelector('.sectionHead');
+  if(!heading){heading=document.createElement('div');heading.className='sectionHead pitchHead';heading.innerHTML='<h2>STARTING XI</h2>';view.prepend(heading)}
+  target=heading.querySelector('.vxHomeIdentity');
+  if(!target){const title=heading.querySelector('h2');if(!title)return;target=document.createElement('div');target.className='vxHomeIdentity';title.before(target);target.append(title)}
+ }
+ if(target&&account.parentElement!==target){target.append(account);if(focused){const input=account.querySelector('input');input.focus({preventScroll:true})}}
+}
 // Current squad controls stay in the Starting XI heading; future previews
 // retain separate Optimize/Reset actions so current picks are not edited.
 function vxHomeLineupTools(hasUndo){
@@ -348,6 +371,7 @@ function vxDashPaint(){
  vxDashWeek=g===current?null:g;title.textContent='Gameweek '+g;
  const chips=root.querySelector('.vxHomeChipStrip');if(chips){const focused=chips.contains(document.activeElement)?document.activeElement.dataset.chip:null;chips.outerHTML=vxHomeChipBar(g);if(focused)root.querySelector('.vxHomeChipStrip [data-chip="'+focused+'"]:not(:disabled)')?.focus({preventScroll:true})}
  for(const b of root.querySelectorAll('[data-vx-gw-step]'))b.disabled=+b.dataset.vxGwStep<0?g<=lo:g>=hi;
+ const account=squad.querySelector('.vxHomeManager'),accountFocused=!!account?.contains(document.activeElement);
  squad.dataset.vxDashWeek=g===current?'current':'other';
  if(g===current){if(was==='other'){const tmp=document.createElement('template');tmp.innerHTML=topSummary();summary.innerHTML=tmp.content.querySelector('.scorebar').innerHTML}view.innerHTML=''}
  else if(g<current){
@@ -362,6 +386,7 @@ function vxDashPaint(){
   const note=optimized?'Optimized XI · preview only':(plan?'Saved plan · projected':'Current squad carried forward · projected')+(opt?'':' · incomplete projections');
   view.innerHTML=ps.length===15?vxDashPitch(ps,star,bench,g,false,cap,vice,note,{score,chip,available:!!opt,optimized}):'<p class="tiny vxDashNotice">Connect a full squad to view projections.</p>'
  }
+ vxHomeMountManager(account,squad,view,g!==current,accountFocused);
  vxHomeChipCloseControl(squad,view,g,current);
  const matrix=root.querySelector('.homeMatrix'),grid=root.querySelector('.vxHomeGrid');if(matrix&&grid&&grid.nextElementSibling!==matrix)grid.after(matrix);
  vxDashDrawMatches();if(g<=current)vxDashLoadMatches();vxDashLeagues()
@@ -546,7 +571,15 @@ CSS = r"""
 #pitch .homeSquad .benchLabel{order:-1;flex:none;font-size:9px!important;line-height:1.2;padding:1px 0;background:#dceee4!important;color:#193b32!important}
 #pitch .homeSquad .sourceLine{font-size:10px;gap:3px;flex-wrap:wrap}
 #pitch .homeSquad .manualDetails{margin:0}
-#pitch .vxHomeAccount{margin:5px 0}
+#pitch .homeSquad .pitchHead{flex-wrap:wrap}
+#pitch .homeSquad .vxHomeIdentity{display:flex;flex:0 1 auto;align-items:center;gap:6px;min-width:0}
+#pitch .homeSquad .vxHomeIdentity h2{flex:none;white-space:nowrap}
+#pitch .homeSquad .vxHomeManager{display:flex;flex:0 1 auto;min-width:0}
+#pitch .homeSquad .vxHomeManager #pitchManager{width:clamp(83px,10vw,116px)!important;max-width:100%;min-width:0!important;margin:0!important;min-height:32px!important;padding:4px 6px!important;font-size:13px!important;line-height:1.2;box-sizing:border-box;font-variant-numeric:tabular-nums}
+#pitch .homeSquad .vxHomeManager #pitchManager:focus-visible{outline:2px solid var(--vx-accent,#5ddce7);outline-offset:1px}
+#pitch .homeSquad #vxDashOther .sectionHead{flex-wrap:wrap}
+@media(max-width:350px){#pitch #vxDashOther .vxFutureHeading .vxHomeIdentity{gap:3px}#pitch #vxDashOther .vxFutureHeading .vxHomeManager #pitchManager{width:86px!important;padding-inline:3px!important}#pitch #vxDashOther .vxFutureHeading .vxHomeReset{padding:3px 4px!important;font-size:10px!important;min-width:0!important}#pitch #vxDashOther .vxFutureHeading .vxHomeResetTools{gap:2px!important}}
+@media(max-width:520px){#pitch .homeSquad .vxHomeIdentity{gap:4px}#pitch .homeSquad .vxHomeManager #pitchManager{font-size:16px!important;width:90px!important}}
 #pitch .homeSquad[data-home-view=list] .pitchWrap{height:auto!important;background:var(--panel)!important;padding:4px!important;border:1px solid var(--line)!important}
 #pitch .homeSquad[data-home-view=list] .pitchWrap:before,#pitch .homeSquad[data-home-view=list] .pitchWrap:after,#pitch .homeSquad[data-home-view=list] .pitchWrap>:not(.pitchRows){display:none}
 #pitch .homeSquad[data-home-view=list] .pitchRows{position:relative;inset:auto!important;display:flex!important;flex-direction:column;align-items:stretch;gap:3px}
