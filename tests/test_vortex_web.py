@@ -142,6 +142,48 @@ click();assert.equal(theme,'dark');assert.equal(stored,'dark');assert.equal(labe
         self.assertIsNone(home_next_ft(data))
         self.assertIn("${vxHomeFtCard()}", web_html())
 
+    def test_authenticated_shell_serves_when_analytical_slots_busy(self):
+        from vortex_web import _slots, _safety_slots
+        self.assertTrue(_slots.acquire(blocking=False))
+        self.assertTrue(_slots.acquire(blocking=False))
+        self.assertTrue(_safety_slots.acquire(blocking=False))
+        try:
+            self.assertEqual(self.request()["status"], 200)
+            self.assertEqual(self.request("/logo-icon.png")["status"], 200)
+            self.assertEqual(self.request(authenticated=False)["status"], 401)
+        finally:
+            _safety_slots.release()
+            _slots.release()
+            _slots.release()
+
+    def test_matrix_requests_coalesce(self):
+        import shutil
+        import subprocess
+        from vortex_web import web_html
+        if not shutil.which("node"):
+            self.skipTest("Node.js is needed for matrix request regression")
+        page = web_html()
+        start = page.index("let vxMatrixRequest=null;")
+        end = page.index("\n", page.index("async function vxLoadTeamMatrix(force=false){", start))
+        functions = page[start:end]
+        harness = """
+const assert=require('node:assert/strict');
+let state={teamMatrix:null},HOME={},calls=0,release;
+const localStorage={removeItem(){}};
+const api=async()=>{calls++;return new Promise(r=>{release=r})};
+""" + functions + """
+(async()=>{
+ const a=ensureTeamMatrix(),b=ensureTeamMatrix(true);
+ assert.equal(calls,1);
+ release({matrix:1});assert.deepEqual(await a,await b);
+ assert.equal(calls,1);await ensureTeamMatrix();assert.equal(calls,1);
+ const c=ensureTeamMatrix(true);assert.equal(calls,2);
+ release({matrix:2});assert.deepEqual(await c,{matrix:2});
+})().catch(e=>{console.error(e);process.exitCode=1});
+"""
+        run = subprocess.run(["node", "-e", harness], capture_output=True, text=True, timeout=10)
+        self.assertEqual(run.returncode, 0, run.stderr)
+
     def test_actual_homepage(self):
         result = self.request()
         self.assertEqual(result["status"], 200)

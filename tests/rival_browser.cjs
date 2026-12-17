@@ -757,9 +757,11 @@ const {execFileSync}=require('node:child_process');
     const measure=()=>[rect(p),rect(rows),...Array.from(rows.querySelectorAll('.pCard'),rect),...(bench?[rect(bench)]:[])];
     const before=measure(),height=parseFloat(getComputedStyle(p).height),cardHeight=parseFloat(getComputedStyle(rows.querySelector('.pCard')).height);
     e.style.setProperty('display','none','important');const after=measure();e.style.removeProperty('display');
-    const mobile=matchMedia('(max-width:650px)').matches;return {original:Math.abs(height-(4*cardHeight+(mobile?20:34)))<=4&&css.top===(mobile?'5px':'8px'),same:JSON.stringify(before)===JSON.stringify(after),under:r.top>=share.bottom&&Math.abs(r.left-share.left)<=1}
+    const mobile=matchMedia('(max-width:650px)').matches,pr=p.getBoundingClientRect(),overlap=(a,b)=>a.left<b.right-.5&&a.right>b.left+.5&&a.top<b.bottom-.5&&a.bottom>b.top+.5,inside=a=>a.left>=pr.left&&a.right<=pr.right&&a.top>=pr.top&&a.bottom<=pr.bottom;
+    const players=[...rows.querySelectorAll('.pCard')].map(n=>n.getBoundingClientRect());
+    return {original:Math.abs(height-(4*cardHeight+(mobile?20:34)))<=4&&css.top===(mobile?'5px':'8px'),same:JSON.stringify(before)===JSON.stringify(after),corners:inside(r)&&inside(share)&&r.top-pr.top<=10&&r.left-pr.left<=10&&share.top-pr.top<=10&&!overlap(r,share)&&players.every(a=>!overlap(a,r)&&!overlap(a,share))}
    });
-   assert.deepEqual(geometry,{original:true,same:true,under:true},'Original pitch and bench geometry '+width);
+   assert.deepEqual(geometry,{original:true,same:true,corners:true},'Original pitch and bench geometry '+width);
   }
   console.log('Live tracker: isolated updates, contrast, stale-data guard, seven widths passed');
   assert.equal(await home.locator('.pitchRows .pCard').count(),11);
@@ -815,7 +817,7 @@ const {execFileSync}=require('node:child_process');
     await share.waitFor({state:'visible'});
     assert.equal(await home.locator('.vxShareButton').count(),1);
     assert.equal(await home.locator('.pitchHead .vxShareButton').count(),0);
-    assert(await share.evaluate(b=>{const r=b.getBoundingClientRect(),p=b.parentElement.getBoundingClientRect();return r.width>=36&&r.height>=36&&r.left>=p.left&&r.left-p.left<=12&&r.right<=p.right&&r.top>=p.top&&r.bottom<=p.bottom&&[...b.parentElement.querySelectorAll('.pCard')].every(c=>{const a=c.getBoundingClientRect();return r.right<=a.left||r.left>=a.right||r.bottom<=a.top||r.top>=a.bottom})}),'Share must not cover players at '+width);
+    assert(await share.evaluate(b=>{const r=b.getBoundingClientRect(),p=b.parentElement.getBoundingClientRect();return r.width>=36&&r.height>=36&&r.left>=p.left&&p.right-r.right<=12&&r.right<=p.right&&r.top>=p.top&&r.bottom<=p.bottom&&[...b.parentElement.querySelectorAll('.pCard')].every(c=>{const a=c.getBoundingClientRect();return r.right<=a.left||r.left>=a.right||r.bottom<=a.top||r.top>=a.bottom})}),'Share must not cover players at '+width);
   }
   // Existing action handlers remain accessible from the compact heading.
   await page.setViewportSize({width:375,height:812});
@@ -929,6 +931,8 @@ const {execFileSync}=require('node:child_process');
    await page.setViewportSize({width,height:900});
    assert(await page.locator('#vxDashOther .vxFutureHeading').evaluate(e=>{const r=e.getBoundingClientRect(),h=e.querySelector('h2').getBoundingClientRect(),o=e.querySelector('.vxFutureOptimize').getBoundingClientRect(),b=e.querySelector('.vxFutureReset').getBoundingClientRect();return h.right<=o.left+1&&o.right<=b.left+1&&b.right<=r.right+1&&o.top<h.bottom&&o.bottom>h.top}),'Future controls '+width);
    assert(await page.locator('#vxDashOther .vxFuturePoints').evaluate(e=>{const r=e.getBoundingClientRect(),p=e.parentElement.getBoundingClientRect();return r.right<=p.right&&r.top>=p.top&&[...e.parentElement.querySelectorAll('.pCard')].every(c=>{const a=c.getBoundingClientRect();return r.right<=a.left||r.left>=a.right||r.bottom<=a.top||r.top>=a.bottom})}),'Future total overlaps player '+width);
+   await page.locator('#vxDashOther .pitchWrap>.vxLiveTracker').waitFor({state:'visible'});
+   assert(await page.locator('#vxDashOther .pitchWrap').evaluate(p=>{const overlays=[...p.querySelectorAll(':scope > .vxLiveTracker,:scope > .vxPitchShare,:scope > .vxFuturePoints')].map(n=>n.getBoundingClientRect()),cards=[...p.querySelectorAll('.pCard')].map(n=>n.getBoundingClientRect()),overlap=(a,b)=>a.left<b.right-.5&&a.right>b.left+.5&&a.top<b.bottom-.5&&a.bottom>b.top+.5;return overlays.length===3&&overlays.every((a,i)=>cards.every(b=>!overlap(a,b))&&overlays.every((b,j)=>i===j||!overlap(a,b)))}),'Future overlays must not cover players or each other '+width);
   }
   await page.locator('#vxDashOther .vxFutureReset').click();
   assert.equal(await page.locator('#vxDashOther .vxFuturePoints b').textContent(),optTest.baseScore.toFixed(1));
@@ -1001,6 +1005,7 @@ const {execFileSync}=require('node:child_process');
     for(const width of [320,375,768,1440]){
       await page.setViewportSize({width,height:900});
       assert(await close.evaluate(b=>{const r=b.getBoundingClientRect(),p=b.parentElement.getBoundingClientRect();return r.width>=36&&r.height>=36&&r.left>=p.left&&r.right<=p.right&&r.top>=p.top&&r.bottom<=p.bottom&&[...b.parentElement.querySelectorAll('.pCard')].every(c=>{const a=c.getBoundingClientRect();return r.right<=a.left||r.left>=a.right||r.bottom<=a.top||r.top>=a.bottom})}),'Close must not cover players at '+width);
+      assert(await historicalTracker.evaluate(e=>{const p=e.parentElement,overlays=[...p.querySelectorAll(':scope > .vxLiveTracker,:scope > .vxPitchShare,:scope > .vxChipClose')].map(n=>n.getBoundingClientRect()),cards=[...p.querySelectorAll('.pCard')].map(n=>n.getBoundingClientRect()),overlap=(a,b)=>a.left<b.right-.5&&a.right>b.left+.5&&a.top<b.bottom-.5&&a.bottom>b.top+.5;return overlays.length===3&&overlays.every((a,i)=>cards.every(b=>!overlap(a,b))&&overlays.every((b,j)=>i===j||!overlap(a,b)))}),'Historical overlays must not cover players or each other '+width);
     }
     await close.click();
     assert.equal(await page.locator('#vxDashGw').textContent(),'Gameweek 15');

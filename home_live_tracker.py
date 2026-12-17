@@ -1,6 +1,8 @@
 """Isolated Home live score tracker. Never synthesizes a global rank or safety."""
 import asyncio
 import time
+from collections import OrderedDict
+import threading
 import FPL_VORTEX_9_1_0 as vx
 import rival_tracker
 
@@ -432,7 +434,11 @@ async def _live_safety(mid,gw,history,entry):
         return unavailable
 
 
-async def completed_safety(mid,gw):
+_final_cache = OrderedDict()
+_final_cache_lock = threading.Lock()
+
+
+async def completed_safety(mid,gw, *, summary_only=False):
     """Official active or finalized gameweek safety; historical bounds use dated records."""
     if not rival_tracker.valid_id(mid) or type(gw) is not int or not 1<=gw<=38:
         raise ValueError("Invalid manager or gameweek")
@@ -456,6 +462,25 @@ async def completed_safety(mid,gw):
     result["official_average"]=avg if type(avg) is int else None
     if result["rank_change"] is None or result["net"] is None:
         return result
+    # Reuse only a verified, recent exact result matching fresh official rows.
+    # No live or estimated scores are cached; a correction invalidates this key.
+    key=(result["season_key"],mid,gw,result["net"],result["rank"],result["previous_rank"],
+         result["previous_total"],_history_row(history,gw).get("total_points"),_transfer_count(history,gw))
+    with _final_cache_lock:
+        cached=_final_cache.get(key)
+        if cached and time.monotonic()-cached[0]<600:
+            _final_cache.move_to_end(key)
+            return {**cached[1],"official_average":result["official_average"]}
+    if summary_only:
+        return result
+    def remember(verified):
+        if verified.get("safety_verified") is True and key[0] and key[-1] is not None:
+            with _final_cache_lock:
+                _final_cache[key]=(time.monotonic(),dict(verified))
+                _final_cache.move_to_end(key)
+                while len(_final_cache)>256:
+                    _final_cache.popitem(last=False)
+        return verified
     # An exact positional lookup is valid only for the finalized current GW.
     # Validate the current manager and boundary against the same GW history.
     if (vx.live_target_gw(boot)==gw and entry.get("summary_overall_rank")==result["rank"]
@@ -463,19 +488,22 @@ async def completed_safety(mid,gw):
         try:
             exact=await _current_cutoff(mid,gw,result,history)
             if exact["safety_verified"]:
-                return exact
+                return remember(exact)
         except Exception:
             pass
     # Earlier GWs can still be bounded from participants' official history,
     # with an exact recovery only if both integer bounds meet.
     try:
-        return await asyncio.wait_for(_historical_neighbours(mid,result["previous_rank"],entry.get("summary_overall_rank"),gw,history,result),timeout=16)
+        return remember(await asyncio.wait_for(_historical_neighbours(mid,result["previous_rank"],entry.get("summary_overall_rank"),gw,history,result),timeout=16))
     except Exception:
         return result
 
 
 CSS = r"""
-#pitch .homeSquad .pitchWrap>.vxLiveTracker{display:grid!important;position:absolute;top:45px;left:5px;z-index:8;width:78px;box-sizing:border-box;border:1px solid #b8c4c9;border-radius:4px;background:#fff;color:#000;text-align:center;font-variant-numeric:tabular-nums;line-height:1.05;pointer-events:none;overflow:hidden}
+#pitch .homeSquad .pitchWrap>.vxLiveTracker{display:grid!important;position:absolute;top:5px;left:5px;z-index:8;width:78px;box-sizing:border-box;border:1px solid #b8c4c9;border-radius:4px;background:#fff;color:#000;text-align:center;font-variant-numeric:tabular-nums;line-height:1.05;pointer-events:none;overflow:hidden}
+/* Only the two corner overlays move; pitch rows and cards keep their approved geometry. */
+#pitch .homeSquad:not([data-home-view=list]) .pitchWrap:has(>.vxLiveTracker)>.vxPitchShare{left:auto;right:5px;top:5px}
+#pitch .homeSquad:not([data-home-view=list]) .pitchWrap:has(>.vxLiveTracker):is(:has(>.vxChipClose),:has(>.vxFuturePoints))>.vxPitchShare{top:45px}
 #pitch .homeSquad .vxLiveTracker .vxTrackNet{display:grid;gap:1px;padding:4px 2px;background:#fff;color:#000}
 #pitch .homeSquad .vxLiveTracker .vxTrackNet b{font-size:20px;font-weight:900;color:#000}
 #pitch .homeSquad .vxLiveTracker .vxTrackNet small{font-size:9px;font-weight:800;white-space:nowrap;color:#000}
@@ -574,13 +602,26 @@ async function vxTrackFinal(ctx){
  if(vxFinalPending.has(ctx.key)||Date.now()<(vxFinalRetry.get(ctx.key)||0))return;
  vxFinalPending.add(ctx.key);
  try{
-  const d=await api('/api/home-safety/'+encodeURIComponent(ctx.mid)+'/'+ctx.gw,{timeout:25000,retries:0});
-  if(String(d.id)!==ctx.mid||Number(d.gw)!==ctx.gw)throw Error('Safety identity mismatch');
+  const path='/api/home-safety/'+encodeURIComponent(ctx.mid)+'/'+ctx.gw;
+  const get=async url=>{const d=await api(url,{timeout:25000,retries:0});if(String(d.id)!==ctx.mid||Number(d.gw)!==ctx.gw)throw Error('Safety identity mismatch');return d};
+  const d=await get(path+'?summary=1');
   if(d.final===true){
-   const previous=vxFinalSafety.get(ctx.key)||vxSafetyArchiveRead(ctx);
-   const checked=vxSafetyReconcile(d,previous);
-   vxFinalSafety.set(ctx.key,checked);
-   vxSafetyArchiveWrite(ctx,checked);vxLiveSafety.delete(ctx.key);vxFinalRetry.set(ctx.key,Date.now()+(checked.safety_verified?300000:120000))
+   const accept=row=>{
+    const previous=vxFinalSafety.get(ctx.key)||vxSafetyArchiveRead(ctx);
+    const checked=vxSafetyReconcile(row,previous);
+    vxFinalSafety.set(ctx.key,checked);
+    vxSafetyArchiveWrite(ctx,checked);vxLiveSafety.delete(ctx.key);
+    const current=vxTrackContext();if(current?.key===ctx.key)vxTrackPaint(current);
+    return checked
+   };
+   let checked=accept(d);
+   // Paint the guaranteed bound immediately, then recover the exact cutoff.
+   // Only a matching fresh official history may restore a verified archive.
+   if(!checked.safety_verified&&Number.isInteger(checked.rank_change)&&Number.isInteger(checked.net)){
+    const exact=await get(path);
+    if(exact.final===true)checked=accept(exact)
+   }
+   vxFinalRetry.set(ctx.key,Date.now()+(checked.safety_verified?300000:120000))
   }
   else if(d.live===true){vxLiveSafety.set(ctx.key,{data:vxSafetyReconcile(d,null),received:Date.now()});vxFinalRetry.set(ctx.key,Date.now()+30000)}
   else{vxLiveSafety.delete(ctx.key);vxFinalRetry.set(ctx.key,Date.now()+60000)}
@@ -648,7 +689,7 @@ async function vxTrackTick(now=Date.now()){
  if(!ctx||document.visibilityState==='hidden')return;
  if(vxTrack.key!==ctx.key){vxTrack.key=ctx.key;vxTrack.data=null;vxTrack.next=0}
  vxTrackPaint(ctx,now);
- if(ctx.historical||(vxTrack.data?.gw===ctx.gw&&(vxTrack.data.final===true||vxTrack.data.started===true||vxTrack.data.live===true)))vxTrackFinal(ctx);
+ if(ctx.gw<=Number(state.gw)||(vxTrack.data?.gw===ctx.gw&&(vxTrack.data.final===true||vxTrack.data.started===true||vxTrack.data.live===true)))vxTrackFinal(ctx);
  if(ctx.historical||vxTrack.busy||now<vxTrack.next)return;
  vxTrack.busy=true;vxTrack.next=now+15000;
  try{
