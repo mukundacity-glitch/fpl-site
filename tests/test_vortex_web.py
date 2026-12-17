@@ -226,7 +226,8 @@ init().then(()=>{assert.deepEqual(calls,['manager','catalog']);assert.equal(stat
         from vortex_web import web_html
         page = web_html()
         self.assertIn('class="vxBrandTagline">LIVE SQUAD INTELLIGENCE</h1>', page)
-        self.assertIn('class="vxBrandPurpose">Planning <span aria-hidden="true">|</span> Review', page)
+        self.assertNotIn('class="vxBrandPurpose"', page)
+        self.assertIn('function rvVs(a,b)', page)
         self.assertNotIn('<h1 class="wordmark">FPL VORTEX</h1>', page)
         self.assertIn('class="brandLogo" src="/1.png" alt="FPL VORTEX" width="2172" height="724"', page)
 

@@ -116,7 +116,8 @@ html[data-theme=light] .top .themeSw button{color:#435c70}
 html[data-theme=light] .top .themeSw button.on{background:#d4e8ef;color:#105c73}
 .top .themeSw i{display:none}
 .top .themeSw button{display:grid;place-items:center;flex:0 0 auto;min-width:40px;width:40px;height:40px;padding:0;border-radius:8px;color:var(--muted);opacity:1;font-size:0;position:relative}
-.top .themeSw button svg{display:block;width:22px;height:22px;flex:none}
+.top .themeSw button svg{display:block;width:20px;height:20px;flex:none}
+.top #themeToggle{border:1px solid var(--vx-control-edge);border-radius:50%;background:var(--vx-control);box-shadow:0 1px 3px #0002}
 .top #themeToggle .vx-theme-moon{display:none}
 html[data-theme=light] .top #themeToggle .vx-theme-sun{display:none}
 html[data-theme=light] .top #themeToggle .vx-theme-moon{display:block}
@@ -205,6 +206,24 @@ html[data-theme=light] .top #themeToggle .vx-theme-moon{display:block}
 #mpResetDialog h3{font-weight:800;color:var(--text)}
 #mpResetDialog p{color:var(--muted)}
 @media(prefers-reduced-motion:reduce){.page button,.page a,.footer .tab{transition:none!important;animation:none!important}}
+html body #rivals .rv-vs{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;margin:8px 0}
+html body #rivals .rv-vs-card{border:1px solid var(--line);border-radius:var(--vx-panel-radius);background:var(--panel);padding:10px 12px}
+html body #rivals .rv-vs-head{display:flex;justify-content:space-between;gap:8px;align-items:flex-start;border-bottom:1px solid var(--line);padding-bottom:6px}
+html body #rivals .rv-vs-head strong{display:block;font-size:15px}
+html body #rivals .rv-vs-head span{font-size:12px;color:var(--muted)}
+html body #rivals .rv-vs-head b{border:1px solid var(--vx-accent);color:var(--vx-accent);border-radius:8px;padding:2px 8px;font-size:11px;white-space:nowrap}
+html body #rivals .rv-vs-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin-top:8px;text-align:center}
+html body #rivals .rv-vs-grid small{display:block;font-size:10px;color:var(--muted)}
+html body #rivals .rv-vs-grid strong{font-size:14px}
+html body #rivals .rv-vs-badge{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-weight:900;font-size:12px;border:1px solid var(--vx-control-edge);background:var(--vx-control)}
+@media(max-width:700px){html body #rivals .rv-vs{grid-template-columns:1fr}html body #rivals .rv-vs-badge{justify-self:center}html body #rivals .rv-status{margin-left:0;width:100%}}
+html body #rivals .rv-vs-head{flex-wrap:wrap;overflow-wrap:anywhere}
+@media(max-width:420px){html body #rivals .rv-vs-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+html body #players table .vx-person small{display:flex!important;flex-wrap:nowrap;align-items:center;gap:1px 4px;white-space:normal!important;font-size:10.5px!important;line-height:1.2}
+html body #players table .vx-person small .vxTeamBadge{display:inline-block!important;width:12px!important;height:12px!important;margin:0!important}
+html body #players table .vx-person small .vxTeamTrigger{display:none!important}
+html body #players table .vx-person small .vx-pos{white-space:nowrap}
+@media(max-width:560px){html body #players table .vx-photo{width:32px!important;height:32px!important}html body #players table .vx-person{gap:6px!important}html body #players table .vx-person small{font-size:10px!important}}
 """
 
 
@@ -227,23 +246,19 @@ def apply_shared_theme_toggle(page):
 def apply_header_branding(page):
     """Use the original logo as the sole wordmark, with a readable compact lockup."""
     old = '<div class="brand"><img class="brandLogo" src="/logo.png" alt="FPL VORTEX logo"><div class="brandText"><h1 class="wordmark">FPL VORTEX</h1><small>LIVE SQUAD INTELLIGENCE</small></div></div>'
-    new = '<div class="brand vxBrand"><div class="vxBrandLockup"><img class="brandLogo" src="/1.png" alt="FPL VORTEX" width="2172" height="724" decoding="async" fetchpriority="high"><h1 class="vxBrandTagline">LIVE SQUAD INTELLIGENCE</h1></div><span class="vxBrandPurpose">Planning <span aria-hidden="true">|</span> Review</span></div>'
+    new = '<div class="brand vxBrand"><div class="vxBrandLockup"><img class="brandLogo" src="/1.png" alt="FPL VORTEX" width="2172" height="724" decoding="async" fetchpriority="high"><h1 class="vxBrandTagline">LIVE SQUAD INTELLIGENCE</h1></div></div>'
     page = _replace_once(page, old, new)
     css = """
 .top .vxBrand{display:flex!important;flex:0 1 auto;align-items:center!important;gap:12px;min-width:0}
-.top .vxBrandLockup{display:flex;flex-direction:column;align-items:center;gap:0;min-width:0;width:205px;flex:none}
-.top .vxBrand .brandLogo{display:block;width:100%!important;max-width:none!important;height:auto!important;max-height:69px!important;object-fit:contain!important;filter:none!important}
+.top .vxBrandLockup{display:flex;flex-direction:column;align-items:center;gap:0;min-width:0;width:180px;flex:none}
+.top .vxBrand .brandLogo{display:block;width:100%!important;max-width:none!important;height:auto!important;max-height:60px!important;object-fit:contain!important;filter:none!important}
 .top .vxBrandTagline{display:block;width:100%;margin:0!important;padding:3px 2px;border-radius:3px;background:#f8fafc;color:#111!important;-webkit-text-fill-color:#111!important;font-size:9px!important;font-weight:850;letter-spacing:0!important;text-align:center;white-space:nowrap;line-height:1.2!important}
-.top .vxBrandPurpose{color:var(--muted);font-size:clamp(12px,1.1vw,16px);font-weight:750;white-space:nowrap;letter-spacing:0}
-.top .vxBrandPurpose span{color:var(--vx-accent);padding:0 3px}
-.top:has(.vxBrand){height:auto!important;min-height:0!important;padding-block:4px!important;align-items:center}
+.top:has(.vxBrand){height:auto!important;min-height:0!important;padding-block:2px!important;align-items:center}
 @media(max-width:650px){
  .top .vxBrand{gap:3px!important;flex-direction:column;align-items:flex-start!important;flex:0 1 auto!important}
- .top .vxBrandLockup{width:142px}
- .top .vxBrand .brandLogo{height:auto!important;width:100%!important;max-height:48px!important}
+ .top .vxBrandLockup{width:132px}
+ .top .vxBrand .brandLogo{height:auto!important;width:100%!important;max-height:44px!important}
  .top .vxBrandTagline{font-size:7px!important;padding:2px 1px}
- .top .vxBrandPurpose{font-size:10px;align-self:center;line-height:1.1}
- .top .vxBrandPurpose span{padding:0 2px}
 }
 @media(max-width:350px){.top .vxBrandLockup{width:125px}.top .vxBrandTagline{font-size:6.7px!important}.top .vxBrand .brandLogo{height:auto!important;max-height:42px!important}}
 """

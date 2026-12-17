@@ -44,7 +44,7 @@ const {execFileSync}=require('node:child_process');
   assert.equal(await page.locator('header.top .brandLogo').getAttribute('src'),'/1.png');
   assert.equal(await page.locator('header.top .wordmark').count(),0);
   assert.equal(await page.locator('header.top .vxBrandTagline').textContent(),'LIVE SQUAD INTELLIGENCE');
-  assert.equal(await page.locator('header.top .vxBrandPurpose').textContent(),'Planning | Review');
+  assert.equal(await page.locator('header.top .vxBrandPurpose').count(),0);
   for (const theme of ['dark','light']){
     await page.evaluate(t=>document.documentElement.dataset.theme=t,theme);
     assert.equal(await page.locator('header.top .vxBrandTagline').evaluate(e=>getComputedStyle(e).color),'rgb(17, 17, 17)');
