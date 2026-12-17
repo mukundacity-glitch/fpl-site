@@ -61,19 +61,38 @@ function vxHomeChipCode(name){
  if(n==='fh'||n.includes('freehit')||n.includes('free'))return 'FH';
  return '';
 }
+function vxHomeChipEvent(code,g){
+ const source=state.homeChipHistory,mid=String(state.managerId||''),gw=Number(g);
+ if(!mid||!source||source.manager!==mid||!Array.isArray(source.chips)||!Number.isInteger(gw)||gw<1||gw>38)return null;
+ const sameHalf=e=>Number.isInteger(e)&&e>=1&&e<=gw&&(e<=19)===(gw<=19);
+ const events=source.chips.filter(c=>vxHomeChipCode(c.name||c.chip)===code).map(c=>Number(c.event||c.gw)).filter(sameHalf);
+ if(vxHomeChipCode(source.active)===code&&sameHalf(Number(source.gw)))events.push(Number(source.gw));
+ return Math.max(0,...events);
+}
 function vxHomeChipStatus(code,g){
- const source=state.homeChipHistory,mid=String(state.managerId||'');
- if(!mid||!source||source.manager!==mid||!Array.isArray(source.chips))return 'unknown';
- const gw=Number(g),sameHalf=e=>Number.isInteger(e)&&e>=1&&e<=gw&&(e<=19)===(gw<=19);
- if(!Number.isInteger(gw)||gw<1||gw>38)return 'unknown';
- const used=source.chips.some(c=>vxHomeChipCode(c.name||c.chip)===code&&sameHalf(Number(c.event||c.gw)))||(vxHomeChipCode(source.active)===code&&sameHalf(Number(source.gw)));
- return used?'used':'unused';
+ const event=vxHomeChipEvent(code,g);
+ return event===null?'unknown':event?'used':'unused';
+}
+function vxHomeChipCutoff(g){
+ // Keep played chips accessible while reviewing earlier weeks of the same half.
+ const gw=Number(g);
+ return Math.max(gw,Math.min(Number(state.gw)||0,gw<=19?19:38));
+}
+function vxHomeChipTarget(code,g){
+ const event=vxHomeChipEvent(code,vxHomeChipCutoff(g)),[lo,hi]=vxDashBounds();
+ return event&&event>=lo&&event<=hi&&event<=Number(state.gw)?event:0;
+}
+function vxHomeChipJump(code){
+ const event=vxHomeChipTarget(code,vxDashSelected());
+ if(!event)return;
+ vxDashWeek=event===Number(state.gw)?null:event;
+ vxDashPaint();
 }
 function vxHomeChipBar(g){
- const labels={used:'Used',unused:'Unused',unknown:'Unknown'};
+ const labels={used:'Used',unused:'Unused',unknown:'Unknown'},cutoff=vxHomeChipCutoff(g);
  return '<div class="chipbar homeChipbar vxHomeChipStrip" role="group" aria-label="Chip history for gameweek '+Number(g)+'">'+['WC','BB','TC','FH'].map(c=>{
-  const status=vxHomeChipStatus(c,g),url=VX_CHIP_IMAGES[c],label=labels[status];
-  return '<div class="homeChip '+status+'" data-chip="'+c+'" data-chip-status="'+status+'" title="'+c+' · '+label+'" aria-label="'+c+' '+label+'">'+'<img class="vxHomeChipImage" src="'+url+'" alt="'+c+'" width="1254" height="1254" decoding="async">'+'<small>'+label+'</small></div>'
+  const status=vxHomeChipStatus(c,cutoff),url=VX_CHIP_IMAGES[c],label=labels[status],event=vxHomeChipTarget(c,g),tip=c+' · '+label+(event?' · View GW'+event:'');
+  return '<button type="button" class="homeChip '+status+'" data-chip="'+c+'" data-chip-status="'+status+'" title="'+tip+'" aria-label="'+tip+'"'+(event?' data-chip-gw="'+event+'" onclick="vxHomeChipJump(this.dataset.chip)"':' disabled')+'><img class="vxHomeChipImage" src="'+url+'" alt="'+c+'" width="1254" height="1254" decoding="async"><small>'+label+'</small></button>'
  }).join('')+'</div>';
 }
 
@@ -184,14 +203,14 @@ function vxDashPaint(){
  const root=document.getElementById('pitch'),title=document.getElementById('vxDashGw'),summary=root?.querySelector('.vxHomeTop .scorebar'),squad=root?.querySelector('.homeSquad'),view=document.getElementById('vxDashOther');if(!title||!summary||!squad||!view)return;
  const current=Number(state.gw)||1,[lo,hi]=vxDashBounds(),g=Math.max(lo,Math.min(hi,vxDashSelected())),was=squad.dataset.vxDashWeek;
  vxDashWeek=g===current?null:g;title.textContent='Gameweek '+g;
- const chips=root.querySelector('.vxHomeChipStrip');if(chips)chips.outerHTML=vxHomeChipBar(g);
+ const chips=root.querySelector('.vxHomeChipStrip');if(chips){const focused=chips.contains(document.activeElement)?document.activeElement.dataset.chip:null;chips.outerHTML=vxHomeChipBar(g);if(focused)root.querySelector('.vxHomeChipStrip [data-chip="'+focused+'"]:not(:disabled)')?.focus({preventScroll:true})}
  for(const b of root.querySelectorAll('[data-vx-gw-step]'))b.disabled=+b.dataset.vxGwStep<0?g<=lo:g>=hi;
  squad.dataset.vxDashWeek=g===current?'current':'other';
  if(g===current){if(was==='other'){const tmp=document.createElement('template');tmp.innerHTML=topSummary();summary.innerHTML=tmp.content.querySelector('.scorebar').innerHTML}view.innerHTML=''}
  else if(g<current){
   const mid=String(state.managerId||''),key=mid+':'+g,d=vxDashHistory.get(key),row=String(state.entry?.id||'')===mid?state.history?.current?.find(x=>+x.event===g):null;
   summary.innerHTML=vxDashMetric(d?.live_net,'NET PTS','Published GW net points')+vxDashMetric(row?.total_points,'TOTAL')+vxDashMetric(row?.bank==null?null:money(row.bank),'BANK')+vxDashMetric(row?.overall_rank?'#'+Number(row.overall_rank).toLocaleString():null,'RANK')+vxDashMetric(null,'FT','Historical private balance unavailable');
-  if(d){const star=d.players.filter(p=>+p.position<=11).map(p=>p.id),bench=d.players.filter(p=>+p.position>11).map(p=>p.id),ps=d.players.map(p=>({...p,position:({1:'GK',2:'DEF',3:'MID',4:'FWD'})[p.type]||'?',team_short:p.team}));view.innerHTML=vxDashPitch(ps,star,bench,g,true,ps.find(p=>p.is_captain)?.id,ps.find(p=>p.is_vice)?.id,'Published picks · read-only')}
+  if(d){const star=d.players.filter(p=>+p.position<=11).map(p=>p.id),bench=d.players.filter(p=>+p.position>11).map(p=>p.id),ps=d.players.map(p=>({...p,position:({1:'GK',2:'DEF',3:'MID',4:'FWD'})[p.type]||'?',team_short:p.team}));view.innerHTML=vxDashPitch(ps,star,bench,g,true,ps.find(p=>p.is_captain)?.id,ps.find(p=>p.is_vice)?.id,(vxHomeChipCode(d.chip)?vxHomeChipCode(d.chip)+' · ':'')+'Published picks · read-only')}
   else{view.innerHTML='<p class="tiny vxDashNotice">'+(vxDashHistory.has(key)?'Published squad unavailable. <button class="btn" onclick="vxDashRetry()">Retry</button>':'Loading published squad…')+'</p>';vxDashLoadHistory(g)}
  }else{
   const plan=typeof MP!=='undefined'&&MP.key===mpKey()&&MP.loadedGw===state.gw?(MP.weeks||[]).find(w=>+w.gw===g&&w.valid):null,line=currentLineup(),ps=plan?.players||state.squad,star=plan?.star||(line.starters||[]).map(p=>p.id),bench=plan?.bench||(line.bench||[]).map(p=>p.id),cap=plan?.cap||capId(),vice=plan?.vice||viceId();
@@ -398,6 +417,9 @@ html[data-theme=light] #pitch .vx-mode-pitch{background:#087d46;box-shadow:0 0 0
 #pitch .vxHomeMetrics .scorebar .miniK span{font-size:clamp(7px,.8vw,10px);line-height:1.05;letter-spacing:0}
 #pitch .vxHomeChipStrip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;margin:0;min-width:0;align-self:stretch}
 #pitch .vxHomeChipStrip .homeChip{box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:1px;min-width:0;min-height:36px;margin:0;padding:2px 1px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--text);text-align:center}
+#pitch .vxHomeChipStrip button.homeChip{appearance:none;font:inherit;cursor:pointer}
+#pitch .vxHomeChipStrip button.homeChip:disabled{opacity:1;cursor:default}
+#pitch .vxHomeChipStrip button.homeChip:focus-visible{outline:2px solid #d9ad58;outline-offset:2px}
 #pitch .vxHomeChipStrip .homeChip.used{border-color:#d75668}
 #pitch .vxHomeChipStrip .homeChip.unused{border-color:#36b480}
 #pitch .vxHomeChipStrip .homeChip.unknown{border-color:var(--line)}

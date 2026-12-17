@@ -697,6 +697,26 @@ const {execFileSync}=require('node:child_process');
   assert.equal(await page.locator('#vxDashOther .pCard').count(),15);
   await page.getByRole('button',{name:'Next gameweek',exact:true}).click();
   assert.equal(await page.evaluate(()=>JSON.stringify({gw:state.gw,ids:state.squad.map(p=>p.id),bank:state.bank})),before);
+  // All four chips open their actual published GW without editing the current squad.
+  await page.evaluate(()=>{state.entry={...state.entry,id:123,started_event:1};state.homeChipHistory={manager:'123',chips:[{name:'wildcard',event:10},{name:'bboost',event:11},{name:'3xc',event:12},{name:'freehit',event:13}],active:'',gw:15};vxDashPaint()});
+  for(const [code,gw] of [['WC',10],['FH',13],['BB',11],['TC',12]]){
+    const chip=page.locator('#pitch .vxHomeChipStrip [data-chip='+code+']');
+    assert.equal(await chip.getAttribute('data-chip-gw'),String(gw));
+    await chip.click();
+    assert.equal(await page.locator('#vxDashGw').textContent(),'Gameweek '+gw);
+    await page.locator('#vxDashOther .pCard').first().waitFor();
+    assert.equal(await page.locator('#vxDashOther .pitchRows .pCard').count(),11);
+    assert.equal(await page.locator('#vxDashOther .benchRow .pCard').count(),4);
+    assert.equal(await page.locator('#vxDashOther .stat').first().textContent(),'3');
+    assert.equal(await page.locator('#pitch .scorebar .miniK').first().locator('b').textContent(),'45');
+    assert.equal(await page.evaluate(()=>JSON.stringify({gw:state.gw,ids:state.squad.map(p=>p.id),bank:state.bank})),before);
+  }
+  await page.evaluate(()=>{state.homeChipHistory={manager:'123',chips:[],active:'3xc',gw:15};vxDashWeek=null;vxDashPaint()});
+  assert.equal(await page.locator('#pitch [data-chip=TC]').getAttribute('data-chip-gw'),'15');
+  assert(await page.locator('#pitch [data-chip=WC]').isDisabled());
+  await page.evaluate(()=>{state.homeChipHistory.manager='other';vxDashPaint()});
+  assert(await page.locator('#pitch [data-chip=TC]').isDisabled());
+  console.log('Chip history navigation, points and read-only squad checks passed.');
   console.log('Gameweek navigation and official fixtures passed.');
   console.log('Home compact pitch and list passed across seven viewport widths.');
   console.log('Premium theme checks passed: unchanged canonical fixture palette, contrast, navigation across '+pages.length+' pages and keyboard focus.');
