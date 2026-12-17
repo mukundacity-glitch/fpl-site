@@ -721,7 +721,7 @@ const {execFileSync}=require('node:child_process');
     const measure=()=>[rect(p),rect(rows),...Array.from(rows.querySelectorAll('.pCard'),rect),...(bench?[rect(bench)]:[])];
     const before=measure(),height=parseFloat(getComputedStyle(p).height),cardHeight=parseFloat(getComputedStyle(rows.querySelector('.pCard')).height);
     e.style.setProperty('display','none','important');const after=measure();e.style.removeProperty('display');
-    return {original:Math.abs(height-(4*cardHeight+34))<=4&&css.top==='8px',same:JSON.stringify(before)===JSON.stringify(after),under:r.top>=share.bottom&&Math.abs(r.left-share.left)<=1}
+    const mobile=matchMedia('(max-width:650px)').matches;return {original:Math.abs(height-(4*cardHeight+(mobile?20:34)))<=4&&css.top===(mobile?'5px':'8px'),same:JSON.stringify(before)===JSON.stringify(after),under:r.top>=share.bottom&&Math.abs(r.left-share.left)<=1}
    });
    assert.deepEqual(geometry,{original:true,same:true,under:true},'Original pitch and bench geometry '+width);
   }
