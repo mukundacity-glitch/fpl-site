@@ -42,18 +42,24 @@ const {execFileSync} = require('node:child_process');
  const desktop=await checkHomePNG();
  await page.locator('#vxShareDialog .vxShareClose').click();
  await page.setViewportSize({width:360,height:480});
- await page.evaluate(()=>{window.scrollTo(0,300);Object.defineProperty(navigator,'canShare',{configurable:true,value:d=>d.files?.length===1&&d.files[0].type==='image/png'});Object.defineProperty(navigator,'share',{configurable:true,value:async d=>{window.nativeFile={name:d.files[0].name,type:d.files[0].type,size:d.files[0].size}}});Object.defineProperty(navigator,'userActivation',{configurable:true,value:{isActive:false}})});
+ await page.evaluate(()=>{window.scrollTo(0,300);window.rejectNative=true;window.nativeAttempts=0;Object.defineProperty(navigator,'canShare',{configurable:true,value:d=>d.files?.length===1&&d.files[0].type==='image/png'});Object.defineProperty(navigator,'share',{configurable:true,value:async d=>{window.nativeAttempts++;if(window.rejectNative)throw new DOMException('Activation expired','NotAllowedError');window.nativeFile={name:d.files[0].name,type:d.files[0].type,size:d.files[0].size,text:d.text}}})});
  await page.locator('.homeSquad .pitchWrap > .vxPitchShare').click();
  await page.locator('#vxShareStatus').filter({hasText:'PNG ready'}).waitFor({timeout:45000});
  const mobile=await checkHomePNG();
- await page.getByRole('button',{name:'Share PNG…'}).click();
+ const caption=await page.locator('#vxShareCaption').inputValue();
+ assert(caption.includes('Gameweek 15')&&caption.includes('LIVE NET 45')&&caption.includes('#FPL'),caption);
+ await page.evaluate(()=>window.rejectNative=false);
+ await page.locator('#vxShareDialog [data-action=native]').click();
  await page.waitForFunction(()=>window.nativeFile?.size>10000);
  assert.equal(await page.evaluate(()=>window.nativeFile.type),'image/png');
+ assert.equal(await page.evaluate(()=>window.nativeFile.text),caption);
  await page.locator('#vxShareDialog').waitFor({state:'hidden'});
  // One-tap native path when capture completes within the browser activation.
- await page.evaluate(()=>{window.nativeFile=null;Object.defineProperty(navigator,'userActivation',{configurable:true,value:{isActive:true}})});
+ await page.evaluate(()=>{window.nativeFile=null});
  await page.locator('.homeSquad .pitchWrap > .vxPitchShare').click();
  await page.waitForFunction(()=>window.nativeFile?.size>10000,{},{timeout:45000});
+ assert.equal(await page.evaluate(()=>window.nativeFile.text),caption);
+ assert.equal(await page.locator('#vxShareDialog').evaluate(d=>d.open),false);
  console.log('4K uncropped Home PNG and native share file handoff passed',desktop,mobile);
  console.log('PNG export passed: full fixture matrix, pitch, PNG download',dimensions);
  }finally{await browser.close()}

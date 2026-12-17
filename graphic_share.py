@@ -88,7 +88,43 @@ const icon='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r
 const handles=['YouTube @fplvortex','Discord discord.gg/b2npa8EgH','Telegram @FPLVortexDailyBot','X @FPLVORTEXM'];
 const selector='#pitch .homeSquad,#pitch .homeMatrix,#pitch .vxHomeGrid>section,#pitch .homeVideoPanel,#manualplan .mp-pitch,#manualplan .mp-fixturepanel,#planner .tpPitch,#mpProfile .mp-profsect,#vxTeamDialog .vxTeamDetail,.page:not(#pitch):not(#settings) .card,.page:not(#pitch):not(#settings) .vx-scroll,.page:not(#pitch):not(#settings) .mp-tablewrap';
 const targets=new WeakMap();
-let pending=false, dialog=null, file=null, url=null, token=0, renderer=null;
+let pending=false, dialog=null, file=null, url=null, token=0, renderer=null, caption='', sharing=false;
+let prepared=null, preparing=null, prepTimer=null, renderQueue=Promise.resolve();
+function normalizeText(s){return String(s||'').replace(/\s+/g,' ').trim()}
+function captionOf(node,title){
+ const home=node.matches('#pitch .homeSquad'),root=node.closest('#pitch'),gw=home?normalizeText(root?.querySelector('#vxDashGw')?.textContent):'';
+ const metrics=home?[...root.querySelectorAll('.vxHomeTop .scorebar .miniK')].map(n=>normalizeText(n.textContent)).filter(Boolean):[];
+ const notes=[...node.querySelectorAll('[data-share-caption],figcaption,.matrixNote,.hpNote,.vxHomeNote,.mp-note,.tiny')].filter(n=>n.getClientRects().length&&!n.closest('.pCard,.pitchHead,.tools,.manualDetails,.vxPager,.sectionHead')).map(n=>normalizeText(n.textContent)).filter(t=>t.length>12);
+ const body=[...new Set([gw?gw+' · '+title:title,metrics.join(' | '),...notes.slice(0,3)])].filter(Boolean).join('\n');
+ return body.slice(0,1100)+'\n\n#FPL #FPLVortex #FantasyPremierLeague';
+}
+function snapshotKey(node){
+ if(!node?.isConnected||!node.getClientRects().length)return '';
+ const home=node.matches('#pitch .homeSquad'),active=home&&node.dataset.vxDashWeek==='other'?node.querySelector('#vxDashOther'):node;
+ if(!active)return '';
+ const visible=Array.from(active.querySelectorAll('.pitchWrap,.benchBox')).filter(n=>n.getClientRects().length);
+ if(home&&!visible.length)return '';
+ const top=home?node.closest('#pitch')?.querySelector('.vxHomeMetrics'):null;
+ const parts=home?[top,...visible].filter(Boolean):[node];
+ return JSON.stringify([document.documentElement.dataset.theme,Math.round(node.getBoundingClientRect().width),home?node.closest('#pitch')?.querySelector('#vxDashGw')?.textContent:'',captionOf(node,titleOf(node)),...parts.map(p=>[normalizeText(p.textContent.replace(/×/g,'')),[...p.querySelectorAll('img')].map(i=>i.currentSrc||i.src),[...p.querySelectorAll('.pCard,.homeChip')].map(i=>i.className),Math.round(p.getBoundingClientRect().height)])]);
+}
+function canNative(){try{return typeof navigator.share==='function'&&typeof navigator.canShare==='function'&&navigator.canShare({files:[new File(['test'],'vortex.png',{type:'image/png'})]})}catch(_){return false}}
+function fileFor(blob,title){return new File([blob],'FPL-VORTEX-'+title.replace(/[^a-z0-9]+/gi,'-').slice(0,65)+'-'+new Date().toISOString().slice(0,10)+'.png',{type:'image/png'})}
+function enqueuePNG(node,title){
+ const work=renderQueue.then(()=>createPNG(node,title));renderQueue=work.catch(()=>{});return work
+}
+function prepareHome(){
+ if(dialog?.open||sharing||!canNative()||document.visibilityState==='hidden')return;
+ const node=document.querySelector('#pitch .homeSquad'),key=snapshotKey(node);
+ if(!key||prepared?.key===key||preparing)return;
+ const title=titleOf(node),text=captionOf(node,title);
+ const task={key,promise:null};preparing=task;
+ task.promise=enqueuePNG(node,title).then(result=>{
+  if(snapshotKey(node)===key&&!result.missing&&!result.approximate){prepared={key,file:fileFor(result.blob,title),caption:text,...result};node.querySelector('.vxPitchShare')?.setAttribute('data-share-ready','true')}
+  return result
+ }).catch(()=>null).finally(()=>{if(preparing===task)preparing=null});
+}
+function schedulePrepare(){clearTimeout(prepTimer);prepTimer=setTimeout(prepareHome,650)}
 function titleOf(node){
  if(node.matches('.homeSquad,.tpPitch,.mp-pitch'))return 'MY PITCH';
  if(node.matches('.homeMatrix'))return 'FIXTURE DIFFICULTY RATING TABLE · '+(node.querySelector('.matrixMode.active')?.textContent?.trim()||'FDR');
@@ -120,10 +156,13 @@ function attach(){
    else if(head&&!head.matches('h3,h4'))head.append(button);else{node.classList.add('vxShareAnchor');button.classList.add('vxShareCorner');node.append(button)}
    targets.set(node,button);
  }
+ schedulePrepare();
 }
 function queue(){if(!pending){pending=true;requestAnimationFrame(attach)}}
 new MutationObserver(records=>{if(records.some(r=>[...r.addedNodes,...r.removedNodes].some(n=>n.nodeType===1&&!n.matches('.vxShareButton,#vxShareDialog,#vxShareStage')&&!n.closest('#vxShareDialog,#vxShareStage'))))queue()}).observe(document.body,{childList:true,subtree:true});
 queue();
+window.addEventListener('resize',schedulePrepare,{passive:true});
+document.addEventListener('visibilitychange',schedulePrepare);
 function loadRenderer(){
  if(typeof window.html2canvas==='function')return Promise.resolve(window.html2canvas);
  if(renderer)return renderer;
@@ -232,54 +271,67 @@ async function createPNG(node,title){
   return {blob,missing:results.filter(x=>!x).length,approximate,width:canvas.width,height:canvas.height};
  }finally{stage.remove()}
 }
-function release(){if(url)URL.revokeObjectURL(url);url=null;file=null}
+function release(){if(url)URL.revokeObjectURL(url);url=null;file=null;caption=''}
 function buildDialog(){
  if(dialog?.isConnected)return dialog;
  dialog=document.createElement('dialog');dialog.id='vxShareDialog';dialog.setAttribute('aria-labelledby','vxShareTitle');
- dialog.innerHTML='<button class="vxShareClose" type="button" aria-label="Close">×</button><h3 id="vxShareTitle">SHARE GRAPHIC</h3><p role="status" id="vxShareStatus"></p><img id="vxSharePreview" alt="PNG preview" hidden><div class="vxShareActions"><button type="button" data-action="native">Share PNG…</button><button type="button" class="vxShareDownload" data-action="download">Download PNG</button><button type="button" data-action="x">X</button><button type="button" data-action="facebook">Facebook</button><button type="button" data-action="messenger">Messenger</button></div><p>On desktop, X, Facebook and Messenger open separately after the PNG downloads. Attach the downloaded image to your post or message. The native share menu can send the file directly when supported.</p>';
+ dialog.innerHTML='<button class="vxShareClose" type="button" aria-label="Close">×</button><h3 id="vxShareTitle">SHARE GRAPHIC</h3><p role="status" id="vxShareStatus"></p><img id="vxSharePreview" alt="PNG preview" hidden><div class="vxShareActions"><button type="button" data-action="native">Share PNG…</button><button type="button" data-action="copy">Copy caption</button><button type="button" class="vxShareDownload" data-action="download">Download PNG</button><button type="button" data-action="x">X</button><button type="button" data-action="facebook">Facebook</button><button type="button" data-action="messenger">Messenger</button></div><label for="vxShareCaption">Caption</label><textarea id="vxShareCaption" rows="4" readonly style="width:100%;box-sizing:border-box;resize:vertical"></textarea><p>Native sharing sends the PNG and caption together. Some apps ignore the caption; use Copy caption if needed. If file sharing is unavailable, download the PNG and attach it manually.</p>';
  dialog.querySelector('.vxShareClose').onclick=()=>dialog.close();
- dialog.addEventListener('close',()=>{token++;release()});
+ dialog.addEventListener('close',()=>{if(!dialog.open){token++;release();schedulePrepare()}});
  dialog.querySelectorAll('[data-action]').forEach(b=>b.addEventListener('click',()=>shareAction(b.dataset.action)));
  document.body.append(dialog);return dialog;
 }
 function download(){if(!file||!url)return;const a=document.createElement('a');a.href=url;a.download=file.name;document.body.append(a);a.click();a.remove()}
-function nativeSupported(){try{return !!(file&&navigator.share&&navigator.canShare&&navigator.canShare({files:[file]}))}catch(_){return false}}
-async function nativeShareNow(){
- if(!nativeSupported())return false;
- const current=file,currentToken=token;
- try{await navigator.share({files:[current],title:'FPL VORTEX'});if(currentToken===token&&dialog?.open)dialog.close();return true}
- catch(e){
+function nativeSupported(f=file){try{return !!(f&&navigator.share&&navigator.canShare&&navigator.canShare({files:[f]}))}catch(_){return false}}
+async function nativeShareNow(current=file,text=caption){
+ if(sharing||!nativeSupported(current))return false;
+ const currentToken=token;sharing=true;
+ try{
+  await navigator.share({files:[current],title:'FPL VORTEX',text});
+  if(currentToken===token&&dialog?.open)dialog.close();return true
+ }catch(e){
   if(currentToken!==token)return true;
   if(e.name==='AbortError'){if(dialog?.open)dialog.close();return true}
-  if(dialog?.open)dialog.querySelector('#vxShareStatus').textContent='PNG ready. Tap Share PNG… to open the native share sheet, or download.';
+  if(dialog?.open)dialog.querySelector('#vxShareStatus').textContent='PNG ready. Native sharing could not open ('+(e.name||'error')+'). Tap Share PNG… again or download.';
   return false;
- }
+ }finally{sharing=false}
 }
 async function shareAction(action){
  if(!file)return;
  if(action==='native'){await nativeShareNow();return}
+ if(action==='copy'){
+  const field=dialog.querySelector('#vxShareCaption');field.focus();field.select();
+  try{if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(caption);else if(!document.execCommand('copy'))throw Error();dialog.querySelector('#vxShareStatus').textContent='Caption copied.'}catch(_){dialog.querySelector('#vxShareStatus').textContent='Caption selected. Copy it using your device.'}return
+ }
  if(action==='download'){download();return}
- download();const links={x:'https://x.com/intent/post?text='+encodeURIComponent('FPL VORTEX #FPL #FPLVortex'),facebook:'https://www.facebook.com/',messenger:'https://www.messenger.com/'};
+ download();const links={x:'https://x.com/intent/post?text='+encodeURIComponent(caption),facebook:'https://www.facebook.com/',messenger:'https://www.messenger.com/'};
  if(links[action])window.open(links[action],'_blank','noopener,noreferrer');
  dialog.querySelector('#vxShareStatus').textContent='PNG downloaded. Attach it in '+({x:'X',facebook:'Facebook',messenger:'Messenger'}[action]||'your app')+'.';
 }
 async function openShare(node,trigger){
- let d=buildDialog();release();const id=++token,title=titleOf(node);
+ if(sharing)return;
+ const title=titleOf(node),key=snapshotKey(node),text=captionOf(node,title);
+ const ready=key&&prepared?.key===key?prepared:null;
+ // A ready file is handed off inside the original click, with no intervening await.
+ if(ready&&nativeSupported(ready.file)){
+  if(await nativeShareNow(ready.file,ready.caption))return;
+ }
+ let d=buildDialog();release();const id=++token;
+ caption=text;d.querySelector('#vxShareCaption').value=caption;
  d.querySelector('#vxShareTitle').textContent=title;const status=d.querySelector('#vxShareStatus'),preview=d.querySelector('#vxSharePreview');
  status.textContent='Preparing branded PNG…';preview.hidden=true;preview.removeAttribute('src');d.querySelectorAll('[data-action]').forEach(b=>b.disabled=true);
  if(!d.open)d.showModal();
  try{
-  const {blob,missing,approximate,width,height}=await createPNG(node,title);if(id!==token||!d.open)return;
-  file=new File([blob],'FPL-VORTEX-'+title.replace(/[^a-z0-9]+/gi,'-').slice(0,65)+'-'+new Date().toISOString().slice(0,10)+'.png',{type:'image/png'});url=URL.createObjectURL(blob);preview.src=url;preview.hidden=false;
-  status.textContent='PNG ready. '+width+' × '+height+' px. '+(missing?missing+' image asset(s) unavailable; check preview before sharing.':'Choose where to share.');if(approximate)status.textContent+=' Light-mode colors may differ in this browser.';
+  const result=ready||(key&&preparing?.key===key?await preparing.promise:null)||await enqueuePNG(node,title);
+  if(id!==token||!d.open)return;
+  const {blob,missing,approximate,width,height}=result;
+  file=result.file||fileFor(blob,title);url=URL.createObjectURL(blob);preview.src=url;preview.hidden=false;
+  if(key&&node.matches('#pitch .homeSquad')&&snapshotKey(node)===key&&!missing&&!approximate)prepared={key,file,caption,...result};
   const supported=nativeSupported();
+  status.textContent='PNG ready. '+width+' × '+height+' px. '+(missing?missing+' image asset(s) unavailable; check preview before sharing.':supported?'Tap Share PNG… to open your native share sheet.':'Native file sharing unavailable in this browser. Download PNG instead.');if(approximate)status.textContent+=' Light-mode colors may differ in this browser.';
   d.querySelectorAll('[data-action]').forEach(b=>b.disabled=b.dataset.action==='native'&&!supported);
-  // Browser user activation can expire during a 4K capture. Try directly only
-  // while allowed; a second explicit tap reliably restores activation otherwise.
-  if(node.matches('#pitch .homeSquad')&&supported&&!missing&&!approximate){
-   if(!navigator.userActivation||navigator.userActivation.isActive)await nativeShareNow();
-   else status.textContent='PNG ready. '+width+' × '+height+' px. Tap Share PNG… to open the native share sheet.';
-  }
+  // Cold path: attempt once while activation survives. Otherwise a fresh tap is required.
+  if(!ready&&supported&&!missing&&!approximate&&navigator.userActivation?.isActive)await nativeShareNow();
  }catch(e){if(id===token&&d.open)status.textContent=e.message||'Export failed. Close and retry.'}
 }
 })();
