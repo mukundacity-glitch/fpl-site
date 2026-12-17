@@ -395,8 +395,6 @@ CSS = r"""
 #pitch .homeSquad .vxLiveTracker[data-bounded=true] .vxTrackSafety{font-size:10px;letter-spacing:-.2px}
 #pitch .homeSquad .vxLiveTracker[data-tone=negative] .vxTrackSafety{background:#d00032;color:#fff}
 #pitch .homeSquad .vxLiveTracker[data-tone=positive] .vxTrackSafety{background:#42e878;color:#000}
-#pitch .homeSquad:not([data-home-view=list]) .pitchWrap.vxTrackerPitch{height:calc(4 * var(--vx-home-card-height) + 112px)!important}
-#pitch .homeSquad:not([data-home-view=list]) .pitchWrap.vxTrackerPitch .pitchRows{inset:108px 4px 8px!important}
 #pitch .homeSquad[data-home-view=list] .pitchWrap>.vxLiveTracker{position:relative;top:auto;left:auto;margin:0 0 4px 0}
 """
 
@@ -470,7 +468,7 @@ function vxTrackPaint(ctx,now=Date.now()){
  let box=ctx.pitch.querySelector(':scope > .vxLiveTracker');
  if(!box){
   box=document.createElement('div');box.className='vxLiveTracker';box.setAttribute('role','group');box.innerHTML='<div class="vxTrackNet"><b data-net>—</b><small>GW NET</small></div><button type="button" class="vxTrackSafety" data-safety aria-label="Open safety calculation">—</button>';box.querySelector('[data-safety]').addEventListener('click',()=>vxSafetyDetails(box));
-  ctx.share.after(box);ctx.pitch.classList.add('vxTrackerPitch')
+  ctx.share.after(box)
  }
  const d=vxTrack.key===ctx.key?vxTrack.data:null;
  const age=d&&Number.isFinite(d.source_time)&&Number.isFinite(d.server_time)?Math.max(0,Math.floor((now-vxTrack.received)/1000+(d.server_time-d.source_time))):null;

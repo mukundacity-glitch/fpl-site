@@ -715,7 +715,15 @@ const {execFileSync}=require('node:child_process');
   assert.deepEqual(trackerCheck,{negative:{tone:'negative',...white,color:'rgb(255, 255, 255)',bg:'rgb(208, 0, 50)',text:'67 (-1)'},zero:{tone:'positive',...white,color:'rgb(0, 0, 0)',bg:'rgb(66, 232, 120)',text:'67 (0)'},positive:{tone:'positive',...white,color:'rgb(0, 0, 0)',bg:'rgb(66, 232, 120)',text:'67 (+5)'},unknown:'unknown',unchanged:true});
   for(const width of [320,375,412,768,1024,1440,1920]){
    await page.setViewportSize({width,height:900});
-   assert(await tracker.evaluate(e=>{const r=e.getBoundingClientRect(),s=e.parentElement.querySelector('.vxPitchShare').getBoundingClientRect();return r.top>=s.bottom&&Math.abs(r.left-s.left)<=1&&[...e.parentElement.querySelectorAll('.pCard')].every(c=>{const a=c.getBoundingClientRect();return r.right<=a.left||r.left>=a.right||r.bottom<=a.top||r.top>=a.bottom})}),'Tracker geometry '+width);
+   const geometry=await tracker.evaluate(e=>{
+    const p=e.parentElement,rows=p.querySelector('.pitchRows'),r=e.getBoundingClientRect(),share=p.querySelector('.vxPitchShare').getBoundingClientRect(),css=getComputedStyle(rows);
+    const home=p.closest('.homeSquad'),bench=home.querySelector('.benchBox'),rect=n=>{const q=n.getBoundingClientRect();return [q.x,q.y,q.width,q.height]};
+    const measure=()=>[rect(p),rect(rows),...Array.from(rows.querySelectorAll('.pCard'),rect),...(bench?[rect(bench)]:[])];
+    const before=measure(),height=parseFloat(getComputedStyle(p).height),cardHeight=parseFloat(getComputedStyle(rows.querySelector('.pCard')).height);
+    e.style.setProperty('display','none','important');const after=measure();e.style.removeProperty('display');
+    return {original:Math.abs(height-(4*cardHeight+34))<=4&&css.top==='8px',same:JSON.stringify(before)===JSON.stringify(after),under:r.top>=share.bottom&&Math.abs(r.left-share.left)<=1}
+   });
+   assert.deepEqual(geometry,{original:true,same:true,under:true},'Original pitch and bench geometry '+width);
   }
   console.log('Live tracker: isolated updates, contrast, stale-data guard, seven widths passed');
   assert.equal(await home.locator('.pitchRows .pCard').count(),11);
