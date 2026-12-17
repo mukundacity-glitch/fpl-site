@@ -4,6 +4,7 @@ on:
     branches: [vercel-python-preview]
     paths:
       - 'home_premium.py'
+      - 'graphic_share.py'
       - 'vortex_web.py'
       - 'home_pitch_matrix.py'
       - 'home_pitch_matrix.json'
