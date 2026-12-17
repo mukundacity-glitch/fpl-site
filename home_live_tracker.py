@@ -686,7 +686,7 @@ async function vxTrackTick(now=Date.now()){
  if(!ctx||document.visibilityState==='hidden')return;
  if(vxTrack.key!==ctx.key){vxTrack.key=ctx.key;vxTrack.data=null;vxTrack.next=0}
  vxTrackPaint(ctx,now);
- if(ctx.gw<=Number(state.gw))vxTrackFinal(ctx);
+ if(ctx.gw<=Number(state.gw)||(vxTrack.data?.gw===ctx.gw&&(vxTrack.data.final===true||vxTrack.data.started===true||vxTrack.data.live===true)))vxTrackFinal(ctx);
  if(ctx.historical||vxTrack.busy||now<vxTrack.next)return;
  vxTrack.busy=true;vxTrack.next=now+15000;
  try{
