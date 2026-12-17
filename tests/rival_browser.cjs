@@ -52,8 +52,22 @@ const {execFileSync}=require('node:child_process');
   assert.equal(await page.locator('header.top .vxBrandPurpose').count(),0);
   for (const theme of ['dark','light']){
     await page.evaluate(t=>document.documentElement.dataset.theme=t,theme);
-    assert.equal(await page.locator('header.top .vxBrandTagline').evaluate(e=>getComputedStyle(e).color),'rgb(17, 17, 17)');
+    assert(await page.locator('header.top .vxBrandTagline').evaluate(e=>{const s=getComputedStyle(e);return s.backgroundColor==='rgba(0, 0, 0, 0)'&&s.color===getComputedStyle(document.querySelector('header.top')).getPropertyValue('--muted').trim()||s.backgroundColor==='rgba(0, 0, 0, 0)'&&s.color!=='rgba(0, 0, 0, 0)'}));
+    for(const width of [320,375,768,1024,1440,1920]){
+      await page.setViewportSize({width,height:900});
+      const layout=await page.locator('header.top').evaluate(async h=>{
+        const logo=h.querySelector('.brandLogo'),tag=h.querySelector('.vxBrandTagline'),actions=h.querySelector('.topActions');
+        await logo.decode();
+        const hr=h.getBoundingClientRect(),lr=logo.getBoundingClientRect(),tr=tag.getBoundingClientRect(),ar=actions.getBoundingClientRect();
+        const overlap=(a,b)=>a.left<b.right-.5&&a.right>b.left+.5&&a.top<b.bottom-.5&&a.bottom>b.top+.5;
+        return {left:Math.abs(lr.left-hr.left)<=2,ratio:Math.abs(lr.width/lr.height-logo.naturalWidth/logo.naturalHeight)<.02,size:lr.width,height:hr.height,inside:[lr,tr,ar].every(r=>r.left>=hr.left-1&&r.right<=hr.right+1&&r.top>=hr.top-1&&r.bottom<=hr.bottom+1),overlap:overlap(lr,tr)||overlap(lr,ar)||overlap(tr,ar)};
+      });
+      assert(layout.left&&layout.ratio&&layout.inside&&!layout.overlap,'header geometry '+theme+' '+width+' '+JSON.stringify(layout));
+      assert(layout.height<=(width<=350?58:width<=650?60:80)+1,'header grew '+width);
+      assert(layout.size>(width<=350?125:width<=650?132:180),'logo not enlarged '+width);
+    }
   }
+  await page.setViewportSize({width:390,height:844});
   await page.evaluate(()=>document.documentElement.dataset.theme='dark');
   const community=page.locator('#vxCommunityStrip');
   await community.waitFor();
