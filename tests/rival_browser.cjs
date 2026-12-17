@@ -24,6 +24,7 @@ const {execFileSync}=require('node:child_process');
    if(ml){const kind=ml[1],id=+ml[2];return route.fulfill({json:{league:{id,kind,name:kind==='classic'?'Fixture League':'Fixture H2H'},gw:14,page:+ml[3],window:+ml[4],page_count:2,has_next:false,live_rank_complete:kind==='classic',live_available:true,rows:[{id:123,team:'Fixture 123',manager:'Test Owner',rank:1,total:800,live_net:45,live_total:805,live_rank:1,h2h_points:12,won:4,drawn:0,lost:0,captain:{id:1,name:'Calvert-Lewin',has_temporary_code:true},captain_points:4,in_play:{count:1,denominator:11},recent:[{gw:13,points:50}],chips:[{name:'bboost',gw:1}],history:[{gw:1,rank:200},{gw:2,rank:100}]},{id:179777,team:'Fixture 179777',manager:'Test Rival',rank:2,total:795,live_net:40,live_total:795,live_rank:2,h2h_points:6,won:2,drawn:0,lost:2,captain:{id:5,name:'B.Fernandes',has_temporary_code:true},captain_points:32,history:[{gw:1,rank:100},{gw:2,rank:200}],chips:[]}],matches:kind==='h2h'?[{home:'Fixture 123',away:'Fixture 179777',home_points:45,away_points:40}]:null}})}
    if(url.pathname==='/api/rivals-market')return route.fulfill({json:{source_time:1760000000,gw:14,next_gw:15,players:[{id:111,name:'Fixture outgoing',element_type:4,team_id:4,price_tenths:55,transfers_out_event:1000,transfers_in_event:20,status:'a'},{id:1001,name:'Fixture incoming',element_type:4,team_id:20,price_tenths:50,transfers_in_event:2500,transfers_out_event:100,status:'a'},{id:1002,name:'Wrong position',element_type:3,team_id:20,price_tenths:50,transfers_in_event:9000,transfers_out_event:0,status:'a'}]}});
    if(url.pathname.startsWith('/api/manual-plan/profile/'))return route.fulfill({json:{history:[],totals:{},ranks:{}}});
+   if(url.pathname==='/api/raw/fixtures')return route.fulfill({json:[{id:1,event:15,team_h:1,team_a:2,kickoff_time:'2026-12-15T20:00:00Z',started:true,finished:true,team_h_score:2,team_a_score:1}]});
    if(url.pathname==='/')return route.fulfill({body:html,contentType:'text/html'});
    if(url.pathname==='/silhouette.svg')return route.fulfill({body:'<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect width="20" height="20" fill="#336699"/></svg>',contentType:'image/svg+xml'});
    return route.fulfill({status:404,body:'{}',contentType:'application/json'});
@@ -607,7 +608,7 @@ const {execFileSync}=require('node:child_process');
   // Home: actual hosted pitch rendering with 15 test players, no live API writes.
   await page.evaluate(()=>{
     const positions=['GK','DEF','DEF','DEF','MID','MID','MID','MID','FWD','FWD','FWD','GK','DEF','DEF','MID'];
-    const players=positions.map((position,i)=>({id:99010+i,name:i===2?'Calvert-Lewin':'Home Player '+(i+1),position,team_id:Math.floor(i/3)+1,team_short:'TST',price_tenths:55,xmins:90,next_xpts:4.6,has_temporary_code:true,weeks:[{gw:15,xpts:4.6,fixtures:[{opp_short:'ARS',home:false,fdr:4}]}]}));
+    const players=positions.map((position,i)=>({id:99010+i,name:i===2?'Calvert-Lewin':'Home Player '+(i+1),position,team_id:Math.floor(i/3)+1,team_short:'TST',price_tenths:55,xmins:90,next_xpts:4.6,has_temporary_code:true,weeks:[{gw:15,xpts:4.6,fixtures:[{opp_short:'ARS',home:false,fdr:4}]},{gw:16,xpts:5.6,fixtures:[{opp_short:'TOT',home:true,fdr:2}]}]}));
     state.squad=players;state.manualStarterIds=players.slice(0,11).map(p=>p.id);state.manualBenchIds=players.slice(11).map(p=>p.id);state.captainId=players[4].id;state.viceId=players[5].id;state.liveStarted=false;state.gw=15;state.bank=20;state.liveMap={};state.pBonus={};state.teamMatrix=null;
     document.querySelectorAll('.page').forEach(e=>e.classList.remove('active'));document.querySelector('#pitch').classList.add('active');
     // Suppress unrelated network refresh in this isolated layout fixture.
@@ -648,6 +649,22 @@ const {execFileSync}=require('node:child_process');
   assert.equal(await home.locator('.pCard').count(),15);
   await home.getByRole('button',{name:'Pitch',exact:true}).click();
   assert.equal(await home.getAttribute('data-home-view'),'pitch');
+  await page.setViewportSize({width:1440,height:900});
+  await page.evaluate(()=>vxDashPaint());
+  await page.locator('#vxDashMatches').getByText('2 – 1',{exact:true}).waitFor();
+  const before=await page.evaluate(()=>JSON.stringify({gw:state.gw,ids:state.squad.map(p=>p.id),bank:state.bank}));
+  await page.getByRole('button',{name:'Next gameweek',exact:true}).click();
+  assert.equal(await page.locator('#vxDashGw').textContent(),'Gameweek 16');
+  assert.equal(await page.locator('#vxDashOther .pCard').count(),15);
+  assert.equal(await page.locator('#vxDashOther .stat').first().textContent(),'5.6');
+  await page.getByRole('button',{name:'Previous gameweek',exact:true}).click();
+  assert.equal(await page.locator('#vxDashGw').textContent(),'Gameweek 15');
+  await page.getByRole('button',{name:'Previous gameweek',exact:true}).click();
+  await page.locator('#vxDashOther .pCard').first().waitFor();
+  assert.equal(await page.locator('#vxDashOther .pCard').count(),15);
+  await page.getByRole('button',{name:'Next gameweek',exact:true}).click();
+  assert.equal(await page.evaluate(()=>JSON.stringify({gw:state.gw,ids:state.squad.map(p=>p.id),bank:state.bank})),before);
+  console.log('Gameweek navigation and official fixtures passed.');
   console.log('Home compact pitch and list passed across seven viewport widths.');
   console.log('Premium theme checks passed: unchanged canonical fixture palette, contrast, navigation across '+pages.length+' pages and keyboard focus.');
   console.log('Plan browser checks passed: actual replacement clicks, switch undo, replay FT, 20 clubs, range and responsive fixture layout, manager/rival persistence.');
