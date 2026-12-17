@@ -118,3 +118,10 @@ class SafetyTests(unittest.TestCase):
                 self.assertEqual(got["safety"],expected)
             complete=bound_with_histories(result,histories[i],[h for j,h in enumerate(histories) if j!=i])
             self.assertEqual(complete["safety"],expected)
+
+    def test_observed_tied_group_crosses_target(self):
+        own=hist(100,60,3,5,2)
+        # Three distinct competitors tie for rank 2, spanning positions 2-4.
+        peers=[hist(100,67,3,2,1) for _ in range(3)]
+        r=bound_with_histories(finalized_rank_result(1,2,own),own,peers)
+        self.assertEqual((r["safety"],r["margin"]),(68,-8))

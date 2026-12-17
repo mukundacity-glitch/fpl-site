@@ -119,6 +119,9 @@ def bound_with_histories(result, history, neighbours):
     own_count=_transfer_count(history,gw)
     lo,hi=result.get("safety_lower"),result.get("safety_upper")
     used=0
+    # Caller supplies distinct entrants, excluding the subject. Observed tied
+    # groups can prove the cutoff even when no rank equals the target exactly.
+    groups={}
     for other in neighbours:
         row=_history_row(other,gw)
         rank,total=row.get("overall_rank"),row.get("total_points")
@@ -132,6 +135,9 @@ def bound_with_histories(result, history, neighbours):
             if (rank<current and count>=own_count) or (rank>current and count<=own_count) or (rank==current and count!=own_count):
                 continue
         adjusted=rank-int(current<rank)
+        if count is not None and own_count is not None:
+            group=(adjusted,total,count)
+            groups[group]=groups.get(group,0)+1
         if adjusted<=prior:
             candidate=total-before+(int(own_count>count) if own_count is not None and count is not None else 1)
             hi=candidate if hi is None else min(hi,candidate)
@@ -141,6 +147,13 @@ def bound_with_histories(result, history, neighbours):
         used+=1
     if lo is not None and hi is not None and lo>hi:
         return result
+    proven={total-before+int(own_count>count)
+            for (adjusted,total,count),n in groups.items()
+            if adjusted<=prior<=adjusted+n-1}
+    if len(proven)==1:
+        value=next(iter(proven))
+        if (lo is None or lo<=value) and (hi is None or value<=hi):
+            lo=hi=value
     out={**result,"safety_lower":lo,"safety_upper":hi,"sample_count":used}
     if used:
         out["source"]="Official FPL historical manager ranks and scores"
