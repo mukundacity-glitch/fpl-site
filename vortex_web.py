@@ -240,38 +240,6 @@ html[data-theme=light] .top .themeSw button.on{background:#d4e8ef;color:#105c73}
   #players :is(button,a,input,select){animation:none!important;transition:none!important}
 }
 
-/* Classic neutral scrollbars across the hosted website. Keep all existing
-   scrolling, sticky columns, hidden strips, keyboard and touch behavior. */
-:root {
-  --vx-scroll-thumb:#858b92;
-  --vx-scroll-track:#273039;
-  scrollbar-color:var(--vx-scroll-thumb) var(--vx-scroll-track);
-  scrollbar-width:thin;
-}
-html[data-theme=light]{
-  --vx-scroll-thumb:#858b92;
-  --vx-scroll-track:#e3e6e9;
-}
-html :where(*){
-  scrollbar-color:var(--vx-scroll-thumb) var(--vx-scroll-track)!important;
-}
-html ::-webkit-scrollbar-button{
-  display:none!important;
-  width:0!important;
-  height:0!important;
-}
-html ::-webkit-scrollbar-track{background:var(--vx-scroll-track)}
-html ::-webkit-scrollbar-thumb{
-  background:var(--vx-scroll-thumb);
-  border-radius:6px;
-  border:2px solid var(--vx-scroll-track);
-}
-html ::-webkit-scrollbar-corner{background:var(--vx-scroll-track)}
-.matrixSwipe{display:none!important}
-@media(forced-colors:active){
-  html,html :where(*){scrollbar-color:auto!important}
-}
-
 """
 
 
