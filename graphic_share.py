@@ -169,39 +169,67 @@ async function embedImage(img,cache){
  })());
  try{img.src=await cache.get(src);await img.decode();return true}catch(_){img.removeAttribute('src');img.style.visibility='hidden';return false}
 }
+function homeExport(node){
+ const copy=safeClone(node);
+ // Export only the currently visible gameweek, never hidden live/alternate squads.
+ [...copy.children].forEach(c=>{if(c.style.getPropertyValue('display')==='none')c.remove()});
+ const root=node.closest('#pitch'),top=root?.querySelector('.vxHomeTop'),metrics=top?.querySelector('.vxHomeMetrics')||top?.querySelector('.scorebar');
+ const content=document.createElement('div');content.style.cssText='display:flex;flex-direction:column;gap:8px;width:100%;min-width:0;box-sizing:border-box';
+ if(top){
+  const header=document.createElement('div');header.style.cssText='display:flex;flex-direction:column;gap:5px;padding:6px;box-sizing:border-box;border:1px solid #365d78;border-radius:10px;background:'+getComputedStyle(top).backgroundColor;
+  const gw=top.querySelector('#vxDashGw');if(gw){const label=document.createElement('div');label.textContent=gw.textContent;label.style.cssText='font-size:16px;font-weight:800;color:#55efab';header.append(label)}
+  if(metrics){
+   const m=safeClone(metrics);
+   m.style.setProperty('display','grid','important');
+   m.style.setProperty('grid-template-columns',metrics.matches('.scorebar')?'repeat(5,minmax(0,1fr))':'minmax(0,1fr)','important');
+   m.style.setProperty('grid-template-rows','auto','important');
+   m.style.setProperty('grid-template-areas','none','important');
+   m.style.setProperty('gap','5px','important');
+   for(const c of m.querySelectorAll('.scorebar,.vxHomeChipStrip')){c.style.setProperty('width','100%','important');c.style.setProperty('max-width','none','important');c.style.setProperty('grid-area','auto','important');c.style.setProperty('height','auto','important')}
+   for(const c of m.querySelectorAll('.miniK,.homeChip')){c.style.setProperty('width','auto','important');c.style.setProperty('min-width','0','important');c.style.setProperty('max-width','none','important')}
+   header.append(m);
+  }
+  content.append(header);
+ }
+ content.append(copy);return content;
+}
 function makeStage(node,title){
  const stage=document.createElement('div');stage.id='vxShareStage';stage.setAttribute('aria-hidden','true');
  const light=document.documentElement.dataset.theme==='light';
  const visibleWidth=Math.ceil(node.getBoundingClientRect().width);
  const scrollWidths=[...node.querySelectorAll(expand)].map(n=>n.scrollWidth+32);
- const width=Math.min(3000,Math.max(800,visibleWidth+32,...scrollWidths));
+ const home=node.matches('#pitch .homeSquad');
+ // Do not widen a mobile pitch to a desktop export viewport: absolute pitch rows
+ // and player-card geometry must keep their original CSS-pixel dimensions.
+ const width=home?visibleWidth+32:Math.min(3000,Math.max(800,visibleWidth+32,...scrollWidths));
  stage.style.cssText='position:absolute;left:-100000px;top:0;width:'+width+'px;box-sizing:border-box;background:'+(light?'#071522':'#071522')+';color:#e6f3fa;padding:16px;font:16px Arial,sans-serif;overflow:visible;pointer-events:none';
  const header=document.createElement('div');header.style.cssText='display:flex;align-items:center;gap:12px;margin-bottom:12px;padding-bottom:9px;border-bottom:1px solid #365d78';
  const logo=document.createElement('img');logo.src='/logo.png';logo.alt='FPL VORTEX';logo.style.cssText='width:68px;height:68px;object-fit:contain;filter:none';header.append(logo);
  const label=document.createElement('div');const brand=document.createElement('strong');brand.textContent='FPL VORTEX';brand.style.cssText='display:block;color:#55efab;font-size:24px;font-weight:900';const sub=document.createElement('div');sub.textContent=title;sub.style.cssText='color:#d8dee9;font-size:16px;font-weight:700';label.append(brand,sub);header.append(label);
- const content=safeClone(node);
+ const content=home?homeExport(node):safeClone(node);
  const foot=document.createElement('div');foot.style.cssText='margin-top:12px;border-top:1px solid #365d78;padding-top:10px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;font-size:13px;font-weight:700;color:#d8dee9;text-align:center;overflow-wrap:anywhere';
  handles.forEach((h,i)=>{let el=document.createElement('span');el.textContent=h;el.style.color=['#ff7b85','#a6adff','#61d9f1','#d8dee9'][i];foot.append(el)});
  stage.append(header,content,foot);document.body.append(stage);
- return {stage,light};
+ return {stage,light,home};
 }
 async function createPNG(node,title){
- const render=await loadRenderer();
- const {stage,light}=makeStage(node,title);
+ // Snapshot the actual selected view synchronously before network/render awaits.
+ const {stage,light,home}=makeStage(node,title);
  try{
+  const render=await loadRenderer();
   const images=[...stage.querySelectorAll('img')],cache=new Map();
   const results=new Array(images.length);let next=0;await Promise.all(Array.from({length:Math.min(6,images.length)},async()=>{while(next<images.length){let i=next++;results[i]=await embedImage(images[i],cache)}}));
   if(!results[0])throw Error('VORTEX logo could not load; retry export.');
   const width=Math.ceil(stage.scrollWidth),height=Math.ceil(stage.scrollHeight);
   if(width>3200||height>10000)throw Error('Graphic is too large. Choose a smaller section.');
-  const scale=Math.min(2,Math.sqrt(16000000/(width*height)),4096/Math.max(width,height));
+  const scale=home?3840/Math.max(width,height):Math.min(2,Math.sqrt(16000000/(width*height)),4096/Math.max(width,height));
   if(!(scale>0))throw Error('Invalid graphic size.');
   const options={scale,backgroundColor:null,width,height,logging:false,useCORS:true,allowTaint:false,removeContainer:true,windowWidth:Math.max(innerWidth,width),windowHeight:Math.max(innerHeight,height),onclone:(doc)=>{let n=doc.getElementById('vxShareStage');n.style.left='0';n.style.top='0';doc.documentElement.style.filter='none';if(light)n.style.filter='invert(1) hue-rotate(180deg)'}};
   let canvas,approximate=false;
   try{canvas=await render(stage,{...options,foreignObjectRendering:true});let px=canvas.getContext('2d').getImageData(0,0,Math.min(32,canvas.width),Math.min(32,canvas.height)).data;if(!px.some((v,i)=>i%4===3&&v))throw Error('Empty capture')}
   catch(_){canvas=await render(stage,{...options,backgroundColor:'#071522',foreignObjectRendering:false});approximate=light}
   const blob=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('PNG generation failed')),'image/png'));
-  return {blob,missing:results.filter(x=>!x).length,approximate};
+  return {blob,missing:results.filter(x=>!x).length,approximate,width:canvas.width,height:canvas.height};
  }finally{stage.remove()}
 }
 function release(){if(url)URL.revokeObjectURL(url);url=null;file=null}
@@ -215,10 +243,21 @@ function buildDialog(){
  document.body.append(dialog);return dialog;
 }
 function download(){if(!file||!url)return;const a=document.createElement('a');a.href=url;a.download=file.name;document.body.append(a);a.click();a.remove()}
-function nativeSupported(){return !!(file&&navigator.share&&navigator.canShare&&navigator.canShare({files:[file]}))}
+function nativeSupported(){try{return !!(file&&navigator.share&&navigator.canShare&&navigator.canShare({files:[file]}))}catch(_){return false}}
+async function nativeShareNow(){
+ if(!nativeSupported())return false;
+ const current=file,currentToken=token;
+ try{await navigator.share({files:[current],title:'FPL VORTEX'});if(currentToken===token&&dialog?.open)dialog.close();return true}
+ catch(e){
+  if(currentToken!==token)return true;
+  if(e.name==='AbortError'){if(dialog?.open)dialog.close();return true}
+  if(dialog?.open)dialog.querySelector('#vxShareStatus').textContent='PNG ready. Tap Share PNG… to open the native share sheet, or download.';
+  return false;
+ }
+}
 async function shareAction(action){
  if(!file)return;
- if(action==='native'){try{await navigator.share({files:[file],title:'FPL VORTEX'})}catch(e){if(e.name!=='AbortError'){download();dialog.querySelector('#vxShareStatus').textContent='File sharing unavailable. PNG downloaded instead.'}}return}
+ if(action==='native'){await nativeShareNow();return}
  if(action==='download'){download();return}
  download();const links={x:'https://x.com/intent/post?text='+encodeURIComponent('FPL VORTEX #FPL #FPLVortex'),facebook:'https://www.facebook.com/',messenger:'https://www.messenger.com/'};
  if(links[action])window.open(links[action],'_blank','noopener,noreferrer');
@@ -230,10 +269,17 @@ async function openShare(node,trigger){
  status.textContent='Preparing branded PNG…';preview.hidden=true;preview.removeAttribute('src');d.querySelectorAll('[data-action]').forEach(b=>b.disabled=true);
  if(!d.open)d.showModal();
  try{
-  const {blob,missing,approximate}=await createPNG(node,title);if(id!==token||!d.open)return;
+  const {blob,missing,approximate,width,height}=await createPNG(node,title);if(id!==token||!d.open)return;
   file=new File([blob],'FPL-VORTEX-'+title.replace(/[^a-z0-9]+/gi,'-').slice(0,65)+'-'+new Date().toISOString().slice(0,10)+'.png',{type:'image/png'});url=URL.createObjectURL(blob);preview.src=url;preview.hidden=false;
-  status.textContent=missing?'PNG ready. '+missing+' image asset(s) unavailable; check preview before sharing.':'PNG ready. Preview it, then choose where to share.';if(approximate)status.textContent+=' Light-mode colors may differ in this browser.';
-  d.querySelectorAll('[data-action]').forEach(b=>b.disabled=b.dataset.action==='native'&&!nativeSupported());
+  status.textContent='PNG ready. '+width+' × '+height+' px. '+(missing?missing+' image asset(s) unavailable; check preview before sharing.':'Choose where to share.');if(approximate)status.textContent+=' Light-mode colors may differ in this browser.';
+  const supported=nativeSupported();
+  d.querySelectorAll('[data-action]').forEach(b=>b.disabled=b.dataset.action==='native'&&!supported);
+  // Browser user activation can expire during a 4K capture. Try directly only
+  // while allowed; a second explicit tap reliably restores activation otherwise.
+  if(node.matches('#pitch .homeSquad')&&supported&&!missing&&!approximate){
+   if(!navigator.userActivation||navigator.userActivation.isActive)await nativeShareNow();
+   else status.textContent='PNG ready. '+width+' × '+height+' px. Tap Share PNG… to open the native share sheet.';
+  }
  }catch(e){if(id===token&&d.open)status.textContent=e.message||'Export failed. Close and retry.'}
 }
 })();
