@@ -4,7 +4,8 @@
   "functions": {
     "vortex_web.py": {
       "maxDuration": 300,
-      "excludeFiles": "{fpl_fdr/tests/**,wc_fh/**,tests/**,scripts/**,.github/**,.codex/**,.cursor/**}"
+      "excludeFiles": "{fpl_fdr/tests/**,wc_fh/**,tests/**,scripts/**,.github/**,.codex/**,.cursor/**}",
+      "includeFiles": "assets/chips/*.png"
     }
   },
   "fluid": true

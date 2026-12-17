@@ -1,25 +1,13 @@
 """Home-only premium responsive pitch; presentation, not forecast math."""
-import base64
 import json
-from pathlib import Path
+
+
+CHIP_IMAGE_NAMES = ("WC", "BB", "TC", "FH")
 
 
 def home_chip_images():
-    """Embed only existing, repo-local chip PNGs; no external or invented artwork."""
-    root = Path(__file__).resolve().parent
-    images = {}
-    for code in ("WC", "BB", "TC", "FH"):
-        for folder in (root / "assets" / "chips", root / "assets", root):
-            for name in (code + ".png", code.lower() + ".png", code + ".PNG"):
-                path = folder / name
-                if path.is_file() and path.stat().st_size <= 1048576:
-                    data = path.read_bytes()
-                    if data.startswith(b"\x89PNG\r\n\x1a\n"):
-                        images[code] = "data:image/png;base64," + base64.b64encode(data).decode("ascii")
-                        break
-            if code in images:
-                break
-    return images
+    """Stable same-origin URLs for the original VORTEX chip artwork."""
+    return {code: "/assets/chips/" + code + ".png" for code in CHIP_IMAGE_NAMES}
 
 RENDER_PAIRS = [
   [
@@ -85,7 +73,7 @@ function vxHomeChipBar(g){
  const labels={used:'Used',unused:'Unused',unknown:'Unknown'};
  return '<div class="chipbar homeChipbar vxHomeChipStrip" role="group" aria-label="Chip history for gameweek '+Number(g)+'">'+['WC','BB','TC','FH'].map(c=>{
   const status=vxHomeChipStatus(c,g),url=VX_CHIP_IMAGES[c],label=labels[status];
-  return '<div class="homeChip '+status+'" data-chip="'+c+'" data-chip-status="'+status+'" title="'+c+' · '+label+'" aria-label="'+c+' '+label+'">'+(url?'<img class="vxHomeChipImage" src="'+url+'" alt="'+c+'">':'<span class="vxHomeChipCode">'+c+'</span>')+'<small>'+label+'</small></div>'
+  return '<div class="homeChip '+status+'" data-chip="'+c+'" data-chip-status="'+status+'" title="'+c+' · '+label+'" aria-label="'+c+' '+label+'">'+'<img class="vxHomeChipImage" src="'+url+'" alt="'+c+'" width="1254" height="1254" decoding="async">'+'<small>'+label+'</small></div>'
  }).join('')+'</div>';
 }
 
@@ -413,8 +401,10 @@ html[data-theme=light] #pitch .vx-mode-pitch{background:#087d46;box-shadow:0 0 0
 #pitch .vxHomeChipStrip .homeChip.used{border-color:#d75668}
 #pitch .vxHomeChipStrip .homeChip.unused{border-color:#36b480}
 #pitch .vxHomeChipStrip .homeChip.unknown{border-color:var(--line)}
-#pitch .vxHomeChipStrip .vxHomeChipImage{display:block;object-fit:contain;max-width:100%;height:clamp(18px,3vw,30px);width:auto}
-#pitch .vxHomeChipStrip .vxHomeChipCode{font-size:clamp(10px,1.4vw,16px);font-weight:850;line-height:1.15}
+#pitch .vxHomeChipStrip .vxHomeChipImage{display:block;object-fit:contain;width:min(100%,46px);height:clamp(24px,3.5vw,46px);max-width:100%;background:transparent;filter:none;opacity:1;flex:none}
+#pitch .vxHomeChipStrip .homeChip small{white-space:nowrap}
+#pitch .vxHomeChipStrip .homeChip{background:var(--panel);box-shadow:none}
+html[data-theme=light] #pitch .vxHomeChipStrip .homeChip{background:var(--panel)}
 #pitch .vxHomeChipStrip .homeChip small{font-size:clamp(7px,.8vw,10px);font-weight:750;line-height:1.1;margin:0;color:var(--muted)}
 @media(max-width:420px){
  #pitch .vxHomeTop{padding-inline:4px;column-gap:3px}

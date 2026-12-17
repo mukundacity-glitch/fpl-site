@@ -441,6 +441,28 @@ assert.equal(vxTopFitRows(1200,53,181),19);
         self.assertEqual(result["body"], self.request("/1.png")["body"])
         self.assertEqual(len(result["body"]), 1794600)
 
+    def test_original_chip_artwork(self):
+        from hashlib import sha1
+        from vortex_web import web_html
+        expected = {"WC": "d83b34a599e37bbbc75cb06973816170e5822d56",
+                    "BB": "60d33b7ae4dbe4a918576e80121d94e4f7442729",
+                    "TC": "0c3d561499a2a82cb917bc57bdc4a241acd84e00",
+                    "FH": "b55401983d26ea2697ae84769e822270dc47f258"}
+        page = web_html()
+        for code, digest in expected.items():
+            with self.subTest(chip=code):
+                path = "/assets/chips/" + code + ".png"
+                result = self.request(path)
+                body = result["body"]
+                self.assertEqual(result["status"], 200)
+                self.assertEqual(result["headers"]["Content-Type"], "image/png")
+                self.assertTrue(body.startswith(b"\x89PNG\r\n\x1a\n"))
+                self.assertEqual(sha1(("blob " + str(len(body)) + "\0").encode() + body).hexdigest(), digest)
+                self.assertIn(path, page)
+                self.assertEqual(self.request(path, method="HEAD")["body"], b"")
+                self.assertEqual(self.request(path, authenticated=False)["status"], 401)
+        self.assertNotIn('class="vxHomeChipCode"', page)
+
     def test_head(self):
         result = self.request(method="HEAD")
         self.assertEqual(result["status"], 200)

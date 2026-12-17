@@ -318,8 +318,8 @@ def home_next_ft(data):
     return rival_tracker.estimate_ft({"current": rows, "chips": chips}, first, gw)
 
 
-def _response(environ, start_response, code, body, content_type="application/json; charset=utf-8", extra=()):
-    headers = [("Content-Type", content_type), ("Cache-Control", "no-store"),
+def _response(environ, start_response, code, body, content_type="application/json; charset=utf-8", extra=(), cache_control="no-store"):
+    headers = [("Content-Type", content_type), ("Cache-Control", cache_control),
                ("X-Content-Type-Options", "nosniff"), ("X-Frame-Options", "DENY"),
                ("Referrer-Policy", "no-referrer")]
     if len(body) > 16384 and "gzip" in environ.get("HTTP_ACCEPT_ENCODING", "").lower() and ("json" in content_type or "text/" in content_type):
@@ -410,6 +410,11 @@ def app(environ, start_response):
         if path in ("/1.png", "/logo.png") and method in ("GET", "HEAD"):
             logo = Path(__file__).with_name("1.png").read_bytes()
             return _response(environ, start_response, 200, logo, "image/png")
+        if path in home_premium.home_chip_images().values() and method in ("GET", "HEAD"):
+            image = Path(__file__).resolve().parent / "assets" / "chips" / path.rsplit("/", 1)[-1]
+            if not image.is_file():
+                return err(404, "Chip artwork unavailable.")
+            return _response(environ, start_response, 200, image.read_bytes(), "image/png", cache_control="private, max-age=86400")
         if path == "/api/home-competition-fdr" and method in ("GET", "HEAD"):
             try:
                 start = int(parse_qs(query).get("gw", ["0"])[0])

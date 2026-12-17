@@ -26,6 +26,7 @@ const {execFileSync}=require('node:child_process');
    if(url.pathname.startsWith('/api/manual-plan/profile/'))return route.fulfill({json:{history:[],totals:{},ranks:{}}});
    if(url.pathname==='/api/home-competition-fdr')return route.fulfill({json:{weeks:[16,17,18,19,20],source:'VORTEX canonical FDR',schedule_status:'Verified listed events',as_of:'2026-12-16T12:00:00Z',html:'<table class="date-grid"><thead><tr><th class="team">CLUB</th><th>GW16</th><th>CUP/EUR</th></tr></thead><tbody><tr><th class="team">ARS</th><td class="day"><span class="day-card pl-card green">TOT[H]<span>2.0</span><span class="day-metrics"><span>1.75</span><span>41%</span></span></span></td><td class="day"><span class="day-card event" data-competition="UCL">PSG [A]<br><span class="cup-label">UCL</span></span></td></tr></tbody></table>'}});
    if(url.pathname==='/api/raw/fixtures')return route.fulfill({json:[{id:1,event:15,team_h:1,team_a:2,kickoff_time:'2026-12-15T20:00:00Z',started:true,finished:true,team_h_score:2,team_a_score:1}]});
+   if(/^\/assets\/chips\/(WC|BB|TC|FH)\.png$/.test(url.pathname))return route.fulfill({path:'.'+url.pathname,contentType:'image/png'});
    if(url.pathname==='/')return route.fulfill({body:html,contentType:'text/html'});
    if(url.pathname==='/silhouette.svg')return route.fulfill({body:'<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect width="20" height="20" fill="#336699"/></svg>',contentType:'image/svg+xml'});
    return route.fulfill({status:404,body:'{}',contentType:'application/json'});
@@ -659,6 +660,15 @@ const {execFileSync}=require('node:child_process');
   assert.deepEqual(chipCheck,['used','used','unused','unused','unused','used','unused']);
   assert.equal(await page.locator('#pitch .vxHomeChipStrip').count(),1);
   assert.equal(await page.locator('#pitch .vxHomeChipStrip .homeChip').count(),4);
+  const chipImages=page.locator('#pitch .vxHomeChipStrip img');
+  assert.equal(await chipImages.count(),4);
+  assert.deepEqual(await chipImages.evaluateAll(imgs=>imgs.map(i=>i.getAttribute('alt'))),['WC','BB','TC','FH']);
+  await page.waitForFunction(()=>[...document.querySelectorAll('#pitch .vxHomeChipStrip img')].every(i=>i.complete&&i.naturalWidth===1254&&i.naturalHeight===1254));
+  assert.equal(await page.locator('#pitch .vxHomeChipCode').count(),0);
+  for(const theme of ['light','dark']){
+    await page.evaluate(t=>document.documentElement.dataset.theme=t,theme);
+    assert(await chipImages.evaluateAll(imgs=>imgs.every(i=>getComputedStyle(i).objectFit==='contain'&&getComputedStyle(i).opacity==='1'&&i.getBoundingClientRect().width>0)));
+  }
   await page.setViewportSize({width:375,height:812});
   await page.locator('#pitch .vxHomeTop').getByRole('button',{name:'List',exact:true}).click();
   assert.equal(await page.locator('#pitch [data-home-mode=list]').getAttribute('aria-pressed'),'true');
