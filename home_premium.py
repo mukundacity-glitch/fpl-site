@@ -2,7 +2,7 @@
 RENDER_PAIRS = [
   [
     "let head=`${topSummary()}${idBar}${homePlanBanner()}${chipBar()}`;",
-    "let head=`<div class=\"vxHomeTop\"><div class=\"vxHomeHeadline\"><div><small>FPL VORTEX · MY SQUAD</small><h2>Gameweek ${esc(state.gw)}</h2></div><button class=\"btn vxHomeFuture\" onclick=\"showTab('manualplan')\">Plan weeks ›</button></div>${topSummary()}</div>${homePlanBanner()}`;"
+    "let head=`<div class=\"vxHomeTop\"><div class=\"vxHomeHeadline\"><div><small>FPL VORTEX · MY SQUAD</small><h2>Gameweek ${esc(state.gw)}</h2></div></div>${topSummary()}<button class=\"btn vxHomeFuture\" onclick=\"showTab('manualplan')\">Plan weeks ›</button></div>${homePlanBanner()}`;"
   ],
   [
     "<h2>MY PITCH</h2><div class=\"tools\">",
@@ -49,7 +49,14 @@ function vxHomeSetMode(mode){
 CSS = r"""
 /* Home: compact original Vortex styling; existing metrics and fixture bands retained. */
 #pitch .vxHomeTop{background:linear-gradient(135deg,var(--panel),var(--panel2));border:1px solid var(--line);border-radius:14px;padding:8px 10px;margin:4px 0 6px}
-#pitch .vxHomeHeadline{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+#pitch .vxHomeTop{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"heading action" "metrics metrics";align-items:center;gap:6px 10px}
+#pitch .vxHomeHeadline{grid-area:heading;min-width:0;margin:0}
+#pitch .vxHomeTop .scorebar{grid-area:metrics;min-width:0;grid-template-columns:repeat(5,minmax(0,1fr))}
+#pitch .vxHomeFuture{grid-area:action;justify-self:end}
+@media(min-width:768px){
+ #pitch .vxHomeTop{grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"heading metrics action"}
+ #pitch .vxHomeHeadline h2{white-space:nowrap}
+}
 #pitch .vxHomeHeadline small{display:block;font-size:9px;font-weight:800;letter-spacing:.1em;color:var(--muted)}
 #pitch .vxHomeHeadline h2{margin:1px 0;font-size:clamp(19px,2vw,27px);line-height:1.15;letter-spacing:-.02em}
 #pitch .vxHomeFuture{min-height:34px;white-space:nowrap;font-size:12px;padding:5px 8px}
