@@ -25,6 +25,8 @@ import rival_tracker
 import mini_league
 import plan_pitch_controls
 import asyncio
+import site_competitions
+from pathlib import Path
 
 def _yt_feed_four(xml, cid):
     """Same channel and feed validation; retain four newest unique uploads."""
@@ -225,25 +227,25 @@ def apply_shared_theme_toggle(page):
 def apply_header_branding(page):
     """Use the original logo as the sole wordmark, with a readable compact lockup."""
     old = '<div class="brand"><img class="brandLogo" src="/logo.png" alt="FPL VORTEX logo"><div class="brandText"><h1 class="wordmark">FPL VORTEX</h1><small>LIVE SQUAD INTELLIGENCE</small></div></div>'
-    new = '<div class="brand vxBrand"><div class="vxBrandLockup"><img class="brandLogo" src="/logo.png" alt="FPL VORTEX" width="630" height="420" decoding="async" fetchpriority="high"><h1 class="vxBrandTagline">LIVE SQUAD INTELLIGENCE</h1></div><span class="vxBrandPurpose">Planning <span aria-hidden="true">|</span> Review</span></div>'
+    new = '<div class="brand vxBrand"><div class="vxBrandLockup"><img class="brandLogo" src="/1.png" alt="FPL VORTEX" width="2172" height="724" decoding="async" fetchpriority="high"><h1 class="vxBrandTagline">LIVE SQUAD INTELLIGENCE</h1></div><span class="vxBrandPurpose">Planning <span aria-hidden="true">|</span> Review</span></div>'
     page = _replace_once(page, old, new)
     css = """
 .top .vxBrand{display:flex!important;flex:0 1 auto;align-items:center!important;gap:12px;min-width:0}
-.top .vxBrandLockup{display:flex;flex-direction:column;align-items:center;gap:0;min-width:0;width:142px;flex:none}
-.top .vxBrand .brandLogo{display:block;width:100%!important;max-width:none!important;height:74px!important;max-height:none!important;object-fit:contain!important;filter:none!important}
+.top .vxBrandLockup{display:flex;flex-direction:column;align-items:center;gap:0;min-width:0;width:205px;flex:none}
+.top .vxBrand .brandLogo{display:block;width:100%!important;max-width:none!important;height:auto!important;max-height:69px!important;object-fit:contain!important;filter:none!important}
 .top .vxBrandTagline{display:block;width:100%;margin:0!important;padding:3px 2px;border-radius:3px;background:#f8fafc;color:#111!important;-webkit-text-fill-color:#111!important;font-size:9px!important;font-weight:850;letter-spacing:0!important;text-align:center;white-space:nowrap;line-height:1.2!important}
 .top .vxBrandPurpose{color:var(--muted);font-size:clamp(12px,1.1vw,16px);font-weight:750;white-space:nowrap;letter-spacing:0}
 .top .vxBrandPurpose span{color:var(--vx-accent);padding:0 3px}
 .top:has(.vxBrand){height:auto!important;min-height:0!important;padding-block:4px!important;align-items:center}
 @media(max-width:650px){
  .top .vxBrand{gap:3px!important;flex-direction:column;align-items:flex-start!important;flex:0 1 auto!important}
- .top .vxBrandLockup{width:116px}
- .top .vxBrand .brandLogo{height:50px!important;width:100%!important;max-height:none!important}
+ .top .vxBrandLockup{width:142px}
+ .top .vxBrand .brandLogo{height:auto!important;width:100%!important;max-height:48px!important}
  .top .vxBrandTagline{font-size:7px!important;padding:2px 1px}
  .top .vxBrandPurpose{font-size:10px;align-self:center;line-height:1.1}
  .top .vxBrandPurpose span{padding:0 2px}
 }
-@media(max-width:350px){.top .vxBrandLockup{width:108px}.top .vxBrandTagline{font-size:6.7px!important}.top .vxBrand .brandLogo{height:46px!important}}
+@media(max-width:350px){.top .vxBrandLockup{width:125px}.top .vxBrandTagline{font-size:6.7px!important}.top .vxBrand .brandLogo{height:auto!important;max-height:42px!important}}
 """
     return _replace_once(page, "</style></head>", css + "\n</style></head>")
 
@@ -390,6 +392,18 @@ def app(environ, start_response):
     try:
         # Plan-only season fixture range; reuse the canonical Home matrix builder.
         # The default ten-GW route and every projection/replay path stay unchanged.
+        if path in ("/1.png", "/logo.png") and method in ("GET", "HEAD"):
+            logo = Path(__file__).with_name("1.png").read_bytes()
+            return _response(environ, start_response, 200, logo, "image/png")
+        if path == "/api/home-competition-fdr" and method in ("GET", "HEAD"):
+            try:
+                start = int(parse_qs(query).get("gw", ["0"])[0])
+                if not 1 <= start <= 38:
+                    return err(400, "Invalid gameweek.")
+                result = asyncio.run(site_competitions.home_calendar(start))
+            except Exception:
+                return err(502, "Fresh canonical all-competitions FDR unavailable.")
+            return _response(environ, start_response, 200, json.dumps(result, ensure_ascii=False).encode())
         if path == "/api/plan-fixture-matrix" and method in ("GET", "HEAD"):
             try:
                 result = asyncio.run(vortex.team_matrix(38, plan_season=True))

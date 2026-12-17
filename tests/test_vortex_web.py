@@ -228,7 +228,7 @@ init().then(()=>{assert.deepEqual(calls,['manager','catalog']);assert.equal(stat
         self.assertIn('class="vxBrandTagline">LIVE SQUAD INTELLIGENCE</h1>', page)
         self.assertIn('class="vxBrandPurpose">Planning <span aria-hidden="true">|</span> Review', page)
         self.assertNotIn('<h1 class="wordmark">FPL VORTEX</h1>', page)
-        self.assertIn('class="brandLogo" src="/logo.png" alt="FPL VORTEX" width="630" height="420"', page)
+        self.assertIn('class="brandLogo" src="/1.png" alt="FPL VORTEX" width="2172" height="724"', page)
 
     def test_home_pitch_matrix_layout(self):
         from vortex_web import web_html
@@ -428,6 +428,8 @@ assert.equal(vxTopFitRows(1200,53,181),19);
         result = self.request("/logo.png")
         self.assertEqual(result["status"], 200)
         self.assertTrue(result["body"].startswith(b"\x89PNG"))
+        self.assertEqual(result["body"], self.request("/1.png")["body"])
+        self.assertEqual(len(result["body"]), 1794600)
 
     def test_head(self):
         result = self.request(method="HEAD")

@@ -84,9 +84,40 @@ function vxDashXg(id,opp,g,home){
  const teams=state.teamMatrix?.teams||[],t=teams.find(x=>+x.id===+id),o=teams.find(x=>+x.id===+opp),f=t?.weeks?.find(w=>+w.gw===g)?.fixtures?.find(x=>x.opp_short===o?.short_name&&!!x.home===home);
  return f?.xg!=null&&Number.isFinite(+f.xg)?Number(f.xg).toFixed(2):null
 }
+
+const vxDashFdrCache=new Map(),vxDashFdrPending=new Set();
+let vxDashFdrObserver=null;
+function vxDashFitFdr(){
+ const squad=document.querySelector('#pitch .homeSquad'),panel=document.getElementById('vxDashMatches');
+ if(!squad||!panel)return;
+ const fit=()=>{const h=squad.getBoundingClientRect().height;if(h>0)panel.style.setProperty('--vx-dash-squad-height',h+'px')};
+ fit();if(vxDashFdrObserver)vxDashFdrObserver.disconnect();
+ if(typeof ResizeObserver!=='undefined'){vxDashFdrObserver=new ResizeObserver(fit);vxDashFdrObserver.observe(squad)}
+}
+function vxDashFdrLoad(g,force=false){
+ const hit=vxDashFdrCache.get(g);
+ if(vxDashFdrPending.has(g)||(!force&&hit&&Date.now()-hit.at<120000))return;
+ vxDashFdrPending.add(g);
+ api('/api/home-competition-fdr?gw='+g,{timeout:45000,retries:0}).then(d=>{
+   if(!Array.isArray(d.weeks)||d.weeks[0]!==g||typeof d.html!=='string'||d.source!=='VORTEX canonical FDR')throw Error('Invalid canonical calendar');
+   vxDashFdrCache.set(g,{data:d,at:Date.now()});
+ }).catch(()=>vxDashFdrCache.set(g,{data:null,at:Date.now()})).finally(()=>{
+   vxDashFdrPending.delete(g);if(vxDashSelected()===g)vxDashDrawMatches()
+ });
+}
+function vxDashDrawFdr(root,g){
+ root.dataset.mode='fdr';const last=Math.min(g+4,38),hit=vxDashFdrCache.get(g),d=hit?.data;
+ const title='<div class="vxDashPanelHead"><h3>ALL COMPETITIONS FDR · GW'+g+'–'+last+'</h3><button class="btn" onclick="vxDashFdrLoad(vxDashSelected(),true)">Refresh</button></div>';
+ const body=d?'<div class="vxDashCalendarScroll calendar approved-template" tabindex="0" aria-label="All competitions fixture difficulty calendar">'+d.html+'</div><div class="vxDashFdrFoot"><span>FDR · xG · CS% | Cup/EUR · H/A/N</span><span>'+esc(d.schedule_status)+'</span><small>Canonical update '+esc(d.as_of)+'</small></div>':'<p class="tiny vxDashNotice">'+(hit&&!vxDashFdrPending.has(g)?'Fresh canonical FDR unavailable. Refresh to retry.':'Loading canonical all-competitions FDR…')+'</p>';
+ const markup=title+body;
+ if(root._vxMarkup!==markup){root.innerHTML=markup;root._vxMarkup=markup}
+ vxDashFitFdr();vxDashFdrLoad(g)
+}
+setInterval(()=>{if(document.querySelector('#pitch.active')&&vxDashSelected()>Number(state.gw))vxDashDrawMatches()},120000);
+
 function vxDashDrawMatches(){
  const root=document.getElementById('vxDashMatches');if(!root)return;
- const g=vxDashSelected(),rows=(vxDashMatches||[]).filter(f=>+f.event===g).sort((a,b)=>String(a.kickoff_time||'9999').localeCompare(String(b.kickoff_time||'9999')));
+ const g=vxDashSelected();if(g>Number(state.gw)){vxDashDrawFdr(root,g);return}root.dataset.mode='fixtures';const rows=(vxDashMatches||[]).filter(f=>+f.event===g).sort((a,b)=>String(a.kickoff_time||'9999').localeCompare(String(b.kickoff_time||'9999')));
  let day='',html='';
  for(const f of rows){const k=f.kickoff_time?new Date(f.kickoff_time):null,ok=k&&!Number.isNaN(+k),date=ok?k.toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long'}):'Kickoff to be confirmed';
   if(day!==date){html+='<div class="vxDashDay">'+esc(date)+'</div>';day=date}
@@ -128,11 +159,41 @@ function vxDashPaint(){
   view.innerHTML=ps.length===15?vxDashPitch(ps,star,bench,g,false,cap,vice,plan?'Saved plan · projected':'Current squad carried forward · projected'):'<p class="tiny vxDashNotice">Connect a full squad to view projections.</p>'
  }
  const matrix=root.querySelector('.homeMatrix'),grid=root.querySelector('.vxHomeGrid');if(matrix&&grid&&grid.nextElementSibling!==matrix)grid.after(matrix);
- vxDashDrawMatches();vxDashLoadMatches();vxDashLeagues()
+ vxDashDrawMatches();if(g<=current)vxDashLoadMatches();vxDashLeagues()
 }
 
 """
 DASH_CSS = r"""
+
+#pitch .vxDashMatches[data-mode=fdr]{min-height:0}
+#pitch .vxDashMatches[data-mode=fdr] .vxDashPanelHead h3{font-size:12px;line-height:1.2}
+#pitch .vxDashCalendarScroll{flex:1 1 0;min-height:0;overflow:auto;overscroll-behavior:contain;background:#051126;color:#f3f8ff;--green:#47df81;--cyan:#61d9f1;--grey:#d8dee9;--red:#da265c;--unknown:#8796a8}
+#pitch .vxDashCalendarScroll .date-grid{width:max-content;min-width:100%;border-spacing:2px;table-layout:fixed;font-size:10px;text-align:center}
+#pitch .vxDashCalendarScroll .date-grid th{position:sticky;top:0;z-index:2;background:#101f32;color:#e1efff;min-width:59px;line-height:1.15;padding:3px 2px}
+#pitch .vxDashCalendarScroll .date-grid .team{position:sticky;left:0;z-index:1;background:#101f32;color:#e1efff;min-width:93px;max-width:93px;text-align:left;white-space:nowrap;overflow:hidden;padding:2px}
+#pitch .vxDashCalendarScroll thead .team{z-index:3}
+#pitch .vxDashCalendarScroll .team img{width:17px;height:17px;object-fit:contain;vertical-align:middle;margin-right:2px}
+#pitch .vxDashCalendarScroll .team .rank{display:inline-block;width:18px;color:#a9c2db}
+#pitch .vxDashCalendarScroll .date-grid .day{min-width:59px;vertical-align:middle;padding:0}
+#pitch .vxDashCalendarScroll .day-card{display:block;text-align:center;white-space:nowrap;border-radius:4px;font-weight:800;font-size:10px;padding:3px 1px;line-height:1.08}
+#pitch .vxDashCalendarScroll .day-card+.day-card{margin-top:2px}
+#pitch .vxDashCalendarScroll .pl-card{display:grid;grid-template-rows:auto auto auto;gap:0;padding:2px 0}
+#pitch .vxDashCalendarScroll .day-metrics{display:grid;grid-template-columns:1fr 1fr;gap:1px;font-size:9px}
+#pitch .vxDashCalendarScroll .day-metrics>span{padding:2px 0;white-space:nowrap}
+#pitch .vxDashCalendarScroll .green{background:var(--green)!important;color:#000!important}
+#pitch .vxDashCalendarScroll .cyan{background:var(--cyan)!important;color:#000!important}
+#pitch .vxDashCalendarScroll .grey{background:var(--grey)!important;color:#000!important}
+#pitch .vxDashCalendarScroll .red{background:var(--red)!important;color:white!important}
+#pitch .vxDashCalendarScroll .unknown{background:var(--unknown)!important;color:#0b1015!important}
+#pitch .vxDashCalendarScroll .event{background:#080b12!important;color:#ffda72!important;border:1px solid #d2ad51}
+#pitch .vxDashCalendarScroll .cup-label{display:block;line-height:1.05;font-weight:800;font-size:.85em}
+#pitch .vxDashCalendarScroll .cup-label::before{content:'';display:block;width:1em;height:1em;margin:1px auto;background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23f6c84d' d='M7 2h10v2h5v3a7 7 0 0 1-6 7l-2 2v3h4v3H6v-3h4v-3l-2-2a7 7 0 0 1-6-7V4h5zm0 4H4v1a5 5 0 0 0 3 4zm10 0v5a5 5 0 0 0 3-4V6z'/%3E%3C/svg%3E")}
+#pitch .vxDashCalendarScroll .day.blank{background:#182c42;color:#8096aa;font-weight:700;font-size:9px;text-align:center}
+#pitch .vxDashCalendarScroll .break-label{border-color:#8096aa!important;color:#b6c9da!important}
+#pitch .vxDashFdrFoot{flex:none;display:grid;gap:2px;padding:5px 7px;font-size:10px;line-height:1.2;color:var(--muted);border-top:1px solid var(--line)}
+@media(min-width:850px){#pitch .vxDashMatches[data-mode=fdr]{height:var(--vx-dash-squad-height,auto);max-height:var(--vx-dash-squad-height,none);align-self:start!important}}
+@media(max-width:849px){#pitch .vxDashCalendarScroll{flex:0 1 auto;max-height:480px}}
+
 
 #pitch .vxDashNav{display:flex;align-items:center;gap:3px}
 #pitch .vxDashNav button{border:1px solid var(--line);background:var(--panel2);color:var(--text);border-radius:6px;min-width:25px;height:29px;font-size:22px;line-height:1;padding:0;cursor:pointer}

@@ -24,6 +24,7 @@ const {execFileSync}=require('node:child_process');
    if(ml){const kind=ml[1],id=+ml[2];return route.fulfill({json:{league:{id,kind,name:kind==='classic'?'Fixture League':'Fixture H2H'},gw:14,page:+ml[3],window:+ml[4],page_count:2,has_next:false,live_rank_complete:kind==='classic',live_available:true,rows:[{id:123,team:'Fixture 123',manager:'Test Owner',rank:1,total:800,live_net:45,live_total:805,live_rank:1,h2h_points:12,won:4,drawn:0,lost:0,captain:{id:1,name:'Calvert-Lewin',has_temporary_code:true},captain_points:4,in_play:{count:1,denominator:11},recent:[{gw:13,points:50}],chips:[{name:'bboost',gw:1}],history:[{gw:1,rank:200},{gw:2,rank:100}]},{id:179777,team:'Fixture 179777',manager:'Test Rival',rank:2,total:795,live_net:40,live_total:795,live_rank:2,h2h_points:6,won:2,drawn:0,lost:2,captain:{id:5,name:'B.Fernandes',has_temporary_code:true},captain_points:32,history:[{gw:1,rank:100},{gw:2,rank:200}],chips:[]}],matches:kind==='h2h'?[{home:'Fixture 123',away:'Fixture 179777',home_points:45,away_points:40}]:null}})}
    if(url.pathname==='/api/rivals-market')return route.fulfill({json:{source_time:1760000000,gw:14,next_gw:15,players:[{id:111,name:'Fixture outgoing',element_type:4,team_id:4,price_tenths:55,transfers_out_event:1000,transfers_in_event:20,status:'a'},{id:1001,name:'Fixture incoming',element_type:4,team_id:20,price_tenths:50,transfers_in_event:2500,transfers_out_event:100,status:'a'},{id:1002,name:'Wrong position',element_type:3,team_id:20,price_tenths:50,transfers_in_event:9000,transfers_out_event:0,status:'a'}]}});
    if(url.pathname.startsWith('/api/manual-plan/profile/'))return route.fulfill({json:{history:[],totals:{},ranks:{}}});
+   if(url.pathname==='/api/home-competition-fdr')return route.fulfill({json:{weeks:[16,17,18,19,20],source:'VORTEX canonical FDR',schedule_status:'Verified listed events',as_of:'2026-12-16T12:00:00Z',html:'<table class="date-grid"><thead><tr><th class="team">CLUB</th><th>GW16</th><th>CUP/EUR</th></tr></thead><tbody><tr><th class="team">ARS</th><td class="day"><span class="day-card pl-card green">TOT[H]<span>2.0</span><span class="day-metrics"><span>1.75</span><span>41%</span></span></span></td><td class="day"><span class="day-card event" data-competition="UCL">PSG [A]<br><span class="cup-label">UCL</span></span></td></tr></tbody></table>'}});
    if(url.pathname==='/api/raw/fixtures')return route.fulfill({json:[{id:1,event:15,team_h:1,team_a:2,kickoff_time:'2026-12-15T20:00:00Z',started:true,finished:true,team_h_score:2,team_a_score:1}]});
    if(url.pathname==='/')return route.fulfill({body:html,contentType:'text/html'});
    if(url.pathname==='/silhouette.svg')return route.fulfill({body:'<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect width="20" height="20" fill="#336699"/></svg>',contentType:'image/svg+xml'});
@@ -40,7 +41,7 @@ const {execFileSync}=require('node:child_process');
     let a=luminance(fg),b=luminance(bg);assert((Math.max(a,b)+.05)/(Math.min(a,b)+.05)>=4.5,'theme contrast '+fg+' '+bg)
   }
   assert.equal(await page.locator('header.top').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(9, 23, 35)');
-  assert.equal(await page.locator('header.top .brandLogo').getAttribute('src'),'/logo.png');
+  assert.equal(await page.locator('header.top .brandLogo').getAttribute('src'),'/1.png');
   assert.equal(await page.locator('header.top .wordmark').count(),0);
   assert.equal(await page.locator('header.top .vxBrandTagline').textContent(),'LIVE SQUAD INTELLIGENCE');
   assert.equal(await page.locator('header.top .vxBrandPurpose').textContent(),'Planning | Review');
@@ -667,6 +668,11 @@ const {execFileSync}=require('node:child_process');
   assert.equal(await page.locator('#vxDashGw').textContent(),'Gameweek 16');
   assert.equal(await page.locator('#vxDashOther .pCard').count(),15);
   assert.equal(await page.locator('#vxDashOther .stat').first().textContent(),'5.6');
+  await page.locator('#vxDashMatches .cup-label').waitFor();
+  assert.equal(await page.locator('#vxDashMatches').getAttribute('data-mode'),'fdr');
+  assert.equal(await page.locator('#vxDashMatches h3').textContent(),'ALL COMPETITIONS FDR · GW16–20');
+  assert.equal(await page.locator('#vxDashMatches .vxDashScore').count(),0);
+  assert(await page.locator('#vxDashMatches').evaluate(e=>Math.abs(e.getBoundingClientRect().height-document.querySelector('#pitch .homeSquad').getBoundingClientRect().height)<=3));
   await page.getByRole('button',{name:'Previous gameweek',exact:true}).click();
   assert.equal(await page.locator('#vxDashGw').textContent(),'Gameweek 15');
   await page.getByRole('button',{name:'Previous gameweek',exact:true}).click();
