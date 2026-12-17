@@ -1,12 +1,34 @@
 """Home-only premium responsive pitch; presentation, not forecast math."""
+import base64
+import json
+from pathlib import Path
+
+
+def home_chip_images():
+    """Embed only existing, repo-local chip PNGs; no external or invented artwork."""
+    root = Path(__file__).resolve().parent
+    images = {}
+    for code in ("WC", "BB", "TC", "FH"):
+        for folder in (root / "assets" / "chips", root / "assets", root):
+            for name in (code + ".png", code.lower() + ".png", code + ".PNG"):
+                path = folder / name
+                if path.is_file() and path.stat().st_size <= 1048576:
+                    data = path.read_bytes()
+                    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+                        images[code] = "data:image/png;base64," + base64.b64encode(data).decode("ascii")
+                        break
+            if code in images:
+                break
+    return images
+
 RENDER_PAIRS = [
   [
     "let head=`${topSummary()}${idBar}${homePlanBanner()}${chipBar()}`;",
-    "let head=`<div class=\"vxHomeTop\"><div class=\"vxHomeHeadline\"><div><small>FPL VORTEX · MY SQUAD</small><div class=\"vxDashNav\"><button type=\"button\" data-vx-gw-step=\"-1\" aria-label=\"Previous gameweek\" onclick=\"vxDashStep(-1)\">‹</button><h2 id=\"vxDashGw\">Gameweek ${esc(state.gw)}</h2><button type=\"button\" data-vx-gw-step=\"1\" aria-label=\"Next gameweek\" onclick=\"vxDashStep(1)\">›</button></div></div></div>${topSummary()}<button class=\"btn vxHomeFuture\" onclick=\"showTab('manualplan')\">Plan weeks ›</button></div>${homePlanBanner()}`;"
+    "let head=`<div class=\"vxHomeTop\"><div class=\"vxHomeHeadline\"><div><small>FPL VORTEX · MY SQUAD</small><div class=\"vxDashNav\"><button type=\"button\" data-vx-gw-step=\"-1\" aria-label=\"Previous gameweek\" onclick=\"vxDashStep(-1)\">‹</button><h2 id=\"vxDashGw\">Gameweek ${esc(state.gw)}</h2><button type=\"button\" data-vx-gw-step=\"1\" aria-label=\"Next gameweek\" onclick=\"vxDashStep(1)\">›</button></div></div></div><div class=\"vxHomeActions\">${vxHomeToolbar()}<button class=\"btn vxHomeFuture\" onclick=\"showTab('manualplan')\">Plan weeks ›</button></div><div class=\"vxHomeMetrics\">${topSummary()}${vxHomeChipBar(vxDashSelected())}</div></div>${homePlanBanner()}`;"
   ],
   [
     "<h2>MY PITCH</h2><div class=\"tools\">",
-    "<h2>STARTING XI</h2>${state.squad.length?`<div class=\"vxHomeModes\" role=\"group\" aria-label=\"Squad display\"><button type=\"button\" data-home-mode=\"pitch\" aria-pressed=\"${vxHomeMode==='pitch'}\" onclick=\"vxHomeSetMode('pitch')\">Pitch</button><button type=\"button\" data-home-mode=\"list\" aria-pressed=\"${vxHomeMode==='list'}\" onclick=\"vxHomeSetMode('list')\">List</button></div>`:''}<div class=\"tools\">"
+    "<h2>STARTING XI</h2><div class=\"tools\">"
   ],
   [
     "${head}<div class=\"homeHero\"><section class=\"homeSquad\">${pitchHead}<div class=\"emptyPitch\">",
@@ -18,11 +40,11 @@ RENDER_PAIRS = [
   ],
   [
     "${homeExtras()}`;setTimeout(()=>{vxFitMatrix();homeAfter()},0);return",
-    "${chipBar()}${homeExtras()}`;setTimeout(()=>{vxFitMatrix();homeAfter()},0);return"
+    "${homeExtras()}`;setTimeout(()=>{vxFitMatrix();homeAfter()},0);return"
   ],
   [
     "${homeExtras()}`;saveSnapshot();",
-    "<div class=\"vxHomeAccount\">${idBar}${chipBar()}</div>${homeExtras()}`;saveSnapshot();"
+    "<div class=\"vxHomeAccount\">${idBar}</div>${homeExtras()}`;saveSnapshot();"
   ]
 ]
 CARD_PAIRS = [
@@ -37,6 +59,36 @@ CARD_PAIRS = [
 ]
 JS = r"""
 let vxHomeMode='pitch';
+
+function vxHomeToolbar(){
+ const disabled=state.squad.length?'':' disabled';
+ const control=(mode,label)=>'<button type="button" data-home-mode="'+mode+'" aria-label="'+label+'" title="'+label+' view" aria-pressed="'+String(vxHomeMode===mode)+'" onclick="vxHomeSetMode(&quot;'+mode+'&quot;)"'+disabled+'><span class="vx-mode-icon vx-mode-'+mode+'" aria-hidden="true"></span></button>';
+ return '<div class="vxHomeModes" role="group" aria-label="Squad display">'+control('pitch','Pitch')+'<span class="vxModeDivider" aria-hidden="true"></span>'+control('list','List')+'</div>'
+}
+function vxHomeChipCode(name){
+ const n=String(name||'').toLowerCase();
+ if(n==='wc'||n.includes('wild'))return 'WC';
+ if(n==='bb'||n.includes('bboost')||n.includes('bench'))return 'BB';
+ if(n==='tc'||n.includes('3xc')||n.includes('triple'))return 'TC';
+ if(n==='fh'||n.includes('freehit')||n.includes('free'))return 'FH';
+ return '';
+}
+function vxHomeChipStatus(code,g){
+ const source=state.homeChipHistory,mid=String(state.managerId||'');
+ if(!mid||!source||source.manager!==mid||!Array.isArray(source.chips))return 'unknown';
+ const gw=Number(g),sameHalf=e=>Number.isInteger(e)&&e>=1&&e<=gw&&(e<=19)===(gw<=19);
+ if(!Number.isInteger(gw)||gw<1||gw>38)return 'unknown';
+ const used=source.chips.some(c=>vxHomeChipCode(c.name||c.chip)===code&&sameHalf(Number(c.event||c.gw)))||(vxHomeChipCode(source.active)===code&&sameHalf(Number(source.gw)));
+ return used?'used':'unused';
+}
+function vxHomeChipBar(g){
+ const labels={used:'Used',unused:'Unused',unknown:'Unknown'};
+ return '<div class="chipbar homeChipbar vxHomeChipStrip" role="group" aria-label="Chip history for gameweek '+Number(g)+'">'+['WC','BB','TC','FH'].map(c=>{
+  const status=vxHomeChipStatus(c,g),url=VX_CHIP_IMAGES[c],label=labels[status];
+  return '<div class="homeChip '+status+'" data-chip="'+c+'" data-chip-status="'+status+'" title="'+c+' · '+label+'" aria-label="'+c+' '+label+'">'+(url?'<img class="vxHomeChipImage" src="'+url+'" alt="'+c+'">':'<span class="vxHomeChipCode">'+c+'</span>')+'<small>'+label+'</small></div>'
+ }).join('')+'</div>';
+}
+
 function vxHomeFt(){
  const f=state.homeFt, mid=String(state.managerId||'');
  if(f&&f.manager===mid&&f.gw===Number(state.gw)&&Number.isInteger(f.value)&&f.value>=0&&f.value<=5)
@@ -54,7 +106,7 @@ function vxHomeSetMode(mode){
  const squad=document.querySelector('#pitch .homeSquad[data-home-view]');
  if(!squad)return;
  vxHomeMode=mode;squad.dataset.homeView=mode;
- squad.querySelectorAll('[data-home-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.homeMode===mode)));
+ document.querySelectorAll('#pitch .vxHomeModes [data-home-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.homeMode===mode)));
  requestAnimationFrame(()=>{vxFitNames();vxFitMatrix()})
 }
 """
@@ -144,6 +196,7 @@ function vxDashPaint(){
  const root=document.getElementById('pitch'),title=document.getElementById('vxDashGw'),summary=root?.querySelector('.vxHomeTop .scorebar'),squad=root?.querySelector('.homeSquad'),view=document.getElementById('vxDashOther');if(!title||!summary||!squad||!view)return;
  const current=Number(state.gw)||1,[lo,hi]=vxDashBounds(),g=Math.max(lo,Math.min(hi,vxDashSelected())),was=squad.dataset.vxDashWeek;
  vxDashWeek=g===current?null:g;title.textContent='Gameweek '+g;
+ const chips=root.querySelector('.vxHomeChipStrip');if(chips)chips.outerHTML=vxHomeChipBar(g);
  for(const b of root.querySelectorAll('[data-vx-gw-step]'))b.disabled=+b.dataset.vxGwStep<0?g<=lo:g>=hi;
  squad.dataset.vxDashWeek=g===current?'current':'other';
  if(g===current){if(was==='other'){const tmp=document.createElement('template');tmp.innerHTML=topSummary();summary.innerHTML=tmp.content.querySelector('.scorebar').innerHTML}view.innerHTML=''}
@@ -327,6 +380,58 @@ CSS = r"""
 @media(max-width:350px){body:has(#pitch.active) .top .brandLogo{width:42px!important}body:has(#pitch.active) .top .wordmark{font-size:10px!important}#pitch .homeSquad .pCard .nm{font-size:9px!important}}
 """
 
+TOOLBAR_CSS = r"""
+
+/* Home compact gameweek toolbar and chip summary. */
+#pitch .vxHomeTop{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"heading action" "metrics metrics";column-gap:4px;row-gap:3px;padding-block:4px}
+#pitch .vxHomeHeadline{min-width:0}
+#pitch .vxHomeHeadline small{font-size:8px;line-height:1.15;letter-spacing:.045em}
+#pitch .vxDashNav{gap:3px;white-space:nowrap}
+#pitch .vxDashNav h2{font-size:clamp(14px,2vw,24px);line-height:1.1;margin:0;white-space:nowrap}
+#pitch .vxHomeActions{grid-area:action;display:flex;align-items:center;gap:4px;min-width:0;justify-self:end;white-space:nowrap}
+#pitch .vxHomeActions .vxHomeFuture{min-height:29px;height:29px;font-size:11px;padding:2px 6px;line-height:1.1}
+#pitch .vxHomeActions .vxHomeModes{display:flex;flex:none;align-items:center;gap:3px;padding:0;border:0;border-radius:0;background:transparent}
+#pitch .vxHomeActions .vxHomeModes button{box-sizing:border-box;display:grid;place-items:center;min-width:30px;width:30px;min-height:29px;height:29px;padding:3px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--muted)}
+#pitch .vxHomeActions .vxHomeModes button[aria-pressed=true]{background:#087d60;color:#fff;border-color:#49ba92}
+#pitch .vxHomeActions .vxHomeModes button:disabled{opacity:.5;cursor:default}
+#pitch .vxHomeActions .vxHomeModes button:focus-visible{outline:2px solid var(--vx-accent);outline-offset:1px}
+#pitch .vxModeDivider{display:block;flex:none;width:1px;height:18px;background:#cda751}
+#pitch .vx-mode-icon{display:block;position:relative;box-sizing:border-box;width:21px;height:15px}
+#pitch .vx-mode-pitch{color:white;border:1px solid currentColor;border-radius:2px;background:#16854c;box-shadow:0 0 0 1px #16854c}
+#pitch .vx-mode-pitch:before{content:"";position:absolute;left:50%;top:0;bottom:0;width:1px;background:currentColor}
+#pitch .vx-mode-pitch:after{content:"";position:absolute;width:6px;height:6px;border:1px solid currentColor;border-radius:50%;left:50%;top:50%;transform:translate(-50%,-50%)}
+html[data-theme=light] #pitch .vx-mode-pitch{background:#087d46;box-shadow:0 0 0 1px #087d46}
+#pitch .vx-mode-list:before{content:"";position:absolute;left:6px;right:1px;top:2px;height:2px;border-radius:1px;background:currentColor;box-shadow:0 5px currentColor,0 10px currentColor}
+#pitch .vx-mode-list:after{content:"";position:absolute;left:0;top:2px;width:2px;height:2px;border-radius:50%;background:currentColor;box-shadow:0 5px currentColor,0 10px currentColor}
+#pitch .vxHomeMetrics{grid-area:metrics;display:grid;grid-template-columns:minmax(0,1fr) clamp(100px,32%,240px);gap:5px;align-items:stretch;min-width:0}
+#pitch .vxHomeMetrics .scorebar{grid-area:auto;width:100%;max-width:700px;grid-template-columns:repeat(5,minmax(0,1fr));height:auto;min-height:36px;align-self:stretch}
+#pitch .vxHomeMetrics .scorebar .miniK{padding:3px 2px;min-width:0}
+#pitch .vxHomeMetrics .scorebar .miniK b{font-size:clamp(10px,1.25vw,17px);line-height:1.15}
+#pitch .vxHomeMetrics .scorebar .miniK span{font-size:clamp(7px,.8vw,10px);line-height:1.05;letter-spacing:0}
+#pitch .vxHomeChipStrip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;margin:0;min-width:0;align-self:stretch}
+#pitch .vxHomeChipStrip .homeChip{box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:1px;min-width:0;min-height:36px;margin:0;padding:2px 1px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--text);text-align:center}
+#pitch .vxHomeChipStrip .homeChip.used{border-color:#d75668}
+#pitch .vxHomeChipStrip .homeChip.unused{border-color:#36b480}
+#pitch .vxHomeChipStrip .homeChip.unknown{border-color:var(--line)}
+#pitch .vxHomeChipStrip .vxHomeChipImage{display:block;object-fit:contain;max-width:100%;height:clamp(18px,3vw,30px);width:auto}
+#pitch .vxHomeChipStrip .vxHomeChipCode{font-size:clamp(10px,1.4vw,16px);font-weight:850;line-height:1.15}
+#pitch .vxHomeChipStrip .homeChip small{font-size:clamp(7px,.8vw,10px);font-weight:750;line-height:1.1;margin:0;color:var(--muted)}
+@media(max-width:420px){
+ #pitch .vxHomeTop{padding-inline:4px;column-gap:3px}
+ #pitch .vxDashNav{gap:2px}
+ #pitch .vxDashNav button{min-width:24px;width:24px;height:27px}
+ #pitch .vxDashNav h2{font-size:clamp(12px,3.5vw,15px)}
+ #pitch .vxHomeActions{gap:3px}
+ #pitch .vxHomeActions .vxHomeModes{gap:2px}
+ #pitch .vxHomeActions .vxHomeModes button{min-width:26px;width:26px;height:27px;min-height:27px;padding:2px}
+ #pitch .vxHomeActions .vxHomeFuture{height:27px;min-height:27px;font-size:10px;padding:2px 4px}
+ #pitch .vxHomeMetrics{grid-template-columns:minmax(0,1fr) clamp(100px,35%,140px);gap:3px}
+ #pitch .vxHomeChipStrip{gap:2px}
+ #pitch .vxHomeMetrics .scorebar .miniK b{font-size:clamp(9px,2.5vw,12px)}
+ #pitch .vxHomeChipStrip .homeChip small{font-size:7px;letter-spacing:-.1px}
+}
+"""
+
 def _patch(page, marker, pairs, prefix=""):
     if page.count(marker) != 1:
         raise RuntimeError("Home premium anchor changed: " + marker)
@@ -353,8 +458,8 @@ def apply(page):
     sync_anchor = "state.history=d.history||state.history;state.homeHit="
     if page.count(sync_anchor) != 1:
         raise RuntimeError("Home FT sync anchor changed")
-    page = page.replace(sync_anchor, "state.history=d.history||state.history;state.homeFt=d.public_picks_available?{manager:String(mid),gw:Number(d.gw),value:d.home_next_ft}:null;state.homeHit=", 1)
-    page = _patch(page, "function renderPitchInner(){", RENDER_PAIRS, JS + DASH_JS)
+    page = page.replace(sync_anchor, "state.history=d.history||state.history;state.homeFt=d.public_picks_available?{manager:String(mid),gw:Number(d.gw),value:d.home_next_ft}:null;state.homeChipHistory=Array.isArray(d.history?.chips)?{manager:String(mid),chips:d.history.chips,active:d.active_chip||'',gw:Number(d.gw)}:null;state.homeHit=", 1)
+    page = _patch(page, "function renderPitchInner(){", RENDER_PAIRS, "const VX_CHIP_IMAGES="+json.dumps(home_chip_images())+";\n" + JS + DASH_JS)
     page = _patch(page, "function pcard(p,benchIndex=-1){", CARD_PAIRS)
     if page.count("</style></head>") != 1:
         raise RuntimeError("Home premium style anchor changed")
@@ -379,4 +484,4 @@ def apply(page):
     page = page.replace("function homeAfter(){", "function homeAfter(){vxDashPaint();", 1)
     page = page.replace("function homeRender(){", "function homeRender(){vxDashDrawMatches();vxDashLeagues();", 1)
 
-    return page.replace("</style></head>", CSS + DASH_CSS + "\n</style></head>", 1)
+    return page.replace("</style></head>", CSS + DASH_CSS + TOOLBAR_CSS + "\n</style></head>", 1)

@@ -231,6 +231,15 @@ init().then(()=>{assert.deepEqual(calls,['manager','catalog']);assert.equal(stat
         self.assertNotIn('<h1 class="wordmark">FPL VORTEX</h1>', page)
         self.assertIn('class="brandLogo" src="/1.png" alt="FPL VORTEX" width="2172" height="724"', page)
 
+    def test_compact_home_toolbar_and_chips(self):
+        from vortex_web import web_html
+        page = web_html()
+        self.assertIn('class="vxHomeActions"', page)
+        self.assertIn('class="vxHomeMetrics"', page)
+        self.assertIn('function vxHomeChipStatus(code,g)', page)
+        self.assertIn('class="vxModeDivider"', page)
+        self.assertIn('const VX_CHIP_IMAGES=', page)
+
     def test_home_pitch_matrix_layout(self):
         from vortex_web import web_html
         page = web_html()
