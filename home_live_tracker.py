@@ -43,6 +43,111 @@ async def snapshot(mid):
             "server_time":now}
 
 
+def _history_row(history, gw):
+    return next((r for r in history.get("current", []) if r.get("event") == gw), {})
+
+
+def _valid_rank(rank):
+    return type(rank) is int and rank > 0
+
+
+def _transfer_count(history, gw):
+    """FPL's overall tie-break: fewer transfers, excluding WC and FH."""
+    rows = sorted((r for r in history.get("current", []) if type(r.get("event")) is int and r["event"] <= gw), key=lambda r:r["event"])
+    if not rows or [r["event"] for r in rows] != list(range(rows[0]["event"], gw+1)):
+        return None
+    chips = {c.get("event"):c.get("name") for c in history.get("chips", [])}
+    if not isinstance(history.get("chips"), list):
+        return None
+    counts = [r.get("event_transfers") for r in rows[1:] if chips.get(r["event"]) not in ("wildcard", "freehit")]
+    return sum(counts) if all(type(n) is int and n>=0 for n in counts) else None
+
+
+def finalized_rank_result(mid, gw, history):
+    row, prev = _history_row(history, gw), _history_row(history, gw-1)
+    pts, hits = row.get("points"), row.get("event_transfers_cost")
+    total, before = row.get("total_points"), prev.get("total_points")
+    rank, prior = row.get("overall_rank"), prev.get("overall_rank")
+    net = pts-hits if type(pts) is int and type(hits) is int and hits>=0 else None
+    if type(total) is int and type(before) is int and net != total-before:
+        net = None
+    movement = prior-rank if _valid_rank(rank) and _valid_rank(prior) else None
+    return {"id":mid,"gw":gw,"net":net,"rank":rank if _valid_rank(rank) else None,
+            "previous_rank":prior if _valid_rank(prior) else None,"rank_change":movement,
+            "final":True,"safety":None,"safety_verified":False,"margin":None,
+            "source":"Official FPL history","reason":"Historical overall standings cutoff unavailable" if movement is not None else "No previous overall rank"}
+
+
+def verified_cutoff(result, history, boundary, boundary_history):
+    """Compare against the Rth OTHER entrant, including the official transfer tie-break."""
+    gw = result["gw"]
+    other = _history_row(boundary_history, gw)
+    before = _history_row(history, gw-1).get("total_points")
+    total = boundary.get("total")
+    own_count, other_count = _transfer_count(history,gw),_transfer_count(boundary_history,gw)
+    if (boundary.get("entry")==result["id"] or type(before) is not int or type(total) is not int
+        or other.get("total_points")!=total or other.get("overall_rank")!=boundary.get("rank")
+        or own_count is None or other_count is None or result["net"] is None or result["rank_change"] is None):
+        return result
+    safety=total-before+int(own_count>other_count)
+    margin=result["net"]-safety
+    if (margin>=0)!=(result["rank_change"]>=0):
+        return result
+    return {**result,"safety":safety,"safety_verified":True,"margin":margin,
+            "source":"Official FPL overall standings and manager histories",
+            "cutoff_total":total,"previous_total":before,"tie_break_extra":int(own_count>other_count),
+            "reason":None}
+
+
+async def _overall_at(position):
+    page=(position-1)//50+1
+    key=f"leagues-classic/314/standings/?page_standings={page}"
+    data=await vx.fpl_get(key,60)
+    if time.time()-vx.CACHE_META.get(key,0)>120 or data.get("league",{}).get("id")!=314:
+        return None
+    table=data.get("standings",{})
+    rows=table.get("results",[])
+    if table.get("page")!=page:
+        return None
+    return next((r for r in rows if r.get("rank_sort")==position and _valid_rank(r.get("rank")) and r["rank"]<=position and rival_tracker.valid_id(r.get("entry"))),None)
+
+
+async def completed_safety(mid,gw):
+    """Finalized gameweeks only. Never reuse today's league cutoff for an older week."""
+    if not rival_tracker.valid_id(mid) or type(gw) is not int or not 1<=gw<=38:
+        raise ValueError("Invalid manager or gameweek")
+    mid=int(mid)
+    boot,history,entry=await asyncio.gather(vx.bootstrap(),vx.manager_history(mid),vx.manager_entry(mid))
+    event=next((e for e in boot.get("events",[]) if e.get("id")==gw),{})
+    keys=["bootstrap-static/",f"entry/{mid}/history/",f"entry/{mid}/"]
+    if entry.get("id")!=mid or not all(0<=time.time()-vx.CACHE_META.get(k,0)<=180 for k in keys):
+        raise ValueError("Fresh official history unavailable")
+    if not event.get("finished") or not event.get("data_checked"):
+        return {"id":mid,"gw":gw,"final":False,"safety_verified":False}
+    result=finalized_rank_result(mid,gw,history)
+    # Current league is not an archive. A verified final cutoff is possible
+    # only while this is the official current GW and both histories match it.
+    if vx.live_target_gw(boot)!=gw or result["rank_change"] is None:
+        return result
+    if entry.get("summary_overall_rank")!=result["rank"] or entry.get("summary_overall_points")!=_history_row(history,gw).get("total_points"):
+        return result
+    try:
+        target=result["previous_rank"]
+        pos=target+int(result["rank"]<=target)
+        boundary=await _overall_at(pos)
+        if boundary and boundary.get("entry")==mid:
+            boundary=await _overall_at(target)
+        if not boundary or boundary.get("entry")==mid:
+            return result
+        other_id=int(boundary["entry"])
+        other=await vx.manager_history(other_id)
+        if time.time()-vx.CACHE_META.get(f"entry/{other_id}/history/",0)>180:
+            return result
+        return verified_cutoff(result,history,boundary,other)
+    except Exception:
+        return result
+
+
 CSS = r"""
 #pitch .homeSquad .pitchWrap>.vxLiveTracker{display:grid!important;position:absolute;top:45px;left:5px;z-index:8;width:78px;box-sizing:border-box;border:1px solid #b8c4c9;border-radius:4px;background:#fff;color:#000;text-align:center;font-variant-numeric:tabular-nums;line-height:1.05;pointer-events:none;overflow:hidden}
 #pitch .homeSquad .vxLiveTracker .vxTrackNet{display:grid;gap:1px;padding:4px 2px;background:#fff;color:#000}
@@ -58,6 +163,18 @@ CSS = r"""
 
 JS = r"""
 const vxTrack={data:null,key:'',busy:false,next:0,received:0};
+const vxFinalSafety=new Map(),vxFinalPending=new Set(),vxFinalRetry=new Map();
+async function vxTrackFinal(ctx){
+ if(vxFinalPending.has(ctx.key)||Date.now()<(vxFinalRetry.get(ctx.key)||0))return;
+ vxFinalPending.add(ctx.key);
+ try{
+  const d=await api('/api/home-safety/'+encodeURIComponent(ctx.mid)+'/'+ctx.gw,{timeout:25000,retries:0});
+  if(String(d.id)!==ctx.mid||Number(d.gw)!==ctx.gw)throw Error('Safety identity mismatch');
+  if(d.final===true){vxFinalSafety.set(ctx.key,d);vxFinalRetry.set(ctx.key,Date.now()+(d.safety_verified===true?3600000:300000))}
+  else vxFinalRetry.set(ctx.key,Date.now()+60000)
+ }catch(_){vxFinalRetry.set(ctx.key,Date.now()+30000)}
+ finally{vxFinalPending.delete(ctx.key);const current=vxTrackContext();if(current)vxTrackPaint(current)}
+}
 function vxTrackContext(){
  const home=document.querySelector('#pitch.active .homeSquad'),g=vxDashSelected(),current=Number(state.gw);
  if(!home||!state.managerId||!Number.isInteger(g)||g<1||g>Math.min(38,current+1))return null;
@@ -78,17 +195,20 @@ function vxTrackPaint(ctx,now=Date.now()){
  const valid=d&&String(d.id)===ctx.mid&&Number(d.gw)===ctx.gw&&d.fresh===true&&age!==null&&age<=180&&(d.started===true||d.live===true||d.final===true);
  const history=ctx.historical?vxDashHistory.get(ctx.key):null;
  const finalHistory=history?.final===true&&String(history.id)===ctx.mid&&Number(history.pick_gw)===ctx.gw;
- const net=valid&&Number.isInteger(d.net)?d.net:finalHistory&&Number.isInteger(history.live_net)?history.live_net:null;
- // Phase 10B supplies the verified threshold. Never color a net score as safety.
- const source=valid?d:finalHistory?history:null;
+ const finished=vxFinalSafety.get(ctx.key);
+ const published=finished?.final===true&&String(finished.id)===ctx.mid&&Number(finished.gw)===ctx.gw?finished:null;
+ const net=Number.isInteger(published?.net)?published.net:valid&&Number.isInteger(d.net)?d.net:finalHistory&&Number.isInteger(history.live_net)?history.live_net:null;
+ const source=published||(valid?d:finalHistory?history:null);
  const safety=source?.safety_verified===true&&Number.isInteger(source.safety)&&net!==null?source.safety:null;
  const delta=safety===null?null:net-safety;
- const rank=valid&&Number.isInteger(d.rank)&&d.rank>0?d.rank:null;
+ const movement=Number.isInteger(published?.rank_change)?published.rank_change:null;
+ const rank=Number.isInteger(published?.rank)?published.rank:valid&&Number.isInteger(d.rank)&&d.rank>0?d.rank:null;
  const put=(sel,val)=>{const n=box.querySelector(sel);if(n.textContent!==val)n.textContent=val};
- box.dataset.tone=vxTrackTone(delta);
+ box.dataset.tone=vxTrackTone(delta===null?movement:delta);
  put('[data-net]',net===null?'—':String(net));
- put('[data-safety]',safety===null?'—':safety+' ('+(delta>0?'+':'')+delta+')');
- const label='GW'+ctx.gw+' net '+(net===null?'not available':net)+', safety '+(safety===null?'not available':safety+', margin '+delta)+(rank===null?'':', published rank '+rank.toLocaleString('en-US'));
+ // If only rank movement is known, show the actual arrow, not a fake point delta.
+ put('[data-safety]',safety===null?(movement===null?'—':movement>0?'— ↑':movement<0?'— ↓':'— ↔'):safety+' ('+(delta>0?'+':'')+delta+')');
+ const label='GW'+ctx.gw+' net '+(net===null?'not available':net)+', safety '+(safety===null?'not available':safety+', margin '+delta)+(rank===null?'':', published rank '+rank.toLocaleString('en-US'))+(movement===null?'':', rank movement '+(movement>0?'+':'')+movement.toLocaleString('en-US'))+(published?.reason?', '+published.reason:'');
  if(box.getAttribute('aria-label')!==label)box.setAttribute('aria-label',label);
  box.title=label;
 }
@@ -97,6 +217,7 @@ async function vxTrackTick(now=Date.now()){
  if(!ctx||document.visibilityState==='hidden')return;
  if(vxTrack.key!==ctx.key){vxTrack.key=ctx.key;vxTrack.data=null;vxTrack.next=0}
  vxTrackPaint(ctx,now);
+ if(ctx.historical||vxTrack.data?.final===true)vxTrackFinal(ctx);
  if(ctx.historical||vxTrack.busy||now<vxTrack.next)return;
  vxTrack.busy=true;vxTrack.next=now+15000;
  try{
