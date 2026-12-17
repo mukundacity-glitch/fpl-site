@@ -55,6 +55,17 @@ CARD_PAIRS = [
 ]
 JS = r"""
 let vxHomeMode='pitch';
+let vxManualSaving=false,vxManualCommitting=false;
+function vxManualClose(){if(vxManualSaving)return;closeModal();document.querySelector('#pitch .pitchHead .manualBtn')?.focus({preventScroll:true})}
+async function vxManualSave(){
+ if(vxManualSaving)return;
+ vxManualSaving=true;
+ const buttons=[...document.querySelectorAll('#modal .vxManualTools button,#modal button[onclick="vxManualSave()"],#modal button[onclick="closeModal()"]')];
+ buttons.forEach(b=>b.disabled=true);
+ try{await saveManualLineup()}finally{vxManualSaving=false;vxManualCommitting=false;buttons.forEach(b=>b.disabled=false);if(!document.querySelector('#modal.show'))document.querySelector('#pitch .pitchHead .manualBtn')?.focus({preventScroll:true})}
+}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.querySelector('#modal.show .vxManualHead')){e.preventDefault();vxManualClose()}});
+
 
 // Current squad controls stay in the Starting XI heading; future previews
 // retain separate Optimize/Reset actions so current picks are not edited.
@@ -448,6 +459,11 @@ CSS = r"""
 #pitch .homeSquad .pitchHead .vxHomeReset:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 #pitch .homeSquad .pitchHead .vxHomeLineupTool{display:inline-flex;align-items:center;justify-content:center;gap:3px;min-width:30px;min-height:32px;padding:3px 5px!important;font-size:11px!important;line-height:1.1;white-space:nowrap}
 #pitch .homeSquad .pitchHead .vxHomeToolIcon{font-size:14px;line-height:1}
+#modal .vxManualHead{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;background:var(--panel,#081725)}
+#modal .vxManualHead h2{font-size:clamp(12px,3.4vw,17px);margin:0}
+#modal .vxManualTools{display:flex;align-items:center;gap:6px;flex:none}
+#modal .vxManualTools button{display:grid;place-items:center;width:38px;height:38px;padding:0!important;flex:none}
+#modal .vxManualClose{font-size:24px;line-height:1}
 #pitch .homeSquad .pitchHead .vxHomeLineupTool:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 @media(max-width:520px){#pitch .homeSquad .pitchHead{gap:3px}#pitch .homeSquad .pitchHead .vxHomeResetTools{gap:3px}#pitch .homeSquad .pitchHead .vxHomeLineupTool{padding:3px 4px!important}#pitch .homeSquad .pitchHead .vxHomeToolLabel{display:none}#pitch .homeSquad .pitchHead .vxHomeReset{padding:4px 7px!important}}
 @media(min-width:850px) and (max-width:1200px){#pitch .homeSquad .pitchHead .vxHomeToolLabel{display:none}}
@@ -594,6 +610,18 @@ def apply(page):
     page = page.replace(sync_anchor, "state.history=d.history||state.history;state.homeFt=d.public_picks_available?{manager:String(mid),gw:Number(d.gw),value:d.home_next_ft}:null;state.homeChipHistory=Array.isArray(d.history?.chips)?{manager:String(mid),chips:d.history.chips,active:d.active_chip||'',gw:Number(d.gw)}:null;state.homeHit=", 1)
     page = _patch(page, "function renderPitchInner(){", RENDER_PAIRS, "const VX_CHIP_IMAGES="+json.dumps(home_chip_images())+";\n" + JS + DASH_JS)
     page = _patch(page, "function pcard(p,benchIndex=-1){", CARD_PAIRS)
+    # Manual editor: retain its existing validation and save handler.
+    editor_pairs = [
+        ('<div class="sectionHead"><h2>MANUAL GW${state.gw} XI + BENCH</h2><span class="tiny">First 11 start · last 4 bench order</span></div>',
+         '<div class="sectionHead vxManualHead"><div><h2>MANUAL GW${state.gw} XI + BENCH</h2><span class="tiny">First 11 start · last 4 bench order</span></div><div class="vxManualTools"><button type="button" class="btn primary vxManualSave" aria-label="Save manual team" title="Save manual team" onclick="vxManualSave()"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h12l4 4v12a2 2 0 0 1-2 2Z"/><path d="M7 3v6h10V3M7 21v-8h10v8"/></svg></button><button type="button" class="btn vxManualClose" aria-label="Close manual editor" title="Close without saving" onclick="vxManualClose()">×</button></div></div>'),
+        ('onclick="saveManualLineup()">SAVE MANUAL TEAM', 'onclick="vxManualSave()">SAVE MANUAL TEAM'),
+        ("function closeModal(){$('#modal').classList.remove('show')}", "function closeModal(){if(vxManualSaving&&!vxManualCommitting)return;$('#modal').classList.remove('show')}"),
+        ("closeModal();saveSnapshot();await refreshLive(false);toast('Manual XI + bench saved')", "vxManualCommitting=true;closeModal();vxManualCommitting=false;saveSnapshot();await refreshLive(false);toast('Manual XI + bench saved')"),
+    ]
+    for old, new in editor_pairs:
+        if page.count(old) != 1:
+            raise RuntimeError("Manual editor anchor changed: " + old[:80])
+        page = page.replace(old, new, 1)
     # Explicit Reset must restore official picks, not silently replay a stored plan.
     reset_pairs = [
         ("async function syncManager(silent=false,idOverride){", "async function syncManager(silent=false,idOverride,officialOnly=false){"),
