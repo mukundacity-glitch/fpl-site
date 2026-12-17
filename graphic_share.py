@@ -199,7 +199,7 @@ function loadRenderer(){
  })().catch(e=>{renderer=null;throw e});
  return renderer;
 }
-const excluded='.vxShareButton,.vxChipClose,.tools,.manualDetails,.idBar,.sourceLine,.vxPager,.mp-profileclose,.vxTeamClose,.mp-profile-actions,.mp-proftabs,.vxPageNav,.matrixSwipe,.vxPager button,.mp-controls,.mp-infobtn,script,iframe,video,input,select,textarea';
+const excluded='.vxShareButton,.vxChipClose,.tools,.manualDetails,.idBar,.sourceLine,.vxPager,.mp-profileclose,.vxTeamClose,.mp-profile-actions,.mp-proftabs,.matrixSwipe,.vxPager button,.mp-controls,.mp-infobtn,script,iframe,video,input,select,textarea';
 const expand='.teamTable,.tableWrap,.vxHomeScroll,.mp-tablewrap,.vxProfileFixtureScroll,.mp-weektable,.vx-scroll,.mp-chart,.mp-profilefixtures';
 function safeClone(node){
  const copy=node.cloneNode(true),src=[node,...node.querySelectorAll('*')],dst=[copy,...copy.querySelectorAll('*')];
