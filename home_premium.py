@@ -85,8 +85,26 @@ function vxHomeChipTarget(code,g){
 function vxHomeChipJump(code){
  const event=vxHomeChipTarget(code,vxDashSelected());
  if(!event)return;
+ vxDashChipView={manager:String(state.managerId||''),gw:event,code};
  vxDashWeek=event===Number(state.gw)?null:event;
  vxDashPaint();
+}
+function vxHomeChipClose(){
+ const code=vxDashChipView?.code;
+ vxDashChipView=null;vxDashWeek=null;vxDashPaint();
+ if(code)document.querySelector('#pitch .vxHomeChipStrip [data-chip="'+code+'"]:not(:disabled)')?.focus({preventScroll:true});
+}
+function vxHomeChipCloseControl(squad,view,g,current){
+ squad.querySelectorAll('.vxChipClose').forEach(b=>b.remove());
+ if(!vxDashChipView)return;
+ if(vxDashChipView.manager!==String(state.managerId||'')||vxDashChipView.gw!==g){vxDashChipView=null;return}
+ const pitch=g===current?squad.querySelector(':scope > .pitchWrap'):view.querySelector('.pitchWrap');
+ const target=pitch||(g===current?squad:view);
+ const close=document.createElement('button');
+ close.type='button';close.className='vxChipClose';close.textContent='×';close.title='Return to current gameweek';
+ close.setAttribute('aria-label','Close chip view and return to current gameweek');
+ close.addEventListener('click',vxHomeChipClose);
+ target.prepend(close);
 }
 function vxHomeChipBar(g){
  const labels={used:'Used',unused:'Unused',unknown:'Unknown'},cutoff=vxHomeChipCutoff(g);
@@ -119,11 +137,12 @@ function vxHomeSetMode(mode){
 """
 DASH_JS = r"""
 
+let vxDashChipView=null;
 let vxDashWeek=null,vxDashMatches=null,vxDashBusy=false,vxDashAt=0,vxDashError=false;
 const vxDashHistory=new Map(),vxDashPending=new Set();
 function vxDashSelected(){return vxDashWeek??Number(state.gw)}
 function vxDashBounds(){const g=Number(state.gw)||1,first=Number(state.entry?.started_event)||1,ws=state.squad.flatMap(p=>(p.weeks||[]).map(w=>Number(w.gw))).filter(Number.isFinite);return [state.managerId?Math.min(g,first):g,Math.min(38,Math.max(g,...ws))]}
-function vxDashStep(n){const [lo,hi]=vxDashBounds(),g=Math.max(lo,Math.min(hi,vxDashSelected()+n));vxDashWeek=g===Number(state.gw)?null:g;vxDashPaint()}
+function vxDashStep(n){vxDashChipView=null;const [lo,hi]=vxDashBounds(),g=Math.max(lo,Math.min(hi,vxDashSelected()+n));vxDashWeek=g===Number(state.gw)?null:g;vxDashPaint()}
 function vxDashMetric(v,l,tip=''){return '<div class="miniK" title="'+esc(tip)+'"><b>'+esc(v??'—')+'</b><span>'+esc(l)+'</span></div>'}
 function vxDashLoadHistory(g){
  const mid=String(state.managerId||''),key=mid+':'+g;if(!/^[1-9][0-9]{0,7}$/.test(mid)||vxDashHistory.has(key)||vxDashPending.has(key))return;
@@ -218,6 +237,7 @@ function vxDashPaint(){
   summary.innerHTML=vxDashMetric(score==null?null:Number(score).toFixed(1),'xPTS',plan?'Saved plan projection':'Current XI carried forward')+vxDashMetric(null,'TOTAL')+vxDashMetric(money(plan?plan.bank:state.bank),'BANK','Projected bank')+vxDashMetric(null,'RANK')+vxDashMetric(plan?.remainingFt??(g===current+1?vxHomeFt().value:null),'FT','Estimated or saved allowance');
   view.innerHTML=ps.length===15?vxDashPitch(ps,star,bench,g,false,cap,vice,plan?'Saved plan · projected':'Current squad carried forward · projected'):'<p class="tiny vxDashNotice">Connect a full squad to view projections.</p>'
  }
+ vxHomeChipCloseControl(squad,view,g,current);
  const matrix=root.querySelector('.homeMatrix'),grid=root.querySelector('.vxHomeGrid');if(matrix&&grid&&grid.nextElementSibling!==matrix)grid.after(matrix);
  vxDashDrawMatches();if(g<=current)vxDashLoadMatches();vxDashLeagues()
 }
@@ -262,6 +282,10 @@ DASH_CSS = r"""
 #pitch .vxHomeTop .scorebar .miniK b{font-size:clamp(10px,1.4vw,19px)}
 #pitch .homeSquad[data-vx-dash-week=other]>:not(#vxDashOther){display:none!important}
 #pitch #vxDashOther:empty{display:none}
+#pitch .homeSquad .vxChipClose{display:grid!important;place-items:center;position:relative;z-index:9;margin:3px 3px 3px auto;box-sizing:border-box;width:36px;height:36px;padding:0;border:1px solid #ffffff99;border-radius:8px;background:#182c35;color:#fff;font:600 25px/1 system-ui;cursor:pointer;box-shadow:0 1px 4px #0004}
+#pitch .homeSquad .pitchWrap>.vxChipClose{position:absolute;top:5px;right:5px;margin:0}
+#pitch .homeSquad[data-home-view=list] .pitchWrap>.vxChipClose{position:relative;top:auto;right:auto;margin:0 0 4px auto}
+#pitch .homeSquad .vxChipClose:focus-visible{outline:2px solid #ffe39b;outline-offset:2px}
 #pitch .vxDashNotice{padding:14px 9px;text-align:center}
 #pitch .homeHero{gap:9px;align-items:stretch!important}
 #pitch .homeSquad .pitchWrap{background:repeating-linear-gradient(180deg,#55ad58 0 12.5%,#469e4e 12.5% 25%)!important;border:3px solid #49b9b3!important}

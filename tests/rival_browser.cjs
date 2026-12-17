@@ -709,10 +709,24 @@ const {execFileSync}=require('node:child_process');
     assert.equal(await page.locator('#vxDashOther .benchRow .pCard').count(),4);
     assert.equal(await page.locator('#vxDashOther .stat').first().textContent(),'3');
     assert.equal(await page.locator('#pitch .scorebar .miniK').first().locator('b').textContent(),'45');
+    const close=page.locator('#vxDashOther .pitchWrap .vxChipClose');
+    assert.equal(await close.count(),1);
+    for(const width of [320,375,768,1440]){
+      await page.setViewportSize({width,height:900});
+      assert(await close.evaluate(b=>{const r=b.getBoundingClientRect(),p=b.parentElement.getBoundingClientRect();return r.width>=36&&r.height>=36&&r.left>=p.left&&r.right<=p.right&&r.top>=p.top&&r.bottom<=p.bottom&&[...b.parentElement.querySelectorAll('.pCard')].every(c=>{const a=c.getBoundingClientRect();return r.right<=a.left||r.left>=a.right||r.bottom<=a.top||r.top>=a.bottom})}),'Close must not cover players at '+width);
+    }
+    await close.click();
+    assert.equal(await page.locator('#vxDashGw').textContent(),'Gameweek 15');
+    assert.equal(await page.locator('#pitch .vxChipClose').count(),0);
+    assert.equal(await page.locator('#vxDashOther .pCard').count(),0);
     assert.equal(await page.evaluate(()=>JSON.stringify({gw:state.gw,ids:state.squad.map(p=>p.id),bank:state.bank})),before);
   }
   await page.evaluate(()=>{state.homeChipHistory={manager:'123',chips:[],active:'3xc',gw:15};vxDashWeek=null;vxDashPaint()});
   assert.equal(await page.locator('#pitch [data-chip=TC]').getAttribute('data-chip-gw'),'15');
+  await page.locator('#pitch [data-chip=TC]').click();
+  await page.locator('#pitch .vxChipClose').click();
+  assert.equal(await page.locator('#pitch .vxChipClose').count(),0);
+  assert.equal(await page.locator('#vxDashGw').textContent(),'Gameweek 15');
   assert(await page.locator('#pitch [data-chip=WC]').isDisabled());
   await page.evaluate(()=>{state.homeChipHistory.manager='other';vxDashPaint()});
   assert(await page.locator('#pitch [data-chip=TC]').isDisabled());
