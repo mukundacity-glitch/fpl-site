@@ -291,11 +291,19 @@ async function createPNG(node,title){
   if(!(scale>0))throw Error('Invalid graphic size.');
   const options={scale,backgroundColor:null,width,height,logging:false,useCORS:true,allowTaint:false,removeContainer:true,windowWidth:Math.max(innerWidth,width),windowHeight:Math.max(innerHeight,height),onclone:(doc)=>{let n=doc.getElementById('vxShareStage');n.style.left='0';n.style.top='0';doc.documentElement.style.filter='none';if(light)n.style.filter='invert(1) hue-rotate(180deg)'}};
   let canvas,approximate=false;
-  const validate=c=>{if(!c?.width||!c?.height)throw Error('Empty capture');const px=c.getContext('2d').getImageData(0,0,Math.min(32,c.width),Math.min(32,c.height)).data;if(!px.some((v,i)=>i%4===3&&v))throw Error('Empty capture');return c};
+  const validate=c=>{
+   if(!c?.width||!c?.height)throw Error('Empty capture');
+   const ctx=c.getContext('2d'),px=ctx.getImageData(0,0,Math.min(32,c.width),Math.min(32,c.height)).data;
+   if(!px.some((v,i)=>i%4===3&&v))throw Error('Empty capture');
+   // Detect a solid background masquerading as a successful render.
+   const sample=document.createElement('canvas');sample.width=sample.height=32;const sc=sample.getContext('2d');sc.drawImage(c,0,0,32,32);const colors=sc.getImageData(0,0,32,32).data;let min=255,max=0;
+   for(let j=0;j<colors.length;j+=4){const v=(colors[j]+colors[j+1]+colors[j+2])/3;min=Math.min(min,v);max=Math.max(max,v)}
+   if(max-min<12)throw Error('Blank capture');return c
+  };
   const modes=android?[false,true]:[true,false];
   let failure;
   for(const foreignObjectRendering of modes){
-   try{canvas=validate(await render(stage,{...options,backgroundColor:'#071522',foreignObjectRendering}));approximate=light&&!foreignObjectRendering;break}catch(e){failure=e;canvas=null}
+   try{canvas=validate(await render(stage,{...options,backgroundColor:foreignObjectRendering?null:'#071522',foreignObjectRendering}));approximate=light&&!foreignObjectRendering;break}catch(e){failure=e;canvas=null}
   }
   if(!canvas&&home){
    try{const smaller=validate(await render(stage,{...options,scale:Math.min(2,scale),backgroundColor:'#071522',foreignObjectRendering:false}));canvas=document.createElement('canvas');canvas.width=Math.round(width*scale);canvas.height=Math.round(height*scale);const c=canvas.getContext('2d');c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';c.drawImage(smaller,0,0,canvas.width,canvas.height);smaller.width=smaller.height=0;approximate=true}catch(e){failure=e;canvas=null}
