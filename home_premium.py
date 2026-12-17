@@ -16,7 +16,7 @@ RENDER_PAIRS = [
   ],
   [
     "<h2>MY PITCH</h2><div class=\"tools\"><button class=\"iconBtn loadBtn\" id=\"loadBtn\" onclick=\"loadAndRefresh()\">↻ LOAD</button><button class=\"iconBtn manualBtn\" onclick=\"openManualLineup()\">✎ MANUAL</button><button class=\"iconBtn swapBtn\" onclick=\"showTab('players')\">⇄ PLAYERS</button>${hasUndo?'<button class=\"iconBtn\" onclick=\"undoLastTransfer()\">↺ UNDO</button>':''}${state.managerId?'<button class=\"iconBtn\" onclick=\"resetToOfficialSquad()\">⟲ RESET TO OFFICIAL</button>':''}</div></div>",
-    "<h2>STARTING XI</h2><div class=\"tools vxHomeResetTools\">${state.managerId?'<button type=\"button\" class=\"iconBtn vxHomeReset\" onclick=\"resetToOfficialSquad()\">Reset</button>':''}</div></div>"
+    "<h2>STARTING XI</h2><div class=\"tools vxHomeResetTools\">${vxHomeLineupTools(hasUndo)}${state.managerId?'<button type=\"button\" class=\"iconBtn vxHomeReset\" onclick=\"resetToOfficialSquad()\">Reset</button>':''}</div></div>"
   ],
   [
     "${head}<div class=\"homeHero\"><section class=\"homeSquad\">${pitchHead}<div class=\"emptyPitch\">",
@@ -32,11 +32,11 @@ RENDER_PAIRS = [
   ],
   [
     "<details class=\"manualDetails\"><summary>Manual GW${state.gw} XI / bench / captain</summary><button class=\"btn primary\" onclick=\"openManualLineup()\">EDIT 11 STARTERS + 4 BENCH</button></details>",
-    "<details class=\"manualDetails\"><summary>Manual GW${state.gw} XI / bench / captain</summary><div class=\"vxHomeManualActions\"><button class=\"iconBtn loadBtn\" id=\"loadBtn\" onclick=\"loadAndRefresh()\">↻ LOAD</button><button class=\"iconBtn manualBtn\" onclick=\"openManualLineup()\">EDIT 11 STARTERS + 4 BENCH</button><button class=\"iconBtn swapBtn\" onclick=\"showTab('players')\">⇄ PLAYERS</button>${hasUndo?'<button class=\"iconBtn\" onclick=\"undoLastTransfer()\">↺ UNDO</button>':''}</div></details>"
+    ""
   ],
   [
     "<button class=\"btn primary\" onclick=\"openManualLineup()\">ADD MANUAL XI + BENCH</button></div></section>",
-    "<button class=\"btn primary\" onclick=\"openManualLineup()\">ADD MANUAL XI + BENCH</button></div><details class=\"manualDetails\"><summary>Manual GW${state.gw} XI / bench / captain</summary><div class=\"vxHomeManualActions\"><button class=\"iconBtn loadBtn\" id=\"loadBtn\" onclick=\"loadAndRefresh()\">↻ LOAD</button><button class=\"iconBtn manualBtn\" onclick=\"openManualLineup()\">EDIT 11 STARTERS + 4 BENCH</button><button class=\"iconBtn swapBtn\" onclick=\"showTab('players')\">⇄ PLAYERS</button>${hasUndo?'<button class=\"iconBtn\" onclick=\"undoLastTransfer()\">↺ UNDO</button>':''}</div></details></section>"
+    "<button class=\"btn primary\" onclick=\"openManualLineup()\">ADD MANUAL XI + BENCH</button></div></section>"
   ],
   [
     "${homeExtras()}`;saveSnapshot();",
@@ -55,6 +55,13 @@ CARD_PAIRS = [
 ]
 JS = r"""
 let vxHomeMode='pitch';
+
+// Current squad controls stay in the Starting XI heading; future previews
+// retain separate Optimize/Reset actions so current picks are not edited.
+function vxHomeLineupTools(hasUndo){
+ const tool=(cls,id,action,icon,label,description)=>'<button type="button" class="iconBtn vxHomeLineupTool '+cls+'"'+(id?' id="'+id+'"':'')+' onclick="'+action+'" aria-label="'+esc(description)+'" title="'+esc(description)+'"><span aria-hidden="true" class="vxHomeToolIcon">'+icon+'</span><span class="vxHomeToolLabel">'+label+'</span></button>';
+ return tool('loadBtn','loadBtn','loadAndRefresh()','↻','Load','Load fresh FPL data')+tool('manualBtn','','openManualLineup()','✎','Edit XI','Manual GW'+state.gw+' XI / bench / captain — edit 11 starters and 4 bench')+tool('swapBtn','','showTab(&quot;players&quot;)','⇄','Players','Players')+(hasUndo?tool('vxHomeUndo','','undoLastTransfer()','↺','Undo','Undo last transfer'):'')
+}
 
 function vxHomeToolbar(){
  const disabled=state.squad.length?'':' disabled';
@@ -439,8 +446,11 @@ CSS = r"""
 #pitch .homeSquad .pitchHead .vxHomeResetTools{flex:0 0 auto;display:flex;align-items:center;gap:4px;margin-left:auto}
 #pitch .homeSquad .pitchHead .vxHomeReset{font-size:11px!important;min-height:32px;padding:4px 11px!important;white-space:nowrap;text-transform:none;line-height:1.15}
 #pitch .homeSquad .pitchHead .vxHomeReset:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
-#pitch .homeSquad .vxHomeManualActions{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
-#pitch .homeSquad .vxHomeManualActions .iconBtn{min-height:32px}
+#pitch .homeSquad .pitchHead .vxHomeLineupTool{display:inline-flex;align-items:center;justify-content:center;gap:3px;min-width:30px;min-height:32px;padding:3px 5px!important;font-size:11px!important;line-height:1.1;white-space:nowrap}
+#pitch .homeSquad .pitchHead .vxHomeToolIcon{font-size:14px;line-height:1}
+#pitch .homeSquad .pitchHead .vxHomeLineupTool:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+@media(max-width:520px){#pitch .homeSquad .pitchHead{gap:3px}#pitch .homeSquad .pitchHead .vxHomeResetTools{gap:3px}#pitch .homeSquad .pitchHead .vxHomeLineupTool{padding:3px 4px!important}#pitch .homeSquad .pitchHead .vxHomeToolLabel{display:none}#pitch .homeSquad .pitchHead .vxHomeReset{padding:4px 7px!important}}
+@media(min-width:850px) and (max-width:1200px){#pitch .homeSquad .pitchHead .vxHomeToolLabel{display:none}}
 #pitch .vxHomeModes{display:flex;gap:2px;border:1px solid var(--line);background:var(--panel2);border-radius:8px;padding:2px}
 #pitch .vxHomeModes button{border:0;background:transparent;color:var(--text);font:inherit;font-size:11px;font-weight:750;min-height:30px;min-width:44px;padding:3px 6px;border-radius:6px;cursor:pointer}
 #pitch .vxHomeModes button[aria-pressed=true]{background:#087d60;color:#fff}
