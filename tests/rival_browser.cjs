@@ -24,6 +24,7 @@ const {execFileSync}=require('node:child_process');
    if(ml){const kind=ml[1],id=+ml[2];return route.fulfill({json:{league:{id,kind,name:kind==='classic'?'Fixture League':'Fixture H2H'},gw:14,page:+ml[3],window:+ml[4],page_count:2,has_next:false,live_rank_complete:kind==='classic',live_available:true,rows:[{id:123,team:'Fixture 123',manager:'Test Owner',rank:1,total:800,live_net:45,live_total:805,live_rank:1,h2h_points:12,won:4,drawn:0,lost:0,captain:{id:1,name:'Calvert-Lewin',has_temporary_code:true},captain_points:4,in_play:{count:1,denominator:11},recent:[{gw:13,points:50}],chips:[{name:'bboost',gw:1}],history:[{gw:1,rank:200},{gw:2,rank:100}]},{id:179777,team:'Fixture 179777',manager:'Test Rival',rank:2,total:795,live_net:40,live_total:795,live_rank:2,h2h_points:6,won:2,drawn:0,lost:2,captain:{id:5,name:'B.Fernandes',has_temporary_code:true},captain_points:32,history:[{gw:1,rank:100},{gw:2,rank:200}],chips:[]}],matches:kind==='h2h'?[{home:'Fixture 123',away:'Fixture 179777',home_points:45,away_points:40}]:null}})}
    if(url.pathname==='/api/rivals-market')return route.fulfill({json:{source_time:1760000000,gw:14,next_gw:15,players:[{id:111,name:'Fixture outgoing',element_type:4,team_id:4,price_tenths:55,transfers_out_event:1000,transfers_in_event:20,status:'a'},{id:1001,name:'Fixture incoming',element_type:4,team_id:20,price_tenths:50,transfers_in_event:2500,transfers_out_event:100,status:'a'},{id:1002,name:'Wrong position',element_type:3,team_id:20,price_tenths:50,transfers_in_event:9000,transfers_out_event:0,status:'a'}]}});
    if(url.pathname.startsWith('/api/manual-plan/profile/'))return route.fulfill({json:{history:[],totals:{},ranks:{}}});
+   if(url.pathname.startsWith('/api/home-live-tracker/'))return route.fulfill({json:{id:+url.pathname.split('/').at(-1),gw:15,net:66,rank:12345,rank_gw:14,rank_kind:'published',live:true,final:false,fresh:true,source_time:Date.now()/1000,server_time:Date.now()/1000}});
    if(url.pathname==='/api/fantasy-deadlines')return route.fulfill({json:{source:'Official FPL',fetched_at:Date.now()/1000,events:[{id:15,deadline_time:new Date(Date.now()-100000).toISOString()},{id:16,deadline_time:new Date(Date.now()+172800000).toISOString()},{id:17,deadline_time:new Date(Date.now()+777600000).toISOString()}]}});
    if(url.pathname==='/api/home-rotation-fdr'){const start=+url.searchParams.get('gw'),weeks=Array.from({length:Math.min(6,39-start)},(_,i)=>start+i);return route.fulfill({json:{weeks,source:'VORTEX canonical FDR',as_of:'2026-12-17T12:00:00Z',html:'<table class="rolling-grid"><thead><tr><th rowspan="2">CLUB</th>'+weeks.map(w=>'<th colspan="3">GW'+w+'</th>').join('')+'<th rowspan="2"><button data-sort="goals">Σ GOALS</button></th><th rowspan="2"><button data-sort="cs">AVG CS %</button></th><th rowspan="2"><button data-sort="fdr">AVG FDR</button></th></tr><tr>'+weeks.map(w=>'<th><button data-sort="fdr'+w+'">FDR</button></th><th><button data-sort="goals'+w+'">PROJ GOALS</button></th><th><button data-sort="cs'+w+'">CS ODDS %</button></th>').join('')+'</tr></thead><tbody>'+[[1,'ARS',2,4,0.4],[2,'LIV',3,5,0.5],[3,'TST','', '', '']].map(([id,name,fdr,goals,cs])=>'<tr data-team="'+id+'" data-name="'+name+'" data-fdr="'+fdr+'" data-goals="'+goals+'" data-cs="'+cs+'" '+weeks.map(w=>'data-fdr'+w+'="'+fdr+'" data-goals'+w+'="'+goals+'" data-cs'+w+'="'+cs+'"').join(' ')+'><th class="team"><span class="rank"></span>'+name+'</th>'+weeks.map(()=>'<td><button class="fixture green">TOT[H] '+fdr+'</button></td><td>'+goals+'</td><td>'+cs+'</td>').join('')+'<td>'+goals+'</td><td>'+cs+'</td><td>'+fdr+'</td></tr>').join('')+'</tbody></table>'}})}
 
@@ -644,6 +645,22 @@ const {execFileSync}=require('node:child_process');
   assert.equal(await page.locator('#pitch .scorebar .miniK').last().locator('b').textContent(),'—');
   await page.evaluate(()=>{state.homeFt={manager:'123',gw:15,value:2};renderPitchInner()});
   const home=page.locator('#pitch .homeSquad');
+  const tracker=home.locator(':scope > .pitchWrap > .vxLiveTracker');
+  await tracker.locator('[data-net]').filter({hasText:'66'}).waitFor();
+  assert.equal(await tracker.locator('[data-rank]').textContent(),'12,345');
+  assert.equal(await tracker.getAttribute('data-tone'),'positive');
+  const trackerCheck=await page.evaluate(()=>{
+   const ctx=vxTrackContext(),card=ctx.pitch.querySelector('.pCard'),share=ctx.share,box=ctx.pitch.querySelector('.vxLiveTracker'),saved=vxTrack.data;
+   const check=(net)=>{vxTrack.data={...saved,net};vxTrackPaint(ctx);return {tone:box.dataset.tone,color:getComputedStyle(box).color,bg:getComputedStyle(box).backgroundColor}};
+   const negative=check(-1),zero=check(0);vxTrack.data={...saved,fresh:false};vxTrackPaint(ctx);const unknown=box.dataset.tone;vxTrack.data=saved;vxTrackPaint(ctx);
+   return {negative,zero,unknown,unchanged:card===ctx.pitch.querySelector('.pCard')&&share===ctx.pitch.querySelector('.vxPitchShare')&&box===ctx.pitch.querySelector('.vxLiveTracker')}
+  });
+  assert.deepEqual(trackerCheck,{negative:{tone:'negative',color:'rgb(255, 255, 255)',bg:'rgb(208, 0, 50)'},zero:{tone:'positive',color:'rgb(0, 0, 0)',bg:'rgb(66, 232, 120)'},unknown:'unknown',unchanged:true});
+  for(const width of [320,375,412,768,1024,1440,1920]){
+   await page.setViewportSize({width,height:900});
+   assert(await tracker.evaluate(e=>{const r=e.getBoundingClientRect(),s=e.parentElement.querySelector('.vxPitchShare').getBoundingClientRect();return r.top>=s.bottom&&Math.abs(r.left-s.left)<=1&&[...e.parentElement.querySelectorAll('.pCard')].every(c=>{const a=c.getBoundingClientRect();return r.right<=a.left||r.left>=a.right||r.bottom<=a.top||r.top>=a.bottom})}),'Tracker geometry '+width);
+  }
+  console.log('Live tracker: isolated updates, contrast, stale-data guard, seven widths passed');
   assert.equal(await home.locator('.pitchRows .pCard').count(),11);
   assert.equal(await home.locator('.benchRow .pCard').count(),4);
   assert.equal(await home.locator('.pCard .vxHomeFixture').first().textContent(),'ARS (A)');

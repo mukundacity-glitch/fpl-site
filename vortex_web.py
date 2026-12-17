@@ -26,6 +26,7 @@ import mini_league
 import plan_pitch_controls
 import asyncio
 import site_competitions
+import home_live_tracker
 from pathlib import Path
 
 def _yt_feed_four(xml, cid):
@@ -301,7 +302,7 @@ def web_html():
     # Live rank sampling has separate state and remains explicitly unavailable in this hosted beta.
     page = _replace_once(page, "async function liveRankStart(){",
         "async function liveRankStart(){toast('Live-rank sampling requires a durable worker and is not available in the hosted beta.');return;")
-    return apply_header_branding(home_premium.apply(apply_premium_theme(plan_pitch_controls.apply(mini_league.apply(rival_tracker.apply(graphic_share.apply(page)))))))
+    return home_live_tracker.apply(apply_header_branding(home_premium.apply(apply_premium_theme(plan_pitch_controls.apply(mini_league.apply(rival_tracker.apply(graphic_share.apply(page))))))))
 
 
 def home_next_ft(data):
@@ -478,6 +479,15 @@ def app(environ, start_response):
                 result = asyncio.run(rival_tracker.market_snapshot())
             except Exception:
                 return err(502, "Official FPL transfer market temporarily unavailable.")
+            return _response(environ, start_response, 200, json.dumps(result, ensure_ascii=False).encode())
+        if path.startswith("/api/home-live-tracker/") and method == "GET":
+            mid = path.rsplit("/", 1)[-1]
+            if not rival_tracker.valid_id(mid):
+                return err(400, "Invalid manager.")
+            try:
+                result = asyncio.run(home_live_tracker.snapshot(int(mid)))
+            except Exception:
+                return err(502, "Official live tracker data unavailable.")
             return _response(environ, start_response, 200, json.dumps(result, ensure_ascii=False).encode())
         if path.startswith("/api/rivals/") and method != "POST":
             parts = path.removeprefix("/api/rivals/").split("/")
