@@ -106,15 +106,20 @@ def fixture_cell(row: dict, mode: str, config: dict, schedule: bool = False, kin
     return f'<button class="fixture {colour}{" played" if row.get("finished") else ""}" data-tip="{html.escape(tooltip,quote=True)}" aria-label="{html.escape(tooltip,quote=True)}">{content}</button>'
 
 
-def rolling_table(payload, weeks, assets, config, mode):
+def rolling_table(payload, weeks, assets, config, mode, interactive=False):
     """Eight-GW broadcast board: separate FDR, goals and CS columns per week."""
     from .views import next_gameweek
     current = next_gameweek(payload)
     head = f'<thead><tr><th rowspan="2" class="team">RANK / CLUB / {len(payload["teams"])}</th>'
     for week in weeks:
         head += f'<th colspan="3" class="gw-head {"current" if week==current else ""}">GW{week}</th>'
-    head += '<th class="avg summary-start" rowspan="2">AVG<br>FDR</th><th class="avg" rowspan="2">Σ<br>GOALS</th><th class="avg" rowspan="2">AVG<br>CS %</th></tr><tr>'
-    head += ''.join('<th class="gw-start">FDR</th><th>PROJ<br>GOALS</th><th>CS<br>ODDS %</th>' for _ in weeks) + '</tr></thead><tbody>'
+    if interactive:
+        head += '<th class="avg summary-start" rowspan="2"><button data-sort="goals">Σ<br>GOALS</button></th><th class="avg" rowspan="2"><button data-sort="cs">AVG<br>CS %</button></th><th class="avg" rowspan="2" aria-sort="ascending"><button data-sort="fdr">AVG<br>FDR</button></th></tr><tr>'
+        head += ''.join(f'<th class="gw-start"><button data-sort="fdr{w}">FDR</button></th><th><button data-sort="goals{w}">PROJ<br>GOALS</button></th><th><button data-sort="cs{w}">CS<br>ODDS %</button></th>' for w in weeks)
+    else:
+        head += '<th class="avg summary-start" rowspan="2">AVG<br>FDR</th><th class="avg" rowspan="2">Σ<br>GOALS</th><th class="avg" rowspan="2">AVG<br>CS %</th></tr><tr>'
+        head += ''.join('<th class="gw-start">FDR</th><th>PROJ<br>GOALS</th><th>CS<br>ODDS %</th>' for _ in weeks)
+    head += '</tr></thead><tbody>'
     body = []
     for team in ordered_teams(payload,weeks,'rolling',mode):
         rows = [r for r in payload['rows'] if r['team_id']==team['id'] and r['gameweek'] in weeks]
@@ -125,7 +130,16 @@ def rolling_table(payload, weeks, assets, config, mode):
         cs = mean(r['cs_probability'] for r in rows) if rows else None
         badge = assets['badges'].get(str(team['id']))
         logo = f'<img src="{badge}" alt="">' if badge else ''
-        line = f'<tr data-team="{team["id"]}" data-name="{html.escape(team["name"],quote=True)}" data-fdr="{avg if avg is not None else 99}" data-goals="{goals if goals is not None else -1}" data-cs="{cs if cs is not None else -1}"><th class="team" scope="row"><span class="rank" aria-hidden="true"></span>{logo}<span>{html.escape(team["name"])}</span></th>'
+        sort_attrs = ""
+        if interactive:
+            for week in weeks:
+                games = [r for r in rows if r["gameweek"] == week]
+                ratings = [rating(r,mode) for r in games if rating(r,mode) is not None]
+                for key, value in (("fdr",mean(ratings) if ratings else None),
+                                   ("goals",sum(r["projected_goals"] for r in games) if games else None),
+                                   ("cs",mean(r["cs_probability"] for r in games) if games else None)):
+                    sort_attrs += f' data-{key}{week}="{value if value is not None else ""}"'
+        line = f'<tr data-team="{team["id"]}" data-name="{html.escape(team["name"],quote=True)}" data-fdr="{avg if avg is not None else ("" if interactive else 99)}" data-goals="{goals if goals is not None else ("" if interactive else -1)}" data-cs="{cs if cs is not None else ("" if interactive else -1)}"{sort_attrs}><th class="team" scope="row"><span class="rank" aria-hidden="true"></span>{logo}<span>{html.escape(team["name"])}</span></th>'
         for week in weeks:
             games = sorted((r for r in rows if r['gameweek']==week),key=lambda r:r.get('kickoff') or '')
             if not games:
@@ -137,8 +151,9 @@ def rolling_table(payload, weeks, assets, config, mode):
             line += f'<td class="rolling-metric gw-start" data-count="{n}">' + ''.join(fixture_cell(r,mode,config,kind='rolling-fdr') for r in games) + '</td>'
             for metric, key in (('goals','projected_goals'),('cs','cs_probability')):
                 line += f'<td class="rolling-metric" data-count="{n}">' + ''.join(f'<span class="number {metric_band(metric,r[key])}">{metric_text(metric,r[key])}</span>' for r in games) + '</td>'
-        for metric,value,band_value in (('fdr',avg,avg),('goals',goals,avg_goals),('cs',cs,cs)):
-            line += f'<td class="avg {"summary-start" if metric=="fdr" else ""} {metric_band(metric,band_value)}">{metric_text(metric,value)}</td>'
+        summaries = (('goals',goals,avg_goals),('cs',cs,cs),('fdr',avg,avg)) if interactive else (('fdr',avg,avg),('goals',goals,avg_goals),('cs',cs,cs))
+        for index,(metric,value,band_value) in enumerate(summaries):
+            line += f'<td class="avg {"summary-start" if index==0 else ""} {metric_band(metric,band_value)}">{metric_text(metric,value)}</td>'
         body.append(line+'</tr>')
     return '<table class="rolling-grid">'+head+''.join(body)+'</tbody></table>'
 

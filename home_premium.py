@@ -55,6 +55,30 @@ CARD_PAIRS = [
 ]
 JS = r"""
 let vxHomeMode='pitch';
+
+// Count down to official fantasy deadlines, independent of fixture kickoffs.
+let vxDeadlineEvents=[],vxDeadlineFetched=0,vxDeadlineBusy=false;
+function vxDeadlineNext(events,now=Date.now()){
+ return events.map(e=>({id:Number(e.id),at:Date.parse(e.deadline_time)})).filter(e=>Number.isInteger(e.id)&&e.id>=1&&e.id<=38&&Number.isFinite(e.at)&&e.at>now).sort((a,b)=>a.at-b.at)[0]||null
+}
+function vxDeadlineTick(now=Date.now()){
+ const root=document.getElementById('vxDeadline'),label=document.getElementById('vxDeadlineTitle'),clock=document.getElementById('vxDeadlineClock');if(!root||!label||!clock)return;
+ const next=now-vxDeadlineFetched<1800000?vxDeadlineNext(vxDeadlineEvents,now):null;
+ if(!next){label.textContent='FPL DEADLINE';clock.textContent=vxDeadlineFetched?'UNAVAILABLE':'—';root.removeAttribute('title');return}
+ const s=Math.max(0,Math.ceil((next.at-now)/1000)),fmt=n=>String(n).padStart(2,'0');
+ label.textContent='GW '+next.id+' DEADLINE';clock.textContent=fmt(Math.floor(s/86400))+'d '+fmt(Math.floor(s/3600)%24)+':'+fmt(Math.floor(s/60)%60)+':'+fmt(s%60);
+ root.title='Official fantasy deadline: '+new Date(next.at).toLocaleString();root.dataset.gw=String(next.id)
+}
+async function vxDeadlineRefresh(){
+ if(vxDeadlineBusy)return;vxDeadlineBusy=true;
+ try{const d=await api('/api/fantasy-deadlines',{timeout:15000,retries:0});if(d.source!=='Official FPL'||!Array.isArray(d.events)||!Number.isFinite(+d.fetched_at))throw Error('Deadline unavailable');vxDeadlineEvents=d.events;vxDeadlineFetched=Number(d.fetched_at)*1000}
+ catch(_){}finally{vxDeadlineBusy=false;vxDeadlineTick()}
+}
+setInterval(()=>vxDeadlineTick(),1000);
+setInterval(()=>vxDeadlineRefresh(),120000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){vxDeadlineTick();vxDeadlineRefresh()}});
+setTimeout(vxDeadlineRefresh,0);
+
 let vxManualSaving=false,vxManualCommitting=false;
 function vxManualClose(){if(vxManualSaving)return;closeModal();document.querySelector('#pitch .pitchHead .manualBtn')?.focus({preventScroll:true})}
 async function vxManualSave(){
@@ -202,19 +226,31 @@ function vxDashFdrLoad(g,force=false){
  const hit=vxDashFdrCache.get(g);
  if(vxDashFdrPending.has(g)||(!force&&hit&&Date.now()-hit.at<120000))return;
  vxDashFdrPending.add(g);
- api('/api/home-competition-fdr?gw='+g,{timeout:45000,retries:0}).then(d=>{
-   if(!Array.isArray(d.weeks)||d.weeks[0]!==g||typeof d.html!=='string'||d.source!=='VORTEX canonical FDR')throw Error('Invalid canonical calendar');
+ api('/api/home-rotation-fdr?gw='+g,{timeout:45000,retries:0}).then(d=>{
+   if(!Array.isArray(d.weeks)||d.weeks.length!==Math.min(6,39-g)||d.weeks.some((w,i)=>w!==g+i)||typeof d.html!=='string'||d.source!=='VORTEX canonical FDR')throw Error('Invalid canonical rotation table');
    vxDashFdrCache.set(g,{data:d,at:Date.now()});
  }).catch(()=>vxDashFdrCache.set(g,{data:null,at:Date.now()})).finally(()=>{
    vxDashFdrPending.delete(g);if(vxDashSelected()===g)vxDashDrawMatches()
  });
 }
+const vxDashFdrSort=new Map();
+function vxDashSortFdr(root,g,key,toggle=true){
+ const table=root.querySelector('.rolling-grid');if(!table||!table.tBodies.length)return;
+ const prev=vxDashFdrSort.get(g)||{key:'fdr',dir:1};
+ const sort=toggle?{key,dir:prev.key===key?-prev.dir:key.startsWith('fdr')?1:-1}:prev;
+ vxDashFdrSort.set(g,sort);
+ const value=(row,k)=>{const raw=row.getAttribute('data-'+k);return raw==null||raw===''||!Number.isFinite(Number(raw))?null:Number(raw)};
+ const rows=[...table.tBodies[0].rows];
+ rows.sort((a,b)=>{const av=value(a,sort.key),bv=value(b,sort.key);if(av==null||bv==null){if(av!==bv)return av==null?1:-1}else if(av!==bv)return sort.dir*(av-bv);const af=value(a,'fdr'),bf=value(b,'fdr');return (af==null?99:af)-(bf==null?99:bf)||String(a.dataset.name).localeCompare(String(b.dataset.name))||Number(a.dataset.team)-Number(b.dataset.team)});
+ table.tBodies[0].append(...rows);
+ for(const b of table.querySelectorAll('button[data-sort]')){const th=b.closest('th'),on=b.dataset.sort===sort.key;th.removeAttribute('aria-sort');b.dataset.direction=on?(sort.dir===1?'asc':'desc'):'';if(on)th.setAttribute('aria-sort',sort.dir===1?'ascending':'descending')}
+}
 function vxDashDrawFdr(root,g){
- root.dataset.mode='fdr';const last=Math.min(g+4,38),hit=vxDashFdrCache.get(g),d=hit?.data;
- const title='<div class="vxDashPanelHead"><h3>ALL COMPETITIONS FDR · GW'+g+'–'+last+'</h3><button class="btn" onclick="vxDashFdrLoad(vxDashSelected(),true)">Refresh</button></div>';
- const body=d?'<div class="vxDashCalendarScroll calendar approved-template" tabindex="0" aria-label="All competitions fixture difficulty calendar">'+d.html+'</div><div class="vxDashFdrFoot"><span>FDR · xG · CS% | Cup/EUR · H/A/N</span><span>'+esc(d.schedule_status)+'</span><small>Canonical update '+esc(d.as_of)+'</small></div>':'<p class="tiny vxDashNotice">'+(hit&&!vxDashFdrPending.has(g)?'Fresh canonical FDR unavailable. Refresh to retry.':'Loading canonical all-competitions FDR…')+'</p>';
+ root.dataset.mode='fdr';const last=Math.min(g+5,38),hit=vxDashFdrCache.get(g),d=hit?.data;
+ const title='<div class="vxDashPanelHead"><h3>ROTATION FIXTURE EDGE · GW'+g+'–'+last+'</h3><button class="btn" onclick="vxDashFdrLoad(vxDashSelected(),true)">Refresh</button></div>';
+ const body=d?'<div class="vxDashCalendarScroll rolling approved-template" tabindex="0" aria-label="Six gameweek Premier League fixture difficulty table">'+d.html+'</div><div class="vxDashFdrFoot"><span>FDR · projected goals · clean-sheet odds | Tap any metric to sort</span><small>Canonical update '+esc(d.as_of)+'</small></div>':'<p class="tiny vxDashNotice">'+(hit&&!vxDashFdrPending.has(g)?'Fresh canonical FDR unavailable. Refresh to retry.':'Loading canonical rotation FDR…')+'</p>';
  const markup=title+body;
- if(root._vxMarkup!==markup){root.innerHTML=markup;root._vxMarkup=markup}
+ if(root._vxMarkup!==markup){root.innerHTML=markup;root._vxMarkup=markup;vxDashSortFdr(root,g,'fdr',false);root.querySelectorAll('button[data-sort]').forEach(b=>b.addEventListener('click',()=>vxDashSortFdr(root,g,b.dataset.sort)))}
  vxDashFitFdr();vxDashFdrLoad(g)
 }
 setInterval(()=>{if(document.querySelector('#pitch.active')&&vxDashSelected()>Number(state.gw))vxDashDrawMatches()},120000);
@@ -359,6 +395,24 @@ DASH_CSS = r"""
 #pitch .vxDashCalendarScroll .cup-label::before{content:'';display:block;width:1em;height:1em;margin:1px auto;background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23f6c84d' d='M7 2h10v2h5v3a7 7 0 0 1-6 7l-2 2v3h4v3H6v-3h4v-3l-2-2a7 7 0 0 1-6-7V4h5zm0 4H4v1a5 5 0 0 0 3 4zm10 0v5a5 5 0 0 0 3-4V6z'/%3E%3C/svg%3E")}
 #pitch .vxDashCalendarScroll .day.blank{background:#182c42;color:#8096aa;font-weight:700;font-size:9px;text-align:center}
 #pitch .vxDashCalendarScroll .break-label{border-color:#8096aa!important;color:#b6c9da!important}
+#pitch .vxDashCalendarScroll .rolling-grid{width:max-content;min-width:100%;table-layout:fixed;border-spacing:1px;font-family:inherit;font-size:11px;text-align:center;counter-reset:club-rank}
+#pitch .vxDashCalendarScroll .rolling-grid tbody tr{counter-increment:club-rank}
+#pitch .vxDashCalendarScroll .rolling-grid .rank::before{content:counter(club-rank,decimal-leading-zero)}
+#pitch .vxDashCalendarScroll .rolling-grid th{background:#1b364e;color:#f3f8ff;padding:3px 2px;line-height:1.05}
+#pitch .vxDashCalendarScroll .rolling-grid .team{position:sticky;left:0;z-index:1;background:#172f43;color:#f3f8ff;text-align:left;white-space:nowrap;min-width:130px;padding:3px 4px}
+#pitch .vxDashCalendarScroll .rolling-grid tbody tr:nth-child(even) .team{background:#203d54}
+#pitch .vxDashCalendarScroll .rolling-grid .avg{min-width:44px;font-weight:850}
+#pitch .vxDashCalendarScroll .rolling-grid th.avg{background:#584b2d!important;color:#fff3c7!important}
+#pitch .vxDashCalendarScroll .rolling-grid .gw-head{border-left:2px solid #08162b}
+#pitch .vxDashCalendarScroll .rolling-grid .gw-start{border-left:2px solid #08162b}
+#pitch .vxDashCalendarScroll .rolling-grid .rolling-metric{min-width:44px;padding:0;vertical-align:middle}
+#pitch .vxDashCalendarScroll .rolling-grid .fixture,#pitch .vxDashCalendarScroll .rolling-grid .number{display:flex;align-items:center;justify-content:center;gap:0;border:0;border-radius:0;box-sizing:border-box;width:100%;min-height:31px;padding:3px 2px;font:inherit;font-weight:850;line-height:1.03}
+#pitch .vxDashCalendarScroll .rolling-grid .fixture{flex-direction:column;white-space:nowrap}
+#pitch .vxDashCalendarScroll .rolling-grid .fixture+.fixture,#pitch .vxDashCalendarScroll .rolling-grid .number+.number{margin-top:1px}
+#pitch .vxDashCalendarScroll .rolling-grid .blank{color:#a9bbc9;background:#182c42}
+#pitch .vxDashCalendarScroll .rolling-grid th button[data-sort]{display:block;width:100%;min-height:26px;border:0;background:none;color:inherit;font:inherit;font-weight:800;cursor:pointer;padding:1px;white-space:nowrap}
+#pitch .vxDashCalendarScroll .rolling-grid th button[data-direction=asc]::after{content:' ↑';color:#aaffd0}
+#pitch .vxDashCalendarScroll .rolling-grid th button[data-direction=desc]::after{content:' ↓';color:#aaffd0}
 #pitch .vxDashFdrFoot{flex:none;display:grid;gap:2px;padding:5px 7px;font-size:10px;line-height:1.2;color:var(--muted);border-top:1px solid var(--line)}
 @media(min-width:850px){#pitch .vxDashMatches[data-mode=fdr]{height:var(--vx-dash-squad-height,auto);max-height:var(--vx-dash-squad-height,none);align-self:start!important}}
 @media(max-width:849px){#pitch .vxDashCalendarScroll{flex:0 1 auto;max-height:480px}}

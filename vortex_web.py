@@ -248,7 +248,14 @@ def apply_header_branding(page):
     old = '<div class="brand"><img class="brandLogo" src="/logo.png" alt="FPL VORTEX logo"><div class="brandText"><h1 class="wordmark">FPL VORTEX</h1><small>LIVE SQUAD INTELLIGENCE</small></div></div>'
     new = '<div class="brand vxBrand"><div class="vxBrandLockup"><img class="brandLogo" src="/1.png" alt="FPL VORTEX" width="2172" height="724" decoding="async" fetchpriority="high"><h1 class="vxBrandTagline">LIVE SQUAD INTELLIGENCE</h1></div></div>'
     page = _replace_once(page, old, new)
+    page = _replace_once(page, '<button id="installBtn"', '<div id="vxDeadline" class="vxDeadline" aria-label="Official FPL deadline"><small id="vxDeadlineTitle">FPL DEADLINE</small><div id="vxDeadlineClock">—</div></div><button id="installBtn"')
     css = """
+.top #liveBadge{display:none!important}
+.top .topActions{gap:5px!important;flex-wrap:nowrap!important;min-width:0}
+.top .vxDeadline{flex:0 0 auto;min-width:99px;box-sizing:border-box;display:grid;gap:2px;text-align:center;padding:5px 7px;border:1px solid #4ba5ae;border-radius:8px;background:linear-gradient(150deg,#193c4d,#102333);color:#f1f9ff;box-shadow:inset 0 1px 0 #ffffff22}
+.top .vxDeadline small{font-size:9px;line-height:1.05;font-weight:850;letter-spacing:.3px;color:#8debbf;white-space:nowrap}
+.top .vxDeadline #vxDeadlineClock{font-size:15px;line-height:1.1;font-weight:900;font-variant-numeric:tabular-nums;white-space:nowrap}
+@media(max-width:400px){.top .vxDeadline{min-width:86px;padding:4px}.top .vxDeadline small{font-size:8px}.top .vxDeadline #vxDeadlineClock{font-size:12px}.top .topActions{gap:3px!important}}
 .top .vxBrand{display:flex!important;flex:0 1 auto;align-items:center!important;gap:12px;min-width:0}
 .top .vxBrandLockup{display:flex;flex-direction:column;align-items:center;gap:0;min-width:0;width:180px;flex:none}
 .top .vxBrand .brandLogo{display:block;width:100%!important;max-width:none!important;height:auto!important;max-height:60px!important;object-fit:contain!important;filter:none!important}
@@ -415,6 +422,26 @@ def app(environ, start_response):
             if not image.is_file():
                 return err(404, "Chip artwork unavailable.")
             return _response(environ, start_response, 200, image.read_bytes(), "image/png", cache_control="private, max-age=86400")
+        if path == "/api/home-rotation-fdr" and method in ("GET", "HEAD"):
+            try:
+                start = int(parse_qs(query).get("gw", ["0"])[0])
+                if not 1 <= start <= 38:
+                    return err(400, "Invalid gameweek.")
+                result = asyncio.run(site_competitions.home_rotation(start))
+            except Exception:
+                return err(502, "Fresh canonical rotation FDR unavailable.")
+            return _response(environ, start_response, 200, json.dumps(result, ensure_ascii=False).encode())
+        if path == "/api/fantasy-deadlines" and method in ("GET", "HEAD"):
+            try:
+                boot = asyncio.run(vortex.bootstrap())
+                stamp = vortex.CACHE_META.get("bootstrap-static/", 0)
+                events = [{"id": e["id"], "deadline_time": e["deadline_time"]}
+                          for e in boot.get("events", []) if e.get("deadline_time")]
+                if not stamp or time.time() - stamp > 1800 or not events:
+                    return err(502, "Fresh official FPL deadline unavailable.")
+                return _response(environ, start_response, 200, json.dumps({"events": events, "source": "Official FPL", "fetched_at": stamp}).encode())
+            except Exception:
+                return err(502, "Official FPL deadline unavailable.")
         if path == "/api/home-competition-fdr" and method in ("GET", "HEAD"):
             try:
                 start = int(parse_qs(query).get("gw", ["0"])[0])
