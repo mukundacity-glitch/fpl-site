@@ -1,5 +1,5 @@
 import unittest
-from home_live_tracker import finalized_rank_result, verified_cutoff, _transfer_count, bound_with_histories, coherent_published_live, positional_row, next_sample_positions
+from home_live_tracker import finalized_rank_result, verified_cutoff, _transfer_count, bound_with_histories, coherent_published_live, positional_row, next_sample_positions, nearby_rank_average, published_live_result, live_transfer_count, live_cutoff
 
 def hist(prev, net, prior_rank, rank, transfers=0, chip=None):
     return {"current":[{"event":1,"points":prev,"total_points":prev,"overall_rank":prior_rank,"event_transfers":0,"event_transfers_cost":0},
@@ -125,3 +125,25 @@ class SafetyTests(unittest.TestCase):
         peers=[hist(100,67,3,2,1) for _ in range(3)]
         r=bound_with_histories(finalized_rank_result(1,2,own),own,peers)
         self.assertEqual((r["safety"],r["margin"]),(68,-8))
+
+    def test_live_standings_can_lead_history(self):
+        own=hist(100,60,100,105,1)
+        # Published standings are more recent than the manager history row.
+        entry={"id":1,"current_event":2,"summary_overall_rank":101,"summary_overall_points":166}
+        row={"entry":1,"rank":101,"total":166,"last_rank":100}
+        result=published_live_result(1,2,own,entry,row)
+        self.assertEqual((result["net"],result["rank_change"]),(66,-1))
+        self.assertIsNone(published_live_result(1,2,own,entry,{**row,"last_rank":99}))
+        picks={"entry_history":{"event":2,"event_transfers":1},"active_chip":None}
+        count=live_transfer_count(own,2,picks)
+        self.assertEqual(count,1)
+        boundary={"entry":2,"rank":100,"total":166}
+        exact=live_cutoff(result,boundary,count,0)
+        self.assertEqual((exact["safety"],exact["margin"]),(67,-1))
+        self.assertFalse(live_cutoff(result,boundary,count,None)["safety_verified"])
+        self.assertEqual(live_transfer_count(own,2,{**picks,"active_chip":"wildcard"}),0)
+    def test_rank_average_is_net_and_local_not_safety(self):
+        peers=[hist(100,67,95,100),hist(100,60,105,110),hist(100,99,500,500)]
+        out=nearby_rank_average(2,100,peers)
+        self.assertEqual((out["near_rank_average"],out["near_rank_sample"]),(63.5,2))
+        self.assertNotIn("safety",out)

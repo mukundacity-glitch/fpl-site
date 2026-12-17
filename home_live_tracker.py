@@ -101,6 +101,28 @@ def verified_cutoff(result, history, boundary, boundary_history):
             "safety_lower":safety,"safety_upper":safety,"reason":None}
 
 
+def nearby_rank_average(gw, target, neighbours):
+    """Descriptive mean of actual net scores from sampled pre-GW rank peers."""
+    if not _valid_rank(target):
+        return {}
+    band=max(100,round(target*.10))
+    peers=[]
+    for other in neighbours:
+        prev,row=_history_row(other,gw-1),_history_row(other,gw)
+        rank=prev.get("overall_rank")
+        if not _valid_rank(rank) or abs(rank-target)>band:
+            continue
+        pts,hits=row.get("points"),row.get("event_transfers_cost")
+        before,total=prev.get("total_points"),row.get("total_points")
+        if type(pts) is int and type(hits) is int and hits>=0 and type(before) is int and type(total) is int and pts-hits==total-before:
+            peers.append((abs(rank-target),pts-hits))
+    peers=sorted(peers)[:16]
+    if not peers:
+        return {}
+    return {"near_rank_average":round(sum(p[1] for p in peers)/len(peers),2),
+            "near_rank_sample":len(peers),"near_rank_band":band}
+
+
 def bound_with_histories(result, history, neighbours):
     """Use only published historical ranks, not current ranks as historical proxies.
     A rank is 1 + the number of entries with a strictly better (points,-transfers)
@@ -154,7 +176,8 @@ def bound_with_histories(result, history, neighbours):
         value=next(iter(proven))
         if (lo is None or lo<=value) and (hi is None or value<=hi):
             lo=hi=value
-    out={**result,"safety_lower":lo,"safety_upper":hi,"sample_count":used}
+    out={**result,"safety_lower":lo,"safety_upper":hi,"sample_count":used,
+         **nearby_rank_average(gw,prior,neighbours)}
     if used:
         out["source"]="Official FPL historical manager ranks and scores"
     if lo is not None and lo==hi:
@@ -311,32 +334,100 @@ async def _current_cutoff(mid,gw,result,history):
     return verified_cutoff(result,history,boundary,other)
 
 
+def published_live_result(mid,gw,history,entry,own):
+    """Use coherent official standings/entry totals. Current GW history may lag."""
+    prev=_history_row(history,gw-1)
+    prior,before=prev.get("overall_rank"),prev.get("total_points")
+    rank,total=entry.get("summary_overall_rank"),entry.get("summary_overall_points")
+    if (entry.get("id")!=mid or entry.get("current_event")!=gw or not _valid_rank(prior)
+        or not _valid_rank(rank) or type(before) is not int or type(total) is not int
+        or own.get("entry")!=mid or own.get("rank")!=rank or own.get("total")!=total
+        or own.get("last_rank")!=prior):
+        return None
+    net=total-before
+    movement=prior-rank
+    return {"id":mid,"gw":gw,"net":net,"rank":rank,"previous_rank":prior,
+            "previous_total":before,"rank_change":movement,"final":False,"live":True,
+            "safety":None,"safety_verified":False,"margin":None,
+            "safety_lower":net+1 if movement<0 else None,
+            "safety_upper":net if movement>=0 else None,
+            "source":"Official FPL live overall standings",
+            "reason":"Published rank bound; cutoff verification pending"}
+
+
+def live_transfer_count(history,gw,picks):
+    """Count transfers through current GW using the public, deadline-locked picks."""
+    before=_transfer_count(history,gw-1)
+    row=picks.get("entry_history") or {}
+    transfers=row.get("event_transfers")
+    if before is None or row.get("event")!=gw or type(transfers) is not int or transfers<0:
+        return None
+    return before+(0 if picks.get("active_chip") in ("wildcard","freehit") else transfers)
+
+
+def live_cutoff(result,boundary,own_count,other_count):
+    if boundary.get("entry")==result["id"] or type(boundary.get("total")) is not int or own_count is None or other_count is None:
+        return result
+    extra=int(own_count>other_count)
+    safety=boundary["total"]-result["previous_total"]+extra
+    margin=result["net"]-safety
+    if (margin>=0)!=(result["rank_change"]>=0):
+        return result
+    return {**result,"safety":safety,"safety_verified":True,"margin":margin,
+            "safety_lower":safety,"safety_upper":safety,"cutoff_total":boundary["total"],
+            "tie_break_extra":extra,"reason":None}
+
+
 async def _live_safety(mid,gw,history,entry):
-    """Use published standings only, never infer live score from a previous GW."""
+    """Use verified live standings plus deadline-locked transfer information."""
     unavailable={"id":mid,"gw":gw,"final":False,"safety_verified":False}
     try:
-        if entry.get("current_event")!=gw or not _valid_rank(entry.get("summary_overall_rank")):
+        rank=entry.get("summary_overall_rank")
+        if entry.get("current_event")!=gw or not _valid_rank(rank):
             return unavailable
-        row=_history_row(history,gw)
-        rank=entry["summary_overall_rank"]
-        if row.get("overall_rank")!=rank or row.get("total_points")!=entry.get("summary_overall_points"):
-            return unavailable
-        # A tied rank can span multiple pages. Check the row at the rank and
-        # a bounded page search for the actual manager, never a different row.
         page=(rank-1)//50+1
-        key=f"leagues-classic/314/standings/?page_standings={page}"
-        data=await vx.fpl_get(key,15)
-        if data.get("league",{}).get("id")!=314 or not 0<=time.time()-vx.CACHE_META.get(key,0)<=90:
+        own=None
+        stamps=[]
+        # A tied rank may span pages. Limit search and validate every page.
+        for n in range(page,page+3):
+            key=f"leagues-classic/314/standings/?page_standings={n}"
+            data=await vx.fpl_get(key,15)
+            stamp=vx.CACHE_META.get(key,0)
+            if not 0<=time.time()-stamp<=90 or positional_row(data,(n-1)*50+1) is None:
+                break
+            rows=data["standings"]["results"]
+            own=next((r for r in rows if r.get("entry")==mid),None)
+            if own is not None:
+                stamps.append(stamp);break
+            if rows[-1]["rank"]>rank:
+                break
+        if own is None:
             return unavailable
-        table=data.get("standings",{})
-        if table.get("page")!=page:
-            return unavailable
-        own=next((r for r in table.get("results",[]) if r.get("entry")==mid),{})
-        result=coherent_published_live(mid,gw,history,entry,own)
+        result=published_live_result(mid,gw,history,entry,own)
         if result is None:
             return unavailable
-        result=await _current_cutoff(mid,gw,result,history)
-        return {**result,"source_time":min(vx.CACHE_META.get(k,0) for k in (key,f"entry/{mid}/",f"entry/{mid}/history/")),"server_time":time.time()}
+        target=result["previous_rank"]
+        pos=target+int(result["rank"]<=target)
+        boundary=await _overall_at(pos)
+        if boundary and boundary.get("entry")==mid:
+            pos=target;boundary=await _overall_at(pos)
+        if boundary and boundary.get("entry")!=mid:
+            other_id=int(boundary["entry"])
+            other,own_picks,other_picks=await asyncio.gather(vx.manager_history(other_id),vx.manager_picks(mid,gw),vx.manager_picks(other_id,gw))
+            # The boundary must be in the same GW, and its previous rank must
+            # match its published last_rank; its current history may still lag.
+            other_prev=_history_row(other,gw-1)
+            other_row=_history_row(other,gw)
+            if (_valid_rank(other_prev.get("overall_rank")) and boundary.get("last_rank")==other_prev["overall_rank"]
+                and (not other_row or other_row.get("total_points")==boundary.get("total") or other_row.get("overall_rank")!=boundary.get("rank"))):
+                own_count=live_transfer_count(history,gw,own_picks)
+                other_count=live_transfer_count(other,gw,other_picks)
+                boundary_key=f"leagues-classic/314/standings/?page_standings={(pos-1)//50+1}"
+                stamps.extend(vx.CACHE_META.get(k,0) for k in (boundary_key,f"entry/{other_id}/history/",f"entry/{mid}/event/{gw}/picks/",f"entry/{other_id}/event/{gw}/picks/"))
+                if all(0<=time.time()-stamp<=180 for stamp in stamps):
+                    result=live_cutoff(result,boundary,own_count,other_count)
+        stamps.extend(vx.CACHE_META.get(k,0) for k in (f"entry/{mid}/",f"entry/{mid}/history/"))
+        return {**result,"source_time":min(stamps),"server_time":time.time()}
     except Exception:
         return unavailable
 
@@ -353,11 +444,16 @@ async def completed_safety(mid,gw):
         raise ValueError("Fresh official history unavailable")
     if not event.get("finished") or not event.get("data_checked"):
         if vx.live_target_gw(boot)==gw and not event.get("finished"):
-            return await _live_safety(mid,gw,history,entry)
+            result=await _live_safety(mid,gw,history,entry)
+            avg=event.get("average_entry_score")
+            result["official_average"]=avg if type(avg) is int else None
+            return result
         return {"id":mid,"gw":gw,"final":False,"safety_verified":False}
     result=finalized_rank_result(mid,gw,history)
     result["season_key"]=next((e.get("deadline_time") for e in boot.get("events",[]) if e.get("id")==1),None)
     result["previous_total"]=_history_row(history,gw-1).get("total_points")
+    avg=event.get("average_entry_score")
+    result["official_average"]=avg if type(avg) is int else None
     if result["rank_change"] is None or result["net"] is None:
         return result
     # An exact positional lookup is valid only for the finalized current GW.
@@ -429,6 +525,8 @@ function vxSafetyDetails(box){
  const fmt=x=>Number.isInteger(x)?x.toLocaleString('en-US'):'—';
  add('GW net points',fmt(d.net));add('Previous overall rank',fmt(d.previous_rank));add('Published overall rank',fmt(d.rank));
  add('Previous total points',fmt(d.previous_total));add('Cutoff cumulative points',fmt(d.cutoff_total));
+ add('Official GW average',fmt(d.official_average));
+ add('Nearby rank sample average',Number.isFinite(d.near_rank_average)?d.near_rank_average.toFixed(2)+' ('+d.near_rank_sample+' teams)':'—');
  add('Transfer tie-break adjustment',fmt(d.tie_break_extra));
  add('Safety score',Number.isInteger(d.safety)?fmt(d.safety):Number.isInteger(d.lo)&&Number.isInteger(d.hi)?d.lo+'–'+d.hi:Number.isInteger(d.lo)?'≥ '+d.lo:Number.isInteger(d.hi)?'≤ '+d.hi:'—');
  const signed=n=>(n>0?'+':'')+n;
@@ -507,7 +605,7 @@ function vxTrackPaint(ctx,now=Date.now()){
  const label='GW'+ctx.gw+' net '+(net===null?'not available':net)+', safety '+detail+(rank===null?'':', published rank '+rank.toLocaleString('en-US'))+(movement===null?'':', rank movement '+(movement>0?'+':'')+movement.toLocaleString('en-US'))+(source?.reason?', '+source.reason:'');
  if(box.getAttribute('aria-label')!==label)box.setAttribute('aria-label',label);
  box.title=label;
- box._vxSafetyDetails={gw:ctx.gw,net,rank,previous_rank:source?.previous_rank,previous_total:source?.previous_total,cutoff_total:source?.cutoff_total,tie_break_extra:source?.tie_break_extra,safety,delta,lo,hi,bottom,verified:safety!==null,source:source?.source,reason:source?.reason};
+ box._vxSafetyDetails={gw:ctx.gw,net,rank,previous_rank:source?.previous_rank,previous_total:source?.previous_total,cutoff_total:source?.cutoff_total,tie_break_extra:source?.tie_break_extra,safety,delta,lo,hi,bottom,verified:safety!==null,source:source?.source,reason:source?.reason,official_average:source?.official_average,near_rank_average:source?.near_rank_average,near_rank_sample:source?.near_rank_sample};
 }
 async function vxTrackTick(now=Date.now()){
  const ctx=vxTrackContext();
