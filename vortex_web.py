@@ -515,7 +515,11 @@ def app(environ, start_response):
             if len(parts)!=2 or not rival_tracker.valid_id(parts[0]) or not parts[1].isdigit() or not 1<=int(parts[1])<=38:
                 return err(400, "Invalid manager or gameweek.")
             try:
-                result=asyncio.run(home_live_tracker.completed_safety(int(parts[0]),int(parts[1])))
+                args=(int(parts[0]),int(parts[1]))
+                if parse_qs(query).get("summary")==["1"]:
+                    result=asyncio.run(home_live_tracker.completed_safety(*args,summary_only=True))
+                else:
+                    result=asyncio.run(home_live_tracker.completed_safety(*args))
             except Exception:
                 return err(502, "Official finalized gameweek history unavailable.")
             return _response(environ,start_response,200,json.dumps(result,ensure_ascii=False).encode())
