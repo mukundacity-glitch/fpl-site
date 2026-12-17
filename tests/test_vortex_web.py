@@ -66,6 +66,56 @@ class PreviewTests(unittest.TestCase):
         self.assertIn("--vx-control:#142b3e", styled)
         self.assertIn("--vx-action:#087d60", styled)
 
+    def test_single_shared_theme_toggle(self):
+        import re
+        import shutil
+        import subprocess
+        from html.parser import HTMLParser
+        from vortex_web import web_html
+        page = web_html()
+
+        class ThemeParser(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.groups = 0
+                self.buttons = []
+
+            def handle_starttag(self, tag, attrs):
+                attrs = dict(attrs)
+                if attrs.get("id") == "themeSw":
+                    self.groups += 1
+                if tag == "button" and (attrs.get("id") == "themeToggle" or "data-th" in attrs):
+                    self.buttons.append(attrs)
+
+        parser = ThemeParser()
+        parser.feed(page)
+        self.assertEqual(parser.groups, 1)
+        self.assertEqual(len(parser.buttons), 1)
+        button = parser.buttons[0]
+        self.assertEqual(button["aria-label"], "Switch to light mode")
+        self.assertIn(".top #themeToggle .vx-theme-moon{display:none}", page)
+        self.assertIn("html[data-theme=light] .top #themeToggle .vx-theme-sun{display:none}", page)
+        self.assertIn("html[data-theme=light] .top #themeToggle .vx-theme-moon{display:block}", page)
+        if not shutil.which("node"):
+            self.skipTest("Node.js is required for theme interaction regression")
+        function = re.search(r"^function setTheme\(t\).*?$", page, re.M).group()
+        harness = """
+const assert = require('node:assert/strict');
+let theme='dark', label='', stored='', meta='';
+const document={
+  documentElement:{getAttribute:()=>theme,setAttribute:(k,v)=>{theme=v}},
+  getElementById:()=>({setAttribute:(k,v)=>{label=v}}),
+  querySelector:()=>({setAttribute:(k,v)=>{meta=v}})
+};
+const localStorage={setItem:(k,v)=>{assert.equal(k,'vortex_theme');stored=v}};
+""" + function + "\nconst click=()=>{" + button["onclick"] + "};\n" + """
+setTheme('dark');assert.equal(label,'Switch to light mode');
+click();assert.equal(theme,'light');assert.equal(stored,'light');assert.equal(label,'Switch to dark mode');assert.equal(meta,'#ffffff');
+click();assert.equal(theme,'dark');assert.equal(stored,'dark');assert.equal(label,'Switch to light mode');assert.equal(meta,'#061426');
+"""
+        run = subprocess.run(["node", "-e", harness], capture_output=True, text=True, timeout=10)
+        self.assertEqual(run.returncode, 0, run.stderr)
+
     def test_actual_homepage(self):
         result = self.request()
         self.assertEqual(result["status"], 200)
