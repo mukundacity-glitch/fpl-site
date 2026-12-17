@@ -40,6 +40,15 @@ const {execFileSync}=require('node:child_process');
     let a=luminance(fg),b=luminance(bg);assert((Math.max(a,b)+.05)/(Math.min(a,b)+.05)>=4.5,'theme contrast '+fg+' '+bg)
   }
   assert.equal(await page.locator('header.top').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(9, 23, 35)');
+  assert.equal(await page.locator('header.top .brandLogo').getAttribute('src'),'/logo.png');
+  assert.equal(await page.locator('header.top .wordmark').count(),0);
+  assert.equal(await page.locator('header.top .vxBrandTagline').textContent(),'LIVE SQUAD INTELLIGENCE');
+  assert.equal(await page.locator('header.top .vxBrandPurpose').textContent(),'Planning | Review');
+  for (const theme of ['dark','light']){
+    await page.evaluate(t=>document.documentElement.dataset.theme=t,theme);
+    assert.equal(await page.locator('header.top .vxBrandTagline').evaluate(e=>getComputedStyle(e).color),'rgb(17, 17, 17)');
+  }
+  await page.evaluate(()=>document.documentElement.dataset.theme='dark');
   const community=page.locator('#vxCommunityStrip');
   await community.waitFor();
   assert.equal(await community.locator('a svg').count(),5);
@@ -541,6 +550,7 @@ const {execFileSync}=require('node:child_process');
       await page.evaluate(id=>showTab(id),id);
       assert.equal(await page.locator('main > section.page.active').getAttribute('id'),id);
       assert(await page.locator('header.top').evaluate(e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1}),'header overflow '+id+' '+width);
+      assert(await page.locator('header.top .vxBrandTagline').evaluate(e=>e.scrollWidth<=e.clientWidth+1),'brand tagline overflow '+id+' '+width);
       assert(await page.locator('#tabsBottom').evaluate(e=>e.scrollWidth<=e.clientWidth+1),'footer overflow '+id+' '+width);
     }
   }
