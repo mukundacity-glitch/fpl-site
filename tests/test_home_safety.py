@@ -1,5 +1,5 @@
 import unittest
-from home_live_tracker import finalized_rank_result, verified_cutoff, _transfer_count, bound_with_histories
+from home_live_tracker import finalized_rank_result, verified_cutoff, _transfer_count, bound_with_histories, coherent_published_live
 
 def hist(prev, net, prior_rank, rank, transfers=0, chip=None):
     return {"current":[{"event":1,"points":prev,"total_points":prev,"overall_rank":prior_rank,"event_transfers":0,"event_transfers_cost":0},
@@ -60,3 +60,13 @@ class SafetyTests(unittest.TestCase):
         b=hist(100,67,110,101,2)
         r=bound_with_histories(finalized_rank_result(1,2,own),own,[b])
         self.assertEqual(r["safety_upper"],67)
+
+    def test_live_snapshot_must_match_own_standings_and_gw(self):
+        own=hist(100,66,100,101,1)
+        entry={"id":1,"current_event":2,"summary_overall_rank":101,"summary_overall_points":166}
+        row={"entry":1,"rank":101,"total":166,"last_rank":100}
+        result=coherent_published_live(1,2,own,entry,row)
+        self.assertEqual((result["net"],result["rank_change"],result["final"],result["live"]),(66,-1,False,True))
+        for bad in ({**row,"total":165},{**row,"entry":2},{**row,"last_rank":101},{**row,"rank":100}):
+            self.assertIsNone(coherent_published_live(1,2,own,entry,bad))
+        self.assertIsNone(coherent_published_live(1,2,own,{**entry,"current_event":1},row))

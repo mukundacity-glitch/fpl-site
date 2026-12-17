@@ -196,8 +196,71 @@ async def _overall_at(position):
     return next((r for r in rows if r.get("rank_sort")==position and _valid_rank(r.get("rank")) and r["rank"]<=position and rival_tracker.valid_id(r.get("entry"))),None)
 
 
+def coherent_published_live(mid, gw, history, entry, league_row):
+    """Only accept a published live rank/total from the same gameweek and own row."""
+    result=finalized_rank_result(mid,gw,history)
+    row,prev=_history_row(history,gw),_history_row(history,gw-1)
+    if (entry.get("id")!=mid or entry.get("current_event")!=gw or not _valid_rank(result["rank"])
+        or result["rank_change"] is None or result["net"] is None
+        or entry.get("summary_overall_rank")!=result["rank"]
+        or entry.get("summary_overall_points")!=row.get("total_points")
+        or league_row.get("entry")!=mid or league_row.get("rank")!=result["rank"]
+        or league_row.get("total")!=row.get("total_points")
+        or league_row.get("last_rank")!=prev.get("overall_rank")):
+        return None
+    return {**result,"final":False,"live":True}
+
+
+async def _current_cutoff(mid,gw,result,history):
+    """Remove the manager from the sorted population before selecting the Rth rival.
+    Rank_sort is positional; rank itself may contain ties. Check both candidate
+    positions instead of assuming the manager is ahead in a tied block."""
+    target=result["previous_rank"]
+    pos=target+int(result["rank"]<=target)
+    boundary=await _overall_at(pos)
+    if boundary and boundary.get("entry")==mid:
+        boundary=await _overall_at(target)
+    if not boundary or boundary.get("entry")==mid:
+        return result
+    other_id=int(boundary["entry"])
+    other=await vx.manager_history(other_id)
+    if not 0<=time.time()-vx.CACHE_META.get(f"entry/{other_id}/history/",0)<=180:
+        return result
+    return verified_cutoff(result,history,boundary,other)
+
+
+async def _live_safety(mid,gw,history,entry):
+    """Use published standings only, never infer live score from a previous GW."""
+    unavailable={"id":mid,"gw":gw,"final":False,"safety_verified":False}
+    try:
+        if entry.get("current_event")!=gw or not _valid_rank(entry.get("summary_overall_rank")):
+            return unavailable
+        row=_history_row(history,gw)
+        rank=entry["summary_overall_rank"]
+        if row.get("overall_rank")!=rank or row.get("total_points")!=entry.get("summary_overall_points"):
+            return unavailable
+        # A tied rank can span multiple pages. Check the row at the rank and
+        # a bounded page search for the actual manager, never a different row.
+        page=(rank-1)//50+1
+        key=f"leagues-classic/314/standings/?page_standings={page}"
+        data=await vx.fpl_get(key,15)
+        if data.get("league",{}).get("id")!=314 or not 0<=time.time()-vx.CACHE_META.get(key,0)<=90:
+            return unavailable
+        table=data.get("standings",{})
+        if table.get("page")!=page:
+            return unavailable
+        own=next((r for r in table.get("results",[]) if r.get("entry")==mid),{})
+        result=coherent_published_live(mid,gw,history,entry,own)
+        if result is None:
+            return unavailable
+        result=await _current_cutoff(mid,gw,result,history)
+        return {**result,"source_time":min(vx.CACHE_META.get(k,0) for k in (key,f"entry/{mid}/",f"entry/{mid}/history/")),"server_time":time.time()}
+    except Exception:
+        return unavailable
+
+
 async def completed_safety(mid,gw):
-    """Finalized gameweeks only. Never reuse today's league cutoff for an older week."""
+    """Official active or finalized gameweek safety; historical bounds use dated records."""
     if not rival_tracker.valid_id(mid) or type(gw) is not int or not 1<=gw<=38:
         raise ValueError("Invalid manager or gameweek")
     mid=int(mid)
@@ -207,6 +270,8 @@ async def completed_safety(mid,gw):
     if entry.get("id")!=mid or not all(0<=time.time()-vx.CACHE_META.get(k,0)<=180 for k in keys):
         raise ValueError("Fresh official history unavailable")
     if not event.get("finished") or not event.get("data_checked"):
+        if vx.live_target_gw(boot)==gw and not event.get("finished"):
+            return await _live_safety(mid,gw,history,entry)
         return {"id":mid,"gw":gw,"final":False,"safety_verified":False}
     result=finalized_rank_result(mid,gw,history)
     if result["rank_change"] is None or result["net"] is None:
@@ -216,16 +281,9 @@ async def completed_safety(mid,gw):
     if (vx.live_target_gw(boot)==gw and entry.get("summary_overall_rank")==result["rank"]
         and entry.get("summary_overall_points")==_history_row(history,gw).get("total_points")):
         try:
-            target=result["previous_rank"]
-            pos=target+int(result["rank"]<=target)
-            boundary=await _overall_at(pos)
-            if boundary and boundary.get("entry")!=mid:
-                other_id=int(boundary["entry"])
-                other=await vx.manager_history(other_id)
-                if time.time()-vx.CACHE_META.get(f"entry/{other_id}/history/",0)<=180:
-                    exact=verified_cutoff(result,history,boundary,other)
-                    if exact["safety_verified"]:
-                        return exact
+            exact=await _current_cutoff(mid,gw,result,history)
+            if exact["safety_verified"]:
+                return exact
         except Exception:
             pass
     # Earlier GWs can still be bounded from participants' official history,
@@ -253,15 +311,16 @@ CSS = r"""
 
 JS = r"""
 const vxTrack={data:null,key:'',busy:false,next:0,received:0};
-const vxFinalSafety=new Map(),vxFinalPending=new Set(),vxFinalRetry=new Map();
+const vxFinalSafety=new Map(),vxLiveSafety=new Map(),vxFinalPending=new Set(),vxFinalRetry=new Map();
 async function vxTrackFinal(ctx){
  if(vxFinalPending.has(ctx.key)||Date.now()<(vxFinalRetry.get(ctx.key)||0))return;
  vxFinalPending.add(ctx.key);
  try{
   const d=await api('/api/home-safety/'+encodeURIComponent(ctx.mid)+'/'+ctx.gw,{timeout:25000,retries:0});
   if(String(d.id)!==ctx.mid||Number(d.gw)!==ctx.gw)throw Error('Safety identity mismatch');
-  if(d.final===true){vxFinalSafety.set(ctx.key,d);vxFinalRetry.set(ctx.key,Date.now()+3600000)}
-  else vxFinalRetry.set(ctx.key,Date.now()+60000)
+  if(d.final===true){vxFinalSafety.set(ctx.key,d);vxLiveSafety.delete(ctx.key);vxFinalRetry.set(ctx.key,Date.now()+3600000)}
+  else if(d.live===true){vxLiveSafety.set(ctx.key,{data:d,received:Date.now()});vxFinalRetry.set(ctx.key,Date.now()+30000)}
+  else{vxLiveSafety.delete(ctx.key);vxFinalRetry.set(ctx.key,Date.now()+60000)}
  }catch(_){vxFinalRetry.set(ctx.key,Date.now()+30000)}
  finally{vxFinalPending.delete(ctx.key);const current=vxTrackContext();if(current)vxTrackPaint(current)}
 }
@@ -288,15 +347,18 @@ function vxTrackPaint(ctx,now=Date.now()){
  const finished=vxFinalSafety.get(ctx.key);
  const published=finished?.final===true&&String(finished.id)===ctx.mid&&Number(finished.gw)===ctx.gw?finished:null;
  const net=Number.isInteger(published?.net)?published.net:valid&&Number.isInteger(d.net)?d.net:finalHistory&&Number.isInteger(history.live_net)?history.live_net:null;
- const source=published||(valid?d:finalHistory?history:null);
+ const liveHit=vxLiveSafety.get(ctx.key),ls=liveHit?.data;
+ const liveAge=ls&&Number.isFinite(ls.source_time)&&Number.isFinite(ls.server_time)?Math.max(0,(now-liveHit.received)/1000+ls.server_time-ls.source_time):Infinity;
+ const liveSafety=valid&&!d.final&&ls?.live===true&&String(ls.id)===ctx.mid&&Number(ls.gw)===ctx.gw&&ls.net===net&&ls.rank===d.rank&&liveAge<=120?ls:null;
+ const source=published||liveSafety||(valid?d:finalHistory?history:null);
  const safety=source?.safety_verified===true&&Number.isInteger(source.safety)&&net!==null?source.safety:null;
  const delta=safety===null?null:net-safety;
- const movement=Number.isInteger(published?.rank_change)?published.rank_change:null;
+ const movement=Number.isInteger(source?.rank_change)?source.rank_change:null;
  const rank=Number.isInteger(published?.rank)?published.rank:valid&&Number.isInteger(d.rank)&&d.rank>0?d.rank:null;
  const put=(sel,val)=>{const n=box.querySelector(sel);if(n.textContent!==val)n.textContent=val};
  box.dataset.tone=vxTrackTone(delta===null?movement:delta);
  put('[data-net]',net===null?'—':String(net));
- const lo=Number.isInteger(published?.safety_lower)?published.safety_lower:null,hi=Number.isInteger(published?.safety_upper)?published.safety_upper:null;
+ const lo=Number.isInteger(source?.safety_lower)?source.safety_lower:null,hi=Number.isInteger(source?.safety_upper)?source.safety_upper:null;
  const signed=x=>(x>0?'+':'')+x;
  let bottom='—',detail='not available',bounded=false;
  if(safety!==null){bottom=safety+' ('+signed(delta)+')';detail=safety+', margin '+signed(delta)}
@@ -310,7 +372,7 @@ function vxTrackPaint(ctx,now=Date.now()){
  }
  if(box.dataset.bounded!==String(bounded))box.dataset.bounded=String(bounded);
  put('[data-safety]',bottom);
- const label='GW'+ctx.gw+' net '+(net===null?'not available':net)+', safety '+detail+(rank===null?'':', published rank '+rank.toLocaleString('en-US'))+(movement===null?'':', rank movement '+(movement>0?'+':'')+movement.toLocaleString('en-US'))+(published?.reason?', '+published.reason:'');
+ const label='GW'+ctx.gw+' net '+(net===null?'not available':net)+', safety '+detail+(rank===null?'':', published rank '+rank.toLocaleString('en-US'))+(movement===null?'':', rank movement '+(movement>0?'+':'')+movement.toLocaleString('en-US'))+(source?.reason?', '+source.reason:'');
  if(box.getAttribute('aria-label')!==label)box.setAttribute('aria-label',label);
  box.title=label;
 }
@@ -319,7 +381,7 @@ async function vxTrackTick(now=Date.now()){
  if(!ctx||document.visibilityState==='hidden')return;
  if(vxTrack.key!==ctx.key){vxTrack.key=ctx.key;vxTrack.data=null;vxTrack.next=0}
  vxTrackPaint(ctx,now);
- if(ctx.historical||vxTrack.data?.final===true)vxTrackFinal(ctx);
+ if(ctx.historical||(vxTrack.data?.gw===ctx.gw&&(vxTrack.data.final===true||vxTrack.data.started===true||vxTrack.data.live===true)))vxTrackFinal(ctx);
  if(ctx.historical||vxTrack.busy||now<vxTrack.next)return;
  vxTrack.busy=true;vxTrack.next=now+15000;
  try{
