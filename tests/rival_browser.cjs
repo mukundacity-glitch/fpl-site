@@ -13,7 +13,7 @@ const {execFileSync}=require('node:child_process');
    const url=new URL(route.request().url()),m=url.pathname.match(/^\/api\/rivals\/(\d+)$/);
    if(m)return route.fulfill({json:fixture(+m[1])});
    const hist=url.pathname.match(/^\/api\/rivals\/(\d+)\/gw\/(\d+)$/);
-   if(hist)return route.fulfill({json:{...fixture(+hist[1]),pick_gw:+hist[2],chip:'bboost'}});
+   if(hist)return route.fulfill({json:{...fixture(+hist[1]),pick_gw:+hist[2],chip:'bboost',final:true}});
    const tx=url.pathname.match(/^\/api\/rivals\/(\d+)\/transfers\/(\d+)$/);
    if(tx){const gw=+tx[2],id=+tx[1];return route.fulfill({json:{id,gw,count:1,hits:4,delta:gw===14?5:-2,complete:true,final:gw!==14,rows:[{type:3,matched:true,out:{id:22,name:gw===14?'Fixture out':'Earlier out',type:3,points:gw===14?3:6,has_temporary_code:true},in:{id:21,name:gw===14?'Fixture in':'Earlier in',type:3,points:gw===14?12:8,has_temporary_code:true}}]}})}
 
