@@ -499,18 +499,51 @@ const vxTrack={data:null,key:'',busy:false,next:0,received:0};
 const vxFinalSafety=new Map(),vxLiveSafety=new Map(),vxFinalPending=new Set(),vxFinalRetry=new Map();
 function vxSafetyArchiveKey(ctx){
  const season=typeof vxDeadlineEvents!=='undefined'?vxDeadlineEvents.find(e=>Number(e.id)===1)?.deadline_time:null;
- return typeof season==='string'&&season?'vortex_safety_v1:'+season+':'+ctx.key:null
+ return typeof season==='string'&&season?'vortex_safety_v2:'+season+':'+ctx.key:null
+}
+function vxSafetyRankConsistent(d){
+ if(!d||!Number.isInteger(d.net)||!Number.isInteger(d.rank)||d.rank<1||!Number.isInteger(d.previous_rank)||d.previous_rank<1||d.rank_change!==d.previous_rank-d.rank)return false;
+ const red=d.rank_change<0,lo=d.safety_lower,hi=d.safety_upper;
+ if(Number.isInteger(lo)&&Number.isInteger(hi)&&lo>hi)return false;
+ if(Number.isInteger(lo)&&!red&&lo>d.net)return false;
+ if(Number.isInteger(hi)&&red&&hi<=d.net)return false;
+ if(d.safety_verified===true){
+  return Number.isInteger(d.safety)&&d.margin===d.net-d.safety&&(d.margin<0)===red&&
+   (!Number.isInteger(lo)||d.safety>=lo)&&(!Number.isInteger(hi)||d.safety<=hi);
+ }
+ return true;
+}
+function vxSafetyReconcile(d,cached){
+ if(!vxSafetyRankConsistent(d)){
+  const rankOK=Number.isInteger(d?.rank)&&d.rank>0&&Number.isInteger(d?.previous_rank)&&d.previous_rank>0;
+  const movement=rankOK?d.previous_rank-d.rank:null,net=d?.net;
+  return {...d,rank_change:movement,safety:null,safety_verified:false,margin:null,
+   safety_lower:Number.isInteger(net)&&movement!==null&&movement<0?net+1:null,
+   safety_upper:Number.isInteger(net)&&movement!==null&&movement>=0?net:null,
+   cutoff_total:null,tie_break_extra:null,reason:'Exact cutoff rejected: inconsistent official rank or score'};
+ }
+ if(d.safety_verified===true)return d;
+ if(cached?.final===true&&cached.safety_verified===true&&vxSafetyRankConsistent(cached)&&
+    String(cached.id)===String(d.id)&&cached.gw===d.gw&&cached.season_key===d.season_key&&
+    cached.net===d.net&&cached.rank===d.rank&&cached.previous_rank===d.previous_rank&&
+    Number.isInteger(d.previous_total)&&cached.previous_total===d.previous_total&&
+    (!Number.isInteger(d.safety_lower)||cached.safety>=d.safety_lower)&&
+    (!Number.isInteger(d.safety_upper)||cached.safety<=d.safety_upper)){
+  return {...d,safety:cached.safety,safety_verified:true,margin:cached.margin,safety_lower:cached.safety,safety_upper:cached.safety,
+   cutoff_total:cached.cutoff_total,tie_break_extra:cached.tie_break_extra,source:cached.source,reason:null};
+ }
+ return d;
 }
 function vxSafetyArchiveRead(ctx){
  const key=vxSafetyArchiveKey(ctx);if(!key)return null;
  try{
   const d=JSON.parse(localStorage.getItem(key)||'null');
-  return d?.final===true&&d.safety_verified===true&&String(d.id)===ctx.mid&&Number(d.gw)===ctx.gw&&Number.isInteger(d.net)&&Number.isInteger(d.safety)&&d.margin===d.net-d.safety?d:null
+  return d?.final===true&&d.safety_verified===true&&String(d.id)===ctx.mid&&Number(d.gw)===ctx.gw&&vxSafetyRankConsistent(d)?d:null
  }catch(_){return null}
 }
 function vxSafetyArchiveWrite(ctx,d){
  const key=vxSafetyArchiveKey(ctx);
- if(!key||d.final!==true||d.safety_verified!==true||d.season_key!==vxDeadlineEvents.find(e=>Number(e.id)===1)?.deadline_time||!Number.isInteger(d.safety)||d.margin!==d.net-d.safety)return;
+ if(!key||d.final!==true||d.safety_verified!==true||d.season_key!==vxDeadlineEvents.find(e=>Number(e.id)===1)?.deadline_time||!vxSafetyRankConsistent(d))return;
  try{localStorage.setItem(key,JSON.stringify(d))}catch(_){}
 }
 function vxSafetyDetails(box){
@@ -544,11 +577,12 @@ async function vxTrackFinal(ctx){
   const d=await api('/api/home-safety/'+encodeURIComponent(ctx.mid)+'/'+ctx.gw,{timeout:25000,retries:0});
   if(String(d.id)!==ctx.mid||Number(d.gw)!==ctx.gw)throw Error('Safety identity mismatch');
   if(d.final===true){
-   const previous=vxFinalSafety.get(ctx.key);
-   if(!previous?.safety_verified||d.safety_verified||previous.net!==d.net||previous.rank!==d.rank||previous.previous_rank!==d.previous_rank)vxFinalSafety.set(ctx.key,d);
-   vxSafetyArchiveWrite(ctx,d);vxLiveSafety.delete(ctx.key);vxFinalRetry.set(ctx.key,Date.now()+3600000)
+   const previous=vxFinalSafety.get(ctx.key)||vxSafetyArchiveRead(ctx);
+   const checked=vxSafetyReconcile(d,previous);
+   vxFinalSafety.set(ctx.key,checked);
+   vxSafetyArchiveWrite(ctx,checked);vxLiveSafety.delete(ctx.key);vxFinalRetry.set(ctx.key,Date.now()+(checked.safety_verified?300000:120000))
   }
-  else if(d.live===true){vxLiveSafety.set(ctx.key,{data:d,received:Date.now()});vxFinalRetry.set(ctx.key,Date.now()+30000)}
+  else if(d.live===true){vxLiveSafety.set(ctx.key,{data:vxSafetyReconcile(d,null),received:Date.now()});vxFinalRetry.set(ctx.key,Date.now()+30000)}
   else{vxLiveSafety.delete(ctx.key);vxFinalRetry.set(ctx.key,Date.now()+60000)}
  }catch(_){vxFinalRetry.set(ctx.key,Date.now()+30000)}
  finally{vxFinalPending.delete(ctx.key);const current=vxTrackContext();if(current)vxTrackPaint(current)}
@@ -573,22 +607,24 @@ function vxTrackPaint(ctx,now=Date.now()){
  const valid=d&&String(d.id)===ctx.mid&&Number(d.gw)===ctx.gw&&d.fresh===true&&age!==null&&age<=180&&(d.started===true||d.live===true||d.final===true);
  const history=ctx.historical?vxDashHistory.get(ctx.key):null;
  const finalHistory=history?.final===true&&String(history.id)===ctx.mid&&Number(history.pick_gw)===ctx.gw;
- let finished=vxFinalSafety.get(ctx.key);
- if(!finished){const archive=vxSafetyArchiveRead(ctx);if(archive){vxFinalSafety.set(ctx.key,archive);finished=archive}}
- const published=finished?.final===true&&String(finished.id)===ctx.mid&&Number(finished.gw)===ctx.gw?finished:null;
+ const finished=vxFinalSafety.get(ctx.key);
+ // Never paint a browser archive before the fresh official history response.
+ const published=finished?.final===true&&String(finished.id)===ctx.mid&&Number(finished.gw)===ctx.gw&&
+   !(valid&&d.final===true&&(Number.isInteger(d.rank)&&d.rank!==finished.rank||Number.isInteger(d.net)&&d.net!==finished.net))?finished:null;
+ if(finished&&!published)vxFinalRetry.delete(ctx.key);
  const net=Number.isInteger(published?.net)?published.net:valid&&Number.isInteger(d.net)?d.net:finalHistory&&Number.isInteger(history.live_net)?history.live_net:null;
  const liveHit=vxLiveSafety.get(ctx.key),ls=liveHit?.data;
  const liveAge=ls&&Number.isFinite(ls.source_time)&&Number.isFinite(ls.server_time)?Math.max(0,(now-liveHit.received)/1000+ls.server_time-ls.source_time):Infinity;
  const liveSafety=valid&&!d.final&&ls?.live===true&&String(ls.id)===ctx.mid&&Number(ls.gw)===ctx.gw&&ls.net===net&&ls.rank===d.rank&&liveAge<=120?ls:null;
  const source=published||liveSafety||(valid?d:finalHistory?history:null);
- const safety=source?.safety_verified===true&&Number.isInteger(source.safety)&&net!==null?source.safety:null;
+ const safety=source?.safety_verified===true&&vxSafetyRankConsistent(source)&&source.net===net?source.safety:null;
  const delta=safety===null?null:net-safety;
- const movement=Number.isInteger(source?.rank_change)?source.rank_change:null;
+ const movement=Number.isInteger(source?.rank)&&source.rank>0&&Number.isInteger(source?.previous_rank)&&source.previous_rank>0?source.previous_rank-source.rank:null;
  const rank=Number.isInteger(published?.rank)?published.rank:valid&&Number.isInteger(d.rank)&&d.rank>0?d.rank:null;
  const put=(sel,val)=>{const n=box.querySelector(sel);if(n.textContent!==val)n.textContent=val};
  box.dataset.tone=vxTrackTone(delta===null?movement:delta);
  put('[data-net]',net===null?'—':String(net));
- const lo=Number.isInteger(source?.safety_lower)?source.safety_lower:null,hi=Number.isInteger(source?.safety_upper)?source.safety_upper:null;
+ const lo=movement!==null&&net!==null&&movement<0?Math.max(net+1,Number.isInteger(source?.safety_lower)?source.safety_lower:net+1):Number.isInteger(source?.safety_lower)?source.safety_lower:null,hi=movement!==null&&net!==null&&movement>=0?Math.min(net,Number.isInteger(source?.safety_upper)?source.safety_upper:net):Number.isInteger(source?.safety_upper)?source.safety_upper:null;
  const signed=x=>(x>0?'+':'')+x;
  let bottom='—',detail='not available',bounded=false;
  if(safety!==null){bottom=safety+' ('+signed(delta)+')';detail=safety+', margin '+signed(delta)}
