@@ -15,8 +15,8 @@ RENDER_PAIRS = [
     "let head=`<div class=\"vxHomeTop\"><div class=\"vxHomeHeadline\"><div><small>FPL VORTEX · MY SQUAD</small><div class=\"vxDashNav\"><button type=\"button\" data-vx-gw-step=\"-1\" aria-label=\"Previous gameweek\" onclick=\"vxDashStep(-1)\">‹</button><h2 id=\"vxDashGw\">Gameweek ${esc(state.gw)}</h2><button type=\"button\" data-vx-gw-step=\"1\" aria-label=\"Next gameweek\" onclick=\"vxDashStep(1)\">›</button></div></div></div><div class=\"vxHomeActions\">${vxHomeToolbar()}<button class=\"btn vxHomeFuture\" onclick=\"showTab('manualplan')\">Plan weeks ›</button></div><div class=\"vxHomeMetrics\">${topSummary()}${vxHomeChipBar(vxDashSelected())}</div></div>${homePlanBanner()}`;"
   ],
   [
-    "<h2>MY PITCH</h2><div class=\"tools\">",
-    "<h2>STARTING XI</h2><div class=\"tools\">"
+    "<h2>MY PITCH</h2><div class=\"tools\"><button class=\"iconBtn loadBtn\" id=\"loadBtn\" onclick=\"loadAndRefresh()\">↻ LOAD</button><button class=\"iconBtn manualBtn\" onclick=\"openManualLineup()\">✎ MANUAL</button><button class=\"iconBtn swapBtn\" onclick=\"showTab('players')\">⇄ PLAYERS</button>${hasUndo?'<button class=\"iconBtn\" onclick=\"undoLastTransfer()\">↺ UNDO</button>':''}${state.managerId?'<button class=\"iconBtn\" onclick=\"resetToOfficialSquad()\">⟲ RESET TO OFFICIAL</button>':''}</div></div>",
+    "<h2>STARTING XI</h2><div class=\"tools vxHomeResetTools\">${state.managerId?'<button type=\"button\" class=\"iconBtn vxHomeReset\" onclick=\"resetToOfficialSquad()\">Reset</button>':''}</div></div>"
   ],
   [
     "${head}<div class=\"homeHero\"><section class=\"homeSquad\">${pitchHead}<div class=\"emptyPitch\">",
@@ -29,6 +29,14 @@ RENDER_PAIRS = [
   [
     "${homeExtras()}`;setTimeout(()=>{vxFitMatrix();homeAfter()},0);return",
     "${homeExtras()}`;setTimeout(()=>{vxFitMatrix();homeAfter()},0);return"
+  ],
+  [
+    "<details class=\"manualDetails\"><summary>Manual GW${state.gw} XI / bench / captain</summary><button class=\"btn primary\" onclick=\"openManualLineup()\">EDIT 11 STARTERS + 4 BENCH</button></details>",
+    "<details class=\"manualDetails\"><summary>Manual GW${state.gw} XI / bench / captain</summary><div class=\"vxHomeManualActions\"><button class=\"iconBtn loadBtn\" id=\"loadBtn\" onclick=\"loadAndRefresh()\">↻ LOAD</button><button class=\"iconBtn manualBtn\" onclick=\"openManualLineup()\">EDIT 11 STARTERS + 4 BENCH</button><button class=\"iconBtn swapBtn\" onclick=\"showTab('players')\">⇄ PLAYERS</button>${hasUndo?'<button class=\"iconBtn\" onclick=\"undoLastTransfer()\">↺ UNDO</button>':''}</div></details>"
+  ],
+  [
+    "<button class=\"btn primary\" onclick=\"openManualLineup()\">ADD MANUAL XI + BENCH</button></div></section>",
+    "<button class=\"btn primary\" onclick=\"openManualLineup()\">ADD MANUAL XI + BENCH</button></div><details class=\"manualDetails\"><summary>Manual GW${state.gw} XI / bench / captain</summary><div class=\"vxHomeManualActions\"><button class=\"iconBtn loadBtn\" id=\"loadBtn\" onclick=\"loadAndRefresh()\">↻ LOAD</button><button class=\"iconBtn manualBtn\" onclick=\"openManualLineup()\">EDIT 11 STARTERS + 4 BENCH</button><button class=\"iconBtn swapBtn\" onclick=\"showTab('players')\">⇄ PLAYERS</button>${hasUndo?'<button class=\"iconBtn\" onclick=\"undoLastTransfer()\">↺ UNDO</button>':''}</div></details></section>"
   ],
   [
     "${homeExtras()}`;saveSnapshot();",
@@ -350,10 +358,13 @@ CSS = r"""
 #pitch .vxHomeTop .scorebar .miniK span{font-size:9px;letter-spacing:0;line-height:1.2}
 #pitch .homeHero{gap:10px;margin:6px 0 9px}
 #pitch .homeSquad{gap:5px;padding:5px;min-width:0;border:1px solid var(--line);border-radius:13px;background:var(--panel)}
-#pitch .homeSquad .pitchHead{display:flex;flex-wrap:wrap;gap:4px;align-items:center;justify-content:space-between}
-#pitch .homeSquad .pitchHead h2{font-size:14px!important;line-height:1.2!important;margin:0}
-#pitch .homeSquad .pitchHead .tools{flex:1 0 100%;display:flex;flex-wrap:wrap;gap:4px}
-#pitch .homeSquad .pitchHead .tools .iconBtn{font-size:10px!important;min-height:32px;padding:4px 7px!important}
+#pitch .homeSquad .pitchHead{display:flex;flex-wrap:nowrap;gap:6px;align-items:center;justify-content:space-between;min-width:0}
+#pitch .homeSquad .pitchHead h2{font-size:clamp(12px,3.4vw,15px)!important;line-height:1.2!important;margin:0;letter-spacing:.35px;white-space:nowrap;flex:1 1 auto}
+#pitch .homeSquad .pitchHead .vxHomeResetTools{flex:0 0 auto;display:flex;align-items:center;gap:4px;margin-left:auto}
+#pitch .homeSquad .pitchHead .vxHomeReset{font-size:11px!important;min-height:32px;padding:4px 11px!important;white-space:nowrap;text-transform:none;line-height:1.15}
+#pitch .homeSquad .pitchHead .vxHomeReset:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+#pitch .homeSquad .vxHomeManualActions{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+#pitch .homeSquad .vxHomeManualActions .iconBtn{min-height:32px}
 #pitch .vxHomeModes{display:flex;gap:2px;border:1px solid var(--line);background:var(--panel2);border-radius:8px;padding:2px}
 #pitch .vxHomeModes button{border:0;background:transparent;color:var(--text);font:inherit;font-size:11px;font-weight:750;min-height:30px;min-width:44px;padding:3px 6px;border-radius:6px;cursor:pointer}
 #pitch .vxHomeModes button[aria-pressed=true]{background:#087d60;color:#fff}
@@ -497,6 +508,18 @@ def apply(page):
     page = page.replace(sync_anchor, "state.history=d.history||state.history;state.homeFt=d.public_picks_available?{manager:String(mid),gw:Number(d.gw),value:d.home_next_ft}:null;state.homeChipHistory=Array.isArray(d.history?.chips)?{manager:String(mid),chips:d.history.chips,active:d.active_chip||'',gw:Number(d.gw)}:null;state.homeHit=", 1)
     page = _patch(page, "function renderPitchInner(){", RENDER_PAIRS, "const VX_CHIP_IMAGES="+json.dumps(home_chip_images())+";\n" + JS + DASH_JS)
     page = _patch(page, "function pcard(p,benchIndex=-1){", CARD_PAIRS)
+    # Explicit Reset must restore official picks, not silently replay a stored plan.
+    reset_pairs = [
+        ("async function syncManager(silent=false,idOverride){", "async function syncManager(silent=false,idOverride,officialOnly=false){"),
+        ("renderPitch();await applyDuePlannerPlan().catch(()=>{});if(ticket!==managerSyncSeq)", "renderPitch();if(!officialOnly)await applyDuePlannerPlan().catch(()=>{});if(ticket!==managerSyncSeq)"),
+        ("so use MANUAL XI + BENCH.');return true}", "so use MANUAL XI + BENCH.');return !officialOnly}"),
+        ("async function resetToOfficialSquad(){if(!state.managerId)return toast('Add your FPL Manager ID in Settings first');toast('Restoring from official FPL picks…');state.preTransferSnapshot=null;localStorage.removeItem('vortex_pre_transfer_snapshot');try{await syncManager(false)}catch(e){alert(e.message)}}",
+         "async function resetToOfficialSquad(){if(!state.managerId)return toast('Add your FPL Manager ID in Settings first');if(managerSyncPending)return toast('FPL sync in progress');const mid=String(state.managerId);toast('Restoring from official FPL picks…');try{const ok=await syncManager(false,mid,true);if(ok&&String(state.managerId)===mid){state.preTransferSnapshot=null;localStorage.removeItem('vortex_pre_transfer_snapshot');saveSnapshot();renderPitch()}else toast('Official lineup unavailable; existing squad retained')}catch(e){alert(e.message)}}"),
+    ]
+    for old, new in reset_pairs:
+        if page.count(old) != 1:
+            raise RuntimeError("Home reset anchor changed: " + old[:80])
+        page = page.replace(old, new, 1)
     if page.count("</style></head>") != 1:
         raise RuntimeError("Home premium style anchor changed")
 
