@@ -318,8 +318,8 @@ async function vxLoadTeamMatrix(force=false){""")
     page = _replace_once(page, "async function liveRankStart(){",
         "async function liveRankStart(){toast('Live-rank sampling requires a durable worker and is not available in the hosted beta.');return;")
     page = home_live_tracker.apply(apply_header_branding(home_premium.apply(apply_premium_theme(plan_pitch_controls.apply(mini_league.apply(rival_tracker.apply(graphic_share.apply(page))))))))
-    # Use the same single-flight path for the Home refresh after composition.
-    return page.replace("api('/api/team-matrix'),HOME.gwLive?", "ensureTeamMatrix(true),HOME.gwLive?")
+    # The hosted Home refresh is supplied by the composition layer.
+    return _replace_once(page, "let tm=await api('/api/team-matrix?horizon=10',{retries:3});", "let tm=await ensureTeamMatrix(true);")
 
 
 @lru_cache(maxsize=1)
