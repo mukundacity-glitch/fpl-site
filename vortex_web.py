@@ -115,6 +115,9 @@ html[data-theme=light] .top .themeSw button.on{background:#d4e8ef;color:#105c73}
 .top .themeSw i{display:none}
 .top .themeSw button{display:grid;place-items:center;flex:0 0 auto;min-width:40px;width:40px;height:40px;padding:0;border-radius:8px;color:var(--muted);opacity:1;font-size:0;position:relative}
 .top .themeSw button svg{display:block;width:22px;height:22px;flex:none}
+.top #themeToggle .vx-theme-moon{display:none}
+html[data-theme=light] .top #themeToggle .vx-theme-sun{display:none}
+html[data-theme=light] .top #themeToggle .vx-theme-moon{display:block}
 .top .themeSw button.on{background:var(--vx-control-edge);color:var(--vx-accent)}
 .top .themeSw button:not(.on):hover{color:var(--vx-accent)}
 .top .themeSw button:focus-visible{outline:2px solid var(--vx-accent);outline-offset:1px}
@@ -208,8 +211,18 @@ def apply_premium_theme(page):
     return _replace_once(page, "</style></head>", "\n/* VORTEX_PREMIUM_BEGIN */\n" + PREMIUM_STYLE + "\n/* VORTEX_PREMIUM_END */\n</style></head>")
 
 
+def apply_shared_theme_toggle(page):
+    """Replace the legacy pair with one accessible, persistent theme control."""
+    old = """<div class="themeSw" id="themeSw" role="group" aria-label="Theme"><button type="button" data-th="light" aria-label="Light mode" onclick="setTheme('light')">🌞</button><i>|</i><button type="button" data-th="dark" aria-label="Dark mode" onclick="setTheme('dark')">🌚</button></div>"""
+    new = """<div class="themeSw" id="themeSw"><button id="themeToggle" type="button" aria-label="Switch to light mode" onclick="setTheme(document.documentElement.getAttribute('data-theme')==='light'?'dark':'light')"><svg class="vx-theme-sun" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg><svg class="vx-theme-moon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M20.9 13.35A9 9 0 0 1 10.65 3.1 9 9 0 1 0 20.9 13.35Z"/></svg></button></div>"""
+    page = _replace_once(page, old, new)
+    return _replace_once(page,
+        "document.querySelectorAll('#themeSw button').forEach(b=>b.classList.toggle('on',b.dataset.th===t));",
+        "let toggle=document.getElementById('themeToggle');if(toggle)toggle.setAttribute('aria-label',t==='light'?'Switch to dark mode':'Switch to light mode');")
+
+
 def web_html():
-    page = home_pitch_matrix.apply(vortex.HTML)
+    page = home_pitch_matrix.apply(apply_shared_theme_toggle(vortex.HTML))
     page = _replace_between(page, "    let job, savedJob=null; const signature=JSON.stringify(body);",
         "    const data = status.result;",
         """    run.message='Computing VORTEX paths · keep this tab open';tpUpdateProgress(run);
