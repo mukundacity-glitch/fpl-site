@@ -373,13 +373,14 @@ function vxDashPaint(){
  for(const b of root.querySelectorAll('[data-vx-gw-step]'))b.disabled=+b.dataset.vxGwStep<0?g<=lo:g>=hi;
  const account=squad.querySelector('.vxHomeManager'),accountFocused=!!account?.contains(document.activeElement);
  squad.dataset.vxDashWeek=g===current?'current':'other';
- if(g===current){if(was==='other'){const tmp=document.createElement('template');tmp.innerHTML=topSummary();summary.innerHTML=tmp.content.querySelector('.scorebar').innerHTML}view.innerHTML=''}
+ if(g===current){view._vxHistoryKey=null;if(was==='other'){const tmp=document.createElement('template');tmp.innerHTML=topSummary();summary.innerHTML=tmp.content.querySelector('.scorebar').innerHTML}view.innerHTML=''}
  else if(g<current){
   const mid=String(state.managerId||''),key=mid+':'+g,d=vxDashHistory.get(key),row=String(state.entry?.id||'')===mid?state.history?.current?.find(x=>+x.event===g):null;
   summary.innerHTML=vxDashMetric(d?.live_net,'NET PTS','Published GW net points')+vxDashMetric(row?.total_points,'TOTAL')+vxDashMetric(row?.bank==null?null:money(row.bank),'BANK')+vxDashMetric(row?.overall_rank?'#'+Number(row.overall_rank).toLocaleString():null,'RANK')+vxDashMetric(null,'FT','Historical private balance unavailable');
-  if(d){const star=d.players.filter(p=>+p.position<=11).map(p=>p.id),bench=d.players.filter(p=>+p.position>11).map(p=>p.id),ps=d.players.map(p=>({...p,position:({1:'GK',2:'DEF',3:'MID',4:'FWD'})[p.type]||'?',team_short:p.team}));view.innerHTML=vxDashPitch(ps,star,bench,g,true,ps.find(p=>p.is_captain)?.id,ps.find(p=>p.is_vice)?.id,(vxHomeChipCode(d.chip)?vxHomeChipCode(d.chip)+' · ':'')+'Published picks · read-only')}
+  if(d){const star=d.players.filter(p=>+p.position<=11).map(p=>p.id),bench=d.players.filter(p=>+p.position>11).map(p=>p.id),ps=d.players.map(p=>({...p,position:({1:'GK',2:'DEF',3:'MID',4:'FWD'})[p.type]||'?',team_short:p.team}));const markup=vxDashPitch(ps,star,bench,g,true,ps.find(p=>p.is_captain)?.id,ps.find(p=>p.is_vice)?.id,(vxHomeChipCode(d.chip)?vxHomeChipCode(d.chip)+' · ':'')+'Published picks · read-only');if(view._vxHistoryKey!==key||view._vxHistoryMarkup!==markup||!view.querySelector('.pitchWrap')){view.innerHTML=markup;view._vxHistoryKey=key;view._vxHistoryMarkup=markup}}
   else{view.innerHTML='<p class="tiny vxDashNotice">'+(vxDashHistory.has(key)?'Published squad unavailable. <button class="btn" onclick="vxDashRetry()">Retry</button>':'Loading published squad…')+'</p>';vxDashLoadHistory(g)}
  }else{
+  view._vxHistoryKey=null;
   const base=vxDashFuture(g),{plan,ps,chip}=base,opt=vxDashOptimizeXi(ps,g,chip),optimized=!!opt&&vxDashOptimized.has(base.key),{star,bench,cap,vice}=optimized?opt:base;
   const score=vxDashTotal(ps,star,bench,cap,chip,g),hits=plan?Math.max(0,Number(plan.hits)||0)*4:0,net=score==null?null:score-hits;
   summary.innerHTML=vxDashMetric(net==null?null:mpFmt(net),hits?'xPTS NET':'xPTS','Projected points including captain'+(hits?' less '+hits+' transfer-hit points':''))+vxDashMetric(null,'TOTAL')+vxDashMetric(money(plan?plan.bank:state.bank),'BANK','Projected bank')+vxDashMetric(null,'RANK')+vxDashMetric(plan?.remainingFt??(g===current+1?vxHomeFt().value:null),'FT','Estimated or saved allowance');
@@ -388,6 +389,8 @@ function vxDashPaint(){
  }
  vxHomeMountManager(account,squad,view,g!==current,accountFocused);
  vxHomeChipCloseControl(squad,view,g,current);
+ // Repaint a mounted safety table synchronously, not on the next polling tick.
+ if(typeof vxTrackContext==='function'&&typeof vxTrackPaint==='function'){const ctx=vxTrackContext();if(ctx)vxTrackPaint(ctx)}
  const matrix=root.querySelector('.homeMatrix'),grid=root.querySelector('.vxHomeGrid');if(matrix&&grid&&grid.nextElementSibling!==matrix)grid.after(matrix);
  vxDashDrawMatches();if(g<=current)vxDashLoadMatches();vxDashLeagues()
 }
