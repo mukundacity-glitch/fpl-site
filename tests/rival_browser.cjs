@@ -899,7 +899,7 @@ const {execFileSync}=require('node:child_process');
     const historicalTracker=page.locator('#vxDashOther .pitchWrap>.vxLiveTracker');
     await historicalTracker.waitFor({state:'visible'});
     assert.equal(await historicalTracker.locator('[data-net]').textContent(),'45');
-    await historicalTracker.locator('[data-safety]').filter({hasText:gw===11?'42 (+3)':gw===10?'— ↓':'— ↑'}).waitFor();
+    await historicalTracker.locator('[data-safety]').filter({hasText:gw===11?'42 (+3)':gw===10?'≥46 (≤-1)':'≤45 (≥0)'}).waitFor();
     assert.equal(await historicalTracker.getAttribute('data-tone'),gw===10?'negative':'positive');
     assert.equal(await historicalTracker.locator('.vxTrackNet').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(255, 255, 255)');
     assert.equal(await home.locator('.vxShareButton').count(),1);

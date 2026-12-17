@@ -1,5 +1,5 @@
 import unittest
-from home_live_tracker import finalized_rank_result, verified_cutoff, _transfer_count
+from home_live_tracker import finalized_rank_result, verified_cutoff, _transfer_count, bound_with_histories
 
 def hist(prev, net, prior_rank, rank, transfers=0, chip=None):
     return {"current":[{"event":1,"points":prev,"total_points":prev,"overall_rank":prior_rank,"event_transfers":0,"event_transfers_cost":0},
@@ -33,3 +33,30 @@ class SafetyTests(unittest.TestCase):
         r=finalized_rank_result(1,1,hist(100,66,100,101))
         self.assertIsNone(r["rank_change"])
         self.assertIsNone(r["safety"])
+
+    def test_rank_only_proves_bound_not_exact(self):
+        red=finalized_rank_result(1,2,hist(100,66,100,101))
+        green=finalized_rank_result(1,2,hist(100,66,100,90))
+        self.assertEqual((red["safety_lower"],red["safety_upper"]),(67,None))
+        self.assertEqual((green["safety_lower"],green["safety_upper"]),(None,66))
+        self.assertFalse(red["safety_verified"])
+    def test_historical_rank_bracket_recovers_exact_threshold(self):
+        own=hist(100,66,100,110,2)
+        # Rank 99 has 167 points and 2 transfers: matching it suffices.
+        # Rank 105 has 166 points and 1 transfer: matching it cannot suffice.
+        a=hist(100,67,90,99,2)
+        b=hist(100,66,105,105,1)
+        r=bound_with_histories(finalized_rank_result(1,2,own),own,[a,b])
+        self.assertEqual((r["safety"],r["margin"],r["safety_verified"]),(67,-1,True))
+    def test_bracket_stays_interval_when_not_identified(self):
+        own=hist(100,66,100,110,2)
+        a=hist(100,70,90,99,2)
+        b=hist(100,68,105,105,1)
+        r=bound_with_histories(finalized_rank_result(1,2,own),own,[a,b])
+        self.assertEqual((r["safety_lower"],r["safety_upper"]),(69,70))
+        self.assertIsNone(r["safety"])
+    def test_own_rank_removed_before_bracketing(self):
+        own=hist(100,72,100,90,2)
+        b=hist(100,67,110,101,2)
+        r=bound_with_histories(finalized_rank_result(1,2,own),own,[b])
+        self.assertEqual(r["safety_upper"],67)

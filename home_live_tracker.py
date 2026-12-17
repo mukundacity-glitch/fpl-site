@@ -56,9 +56,9 @@ def _transfer_count(history, gw):
     rows = sorted((r for r in history.get("current", []) if type(r.get("event")) is int and r["event"] <= gw), key=lambda r:r["event"])
     if not rows or [r["event"] for r in rows] != list(range(rows[0]["event"], gw+1)):
         return None
-    chips = {c.get("event"):c.get("name") for c in history.get("chips", [])}
     if not isinstance(history.get("chips"), list):
         return None
+    chips = {c.get("event"):c.get("name") for c in history["chips"]}
     counts = [r.get("event_transfers") for r in rows[1:] if chips.get(r["event"]) not in ("wildcard", "freehit")]
     return sum(counts) if all(type(n) is int and n>=0 for n in counts) else None
 
@@ -75,7 +75,9 @@ def finalized_rank_result(mid, gw, history):
     return {"id":mid,"gw":gw,"net":net,"rank":rank if _valid_rank(rank) else None,
             "previous_rank":prior if _valid_rank(prior) else None,"rank_change":movement,
             "final":True,"safety":None,"safety_verified":False,"margin":None,
-            "source":"Official FPL history","reason":"Historical overall standings cutoff unavailable" if movement is not None else "No previous overall rank"}
+            "safety_lower":net+1 if net is not None and movement is not None and movement<0 else None,
+            "safety_upper":net if net is not None and movement is not None and movement>=0 else None,
+            "source":"Official FPL history","reason":"Rank direction proves a bound, not the exact historical cutoff" if movement is not None else "No previous overall rank"}
 
 
 def verified_cutoff(result, history, boundary, boundary_history):
@@ -96,7 +98,89 @@ def verified_cutoff(result, history, boundary, boundary_history):
     return {**result,"safety":safety,"safety_verified":True,"margin":margin,
             "source":"Official FPL overall standings and manager histories",
             "cutoff_total":total,"previous_total":before,"tie_break_extra":int(own_count>other_count),
-            "reason":None}
+            "safety_lower":safety,"safety_upper":safety,"reason":None}
+
+
+def bound_with_histories(result, history, neighbours):
+    """Use only published historical ranks, not current ranks as historical proxies.
+    A rank is 1 + the number of entries with a strictly better (points,-transfers)
+    key. Remove the subject before comparing. For any other known key above the
+    target, matching it suffices; below the target, strictly beating it is necessary.
+    This gives rigorous integer bounds even with a sparse nonrandom sample.
+    """
+    gw=result["gw"]
+    prior=result.get("previous_rank")
+    current=result.get("rank")
+    before=_history_row(history,gw-1).get("total_points")
+    own_total=_history_row(history,gw).get("total_points")
+    net=result.get("net")
+    if not _valid_rank(prior) or not _valid_rank(current) or type(before) is not int or type(own_total) is not int or type(net) is not int:
+        return result
+    own_count=_transfer_count(history,gw)
+    lo,hi=result.get("safety_lower"),result.get("safety_upper")
+    used=0
+    for other in neighbours:
+        row=_history_row(other,gw)
+        rank,total=row.get("overall_rank"),row.get("total_points")
+        if not _valid_rank(rank) or type(total) is not int:
+            continue
+        # Reject snapshots that conflict with the official score/rank ordering.
+        if (rank<current and total<own_total) or (rank>current and total>own_total) or (rank==current and total!=own_total):
+            continue
+        count=_transfer_count(other,gw)
+        if own_count is not None and count is not None and total==own_total:
+            if (rank<current and count>=own_count) or (rank>current and count<=own_count) or (rank==current and count!=own_count):
+                continue
+        adjusted=rank-int(current<rank)
+        if adjusted<=prior:
+            candidate=total-before+(int(own_count>count) if own_count is not None and count is not None else 1)
+            hi=candidate if hi is None else min(hi,candidate)
+        else:
+            candidate=total-before+(int(own_count>=count) if own_count is not None and count is not None else 0)
+            lo=candidate if lo is None else max(lo,candidate)
+        used+=1
+    if lo is not None and hi is not None and lo>hi:
+        return result
+    out={**result,"safety_lower":lo,"safety_upper":hi,"sample_count":used}
+    if used:
+        out["source"]="Official FPL historical manager ranks and scores"
+    if lo is not None and lo==hi:
+        out.update(safety=lo,safety_verified=True,margin=net-lo,reason=None)
+    return out
+
+
+async def _historical_neighbours(mid, target, current_rank):
+    """Bounded, read-only sample. Current positions select candidates only;
+    their actual historical scores and ranks are used for the calculation."""
+    if not _valid_rank(target):
+        return []
+    center=current_rank if _valid_rank(current_rank) else target
+    positions={max(1,int(r)) for r in (target*.65,target,target*1.35,center*.75,center,center*1.25)}
+    pages=sorted({(r-1)//50+1 for r in positions})
+    sem=asyncio.Semaphore(4)
+    batches=await asyncio.gather(*(rival_tracker.standings_page(p,sem) for p in pages))
+    ids=[]
+    for rows in batches:
+        for i in (0,len(rows)//2,len(rows)-1):
+            if rows and rival_tracker.valid_id(rows[i].get("entry")) and int(rows[i]["entry"])!=mid:
+                ids.append(int(rows[i]["entry"]))
+    async def read(e):
+        async with sem:
+            try:
+                h=await vx.manager_history(e)
+                if time.time()-vx.CACHE_META.get(f"entry/{e}/history/",0)<=300:
+                    return h if isinstance(h,dict) else None
+            except Exception:
+                pass
+    tasks=[asyncio.create_task(read(e)) for e in list(dict.fromkeys(ids))[:18]]
+    if not tasks:
+        return []
+    done,pending=await asyncio.wait(tasks,timeout=8)
+    for task in pending:
+        task.cancel()
+    if pending:
+        await asyncio.gather(*pending,return_exceptions=True)
+    return [t.result() for t in done if not t.cancelled() and t.result() is not None]
 
 
 async def _overall_at(position):
@@ -125,25 +209,30 @@ async def completed_safety(mid,gw):
     if not event.get("finished") or not event.get("data_checked"):
         return {"id":mid,"gw":gw,"final":False,"safety_verified":False}
     result=finalized_rank_result(mid,gw,history)
-    # Current league is not an archive. A verified final cutoff is possible
-    # only while this is the official current GW and both histories match it.
-    if vx.live_target_gw(boot)!=gw or result["rank_change"] is None:
+    if result["rank_change"] is None or result["net"] is None:
         return result
-    if entry.get("summary_overall_rank")!=result["rank"] or entry.get("summary_overall_points")!=_history_row(history,gw).get("total_points"):
-        return result
+    # An exact positional lookup is valid only for the finalized current GW.
+    # Validate the current manager and boundary against the same GW history.
+    if (vx.live_target_gw(boot)==gw and entry.get("summary_overall_rank")==result["rank"]
+        and entry.get("summary_overall_points")==_history_row(history,gw).get("total_points")):
+        try:
+            target=result["previous_rank"]
+            pos=target+int(result["rank"]<=target)
+            boundary=await _overall_at(pos)
+            if boundary and boundary.get("entry")!=mid:
+                other_id=int(boundary["entry"])
+                other=await vx.manager_history(other_id)
+                if time.time()-vx.CACHE_META.get(f"entry/{other_id}/history/",0)<=180:
+                    exact=verified_cutoff(result,history,boundary,other)
+                    if exact["safety_verified"]:
+                        return exact
+        except Exception:
+            pass
+    # Earlier GWs can still be bounded from participants' official history,
+    # with an exact recovery only if both integer bounds meet.
     try:
-        target=result["previous_rank"]
-        pos=target+int(result["rank"]<=target)
-        boundary=await _overall_at(pos)
-        if boundary and boundary.get("entry")==mid:
-            boundary=await _overall_at(target)
-        if not boundary or boundary.get("entry")==mid:
-            return result
-        other_id=int(boundary["entry"])
-        other=await vx.manager_history(other_id)
-        if time.time()-vx.CACHE_META.get(f"entry/{other_id}/history/",0)>180:
-            return result
-        return verified_cutoff(result,history,boundary,other)
+        peers=await asyncio.wait_for(_historical_neighbours(mid,result["previous_rank"],entry.get("summary_overall_rank")),timeout=16)
+        return bound_with_histories(result,history,peers)
     except Exception:
         return result
 
@@ -154,6 +243,7 @@ CSS = r"""
 #pitch .homeSquad .vxLiveTracker .vxTrackNet b{font-size:20px;font-weight:900;color:#000}
 #pitch .homeSquad .vxLiveTracker .vxTrackNet small{font-size:9px;font-weight:800;white-space:nowrap;color:#000}
 #pitch .homeSquad .vxLiveTracker .vxTrackSafety{border-top:1px solid #b8c4c9;padding:5px 2px;background:#eef1f3;color:#000;font-size:12px;font-weight:850;white-space:nowrap}
+#pitch .homeSquad .vxLiveTracker[data-bounded=true] .vxTrackSafety{font-size:10px;letter-spacing:-.2px}
 #pitch .homeSquad .vxLiveTracker[data-tone=negative] .vxTrackSafety{background:#d00032;color:#fff}
 #pitch .homeSquad .vxLiveTracker[data-tone=positive] .vxTrackSafety{background:#42e878;color:#000}
 #pitch .homeSquad:not([data-home-view=list]) .pitchWrap.vxTrackerPitch{height:calc(4 * var(--vx-home-card-height) + 112px)!important}
@@ -170,7 +260,7 @@ async function vxTrackFinal(ctx){
  try{
   const d=await api('/api/home-safety/'+encodeURIComponent(ctx.mid)+'/'+ctx.gw,{timeout:25000,retries:0});
   if(String(d.id)!==ctx.mid||Number(d.gw)!==ctx.gw)throw Error('Safety identity mismatch');
-  if(d.final===true){vxFinalSafety.set(ctx.key,d);vxFinalRetry.set(ctx.key,Date.now()+(d.safety_verified===true?3600000:300000))}
+  if(d.final===true){vxFinalSafety.set(ctx.key,d);vxFinalRetry.set(ctx.key,Date.now()+3600000)}
   else vxFinalRetry.set(ctx.key,Date.now()+60000)
  }catch(_){vxFinalRetry.set(ctx.key,Date.now()+30000)}
  finally{vxFinalPending.delete(ctx.key);const current=vxTrackContext();if(current)vxTrackPaint(current)}
@@ -206,9 +296,21 @@ function vxTrackPaint(ctx,now=Date.now()){
  const put=(sel,val)=>{const n=box.querySelector(sel);if(n.textContent!==val)n.textContent=val};
  box.dataset.tone=vxTrackTone(delta===null?movement:delta);
  put('[data-net]',net===null?'—':String(net));
- // If only rank movement is known, show the actual arrow, not a fake point delta.
- put('[data-safety]',safety===null?(movement===null?'—':movement>0?'— ↑':movement<0?'— ↓':'— ↔'):safety+' ('+(delta>0?'+':'')+delta+')');
- const label='GW'+ctx.gw+' net '+(net===null?'not available':net)+', safety '+(safety===null?'not available':safety+', margin '+delta)+(rank===null?'':', published rank '+rank.toLocaleString('en-US'))+(movement===null?'':', rank movement '+(movement>0?'+':'')+movement.toLocaleString('en-US'))+(published?.reason?', '+published.reason:'');
+ const lo=Number.isInteger(published?.safety_lower)?published.safety_lower:null,hi=Number.isInteger(published?.safety_upper)?published.safety_upper:null;
+ const signed=x=>(x>0?'+':'')+x;
+ let bottom='—',detail='not available',bounded=false;
+ if(safety!==null){bottom=safety+' ('+signed(delta)+')';detail=safety+', margin '+signed(delta)}
+ else if(net!==null&&movement!==null){
+  // Guaranteed one-sided numeric bounds. Never silently turn them into exact points.
+  const limit=movement<0?(lo??net+1):(hi??net),sym=movement<0?'≥':'≤',opposite=movement<0?'≤':'≥';
+  if(Number.isInteger(limit)){
+   bottom=sym+limit+' ('+opposite+signed(net-limit)+')';bounded=true;
+   detail='bounded, '+sym+limit+', margin '+opposite+signed(net-limit)+(lo!==null&&hi!==null?', full threshold range '+lo+'–'+hi:'')
+  }
+ }
+ if(box.dataset.bounded!==String(bounded))box.dataset.bounded=String(bounded);
+ put('[data-safety]',bottom);
+ const label='GW'+ctx.gw+' net '+(net===null?'not available':net)+', safety '+detail+(rank===null?'':', published rank '+rank.toLocaleString('en-US'))+(movement===null?'':', rank movement '+(movement>0?'+':'')+movement.toLocaleString('en-US'))+(published?.reason?', '+published.reason:'');
  if(box.getAttribute('aria-label')!==label)box.setAttribute('aria-label',label);
  box.title=label;
 }
