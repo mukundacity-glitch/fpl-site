@@ -16,17 +16,25 @@ async def snapshot(mid):
     if not gw:
         raise ValueError("No published gameweek")
     event = next((e for e in boot.get("events", []) if e.get("id") == gw), {})
+    final = bool(event.get("finished") and event.get("data_checked"))
+    if final:
+        # Dated finalized history, not the mutable entry summary, owns rank/net.
+        # No live picks or fixture requests are necessary for a completed GW.
+        hist = await vx.manager_history(mid)
+        result = finalized_rank_result(mid, gw, hist)
+        now = time.time()
+        stamps = [vx.CACHE_META.get(k,0) for k in ("bootstrap-static/",f"entry/{mid}/history/")]
+        fresh = bool(all(s and 0 <= now-s <= 180 for s in stamps) and result["net"] is not None and result["rank"] is not None)
+        return {"id":mid,"gw":gw,"net":result["net"] if fresh else None,
+                "rank":result["rank"] if fresh else None,"rank_gw":gw if fresh else None,
+                "rank_kind":"published","live":False,"started":True,"final":True,
+                "fresh":fresh,"source_time":min(stamps) if all(stamps) else None,"server_time":now}
     entry, hist, lm = await asyncio.gather(vx.manager_entry(mid), vx.manager_history(mid), vx.live_manager(mid, gw))
     if entry.get("id") != mid or lm.get("gw") != gw:
         raise ValueError("Manager or gameweek mismatch")
     rank = rival_tracker.published_rank(entry, hist, gw)
     summary = lm.get("summary") or {}
-    official = lm.get("official") or {}
     players = lm.get("players") or []
-    final = bool(event.get("finished") and event.get("data_checked"))
-    # After FPL finalizes an event, its dated history row is authoritative.
-    # The entry summary may reflect subsequent rank adjustments or a later GW.
-    final_result = finalized_rank_result(mid, gw, hist) if final else None
     stamps = [vx.CACHE_META.get(key, 0) for key in (
         "bootstrap-static/", f"entry/{mid}/", f"entry/{mid}/history/",
         f"entry/{mid}/event/{gw}/picks/", f"event/{gw}/live/")]
@@ -37,22 +45,14 @@ async def snapshot(mid):
     ready = bool(fresh and lm.get("live_available") and len(players)==15
                  and len({p.get("id") for p in players})==15
                  and all(p.get("id") in live_ids for p in players) and fixtures)
-    if final:
-        history_fresh = all(0 <= now-vx.CACHE_META.get(k,0) <= 180 for k in ("bootstrap-static/",f"entry/{mid}/history/"))
-        net = final_result["net"] if history_fresh else None
-        published = final_result["rank"] if history_fresh else None
-        rank_gw = gw if published is not None else None
-        ready = fresh = bool(history_fresh and net is not None and published is not None)
-    else:
-        net = summary.get("live_points") if ready else None
-        if type(net) is not int:
-            net = None
-        published = rank.get("official_rank") if fresh else None
-        rank_gw = rank.get("rank_gw") if fresh else None
-    return {"id":mid,"gw":gw,"net":net,"rank":published,"rank_gw":rank_gw,
-            "rank_kind":"published", "live":bool(not final and (lm.get("fixtures") or {}).get("live")),
-            "started":bool(final or (lm.get("fixtures") or {}).get("live") or (lm.get("fixtures") or {}).get("finished")),
-            "final":final,"fresh":fresh and ready,"source_time":min(stamps) if all(stamps) else None,
+    net = summary.get("live_points") if ready else None
+    if type(net) is not int:
+        net = None
+    published = rank.get("official_rank") if fresh else None
+    return {"id":mid,"gw":gw,"net":net,"rank":published,"rank_gw":rank.get("rank_gw") if fresh else None,
+            "rank_kind":"published", "live":bool((lm.get("fixtures") or {}).get("live")),
+            "started":bool((lm.get("fixtures") or {}).get("live") or (lm.get("fixtures") or {}).get("finished")),
+            "final":False,"fresh":fresh and ready,"source_time":min(stamps) if all(stamps) else None,
             "server_time":now}
 
 
