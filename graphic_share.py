@@ -62,6 +62,10 @@ SHARE_CSS = r"""
 .vxShareButton svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8}
 .vxShareButton:focus-visible{outline:2px solid #61d9f1;outline-offset:2px}
 .vxShareCorner{position:absolute;right:5px;top:5px;margin:0}
+#pitch .homeSquad .pitchWrap{position:relative}
+#pitch .homeSquad .pitchWrap>.vxPitchShare{display:inline-flex!important;position:absolute;top:5px;left:5px;right:auto;margin:0;box-sizing:border-box;width:36px;height:36px;z-index:8;background:#182c35;border-color:#ffffff99;color:#fff;box-shadow:0 1px 4px #0004}
+#pitch .homeSquad[data-home-view=list] .pitchWrap>.vxPitchShare{position:relative;top:auto;left:auto;margin:0 0 4px 0}
+#pitch .homeSquad .pitchWrap>.vxPitchShare:focus-visible{outline:2px solid #ffe39b;outline-offset:2px}
 #pitch .homeMatrix .vxMatrixHeading{position:relative;padding-inline:32px!important}
 #pitch .homeMatrix .vxMatrixHeading .vxShareButton{position:absolute;right:0;top:0}
 #vxShareDialog{border:1px solid #39768b;border-radius:16px;max-width:min(92vw,540px);width:540px;max-height:90dvh;overflow:auto;padding:18px;background:#102434;color:#e9f8ff;font-family:Arial,"Liberation Sans",sans-serif;box-shadow:0 12px 44px #0008;z-index:10020}
@@ -96,11 +100,24 @@ function attach(){
    if(node.closest('#vxShareDialog,#vxShareStage'))continue;
    if(node.matches('.vx-scroll,.mp-tablewrap')&&node.parentElement?.closest('.card,.mp-fixturepanel'))continue;
    if(!node.querySelector('table,canvas,svg,.pitchWrap,.mp-field,.pCard,.mp-chart,.vxProfileKpis,.mp-transferbar,.dbRow,.homeVideoGrid,.vxForecastChart,.mp-statrow,.mp-pointsummary,.vxProfileFixtureTable,.mp-proftabs,.vxHomeTable,.lvRow')&&!node.matches('.homeSquad,.homeMatrix,.tpPitch,.mp-pitch'))continue;
-   if(targets.get(node)?.isConnected)continue;
-   const head=node.querySelector('.sectionHead,.hpHead,.mp-sectionbar,.tp90Head,h4,h3');
+   const home=node.matches('#pitch .homeSquad');
+   const pitch=home?(node.dataset.vxDashWeek==='other'?node.querySelector('#vxDashOther .pitchWrap'):node.querySelector(':scope > .pitchWrap')):null;
+   const existing=targets.get(node);
+   if(existing?.isConnected){
+     if(!home)continue;
+     if(pitch){
+       if(existing.parentElement!==pitch){existing.classList.remove('vxShareCorner');existing.classList.add('vxPitchShare');pitch.prepend(existing)}
+       continue;
+     }
+     if(node.dataset.vxDashWeek==='other'||existing.classList.contains('vxPitchShare'))existing.remove();
+     else continue;
+   }
+   if(home&&node.dataset.vxDashWeek==='other'&&!pitch)continue;
+   const head=home?(node.dataset.vxDashWeek==='other'?node.querySelector('#vxDashOther .sectionHead'):node.querySelector(':scope > .pitchHead')):node.querySelector('.sectionHead,.hpHead,.mp-sectionbar,.tp90Head,h4,h3');
    const button=document.createElement('button');button.type='button';button.className='vxShareButton';button.innerHTML=icon;button.title='Share as PNG';button.setAttribute('aria-label','Share '+titleOf(node)+' as PNG');
    button.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();openShare(node,button)});
-   if(head&&!head.matches('h3,h4'))head.append(button);else{node.classList.add('vxShareAnchor');button.classList.add('vxShareCorner');node.append(button)}
+   if(home&&pitch){button.classList.add('vxPitchShare');pitch.prepend(button)}
+   else if(head&&!head.matches('h3,h4'))head.append(button);else{node.classList.add('vxShareAnchor');button.classList.add('vxShareCorner');node.append(button)}
    targets.set(node,button);
  }
 }
@@ -117,7 +134,7 @@ function loadRenderer(){
  });
  return renderer;
 }
-const excluded='.vxShareButton,.tools,.manualDetails,.idBar,.sourceLine,.vxPager,.mp-profileclose,.vxTeamClose,.mp-profile-actions,.mp-proftabs,.vxPageNav,.matrixSwipe,.vxPager button,.mp-controls,.mp-infobtn,script,iframe,video,input,select,textarea';
+const excluded='.vxShareButton,.vxChipClose,.tools,.manualDetails,.idBar,.sourceLine,.vxPager,.mp-profileclose,.vxTeamClose,.mp-profile-actions,.mp-proftabs,.vxPageNav,.matrixSwipe,.vxPager button,.mp-controls,.mp-infobtn,script,iframe,video,input,select,textarea';
 const expand='.teamTable,.tableWrap,.vxHomeScroll,.mp-tablewrap,.vxProfileFixtureScroll,.mp-weektable,.vx-scroll,.mp-chart,.mp-profilefixtures';
 function safeClone(node){
  const copy=node.cloneNode(true),src=[node,...node.querySelectorAll('*')],dst=[copy,...copy.querySelectorAll('*')];

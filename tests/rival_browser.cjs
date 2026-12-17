@@ -658,6 +658,11 @@ const {execFileSync}=require('node:child_process');
     const reset=await home.locator('.pitchHead').evaluate(e=>{const h=e.querySelector('h2'),b=e.querySelector('.vxHomeReset'),r=h.getBoundingClientRect(),q=b.getBoundingClientRect(),p=e.getBoundingClientRect();return {label:b.textContent,ok:r.right<=q.left+1&&q.left>=p.left&&q.right<=p.right+1&&r.top<q.bottom&&r.bottom>q.top&&h.scrollWidth<=h.clientWidth+1&&q.height>=24,tools:e.querySelectorAll('.tools button:not(.vxHomeReset)').length}});
     assert.deepEqual(reset,{label:'Reset',ok:true,tools:0},'Compact reset heading '+width);
     assert.equal(await home.locator('.manualDetails').getAttribute('open'),null);
+    const share=home.locator(':scope > .pitchWrap > .vxPitchShare');
+    await share.waitFor({state:'visible'});
+    assert.equal(await home.locator('.vxShareButton').count(),1);
+    assert.equal(await home.locator('.pitchHead .vxShareButton').count(),0);
+    assert(await share.evaluate(b=>{const r=b.getBoundingClientRect(),p=b.parentElement.getBoundingClientRect();return r.width>=36&&r.height>=36&&r.left>=p.left&&r.left-p.left<=12&&r.right<=p.right&&r.top>=p.top&&r.bottom<=p.bottom&&[...b.parentElement.querySelectorAll('.pCard')].every(c=>{const a=c.getBoundingClientRect();return r.right<=a.left||r.left>=a.right||r.bottom<=a.top||r.top>=a.bottom})}),'Share must not cover players at '+width);
   }
   const chipCheck=await page.evaluate(()=>{const old=state.homeChipHistory;try{state.homeChipHistory={manager:String(state.managerId),chips:[{name:'wildcard',event:4},{name:'bboost',event:19},{name:'3xc',event:21}],active:'',gw:19};return [vxHomeChipStatus('WC',19),vxHomeChipStatus('BB',19),vxHomeChipStatus('WC',20),vxHomeChipStatus('BB',20),vxHomeChipStatus('TC',20),vxHomeChipStatus('TC',21),vxHomeChipStatus('FH',21)]}finally{state.homeChipHistory=old}});
   assert.deepEqual(chipCheck,['used','used','unused','unused','unused','used','unused']);
@@ -677,6 +682,7 @@ const {execFileSync}=require('node:child_process');
   assert.equal(await page.locator('#pitch [data-home-mode=list]').getAttribute('aria-pressed'),'true');
   assert.equal(await home.getAttribute('data-home-view'),'list');
   assert.equal(await home.locator('.pCard').count(),15);
+  await home.locator('.pitchWrap > .vxPitchShare').waitFor({state:'visible'});
   await page.locator('#pitch .vxHomeTop').getByRole('button',{name:'Pitch',exact:true}).click();
   assert.equal(await page.locator('#pitch [data-home-mode=pitch]').getAttribute('aria-pressed'),'true');
   assert.equal(await home.getAttribute('data-home-view'),'pitch');
@@ -712,6 +718,9 @@ const {execFileSync}=require('node:child_process');
     assert.equal(await page.locator('#vxDashOther .benchRow .pCard').count(),4);
     assert.equal(await page.locator('#vxDashOther .stat').first().textContent(),'3');
     assert.equal(await page.locator('#pitch .scorebar .miniK').first().locator('b').textContent(),'45');
+    const historyShare=page.locator('#vxDashOther .pitchWrap .vxPitchShare');
+    await historyShare.waitFor({state:'visible'});
+    assert.equal(await home.locator('.vxShareButton').count(),1);
     const close=page.locator('#vxDashOther .pitchWrap .vxChipClose');
     assert.equal(await close.count(),1);
     for(const width of [320,375,768,1440]){
@@ -722,6 +731,8 @@ const {execFileSync}=require('node:child_process');
     assert.equal(await page.locator('#vxDashGw').textContent(),'Gameweek 15');
     assert.equal(await page.locator('#pitch .vxChipClose').count(),0);
     assert.equal(await page.locator('#vxDashOther .pCard').count(),0);
+    await home.locator(':scope > .pitchWrap > .vxPitchShare').waitFor({state:'visible'});
+    assert.equal(await home.locator('.vxShareButton').count(),1);
     assert.equal(await page.evaluate(()=>JSON.stringify({gw:state.gw,ids:state.squad.map(p=>p.id),bank:state.bank})),before);
   }
   await page.evaluate(()=>{state.homeChipHistory={manager:'123',chips:[],active:'3xc',gw:15};vxDashWeek=null;vxDashPaint()});

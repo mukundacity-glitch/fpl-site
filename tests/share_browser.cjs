@@ -29,7 +29,8 @@ const {execFileSync} = require('node:child_process');
  assert(download.suggestedFilename().endsWith('.png'));
  const bytes=readFileSync(await download.path());assert.equal(bytes.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
  await page.locator('#vxShareDialog .vxShareClose').click();
- await page.locator('.homeSquad .vxShareButton').click();
+ await page.locator('.homeSquad .pitchWrap > .vxPitchShare').click();
+ assert.equal(await page.locator('.homeSquad .sectionHead .vxShareButton').count(),0);
  await page.locator('#vxShareStatus').filter({hasText:'PNG ready'}).waitFor({timeout:45000});
  console.log('PNG export passed: full fixture matrix, pitch, PNG download',dimensions);
  }finally{await browser.close()}
