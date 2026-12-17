@@ -626,6 +626,15 @@ const {execFileSync}=require('node:child_process');
       return {inside:cards.every(c=>c.left>=pitch.left-1&&c.right<=pitch.right+1&&c.top>=pitch.top-1&&c.bottom<=pitch.bottom+1),noOverlap:rows.every(r=>r.every((c,i)=>!i||c.left>=r[i-1].right-1)),width:pitch.width,height:pitch.height,header:document.querySelector('header.top').getBoundingClientRect().right<=innerWidth+1};
     });
     assert(geo.inside&&geo.noOverlap&&geo.header&&geo.width<=width,'Home pitch layout '+width+' '+JSON.stringify(geo));
+    const summary=await page.locator('#pitch .vxHomeTop').evaluate(e=>{
+      const h=e.querySelector('.vxHomeHeadline').getBoundingClientRect(),m=e.querySelector('.scorebar').getBoundingClientRect(),a=e.querySelector('.vxHomeFuture').getBoundingClientRect();
+      const cards=[...e.querySelectorAll('.scorebar .miniK')].map(n=>n.getBoundingClientRect());
+      return {heading:e.querySelector('h2').textContent,labels:[...e.querySelectorAll('.scorebar .miniK span')].map(n=>n.textContent),count:cards.length,inside:cards.every(c=>c.left>=m.left-1&&c.right<=m.right+1&&c.top>=m.top-1&&c.bottom<=m.bottom+1),oneRow:cards.every(c=>Math.abs(c.top-cards[0].top)<2),wide:m.left>=h.right-1&&a.left>=m.right-1&&m.top<h.bottom&&h.top<m.bottom,narrow:m.top>=h.bottom-1,order:e.children[1].classList.contains('scorebar')};
+    });
+    assert.equal(summary.heading,'Gameweek 15');
+    assert.equal(summary.count,4);
+    assert(!summary.labels.includes('GW'),'Redundant GW metric must be absent');
+    assert(summary.order&&summary.inside&&summary.oneRow&&(width>=640?summary.wide:summary.narrow),'Home summary layout '+width+' '+JSON.stringify(summary));
   }
   await page.setViewportSize({width:375,height:812});
   await home.getByRole('button',{name:'List',exact:true}).click();
