@@ -41,6 +41,25 @@ def main():
                    "win_probability", "draw_probability", "loss_probability",
                    "expected_league_points", "status", "finished", "started", "market_weight")
         clean["rows"] = [{k: r[k] for k in allowed} for r in payload["rows"]]
+
+        # Keep the original schedule coverage and fixture identities; never
+        # publish provider URLs, credentials or raw provider responses.
+        supplement = payload.get("supplemental_schedule") or {}
+        event_fields = ("id", "type", "competition_code", "competition", "competition_name",
+                        "team_codes", "start_utc", "end_utc", "opponent",
+                        "opponent_code", "venue", "venue_basis")
+        coverage_fields = ("team_code", "from_utc", "through_utc")
+        clean["supplemental_schedule"] = {
+            "as_of_utc": supplement.get("as_of_utc") or payload["as_of_utc"],
+            "events": [{**{k: e[k] for k in event_fields if k in e},
+                        "source": "Canonical VORTEX verified competition schedule"}
+                       for e in supplement.get("events", [])],
+            "complete_club_coverage": [
+                {**{k: c[k] for k in coverage_fields if k in c},
+                 "source": "Canonical VORTEX verified coverage assertion"}
+                for c in supplement.get("complete_club_coverage", [])],
+        }
+
         clean["coverage"] = {"validated_future_sides": len(expected), "backtest_fixtures": result["backtest_fixtures"],
                              "market_fixtures": result["market_fixtures"]}
         dest.parent.mkdir(parents=True, exist_ok=True)
