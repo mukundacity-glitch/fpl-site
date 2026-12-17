@@ -694,6 +694,23 @@ const {execFileSync}=require('node:child_process');
    } finally{vxTrack.data=saved;if(old)vxLiveSafety.set(ctx.key,old);else vxLiveSafety.delete(ctx.key);vxTrackPaint(ctx)}
   });
   assert.deepEqual(liveSafetyCheck,{exact:'67 (-1)',changed:'—',stale:'—'});
+  const archiveCheck=await page.evaluate(()=>{
+    const ctx=vxTrackContext(),old=vxDeadlineEvents;
+    try{
+      const season='2026-08-21T17:30:00Z';
+      vxDeadlineEvents=[{id:1,deadline_time:season}];
+      const key=vxSafetyArchiveKey(ctx);
+      const final={id:+ctx.mid,gw:ctx.gw,season_key:season,net:66,safety:67,margin:-1,final:true,safety_verified:true};
+      vxSafetyArchiveWrite(ctx,final);
+      const saved=vxSafetyArchiveRead(ctx)?.safety;
+      const other=vxSafetyArchiveRead({...ctx,mid:'987654',key:'987654:'+ctx.gw});
+      vxDeadlineEvents=[{id:1,deadline_time:'2027-08-21T17:30:00Z'}];
+      const nextSeason=vxSafetyArchiveRead(ctx);
+      localStorage.removeItem(key);
+      return {saved,other,nextSeason};
+    }finally{vxDeadlineEvents=old}
+  });
+  assert.deepEqual(archiveCheck,{saved:67,other:null,nextSeason:null});
   const white={upper:'rgb(255, 255, 255)',upperText:'rgb(0, 0, 0)'};
   assert.deepEqual(trackerCheck,{negative:{tone:'negative',...white,color:'rgb(255, 255, 255)',bg:'rgb(208, 0, 50)',text:'67 (-1)'},zero:{tone:'positive',...white,color:'rgb(0, 0, 0)',bg:'rgb(66, 232, 120)',text:'67 (0)'},positive:{tone:'positive',...white,color:'rgb(0, 0, 0)',bg:'rgb(66, 232, 120)',text:'67 (+5)'},unknown:'unknown',unchanged:true});
   for(const width of [320,375,412,768,1024,1440,1920]){
@@ -929,7 +946,7 @@ const {execFileSync}=require('node:child_process');
       await calc.waitFor({state:'visible'});
       assert((await calc.textContent()).includes('Safety score42'));
       await calc.getByRole('button',{name:'Close safety calculation'}).click();
-      assert.equal(await calc.count(),0);
+      await calc.waitFor({state:'detached'});
     }
     assert.equal(await historicalTracker.locator('.vxTrackNet').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(255, 255, 255)');
     assert.equal(await home.locator('.vxShareButton').count(),1);

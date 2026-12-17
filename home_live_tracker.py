@@ -177,12 +177,18 @@ async def _historical_neighbours(mid, target, current_rank, gw, history, result)
     positions={max(1,int(r)) for r in (target*.65,target,target*1.35,center*.75,center,center*1.25)}
     sem=asyncio.Semaphore(4)
     seen_pages,seen_ids,observations,peers=set(),{mid},[],[]
+    deadline=time.monotonic()+14
     for _ in range(3):
+        if time.monotonic()>=deadline:
+            break
         pages=sorted({(r-1)//50+1 for r in positions}-seen_pages)[:6]
         if not pages or len(seen_ids)>=37:
             break
         seen_pages.update(pages)
-        batches=await asyncio.gather(*(rival_tracker.standings_page(p,sem) for p in pages))
+        try:
+            batches=await asyncio.wait_for(asyncio.gather(*(rival_tracker.standings_page(p,sem) for p in pages)),timeout=max(.1,deadline-time.monotonic()))
+        except asyncio.TimeoutError:
+            break
         ids=[]
         for page,rows in zip(pages,batches):
             for i in (0,len(rows)//2,len(rows)-1):
@@ -198,7 +204,13 @@ async def _historical_neighbours(mid, target, current_rank, gw, history, result)
                         return pos,h
                 except Exception:
                     pass
-        samples=await asyncio.gather(*(read(e,pos) for e,pos in ids))
+        tasks=[asyncio.create_task(read(e,pos)) for e,pos in ids]
+        done,pending=await asyncio.wait(tasks,timeout=max(.1,deadline-time.monotonic())) if tasks else (set(),set())
+        for task in pending:
+            task.cancel()
+        if pending:
+            await asyncio.gather(*pending,return_exceptions=True)
+        samples=[task.result() for task in done if not task.cancelled()]
         for sample in samples:
             if sample is None:
                 continue
@@ -408,9 +420,10 @@ function vxSafetyDetails(box){
  add('Previous total points',fmt(d.previous_total));add('Cutoff cumulative points',fmt(d.cutoff_total));
  add('Transfer tie-break adjustment',fmt(d.tie_break_extra));
  add('Safety score',Number.isInteger(d.safety)?fmt(d.safety):Number.isInteger(d.lo)&&Number.isInteger(d.hi)?d.lo+'–'+d.hi:Number.isInteger(d.lo)?'≥ '+d.lo:Number.isInteger(d.hi)?'≤ '+d.hi:'—');
- add('Safety margin',Number.isInteger(d.delta)?(d.delta>0?'+':'')+d.delta:d.bottom||'—');
+ const signed=n=>(n>0?'+':'')+n;
+ add('Safety margin',Number.isInteger(d.delta)?signed(d.delta):Number.isInteger(d.net)&&Number.isInteger(d.lo)&&Number.isInteger(d.hi)?signed(d.net-d.hi)+' to '+signed(d.net-d.lo):d.bottom||'—');
  add('Source',d.source||'Official FPL');
- add('Verification',d.verified?'Exact published cutoff':d.reason||'Awaiting coherent data');
+ add('Verification',d.verified?'Verified exact cutoff':d.reason||'Awaiting coherent data');
  dlg.addEventListener('click',e=>{if(e.target===dlg)dlg.close()});
  dlg.addEventListener('close',()=>{dlg.remove();box.querySelector('[data-safety]')?.focus({preventScroll:true})},{once:true});
  document.body.append(dlg);dlg.showModal();close.focus()
@@ -451,8 +464,8 @@ function vxTrackPaint(ctx,now=Date.now()){
  const valid=d&&String(d.id)===ctx.mid&&Number(d.gw)===ctx.gw&&d.fresh===true&&age!==null&&age<=180&&(d.started===true||d.live===true||d.final===true);
  const history=ctx.historical?vxDashHistory.get(ctx.key):null;
  const finalHistory=history?.final===true&&String(history.id)===ctx.mid&&Number(history.pick_gw)===ctx.gw;
- const archive=vxSafetyArchiveRead(ctx);
- const finished=vxFinalSafety.get(ctx.key)||archive;
+ let finished=vxFinalSafety.get(ctx.key);
+ if(!finished){const archive=vxSafetyArchiveRead(ctx);if(archive){vxFinalSafety.set(ctx.key,archive);finished=archive}}
  const published=finished?.final===true&&String(finished.id)===ctx.mid&&Number(finished.gw)===ctx.gw?finished:null;
  const net=Number.isInteger(published?.net)?published.net:valid&&Number.isInteger(d.net)?d.net:finalHistory&&Number.isInteger(history.live_net)?history.live_net:null;
  const liveHit=vxLiveSafety.get(ctx.key),ls=liveHit?.data;

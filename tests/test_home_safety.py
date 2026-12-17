@@ -84,3 +84,37 @@ class SafetyTests(unittest.TestCase):
         positions=next_sample_positions([(1000,900),(2000,2100)],1500)
         self.assertIn(1500,positions)
         self.assertTrue(all(p>=1 for p in positions))
+
+    def test_random_population_brackets_never_exclude_true_cutoff(self):
+        import random
+        rng=random.Random(20261217)
+        for _ in range(350):
+            # Complete toy populations with ties: compute the rank by counting
+            # strictly better score/transfer keys, then independently find the
+            # minimum integer score that holds the pre-GW rank.
+            size=35
+            prior_points=[rng.randrange(30,65) for _ in range(size)]
+            counts=[rng.randrange(0,6) for _ in range(size)]
+            nets=[rng.randrange(-5,35) for _ in range(size)]
+            totals=[a+b for a,b in zip(prior_points,nets)]
+            before_keys=[(p,0) for p in prior_points]
+            keys=[(p,-c) for p,c in zip(totals,counts)]
+            ranks0=[1+sum(b>a for b in before_keys) for a in before_keys]
+            ranks1=[1+sum(b>a for b in keys) for a in keys]
+            i=rng.randrange(size)
+            target=ranks0[i]
+            if target>=size:
+                continue
+            expected=next(n for n in range(-100,150) if 1+sum(keys[j]>(prior_points[i]+n,-counts[i]) for j in range(size) if j!=i)<=target)
+            histories=[hist(prior_points[j],nets[j],ranks0[j],ranks1[j],counts[j]) for j in range(size)]
+            result=finalized_rank_result(i+1,2,histories[i])
+            sample=[histories[j] for j in rng.sample([j for j in range(size) if j!=i],12)]
+            got=bound_with_histories(result,histories[i],sample)
+            if got["safety_lower"] is not None:
+                self.assertLessEqual(got["safety_lower"],expected)
+            if got["safety_upper"] is not None:
+                self.assertGreaterEqual(got["safety_upper"],expected)
+            if got["safety_verified"]:
+                self.assertEqual(got["safety"],expected)
+            complete=bound_with_histories(result,histories[i],[h for j,h in enumerate(histories) if j!=i])
+            self.assertEqual(complete["safety"],expected)
