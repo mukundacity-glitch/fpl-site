@@ -31,6 +31,7 @@ const {execFileSync}=require('node:child_process');
 
    if(url.pathname==='/api/raw/fixtures')return route.fulfill({json:[{id:1,event:15,team_h:1,team_a:2,kickoff_time:'2026-12-15T20:00:00Z',started:true,finished:true,team_h_score:2,team_a_score:1}]});
    if(/^\/assets\/chips\/(WC|BB|TC|FH)\.png$/.test(url.pathname))return route.fulfill({path:'.'+url.pathname,contentType:'image/png'});
+   if(url.pathname==='/1.png')return route.fulfill({path:'1.png',contentType:'image/png'});
    if(url.pathname==='/')return route.fulfill({body:html,contentType:'text/html'});
    if(url.pathname==='/silhouette.svg')return route.fulfill({body:'<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect width="20" height="20" fill="#336699"/></svg>',contentType:'image/svg+xml'});
    return route.fulfill({status:404,body:'{}',contentType:'application/json'});
@@ -52,8 +53,22 @@ const {execFileSync}=require('node:child_process');
   assert.equal(await page.locator('header.top .vxBrandPurpose').count(),0);
   for (const theme of ['dark','light']){
     await page.evaluate(t=>document.documentElement.dataset.theme=t,theme);
-    assert.equal(await page.locator('header.top .vxBrandTagline').evaluate(e=>getComputedStyle(e).color),'rgb(17, 17, 17)');
+    assert(await page.locator('header.top .vxBrandTagline').evaluate(e=>{const s=getComputedStyle(e);const probe=document.createElement('span');probe.style.color='var(--muted)';e.append(probe);const expected=getComputedStyle(probe).color;probe.remove();return s.backgroundColor==='rgba(0, 0, 0, 0)'&&s.color===expected}));
+    for(const width of [320,375,768,1024,1440,1920]){
+      await page.setViewportSize({width,height:900});
+      const layout=await page.locator('header.top').evaluate(async h=>{
+        const logo=h.querySelector('.brandLogo'),tag=h.querySelector('.vxBrandTagline'),actions=h.querySelector('.topActions');
+        await logo.decode();
+        const hr=h.getBoundingClientRect(),lr=logo.getBoundingClientRect(),tr=tag.getBoundingClientRect(),ar=actions.getBoundingClientRect();
+        const overlap=(a,b)=>a.left<b.right-.5&&a.right>b.left+.5&&a.top<b.bottom-.5&&a.bottom>b.top+.5;
+        return {left:Math.abs(lr.left-hr.left)<=2,ratio:Math.abs(lr.width/lr.height-logo.naturalWidth/logo.naturalHeight)<.02,size:lr.width,height:hr.height,home:document.querySelector('#pitch').classList.contains('active'),inside:[lr,tr,ar].every(r=>r.left>=hr.left-1&&r.right<=hr.right+1&&r.top>=hr.top-1&&r.bottom<=hr.bottom+1),overlap:overlap(lr,tr)||overlap(lr,ar)||overlap(tr,ar)};
+      });
+      assert(layout.left&&layout.ratio&&layout.inside&&!layout.overlap,'header geometry '+theme+' '+width+' '+JSON.stringify(layout));
+      assert(layout.height<=(width<=650&&layout.home?48:width<=350?58:width<=650?60:80)+1,'header grew '+width);
+      assert(layout.size>(width<=650&&layout.home?110:width<=350?125:width<=650?132:180),'logo not enlarged '+width);
+    }
   }
+  await page.setViewportSize({width:1440,height:900});
   await page.evaluate(()=>document.documentElement.dataset.theme='dark');
   const community=page.locator('#vxCommunityStrip');
   await community.waitFor();

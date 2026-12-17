@@ -247,7 +247,7 @@ def apply_shared_theme_toggle(page):
 def apply_header_branding(page):
     """Use the original logo as the sole wordmark, with a readable compact lockup."""
     old = '<div class="brand"><img class="brandLogo" src="/logo.png" alt="FPL VORTEX logo"><div class="brandText"><h1 class="wordmark">FPL VORTEX</h1><small>LIVE SQUAD INTELLIGENCE</small></div></div>'
-    new = '<div class="brand vxBrand"><div class="vxBrandLockup"><img class="brandLogo" src="/1.png" alt="FPL VORTEX" width="2172" height="724" decoding="async" fetchpriority="high"><h1 class="vxBrandTagline">LIVE SQUAD INTELLIGENCE</h1></div></div>'
+    new = '<div class="brand vxBrand"><div class="vxBrandLockup"><img class="brandLogo" src="/1.png" alt="FPL VORTEX" width="2172" height="724" decoding="async" fetchpriority="high"></div></div><h1 class="vxBrandTagline">LIVE SQUAD INTELLIGENCE</h1>'
     page = _replace_once(page, old, new)
     page = _replace_once(page, '<button id="installBtn"', '<div id="vxDeadline" class="vxDeadline" aria-label="Official FPL deadline"><small id="vxDeadlineTitle">FPL DEADLINE</small><div id="vxDeadlineClock">—</div></div><button id="installBtn"')
     css = """
@@ -257,18 +257,21 @@ def apply_header_branding(page):
 .top .vxDeadline small{font-size:9px;line-height:1.05;font-weight:850;letter-spacing:.3px;color:#8debbf;white-space:nowrap}
 .top .vxDeadline #vxDeadlineClock{font-size:15px;line-height:1.1;font-weight:900;font-variant-numeric:tabular-nums;white-space:nowrap}
 @media(max-width:400px){.top .vxDeadline{min-width:86px;padding:4px}.top .vxDeadline small{font-size:8px}.top .vxDeadline #vxDeadlineClock{font-size:12px}.top .topActions{gap:3px!important}}
-.top .vxBrand{display:flex!important;flex:0 1 auto;align-items:center!important;gap:12px;min-width:0}
-.top .vxBrandLockup{display:flex;flex-direction:column;align-items:center;gap:0;min-width:0;width:180px;flex:none}
-.top .vxBrand .brandLogo{display:block;width:100%!important;max-width:none!important;height:auto!important;max-height:60px!important;object-fit:contain!important;filter:none!important}
-.top .vxBrandTagline{display:block;width:100%;margin:0!important;padding:3px 2px;border-radius:3px;background:#f8fafc;color:#111!important;-webkit-text-fill-color:#111!important;font-size:9px!important;font-weight:850;letter-spacing:0!important;text-align:center;white-space:nowrap;line-height:1.2!important}
-.top:has(.vxBrand){height:auto!important;min-height:0!important;padding-block:2px!important;align-items:center}
+.top:has(.vxBrand){display:grid!important;grid-template-columns:minmax(0,225px) minmax(0,1fr) auto;grid-template-areas:"logo tagline actions";height:80px!important;min-height:0!important;padding-block:2px!important;padding-left:0!important;align-items:center;gap:6px!important;flex-wrap:nowrap!important}
+.top .vxBrand{grid-area:logo;display:flex!important;align-items:center!important;justify-content:flex-start!important;min-width:0;width:100%;height:100%;gap:0!important}
+.top .vxBrandLockup{display:flex;align-items:center;justify-content:flex-start;min-width:0;width:100%;height:100%}
+.top .vxBrand .brandLogo{display:block;width:100%!important;max-width:225px!important;height:auto!important;max-height:100%!important;aspect-ratio:3/1;object-fit:contain!important;object-position:left center;filter:none!important;background:transparent}
+.top .vxBrandTagline{grid-area:tagline;justify-self:start;display:block;max-width:100%;margin:0!important;padding:0;background:transparent;color:var(--muted)!important;font-size:10px!important;font-weight:850;letter-spacing:.025em!important;text-align:left;white-space:normal;line-height:1.2!important}
+.top:has(.vxBrand)>.topActions{grid-area:actions;justify-self:end}
 @media(max-width:650px){
- .top .vxBrand{gap:3px!important;flex-direction:column;align-items:flex-start!important;flex:0 1 auto!important}
- .top .vxBrandLockup{width:132px}
- .top .vxBrand .brandLogo{height:auto!important;width:100%!important;max-height:44px!important}
- .top .vxBrandTagline{font-size:7px!important;padding:2px 1px}
+ .top:has(.vxBrand){grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;grid-template-areas:"logo tagline" "logo actions";height:60px!important;gap:1px 5px!important;align-content:center}
+ .top .vxBrand .brandLogo{max-width:165px!important}
+ .top .vxBrandTagline{justify-self:end;align-self:end;text-align:right;font-size:8px!important;white-space:nowrap}
+ .top:has(.vxBrand)>.topActions{align-self:start}
 }
-@media(max-width:350px){.top .vxBrandLockup{width:125px}.top .vxBrandTagline{font-size:6.7px!important}.top .vxBrand .brandLogo{height:auto!important;max-height:42px!important}}
+@media(max-width:350px){.top:has(.vxBrand){height:58px!important}.top .vxBrand .brandLogo{max-width:156px!important}.top .vxBrandTagline{font-size:7px!important}}
+@media(max-width:650px){body:has(#pitch.active) .top:has(.vxBrand){height:48px!important;padding-block:1px!important}body:has(#pitch.active) .top .vxBrand .brandLogo{max-width:132px!important}body:has(#pitch.active) .top .vxBrandTagline{font-size:7px!important}}
+
 """
     return _replace_once(page, "</style></head>", css + "\n</style></head>")
 
