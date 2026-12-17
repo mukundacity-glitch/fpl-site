@@ -37,6 +37,18 @@ CARD_PAIRS = [
 ]
 JS = r"""
 let vxHomeMode='pitch';
+function vxHomeFt(){
+ const f=state.homeFt, mid=String(state.managerId||'');
+ if(f&&f.manager===mid&&f.gw===Number(state.gw)&&Number.isInteger(f.value)&&f.value>=0&&f.value<=5)
+  return {value:f.value,tip:'Estimated opening free transfers for GW'+(f.gw+1)+' from published FPL history; private transfers not visible'};
+ if(mid)return {value:'—',tip:'Free transfers unavailable until public history is synchronized'};
+ const raw=localStorage.getItem(PLANNER_FT_KEY),n=raw===null?null:Number(raw);
+ return Number.isInteger(n)&&n>=0&&n<=5?{value:n,tip:'Saved planner allowance; not an authenticated FPL balance'}:{value:'—',tip:'Set free transfers in the planner'};
+}
+function vxHomeFtCard(){
+ const f=vxHomeFt();
+ return '<div class="miniK" title="'+esc(f.tip)+'"><b>'+esc(f.value)+'</b><span>FT</span></div>';
+}
 function vxHomeSetMode(mode){
  if(!['pitch','list'].includes(mode))return;
  const squad=document.querySelector('#pitch .homeSquad[data-home-view]');
@@ -51,7 +63,7 @@ CSS = r"""
 #pitch .vxHomeTop{background:linear-gradient(135deg,var(--panel),var(--panel2));border:1px solid var(--line);border-radius:14px;padding:5px 8px;margin:3px 0 4px}
 #pitch .vxHomeTop{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"heading action" "metrics metrics";align-items:center;gap:3px 8px}
 #pitch .vxHomeHeadline{grid-area:heading;min-width:0;margin:0}
-#pitch .vxHomeTop .scorebar{grid-area:metrics;min-width:0;grid-template-columns:repeat(4,minmax(0,1fr))}
+#pitch .vxHomeTop .scorebar{grid-area:metrics;min-width:0;grid-template-columns:repeat(5,minmax(0,1fr))}
 #pitch .vxHomeFuture{grid-area:action;justify-self:end}
 @media(min-width:640px){
  #pitch .vxHomeTop{grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"heading metrics action"}
@@ -147,6 +159,14 @@ def apply(page):
     if page.count(duplicate_gw) != 1:
         raise RuntimeError("Home gameweek summary anchor changed")
     page = page.replace(duplicate_gw, "", 1)
+    ft_anchor = """<span>${rank?'RANK':'SQUAD'}</span></div></div>"""
+    if page.count(ft_anchor) != 1:
+        raise RuntimeError("Home FT anchor changed")
+    page = page.replace(ft_anchor, """<span>${rank?'RANK':'SQUAD'}</span></div>${vxHomeFtCard()}</div>""", 1)
+    sync_anchor = "state.history=d.history||state.history;state.homeHit="
+    if page.count(sync_anchor) != 1:
+        raise RuntimeError("Home FT sync anchor changed")
+    page = page.replace(sync_anchor, "state.history=d.history||state.history;state.homeFt=d.public_picks_available?{manager:String(mid),gw:Number(d.gw),value:d.home_next_ft}:null;state.homeHit=", 1)
     page = _patch(page, "function renderPitchInner(){", RENDER_PAIRS, JS)
     page = _patch(page, "function pcard(p,benchIndex=-1){", CARD_PAIRS)
     if page.count("</style></head>") != 1:

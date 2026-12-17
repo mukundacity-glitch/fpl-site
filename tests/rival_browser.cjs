@@ -613,6 +613,11 @@ const {execFileSync}=require('node:child_process');
     // Suppress unrelated network refresh in this isolated layout fixture.
     homeAfter=()=>{};saveSnapshot=()=>{};renderPitchInner();vxEnhancePlayers();
   });
+  await page.evaluate(()=>{state.managerId='123';state.homeFt={manager:'123',gw:15,value:3};renderPitchInner()});
+  assert.equal(await page.locator('#pitch .scorebar .miniK').last().locator('b').textContent(),'3');
+  await page.evaluate(()=>{state.homeFt={manager:'different',gw:15,value:5};renderPitchInner()});
+  assert.equal(await page.locator('#pitch .scorebar .miniK').last().locator('b').textContent(),'—');
+  await page.evaluate(()=>{state.homeFt={manager:'123',gw:15,value:2};renderPitchInner()});
   const home=page.locator('#pitch .homeSquad');
   assert.equal(await home.locator('.pitchRows .pCard').count(),11);
   assert.equal(await home.locator('.benchRow .pCard').count(),4);
@@ -632,7 +637,8 @@ const {execFileSync}=require('node:child_process');
       return {heading:e.querySelector('h2').textContent,labels:[...e.querySelectorAll('.scorebar .miniK span')].map(n=>n.textContent),count:cards.length,inside:cards.every(c=>c.left>=m.left-1&&c.right<=m.right+1&&c.top>=m.top-1&&c.bottom<=m.bottom+1),oneRow:cards.every(c=>Math.abs(c.top-cards[0].top)<2),wide:m.left>=h.right-1&&a.left>=m.right-1&&m.top<h.bottom&&h.top<m.bottom,narrow:m.top>=h.bottom-1,order:e.children[1].classList.contains('scorebar')};
     });
     assert.equal(summary.heading,'Gameweek 15');
-    assert.equal(summary.count,4);
+    assert.equal(summary.count,5);
+    assert.equal(summary.labels.at(-1),'FT');
     assert(!summary.labels.includes('GW'),'Redundant GW metric must be absent');
     assert(summary.order&&summary.inside&&summary.oneRow&&(width>=640?summary.wide:summary.narrow),'Home summary layout '+width+' '+JSON.stringify(summary));
   }

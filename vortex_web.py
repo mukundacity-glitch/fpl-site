@@ -253,6 +253,27 @@ def web_html():
     return home_premium.apply(apply_premium_theme(plan_pitch_controls.apply(mini_league.apply(rival_tracker.apply(graphic_share.apply(page))))))
 
 
+def home_next_ft(data):
+    """Reuse the existing published-history estimator; never infer a private balance."""
+    if not data.get("public_picks_available"):
+        return None
+    gw = data.get("gw")
+    entry = data.get("entry") or {}
+    history = data.get("history") or {}
+    first = entry.get("started_event")
+    if type(gw) is not int or type(first) is not int:
+        return None
+    rows = list(history.get("current") or [])
+    chips = list(history.get("chips") or [])
+    eh = data.get("entry_history") or {}
+    if eh.get("event") == gw and type(eh.get("event_transfers")) is int and type(eh.get("event_transfers_cost")) is int:
+        rows = [r for r in rows if r.get("event") != gw] + [eh]
+        chips = [r for r in chips if r.get("event") != gw]
+        if data.get("active_chip"):
+            chips.append({"event": gw, "name": data["active_chip"]})
+    return rival_tracker.estimate_ft({"current": rows, "chips": chips}, first, gw)
+
+
 def _response(environ, start_response, code, body, content_type="application/json; charset=utf-8", extra=()):
     headers = [("Content-Type", content_type), ("Cache-Control", "no-store"),
                ("X-Content-Type-Options", "nosniff"), ("X-Frame-Options", "DENY"),
@@ -456,7 +477,12 @@ def app(environ, start_response):
             request.do_GET()
         if request.code >= 500:
             return err(502, "VORTEX could not complete the request.")
-        return _response(environ, start_response, request.code, request.wfile.getvalue(), request.content_type)
+        response_body = request.wfile.getvalue()
+        if method == "GET" and request.code == 200 and re.fullmatch(r"/api/manager/[1-9][0-9]{0,7}", path):
+            data = json.loads(response_body)
+            data["home_next_ft"] = home_next_ft(data)
+            response_body = json.dumps(data, ensure_ascii=False).encode()
+        return _response(environ, start_response, request.code, response_body, request.content_type)
     except Exception:
         return err(500, "Hosted request failed.")
     finally:

@@ -116,6 +116,24 @@ click();assert.equal(theme,'dark');assert.equal(stored,'dark');assert.equal(labe
         run = subprocess.run(["node", "-e", harness], capture_output=True, text=True, timeout=10)
         self.assertEqual(run.returncode, 0, run.stderr)
 
+    def test_home_free_transfers_from_public_history(self):
+        from vortex_web import home_next_ft, web_html
+        data = {"public_picks_available": True, "gw": 3,
+                "entry": {"started_event": 1},
+                "history": {"current": [
+                    {"event": 1, "event_transfers": 0, "event_transfers_cost": 0},
+                    {"event": 2, "event_transfers": 0, "event_transfers_cost": 0}],
+                    "chips": []},
+                "entry_history": {"event": 3, "event_transfers": 1, "event_transfers_cost": 0}}
+        self.assertEqual(home_next_ft(data), 2)
+        data["active_chip"] = "wildcard"
+        self.assertEqual(home_next_ft(data), 2)
+        data["entry_history"]["event_transfers_cost"] = 4
+        self.assertIsNone(home_next_ft(data))
+        data["public_picks_available"] = False
+        self.assertIsNone(home_next_ft(data))
+        self.assertIn("${vxHomeFtCard()}", web_html())
+
     def test_actual_homepage(self):
         result = self.request()
         self.assertEqual(result["status"], 200)
