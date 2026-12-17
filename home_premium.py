@@ -578,6 +578,7 @@ CSS = r"""
 #pitch .homeSquad .vxHomeManager #pitchManager{width:clamp(83px,10vw,116px)!important;max-width:100%;min-width:0!important;margin:0!important;min-height:32px!important;padding:4px 6px!important;font-size:13px!important;line-height:1.2;box-sizing:border-box;font-variant-numeric:tabular-nums}
 #pitch .homeSquad .vxHomeManager #pitchManager:focus-visible{outline:2px solid var(--vx-accent,#5ddce7);outline-offset:1px}
 #pitch .homeSquad #vxDashOther .sectionHead{flex-wrap:wrap}
+@media(max-width:350px){#pitch #vxDashOther .vxFutureHeading .vxHomeIdentity{gap:3px}#pitch #vxDashOther .vxFutureHeading .vxHomeManager #pitchManager{width:86px!important;padding-inline:3px!important}#pitch #vxDashOther .vxFutureHeading .vxHomeReset{padding:3px 4px!important;font-size:10px!important;min-width:0!important}#pitch #vxDashOther .vxFutureHeading .vxHomeResetTools{gap:2px!important}}
 @media(max-width:520px){#pitch .homeSquad .vxHomeIdentity{gap:4px}#pitch .homeSquad .vxHomeManager #pitchManager{font-size:16px!important;width:90px!important}}
 #pitch .homeSquad[data-home-view=list] .pitchWrap{height:auto!important;background:var(--panel)!important;padding:4px!important;border:1px solid var(--line)!important}
 #pitch .homeSquad[data-home-view=list] .pitchWrap:before,#pitch .homeSquad[data-home-view=list] .pitchWrap:after,#pitch .homeSquad[data-home-view=list] .pitchWrap>:not(.pitchRows){display:none}
