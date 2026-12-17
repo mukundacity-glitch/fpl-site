@@ -168,7 +168,7 @@ click();assert.equal(theme,'dark');assert.equal(stored,'dark');assert.equal(labe
         functions = page[start:end]
         harness = """
 const assert=require('node:assert/strict');
-let state={teamMatrix:null},calls=0,release;
+let state={teamMatrix:null},HOME={},calls=0,release;
 const localStorage={removeItem(){}};
 const api=async()=>{calls++;return new Promise(r=>{release=r})};
 """ + functions + """
