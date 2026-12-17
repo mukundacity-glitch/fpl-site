@@ -6,7 +6,7 @@ import math
 import os
 import time
 from threading import Lock
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -14,7 +14,9 @@ ROOT = Path(__file__).resolve().parent
 DEFAULT_FEED = ROOT / "data" / "fdr" / "forecasts.json"
 MAX_AGE = timedelta(hours=12)
 SOURCE = "VORTEX canonical FDR"
-FEED_URL = "https://raw.githubusercontent.com/mukundacity-glitch/fpl-site/main/data/fdr/forecasts.json"
+FEED_URL = ("https://api.github.com/repos/mukundacity-glitch/fpl-site/"
+            "contents/data/fdr/forecasts.json?ref=main")
+TOKEN_ENV = "VORTEX_GITHUB_READ_TOKEN"
 
 class FDRUnavailable(RuntimeError):
     """A fixture cannot be scored without the fresh canonical model."""
@@ -24,9 +26,24 @@ _last_feed = None
 _retry_at = 0.0
 
 
-def _download_feed(url=FEED_URL):
-    request = Request(url, headers={"Accept": "application/vnd.github.raw+json", "User-Agent": "VORTEX-FDR-site", "Cache-Control": "no-cache"})
-    with urlopen(request, timeout=8) as response:
+class _NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        # Never forward the repository credential to another URL.
+        return None
+
+
+def _download_feed():
+    token = os.environ.get(TOKEN_ENV, "").strip()
+    if not token:
+        raise ValueError("Private FDR read credential not configured")
+    request = Request(FEED_URL, headers={
+        "Accept": "application/vnd.github.raw+json",
+        "Authorization": "Bearer " + token,
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": "VORTEX-FDR-site",
+        "Cache-Control": "no-cache",
+    })
+    with build_opener(_NoRedirect()).open(request, timeout=8) as response:
         data = response.read(2_000_001)
     if len(data) > 2_000_000:
         raise ValueError("Forecast feed exceeds size limit")
@@ -40,16 +57,16 @@ def _remote_payload():
         if now >= _retry_at:
             try:
                 payload = _download_feed()
-                # The raw CDN can lag a successful refresh. Read the same file
-                # via Contents only on expiry, never bypass row validation.
-                if isinstance(payload, dict) and payload.get("as_of_utc"):
-                    age = datetime.now(timezone.utc) - instant(payload["as_of_utc"])
-                    if age > MAX_AGE:
-                        payload = _download_feed(
-                            "https://api.github.com/repos/mukundacity-glitch/fpl-site/"
-                            "contents/data/fdr/forecasts.json?ref=main"
-                        )
-            except (OSError, ValueError):
+                # The Contents endpoint reads the current private main feed.
+                # Reject stale or malformed refreshes before replacing the cache.
+                if not isinstance(payload, dict) or payload.get("execution_mode") != "live" or payload.get("stale") is not False:
+                    raise ValueError("Not a fresh live export")
+                for key in ("as_of_utc", "prediction_as_of_utc", "generated_at_utc"):
+                    stamp = instant(payload[key])
+                    checked_at = datetime.now(timezone.utc)
+                    if stamp > checked_at + timedelta(minutes=5) or checked_at - stamp > MAX_AGE:
+                        raise ValueError("Forecast timestamp outside freshness window")
+            except (OSError, ValueError, KeyError, TypeError, OverflowError):
                 _retry_at = now + 20
                 if _last_feed is None:
                     raise
