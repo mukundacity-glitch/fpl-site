@@ -200,6 +200,46 @@ html[data-theme=light] .top .themeSw button.on{background:#d4e8ef;color:#105c73}
 #mpResetDialog h3{font-weight:800;color:var(--text)}
 #mpResetDialog p{color:var(--muted)}
 @media(prefers-reduced-motion:reduce){.page button,.page a,.footer .tab{transition:none!important;animation:none!important}}
+/* VORTEX V4 ANALYTICS PRESENTATION — isolated, desktop-first.
+   Preserve existing component layout, photos, fixture fills, actions and mobile
+   card breakpoints. Do not change global font size or any data/JS contract. */
+#players .vx-heading h2{font-size:clamp(21px,1.65vw,32px);font-weight:850;line-height:1.2}
+#players .vx-heading small{line-height:1.45}
+#players .vx-table{font-variant-numeric:tabular-nums}
+#players .vx-scroll{scrollbar-gutter:stable}
+#players .vx-tools :is(input,select):focus-visible,#players .vx-btn:focus-visible{
+  outline:2px solid var(--vx-accent);outline-offset:2px
+}
+@media(min-width:1100px){
+  #players .vx-heading{padding-block:14px 10px}
+  #players .vx-toolbar{gap:10px;padding-block:8px 14px}
+  #players .vx-kpi{gap:12px}
+  #players .vx-kpi>div{padding:12px}
+  #players .vx-kpi b{font-size:clamp(20px,1.45vw,30px)}
+  #players .vx-kpi small{font-size:12px}
+  #players .vx-table th,#players .vx-table td{padding-block:8px;font-size:14px;line-height:1.4}
+  #players .vx-table th{font-weight:750}
+  #players .vx-tools :is(input,select),#players .vx-btn{min-height:40px}
+  #pitch .vxHomeTable th,#pitch .vxHomeTable td{font-variant-numeric:tabular-nums}
+}
+@media(min-width:2560px){
+  #players .vx-heading h2{font-size:36px}
+  #players .vx-heading small{font-size:17px}
+  #players .vx-kpi b{font-size:34px}
+  #players .vx-kpi small{font-size:16px}
+  #players .vx-table th,#players .vx-table td{font-size:19px;padding:10px 12px}
+  #players .vx-table th small{font-size:15px}
+  #players .vx-tools :is(input,select),#players .vx-btn{font-size:18px;min-height:48px}
+  #pitch .vxHomeTable th,#pitch .vxHomeTable td{font-size:18px}
+}
+@media(max-width:560px){
+  #players .vx-heading h2{font-size:19px}
+  #players .vx-scroll{scrollbar-gutter:auto}
+}
+@media(prefers-reduced-motion:reduce){
+  #players :is(button,a,input,select){animation:none!important;transition:none!important}
+}
+
 """
 
 
