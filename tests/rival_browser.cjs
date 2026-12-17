@@ -749,6 +749,26 @@ const {execFileSync}=require('node:child_process');
   assert.deepEqual(archiveCheck,{saved:67,rejected:67,notPainted:'—',other:null,nextSeason:null});
   const white={upper:'rgb(255, 255, 255)',upperText:'rgb(0, 0, 0)'};
   assert.deepEqual(trackerCheck,{negative:{tone:'negative',...white,color:'rgb(255, 255, 255)',bg:'rgb(208, 0, 50)',text:'67 (-1)'},zero:{tone:'positive',...white,color:'rgb(0, 0, 0)',bg:'rgb(66, 232, 120)',text:'67 (0)'},positive:{tone:'positive',...white,color:'rgb(0, 0, 0)',bg:'rgb(66, 232, 120)',text:'67 (+5)'},unknown:'unknown',unchanged:true});
+  // Reproduce a mutable entry rank differing from the finalized GW history.
+  const steady=await page.evaluate(async()=>{
+    const ctx=vxTrackContext(),box=ctx.pitch.querySelector('.vxLiveTracker'),old={...vxTrack},oldFinal=vxFinalSafety.get(ctx.key),oldRetry=vxFinalRetry.get(ctx.key),now=Date.now();
+    try{
+      vxFinalSafety.set(ctx.key,{id:+ctx.mid,gw:ctx.gw,net:66,rank:164130,previous_rank:161499,rank_change:-2631,safety:67,margin:-1,safety_verified:true,final:true});
+      vxFinalRetry.set(ctx.key,now+300000);
+      const seen=[];
+      for(let i=0;i<12;i++){
+        vxTrack.key=ctx.key;vxTrack.received=now;vxTrack.data={id:+ctx.mid,gw:ctx.gw,net:66,rank:164129,rank_kind:'published',rank_gw:null,final:true,started:true,live:false,fresh:true,source_time:now/1000,server_time:now/1000};
+        await vxTrackTick(now+i*1000);
+        seen.push({net:box.querySelector('[data-net]').textContent,safety:box.querySelector('[data-safety]').textContent,tone:box.dataset.tone,retry:vxFinalRetry.get(ctx.key),same:box===ctx.pitch.querySelector('.vxLiveTracker')});
+      }
+      return seen.every(x=>x.net==='66'&&x.safety==='67 (-1)'&&x.tone==='negative'&&x.retry===now+300000&&x.same);
+    }finally{
+      Object.assign(vxTrack,old);if(oldFinal)vxFinalSafety.set(ctx.key,oldFinal);else vxFinalSafety.delete(ctx.key);
+      if(oldRetry!==undefined)vxFinalRetry.set(ctx.key,oldRetry);else vxFinalRetry.delete(ctx.key);
+      vxTrackPaint(ctx);
+    }
+  });
+  assert.equal(steady,true,'Finalized safety must survive a conflicting entry rank and repeated ticks without resetting retry');
   for(const width of [320,375,412,768,1024,1440,1920]){
    await page.setViewportSize({width,height:900});
    const geometry=await tracker.evaluate(e=>{
@@ -990,6 +1010,12 @@ const {execFileSync}=require('node:child_process');
     assert.equal(await historicalTracker.locator('[data-net]').textContent(),'45');
     await historicalTracker.locator('[data-safety]').filter({hasText:gw===11?'42 (+3)':gw===10?'≥46 (≤-1)':'≤45 (≥0)'}).waitFor();
     assert.equal(await historicalTracker.getAttribute('data-tone'),gw===10?'negative':'positive');
+    const stableHistory=await historicalTracker.evaluate(e=>{
+      const before=e.querySelector('[data-safety]').textContent,pitch=e.parentElement,card=pitch.querySelector('.pCard');
+      for(let n=0;n<5;n++)vxDashPaint();
+      return e.isConnected&&pitch===document.querySelector('#vxDashOther .pitchWrap')&&card===pitch.querySelector('.pCard')&&e.querySelector('[data-safety]').textContent===before;
+    });
+    assert.equal(stableHistory,true,'Historical pitch and safety must survive unchanged repaints');
     if(gw===11){
       await historicalTracker.locator('[data-safety]').click();
       const calc=page.locator('#vxSafetyCalc');

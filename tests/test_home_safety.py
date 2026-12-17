@@ -7,6 +7,33 @@ def hist(prev, net, prior_rank, rank, transfers=0, chip=None):
             "chips":[{"event":2,"name":chip}] if chip else []}
 
 class SafetyTests(unittest.TestCase):
+    def test_final_snapshot_uses_dated_rank_not_mutable_entry(self):
+        import asyncio
+        import time
+        from unittest.mock import AsyncMock, patch
+        import home_live_tracker as tracker
+        # A later entry summary can differ by a rank from the finalized GW.
+        for gw in (2, 15, 28):
+            with self.subTest(gw=gw):
+                history=hist(885,66,161499,164130)
+                history["current"][0]["event"]=gw-1
+                history["current"][1]["event"]=gw
+                boot={"events":[{"id":gw,"finished":True,"data_checked":True}]}
+                stamps={"bootstrap-static/":time.time(),"entry/1/history/":time.time()}
+                entry=AsyncMock(return_value={"id":1,"summary_overall_rank":164129})
+                live=AsyncMock(side_effect=AssertionError("Final GW must not need live data"))
+                with patch.object(tracker.vx,"bootstrap",AsyncMock(return_value=boot)), \
+                     patch.object(tracker.vx,"live_target_gw",return_value=gw), \
+                     patch.object(tracker.vx,"manager_history",AsyncMock(return_value=history)), \
+                     patch.object(tracker.vx,"manager_entry",entry), \
+                     patch.object(tracker.vx,"live_manager",live), \
+                     patch.object(tracker.vx,"CACHE_META",stamps):
+                    data=asyncio.run(tracker.snapshot(1))
+                    self.assertEqual((data["net"],data["rank"],data["rank_gw"]),(66,164130,gw))
+                    self.assertTrue(data["fresh"] and data["final"])
+                    entry.assert_not_awaited()
+                    live.assert_not_awaited()
+
     def test_summary_skips_sampling_and_exact_cache_checks_official_rows(self):
         import asyncio
         import time
