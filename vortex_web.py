@@ -451,6 +451,29 @@ def app(environ, start_response):
     if not slots.acquire(timeout=5):
         return err(429, "Hosted preview is busy. Retry shortly.", [("Retry-After", "5")])
     try:
+        # Isolated authenticated migration probe. It cannot activate any existing
+        # forecast page or select the former models as a fallback.
+        if path == "/api/hub/vortex-math-candidate" and method in ("GET", "HEAD"):
+            from vortex_math_bridge import current_candidate, EditionUnavailable, SOURCE_NAME, ENGINE_COMMIT
+            try:
+                boot = asyncio.run(vortex.bootstrap())
+                fixtures = asyncio.run(vortex.fixtures())
+                candidate = current_candidate(boot, fixtures)
+                gw = candidate.gameweek
+                players = [candidate.project(int(p["id"]), gw) for p in boot["elements"]]
+                team_sides = [r for t in boot["teams"] for r in candidate.team_rows(int(t["id"]), gw)]
+                payload = dict(status="partial" if any(p["coverage"]=="pending" for p in players) else "ok",
+                               release_status="candidate_not_production", model=SOURCE_NAME,
+                               engine_commit=ENGINE_COMMIT, source_ref=candidate.source_ref,
+                               gameweek=gw, calculated_at=candidate.calculated_at,
+                               target_deadline=candidate.deadline, players=players, team_sides=team_sides)
+                return _response(environ, start_response, 200, json.dumps(payload, allow_nan=False).encode())
+            except (EditionUnavailable, OSError, RuntimeError, ValueError, KeyError, TypeError, ImportError) as exc:
+                diagnostic = (exc if isinstance(exc, EditionUnavailable) else EditionUnavailable("Candidate unavailable")).diagnostic
+                payload = dict(status="unavailable", release_status="candidate_not_production", model=SOURCE_NAME,
+                               diagnostics=[diagnostic],
+                               data_note=diagnostic["reason"]+" No legacy forecast substituted.")
+                return _response(environ, start_response, 503, json.dumps(payload, allow_nan=False).encode())
         if path == "/api/hub/metrics" and method in ("GET", "HEAD"):
             from hub_inputs import planning
             try:

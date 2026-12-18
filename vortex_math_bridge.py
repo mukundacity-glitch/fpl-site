@@ -1,0 +1,280 @@
+"""Candidate Vortex FPL Data reader for website migration (no live activation).
+
+All forecast values are returned by Vortex Math. This module handles only
+immutable input transport, validation, field mapping, and explicit diagnostics.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+import gzip
+from hashlib import sha256
+from importlib.util import find_spec
+from io import BytesIO
+import json
+from pathlib import Path
+import re
+from tempfile import TemporaryDirectory
+from urllib.request import Request, urlopen
+
+REPOSITORY = 'mukundacity-glitch/MY-FPL-DATA'
+ENGINE_COMMIT = '207abcb2ff2fed68a50715c2342898882630be0f'
+# SHA-256 calculated from source bytes independently matched to every Git blob
+# at ENGINE_COMMIT. Pinning a package version alone is insufficient.
+_ENGINE_FILES = {
+    '__init__.py': '4a53f93c7f66c234f411f54b3ba0e899905be3b56c5bed62ce54cdc796c923df',
+    '_core/__init__.py': 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
+    '_core/day3_news_context.py': '89be6cb2dfa6e26c253a8faa1d59990f9e7bdfbca29b3efc34104507db8c99d6',
+    '_core/day3_team_forecast.py': '718674895eca0e8866aecf51679a77396d5942b2deb963eb088482dbc9ab5467',
+    '_core/day3_team_goal_components.py': 'fa3a66b108c5d1a6c25551b6b054d8b77d5400105f958e7656cc33ce9117e033',
+    '_core/day3_team_odds.py': 'a252297585c3ba6d3ee2214d21488eda77e7867bcda5fc235caf01d47450dba4',
+    '_core/day3_team_prior.py': 'a508c475f304890212676ad15dc4a6dad470e25524d1b76e88622c7041fe83fb',
+    '_core/fpl_scoring.py': '971896f8ca997c5f5feebab2146cdab9f5cf5947f3c3bfb7d6fa6666720b912a',
+    '_core/player.py': '0903272602d79a04acd4c3d8f0614767ce6e945eb7a5c0b46e8191aba6c74079',
+    '_core/point_in_time.py': '357b8e679aad203222cfa1b5955d320c9f954f70e3e29f25b3d5c3aa91cc6bb3',
+    'metrics.py': '13ab5414ba70e80c0403298dd81ac151b68d83905777e858c68ca2200f830d29',
+}
+SOURCE_NAME = 'Vortex FPL Data'
+ARCHIVE = 'independent_data/archive/latest.json.gz'
+ARCHIVE_RECEIPT = 'independent_data/archive/status.json'
+FORECAST = 'exports/metrics_current/current-predictions.json.gz'
+FORECAST_RECEIPT = 'exports/metrics_current/receipt.json'
+
+
+class EditionUnavailable(RuntimeError):
+    """A candidate input cannot safely be used; caller displays a diagnostic."""
+    def __init__(self, message, *, code='INPUT_UNAVAILABLE', source_ref=None):
+        super().__init__(message)
+        self.code = code
+        self.source_ref = source_ref
+
+    @property
+    def diagnostic(self):
+        # Stable public messages only: do not expose arbitrary HTTP exceptions,
+        # secrets, filesystem paths, or unverifiable values from raw input.
+        reasons = {
+            'PROVIDER_MISMATCH': 'Archive and forecast refer to different provider commits. Publish a matching edition from Vortex FPL Data.',
+            'RUN_MISMATCH': 'Archive and forecast come from different calculation runs. Publish both from one verified run.',
+            'RECEIPT_INVALID': 'An archive or forecast receipt is incomplete, invalid, or does not match its data digest.',
+            'STALE_EDITION': 'The forecast edition is stale or does not match the current season, deadline, or gameweek.',
+            'ROSTER_CHANGED': 'The current official player or club roster differs from the captured edition.',
+            'FIXTURE_CHANGED': 'The current official fixture schedule differs from the captured edition.',
+            'ENGINE_INVALID': 'The installed Vortex Math source does not match the approved package pin.',
+            'INPUT_UNAVAILABLE': 'A required Vortex FPL Data input could not be retrieved or validated.',
+        }
+        return {'code': self.code, 'reason': reasons.get(self.code, reasons['INPUT_UNAVAILABLE']),
+                'source_ref': self.source_ref, 'source': SOURCE_NAME, 'consumer': 'fpl-site',
+                'action': 'repair the canonical edition; do not substitute legacy forecasts'}
+
+
+def instant(value):
+    dt = datetime.fromisoformat(value.replace('Z', '+00:00'))
+    if dt.tzinfo is None:
+        raise ValueError('Unzoned input timestamp')
+    return dt
+
+
+def _digest(data):
+    return sha256(data).hexdigest()
+
+
+def _json(raw, limit):
+    if len(raw) > limit:
+        raise ValueError('Input exceeds declared byte limit')
+    return json.loads(raw)
+
+
+def _decompressed(raw, limit):
+    with gzip.GzipFile(fileobj=BytesIO(raw)) as f:
+        decoded = f.read(limit + 1)
+    if len(decoded) > limit:
+        raise ValueError('Decoded input exceeds declared byte limit')
+    return decoded
+
+
+def _get(url, limit):
+    request = Request(url, headers={'User-Agent': 'Vortex-FPL-Data-candidate',
+                                    'Accept': 'application/vnd.github+json' if url.startswith('https://api.github.com/') else 'application/octet-stream'})
+    with urlopen(request, timeout=15) as response:
+        if response.geturl() != url:
+            raise ValueError('Unexpected response redirect')
+        content = response.read(limit + 1)
+    if len(content) > limit:
+        raise ValueError('Response exceeds declared byte limit')
+    return content
+
+
+def fetch_inputs(fetch=_get):
+    """Resolve the hub main commit once; never mix moving branch snapshots."""
+    ref = _json(fetch('https://api.github.com/repos/' + REPOSITORY + '/git/ref/heads/main', 64_000), 64_000)
+    sha = ref['object']['sha']
+    if ref['ref'] != 'refs/heads/main' or ref['object']['type'] != 'commit' or not re.fullmatch(r'[0-9a-f]{40}', sha):
+        raise ValueError('Invalid canonical Git ref')
+    base = 'https://raw.githubusercontent.com/' + REPOSITORY + '/' + sha + '/'
+    return dict(source_ref=sha,
+                archive=fetch(base+ARCHIVE, 8_000_000),
+                archive_receipt=_json(fetch(base+ARCHIVE_RECEIPT, 128_000), 128_000),
+                forecast=fetch(base+FORECAST, 20_000_000),
+                forecast_receipt=_json(fetch(base+FORECAST_RECEIPT, 128_000), 128_000))
+
+
+def _identity(rows, fields):
+    result = {p['id']: tuple(p[k] for k in fields) for p in rows}
+    if len(result) != len(rows):
+        raise ValueError('Duplicate entity identity')
+    return result
+
+
+def _fixture_ids(rows, gw):
+    return _identity([f for f in rows if f['event'] is None or f['event'] >= gw],
+                     ('event','team_h','team_a','kickoff_time','finished','started'))
+
+
+def _plain(value):
+    if hasattr(value, 'items'):
+        return {k:_plain(v) for k,v in value.items()}
+    if isinstance(value, (list,tuple)):
+        return [_plain(v) for v in value]
+    return value
+
+
+def _note(code, reason, *, gameweek, player_id=None, source_ref=None):
+    return {'status':'partial','code':code,'source':SOURCE_NAME,'consumer':'fpl-site',
+            'gameweek':gameweek,'player_id':player_id,'source_ref':source_ref,
+            'reason':reason,'action':'omit affected forecast; retain independently verified observations',
+            'retryable':False}
+
+
+@dataclass(frozen=True)
+class CandidateEdition:
+    bank: object
+    source_ref: str
+    calculated_at: str
+    deadline: str
+    roster: dict
+    changed_availability: frozenset
+    fixtures: dict
+
+    @property
+    def gameweek(self):
+        return self.bank.metadata['gameweek']
+
+    def team_rows(self, team_id, gameweek):
+        """Map canonical team values; venue and opponent are official identities."""
+        rows = []
+        for result in self.bank.team(team_id, gameweek):
+            fx = self.fixtures[result['fixture_id']]
+            home = result['home']
+            row = _plain(result)
+            row.update(opponent_id=fx['team_a'] if home else fx['team_h'],
+                       source=SOURCE_NAME, source_ref=self.source_ref)
+            rows.append(row)
+        return rows
+
+    def project(self, player_id, gameweek, *, minutes_override=None):
+        """Single canonical player/week prediction; failures never substitute old math."""
+        if player_id not in self.roster:
+            raise KeyError(player_id)
+        if not self.gameweek <= gameweek <= 38:
+            raise ValueError('Gameweek outside candidate edition')
+        team_id = self.roster[player_id]['team']
+        if player_id in self.changed_availability:
+            note = _note('STALE_EDITION','Official player availability changed since capture',
+                         gameweek=gameweek,player_id=player_id,source_ref=self.source_ref)
+        else:
+            try:
+                row = _plain(self.bank.player(player_id, gameweek, minutes_override=minutes_override))
+                if row['coverage'] != 'pending':
+                    return dict(row, source=SOURCE_NAME, source_ref=self.source_ref, diagnostics=[])
+                note = _note('COVERAGE_GAP','Missing settled player history or unresolved fixture',
+                             gameweek=gameweek,player_id=player_id,source_ref=self.source_ref)
+            except (KeyError, ValueError, TypeError, OverflowError):
+                note = _note('INVALID_METRIC','Vortex Math rejected player or fixture input',
+                             gameweek=gameweek,player_id=player_id,source_ref=self.source_ref)
+        return dict(player_id=player_id,team_id=team_id,gameweek=gameweek,coverage='pending',
+                    xpts=None,xmins=None,expected_goals=None,expected_assists=None,fixtures=[],
+                    source=SOURCE_NAME,source_ref=self.source_ref,diagnostics=[note])
+
+
+def open_candidate(*, archive, archive_receipt, forecast, forecast_receipt, source_ref,
+                   bootstrap, fixtures, now=None):
+    """Verify both artifacts and live fixture/roster identity; open canonical V6 bank."""
+    try:
+        spec = find_spec('vortex_math')
+        if spec is None or not spec.origin:
+            raise EditionUnavailable('Pinned package missing', code='ENGINE_INVALID', source_ref=source_ref)
+        root = Path(spec.origin).parent
+        if {str(p.relative_to(root)) for p in root.rglob('*.py')} != set(_ENGINE_FILES):
+            raise EditionUnavailable('Unexpected package inventory', code='ENGINE_INVALID', source_ref=source_ref)
+        for rel, digest in _ENGINE_FILES.items():
+            if _digest((root/rel).read_bytes()) != digest:
+                raise EditionUnavailable('Package digest mismatch', code='ENGINE_INVALID', source_ref=source_ref)
+        from vortex_math import metrics
+        now = now or datetime.now(timezone.utc)
+        if not re.fullmatch(r'[0-9a-f]{40}', source_ref) or metrics.VERSION != '6.0.0':
+            raise EditionUnavailable('Unexpected source or engine identity', code='ENGINE_INVALID', source_ref=source_ref)
+        archive_receipt = dict(archive_receipt)
+        forecast_receipt = dict(forecast_receipt)
+        if len(archive)>8_000_000 or len(forecast)>20_000_000:
+            raise ValueError('Compressed input exceeds declared byte limit')
+        if (archive_receipt['complete'] is not True or archive_receipt['review_complete'] is not True
+                or archive_receipt['sha256'] != _digest(archive)
+                or forecast_receipt['scope'] != 'verified_live_draft_no_consumer_activation'):
+            raise EditionUnavailable('Archive/forecast receipt invalid', code='RECEIPT_INVALID', source_ref=source_ref)
+        if archive_receipt['source_commit'] != forecast_receipt['provider_commit']:
+            raise EditionUnavailable('Archive/forecast provider mismatch', code='PROVIDER_MISMATCH', source_ref=source_ref)
+        archive_doc = _json(_decompressed(archive, 25_000_000), 25_000_000)
+        forecast_raw = _decompressed(forecast, 100_000_000)
+        if forecast_receipt['forecast_sha256'] != _digest(forecast_raw):
+            raise EditionUnavailable('Forecast receipt hash mismatch', code='RECEIPT_INVALID', source_ref=source_ref)
+        del forecast_raw
+        gw = forecast_receipt['start_gameweek']
+        events = {e['id']:e for e in bootstrap['events']}
+        year = int(events[1]['deadline_time'][:4]); season = f'{year}-{(year+1)%100:02d}'
+        deadline = instant(events[gw]['deadline_time'])
+        calculated = instant(forecast_receipt['calculated_at'])
+        if ([e['id'] for e in events.values() if e.get('is_next')] != [gw]
+                or season != forecast_receipt['season']
+                or deadline != instant(forecast_receipt['target_deadline'])
+                or not calculated <= now < min(deadline, calculated+timedelta(hours=12))
+                or archive_receipt['next_gameweek'] != gw
+                or archive_receipt['through_gameweek'] != gw-1
+                or archive_doc['review_confirmed'] is not True
+                or archive_doc['source_commit'] != forecast_receipt['provider_commit']):
+            raise EditionUnavailable('Wrong gameweek, deadline, season, or freshness', code='STALE_EDITION', source_ref=source_ref)
+        model_receipt = archive_doc['model_receipt']
+        if (model_receipt['run_id'] != forecast_receipt['run_id']
+                or model_receipt['run_attempt'] != forecast_receipt['run_attempt']
+                or model_receipt['commit'] != forecast_receipt['engine_commit']):
+            raise EditionUnavailable('Archive and forecast run mismatch', code='RUN_MISMATCH', source_ref=source_ref)
+        live_players = bootstrap['elements']
+        captured_players = archive_doc['bootstrap']['elements']
+        ids = ('code','team','element_type')
+        if _identity(live_players, ids) != _identity(captured_players, ids):
+            raise EditionUnavailable('Official player identities changed', code='ROSTER_CHANGED', source_ref=source_ref)
+        if _identity(bootstrap['teams'], ('code',)) != _identity(archive_doc['bootstrap']['teams'],('code',)):
+            raise EditionUnavailable('Official club identities changed', code='ROSTER_CHANGED', source_ref=source_ref)
+        if _fixture_ids(fixtures,gw) != _fixture_ids(archive_doc['fixtures'],gw):
+            raise EditionUnavailable('Official fixture identities changed', code='FIXTURE_CHANGED', source_ref=source_ref)
+        captured_avail = _identity(captured_players, ('status','chance_of_playing_next_round'))
+        live_avail = _identity(live_players, ('status','chance_of_playing_next_round'))
+        changed = frozenset(i for i in live_avail if live_avail[i] != captured_avail[i])
+        with TemporaryDirectory(prefix='vortex-inputs-') as directory:
+            a, f = Path(directory)/'archive.gz', Path(directory)/'forecast.gz'
+            a.write_bytes(archive); f.write_bytes(forecast)
+            bank = metrics.open_bank(a,f,archive_sha256=archive_receipt['sha256'],
+                                     forecast_sha256=forecast_receipt['forecast_sha256'],
+                                     season=season,gameweek=gw,now=now)
+        return CandidateEdition(bank,source_ref,forecast_receipt['calculated_at'],
+                                forecast_receipt['target_deadline'],{p['id']:p for p in live_players},
+                                changed,{f['id']:f for f in fixtures})
+    except (OSError, KeyError, ValueError, TypeError, OverflowError) as exc:
+        raise EditionUnavailable('Vortex FPL Data candidate inputs unavailable or invalid: '+str(exc)) from exc
+
+
+def current_candidate(bootstrap, fixtures, *, now=None):
+    """Research-only adapter entrypoint. Does not activate or modify a workflow."""
+    try:
+        return open_candidate(**fetch_inputs(),bootstrap=bootstrap,fixtures=fixtures,now=now)
+    except (OSError, KeyError, ValueError, TypeError, OverflowError, ImportError) as exc:
+        raise EditionUnavailable('Vortex FPL Data candidate unavailable') from exc
