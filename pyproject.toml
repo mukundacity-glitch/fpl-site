@@ -2,7 +2,9 @@
 name = "fpl-vortex-preview"
 version = "9.1.0"
 requires-python = ">=3.12,<3.15"
-dependencies = []
+dependencies = [
+  "vortex-math @ git+https://github.com/mukundacity-glitch/MY-FPL-DATA.git@207abcb2ff2fed68a50715c2342898882630be0f",
+]
 
 [tool.vercel]
 entrypoint = "vortex_web:app"
