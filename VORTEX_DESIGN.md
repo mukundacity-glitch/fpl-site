@@ -92,3 +92,10 @@ The core replay owns remaining transfers, ITB and GW-keyed scoring. Hosted contr
 - PR #65 (`62d52e1aaf0a108688746de3bf4cda68181cc368`) updated only `package-lock.json`: transitive `body-parser` 2.3.0 to patched 2.4.0 and `qs` 6.16.0 to 6.17.2. Express stayed at 5.2.1. Fresh `npm ci`, `npm audit --audit-level=low` (zero findings), 101 Python tests, a local Express JSON API probe, the post-merge security check, and Vercel build passed. Its deployment is `dpl_BgBGEEmRRt6pPvFPCZNJzYgKcmB6`.
 - The stable application alias `fpl-site-git-vercel-python-preview-ermuku-1848.vercel.app` now resolves to the PR #65 deployment and returned HTTP 200 with GW16 player forecasts. The repository's separate `main` data branch still produces a Vercel production build error because it has no Python entrypoint; it is not the application branch. Do not merge the application into `main` to address that error.
 - Remaining work: comprehensive mathematical/data audit in MY-FPL-DATA, original V4 source search, settled-outcome accuracy comparison, and sequential consumer integrations. The site import preserves V5 semantics; it is not a common-model promotion.
+
+### Provisional metric integration
+
+The authenticated GET /api/hub/metrics endpoint reads the shared planning edition and
+checks the current roster, season, deadline and fixture identities. It returns HTTP 503
+if verification fails. Existing V5 calculations and canonical FDR remain independent.
+Verify the protected preview after deployment before recording live availability.
