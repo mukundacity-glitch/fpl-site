@@ -34,6 +34,8 @@ def main():
         keys = ("season", "model_version", "as_of_utc", "prediction_as_of_utc",
                 "generated_at_utc", "execution_mode", "stale", "selected_model")
         clean = {k: payload[k] for k in keys}
+        from hub_inputs import team_inputs
+        clean["hub_inputs"] = team_inputs(boot, fixtures)
         clean["teams"] = [{k: t[k] for k in ("id", "code", "name", "short_name")} for t in payload["teams"]]
         allowed = ("fixture_id", "gameweek", "team_id", "opponent_id", "venue",
                    "kickoff", "attack_fdr", "defence_fdr", "overall_fdr",
