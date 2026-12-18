@@ -468,9 +468,11 @@ def app(environ, start_response):
                                gameweek=gw, calculated_at=candidate.calculated_at,
                                target_deadline=candidate.deadline, players=players, team_sides=team_sides)
                 return _response(environ, start_response, 200, json.dumps(payload, allow_nan=False).encode())
-            except (EditionUnavailable, OSError, RuntimeError, ValueError, KeyError, TypeError, ImportError):
+            except (EditionUnavailable, OSError, RuntimeError, ValueError, KeyError, TypeError, ImportError) as exc:
+                diagnostic = (exc if isinstance(exc, EditionUnavailable) else EditionUnavailable("Candidate unavailable")).diagnostic
                 payload = dict(status="unavailable", release_status="candidate_not_production", model=SOURCE_NAME,
-                               data_note="Vortex FPL Data candidate edition unavailable; no legacy forecast substituted.")
+                               diagnostics=[diagnostic],
+                               data_note=diagnostic["reason"]+" No legacy forecast substituted.")
                 return _response(environ, start_response, 503, json.dumps(payload, allow_nan=False).encode())
         if path == "/api/hub/metrics" and method in ("GET", "HEAD"):
             from hub_inputs import planning

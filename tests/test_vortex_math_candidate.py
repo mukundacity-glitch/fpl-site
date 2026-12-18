@@ -99,6 +99,14 @@ class CandidateTests(unittest.TestCase):
             with self.subTest(keys=list(change)),self.assertRaises(EditionUnavailable):
                 open_candidate(**{**self.inputs,**change})
 
+    def test_provider_mismatch_has_actionable_diagnostic(self):
+        receipt=dict(self.inputs['archive_receipt'],source_commit='f'*40)
+        with self.assertRaises(EditionUnavailable) as failure:
+            open_candidate(**{**self.inputs,'archive_receipt':receipt})
+        self.assertEqual(failure.exception.code,'PROVIDER_MISMATCH')
+        self.assertIn('different provider commits',failure.exception.diagnostic['reason'])
+        self.assertEqual(failure.exception.diagnostic['source_ref'],self.inputs['source_ref'])
+
     def test_changed_availability_is_partial_not_legacy_fallback(self):
         boot=dict(self.inputs['bootstrap'])
         boot['elements']=[dict(p,status='i' if p['status']!='i' else 'a') if p['id']==1 else p for p in boot['elements']]

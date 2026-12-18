@@ -53,9 +53,13 @@ class CandidateEndpointTests(unittest.TestCase):
     def test_unavailable_has_visible_note_and_no_old_model(self):
         with patch('vortex_web.vortex.bootstrap',new_callable=AsyncMock,return_value={}), \
              patch('vortex_web.vortex.fixtures',new_callable=AsyncMock,return_value=[]), \
-             patch('vortex_math_bridge.current_candidate',side_effect=EditionUnavailable('stale')), \
+             patch('vortex_math_bridge.current_candidate',side_effect=EditionUnavailable('do not leak exception text',code='PROVIDER_MISMATCH',source_ref='a'*40)), \
              patch('hub_inputs.planning',side_effect=AssertionError('Legacy source must not execute')):
             response=self.request()
         self.assertEqual(response['status'],503)
         self.assertEqual(response['body']['status'],'unavailable')
-        self.assertIn('no legacy forecast substituted',response['body']['data_note'])
+        self.assertIn('no legacy forecast substituted',response['body']['data_note'].lower())
+        self.assertEqual(response['body']['diagnostics'][0]['code'],'PROVIDER_MISMATCH')
+        self.assertEqual(response['body']['diagnostics'][0]['source_ref'],'a'*40)
+        self.assertIn('different provider commits',response['body']['data_note'])
+        self.assertNotIn('do not leak exception text',json.dumps(response['body']))

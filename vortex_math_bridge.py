@@ -43,6 +43,28 @@ FORECAST_RECEIPT = 'exports/metrics_current/receipt.json'
 
 class EditionUnavailable(RuntimeError):
     """A candidate input cannot safely be used; caller displays a diagnostic."""
+    def __init__(self, message, *, code='INPUT_UNAVAILABLE', source_ref=None):
+        super().__init__(message)
+        self.code = code
+        self.source_ref = source_ref
+
+    @property
+    def diagnostic(self):
+        # Stable public messages only: do not expose arbitrary HTTP exceptions,
+        # secrets, filesystem paths, or unverifiable values from raw input.
+        reasons = {
+            'PROVIDER_MISMATCH': 'Archive and forecast refer to different provider commits. Publish a matching edition from Vortex FPL Data.',
+            'RUN_MISMATCH': 'Archive and forecast come from different calculation runs. Publish both from one verified run.',
+            'RECEIPT_INVALID': 'An archive or forecast receipt is incomplete, invalid, or does not match its data digest.',
+            'STALE_EDITION': 'The forecast edition is stale or does not match the current season, deadline, or gameweek.',
+            'ROSTER_CHANGED': 'The current official player or club roster differs from the captured edition.',
+            'FIXTURE_CHANGED': 'The current official fixture schedule differs from the captured edition.',
+            'ENGINE_INVALID': 'The installed Vortex Math source does not match the approved package pin.',
+            'INPUT_UNAVAILABLE': 'A required Vortex FPL Data input could not be retrieved or validated.',
+        }
+        return {'code': self.code, 'reason': reasons.get(self.code, reasons['INPUT_UNAVAILABLE']),
+                'source_ref': self.source_ref, 'source': SOURCE_NAME, 'consumer': 'fpl-site',
+                'action': 'repair the canonical edition; do not substitute legacy forecasts'}
 
 
 def instant(value):
@@ -180,30 +202,31 @@ def open_candidate(*, archive, archive_receipt, forecast, forecast_receipt, sour
     try:
         spec = find_spec('vortex_math')
         if spec is None or not spec.origin:
-            raise ValueError('Pinned Vortex Math package not installed')
+            raise EditionUnavailable('Pinned package missing', code='ENGINE_INVALID', source_ref=source_ref)
         root = Path(spec.origin).parent
         if {str(p.relative_to(root)) for p in root.rglob('*.py')} != set(_ENGINE_FILES):
-            raise ValueError('Unexpected Vortex Math source inventory')
+            raise EditionUnavailable('Unexpected package inventory', code='ENGINE_INVALID', source_ref=source_ref)
         for rel, digest in _ENGINE_FILES.items():
             if _digest((root/rel).read_bytes()) != digest:
-                raise ValueError('Vortex Math source digest mismatch')
+                raise EditionUnavailable('Package digest mismatch', code='ENGINE_INVALID', source_ref=source_ref)
         from vortex_math import metrics
         now = now or datetime.now(timezone.utc)
         if not re.fullmatch(r'[0-9a-f]{40}', source_ref) or metrics.VERSION != '6.0.0':
-            raise ValueError('Unexpected source or engine identity')
+            raise EditionUnavailable('Unexpected source or engine identity', code='ENGINE_INVALID', source_ref=source_ref)
         archive_receipt = dict(archive_receipt)
         forecast_receipt = dict(forecast_receipt)
         if len(archive)>8_000_000 or len(forecast)>20_000_000:
             raise ValueError('Compressed input exceeds declared byte limit')
         if (archive_receipt['complete'] is not True or archive_receipt['review_complete'] is not True
                 or archive_receipt['sha256'] != _digest(archive)
-                or forecast_receipt['scope'] != 'verified_live_draft_no_consumer_activation'
-                or archive_receipt['source_commit'] != forecast_receipt['provider_commit']):
-            raise ValueError('Archive/forecast receipt provenance mismatch')
+                or forecast_receipt['scope'] != 'verified_live_draft_no_consumer_activation'):
+            raise EditionUnavailable('Archive/forecast receipt invalid', code='RECEIPT_INVALID', source_ref=source_ref)
+        if archive_receipt['source_commit'] != forecast_receipt['provider_commit']:
+            raise EditionUnavailable('Archive/forecast provider mismatch', code='PROVIDER_MISMATCH', source_ref=source_ref)
         archive_doc = _json(_decompressed(archive, 25_000_000), 25_000_000)
         forecast_raw = _decompressed(forecast, 100_000_000)
         if forecast_receipt['forecast_sha256'] != _digest(forecast_raw):
-            raise ValueError('Forecast receipt hash mismatch')
+            raise EditionUnavailable('Forecast receipt hash mismatch', code='RECEIPT_INVALID', source_ref=source_ref)
         del forecast_raw
         gw = forecast_receipt['start_gameweek']
         events = {e['id']:e for e in bootstrap['events']}
@@ -218,21 +241,21 @@ def open_candidate(*, archive, archive_receipt, forecast, forecast_receipt, sour
                 or archive_receipt['through_gameweek'] != gw-1
                 or archive_doc['review_confirmed'] is not True
                 or archive_doc['source_commit'] != forecast_receipt['provider_commit']):
-            raise ValueError('Wrong gameweek, deadline, season, or freshness')
+            raise EditionUnavailable('Wrong gameweek, deadline, season, or freshness', code='STALE_EDITION', source_ref=source_ref)
         model_receipt = archive_doc['model_receipt']
         if (model_receipt['run_id'] != forecast_receipt['run_id']
                 or model_receipt['run_attempt'] != forecast_receipt['run_attempt']
                 or model_receipt['commit'] != forecast_receipt['engine_commit']):
-            raise ValueError('Archive and team input are not from the same forecast run')
+            raise EditionUnavailable('Archive and forecast run mismatch', code='RUN_MISMATCH', source_ref=source_ref)
         live_players = bootstrap['elements']
         captured_players = archive_doc['bootstrap']['elements']
         ids = ('code','team','element_type')
         if _identity(live_players, ids) != _identity(captured_players, ids):
-            raise ValueError('Official player identities changed')
+            raise EditionUnavailable('Official player identities changed', code='ROSTER_CHANGED', source_ref=source_ref)
         if _identity(bootstrap['teams'], ('code',)) != _identity(archive_doc['bootstrap']['teams'],('code',)):
-            raise ValueError('Official club identities changed')
+            raise EditionUnavailable('Official club identities changed', code='ROSTER_CHANGED', source_ref=source_ref)
         if _fixture_ids(fixtures,gw) != _fixture_ids(archive_doc['fixtures'],gw):
-            raise ValueError('Official future fixture identities changed')
+            raise EditionUnavailable('Official fixture identities changed', code='FIXTURE_CHANGED', source_ref=source_ref)
         captured_avail = _identity(captured_players, ('status','chance_of_playing_next_round'))
         live_avail = _identity(live_players, ('status','chance_of_playing_next_round'))
         changed = frozenset(i for i in live_avail if live_avail[i] != captured_avail[i])
