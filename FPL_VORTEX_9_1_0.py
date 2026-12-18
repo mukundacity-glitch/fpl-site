@@ -350,7 +350,9 @@ async def build_pool(horizon: int = 10, overrides: dict[int, float] | None = Non
     overrides = overrides or {}
     boot, fx = await asyncio.gather(bootstrap(), fixtures())
     pmap, tmap = maps(boot)
-    gw = int(start_gw) if start_gw else current_or_next_gw(boot)
+    # Forecast windows follow the next fixture week. FPL can leave a finished
+    # week marked is_current while is_next already points to the new deadline.
+    gw = int(start_gw) if start_gw else next_planning_gw(boot)
     fidx = fixture_index(fx, tmap, gw, horizon)
     edition = site_projections.projections(boot, fx, next_planning_gw(boot))
     detailed_ids = list(dict.fromkeys(int(x) for x in detailed_ids))
