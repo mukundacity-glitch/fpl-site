@@ -451,6 +451,19 @@ def app(environ, start_response):
     if not slots.acquire(timeout=5):
         return err(429, "Hosted preview is busy. Retry shortly.", [("Retry-After", "5")])
     try:
+        if path == "/api/hub/metrics" and method in ("GET", "HEAD"):
+            from hub_inputs import planning
+            try:
+                boot = asyncio.run(vortex.bootstrap())
+                fixtures = asyncio.run(vortex.fixtures())
+                edition = planning(boot, fixtures)
+                result = {"status": edition["status"], "gameweek": edition["receipt"]["start_gameweek"],
+                          "calculated_at": edition["receipt"]["calculated_at"], "settled": edition["settled"],
+                          "digest": edition["receipt"]["forecast_sha256"],
+                          "players": edition["players"], "fixtures": edition["fixtures"]}
+                return _response(environ, start_response, 200, json.dumps(result, allow_nan=False).encode())
+            except (RuntimeError, OSError, ValueError, KeyError, TypeError):
+                return err(503, "Verified planning metrics unavailable.")
         # Plan-only season fixture range; reuse the canonical Home matrix builder.
         # The default ten-GW route and every projection/replay path stay unchanged.
         if path == "/api/home-rotation-fdr" and method in ("GET", "HEAD"):
