@@ -1,0 +1,54 @@
+# Private, candidate-only CI pilot. No publishing or scheduled data refresh.
+version: 2.1
+jobs:
+  website-regression:
+    docker:
+      - image: cimg/python:3.12-browsers
+    resource_class: medium
+    environment:
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - checkout
+      - run:
+          name: Verify candidate revision and runtime
+          command: |
+            set -euo pipefail
+            git rev-parse HEAD
+            python3 --version
+            node --version
+      - run:
+          name: Run offline regression tests
+          command: python3 -m unittest discover -s tests -v
+      - run:
+          name: Parse hosted browser JavaScript
+          command: |
+            python3 - <<'PY'
+            import re
+            from pathlib import Path
+            from vortex_web import web_html
+            scripts = re.findall(r'<script(?:\s[^>]*)?>(.*?)</script>', web_html(), re.S | re.I)
+            assert scripts, "No browser JavaScript found"
+            Path("/tmp/vortex-preview.js").write_text("\n".join(scripts), encoding="utf-8")
+            PY
+            node --check /tmp/vortex-preview.js
+      - run:
+          name: Install pinned browser test tools
+          command: |
+            set -euo pipefail
+            npm install --prefix /tmp/vortex-share-test --no-save --no-package-lock --ignore-scripts playwright@1.51.1 html2canvas@1.4.1
+            if ! command -v google-chrome >/dev/null && ! command -v google-chrome-stable >/dev/null; then
+              /tmp/vortex-share-test/node_modules/.bin/playwright install --with-deps chrome
+            fi
+      - run:
+          name: Verify actual branded PNG export in Chrome
+          command: NODE_PATH=/tmp/vortex-share-test/node_modules node tests/share_browser.cjs
+      - run:
+          name: Verify Rival Tracker browser interactions
+          command: NODE_PATH=/tmp/vortex-share-test/node_modules node tests/rival_browser.cjs
+workflows:
+  private-fdr-ci-pilot:
+    jobs:
+      - website-regression:
+          filters:
+            branches:
+              only: fix/private-fdr-auth
