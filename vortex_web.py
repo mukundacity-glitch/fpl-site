@@ -347,6 +347,116 @@ async function vxLoadTeamMatrix(force=false){""")
                     ("(m.start_prob||0)<.70","m.start_prob!=null&&m.start_prob<.70"),
                     ("${p.xmins}m","${p.xmins==null?'—':p.xmins+'m'}")):
         page=page.replace(old,new)
+    return apply_forecast_availability(page)
+
+
+def apply_forecast_availability(page):
+    """Use verified player forecasts in the hosted views and preserve missing values."""
+    page = _replace_between(page, "function fallbackPlayerDb(){", "function teamCountAfterOut(",
+        """let vxPlayersRequest=null,vxPlayersAt=0;
+async function ensurePlayerDb(force=false){
+ if(vxPlayersRequest)return vxPlayersRequest;
+ if(!force&&state.playerDb?.length&&Date.now()-vxPlayersAt<60000)return state.playerDb;
+ vxPlayersRequest=api('/api/players?horizon=6').then(data=>{
+   if(!Array.isArray(data.players))throw Error('Verified player data unavailable.');
+   state.playerDb=data.players;
+   vxPlayersAt=Date.now();
+   return state.playerDb;
+ });
+ try{return await vxPlayersRequest}
+ catch(error){state.playerDb=null;throw error}
+ finally{vxPlayersRequest=null}
+}
+""")
+    page = _replace_between(page, "function horizonXP(", "function vortexMetricRound(",
+        """function vxForecastSum(values){
+ return values.length&&values.every(Number.isFinite)?values.reduce((sum,n)=>sum+n,0):null;
+}
+function vxForecastLabel(value,digits=1){return Number.isFinite(value)?value.toFixed(digits):'—'}
+function vxForecastPercent(value){return Number.isFinite(value)?Math.round(value*100)+'%':'—'}
+function horizonXP(player,weeks=6){
+ const rows=player?.weeks??[];
+ return weeks>0&&rows.length>=weeks?vxForecastSum(rows.slice(0,weeks).map(w=>w.xpts)):null;
+}
+""")
+    page = _replace_between(page, "function projectedScore(){", "function liveScore(){",
+        """function projectedScore(){
+ const lineup=currentLineup(),starters=lineup.starters??[],captain=starters.find(p=>p.id===capId());
+ if(starters.length!==11)return null;
+ const values=[...starters.map(p=>p.next_xpts),captain?.next_xpts];
+ if(state.activeChip==='BB'){
+   if(lineup.bench?.length!==4)return null;
+   values.push(...lineup.bench.map(p=>p.next_xpts));
+ }
+ if(state.activeChip==='TC')values.push(captain?.next_xpts);
+ return vxForecastSum(values);
+}
+""")
+    page = _replace_between(page, "async function insLoad(){", "function insStamp(){",
+        """async function insLoad(){
+ state.insDb=await ensurePlayerDb(true);
+ state.insAt=Date.now();
+ state.insLive=true;
+ return state.insDb;
+}
+""")
+    page = _replace_between(page, "function insSum(", "function insAvail(",
+        """function insSum(p,wi,key){
+ const week=p.weeks?.[wi];
+ if(!Number.isFinite(week?.xpts))return null;
+ if(week.coverage==='blank')return 0;
+ return vxForecastSum((week.fixtures??[]).map(f=>f.components?.[key]));
+}
+function insXp(p,n){return horizonXP(p,n)}
+""")
+    replacements = (
+        ("display:gross.toFixed(1),detail:''", "display:vxForecastLabel(sc.value),detail:''"),
+        ("arr=(state.playerDb||[]).filter(p=>p.element_type===out.element_type&&!sids.has(p.id));",
+         "arr=(state.playerDb||[]).filter(p=>p.element_type===out.element_type&&!sids.has(p.id)&&horizonXP(p,6)!==null);"),
+        ('<div class="candList">${rows}</div><div class="row" style="margin-top:10px"><button class="btn" onclick="openPlayer',
+         '<div class="candList">${rows||\'<p class="tiny" role="status">Verified six-gameweek player forecasts are unavailable for these replacements.</p>\'}</div><div class="row" style="margin-top:10px"><button class="btn" onclick="openPlayer'),
+        ("All ${out.position} players · ranked by projected points over next 6 GWs",
+         "${out.position} players with verified forecasts · ranked by projected points over next 6 GWs"),
+        ("const nx=p=>(+p.next_xpts||insXp(p,1)||0);", "const nx=p=>insXp(p,1);"),
+        ("mine=squad.map(p=>by.get(p.id)||p)", "mine=squad.map(p=>by.get(p.id)||{...p,weeks:[],xmins:null})"),
+        ("const caps=pool.map(p=>({id:p.id,name:p.name,xpts:nx(p),score:nx(p)*insAvail(p),flag:insFlagText(p)}))",
+         "const caps=(pool.every(p=>nx(p)!==null)?pool:[]).map(p=>({id:p.id,name:p.name,xpts:nx(p),score:nx(p),flag:insFlagText(p)}))"),
+        ("mine.filter(p=>insAvail(p)<1||(+p.xmins||0)<60)",
+         "mine.filter(p=>insAvail(p)<1||(Number.isFinite(p.xmins)&&p.xmins<60))"),
+        ("if(insAvail(c)<0.75||(+c.xmins||0)<55)return;\n      const gain=insXp(c,horizon)-insXp(o,horizon);",
+         """if(insAvail(c)<0.75||!Number.isFinite(c.xmins)||c.xmins<55)return;
+      const incoming=insXp(c,horizon),outgoing=insXp(o,horizon);
+      if(incoming===null||outgoing===null)return;
+      const gain=incoming-outgoing;"""),
+        ("return {captains:caps,risks,swaps:swaps.slice(0,3),horizon};",
+         "return {captains:caps,risks,swaps:swaps.slice(0,3),horizon,pending:mine.some(p=>insXp(p,horizon)===null)};"),
+        ("const ok=p=>insAvail(p)>=0.5,byMin=(a,b)=>(+b.xmins||0)-(+a.xmins||0);",
+         "const ok=p=>insAvail(p)>=0.5&&Number.isFinite(p.xmins),byMin=(a,b)=>b.xmins-a.xmins;"),
+        ("const out=[gk[0],...chosen[2],...chosen[3],...chosen[4]],ids=new Set(out.map(p=>p.id));",
+         """const out=[gk[0],...chosen[2],...chosen[3],...chosen[4]],ids=new Set(out.map(p=>p.id));
+  if(out.length!==11||chosen[2].length<3||chosen[3].length<2||chosen[4].length<1)return {xi:[],bench:[],formation:''};"""),
+        ("xpts:insXp(p,h),xmins:+p.xmins||0,goals:", "xpts:insXp(p,h),xmins:p.xmins,goals:"),
+        ("const key=o.sort||'xpts';rows.sort((a,b)=>(b[key]-a[key])||(b.xpts-a.xpts));",
+         "const key=o.sort||'xpts', compare=(a,b)=>a==null?(b==null?0:1):b==null?-1:b-a;rows.sort((a,b)=>compare(a[key],b[key])||compare(a.xpts,b.xpts));"),
+        ("+p.xmins||0,...gws.map((g,i)=>ws[i]?(+ws[i].xpts||0).toFixed(2):''),insXp(p,99).toFixed(2)",
+         "p.xmins??'',...gws.map((g,i)=>Number.isFinite(ws[i]?.xpts)?ws[i].xpts.toFixed(2):''),insXp(p,n)?.toFixed(2)??''"),
+        ("join(''):'<div class=\"tiny\">No swap improves your team within budget.</div>';",
+         "join(''):(b.pending?'<p class=\"tiny\" role=\"status\">Verified player forecasts are pending.</p>':'<div class=\"tiny\">No swap improves your team within budget.</div>');"),
+        ("</h2></div>${cap}</div><div class=\"card\"><div class=\"sectionHead\"><h2>RISKS",
+         """</h2></div>${cap||'<p class="tiny" role="status">Verified captain projections are pending.</p>'}</div><div class="card"><div class="sectionHead"><h2>RISKS"""),
+    )
+    for old, new in replacements:
+        page = _replace_once(page, old, new)
+    for key in ("xmins", "xpts", "goals", "assists", "xcs", "bonus", "defcon"):
+        digits = 0 if key == "xmins" else 2 if key == "xcs" else 1
+        old = "${r.xmins}" if key == "xmins" else f"${{r.{key}.toFixed({digits})}}"
+        page = _replace_once(page, old, f"${{vxForecastLabel(r.{key},{digits})}}")
+    for metric in ("m.start_prob", "m.p10plus", "m.p15plus", "sim.p70plus", "sim.p80plus", "sim.p90plus"):
+        page = _replace_once(page, f"${{({metric}==null?'—':Math.round({metric}*100))}}%",
+                             f"${{vxForecastPercent({metric})}}")
+    for metric in ("c.strategy.start_prob", "c.strategy.p10plus"):
+        page = _replace_once(page, f"${{Math.round(({metric}||0)*100)}}%",
+                             f"${{vxForecastPercent({metric})}}")
     return page
 
 

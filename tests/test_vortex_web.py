@@ -457,6 +457,58 @@ assert.equal(vxTopFitRows(1200,53,181),19);
             self.assertIn(marker, page)
         self.assertNotIn("Market feed not connected. Click a team for its forecast.", page)
 
+    def test_hosted_forecast_views_never_rank_estimates_from_missing_data(self):
+        import shutil
+        import subprocess
+        from vortex_web import web_html
+
+        if not shutil.which("node"):
+            self.skipTest("Node.js is needed for forecast availability regression")
+        page = web_html()
+        self.assertNotIn("function fallbackPlayerDb(", page)
+        self.assertNotIn("vortex_v6_player_db", page)
+        self.assertIn("vxForecastPercent(c.strategy.start_prob)", page)
+        self.assertIn("vxForecastPercent(c.strategy.p10plus)", page)
+        blocks = (
+            ("let vxPlayersRequest=", "function teamCountAfterOut("),
+            ("function vxForecastSum(", "function vortexMetricRound("),
+            ("function projectedScore(){", "function liveScore(){"),
+            ("function insSum(", "/* INSIGHTS:END */"),
+        )
+        script = "\n".join(page[page.index(a):page.index(b, page.index(a))] for a, b in blocks)
+        script += """
+const assert=require('node:assert/strict');
+const make=(id,xpts)=>({id,element_type:3,team_id:id,name:'Player '+id,position:'MID',xmins:xpts===null?null:75,
+  price_tenths:50,status:'a',weeks:[{gw:17,xpts,fixtures:[],coverage:xpts===0?'blank':'pending'}]});
+const missing=make(1,null),zero=make(2,0),priced=make(3,5);
+const state={playerDb:[priced],activeChip:''},capId=()=>1;
+const squad=Array.from({length:11},(_,i)=>({...zero,id:i+1,next_xpts:0}));
+const currentLineup=()=>({starters:squad,bench:Array.from({length:4},()=>({next_xpts:0}))});
+const api=async()=>{throw Error('feed unavailable')};
+(async()=>{
+ await assert.rejects(ensurePlayerDb(),/feed unavailable/);
+ assert.equal(state.playerDb,null);
+ assert.equal(horizonXP(missing,1),null);
+ assert.equal(horizonXP(zero,1),0);
+ assert.equal(horizonXP(priced,3),null);
+ assert.equal(vxForecastPercent(null),'—');
+ assert.equal(vxForecastPercent(0),'0%');
+ const brief=insBrief([missing],[missing,priced],5,[1],1);
+ assert.deepEqual(brief.captains,[]);
+ assert.deepEqual(brief.swaps,[]);
+ assert.equal(brief.pending,true);
+ assert.deepEqual(insPredRows([missing,priced,zero],{horizon:1}).map(r=>r.xpts),[5,0,null]);
+ const csv=insCsv([missing,zero]).split('\\n');
+ assert(csv[1].endsWith(',,,'));
+ assert(csv[2].endsWith(',75,0.00,0.00'));
+ assert.equal(projectedScore(),0);
+ squad[0].next_xpts=null;
+ assert.equal(projectedScore(),null);
+})().catch(e=>{console.error(e);process.exit(1)});
+"""
+        run = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=10)
+        self.assertEqual(run.returncode, 0, run.stderr)
+
 
     def test_compact_matrix_header_and_profile_history(self):
         from vortex_web import web_html
