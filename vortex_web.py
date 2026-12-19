@@ -419,7 +419,7 @@ async def home_fixture_feed(gameweek=None):
     if gameweek is None:
         gameweek = current_week
     score_fields = ("id", "event", "team_h", "team_a", "kickoff_time", "started",
-                    "finished", "team_h_score", "team_a_score")
+                    "finished", "finished_provisional", "team_h_score", "team_a_score")
     fixtures = [{key: f.get(key) for key in score_fields} for f in games if f.get("event") == gameweek]
     team_ids = {f[key] for f in fixtures for key in ("team_h", "team_a")}
     teams = [{key: t.get(key) for key in ("id", "name", "short_name", "code")}

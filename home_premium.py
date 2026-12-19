@@ -248,6 +248,8 @@ function vxDashLoadMatches(force=false){
  const key=vxDashFixtureKey(),hit=vxDashFixtureCache.get(key);
  if(vxDashFixturePending.has(key)||(!force&&hit&&Date.now()-hit.at<45000))return;
  vxDashFixturePending.add(key);vxDashDrawMatches();
+ const nextKnown=[...vxDashFixtureCache.values()].some(entry=>entry.data?.next_gameweek===key&&Date.now()-entry.at<120000);
+ if(nextKnown)vxLoadHomeForecast(key,force);
  const suffix=key==='current'?'':'?gw='+key;
  api('/api/home-fixtures'+suffix,{timeout:8000,retries:0,cache:force?'reload':'default'}).then(d=>{
    if(d.source!=='Official FPL'||!Number.isInteger(d.gameweek)||(key!=='current'&&key!==d.gameweek)||
@@ -255,17 +257,20 @@ function vxDashLoadMatches(force=false){
    vxDashFixtureCache.set(key,{data:d,at:Date.now(),error:false});
  }).catch(()=>vxDashFixtureCache.set(key,{data:hit?.data,at:Date.now(),error:true})).finally(()=>{
    vxDashFixturePending.delete(key);
-   if(vxDashFixtureKey()===key){vxDashDrawMatches();vxLoadHomeForecast(force)}
+   if(vxDashFixtureKey()===key){
+     const data=vxDashFixtureCache.get(key)?.data;
+     if(data&&data.gameweek===data.next_gameweek)vxLoadHomeForecast(data.gameweek,force&&!nextKnown);
+     vxDashDrawMatches();
+   }
  });
 }
 function vxDashClub(id,teams,compact=false){
  const t=teams.find(x=>+x.id===+id),name=t?.name||t?.short_name||'Club '+id,code=Number(t?.code),url=code?'https://resources.premierleague.com/premierleague/badges/t'+code+'.png':'';
  return '<span class="vxDashClub" title="'+esc(name)+'">'+(url?'<img src="'+esc(url)+'" alt="" loading="lazy" onerror="this.hidden=true">':'')+'<span>'+esc(compact?t?.short_name||name:name)+'</span></span>'
 }
-function vxLoadHomeForecast(force=false){
- const data=vxDashFixtureCache.get(vxDashFixtureKey())?.data,g=data?.gameweek;
+function vxLoadHomeForecast(g,force=false){
  const hit=vxHomeForecastCache.get(g);
- if(!g||g!==data.next_gameweek||vxHomeForecastPending.has(g)||(!force&&hit&&Date.now()-hit.at<120000))return;
+ if(vxHomeForecastPending.has(g)||(!force&&hit&&Date.now()-hit.at<120000))return;
  vxHomeForecastPending.add(g);
  vxDashDrawMatches();
  api('/api/home-rotation-fdr?view=home&gw='+g,{timeout:12000,retries:0}).then(result=>{
@@ -507,9 +512,10 @@ function vxDashDrawMatches(){
  const g=data?.gameweek??(key==='current'?null:key),teams=data?.teams??[];
  const rows=(data?.fixtures??[]).slice().sort((a,b)=>String(a.kickoff_time||'9999').localeCompare(String(b.kickoff_time||'9999')));
  const next=!!data&&g===data.next_gameweek,current=!!data&&g===data.current_gameweek;
+ const begun=f=>f.started===true||f.finished===true||f.finished_provisional===true;
  const groups=current?[
-   ['Results',rows.filter(f=>f.started||f.finished)],
-   ['Upcoming',rows.filter(f=>!f.started&&!f.finished)]
+   ['Results',rows.filter(begun)],
+   ['Upcoming',rows.filter(f=>!begun(f))]
  ]:[['',rows]];
  let day='',html='';
  if(next&&rows.length)html=vxHomeFixtureForecast(g,rows,teams);
@@ -519,7 +525,7 @@ function vxDashDrawMatches(){
   if(label)html+='<h4 class="vxDashFixtureGroup">'+label+'</h4>';
   for(const f of fixtures){const k=f.kickoff_time?new Date(f.kickoff_time):null,ok=k&&!Number.isNaN(+k),date=ok?k.toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long'}):'Kickoff to be confirmed';
   if(day!==date){html+='<div class="vxDashDay">'+esc(date)+'</div>';day=date}
-   const started=f.started===true||f.finished===true,score=started&&f.team_h_score!=null&&f.team_a_score!=null?f.team_h_score+' – '+f.team_a_score:ok?k.toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'}):'TBC',status=f.finished?'FT':f.started?'LIVE':'';
+   const score=begun(f)&&f.team_h_score!=null&&f.team_a_score!=null?f.team_h_score+' – '+f.team_a_score:ok?k.toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'}):'TBC',status=f.finished||f.finished_provisional?'FT':f.started?'LIVE':'';
    html+='<div class="vxDashMatch"><div class="vxDashMatchLine">'+vxDashClub(f.team_h,teams)+'<span class="vxDashScore"><b>'+esc(score)+'</b>'+(status?' <small>'+status+'</small>':'')+'</span>'+vxDashClub(f.team_a,teams)+'</div></div>';
   }
   if(label==='Upcoming')html+='<div class="vxHomeMarketNote">Market odds unavailable</div>';

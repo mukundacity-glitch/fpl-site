@@ -44,7 +44,7 @@ class PreviewTests(unittest.TestCase):
         import vortex_web
         teams = [{"id": i, "name": f"Club {i}", "code": i} for i in (1, 2, 3)]
         boot = {"events": [{"id": 16, "is_current": True}], "teams": teams}
-        matches = [dict(id=i, event=g, team_h=1, team_a=2, team_h_score=0, finished=False,
+        matches = [dict(id=i, event=g, team_h=1, team_a=2, team_h_score=0, finished=False, finished_provisional=g==16,
                         unrelated_history=[123] * 1000) for i, g in ((1, 16), (2, 17))]
         stamp = time.time()
         with patch.object(vortex_web.vortex, "bootstrap", AsyncMock(return_value=boot)), \
@@ -56,9 +56,11 @@ class PreviewTests(unittest.TestCase):
             self.assertEqual(response["status"], 200)
             self.assertEqual(response["headers"]["Cache-Control"], "private, max-age=15")
             self.assertEqual(data["gameweek"], 16)
+            self.assertEqual(data["current_gameweek"], 16)
             self.assertEqual([f["id"] for f in data["fixtures"]], [1])
             self.assertEqual([t["id"] for t in data["teams"]], [1, 2])
             self.assertEqual(data["fixtures"][0]["team_h_score"], 0)
+            self.assertTrue(data["fixtures"][0]["finished_provisional"])
             self.assertNotIn("unrelated_history", data["fixtures"][0])
             self.assertLess(len(response["body"]), 600)
             self.assertEqual(json.loads(self.request("/api/home-fixtures", query="gw=17")["body"])["gameweek"], 17)
