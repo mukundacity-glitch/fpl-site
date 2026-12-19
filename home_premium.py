@@ -213,8 +213,9 @@ function vxHomeSetMode(mode){
 DASH_JS = r"""
 
 let vxDashChipView=null;
-let vxDashWeek=null,vxDashMatches=null,vxDashBusy=false,vxDashAt=0,vxDashError=false;
+let vxDashWeek=null;
 const vxDashHistory=new Map(),vxDashPending=new Set();
+const vxDashFixtureCache=new Map(),vxDashFixturePending=new Set();
 function vxDashSelected(){return vxDashWeek??Number(state.gw)}
 function vxDashBounds(){const g=Number(state.gw)||1,first=Number(state.entry?.started_event)||1,ws=state.squad.flatMap(p=>(p.weeks||[]).map(w=>Number(w.gw))).filter(Number.isFinite);return [state.managerId?Math.min(g,first):g,Math.min(38,Math.max(g,...ws))]}
 function vxDashStep(n){vxDashChipView=null;const [lo,hi]=vxDashBounds(),g=Math.max(lo,Math.min(hi,vxDashSelected()+n));vxDashWeek=g===Number(state.gw)?null:g;vxDashPaint()}
@@ -224,13 +225,23 @@ function vxDashLoadHistory(g){
  vxDashPending.add(key);api('/api/rivals/'+mid+'/gw/'+g,{timeout:20000,retries:0}).then(d=>vxDashHistory.set(key,String(d.id)===mid&&Number(d.pick_gw)===g&&d.players?.length===15?d:null)).catch(()=>vxDashHistory.set(key,null)).finally(()=>{vxDashPending.delete(key);if(vxDashSelected()===g&&String(state.managerId)===mid)vxDashPaint()})
 }
 function vxDashRetry(){vxDashHistory.delete(String(state.managerId||'')+':'+vxDashSelected());vxDashPaint()}
+function vxDashFixtureKey(){return vxDashWeek??(state.squad.length&&state.gw?Number(state.gw):'current')}
 function vxDashLoadMatches(force=false){
- if(vxDashBusy||(!force&&vxDashAt&&Date.now()-vxDashAt<120000))return;
- vxDashBusy=true;vxDashDrawMatches();
- api('/api/raw/fixtures',{timeout:20000,retries:0}).then(d=>{if(!Array.isArray(d))throw Error('Invalid fixtures');vxDashMatches=d;vxDashError=false}).catch(()=>vxDashError=true).finally(()=>{vxDashAt=Date.now();vxDashBusy=false;vxDashDrawMatches()})
+ const key=vxDashFixtureKey(),hit=vxDashFixtureCache.get(key);
+ if(vxDashFixturePending.has(key)||(!force&&hit&&Date.now()-hit.at<45000))return;
+ vxDashFixturePending.add(key);vxDashDrawMatches();
+ const suffix=key==='current'?'':'?gw='+key;
+ api('/api/home-fixtures'+suffix,{timeout:8000,retries:0,cache:force?'reload':'default'}).then(d=>{
+   if(d.source!=='Official FPL'||!Number.isInteger(d.gameweek)||(key!=='current'&&key!==d.gameweek)||
+      !Array.isArray(d.fixtures)||!Array.isArray(d.teams)||d.fixtures.some(f=>f.event!==d.gameweek))throw Error('Invalid fixtures');
+   vxDashFixtureCache.set(key,{data:d,at:Date.now(),error:false});
+ }).catch(()=>vxDashFixtureCache.set(key,{data:hit?.data,at:Date.now(),error:true})).finally(()=>{
+   vxDashFixturePending.delete(key);
+   if(vxDashFixtureKey()===key)vxDashDrawMatches()
+ });
 }
-function vxDashClub(id){
- const t=(HOME.data?.teams||[]).find(x=>+x.id===+id)||(state.catalog?.teams||[]).find(x=>+x.id===+id),name=t?.name||t?.short_name||'Club '+id,code=Number(t?.code),url=t?.badge_urls?.[0]||(code?'https://resources.premierleague.com/premierleague/badges/t'+code+'.png':'');
+function vxDashClub(id,teams){
+ const t=teams.find(x=>+x.id===+id),name=t?.name||t?.short_name||'Club '+id,code=Number(t?.code),url=code?'https://resources.premierleague.com/premierleague/badges/t'+code+'.png':'';
  return '<span class="vxDashClub">'+(url?'<img src="'+esc(url)+'" alt="" loading="lazy" onerror="this.hidden=true">':'')+'<span>'+esc(name)+'</span></span>'
 }
 function vxDashXg(id,opp,g,home){
@@ -307,7 +318,8 @@ function vxDashDrawFdr(root,g){
 }
 function vxInsightsWeek(){
  const matrix=state.teamMatrix;
- const week=Number(HOME.data?.events?.find(e=>e.is_next)?.id??(matrix?.source===VX_ROTATION_SOURCE?matrix.gw:null));
+ const officialNext=vxDashFixtureCache.get(vxDashFixtureKey())?.data?.next_gameweek;
+ const week=Number(HOME.data?.events?.find(e=>e.is_next)?.id??officialNext??(matrix?.source===VX_ROTATION_SOURCE?matrix.gw:null));
  return Number.isInteger(week)&&week>=1&&week<=38?week:null;
 }
 function vxInsightsFdr(){
@@ -324,21 +336,64 @@ function vxInsightsFdr(){
  vxDashDrawFdr(root,week)
 }
 function vxInsightsOpen(){
- renderTeamMatrix();homeRender();homeFetch(false)
+ if(state.teamMatrix)renderTeamMatrix();
+ homeRender();homeFetch(false)
+}
+async function vxFetchInsights(force){
+ if(HOME.busy||(!force&&!document.querySelector('#fixtureinsights.active')))return;
+ if(!force&&HOME.data&&HOME.tm&&HOME.gs&&Date.now()-HOME.at<1800000)return;
+ HOME.busy=true;
+ const matrix=ensureTeamMatrix(!!force).then(data=>{
+   HOME.tm=data;renderTeamMatrix();homeRender();
+ }).catch(error=>{HOME.err=error.message});
+ try{
+   const boot=await api('/api/home-bootstrap?compact=1',{timeout:15000,retries:1});
+   if(!Array.isArray(boot.elements)||!Array.isArray(boot.teams)||!Array.isArray(boot.events))throw Error('Official FPL data unavailable.');
+   HOME.data=boot;
+   const event=boot.events.find(e=>e.is_current)??[...boot.events].reverse().find(e=>e.finished);
+   HOME.gwLive=event?.id??0;
+   homeRender();
+   if(HOME.gwLive){
+     const stats=await api('/api/gw-stats?gw='+HOME.gwLive,{timeout:15000,retries:1});
+     if(stats?.stats){HOME.gs=stats;homeRender()}
+   }
+   await matrix;
+   if(HOME.tm&&HOME.gs){HOME.at=Date.now();HOME.err=''}
+ }catch(error){HOME.err=error.message||'Official FPL data unavailable.'}
+ finally{HOME.busy=false;homeRender();void vxFetchHistory(force)}
 }
 
 function vxDashDrawMatches(){
  const root=document.getElementById('vxDashMatches');if(!root)return;
- const g=vxDashSelected();const rows=(vxDashMatches||[]).filter(f=>+f.event===g).sort((a,b)=>String(a.kickoff_time||'9999').localeCompare(String(b.kickoff_time||'9999')));
+ const key=vxDashFixtureKey(),hit=vxDashFixtureCache.get(key),data=hit?.data;
+ const g=data?.gameweek??(key==='current'?null:key),teams=data?.teams??[];
+ const rows=(data?.fixtures??[]).slice().sort((a,b)=>String(a.kickoff_time||'9999').localeCompare(String(b.kickoff_time||'9999')));
  let day='',html='';
  for(const f of rows){const k=f.kickoff_time?new Date(f.kickoff_time):null,ok=k&&!Number.isNaN(+k),date=ok?k.toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long'}):'Kickoff to be confirmed';
   if(day!==date){html+='<div class="vxDashDay">'+esc(date)+'</div>';day=date}
   const started=f.started===true||f.finished===true,score=started&&f.team_h_score!=null&&f.team_a_score!=null?f.team_h_score+' – '+f.team_a_score:ok?k.toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'}):'TBC',status=f.finished?'FT':f.started?'LIVE':'',xh=vxDashXg(f.team_h,f.team_a,g,true),xa=vxDashXg(f.team_a,f.team_h,g,false);
-  html+='<div class="vxDashMatch"><div class="vxDashMatchLine">'+vxDashClub(f.team_h)+'<span class="vxDashScore"><b>'+esc(score)+'</b>'+(status?'<small>'+status+'</small>':'')+'</span>'+vxDashClub(f.team_a)+'</div>'+(!started&&xh!=null&&xa!=null?'<div class="vxDashXg">'+xh+' · projected xG · '+xa+'</div>':'')+'</div>'
+  html+='<div class="vxDashMatch"><div class="vxDashMatchLine">'+vxDashClub(f.team_h,teams)+'<span class="vxDashScore"><b>'+esc(score)+'</b>'+(status?'<small>'+status+'</small>':'')+'</span>'+vxDashClub(f.team_a,teams)+'</div>'+(!started&&xh!=null&&xa!=null?'<div class="vxDashXg">'+xh+' · projected xG · '+xa+'</div>':'')+'</div>'
  }
- const markup='<div class="vxDashPanelHead"><h3>GW '+g+' Fixtures</h3><button class="btn" onclick="vxDashLoadMatches(true)">Refresh</button></div><div class="vxDashMatchList">'+(vxDashError&&html?'<p class="tiny">Last loaded fixtures · refresh failed</p>':'')+(html||'<p class="tiny vxDashNotice">'+(vxDashBusy?'Loading official fixtures…':vxDashError?'Fixtures unavailable. Refresh to retry.':'No published fixtures.')+'</p>')+'</div>';
+ const heading=g==null?'Premier League Fixtures':'GW '+g+' Fixtures';
+ const notice=hit?.error&&!vxDashFixturePending.has(key)?'Fixtures unavailable. Refresh to retry.':data?'No published fixtures.':'Loading fixtures…';
+ const stale=data&&(data.stale||hit.error)?'<p class="vxDashNotice" role="status">Last available fixtures · live update delayed</p>':'';
+ const markup='<div class="vxDashPanelHead"><h3>'+heading+'</h3><button type="button" class="btn" onclick="vxDashLoadMatches(true)">Refresh</button></div><div class="vxDashMatchList">'+stale+(html||'<p class="vxDashNotice" role="status">'+notice+'</p>')+'</div>';
  if(root._vxMarkup!==markup){root.innerHTML=markup;root._vxMarkup=markup}
 }
+let vxHomeVideoObserver=null;
+function vxObserveHomeVideo(){
+ const node=document.getElementById('homeVideo');
+ vxHomeVideoObserver?.disconnect();
+ if(!node)return;
+ if(typeof IntersectionObserver==='undefined'){homeVideoFetch(false);return}
+ vxHomeVideoObserver=new IntersectionObserver(entries=>{
+   if(entries.some(e=>e.isIntersecting)){vxHomeVideoObserver.disconnect();homeVideoFetch(false)}
+ },{rootMargin:'120px'});
+ vxHomeVideoObserver.observe(node);
+}
+setInterval(()=>{
+ if(document.visibilityState==='visible'&&document.querySelector('#pitch.active'))vxDashLoadMatches()
+},45000);
 function vxHomeOpenProfile(id,trigger){
  const g=vxDashSelected(),current=Number(state.gw);
  let player;
@@ -486,7 +541,9 @@ body:has(#fixtureinsights.active) .shell{max-width:1600px!important}
 #fixtureinsights .rolling-grid .red{background:#a81944;color:#fff}
 #fixtureinsights .rolling-grid .unknown{background:#9babbd;color:#142437}
 #fixtureinsights [data-layout=focus] .rolling-grid{width:100%;table-layout:fixed}
-#fixtureinsights [data-layout=focus] .rolling-grid .team{width:40%}
+#fixtureinsights .vxDashCalendarScroll[data-layout=focus]{scrollbar-gutter:auto}
+#fixtureinsights [data-layout=focus] .rolling-grid{min-width:0!important;max-width:100%}
+#fixtureinsights [data-layout=focus] .rolling-grid .team{width:36%;overflow-wrap:anywhere}
 #fixtureinsights [data-layout=all] .rolling-grid{width:max-content;min-width:100%}
 #fixtureinsights [data-layout=all] .rolling-grid .team{min-width:140px;max-width:170px}
 #fixtureinsights [data-layout=all] .rolling-grid :is(.rolling-metric,.avg,th[scope=col]){min-width:54px}
@@ -555,6 +612,13 @@ body:has(#fixtureinsights.active) .shell{max-width:1600px!important}
 #pitch .vxDashScore b{display:block;background:var(--panel2);border-radius:5px;padding:4px 2px;font-size:12px}
 #pitch .vxDashScore small{display:block;color:var(--muted);font-size:9px}
 #pitch .vxDashXg{text-align:center;color:var(--muted);font-size:11px;margin-top:3px}
+#pitch .vxDashMatches .vxDashPanelHead h3{font-size:17px}
+#pitch .vxDashMatches .vxDashPanelHead .btn{min-height:40px;font-size:13px}
+#pitch .vxDashMatches .vxDashDay{padding:5px 12px;background:var(--panel2);color:var(--text);text-align:left;font-size:13px}
+#pitch .vxDashMatches .vxDashMatch{padding:8px 8px}
+#pitch .vxDashMatches .vxDashClub{font-size:clamp(13px,1.1vw,16px);line-height:1.2}
+#pitch .vxDashMatches .vxDashScore b{font-size:16px}
+#pitch .vxDashMatches .vxDashXg{font-size:12px}
 #pitch .vxDashLeague{display:flex;justify-content:space-between;gap:8px;padding:8px;border-bottom:1px solid var(--line);font-size:12px}
 #pitch .homeMatrix{height:auto!important;max-height:none!important;margin:10px 0}
 #pitch .homeMatrix #teamMatrix{height:auto!important}
@@ -805,7 +869,7 @@ def apply(page):
         raise RuntimeError("Home alternate squad anchor changed")
     page = _patch(page, "function homeExtras(){", [(
         '<div class="vxHomeGrid"><section id="homeProj"></section><section id="homeTop"></section><section id="homeTr"></section><section id="homeHistory"></section><section id="homePrice"></section><section id="homeInjuries"></section></div>',
-        '<section id="homeInjuries"></section>',
+        '',
     )])
     fixture_page = (
         '<section id="fixtureinsights" class="page" aria-labelledby="vxInsightsTitle">'
@@ -813,7 +877,7 @@ def apply(page):
         '<section class="card" id="vxInsightsFdr"><p class="vxDashNotice" role="status">Loading fixture projections…</p></section>'
         '<div class="vxHomeGrid"><section id="homeProj"></section><section id="homeTop"></section>'
         '<section id="vxDashLeagues"></section><section id="homePrice"></section>'
-        '<section id="homeTr"></section><section id="homeHistory"></section></div>'
+        '<section id="homeTr"></section><section id="homeInjuries"></section><section id="homeHistory"></section></div>'
         '<details class="vxInsightsMatrix"><summary>More gameweeks · fixture matrix</summary>'
         + matrices[0][1] + '</details></section>'
     )
@@ -825,6 +889,11 @@ def apply(page):
         "['planner','Optimization']": "['planner','Optimize']",
         "const VX_NAV_ICONS={": 'const VX_NAV_ICONS={"fixtureinsights":"<rect x=\'3\' y=\'4\' width=\'18\' height=\'16\' rx=\'3\'/><path d=\'M3 9h18M8 13h2m4 0h2m-8 3h2m4 0h2\'/>",',
         "if(id==='manualplan')mpOpen();": "if(id==='fixtureinsights')vxInsightsOpen();if(id==='manualplan')mpOpen();",
+        "loadSnapshot();renderPitch();let restore=": "loadSnapshot();renderPitch();vxDashLoadMatches();let restore=",
+        "await Promise.allSettled([refreshLive(false),ensureTeamMatrix(),ensurePlayerDb()]);":
+            "await refreshLive(false).catch(()=>{});",
+        "fetch(url,{...fetchOpt,cache:'no-store',signal:c.signal})":
+            "fetch(url,{cache:'no-store',...fetchOpt,signal:c.signal})",
     }
     for old, new in anchors.items():
         if page.count(old) != 1:
@@ -834,10 +903,18 @@ def apply(page):
     if page.count(refresh) != 1:
         raise RuntimeError("Home live refresh anchor changed")
     page = page.replace(refresh, "if(vxDashSelected()===Number(state.gw)){"+refresh+"}", 1)
-    page = page.replace("function homeAfter(){", "function homeAfter(){vxDashPaint();", 1)
+    page = _patch(page, "function homeAfter(){", [(
+        "renderTeamMatrix();homeRender();homeFetch(false);homeVideoFetch(false)",
+        "vxDashPaint();vxObserveHomeVideo()",
+    )])
+    home_fetch = page.index("async function homeFetch(force){")
+    line_end = page.index("\n", home_fetch)
+    page = page[:home_fetch] + "function homeFetch(force){return vxFetchInsights(force)}" + page[line_end:]
     page = page.replace("function homeRender(){", "function homeRender(){vxDashDrawMatches();vxDashLeagues();vxInsightsFdr();", 1)
     page = page.replace("$('#pitch')?.classList.contains('active')&&vxHistoryMetric==='xpts'",
                         "$('#fixtureinsights')?.classList.contains('active')&&vxHistoryMetric==='xpts'", 1)
+    page = page.replace("$('#pitch')?.classList.contains('active'))void vxForecastRefresh()",
+                        "$('#fixtureinsights')?.classList.contains('active'))void vxForecastRefresh()", 1)
 
     styles = page.index("</style></head>")
     css = page[:styles] + CSS + DASH_CSS + TOOLBAR_CSS

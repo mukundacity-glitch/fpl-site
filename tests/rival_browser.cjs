@@ -30,6 +30,11 @@ const {execFileSync}=require('node:child_process');
    if(url.pathname==='/api/fantasy-deadlines')return route.fulfill({json:{source:'Official FPL',fetched_at:Date.now()/1000,events:[{id:15,deadline_time:new Date(Date.now()-100000).toISOString()},{id:16,deadline_time:new Date(Date.now()+172800000).toISOString()},{id:17,deadline_time:new Date(Date.now()+777600000).toISOString()}]}});
    if(url.pathname==='/api/home-rotation-fdr')return route.fulfill({json:rotationFixture});
 
+   if(url.pathname==='/api/home-fixtures'){
+     const gw=Number(url.searchParams.get('gw')||15);
+     const fixtures=gw===15?[{id:1,event:15,team_h:1,team_a:2,kickoff_time:'2026-12-15T20:00:00Z',started:true,finished:true,team_h_score:2,team_a_score:1}]:[];
+     return route.fulfill({json:{gameweek:gw,source:'Official FPL',stale:false,fixtures,teams:[{id:1,name:'Arsenal'},{id:2,name:'Liverpool'}]}});
+   }
    if(url.pathname==='/api/raw/fixtures')return route.fulfill({json:[{id:1,event:15,team_h:1,team_a:2,kickoff_time:'2026-12-15T20:00:00Z',started:true,finished:true,team_h_score:2,team_a_score:1}]});
    if(/^\/assets\/chips\/(WC|BB|TC|FH)\.png$/.test(url.pathname))return route.fulfill({path:'.'+url.pathname,contentType:'image/png'});
    if(url.pathname==='/1.png')return route.fulfill({path:'1.png',contentType:'image/png'});
@@ -972,7 +977,7 @@ const {execFileSync}=require('node:child_process');
    assert.equal(await view.inputValue(),'all');
    assert.equal(await page.locator('#pitch .rolling-grid').count(),0);
    assert.deepEqual(await insights.locator('.vxHomeGrid > section').evaluateAll(es=>es.map(e=>e.id)),
-      ['homeProj','homeTop','vxDashLeagues','homePrice','homeTr','homeHistory']);
+      ['homeProj','homeTop','vxDashLeagues','homePrice','homeTr','homeInjuries','homeHistory']);
    assert(await insights.evaluate(e=>e.querySelector('#vxInsightsFdr').getBoundingClientRect().bottom<=e.querySelector('.vxHomeGrid').getBoundingClientRect().top));
    const order=()=>rotation.locator('tbody tr').evaluateAll(es=>es.map(e=>e.dataset.team));
    assert.deepEqual(await order(),['1','2','3']);
@@ -989,7 +994,8 @@ const {execFileSync}=require('node:child_process');
      assert.equal(await rotation.locator('thead button:visible').count(),3);
      assert.equal(await rotation.locator('thead [data-rotation-group="16"]:visible').count(),0);
      assert.deepEqual(await order(),['1','2','3']);
-     assert(await scroll.evaluate(e=>e.scrollWidth<=e.clientWidth+1),'Single-week table overflows at '+width);
+     const geometry=await scroll.evaluate(e=>({scroll:e.scrollWidth,client:e.clientWidth,table:e.querySelector('table').getBoundingClientRect().width,cells:[...e.querySelectorAll('tbody tr:first-child > :not([hidden])')].map(c=>[c.getBoundingClientRect().width,c.scrollWidth])}));
+     assert(geometry.scroll<=geometry.client+1,'Single-week table overflows at '+width+' '+JSON.stringify(geometry));
      assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Insights page overflows at '+width);
      assert(await rotation.locator('.number:visible').first().evaluate(e=>parseFloat(getComputedStyle(e).fontSize)>=16),'Numbers are too small at '+width);
      await view.selectOption('summary');

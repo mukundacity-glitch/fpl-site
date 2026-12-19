@@ -1,10 +1,11 @@
 import io
 import json
 import os
+import time
 import unittest
 from base64 import b64encode
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 from wsgiref.util import setup_testing_defaults
 
 from vortex_web import app
@@ -13,10 +14,10 @@ from vortex_web import app
 class PreviewTests(unittest.TestCase):
     password = "unit-test-only-password-123456"
 
-    def request(self, path="/", method="GET", authenticated=True, configured=True, payload=None, origin=None, platform=None):
+    def request(self, path="/", method="GET", authenticated=True, configured=True, payload=None, origin=None, platform=None, query=""):
         env = {}
         setup_testing_defaults(env)
-        env.update(PATH_INFO=path, REQUEST_METHOD=method,  **{'wsgi.input': io.BytesIO()})
+        env.update(PATH_INFO=path, QUERY_STRING=query, REQUEST_METHOD=method, **{'wsgi.input': io.BytesIO()})
         if authenticated:
             env["HTTP_AUTHORIZATION"] = "Basic " + b64encode(("vortex:" + self.password).encode()).decode()
         if payload is not None:
@@ -38,6 +39,38 @@ class PreviewTests(unittest.TestCase):
         result = self.request(authenticated=False)
         self.assertEqual(result["status"], 401)
         self.assertIn("WWW-Authenticate", result["headers"])
+
+    def test_pitch_fixtures_route_is_small_fresh_and_independent_of_analysis_queue(self):
+        import vortex_web
+        teams = [{"id": i, "name": f"Club {i}", "code": i} for i in (1, 2, 3)]
+        boot = {"events": [{"id": 16, "is_current": True}], "teams": teams}
+        matches = [dict(id=i, event=g, team_h=1, team_a=2, team_h_score=0, finished=False,
+                        unrelated_history=[123] * 1000) for i, g in ((1, 16), (2, 17))]
+        stamp = time.time()
+        with patch.object(vortex_web.vortex, "bootstrap", AsyncMock(return_value=boot)), \
+             patch.object(vortex_web.vortex, "fixtures", AsyncMock(return_value=matches)), \
+             patch.dict(vortex_web.vortex.CACHE_META, {"fixtures/": stamp}), \
+             patch.object(vortex_web, "_slots") as analysis_slots:
+            response = self.request("/api/home-fixtures")
+            data = json.loads(response["body"])
+            self.assertEqual(response["status"], 200)
+            self.assertEqual(response["headers"]["Cache-Control"], "private, max-age=15")
+            self.assertEqual(data["gameweek"], 16)
+            self.assertEqual([f["id"] for f in data["fixtures"]], [1])
+            self.assertEqual([t["id"] for t in data["teams"]], [1, 2])
+            self.assertEqual(data["fixtures"][0]["team_h_score"], 0)
+            self.assertNotIn("unrelated_history", data["fixtures"][0])
+            self.assertLess(len(response["body"]), 600)
+            self.assertEqual(json.loads(self.request("/api/home-fixtures", query="gw=17")["body"])["gameweek"], 17)
+            self.assertEqual(self.request("/api/home-fixtures", query="gw=39")["status"], 400)
+            self.assertEqual(self.request("/api/home-fixtures", authenticated=False)["status"], 401)
+            analysis_slots.acquire.assert_not_called()
+        with patch.object(vortex_web.vortex, "bootstrap", AsyncMock(return_value=boot)), \
+             patch.object(vortex_web.vortex, "fixtures", AsyncMock(return_value=matches)), \
+             patch.dict(vortex_web.vortex.CACHE_META, {"fixtures/": stamp - 300}):
+            stale = self.request("/api/home-fixtures")
+            self.assertEqual(stale["headers"]["Cache-Control"], "no-store")
+            self.assertTrue(json.loads(stale["body"])["stale"])
 
     def test_vercel_preview_uses_platform_authentication(self):
         platform = {"VERCEL": "1", "VERCEL_ENV": "preview",
@@ -209,6 +242,7 @@ let document={visibilityState:'visible'}, navigator={};
 const tabs=()=>{}, plannerWallet=()=>({ft:2}), storageJson=(k,d)=>d;
 const PLANNER_LAST_APPLIED_KEY='test';
 const loadSnapshot=()=>false, renderPitch=()=>{};
+const vxDashLoadMatches=()=>calls.push('fixtures');
 const retrySavedManager=async()=>{calls.push('manager');state.squad=[{id:1}];return true};
 const api=async()=>{calls.push('catalog');throw Error('offline')};
 const loadDraft=async()=>{calls.push('draft');throw Error('draft')};
@@ -216,7 +250,7 @@ const applyDuePlannerPlan=async()=>{};
 const refreshLive=async()=>{},ensureTeamMatrix=async()=>{},ensurePlayerDb=async()=>{};
 const $=()=>({textContent:'',classList:{add:()=>{}}});
 """ + start + """
-init().then(()=>{assert.deepEqual(calls,['manager','catalog']);assert.equal(state.managerId,'12345');assert.equal(state.squad.length,1)}).catch(e=>{console.error(e);process.exitCode=1});
+init().then(()=>{assert.deepEqual(calls,['fixtures','manager','catalog']);assert.equal(state.managerId,'12345');assert.equal(state.squad.length,1)}).catch(e=>{console.error(e);process.exitCode=1});
 """
         run = subprocess.run(["node", "-e", harness], capture_output=True, text=True, timeout=10)
         self.assertEqual(run.returncode, 0, run.stderr)

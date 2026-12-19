@@ -55,6 +55,7 @@ vortex._yt_feed_latest = _yt_feed_four
 
 
 _slots = threading.BoundedSemaphore(2)
+_home_fixture_slot = threading.BoundedSemaphore(1)
 # Historical safety lookups must not occupy both interactive request slots.
 _safety_slots = threading.BoundedSemaphore(1)
 _history_lock = threading.Lock()
@@ -63,6 +64,14 @@ _history_cached_at = 0.0
 _MAX_BODY = 128 * 1024
 _POST = {"/api/squad", "/api/optimize", "/api/transfers", "/api/planner-paths",
          "/api/chips", "/api/chip-strategy", "/api/chip-strategy-recalc", "/api/chip-candidates"}
+_INSIGHT_PLAYER_FIELDS = frozenset("""
+id code photo first_name second_name web_name team element_type status removed
+now_cost cost_change_event selected_by_percent chance_of_playing_next_round news news_added
+transfers_in_event transfers_out_event price_change_calibrating price_change_hourly_rate
+price_change_locked_until price_change_percent price_change_projections
+total_points minutes goals_scored assists clean_sheets defensive_contribution saves bonus bps
+yellow_cards red_cards expected_goals expected_assists expected_goal_involvements
+""".split())
 vortex.CACHE_DIR = "/tmp/vortex-cache"
 os.makedirs(vortex.CACHE_DIR, exist_ok=True)
 
@@ -318,8 +327,6 @@ async function vxLoadTeamMatrix(force=false){""")
     page = _replace_once(page, "async function liveRankStart(){",
         "async function liveRankStart(){toast('Live-rank sampling requires a durable worker and is not available in the hosted beta.');return;")
     page = home_live_tracker.apply(apply_header_branding(home_premium.apply(apply_premium_theme(plan_pitch_controls.apply(mini_league.apply(rival_tracker.apply(graphic_share.apply(page))))))))
-    # The hosted Home refresh is supplied by the composition layer.
-    page = _replace_once(page, "let tm=await api('/api/team-matrix?horizon=10',{retries:3});", "let tm=await ensureTeamMatrix(true);")
     # Perform naming and display substitutions only after all original layout
     # anchors have been applied. Null probabilities are unavailable, not 0%.
     for old,new in (("VORTEX Advanced (next GW)","Vortex FPL Data"),("VORTEX Estimated","Vortex FPL Data"),
@@ -405,6 +412,25 @@ def _validate_payload(data):
     return data
 
 
+async def home_fixture_feed(gameweek=None):
+    boot, games = await asyncio.gather(vortex.bootstrap(), vortex.fixtures())
+    if gameweek is None:
+        gameweek = vortex.current_or_next_gw(boot)
+    score_fields = ("id", "event", "team_h", "team_a", "kickoff_time", "started",
+                    "finished", "team_h_score", "team_a_score")
+    fixtures = [{key: f.get(key) for key in score_fields} for f in games if f.get("event") == gameweek]
+    team_ids = {f[key] for f in fixtures for key in ("team_h", "team_a")}
+    teams = [{key: t.get(key) for key in ("id", "name", "short_name", "code")}
+             for t in boot.get("teams", []) if t.get("id") in team_ids]
+    if team_ids != {t["id"] for t in teams}:
+        raise ValueError("Published team identities are incomplete.")
+    stamp = vortex.CACHE_META.get("fixtures/", 0)
+    next_week = next((e["id"] for e in boot.get("events", []) if e.get("is_next")), None)
+    return {"gameweek": gameweek, "next_gameweek": next_week, "fixtures": fixtures, "teams": teams,
+            "fetched_at": stamp or None, "stale": not stamp or time.time() - stamp > 180,
+            "source": "Official FPL"}
+
+
 def app(environ, start_response):
     global _history_cache, _history_cached_at
     err = lambda code, msg, extra=(): _error(environ, start_response, code, msg, extra)
@@ -466,6 +492,22 @@ def app(environ, start_response):
             return _response(environ, start_response, 200, image.read_bytes(), "image/png", cache_control="private, max-age=86400")
         if path == "/logo-icon.png":
             return _response(environ, start_response, 200, vortex.LOGO_ICON_PNG, "image/png")
+    if path == "/api/home-fixtures" and method in ("GET", "HEAD"):
+        try:
+            raw = parse_qs(query, keep_blank_values=True).get("gw", [])
+            if raw and (len(raw) != 1 or not re.fullmatch(r"[1-9]\d?", raw[0]) or int(raw[0]) > 38):
+                return err(400, "Invalid gameweek.")
+            gameweek = int(raw[0]) if raw else None
+            if not _home_fixture_slot.acquire(timeout=2):
+                return err(429, "Fixture feed busy. Refresh shortly.")
+            try:
+                data = asyncio.run(home_fixture_feed(gameweek))
+            finally:
+                _home_fixture_slot.release()
+            return _response(environ, start_response, 200, json.dumps(data, separators=(",", ":")).encode(),
+                             cache_control="no-store" if data["stale"] else "private, max-age=15")
+        except (OSError, RuntimeError, ValueError, KeyError, TypeError):
+            return err(502, "Official fixtures temporarily unavailable.")
     slots = _safety_slots if path.startswith("/api/home-safety/") and method == "GET" else _slots
     if not slots.acquire(timeout=5):
         return err(429, "Hosted preview is busy. Retry shortly.", [("Retry-After", "5")])
@@ -631,7 +673,16 @@ def app(environ, start_response):
             stamp = vortex.CACHE_META.get("bootstrap-static/", 0)
             meta = {"fetched_at": datetime.fromtimestamp(stamp, timezone.utc).isoformat() if stamp else None,
                     "stale": not stamp or time.time() - stamp > 1800}
-            return _response(environ, start_response, 200, json.dumps({**boot, "_vortex_source": meta}, ensure_ascii=False).encode())
+            if parse_qs(query).get("compact") == ["1"]:
+                boot = {
+                    "elements": [{k: v for k, v in player.items() if k in _INSIGHT_PLAYER_FIELDS}
+                                 for player in boot.get("elements", [])],
+                    "teams": boot.get("teams", []),
+                    "events": boot.get("events", []),
+                }
+            return _response(environ, start_response, 200,
+                             json.dumps({**boot, "_vortex_source": meta}, ensure_ascii=False,
+                                        separators=(",", ":")).encode())
         if path == "/api/home-history" and method != "POST":
             with _history_lock:
                 now = time.monotonic()
