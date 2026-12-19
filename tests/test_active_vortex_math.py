@@ -86,9 +86,12 @@ class ActiveVortexMathTests(unittest.TestCase):
             result = json.loads(b"".join(web_app(env, lambda code, headers: status.append(code))))
         self.assertEqual(status, ["200 OK"])
         self.assertEqual(result["source"], SOURCE_NAME)
+        self.assertEqual(result["source_ref"], self.edition.source_ref)
         self.assertEqual(result["weeks"], list(range(17, 23)))
         html = result["html"]
         self.assertEqual(html.count('<tr data-team='), 20)
+        self.assertIn('data-rotation-group="17"', html)
+        self.assertIn('data-rotation-group="summary"', html)
         teams = {team["id"]: team for team in self.boot["teams"]}
         match = next(f for f in self.fx if f["event"] == 17)
         sides = [next(row for row in self.edition.team_rows(match[key], 17)

@@ -92,7 +92,8 @@ def render_rotation(payload, fixtures, teams, start, now=None, *, canonical_veri
     data = {"rows": rows, "teams": roster, "events": payload.get("events", []),
             "calendar": payload.get("calendar", [])}
     return {"weeks": weeks, "html": rolling_table(data, weeks, assets, {}, "overall", interactive=True),
-            "as_of": payload["as_of_utc"], "source": payload.get("source",site_fdr.SOURCE)}
+            "as_of": payload["as_of_utc"], "source": payload.get("source",site_fdr.SOURCE),
+            "source_ref": payload.get("source_ref")}
 
 
 async def home_rotation(start):
@@ -127,7 +128,8 @@ async def _canonical_payload(boot, fixtures, teams, start, horizon):
                     'loss_probability':r['loss_probability'],'cs_probability':r['cs_probability'],
                     'status':'current research forecast','started':False,'finished':False})
     verified={(r['fixture_id'],r['team_id']):r for r in rows}
-    data={'as_of_utc':edition.calculated_at,'source':SOURCE_NAME,'rows':rows,'teams':list(teams.values()),
+    data={'as_of_utc':edition.calculated_at,'source':SOURCE_NAME,'source_ref':edition.source_ref,
+          'rows':rows,'teams':list(teams.values()),
           'events':boot.get('events',[])}
     # Supplemental cup/European schedule is observational, not a competing
     # forecast. Preserve it where independently fresh; never use its FDR rows.

@@ -430,7 +430,13 @@ assert.equal(vxTopFitRows(1200,53,181),19);
         page = web_html()
         home = next(line for line in page.splitlines() if line.startswith("function renderPitchInner()"))
         matrix = next(line for line in page.splitlines() if line.startswith("function renderTeamMatrix()"))
-        self.assertIn("Fixture Difficulty Rating Table", home)
+        insights = page.split('<section id="fixtureinsights"', 1)[1].split('<section id="manualplan"', 1)[0]
+        self.assertNotIn('id="teamMatrix"', home)
+        self.assertIn("Fixture Difficulty Rating Table", insights)
+        self.assertEqual(page.count('id="teamMatrix"'), 1)
+        panels = ("vxInsightsFdr", "homeProj", "homeTop", "vxDashLeagues", "homePrice", "homeTr", "homeHistory")
+        positions = [insights.index(f'id="{panel}"') for panel in panels]
+        self.assertEqual(positions, sorted(positions))
         self.assertNotIn("NEXT 10", home)
         self.assertNotIn("SWIPE LEFT", matrix)
         self.assertNotIn("GW${first}–GW${last}", matrix)

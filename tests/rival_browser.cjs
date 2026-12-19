@@ -4,6 +4,7 @@ const assert=require('node:assert/strict');
 const {execFileSync}=require('node:child_process');
 (async()=>{
  const html=execFileSync('python3',['-c','from vortex_web import web_html; print(web_html())'],{encoding:'utf8',maxBuffer:4*1024*1024});
+ const rotationFixture=JSON.parse(execFileSync('python3',['-c',"import json\nfrom fpl_fdr.render import rolling_table\nteams = [dict(id=i, name=name) for i, name in enumerate((\"Arsenal\", \"Liverpool\", \"Long Club Name Test\"), 1)]\nweeks = list(range(16, 22))\nrows = [dict(team_id=i, gameweek=w, team=teams[i-1][\"name\"], opponent=\"TOT\", venue=\"H\",\n             overall_fdr=rating, attack_fdr=rating, defence_fdr=rating, projected_goals=goals,\n             projected_goals_against=1.1, cs_probability=cs, win_probability=.5,\n             draw_probability=.25, loss_probability=.25, status=\"test fixture\")\n        for w in weeks for i, rating, goals, cs in ((1, 2, 1.4, .4), (2, 3, 1.9, .5))]\nprint(json.dumps(dict(weeks=weeks, source=\"Vortex FPL Data\", source_ref=\"a\"*40,\n                      html=rolling_table(dict(teams=teams, rows=rows), weeks, {\"badges\": {}}, {}, \"overall\", interactive=True))))\n"],{encoding:'utf8'}));
  const browser=await chromium.launch({channel:'chrome',headless:true,args:['--no-sandbox']});
  try{
   const page=await browser.newPage({viewport:{width:1440,height:900}});
@@ -27,7 +28,7 @@ const {execFileSync}=require('node:child_process');
    if(url.pathname.startsWith('/api/home-safety/')){const [id,gw]=url.pathname.split('/').slice(-2).map(Number);return route.fulfill({json:gw===15||gw===16?{id,gw,final:false,safety_verified:false}:{id,gw,final:true,net:45,rank:100,previous_rank:gw===10?90:110,rank_change:gw===10?-10:10,safety:gw===11?42:null,margin:gw===11?3:null,safety_verified:gw===11,reason:gw===11?null:'Historical cutoff unavailable'}})}
    if(url.pathname.startsWith('/api/home-live-tracker/'))return route.fulfill({json:{id:+url.pathname.split('/').at(-1),gw:15,net:66,rank:12345,rank_gw:14,rank_kind:'published',live:true,final:false,fresh:true,source_time:Date.now()/1000,server_time:Date.now()/1000}});
    if(url.pathname==='/api/fantasy-deadlines')return route.fulfill({json:{source:'Official FPL',fetched_at:Date.now()/1000,events:[{id:15,deadline_time:new Date(Date.now()-100000).toISOString()},{id:16,deadline_time:new Date(Date.now()+172800000).toISOString()},{id:17,deadline_time:new Date(Date.now()+777600000).toISOString()}]}});
-   if(url.pathname==='/api/home-rotation-fdr'){const start=+url.searchParams.get('gw'),weeks=Array.from({length:Math.min(6,39-start)},(_,i)=>start+i);return route.fulfill({json:{weeks,source:'VORTEX canonical FDR',as_of:'2026-12-17T12:00:00Z',html:'<table class="rolling-grid"><thead><tr><th rowspan="2">CLUB</th>'+weeks.map(w=>'<th colspan="3">GW'+w+'</th>').join('')+'<th rowspan="2"><button data-sort="goals">Σ GOALS</button></th><th rowspan="2"><button data-sort="cs">AVG CS %</button></th><th rowspan="2"><button data-sort="fdr">AVG FDR</button></th></tr><tr>'+weeks.map(w=>'<th><button data-sort="fdr'+w+'">FDR</button></th><th><button data-sort="goals'+w+'">PROJ GOALS</button></th><th><button data-sort="cs'+w+'">CS ODDS %</button></th>').join('')+'</tr></thead><tbody>'+[[1,'ARS',2,4,0.4],[2,'LIV',3,5,0.5],[3,'TST','', '', '']].map(([id,name,fdr,goals,cs])=>'<tr data-team="'+id+'" data-name="'+name+'" data-fdr="'+fdr+'" data-goals="'+goals+'" data-cs="'+cs+'" '+weeks.map(w=>'data-fdr'+w+'="'+fdr+'" data-goals'+w+'="'+goals+'" data-cs'+w+'="'+cs+'"').join(' ')+'><th class="team"><span class="rank"></span>'+name+'</th>'+weeks.map(()=>'<td><button class="fixture green">TOT[H] '+fdr+'</button></td><td>'+goals+'</td><td>'+cs+'</td>').join('')+'<td>'+goals+'</td><td>'+cs+'</td><td>'+fdr+'</td></tr>').join('')+'</tbody></table>'}})}
+   if(url.pathname==='/api/home-rotation-fdr')return route.fulfill({json:rotationFixture});
 
    if(url.pathname==='/api/raw/fixtures')return route.fulfill({json:[{id:1,event:15,team_h:1,team_a:2,kickoff_time:'2026-12-15T20:00:00Z',started:true,finished:true,team_h_score:2,team_a_score:1}]});
    if(/^\/assets\/chips\/(WC|BB|TC|FH)\.png$/.test(url.pathname))return route.fulfill({path:'.'+url.pathname,contentType:'image/png'});
@@ -81,7 +82,7 @@ const {execFileSync}=require('node:child_process');
   assert(await community.evaluate(e=>e.parentElement.tagName==='MAIN'&&e===e.parentElement.lastElementChild));
   assert(await page.locator('#pitch').evaluate(e=>!e.textContent.includes('Actual official FPL statistics. AVG = earlier played gameweeks')));
 
-  assert.deepEqual(await page.locator('#tabsBottom [data-tab]').evaluateAll(es=>es.map(e=>e.dataset.tab)),['pitch','manualplan','rivals','players','planner']);
+  assert.deepEqual(await page.locator('#tabsBottom [data-tab]').evaluateAll(es=>es.map(e=>e.dataset.tab)),['pitch','fixtureinsights','manualplan','rivals','players','planner']);
   assert.equal(await page.locator('#moreMenu [data-tab=rivals]').count(),0);
   await page.locator('#tabsBottom [data-tab=rivals]').click();
   assert.equal(await page.locator('.mp-top-title').isVisible(),false);
@@ -960,25 +961,49 @@ const {execFileSync}=require('node:child_process');
   assert.equal(await page.evaluate(()=>JSON.stringify({squad:state.squad,star:state.manualStarterIds,bench:state.manualBenchIds,cap:state.captainId,vice:state.viceId})),stateBeforeOptimize);
   await page.evaluate(()=>{state.squad.forEach(p=>p.weeks.find(w=>w.gw===16).xpts=5.6);vxDashPaint()});
   console.log('Future GW Optimize: brute-force maximum, chip scoring, bench order, reset and responsive layout passed');
-  await page.locator('#vxDashMatches .rolling-grid').waitFor();
-  assert.equal(await page.locator('#vxDashMatches').getAttribute('data-mode'),'fdr');
-  assert.equal(await page.locator('#vxDashMatches h3').textContent(),'ROTATION FIXTURE EDGE · GW16–21');
-  const rotation=page.locator('#vxDashMatches .rolling-grid');
-  assert.equal(await rotation.locator('thead tr:nth-child(2) button').count(),18);
-  const order=()=>rotation.locator('tbody tr').evaluateAll(es=>es.map(e=>e.dataset.team));
-  assert.deepEqual(await order(),['1','2','3']);
-  await rotation.locator('button[data-sort="fdr"]').click();
-  assert.deepEqual(await order(),['2','1','3']);
-  await rotation.locator('button[data-sort="fdr16"]').click();
-  assert.deepEqual(await order(),['1','2','3']);
-  await rotation.locator('button[data-sort="goals16"]').click();
-  assert.deepEqual(await order(),['2','1','3']);
-  await rotation.locator('button[data-sort="cs16"]').click();
-  assert.deepEqual(await order(),['2','1','3']);
-  await rotation.locator('button[data-sort="fdr"]').click();
-  assert.deepEqual(await order(),['1','2','3']);
-  assert.equal(await page.locator('#vxDashMatches .vxDashScore').count(),0);
-  assert(await page.locator('#vxDashMatches').evaluate(e=>Math.abs(e.getBoundingClientRect().height-document.querySelector('#pitch .homeSquad').getBoundingClientRect().height)<=3));
+   // Fixture projections occupy their own full-width page, with the data cards below.
+   await page.evaluate(()=>{HOME.data={events:[{id:16,is_next:true}],teams:[],elements:[]}});
+   await page.setViewportSize({width:1440,height:900});
+   await page.locator('#tabsBottom [data-tab=fixtureinsights]').click();
+   const insights=page.locator('#fixtureinsights');
+   const rotation=insights.locator('.rolling-grid');
+   await rotation.waitFor();
+   const view=insights.getByLabel('View',{exact:true});
+   assert.equal(await view.inputValue(),'all');
+   assert.equal(await page.locator('#pitch .rolling-grid').count(),0);
+   assert.deepEqual(await insights.locator('.vxHomeGrid > section').evaluateAll(es=>es.map(e=>e.id)),
+      ['homeProj','homeTop','vxDashLeagues','homePrice','homeTr','homeHistory']);
+   assert(await insights.evaluate(e=>e.querySelector('#vxInsightsFdr').getBoundingClientRect().bottom<=e.querySelector('.vxHomeGrid').getBoundingClientRect().top));
+   const order=()=>rotation.locator('tbody tr').evaluateAll(es=>es.map(e=>e.dataset.team));
+   assert.deepEqual(await order(),['1','2','3']);
+   await rotation.locator('button[data-sort="fdr"]').click();
+   assert.deepEqual(await order(),['2','1','3']);
+   await rotation.locator('button[data-sort="fdr16"]').click();
+   assert.deepEqual(await order(),['1','2','3']);
+   await rotation.locator('button[data-sort="goals16"]').click();
+   assert.deepEqual(await order(),['2','1','3']);
+   const scroll=insights.locator('.vxDashCalendarScroll');
+   for(const width of [320,390,768,1024,1440,1920]){
+     await page.setViewportSize({width,height:900});
+     await view.selectOption('17');
+     assert.equal(await rotation.locator('thead button:visible').count(),3);
+     assert.equal(await rotation.locator('thead [data-rotation-group="16"]:visible').count(),0);
+     assert.deepEqual(await order(),['1','2','3']);
+     assert(await scroll.evaluate(e=>e.scrollWidth<=e.clientWidth+1),'Single-week table overflows at '+width);
+     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Insights page overflows at '+width);
+     assert(await rotation.locator('.number:visible').first().evaluate(e=>parseFloat(getComputedStyle(e).fontSize)>=16),'Numbers are too small at '+width);
+     await view.selectOption('summary');
+     assert.equal(await rotation.locator('thead button:visible').count(),3);
+   }
+   await view.selectOption('all');
+   assert.equal(await rotation.locator('thead tr:nth-child(2) button:visible').count(),18);
+   await view.selectOption('17');
+   const rotationRefresh=page.waitForResponse(r=>r.url().includes('/api/home-rotation-fdr?gw=16'));
+   await insights.getByRole('button',{name:'Refresh',exact:true}).click();
+   assert.equal((await rotationRefresh).status(),200);
+   assert.equal(await view.inputValue(),'17');
+   await page.locator('#tabsBottom [data-tab=pitch]').click();
+   assert.equal(await page.locator('#vxDashGw').textContent(),'Gameweek 16');
   await page.getByRole('button',{name:'Previous gameweek',exact:true}).click();
   assert.equal(await page.locator('#vxDashGw').textContent(),'Gameweek 15');
   await page.getByRole('button',{name:'Previous gameweek',exact:true}).click();

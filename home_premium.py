@@ -239,14 +239,6 @@ function vxDashXg(id,opp,g,home){
 }
 
 const vxDashFdrCache=new Map(),vxDashFdrPending=new Set();
-let vxDashFdrObserver=null;
-function vxDashFitFdr(){
- const squad=document.querySelector('#pitch .homeSquad'),panel=document.getElementById('vxDashMatches');
- if(!squad||!panel)return;
- const fit=()=>{const h=squad.getBoundingClientRect().height;if(h>0)panel.style.setProperty('--vx-dash-squad-height',h+'px')};
- fit();if(vxDashFdrObserver)vxDashFdrObserver.disconnect();
- if(typeof ResizeObserver!=='undefined'){vxDashFdrObserver=new ResizeObserver(fit);vxDashFdrObserver.observe(squad)}
-}
 function vxDashFdrLoad(g,force=false){
  const hit=vxDashFdrCache.get(g);
  if(vxDashFdrPending.has(g)||(!force&&hit&&Date.now()-hit.at<120000))return;
@@ -255,10 +247,11 @@ function vxDashFdrLoad(g,force=false){
    if(!Array.isArray(d.weeks)||d.weeks.length!==Math.min(6,39-g)||d.weeks.some((w,i)=>w!==g+i)||typeof d.html!=='string'||d.source!==VX_ROTATION_SOURCE)throw Error('Invalid canonical rotation table');
    vxDashFdrCache.set(g,{data:d,at:Date.now()});
  }).catch(()=>vxDashFdrCache.set(g,{data:null,at:Date.now()})).finally(()=>{
-   vxDashFdrPending.delete(g);if(vxDashSelected()===g)vxDashDrawMatches()
+   vxDashFdrPending.delete(g);if(vxInsightsWeek()===g)vxInsightsFdr()
  });
 }
 const vxDashFdrSort=new Map();
+const vxDashFdrView=new Map();
 function vxDashSortFdr(root,g,key,toggle=true){
  const table=root.querySelector('.rolling-grid');if(!table||!table.tBodies.length)return;
  const prev=vxDashFdrSort.get(g)||{key:'fdr',dir:1};
@@ -270,19 +263,73 @@ function vxDashSortFdr(root,g,key,toggle=true){
  table.tBodies[0].append(...rows);
  for(const b of table.querySelectorAll('button[data-sort]')){const th=b.closest('th'),on=b.dataset.sort===sort.key;th.removeAttribute('aria-sort');b.dataset.direction=on?(sort.dir===1?'asc':'desc'):'';if(on)th.setAttribute('aria-sort',sort.dir===1?'ascending':'descending')}
 }
+function vxDashShowFdrGroup(root,g,group){
+ const region=root.querySelector('.vxDashCalendarScroll');
+ if(!region)return;
+ const all=group==='all';
+ vxDashFdrView.set(g,group);
+ region.dataset.layout=all?'all':'focus';
+ region.tabIndex=0;
+ region.scrollLeft=0;
+ for(const cell of region.querySelectorAll('[data-rotation-group]')){
+   cell.hidden=!all&&cell.dataset.rotationGroup!==group;
+ }
+ const key=all||group==='summary'?'fdr':'fdr'+group;
+ const sort=vxDashFdrSort.get(g);
+ const active=sort&&region.querySelector('button[data-sort="'+sort.key+'"]')?.closest('th');
+ if(!active||active.hidden)vxDashFdrSort.set(g,{key,dir:1});
+ vxDashSortFdr(root,g,key,false);
+}
 function vxDashDrawFdr(root,g){
  root.dataset.mode='fdr';const last=Math.min(g+5,38),hit=vxDashFdrCache.get(g),d=hit?.data;
- const title='<div class="vxDashPanelHead"><h3>ROTATION FIXTURE EDGE · GW'+g+'–'+last+'</h3><button class="btn" onclick="vxDashFdrLoad(vxDashSelected(),true)">Refresh</button></div>';
- const body=d?'<div class="vxDashCalendarScroll rolling approved-template" tabindex="0" aria-label="Six gameweek Premier League fixture difficulty table">'+d.html+'</div><div class="vxDashFdrFoot"><span>FDR · projected goals · clean-sheet odds | Tap any metric to sort</span><small>Canonical update '+esc(d.as_of)+'</small></div>':'<p class="tiny vxDashNotice">'+(hit&&!vxDashFdrPending.has(g)?'Fresh canonical FDR unavailable. Refresh to retry.':'Loading canonical rotation FDR…')+'</p>';
+ const title='<div class="vxDashPanelHead"><h3>Rotation Fixture Edge</h3><button type="button" class="btn" data-vx-rotation-refresh>Refresh</button></div>';
+ const options=d?d.weeks.map(w=>'<option value="'+w+'">Gameweek '+w+'</option>').join(''):'';
+ const overview=g===last?String(g):g+'–'+last;
+ const body=d?'<div class="vxDashFdrControls"><label for="vxRotationView">View</label><select id="vxRotationView">'+options+'<option value="summary">Totals · GW '+overview+'</option><option value="all">All weeks · GW '+overview+'</option></select></div><div class="vxDashCalendarScroll" role="region" tabindex="0" aria-label="Premier League fixture projections">'+d.html+'</div>':'<p class="vxDashNotice" role="status">'+(hit&&!vxDashFdrPending.has(g)?'Fixture projections unavailable. Refresh to retry.':'Loading fixture projections…')+'</p>';
  const markup=title+body;
- if(root._vxMarkup!==markup){root.innerHTML=markup;root._vxMarkup=markup;vxDashSortFdr(root,g,'fdr',false);root.querySelectorAll('button[data-sort]').forEach(b=>b.addEventListener('click',()=>vxDashSortFdr(root,g,b.dataset.sort)))}
- vxDashFitFdr();vxDashFdrLoad(g)
+ if(root._vxMarkup!==markup){
+   const focused=document.activeElement;
+   const focusSelector=focused?.matches('[data-vx-rotation-refresh]')?'[data-vx-rotation-refresh]':focused?.id==='vxRotationView'?'#vxRotationView':null;
+   const scrollTop=root.querySelector('.vxDashCalendarScroll')?.scrollTop??0;
+   root.innerHTML=markup;root._vxMarkup=markup;
+   root.querySelector('[data-vx-rotation-refresh]').addEventListener('click',()=>vxDashFdrLoad(g,true));
+   const select=root.querySelector('#vxRotationView');
+   if(select){
+     select.value=vxDashFdrView.get(g)??(window.matchMedia('(min-width: 1100px)').matches?'all':String(g));
+     vxDashShowFdrGroup(root,g,select.value);
+     select.addEventListener('change',()=>vxDashShowFdrGroup(root,g,select.value));
+     root.querySelector('.vxDashCalendarScroll').scrollTop=scrollTop;
+     root.querySelectorAll('button[data-sort]').forEach(b=>b.addEventListener('click',()=>vxDashSortFdr(root,g,b.dataset.sort)));
+   }
+   if(focusSelector)root.querySelector(focusSelector)?.focus({preventScroll:true});
+ }
+ vxDashFdrLoad(g)
 }
-setInterval(()=>{if(document.querySelector('#pitch.active')&&vxDashSelected()>Number(state.gw))vxDashDrawMatches()},120000);
+function vxInsightsWeek(){
+ const matrix=state.teamMatrix;
+ const week=Number(HOME.data?.events?.find(e=>e.is_next)?.id??(matrix?.source===VX_ROTATION_SOURCE?matrix.gw:null));
+ return Number.isInteger(week)&&week>=1&&week<=38?week:null;
+}
+function vxInsightsFdr(){
+ const root=document.querySelector('#fixtureinsights.active #vxInsightsFdr');
+ if(!root)return;
+ const week=vxInsightsWeek();
+ if(week==null){
+   if(HOME.err){
+     const markup='<div class="vxDashPanelHead"><h3>Rotation Fixture Edge</h3><button type="button" class="btn" onclick="homeFetch(true)">Refresh</button></div><p class="vxDashNotice" role="status">Upcoming gameweek unavailable.</p>';
+     if(root._vxMarkup!==markup){root.innerHTML=markup;root._vxMarkup=markup}
+   }
+   return;
+ }
+ vxDashDrawFdr(root,week)
+}
+function vxInsightsOpen(){
+ renderTeamMatrix();homeRender();homeFetch(false)
+}
 
 function vxDashDrawMatches(){
  const root=document.getElementById('vxDashMatches');if(!root)return;
- const g=vxDashSelected();if(g>Number(state.gw)){vxDashDrawFdr(root,g);return}root.dataset.mode='fixtures';const rows=(vxDashMatches||[]).filter(f=>+f.event===g).sort((a,b)=>String(a.kickoff_time||'9999').localeCompare(String(b.kickoff_time||'9999')));
+ const g=vxDashSelected();const rows=(vxDashMatches||[]).filter(f=>+f.event===g).sort((a,b)=>String(a.kickoff_time||'9999').localeCompare(String(b.kickoff_time||'9999')));
  let day='',html='';
  for(const f of rows){const k=f.kickoff_time?new Date(f.kickoff_time):null,ok=k&&!Number.isNaN(+k),date=ok?k.toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long'}):'Kickoff to be confirmed';
   if(day!==date){html+='<div class="vxDashDay">'+esc(date)+'</div>';day=date}
@@ -393,60 +440,69 @@ function vxDashPaint(){
  vxHomeChipCloseControl(squad,view,g,current);
  // Repaint a mounted safety table synchronously, not on the next polling tick.
  if(typeof vxTrackContext==='function'&&typeof vxTrackPaint==='function'){const ctx=vxTrackContext();if(ctx)vxTrackPaint(ctx)}
- const matrix=root.querySelector('.homeMatrix'),grid=root.querySelector('.vxHomeGrid');if(matrix&&grid&&grid.nextElementSibling!==matrix)grid.after(matrix);
- vxDashDrawMatches();if(g<=current)vxDashLoadMatches();vxDashLeagues()
+ vxDashDrawMatches();vxDashLoadMatches();vxDashLeagues()
 }
 
 """
 DASH_CSS = r"""
 
-#pitch .vxDashMatches[data-mode=fdr]{min-height:0}
-#pitch .vxDashMatches[data-mode=fdr] .vxDashPanelHead h3{font-size:12px;line-height:1.2}
-#pitch .vxDashCalendarScroll{flex:1 1 0;min-height:0;overflow:auto;overscroll-behavior:contain;background:#051126;color:#f3f8ff;--green:#47df81;--cyan:#61d9f1;--grey:#d8dee9;--red:#da265c;--unknown:#8796a8}
-#pitch .vxDashCalendarScroll .date-grid{width:max-content;min-width:100%;border-spacing:2px;table-layout:fixed;font-size:10px;text-align:center}
-#pitch .vxDashCalendarScroll .date-grid th{position:sticky;top:0;z-index:2;background:#101f32;color:#e1efff;min-width:59px;line-height:1.15;padding:3px 2px}
-#pitch .vxDashCalendarScroll .date-grid .team{position:sticky;left:0;z-index:1;background:#101f32;color:#e1efff;min-width:93px;max-width:93px;text-align:left;white-space:nowrap;overflow:hidden;padding:2px}
-#pitch .vxDashCalendarScroll thead .team{z-index:3}
-#pitch .vxDashCalendarScroll .team img{width:17px;height:17px;object-fit:contain;vertical-align:middle;margin-right:2px}
-#pitch .vxDashCalendarScroll .team .rank{display:inline-block;width:18px;color:#a9c2db}
-#pitch .vxDashCalendarScroll .date-grid .day{min-width:59px;vertical-align:middle;padding:0}
-#pitch .vxDashCalendarScroll .day-card{display:block;text-align:center;white-space:nowrap;border-radius:4px;font-weight:800;font-size:10px;padding:3px 1px;line-height:1.08}
-#pitch .vxDashCalendarScroll .day-card+.day-card{margin-top:2px}
-#pitch .vxDashCalendarScroll .pl-card{display:grid;grid-template-rows:auto auto auto;gap:0;padding:2px 0}
-#pitch .vxDashCalendarScroll .day-metrics{display:grid;grid-template-columns:1fr 1fr;gap:1px;font-size:9px}
-#pitch .vxDashCalendarScroll .day-metrics>span{padding:2px 0;white-space:nowrap}
-#pitch .vxDashCalendarScroll .green{background:var(--green)!important;color:#000!important}
-#pitch .vxDashCalendarScroll .cyan{background:var(--cyan)!important;color:#000!important}
-#pitch .vxDashCalendarScroll .grey{background:var(--grey)!important;color:#000!important}
-#pitch .vxDashCalendarScroll .red{background:var(--red)!important;color:white!important}
-#pitch .vxDashCalendarScroll .unknown{background:var(--unknown)!important;color:#0b1015!important}
-#pitch .vxDashCalendarScroll .event{background:#080b12!important;color:#ffda72!important;border:1px solid #d2ad51}
-#pitch .vxDashCalendarScroll .cup-label{display:block;line-height:1.05;font-weight:800;font-size:.85em}
-#pitch .vxDashCalendarScroll .cup-label::before{content:'';display:block;width:1em;height:1em;margin:1px auto;background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23f6c84d' d='M7 2h10v2h5v3a7 7 0 0 1-6 7l-2 2v3h4v3H6v-3h4v-3l-2-2a7 7 0 0 1-6-7V4h5zm0 4H4v1a5 5 0 0 0 3 4zm10 0v5a5 5 0 0 0 3-4V6z'/%3E%3C/svg%3E")}
-#pitch .vxDashCalendarScroll .day.blank{background:#182c42;color:#8096aa;font-weight:700;font-size:9px;text-align:center}
-#pitch .vxDashCalendarScroll .break-label{border-color:#8096aa!important;color:#b6c9da!important}
-#pitch .vxDashCalendarScroll .rolling-grid{width:max-content;min-width:100%;table-layout:fixed;border-spacing:1px;font-family:inherit;font-size:11px;text-align:center;counter-reset:club-rank}
-#pitch .vxDashCalendarScroll .rolling-grid tbody tr{counter-increment:club-rank}
-#pitch .vxDashCalendarScroll .rolling-grid .rank::before{content:counter(club-rank,decimal-leading-zero)}
-#pitch .vxDashCalendarScroll .rolling-grid th{background:#1b364e;color:#f3f8ff;padding:3px 2px;line-height:1.05}
-#pitch .vxDashCalendarScroll .rolling-grid .team{position:sticky;left:0;z-index:1;background:#172f43;color:#f3f8ff;text-align:left;white-space:nowrap;min-width:130px;padding:3px 4px}
-#pitch .vxDashCalendarScroll .rolling-grid tbody tr:nth-child(even) .team{background:#203d54}
-#pitch .vxDashCalendarScroll .rolling-grid .avg{min-width:44px;font-weight:850}
-#pitch .vxDashCalendarScroll .rolling-grid th.avg{background:#584b2d!important;color:#fff3c7!important}
-#pitch .vxDashCalendarScroll .rolling-grid .gw-head{border-left:2px solid #08162b}
-#pitch .vxDashCalendarScroll .rolling-grid .gw-start{border-left:2px solid #08162b}
-#pitch .vxDashCalendarScroll .rolling-grid .rolling-metric{min-width:44px;padding:0;vertical-align:middle}
-#pitch .vxDashCalendarScroll .rolling-grid .fixture,#pitch .vxDashCalendarScroll .rolling-grid .number{display:flex;align-items:center;justify-content:center;gap:0;border:0;border-radius:0;box-sizing:border-box;width:100%;min-height:31px;padding:3px 2px;font:inherit;font-weight:850;line-height:1.03}
-#pitch .vxDashCalendarScroll .rolling-grid .fixture{flex-direction:column;white-space:nowrap}
-#pitch .vxDashCalendarScroll .rolling-grid .fixture+.fixture,#pitch .vxDashCalendarScroll .rolling-grid .number+.number{margin-top:1px}
-#pitch .vxDashCalendarScroll .rolling-grid .blank{color:#a9bbc9;background:#182c42}
-#pitch .vxDashCalendarScroll .rolling-grid th button[data-sort]{display:block;width:100%;min-height:26px;border:0;background:none;color:inherit;font:inherit;font-weight:800;cursor:pointer;padding:1px;white-space:nowrap}
-#pitch .vxDashCalendarScroll .rolling-grid th button[data-direction=asc]::after{content:' ↑';color:#aaffd0}
-#pitch .vxDashCalendarScroll .rolling-grid th button[data-direction=desc]::after{content:' ↓';color:#aaffd0}
-#pitch .vxDashFdrFoot{flex:none;display:grid;gap:2px;padding:5px 7px;font-size:10px;line-height:1.2;color:var(--muted);border-top:1px solid var(--line)}
-@media(min-width:850px){#pitch .vxDashMatches[data-mode=fdr]{height:var(--vx-dash-squad-height,auto);max-height:var(--vx-dash-squad-height,none);align-self:start!important}}
-@media(max-width:849px){#pitch .vxDashCalendarScroll{flex:0 1 auto;max-height:480px}}
-
+body:has(#fixtureinsights.active) .shell{max-width:1600px}
+#fixtureinsights{min-width:0}
+#fixtureinsights #vxInsightsTitle{margin:12px 0 8px;font-size:clamp(20px,2.3vw,28px);line-height:1.2}
+#fixtureinsights #vxInsightsFdr{display:flex;flex-direction:column;min-width:0;padding:0;overflow:hidden;margin:0 0 12px}
+#fixtureinsights .vxDashPanelHead{gap:8px;padding:9px 12px}
+#fixtureinsights .vxDashPanelHead h3{font-size:clamp(16px,2vw,20px)}
+#fixtureinsights .vxDashPanelHead .btn,#fixtureinsights .vxDashFdrControls select{min-height:44px;font-size:14px}
+#fixtureinsights .vxDashFdrControls{display:flex;align-items:center;gap:10px;padding:6px 12px;background:var(--panel);border-bottom:1px solid var(--line);font-size:14px;font-weight:700}
+#fixtureinsights .vxDashFdrControls select{min-width:0;max-width:100%;padding:5px 28px 5px 8px;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:8px;font-family:inherit}
+#fixtureinsights .vxDashCalendarScroll{max-height:clamp(230px,44svh,520px);min-width:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;background:#091827;color:#f3f8ff}
+#fixtureinsights .vxDashCalendarScroll:focus-visible,#fixtureinsights :is(button,select,summary):focus-visible{outline:2px solid #70dbe8;outline-offset:-2px}
+#fixtureinsights .rolling-grid{border-collapse:separate;border-spacing:1px;text-align:center;font:750 16px/1.2 var(--vx-font,system-ui,sans-serif);font-variant-numeric:tabular-nums;counter-reset:club-rank}
+#fixtureinsights .rolling-grid [hidden]{display:none!important}
+#fixtureinsights .rolling-grid thead{position:sticky;top:0;z-index:3;background:#091827}
+#fixtureinsights .rolling-grid th{padding:3px 2px;background:#213d55;color:#f3f8ff}
+#fixtureinsights .rolling-grid th[scope=colgroup]{font-size:14px;padding:6px 4px;background:#19334c}
+#fixtureinsights .rolling-grid th.avg{background:#44371e;color:#fff4d7}
+#fixtureinsights .rolling-grid th button[data-sort]{display:block;width:100%;min-height:40px;padding:3px 2px;color:inherit;background:none;border:0;font:750 13px/1.1 var(--vx-font,system-ui,sans-serif);cursor:pointer}
+#fixtureinsights .rolling-grid button[data-direction=asc]::after{content:' ↑';color:#9cf6ca}
+#fixtureinsights .rolling-grid button[data-direction=desc]::after{content:' ↓';color:#9cf6ca}
+#fixtureinsights .rolling-grid tbody tr{counter-increment:club-rank}
+#fixtureinsights .rolling-grid .team{position:sticky;left:0;z-index:2;padding:5px 6px;text-align:left;background:#172e44;color:#f3f8ff;font-size:14px;white-space:normal}
+#fixtureinsights .rolling-grid tbody tr:nth-child(even) .team{background:#203d54}
+#fixtureinsights .rolling-grid .team img{width:19px;height:19px;object-fit:contain;vertical-align:middle;margin:0 4px 0 2px}
+#fixtureinsights .rolling-grid .rank{color:#bdd4e6;margin-right:3px;font-size:12px}
+#fixtureinsights .rolling-grid .rank::before{content:counter(club-rank,decimal-leading-zero)}
+#fixtureinsights .rolling-grid td{padding:0;vertical-align:middle}
+#fixtureinsights .rolling-grid :is(.avg,.blank){font-weight:800}
+#fixtureinsights .rolling-grid .blank{background:#182e46;color:#c1d1df}
+#fixtureinsights .rolling-grid :is(.fixture,.number){display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:100%;min-height:46px;padding:4px 2px;border:0;border-radius:0;font:800 17px/1.15 var(--vx-font,system-ui,sans-serif);font-variant-numeric:tabular-nums}
+#fixtureinsights .rolling-grid .fixture{flex-direction:column;white-space:nowrap;gap:1px}
+#fixtureinsights .rolling-grid .fixture b{font-size:13px}
+#fixtureinsights .rolling-grid .fixture+.fixture,#fixtureinsights .rolling-grid .number+.number{margin-top:1px}
+#fixtureinsights .rolling-grid .green{background:#71e9a0;color:#08231b}
+#fixtureinsights .rolling-grid .cyan{background:#8cdcee;color:#102834}
+#fixtureinsights .rolling-grid .grey{background:#dbe4ee;color:#192c40}
+#fixtureinsights .rolling-grid .red{background:#a81944;color:#fff}
+#fixtureinsights .rolling-grid .unknown{background:#9babbd;color:#142437}
+#fixtureinsights [data-layout=focus] .rolling-grid{width:100%;table-layout:fixed}
+#fixtureinsights [data-layout=focus] .rolling-grid .team{width:40%}
+#fixtureinsights [data-layout=all] .rolling-grid{width:max-content;min-width:100%}
+#fixtureinsights [data-layout=all] .rolling-grid .team{min-width:140px;max-width:170px}
+#fixtureinsights [data-layout=all] .rolling-grid :is(.rolling-metric,.avg,th[scope=col]){min-width:54px}
+#fixtureinsights .vxHomeGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:12px;margin:0}
+#fixtureinsights .vxHomeGrid>section{min-width:0}
+#fixtureinsights #homeHistory{grid-column:1/-1}
+#fixtureinsights :is(.vxHomeScroll,.teamTable){max-width:100%;overflow:auto}
+#fixtureinsights .vxInsightsMatrix summary{font-size:15px;font-weight:750;min-height:44px;padding:12px 4px;cursor:pointer}
+@media(max-width:560px){
+ .footer #tabsBottom{grid-template-columns:repeat(7,minmax(0,1fr));gap:2px}
+ .footer #tabsBottom button.tab{white-space:normal;overflow-wrap:anywhere}
+}
+@media(max-width:400px){
+ #fixtureinsights .rolling-grid .team img{display:none}
+ #fixtureinsights .rolling-grid .team{font-size:13px}
+ #fixtureinsights .rolling-grid th button[data-sort]{font-size:12px}
+}
 
 #pitch .vxDashNav{display:flex;align-items:center;gap:3px}
 #pitch .vxDashNav button{border:1px solid var(--line);background:var(--panel2);color:var(--text);border-radius:6px;min-width:25px;height:29px;font-size:22px;line-height:1;padding:0;cursor:pointer}
@@ -733,22 +789,51 @@ def apply(page):
 
     import re
     pattern = r'(</section>)(<section class="card matrixCard homeMatrix">.*?<div id="teamMatrix"></div></section>)(</div>)'
-    page, count = re.subn(pattern, lambda m: m[1] + '<section class="card vxDashMatches" id="vxDashMatches"></section>' + m[3] + m[2], page)
+    matrices = re.findall(pattern, page)
+    page, count = re.subn(pattern, lambda m: m[1] + '<section class="card vxDashMatches" id="vxDashMatches"></section>' + m[3], page)
     if count != 2:
         raise RuntimeError("Home matches anchor changed")
+    if matrices[0][1] != matrices[1][1]:
+        raise RuntimeError("Home matrix markup differs between squad states")
     page, count = re.subn(r'(<section class="homeSquad"[^>]*>)', r'\1<div id="vxDashOther" aria-live="polite"></div>', page)
     if count != 2:
         raise RuntimeError("Home alternate squad anchor changed")
-    old = '<section id="homeHistory"></section><section id="homePrice"></section><section id="homeInjuries"></section>'
-    new = '<section id="vxDashLeagues"></section><section id="homePrice"></section><section id="homeInjuries"></section><section id="homeHistory"></section>'
-    if page.count(old) != 1:
-        raise RuntimeError("Home grid anchor changed")
-    page = page.replace(old, new, 1)
+    page = _patch(page, "function homeExtras(){", [(
+        '<div class="vxHomeGrid"><section id="homeProj"></section><section id="homeTop"></section><section id="homeTr"></section><section id="homeHistory"></section><section id="homePrice"></section><section id="homeInjuries"></section></div>',
+        '<section id="homeInjuries"></section>',
+    )])
+    fixture_page = (
+        '<section id="fixtureinsights" class="page" aria-labelledby="vxInsightsTitle">'
+        '<h2 id="vxInsightsTitle">Fixtures &amp; Insights</h2>'
+        '<section class="card" id="vxInsightsFdr"><p class="vxDashNotice" role="status">Loading fixture projections…</p></section>'
+        '<div class="vxHomeGrid"><section id="homeProj"></section><section id="homeTop"></section>'
+        '<section id="vxDashLeagues"></section><section id="homePrice"></section>'
+        '<section id="homeTr"></section><section id="homeHistory"></section></div>'
+        '<details class="vxInsightsMatrix"><summary>More gameweeks · fixture matrix</summary>'
+        + matrices[0][1] + '</details></section>'
+    )
+    anchors = {
+        '<section id="pitch" class="page active"></section>':
+            '<section id="pitch" class="page active"></section>' + fixture_page,
+        "const TABS=[['pitch','Home'],": "const TABS=[['pitch','Home'],['fixtureinsights','Fixtures'],",
+        "const PRIMARY_TABS=['pitch',": "const PRIMARY_TABS=['pitch','fixtureinsights',",
+        "if(id==='manualplan')mpOpen();": "if(id==='fixtureinsights')vxInsightsOpen();if(id==='manualplan')mpOpen();",
+    }
+    for old, new in anchors.items():
+        if page.count(old) != 1:
+            raise RuntimeError("Fixtures tab anchor changed: " + old)
+        page = page.replace(old, new, 1)
     refresh = "old.forEach((n,i)=>{let v=vals[i];if(v&&n.innerHTML!==v.innerHTML)n.innerHTML=v.innerHTML});"
     if page.count(refresh) != 1:
         raise RuntimeError("Home live refresh anchor changed")
     page = page.replace(refresh, "if(vxDashSelected()===Number(state.gw)){"+refresh+"}", 1)
     page = page.replace("function homeAfter(){", "function homeAfter(){vxDashPaint();", 1)
-    page = page.replace("function homeRender(){", "function homeRender(){vxDashDrawMatches();vxDashLeagues();", 1)
+    page = page.replace("function homeRender(){", "function homeRender(){vxDashDrawMatches();vxDashLeagues();vxInsightsFdr();", 1)
+    page = page.replace("$('#pitch')?.classList.contains('active')&&vxHistoryMetric==='xpts'",
+                        "$('#fixtureinsights')?.classList.contains('active')&&vxHistoryMetric==='xpts'", 1)
 
-    return page.replace("</style></head>", CSS + DASH_CSS + TOOLBAR_CSS + "\n</style></head>", 1)
+    styles = page.index("</style></head>")
+    css = page[:styles] + CSS + DASH_CSS + TOOLBAR_CSS
+    for selector in (".vxHomeGrid", ".homeMatrix", "#homeHistory", ".vxHomeTable", ".hpCard"):
+        css = css.replace("#pitch " + selector, ":is(#pitch,#fixtureinsights) " + selector)
+    return css + "\n" + page[styles:]
