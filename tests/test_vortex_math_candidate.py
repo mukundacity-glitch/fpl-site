@@ -118,6 +118,7 @@ class CandidateTests(unittest.TestCase):
                 with self.assertRaises(EditionUnavailable) as blocked:
                     open_candidate(**inputs)
                 self.assertEqual(blocked.exception.code, 'HISTORY_PENDING')
+                self.assertIn('wait for official settlement', blocked.exception.diagnostic['action'])
                 with self.assertRaises(EditionUnavailable) as corrupt:
                     open_candidate(**dict(inputs, archive_receipt=dict(receipt, sha256='0'*64)))
                 self.assertEqual(corrupt.exception.code, 'RECEIPT_INVALID')

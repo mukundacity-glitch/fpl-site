@@ -65,9 +65,11 @@ class EditionUnavailable(RuntimeError):
             'INPUT_UNAVAILABLE': 'A required Vortex FPL Data input could not be retrieved or validated.',
             'COVERAGE_GAP': 'One or more required player forecasts are unavailable. Review the affected player or fixture.',
         }
+        action = ('wait for official settlement and the verified archive refresh' if self.code == 'HISTORY_PENDING'
+                  else 'repair the canonical edition; do not substitute legacy forecasts')
         return {'code': self.code, 'reason': reasons.get(self.code, reasons['INPUT_UNAVAILABLE']),
                 'source_ref': self.source_ref, 'source': SOURCE_NAME, 'consumer': 'fpl-site',
-                'action': 'repair the canonical edition; do not substitute legacy forecasts'}
+                'action': action}
 
 
 def instant(value):
