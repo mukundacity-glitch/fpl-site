@@ -452,7 +452,7 @@ assert.equal(vxTopFitRows(1200,53,181),19);
                        "vxKitPortrait", "vxOneName", "vxFitNames",
                        "vxProfileReturnFocus", "vxEnhancePlayers",
                        "mpPlayer(id,true)", "mpProfile(${p.id},'legacyplanner')",
-                       "/api/home-rotation-fdr?view=home&gw=",
+                       "/api/home-rotation-fdr?view=market&gw=",
                        "function matrixWeekValue("):
             self.assertIn(marker, page)
         self.assertNotIn("Market feed not connected. Click a team for its forecast.", page)

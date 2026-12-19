@@ -229,7 +229,7 @@ let vxDashChipView=null;
 let vxDashWeek=null;
 const vxDashHistory=new Map(),vxDashPending=new Set();
 const vxDashFixtureCache=new Map(),vxDashFixturePending=new Set();
-const vxHomeForecastCache=new Map(),vxHomeForecastPending=new Set();
+const vxHomeMarketCache=new Map(),vxHomeMarketPending=new Set();
 function vxDashSelected(){return vxDashWeek??(Number(state.gw)||1)}
 function vxDashBounds(){return [1,38]}
 function vxDashStep(n){vxDashChipView=null;const [lo,hi]=vxDashBounds(),g=Math.max(lo,Math.min(hi,vxDashSelected()+n));vxDashWeek=g===Number(state.gw)?null:g;vxDashPaint()}
@@ -249,7 +249,7 @@ function vxDashLoadMatches(force=false){
  if(vxDashFixturePending.has(key)||(!force&&hit&&Date.now()-hit.at<45000))return;
  vxDashFixturePending.add(key);vxDashDrawMatches();
  const nextKnown=[...vxDashFixtureCache.values()].some(entry=>entry.data?.next_gameweek===key&&Date.now()-entry.at<120000);
- if(nextKnown)vxLoadHomeForecast(key,force);
+ if(nextKnown)vxLoadHomeMarket(key,force);
  const suffix=key==='current'?'':'?gw='+key;
  api('/api/home-fixtures'+suffix,{timeout:8000,retries:0,cache:force?'reload':'default'}).then(d=>{
    if(d.source!=='Official FPL'||!Number.isInteger(d.gameweek)||(key!=='current'&&key!==d.gameweek)||
@@ -259,7 +259,7 @@ function vxDashLoadMatches(force=false){
    vxDashFixturePending.delete(key);
    if(vxDashFixtureKey()===key){
      const data=vxDashFixtureCache.get(key)?.data;
-     if(data&&data.gameweek===data.next_gameweek)vxLoadHomeForecast(data.gameweek,force&&!nextKnown);
+     if(data&&data.gameweek===data.next_gameweek)vxLoadHomeMarket(data.gameweek,force&&!nextKnown);
      vxDashDrawMatches();
    }
  });
@@ -268,16 +268,16 @@ function vxDashClub(id,teams,compact=false){
  const t=teams.find(x=>+x.id===+id),name=t?.name||t?.short_name||'Club '+id,code=Number(t?.code),url=code?'https://resources.premierleague.com/premierleague/badges/t'+code+'.png':'';
  return '<span class="vxDashClub" title="'+esc(name)+'">'+(url?'<img src="'+esc(url)+'" alt="" loading="lazy" onerror="this.hidden=true">':'')+'<span>'+esc(compact?t?.short_name||name:name)+'</span></span>'
 }
-function vxLoadHomeForecast(g,force=false){
- const hit=vxHomeForecastCache.get(g);
- if(vxHomeForecastPending.has(g)||(!force&&hit&&Date.now()-hit.at<120000))return;
- vxHomeForecastPending.add(g);
+function vxLoadHomeMarket(g,force=false){
+ const hit=vxHomeMarketCache.get(g);
+ if(vxHomeMarketPending.has(g)||(!force&&hit&&Date.now()-hit.at<120000))return;
+ vxHomeMarketPending.add(g);
  vxDashDrawMatches();
- api('/api/home-rotation-fdr?view=home&gw='+g,{timeout:12000,retries:0}).then(result=>{
-   if(result.gameweek!==g||result.source!==VX_ROTATION_SOURCE||!result.matches)throw Error('Invalid fixture forecasts');
-   vxHomeForecastCache.set(g,{at:Date.now(),matches:result.matches});
- }).catch(()=>vxHomeForecastCache.set(g,{at:Date.now()})).finally(()=>{
-   vxHomeForecastPending.delete(g);
+ api('/api/home-rotation-fdr?view=market&gw='+g,{timeout:12000,retries:0}).then(result=>{
+   if(result.gameweek!==g||result.source!=='FPL FDR'||!Array.isArray(result.rows)||!Array.isArray(result.matches))throw Error('Invalid market board');
+   vxHomeMarketCache.set(g,{at:Date.now(),data:result});
+ }).catch(()=>vxHomeMarketCache.set(g,{at:Date.now()})).finally(()=>{
+   vxHomeMarketPending.delete(g);
    if(vxDashFixtureCache.get(vxDashFixtureKey())?.data?.gameweek===g)vxDashDrawMatches()
  });
 }
@@ -499,20 +499,39 @@ async function vxFetchInsights(force){
  finally{HOME.busy=false;homeRender();void vxFetchHistory(force)}
 }
 
-function vxHomeFixtureForecast(g,rows,teams){
- const matches=vxHomeForecastCache.get(g)?.matches;
- const status='Market odds unavailable'+(matches?'':vxHomeForecastPending.has(g)?' · Loading FPL FDR…':' · FPL FDR projections unavailable');
- const cells=(f,metric)=>[f.team_h,f.team_a].map(team=>{
-   const m=matches?.[f.id]?.[team]?.[metric],band=/^(green|cyan|grey|red|unknown)$/.test(m?.band)?m.band:'';
-   return '<span class="'+band+'">'+esc(m?.text??'—')+'</span>';
+function vxHomeMarketBoard(g,teams){
+ const board=vxHomeMarketCache.get(g)?.data;
+ if(!board){
+   const status=vxHomeMarketPending.has(g)?'Loading market odds…':'No verified market odds for this gameweek.';
+   return '<p class="vxHomeMarketNote" role="status">'+status+'</p>';
+ }
+ const code=id=>esc(teams.find(t=>t.id===id)?.short_name??'—');
+ const opponents=new Map();
+ for(const match of board.matches){
+   for(const [id,opp,venue] of [[match.home,match.away,'H'],[match.away,match.home,'A']]){
+     const list=opponents.get(id)??[];
+     list.push(code(opp)+' ('+venue+')');opponents.set(id,list);
+   }
+ }
+ const hasDelta=!!board.comparison_gameweek;
+ const rows=board.rows.map((r,i)=>{
+   const matchup=opponents.get(r.team)??[];
+   const opponent=matchup.length===1?'vs '+matchup[0]:matchup.length?matchup.length+' fixtures':'—';
+   const deltaClass=r.delta?.startsWith('+')?'above':r.delta?.startsWith('−')?'below':'';
+   return '<tr><td class="vxMarketRank">'+String(i+1).padStart(2,'0')+'</td><th scope="row"><div class="vxMarketClub">'+vxDashClub(r.team,teams,true)+
+     '<span class="vxMarketOpponent" title="'+matchup.join(', ')+'">'+opponent+'</span></div></th>'+
+     '<td class="'+esc(r.goals_band)+'">'+esc(r.goals)+'</td><td class="'+esc(r.cs_band)+'">'+esc(r.cs)+'</td>'+
+     (hasDelta?'<td class="vxMarketDelta '+deltaClass+'">'+esc(r.delta??'—')+'</td>':'')+'</tr>';
  }).join('');
- return '<table class="vxHomeForecast vxFdrBands" aria-label="GW '+g+' fixture forecasts. Home value first, away value second."><thead><tr>'+
-   '<th scope="col">Fixture</th><th scope="col">FDR</th><th scope="col" title="Projected goals">Goals</th><th scope="col" title="Clean sheet probability">CS%</th></tr></thead><tbody>'+
-   rows.map(f=>{
-     const kickoff=f.kickoff_time?new Date(f.kickoff_time).toLocaleString(undefined,{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'Kickoff TBC';
-     return '<tr><th scope="row"><div class="vxHomeForecastClubs">'+vxDashClub(f.team_h,teams,true)+'<span aria-hidden="true">–</span>'+vxDashClub(f.team_a,teams,true)+'</div><small>'+esc(kickoff)+'</small></th>'+
-       ['fdr','goals','cs'].map(metric=>'<td><div class="vxHomeForecastPair">'+cells(f,metric)+'</div></td>').join('')+'</tr>';
-   }).join('')+'</tbody></table><div class="vxHomeMarketNote" role="status">'+status+'</div>';
+ const scores=board.matches.map(m=>'<tr><th scope="row">'+code(m.home)+'</th><td>'+m.score.map(esc).join('–')+'</td><td>'+code(m.away)+'</td></tr>').join('');
+ const stamp=new Date(board.published_at);
+ const edition=stamp.toLocaleDateString(undefined,{month:'short',day:'numeric'});
+ return '<div class="vxHomeMarket"><table class="vxMarketTeams" data-comparison="'+hasDelta+'"><caption>'+board.rows.length+' clubs / attack rank</caption><thead><tr>'+
+   '<th scope="col">#</th><th scope="col">Club / opponent</th><th scope="col">Proj.<br>goals</th><th scope="col">CS<br>odds</th>'+
+   (hasDelta?'<th scope="col">GW'+esc(board.comparison_gameweek)+' xG<br>vs market</th>':'')+
+   '</tr></thead><tbody>'+rows+'</tbody></table><table class="vxMarketScores"><caption>Most likely scorelines</caption>'+
+   '<thead><tr><th scope="col">Home</th><th scope="col">Score</th><th scope="col">Away</th></tr></thead><tbody>'+scores+'</tbody></table>'+
+   '</div><p class="vxHomeMarketNote" title="'+esc(stamp.toLocaleString())+'">GW'+g+' · '+esc(edition)+' edition</p>';
 }
 function vxDashDrawMatches(){
  const root=document.getElementById('vxDashMatches');if(!root)return;
@@ -526,7 +545,7 @@ function vxDashDrawMatches(){
    ['Upcoming',rows.filter(f=>!begun(f))]
  ]:[['',rows]];
  let day='',html='';
- if(next&&rows.length)html=vxHomeFixtureForecast(g,rows,teams);
+ if(next)html=vxHomeMarketBoard(g,teams);
  else for(const [label,fixtures] of groups){
   if(!fixtures.length)continue;
   day='';
@@ -538,7 +557,7 @@ function vxDashDrawMatches(){
   }
   if(label==='Upcoming')html+='<div class="vxHomeMarketNote">Market odds unavailable</div>';
  }
- const heading=g==null?'Premier League Fixtures':'GW '+g+' Fixtures';
+ const heading=next?'Market odds':g==null?'Premier League Fixtures':'GW '+g+' Fixtures';
  const notice=hit?.error&&!vxDashFixturePending.has(key)?'Fixtures unavailable. Refresh to retry.':data?'No published fixtures.':'Loading fixtures…';
  const stale=data&&(data.stale||hit.error)?'<p class="vxDashNotice" role="status">Last available fixtures · live update delayed</p>':'';
  const markup='<div class="vxDashPanelHead"><h3>'+heading+'</h3><div class="vxDashPanelTools"><button type="button" class="btn" onclick="vxOpenFixtureBoard()" aria-label="Open fixture difficulty ratings">FDR</button><button type="button" class="btn" onclick="vxDashLoadMatches(true)">Refresh</button></div></div><div class="vxDashMatchList">'+stale+(html||'<p class="vxDashNotice" role="status">'+notice+'</p>')+'</div>';
@@ -844,17 +863,36 @@ body:has(#fixtureinsights.active) .shell{max-width:1600px!important}
 #pitch .vxDashMatches .vxDashPanelHead h3{font-size:17px}
 #pitch .vxDashMatches .vxDashPanelTools{display:flex;align-items:center;gap:4px}
 #pitch .vxDashMatches .vxDashPanelHead .btn{min-height:40px;font-size:13px}
-#pitch .vxHomeForecast{width:100%;table-layout:fixed;border-collapse:collapse;text-align:center;font:750 clamp(12px,1.05vw,15px)/1.15 var(--vx-font,system-ui,sans-serif);font-variant-numeric:tabular-nums}
-#pitch .vxHomeForecast th,#pitch .vxHomeForecast td{padding:3px 4px;border-bottom:1px solid var(--line)}
-#pitch .vxHomeForecast thead{background:var(--panel2)}
-#pitch .vxHomeForecast thead th:first-child{width:32%}
-#pitch .vxHomeForecastClubs,#pitch .vxHomeForecastPair{display:flex;align-items:center;justify-content:center;gap:3px}
-#pitch .vxHomeForecastClubs .vxDashClub{font:inherit;gap:3px}
-#pitch .vxHomeForecastClubs .vxDashClub img{width:15px;height:15px}
-#pitch .vxHomeForecast th small{display:block;margin-top:2px;color:var(--muted);font-size:10px;font-weight:600}
-#pitch .vxHomeForecastPair span{flex:1;padding:4px 0;border-radius:3px}
-#pitch .vxHomeMarketNote{padding:5px 8px;color:var(--muted);font-size:11px;font-weight:650}
-@media(max-width:400px){#pitch .vxHomeForecastClubs .vxDashClub img{display:none}}
+#pitch .vxDashMatches .vxDashPanelHead h3{white-space:nowrap}
+#pitch .vxHomeMarket{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,3fr);gap:4px;padding:4px;background:#0b131e}
+#pitch .vxHomeMarket table{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:1px;text-align:center;color:#f3f8ff;font:750 clamp(11px,.95vw,14px)/1.12 var(--vx-font,system-ui,sans-serif);font-variant-numeric:tabular-nums}
+#pitch .vxHomeMarket caption{height:23px;padding:4px 3px;color:#81edf4;background:#111d2b;text-align:left;font-size:clamp(10px,.9vw,13px);line-height:1.15;white-space:nowrap}
+#pitch .vxHomeMarket thead th{height:32px;padding:1px;background:#213c54;color:#eff7ff;font-size:clamp(9px,.82vw,12px);line-height:1.05}
+#pitch .vxHomeMarket tbody :is(th,td){padding:2px 1px;background:#111d2b;white-space:nowrap}
+#pitch .vxHomeMarket tbody tr:nth-child(even) :is(th,td){background:#14283b}
+#pitch .vxMarketTeams thead th:nth-child(1){width:8%}
+#pitch .vxMarketTeams thead th:nth-child(2){width:49%}
+#pitch .vxMarketTeams[data-comparison=true] thead th:nth-child(2){width:43%}
+#pitch .vxMarketTeams .vxMarketRank{font-size:.83em;color:#afc3d5}
+#pitch .vxMarketClub{display:flex;align-items:center;gap:4px;justify-content:flex-start;padding-inline:3px;min-width:0}
+#pitch .vxMarketClub .vxDashClub{flex:none;flex-direction:row;font:inherit;gap:3px}
+#pitch .vxMarketClub .vxDashClub img{width:15px;height:15px}
+#pitch .vxMarketOpponent{overflow:hidden;text-overflow:ellipsis;color:#c4d6e8;font-size:.86em}
+#pitch .vxHomeMarket tbody td.green{background:#47df81;color:#091424}
+#pitch .vxHomeMarket tbody td.cyan{background:#61d9f1;color:#091424}
+#pitch .vxHomeMarket tbody td.grey{background:#d8dee9;color:#091424}
+#pitch .vxHomeMarket tbody td.red{background:#da265c;color:#fff}
+#pitch .vxHomeMarket tbody td.unknown{background:#8796a8;color:#091424}
+#pitch .vxHomeMarket tbody td.vxMarketDelta.above{background:#123024;color:#a1f4bc}
+#pitch .vxHomeMarket tbody td.vxMarketDelta.below{background:#351926;color:#ffb0bd}
+#pitch .vxMarketScores tbody td:nth-child(2){color:#ffda87}
+#pitch .vxHomeMarketNote{margin:0;padding:5px 8px;color:var(--muted);font-size:11px;font-weight:650}
+@media(max-width:410px){
+ #pitch .vxMarketClub{gap:2px;padding-inline:1px}
+ #pitch .vxMarketClub .vxDashClub img{width:12px;height:12px}
+ #pitch .vxMarketScores caption{white-space:normal}
+}
+@media(max-width:350px){#pitch .vxMarketClub .vxDashClub img{display:none}}
 #pitch .homeMatrix{height:auto!important;max-height:none!important;margin:10px 0}
 #pitch .homeMatrix #teamMatrix{height:auto!important}
 #pitch .homeMatrix #teamMatrix .teamTable{max-height:580px!important}

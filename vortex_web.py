@@ -27,6 +27,7 @@ import mini_league
 import plan_pitch_controls
 import asyncio
 import site_competitions
+import site_market
 import home_live_tracker
 from pathlib import Path
 
@@ -544,6 +545,7 @@ def app(environ, start_response):
             params = parse_qs(query, keep_blank_values=True)
             insights = params.get("view") == ["insights"]
             home = params.get("view") == ["home"]
+            market = params.get("view") == ["market"]
             raw_start = params.get("gw", [])
             raw_count = params.get("weeks", ["10"])
             if len(raw_start) != 1 or not re.fullmatch(r"[1-9]\d?", raw_start[0]) or not 1 <= int(raw_start[0]) <= 38:
@@ -553,7 +555,9 @@ def app(environ, start_response):
             from vortex_math_bridge import EditionUnavailable
             try:
                 start = int(raw_start[0])
-                if home:
+                if market:
+                    result = asyncio.run(site_market.home_market_board(start))
+                elif home:
                     result = asyncio.run(site_competitions.home_match_forecast(start))
                 else:
                     result = asyncio.run(site_competitions.home_rotation(
@@ -562,6 +566,8 @@ def app(environ, start_response):
                 return _response(environ,start_response,503,json.dumps({
                     "error":exc.diagnostic["reason"],"diagnostics":[exc.diagnostic]}).encode())
             except Exception:
+                if market:
+                    return err(503, "No verified market odds for this gameweek.")
                 return err(502, "Fresh canonical rotation FDR unavailable.")
             return _response(environ, start_response, 200, json.dumps(result, ensure_ascii=False).encode())
         if path == "/api/fantasy-deadlines" and method in ("GET", "HEAD"):

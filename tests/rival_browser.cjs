@@ -9,6 +9,8 @@ const {execFileSync}=require('node:child_process');
  try{
   const page=await browser.newPage({viewport:{width:1440,height:900}});
   const types=[1,2,2,2,3,3,3,3,3,4,4,1,2,2,4];
+  const marketTeams=Array.from({length:20},(_,i)=>({id:i+1,name:i===0?'Arsenal':i===1?'Liverpool':'Club '+(i+1),short_name:i===0?'ARS':i===1?'LIV':'T'+(i+1),code:i+1}));
+  const marketMatches=Array.from({length:10},(_,i)=>({id:i+2,home:i*2+1,away:i*2+2,score:[2,0]}));
   const fixture=id=>({id,manager:id===123?'Test Owner':'Test Rival '+id,team:'Fixture '+id,gw:14,pick_gw:14,next_gw:15,bank:4,value:1042,squad_value:1038,hits:4,next_ft:2,ft_gw:15,official_rank:id,rank_gw:14,gw_rank:397581,rank_change:id===123?10:-10,season_count:9,season_avg:318483,season_avg_n:3,live_gross:id===123?49:44,live_net:id===123?45:40,in_play:{count:1,denominator:11,player_ids:[1]},live_total:id===123?800:795,fresh:true,transfers:[{gw:14,in:'Fixture in',out:'Fixture out',in_player:{id:21,name:'Fixture in',team:'TST',has_temporary_code:true,badge_urls:['https://resources.premierleague.com/test-in.png']},out_player:{id:22,name:'Fixture out',team:'TST',has_temporary_code:true,badge_urls:['https://resources.premierleague.com/test-out.png']}}],chips:[{name:'bboost',gw:1},{name:'3xc',gw:4}],past:[{season:'2025/26',rank:100,points:2000}],players:types.map((type,i)=>({id:i+1+(id!==123&&i===10?100:0),name:'Player '+(i+1),team:'TST',type,position:i+1,contribution:i<11?4:0,playing_now:i===0,minutes:i===0?45:0,points:i===0?3:0,mult:i<11?(i===4?2:1):0,price_tenths:55,team_id:Math.floor(i/3)+1,is_captain:i===4,is_vice:i===5,has_temporary_code:true}))});
   await page.route('https://vortex.test/**',async route=>{
    const url=new URL(route.request().url()),m=url.pathname.match(/^\/api\/rivals\/(\d+)$/);
@@ -30,9 +32,9 @@ const {execFileSync}=require('node:child_process');
    if(url.pathname==='/api/fantasy-deadlines')return route.fulfill({json:{source:'Official FPL',fetched_at:Date.now()/1000,events:[{id:15,deadline_time:new Date(Date.now()-100000).toISOString()},{id:16,deadline_time:new Date(Date.now()+172800000).toISOString()},{id:17,deadline_time:new Date(Date.now()+777600000).toISOString()}]}});
    if(url.pathname==='/api/home-rotation-fdr'){
      const gameweek=Number(url.searchParams.get('gw'));
-     if(url.searchParams.get('view')==='home'){
-       const side={fdr:{text:'2.5',band:'green'},goals:{text:'1.30',band:'cyan'},cs:{text:'20%',band:'grey'}};
-       return route.fulfill({json:{source:'Vortex FPL Data',gameweek,matches:{2:{1:side,2:side}}}});
+     if(url.searchParams.get('view')==='market'){
+       const rows=marketTeams.map(t=>({team:t.id,goals:t.id===1?'2.26':'1.30',goals_band:t.id===1?'green':'cyan',cs:'41%',cs_band:'green',delta:'+1.74'}));
+       return route.fulfill({json:{source:'FPL FDR',gameweek,published_at:'2026-12-19T16:59:02Z',comparison_gameweek:14,rows,matches:marketMatches}});
      }
      return route.fulfill({json:rotationFixture(gameweek,Number(url.searchParams.get('weeks')||10))});
    }
@@ -44,9 +46,9 @@ const {execFileSync}=require('node:child_process');
    if(url.pathname==='/api/home-fixtures'){
      const gw=Number(url.searchParams.get('gw')||15);
      const fixtures=gw===15?[{id:1,event:15,team_h:1,team_a:2,kickoff_time:'2026-12-15T20:00:00Z',started:true,finished:true,team_h_score:2,team_a_score:1}]:
-       gw===16?[{id:2,event:16,team_h:1,team_a:2,kickoff_time:'2026-12-19T20:00:00Z',started:false,finished:false}]:[];
+       gw===16?marketMatches.map(m=>({id:m.id,event:16,team_h:m.home,team_a:m.away,kickoff_time:'2026-12-19T20:00:00Z',started:false,finished:false})):[];
      return route.fulfill({json:{gameweek:gw,current_gameweek:15,next_gameweek:16,source:'Official FPL',stale:false,fixtures,
-       teams:[{id:1,name:'Arsenal',short_name:'ARS'},{id:2,name:'Liverpool',short_name:'LIV'}]}});
+       teams:marketTeams}});
    }
    if(url.pathname==='/api/raw/fixtures')return route.fulfill({json:[{id:1,event:15,team_h:1,team_a:2,kickoff_time:'2026-12-15T20:00:00Z',started:true,finished:true,team_h_score:2,team_a_score:1}]});
    if(/^\/assets\/chips\/(WC|BB|TC|FH)\.png$/.test(url.pathname))return route.fulfill({path:'.'+url.pathname,contentType:'image/png'});
@@ -934,11 +936,23 @@ const {execFileSync}=require('node:child_process');
    });
    await page.getByRole('button',{name:'Next gameweek',exact:true}).click();
    assert.equal(await page.locator('#vxDashGw').textContent(),'Gameweek 16');
-   assert.equal(await page.locator('#vxDashMatches h3').textContent(),'GW 16 Fixtures');
-   const forecast=page.locator('#vxDashMatches .vxHomeForecast');
-   await forecast.getByText('1.30',{exact:true}).first().waitFor();
-   assert.equal(await forecast.locator('.green').first().evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(75, 200, 80)');
-   assert(await page.locator('#vxDashMatches').getByText('Market odds unavailable',{exact:true}).isVisible());
+   const marketPanel=page.locator('#vxDashMatches');
+   const marketTable=marketPanel.locator('.vxMarketTeams');
+   await marketTable.getByText('2.26',{exact:true}).waitFor();
+   assert.equal(await marketPanel.locator('h3').textContent(),'Market odds');
+   assert.equal(await marketTable.locator('tbody tr').count(),20);
+   assert.equal(await marketPanel.locator('.vxMarketScores tbody tr').count(),10);
+   assert.equal(await marketTable.locator('.green').first().evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(71, 223, 129)');
+   for(const width of [320,390,1366]){
+     await page.setViewportSize({width,height:768});
+     await page.evaluate(()=>window.scrollTo(0,0));
+     assert(await marketPanel.evaluate(panel=>{
+       const title=panel.querySelector('h3'),board=panel.querySelector('.vxHomeMarket'),bounds=panel.getBoundingClientRect();
+       return getComputedStyle(title).whiteSpace==='nowrap'&&title.scrollWidth<=title.clientWidth+1&&
+         board.scrollWidth<=board.clientWidth+1&&(innerWidth<850||bounds.bottom<=innerHeight);
+     }),'Home market board fits at '+width);
+   }
+   await page.setViewportSize({width:1440,height:900});
    await page.getByRole('button',{name:'Previous gameweek',exact:true}).click();
    await page.getByRole('button',{name:'Previous gameweek',exact:true}).click();
    assert.equal(await page.locator('#vxDashGw').textContent(),'Gameweek 14');
