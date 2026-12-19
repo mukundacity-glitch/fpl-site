@@ -68,12 +68,15 @@ async def home_calendar(start):
     return render_window(payload,fixtures,teams,start,canonical_verified=verified)
 
 
-def render_rotation(payload, fixtures, teams, start, now=None, *, canonical_verified=None, insights=False):
-    """Six selected Premier League gameweeks; exact original rotation renderer."""
+def render_rotation(payload, fixtures, teams, start, now=None, *, canonical_verified=None, insights=False, count=None):
+    """Render the selected canonical fixture window."""
     now = now or datetime.now(timezone.utc)
     if type(start) is not int or not 1 <= start <= 38:
         raise ValueError("Invalid gameweek")
-    weeks = list(range(start, min(start + (10 if insights else 6), 39)))
+    count = (count or 10) if insights else 6
+    if type(count) is not int or not 1 <= count <= 10:
+        raise ValueError("Invalid fixture window size")
+    weeks = list(range(start, min(start + count, 39)))
     verified = canonical_verified if canonical_verified is not None else site_fdr.validated_rows(payload, fixtures, teams, now)
     expected = {(int(f["id"]), int(f[side]))
                 for f in fixtures if f.get("event") in weeks
@@ -97,13 +100,13 @@ def render_rotation(payload, fixtures, teams, start, now=None, *, canonical_veri
             "source_ref": payload.get("source_ref")}
 
 
-async def home_rotation(start, *, insights=False):
+async def home_rotation(start, *, insights=False, count=None):
     import asyncio
     import FPL_VORTEX_9_1_0 as vortex
     boot, fixtures = await asyncio.gather(vortex.bootstrap(), vortex.fixtures())
     _, teams = vortex.maps(boot)
-    payload,verified=await _canonical_payload(boot,fixtures,teams,start,10 if insights else 6)
-    return render_rotation(payload,fixtures,teams,start,canonical_verified=verified,insights=insights)
+    payload,verified=await _canonical_payload(boot,fixtures,teams,start,(count or 10) if insights else 6)
+    return render_rotation(payload,fixtures,teams,start,canonical_verified=verified,insights=insights,count=count)
 
 
 async def _canonical_payload(boot, fixtures, teams, start, horizon, *, include_supplemental=False):

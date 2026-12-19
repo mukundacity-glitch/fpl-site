@@ -509,7 +509,8 @@ assert.equal(vxTopFitRows(1200,53,181),19);
         page = web_html()
         for marker in ("vxInsightPlayer", "vxInsightTopMode", "topRows", "Performance metric",
                        "['goals','Goals'", "['points','Points'", "['own','Ownership'",
-                       "cost_change_event", "No confirmed price increases"):
+                       "cost_change_event", "Price Changes", "['change','Change']",
+                       "Number of weeks", "Start gameweek"):
             self.assertIn(marker, page)
         self.assertNotIn("let chips='<div class=\"hpChips\">'+HOME_STATS.map", page)
 

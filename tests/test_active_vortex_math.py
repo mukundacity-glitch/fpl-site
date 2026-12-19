@@ -114,7 +114,13 @@ class ActiveVortexMathTests(unittest.TestCase):
         with patch.object(vortex_math_site, "current_candidate", return_value=self.edition), \
              patch.object(site_fdr, "_remote_payload", side_effect=AssertionError("Rotation does not need the supplemental feed")):
             result = asyncio.run(home_rotation(16, insights=True))
+            shorter = asyncio.run(home_rotation(18, insights=True, count=4))
+            season_end = asyncio.run(home_rotation(37, insights=True, count=10))
         self.assertEqual(result["weeks"], list(range(16, 26)))
+        self.assertEqual(shorter["weeks"], [18, 19, 20, 21])
+        self.assertEqual(shorter["source_ref"], self.edition.source_ref)
+        self.assertNotIn('data-rotation-group="17"', shorter["html"])
+        self.assertEqual(season_end["weeks"], [37, 38])
         self.assertEqual(result["source_ref"], self.edition.source_ref)
         self.assertEqual(result["html"].count('<tr data-team='), 20)
         for team in self.boot["teams"]:

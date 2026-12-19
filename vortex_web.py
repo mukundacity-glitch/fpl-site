@@ -538,12 +538,17 @@ def app(environ, start_response):
         # Plan-only season fixture range; reuse the canonical Home matrix builder.
         # The default ten-GW route and every projection/replay path stay unchanged.
         if path == "/api/home-rotation-fdr" and method in ("GET", "HEAD"):
+            params = parse_qs(query, keep_blank_values=True)
+            insights = params.get("view") == ["insights"]
+            raw_start = params.get("gw", [])
+            raw_count = params.get("weeks", ["10"])
+            if len(raw_start) != 1 or not re.fullmatch(r"[1-9]\d?", raw_start[0]) or not 1 <= int(raw_start[0]) <= 38:
+                return err(400, "Invalid gameweek.")
+            if insights and (len(raw_count) != 1 or not re.fullmatch(r"[1-9]|10", raw_count[0])):
+                return err(400, "Choose from 1 to 10 gameweeks.")
             try:
-                params = parse_qs(query)
-                start = int(params.get("gw", ["0"])[0])
-                if not 1 <= start <= 38:
-                    return err(400, "Invalid gameweek.")
-                result = asyncio.run(site_competitions.home_rotation(start, insights=params.get("view") == ["insights"]))
+                result = asyncio.run(site_competitions.home_rotation(
+                    int(raw_start[0]), insights=insights, count=int(raw_count[0]) if insights else None))
             except Exception:
                 return err(502, "Fresh canonical rotation FDR unavailable.")
             return _response(environ, start_response, 200, json.dumps(result, ensure_ascii=False).encode())

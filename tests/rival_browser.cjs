@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const {execFileSync}=require('node:child_process');
 (async()=>{
  const html=execFileSync('python3',['-c','from vortex_web import web_html; print(web_html())'],{encoding:'utf8',maxBuffer:4*1024*1024});
- const rotationFixture=JSON.parse(execFileSync('python3',['-c',"import json\nfrom fpl_fdr.render import insights_table\nteams = [dict(id=i, name=name) for i, name in enumerate((\"Arsenal\", \"Liverpool\", \"Long Club Name Test\"), 1)]\nweeks = list(range(16, 26))\nrows = [dict(team_id=i, gameweek=w, team=teams[i-1][\"name\"], opponent=\"TOT\", venue=\"H\",\n             overall_fdr=rating, attack_fdr=rating, defence_fdr=rating, projected_goals=goals,\n             projected_goals_against=1.1, cs_probability=cs, win_probability=.5,\n             draw_probability=.25, loss_probability=.25, status=\"test fixture\", kickoff=None)\n        for w in weeks for i, rating, goals, cs in ((1, 2, 1.4, .4), (2, 3, 1.9, .5))]\nprint(json.dumps(dict(weeks=weeks, source=\"Vortex FPL Data\", source_ref=\"a\"*40,\n                      html=insights_table(dict(teams=teams, rows=rows), weeks, {\"badges\": {}}))))\n"],{encoding:'utf8'}));
+ const rotationFixture=(start,count)=>JSON.parse(execFileSync('python3',['-c',"import json, sys\nfrom fpl_fdr.render import insights_table\nteams = [dict(id=i, name=name) for i, name in enumerate((\"Arsenal\", \"Liverpool\", \"Long Club Name Test\"), 1)]\nstart, count = map(int, sys.argv[1:3])\nweeks = list(range(start, min(start+count, 39)))\nrows = [dict(team_id=i, gameweek=w, team=teams[i-1][\"name\"], opponent=\"TOT\", venue=\"H\",\n             overall_fdr=rating, attack_fdr=rating, defence_fdr=rating, projected_goals=goals,\n             projected_goals_against=1.1, cs_probability=cs, win_probability=.5,\n             draw_probability=.25, loss_probability=.25, status=\"test fixture\", kickoff=None)\n        for w in weeks for i, rating, goals, cs in ((1, 2, 1.4, .4), (2, 3, 1.9, .5))]\nprint(json.dumps(dict(weeks=weeks, source=\"Vortex FPL Data\", source_ref=\"a\"*40,\n                      html=insights_table(dict(teams=teams, rows=rows), weeks, {\"badges\": {}}))))\n",String(start),String(count)],{encoding:'utf8'}));
  const browser=await chromium.launch({channel:'chrome',headless:true,args:['--no-sandbox']});
  try{
   const page=await browser.newPage({viewport:{width:1440,height:900}});
@@ -28,7 +28,7 @@ const {execFileSync}=require('node:child_process');
    if(url.pathname.startsWith('/api/home-safety/')){const [id,gw]=url.pathname.split('/').slice(-2).map(Number);return route.fulfill({json:gw===15||gw===16?{id,gw,final:false,safety_verified:false}:{id,gw,final:true,net:45,rank:100,previous_rank:gw===10?90:110,rank_change:gw===10?-10:10,safety:gw===11?42:null,margin:gw===11?3:null,safety_verified:gw===11,reason:gw===11?null:'Historical cutoff unavailable'}})}
    if(url.pathname.startsWith('/api/home-live-tracker/'))return route.fulfill({json:{id:+url.pathname.split('/').at(-1),gw:15,net:66,rank:12345,rank_gw:14,rank_kind:'published',live:true,final:false,fresh:true,source_time:Date.now()/1000,server_time:Date.now()/1000}});
    if(url.pathname==='/api/fantasy-deadlines')return route.fulfill({json:{source:'Official FPL',fetched_at:Date.now()/1000,events:[{id:15,deadline_time:new Date(Date.now()-100000).toISOString()},{id:16,deadline_time:new Date(Date.now()+172800000).toISOString()},{id:17,deadline_time:new Date(Date.now()+777600000).toISOString()}]}});
-   if(url.pathname==='/api/home-rotation-fdr')return route.fulfill({json:rotationFixture});
+   if(url.pathname==='/api/home-rotation-fdr')return route.fulfill({json:rotationFixture(Number(url.searchParams.get('gw')),Number(url.searchParams.get('weeks')||10))});
 
    if(url.pathname==='/api/home-fixtures'){
      const gw=Number(url.searchParams.get('gw')||15);
@@ -1003,8 +1003,15 @@ const {execFileSync}=require('node:child_process');
       return bounds.every(b=>Math.abs(b.top-bounds[0].top)<1)&&bounds[0].right<bounds[1].left&&bounds[1].right<bounds[2].left&&
         cards.getBoundingClientRect().bottom<=e.querySelector('#vxInsightsFdr').getBoundingClientRect().top;
    }));
-   assert.match(await insights.locator('#homePrice').innerText(),/Price and transfer leader/);
-   assert.doesNotMatch(await insights.locator('#homePrice').innerText(),/Goals leader/);
+   const prices=insights.locator('#homePrice');
+   assert.match(await prices.locator('tbody tr').first().innerText(),/Price and transfer leader/);
+   assert.match(await prices.innerText(),/Goals leader/);
+   await prices.getByRole('button',{name:/^Change/}).click();
+   assert.equal(await prices.locator('th[aria-sort]').getAttribute('aria-sort'),'ascending');
+   assert.match(await prices.locator('tbody tr').first().innerText(),/Goals leader/);
+   assert.match(await prices.locator('tbody tr').first().innerText(),/−£0.1m/);
+   assert.equal(await insights.locator('#homeTr tbody .vxInsightBar').count(),2);
+   assert.equal(await rotation.locator('.team').first().evaluate(e=>getComputedStyle(e).textAlign),'center');
    assert.match(await insights.locator('#homeTr tbody tr').first().innerText(),/Price and transfer leader/);
    await insights.locator('#homeTop').getByRole('button',{name:'Goals',exact:true}).click();
    assert.match(await insights.locator('#homeTop .vxInsightRanked li').first().innerText(),/Goals leader/);
@@ -1021,6 +1028,13 @@ const {execFileSync}=require('node:child_process');
    assert(fullWidth.scroll<=fullWidth.client+1,'All ten weeks should fit at 1440px '+JSON.stringify(fullWidth));
    for(const width of [320,390,768,1024,1440,1920]){
      await page.setViewportSize({width,height:900});
+     if(width===390){
+       await insights.getByRole('button',{name:'Transfers',exact:true}).click();
+       assert(await insights.locator('#homeTr').isVisible());
+       assert.equal(await insights.locator('#homePrice').isVisible(),false);
+       await insights.getByRole('button',{name:'Top',exact:true}).click();
+       assert(await insights.locator('#homeTop').isVisible());
+     }
      await view.selectOption('17');
      assert.equal(await rotation.locator('thead button:visible').count(),4);
      assert.equal(await rotation.locator('thead [data-rotation-group="16"]:visible').count(),0);
@@ -1040,6 +1054,14 @@ const {execFileSync}=require('node:child_process');
    await insights.getByRole('button',{name:'Refresh',exact:true}).click();
    assert.equal((await rotationRefresh).status(),200);
    assert.equal(await view.inputValue(),'17');
+   await insights.getByLabel('Number of weeks',{exact:true}).selectOption('4');
+   await rotation.locator('thead [data-rotation-group="19"]').waitFor();
+   assert.equal(await rotation.locator('thead [data-rotation-group="20"]').count(),0);
+   await insights.getByLabel('Start gameweek',{exact:true}).selectOption('18');
+   await rotation.locator('thead [data-rotation-group="21"]').waitFor();
+   assert.equal(await rotation.locator('thead [data-rotation-group="17"]').count(),0);
+   assert.equal(await rotation.locator('thead [data-rotation-group="22"]').count(),0);
+   assert.equal(await rotation.locator('thead [data-rotation-group="summary"]').count(),1);
    await page.locator('#tabsBottom [data-tab=pitch]').click();
    assert.equal(await page.locator('#vxDashGw').textContent(),'Gameweek 16');
   await page.getByRole('button',{name:'Previous gameweek',exact:true}).click();
