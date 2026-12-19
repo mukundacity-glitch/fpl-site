@@ -360,7 +360,11 @@ function vxDashDrawFdr(root,first){
    if(focusSelector)root.querySelector(focusSelector)?.focus({preventScroll:true});
  }else{
    const select=root.querySelector('#vxRotationView');
-   if(select&&select.value!==group){select.value=group;vxDashShowFdrGroup(root,key,group)}
+   if(select&&select.value!==group){
+     vxDashFdrSort.delete(key);
+     select.value=group;
+     vxDashShowFdrGroup(root,key,group);
+   }
  }
  vxDashFdrLoad(start,count,key)
 }
