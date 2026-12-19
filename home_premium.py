@@ -446,7 +446,7 @@ function vxDashPaint(){
 """
 DASH_CSS = r"""
 
-body:has(#fixtureinsights.active) .shell{max-width:1600px}
+body:has(#fixtureinsights.active) .shell{max-width:1600px!important}
 #fixtureinsights{min-width:0}
 #fixtureinsights #vxInsightsTitle{margin:12px 0 8px;font-size:clamp(20px,2.3vw,28px);line-height:1.2}
 #fixtureinsights #vxInsightsFdr{display:flex;flex-direction:column;min-width:0;padding:0;overflow:hidden;margin:0 0 12px}
@@ -478,6 +478,7 @@ body:has(#fixtureinsights.active) .shell{max-width:1600px}
 #fixtureinsights .rolling-grid :is(.fixture,.number){display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:100%;min-height:46px;padding:4px 2px;border:0;border-radius:0;font:800 17px/1.15 var(--vx-font,system-ui,sans-serif);font-variant-numeric:tabular-nums}
 #fixtureinsights .rolling-grid .fixture{flex-direction:column;white-space:nowrap;gap:1px}
 #fixtureinsights .rolling-grid .fixture b{font-size:13px}
+#fixtureinsights .rolling-grid .fixture:focus-visible{outline:3px solid #111827;outline-offset:-3px;box-shadow:inset 0 0 0 5px #fff}
 #fixtureinsights .rolling-grid .fixture+.fixture,#fixtureinsights .rolling-grid .number+.number{margin-top:1px}
 #fixtureinsights .rolling-grid .green{background:#71e9a0;color:#08231b}
 #fixtureinsights .rolling-grid .cyan{background:#8cdcee;color:#102834}
@@ -494,10 +495,14 @@ body:has(#fixtureinsights.active) .shell{max-width:1600px}
 #fixtureinsights #homeHistory{grid-column:1/-1}
 #fixtureinsights :is(.vxHomeScroll,.teamTable){max-width:100%;overflow:auto}
 #fixtureinsights .vxInsightsMatrix summary{font-size:15px;font-weight:750;min-height:44px;padding:12px 4px;cursor:pointer}
+.footer #tabsBottom{grid-template-columns:repeat(7,minmax(0,1fr))}
+.footer #tabsBottom .tab[data-tab=fixtureinsights]{--nav-accent:#79eac0}
 @media(max-width:560px){
- .footer #tabsBottom{grid-template-columns:repeat(7,minmax(0,1fr));gap:2px}
- .footer #tabsBottom button.tab{white-space:normal;overflow-wrap:anywhere}
+ .footer #tabsBottom{grid-template-columns:1fr 1.15fr .8fr 1fr 1fr 1.2fr .85fr;gap:2px}
+ .footer #tabsBottom button.tab{padding-inline:0;white-space:normal}
+ .footer #tabsBottom .tab span{max-width:100%;overflow-wrap:anywhere}
 }
+@media(max-width:380px){.footer #tabsBottom button.tab{font-size:8px!important;letter-spacing:0}}
 @media(max-width:400px){
  #fixtureinsights .rolling-grid .team img{display:none}
  #fixtureinsights .rolling-grid .team{font-size:13px}
@@ -817,6 +822,8 @@ def apply(page):
             '<section id="pitch" class="page active"></section>' + fixture_page,
         "const TABS=[['pitch','Home'],": "const TABS=[['pitch','Home'],['fixtureinsights','Fixtures'],",
         "const PRIMARY_TABS=['pitch',": "const PRIMARY_TABS=['pitch','fixtureinsights',",
+        "['planner','Optimization']": "['planner','Optimize']",
+        "const VX_NAV_ICONS={": 'const VX_NAV_ICONS={"fixtureinsights":"<rect x=\'3\' y=\'4\' width=\'18\' height=\'16\' rx=\'3\'/><path d=\'M3 9h18M8 13h2m4 0h2m-8 3h2m4 0h2\'/>",',
         "if(id==='manualplan')mpOpen();": "if(id==='fixtureinsights')vxInsightsOpen();if(id==='manualplan')mpOpen();",
     }
     for old, new in anchors.items():
