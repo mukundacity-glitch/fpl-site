@@ -865,7 +865,7 @@ body:has(#fixtureinsights.active) .shell{max-width:1600px!important}
 #pitch .vxDashMatches .vxDashPanelHead .btn{min-height:40px;font-size:13px}
 #pitch .vxDashMatches .vxDashPanelHead h3{white-space:nowrap}
 #pitch .vxHomeMarket{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,3fr);gap:4px;padding:4px;background:#0b131e}
-#pitch .vxHomeMarket table{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:1px;text-align:center;color:#f3f8ff;font:750 clamp(11px,.95vw,14px)/1.12 var(--vx-font,system-ui,sans-serif);font-variant-numeric:tabular-nums}
+#pitch .vxHomeMarket table{width:100%;min-width:0;table-layout:fixed;border-collapse:separate;border-spacing:1px;text-align:center;color:#f3f8ff;font:750 clamp(11px,.95vw,14px)/1.12 var(--vx-font,system-ui,sans-serif);font-variant-numeric:tabular-nums}
 #pitch .vxHomeMarket caption{height:23px;padding:4px 3px;color:#81edf4;background:#111d2b;text-align:left;font-size:clamp(10px,.9vw,13px);line-height:1.15;white-space:nowrap}
 #pitch .vxHomeMarket thead th{height:32px;padding:1px;background:#213c54;color:#eff7ff;font-size:clamp(9px,.82vw,12px);line-height:1.05}
 #pitch .vxHomeMarket tbody :is(th,td){padding:2px 1px;background:#111d2b;white-space:nowrap}

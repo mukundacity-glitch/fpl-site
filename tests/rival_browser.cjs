@@ -946,11 +946,13 @@ const {execFileSync}=require('node:child_process');
    for(const width of [320,390,1366]){
      await page.setViewportSize({width,height:768});
      await page.evaluate(()=>window.scrollTo(0,0));
-     assert(await marketPanel.evaluate(panel=>{
+     const size=await marketPanel.evaluate(panel=>{
        const title=panel.querySelector('h3'),board=panel.querySelector('.vxHomeMarket'),bounds=panel.getBoundingClientRect();
-       return getComputedStyle(title).whiteSpace==='nowrap'&&title.scrollWidth<=title.clientWidth+1&&
-         board.scrollWidth<=board.clientWidth+1&&(innerWidth<850||bounds.bottom<=innerHeight);
-     }),'Home market board fits at '+width);
+       return {nowrap:getComputedStyle(title).whiteSpace==='nowrap',title:[title.scrollWidth,title.clientWidth],
+         board:[board.scrollWidth,board.clientWidth],bottom:bounds.bottom,viewport:innerHeight};
+     });
+     assert(size.nowrap&&size.title[0]<=size.title[1]+1&&size.board[0]<=size.board[1]+1&&
+       (width<850||size.bottom<=size.viewport),'Home market board fits at '+width+' '+JSON.stringify(size));
    }
    await page.setViewportSize({width:1440,height:900});
    await page.getByRole('button',{name:'Previous gameweek',exact:true}).click();
