@@ -284,7 +284,7 @@ init().then(()=>{assert.deepEqual(calls,['fixtures','manager','catalog']);assert
                 rows[2] = [{"opp": 2, "overall_fdr": 5, "home": True, "xg": 1.5, "cs_probability": .25, "source": "VORTEX canonical FDR"}]
             return {1: rows, 2: [[] for _ in range(horizon)]}
         teams = {1: {"id": 1, "code": 1, "short_name": "A"}, 2: {"id": 2, "code": 2, "short_name": "B"}}
-        with patch.object(model, "bootstrap", new_callable=AsyncMock, return_value={}), patch.object(model, "fixtures", new_callable=AsyncMock, return_value=[]), patch.object(model, "maps", return_value=({}, teams)), patch.object(model, "next_planning_gw", return_value=15), patch.object(model, "fixture_index", side_effect=index), patch.object(model,"current_candidate",return_value=__import__("types").SimpleNamespace(source_ref="a"*40,calculated_at="fixture")):
+        with patch.object(model, "bootstrap", new_callable=AsyncMock, return_value={}), patch.object(model, "fixtures", new_callable=AsyncMock, return_value=[]), patch.object(model, "maps", return_value=({}, teams)), patch.object(model, "next_planning_gw", return_value=15), patch.object(model, "fixture_index", side_effect=index), patch.object(model,"current_team_edition",return_value=__import__("types").SimpleNamespace(source_ref="a"*40,calculated_at="fixture")):
             home = asyncio.run(model.team_matrix(38))
             plan = asyncio.run(model.team_matrix(38, plan_season=True))
             self.assertEqual(home["horizon"], 10)
@@ -294,7 +294,7 @@ init().then(()=>{assert.deepEqual(calls,['fixtures','manager','catalog']);assert
             self.assertEqual(plan["teams"][0]["weeks"][1]["fixtures"], [])
             self.assertEqual(len(plan["teams"][0]["weeks"][0]["fixtures"]), 2)
             self.assertEqual(plan["teams"][0]["weeks"][:10], home["teams"][0]["weeks"])
-        with patch.object(model, "bootstrap", new_callable=AsyncMock, return_value={}), patch.object(model, "fixtures", new_callable=AsyncMock, return_value=[]), patch.object(model, "maps", return_value=({}, teams)), patch.object(model, "next_planning_gw", return_value=38), patch.object(model, "fixture_index", side_effect=index), patch.object(model,"current_candidate",return_value=__import__("types").SimpleNamespace(source_ref="a"*40,calculated_at="fixture")):
+        with patch.object(model, "bootstrap", new_callable=AsyncMock, return_value={}), patch.object(model, "fixtures", new_callable=AsyncMock, return_value=[]), patch.object(model, "maps", return_value=({}, teams)), patch.object(model, "next_planning_gw", return_value=38), patch.object(model, "fixture_index", side_effect=index), patch.object(model,"current_team_edition",return_value=__import__("types").SimpleNamespace(source_ref="a"*40,calculated_at="fixture")):
             plan = asyncio.run(model.team_matrix(38, plan_season=True))
             self.assertEqual(plan["horizon"], 1)
             self.assertEqual(plan["teams"][0]["weeks"][0]["gw"], 38)

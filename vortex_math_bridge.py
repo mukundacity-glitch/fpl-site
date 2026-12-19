@@ -5,6 +5,7 @@ immutable input transport, validation, field mapping, and explicit diagnostics.
 """
 from __future__ import annotations
 
+from collections import defaultdict
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 import gzip
@@ -57,6 +58,7 @@ class EditionUnavailable(RuntimeError):
             'RUN_MISMATCH': 'Archive and forecast come from different calculation runs. Publish both from one verified run.',
             'RECEIPT_INVALID': 'An archive or forecast receipt is incomplete, invalid, or does not match its data digest.',
             'STALE_EDITION': 'The forecast edition is stale or does not match the current season, deadline, or gameweek.',
+            'HISTORY_PENDING': 'The verified player history has not reached the latest completed gameweek required for this forecast.',
             'ROSTER_CHANGED': 'The current official player or club roster differs from the captured edition.',
             'FIXTURE_CHANGED': 'The current official fixture schedule differs from the captured edition.',
             'ENGINE_INVALID': 'The installed Vortex Math source does not match the approved package pin.',
@@ -105,18 +107,104 @@ def _get(url, limit):
     return content
 
 
-def fetch_inputs(fetch=_get):
-    """Resolve the hub main commit once; never mix moving branch snapshots."""
+def fetch_inputs(fetch=_get, *, include_archive=True):
+    """Resolve one hub commit; fetch player history only for player replay."""
     ref = _json(fetch('https://api.github.com/repos/' + REPOSITORY + '/git/ref/heads/main', 64_000), 64_000)
     sha = ref['object']['sha']
     if ref['ref'] != 'refs/heads/main' or ref['object']['type'] != 'commit' or not re.fullmatch(r'[0-9a-f]{40}', sha):
         raise ValueError('Invalid canonical Git ref')
     base = 'https://raw.githubusercontent.com/' + REPOSITORY + '/' + sha + '/'
-    return dict(source_ref=sha,
-                archive=fetch(base+ARCHIVE, 8_000_000),
-                archive_receipt=_json(fetch(base+ARCHIVE_RECEIPT, 128_000), 128_000),
-                forecast=fetch(base+FORECAST, 20_000_000),
-                forecast_receipt=_json(fetch(base+FORECAST_RECEIPT, 128_000), 128_000))
+    result = dict(source_ref=sha, forecast=fetch(base+FORECAST, 20_000_000),
+                  forecast_receipt=_json(fetch(base+FORECAST_RECEIPT, 128_000), 128_000))
+    if include_archive:
+        result.update(archive=fetch(base+ARCHIVE, 8_000_000),
+                      archive_receipt=_json(fetch(base+ARCHIVE_RECEIPT, 128_000), 128_000))
+    return result
+
+
+def _verified_engine(source_ref):
+    spec = find_spec('vortex_math')
+    if spec is None or not spec.origin:
+        raise EditionUnavailable('Pinned package missing', code='ENGINE_INVALID', source_ref=source_ref)
+    root = Path(spec.origin).parent
+    if {str(p.relative_to(root)) for p in root.rglob('*.py')} != set(_ENGINE_FILES):
+        raise EditionUnavailable('Unexpected package inventory', code='ENGINE_INVALID', source_ref=source_ref)
+    for rel, digest in _ENGINE_FILES.items():
+        if _digest((root/rel).read_bytes()) != digest:
+            raise EditionUnavailable('Package digest mismatch', code='ENGINE_INVALID', source_ref=source_ref)
+    from vortex_math import metrics
+    if not re.fullmatch(r'[0-9a-f]{40}', source_ref) or metrics.VERSION != '6.0.0':
+        raise EditionUnavailable('Unexpected source or engine identity', code='ENGINE_INVALID', source_ref=source_ref)
+    return metrics
+
+
+@dataclass(frozen=True)
+class TeamEdition:
+    source_ref: str
+    calculated_at: str
+    gameweek: int
+    rows: dict
+
+    def team_rows(self, team_id, gameweek):
+        return self.rows.get((team_id, gameweek), ())
+
+
+def open_team_edition(*, forecast, forecast_receipt, source_ref, bootstrap, fixtures, now=None):
+    """Replay current team rows using the pinned library and official future fixtures."""
+    try:
+        engine = _verified_engine(source_ref)
+        receipt = forecast_receipt
+        raw = _decompressed(forecast, 100_000_000)
+        if receipt['schema_version'] != 1 or receipt['scope'] != 'verified_live_draft_no_consumer_activation' or _digest(raw) != receipt['forecast_sha256']:
+            raise EditionUnavailable('Invalid forecast receipt', code='RECEIPT_INVALID', source_ref=source_ref)
+        doc = _json(raw, 100_000_000)
+        meta = doc['metadata']
+        keys = ('season', 'start_gameweek', 'through_gameweek', 'calculated_at', 'target_deadline', 'provider_commit', 'selected_math')
+        if (meta['scope'] != 'fresh_draft_forecast_no_model_promotion' or any(meta[k] != receipt[k] for k in keys)
+                or meta['official_source_sha256'] != receipt['source_sha256']
+                or not re.fullmatch(r'[0-9a-f]{40}', receipt['provider_commit'])
+                or not re.fullmatch(r'[0-9a-f]{40}', receipt['engine_commit'])
+                or receipt['rows'] != {k: len(v) for k, v in doc['tables'].items()}):
+            raise EditionUnavailable('Forecast metadata disagrees', code='RECEIPT_INVALID', source_ref=source_ref)
+        start = receipt['start_gameweek']
+        events = {e['id']: e for e in bootstrap['events']}
+        clock = now or datetime.now(timezone.utc)
+        year = int(events[1]['deadline_time'][:4])
+        deadline, checked = instant(receipt['target_deadline']), instant(receipt['calculated_at'])
+        if (type(start) is not int or not 1 <= start <= 38 or receipt['through_gameweek'] != 38
+                or [e['id'] for e in events.values() if e.get('is_next')] != [start]
+                or receipt['season'] != f'{year}-{(year+1)%100:02d}' or instant(events[start]['deadline_time']) != deadline
+                or not checked <= clock < min(deadline, checked + timedelta(hours=12))):
+            raise EditionUnavailable('Wrong team forecast window', code='STALE_EDITION', source_ref=source_ref)
+        clubs = _identity(bootstrap['teams'], ('code',))
+        scheduled = [f for f in fixtures if f.get('event') is not None and f['event'] >= start and f.get('kickoff_time')]
+        official = {f['id']: f for f in scheduled}
+        forecasts = doc['tables']['team_fixture']
+        if len(official) != len(scheduled) or len(forecasts) != len(official) or {r['fixture_id'] for r in forecasts} != set(official):
+            raise EditionUnavailable('Team forecast schedule has changed', code='FIXTURE_CHANGED', source_ref=source_ref)
+        rows = defaultdict(list)
+        for record in forecasts:
+            f = official[record['fixture_id']]
+            home, away = f['team_h'], f['team_a']
+            if (f.get('started') or f.get('finished') or home == away or home not in clubs or away not in clubs
+                    or (f['event'], home, away) != (record['gameweek'], record['home_team_id'], record['away_team_id'])
+                    or instant(f['kickoff_time']) != instant(record['kickoff_time'])):
+                raise EditionUnavailable('Team forecast fixture identity changed', code='FIXTURE_CHANGED', source_ref=source_ref)
+            for side, tid, opponent in (('home', home, away), ('away', away, home)):
+                result = _plain(engine._team(record, side))
+                result.update(opponent_id=opponent, source=SOURCE_NAME, source_ref=source_ref)
+                rows[tid, f['event']].append(result)
+        return TeamEdition(source_ref, receipt['calculated_at'], start, rows)
+    except (OSError, KeyError, ValueError, TypeError, OverflowError, ImportError) as exc:
+        raise EditionUnavailable('Invalid canonical team forecast input', code='RECEIPT_INVALID', source_ref=source_ref) from exc
+
+
+def current_team_edition(bootstrap, fixtures, *, now=None):
+    try:
+        data = fetch_inputs(include_archive=False)
+    except (OSError, KeyError, ValueError, TypeError, OverflowError, ImportError) as exc:
+        raise EditionUnavailable('Canonical team forecast unavailable') from exc
+    return open_team_edition(**data, bootstrap=bootstrap, fixtures=fixtures, now=now)
 
 
 def _identity(rows, fields):
@@ -201,19 +289,8 @@ def open_candidate(*, archive, archive_receipt, forecast, forecast_receipt, sour
                    bootstrap, fixtures, now=None):
     """Verify both artifacts and live fixture/roster identity; open canonical V6 bank."""
     try:
-        spec = find_spec('vortex_math')
-        if spec is None or not spec.origin:
-            raise EditionUnavailable('Pinned package missing', code='ENGINE_INVALID', source_ref=source_ref)
-        root = Path(spec.origin).parent
-        if {str(p.relative_to(root)) for p in root.rglob('*.py')} != set(_ENGINE_FILES):
-            raise EditionUnavailable('Unexpected package inventory', code='ENGINE_INVALID', source_ref=source_ref)
-        for rel, digest in _ENGINE_FILES.items():
-            if _digest((root/rel).read_bytes()) != digest:
-                raise EditionUnavailable('Package digest mismatch', code='ENGINE_INVALID', source_ref=source_ref)
-        from vortex_math import metrics
+        metrics = _verified_engine(source_ref)
         now = now or datetime.now(timezone.utc)
-        if not re.fullmatch(r'[0-9a-f]{40}', source_ref) or metrics.VERSION != '6.0.0':
-            raise EditionUnavailable('Unexpected source or engine identity', code='ENGINE_INVALID', source_ref=source_ref)
         archive_receipt = dict(archive_receipt)
         forecast_receipt = dict(forecast_receipt)
         if len(archive)>8_000_000 or len(forecast)>20_000_000:
@@ -238,11 +315,12 @@ def open_candidate(*, archive, archive_receipt, forecast, forecast_receipt, sour
                 or season != forecast_receipt['season']
                 or deadline != instant(forecast_receipt['target_deadline'])
                 or not calculated <= now < min(deadline, calculated+timedelta(hours=12))
-                or archive_receipt['next_gameweek'] != gw
-                or archive_receipt['through_gameweek'] != gw-1
                 or archive_doc['review_confirmed'] is not True
                 or archive_doc['source_commit'] != forecast_receipt['provider_commit']):
             raise EditionUnavailable('Wrong gameweek, deadline, season, or freshness', code='STALE_EDITION', source_ref=source_ref)
+        if archive_receipt['next_gameweek'] != gw or archive_receipt['through_gameweek'] != gw-1:
+            code = 'HISTORY_PENDING' if archive_receipt['through_gameweek'] < gw-1 else 'RUN_MISMATCH'
+            raise EditionUnavailable('Player archive is for a different cutoff', code=code, source_ref=source_ref)
         model_receipt = archive_doc['model_receipt']
         if (model_receipt['run_id'] != forecast_receipt['run_id']
                 or model_receipt['run_attempt'] != forecast_receipt['run_attempt']

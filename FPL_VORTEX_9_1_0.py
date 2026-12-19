@@ -51,7 +51,7 @@ from dataclasses import dataclass
 from typing import Any, Iterable
 
 # Pinned, locally bundled MY-FPL-DATA release; no runtime download or model substitution.
-from vortex_math_bridge import SOURCE_NAME, EditionUnavailable
+from vortex_math_bridge import SOURCE_NAME, EditionUnavailable, current_team_edition
 from vortex_math_site import current_candidate, fixture_rows, project_window, decision_pool, decision_ready
 from vortex_math._core.player import _f, _clamp
 XPTS_MODEL = SOURCE_NAME
@@ -1775,7 +1775,7 @@ async def team_matrix(horizon: int = 10, *, plan_season: bool = False):
     if plan_season:
         horizon = min(horizon, max(0, 39 - gw))
     horizon=min(horizon,39-gw)
-    edition=await asyncio.to_thread(current_candidate,boot,fx) if tmap else None
+    edition=await asyncio.to_thread(current_team_edition,boot,fx) if tmap else None
     fi=fixture_index(fx,tmap,gw,horizon,edition=edition) if tmap else {}
     advanced_used=0
     teams = []
@@ -1823,10 +1823,19 @@ async def model_feed_status():
                 'status':'ok' if verified==count else 'partial','message':SOURCE_NAME,
                 'full_10gw_advanced_available':False,'note':'Current canonical edition; missing coverage is never substituted.'}
     except EditionUnavailable as exc:
-        return {'target_gw':gw,'source':SOURCE_NAME,'verified_player_count':0,'total_players':count,
+        result = {'target_gw':gw,'source':SOURCE_NAME,'verified_player_count':0,'total_players':count,
             'verified_player_forecast_gameweeks':[],'fdr_record_gameweeks':[],'metadata':{},
             'status':'unavailable','message':exc.diagnostic['reason'],'diagnostics':[exc.diagnostic],
             'full_10gw_advanced_available':False}
+        if exc.code in ('HISTORY_PENDING', 'PROVIDER_MISMATCH', 'RUN_MISMATCH'):
+            try:
+                team = await asyncio.to_thread(current_team_edition, boot, fx)
+            except EditionUnavailable:
+                pass
+            else:
+                result.update(status='partial', fdr_record_gameweeks=list(range(gw,min(gw+10,39))),
+                              metadata={'source_ref':team.source_ref,'forecast_at':team.calculated_at})
+        return result
 
 
 async def status():

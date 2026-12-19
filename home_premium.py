@@ -265,7 +265,8 @@ function vxDashFdrLoad(start,count,key,force=false){
  api('/api/home-rotation-fdr?view=insights&gw='+start+'&weeks='+count,{timeout:45000,retries:0}).then(d=>{
    if(!Array.isArray(d.weeks)||d.weeks.length!==count||d.weeks.some((w,i)=>w!==start+i)||typeof d.html!=='string'||d.source!==VX_ROTATION_SOURCE)throw Error('Invalid canonical rotation table');
    vxDashFdrCache.set(key,{data:d,at:Date.now()});
- }).catch(()=>vxDashFdrCache.set(key,{data:null,at:Date.now()})).finally(()=>{
+ }).catch(error=>vxDashFdrCache.set(key,{data:null,at:Date.now(),
+   error:error?.httpStatus===503?String(error.message).replace(/^HTTP 503: /,''):'Fixture projections unavailable. Refresh to retry.'})).finally(()=>{
    vxDashFdrPending.delete(key);vxInsightsFdr()
  });
 }
@@ -311,7 +312,7 @@ function vxDashDrawFdr(root,first){
  const options=d?d.weeks.map(w=>'<option value="'+w+'">Gameweek '+w+'</option>').join(''):'';
  const view=d?'<div><label for="vxRotationView">View</label><select id="vxRotationView">'+options+'<option value="summary">Averages only</option><option value="all">Selected range</option></select></div>':'';
  const controls='<div class="vxDashFdrControls"><div><label for="vxRotationStart">Start gameweek</label><select id="vxRotationStart">'+chooseStart+'</select></div><div><label for="vxRotationCount">Number of weeks</label><select id="vxRotationCount">'+chooseCount+'</select></div>'+view+'</div>';
- const body=d?'<div class="vxBoardLegend">FDR · Projected goals · Clean-sheet odds</div><div class="vxDashCalendarScroll" style="--vx-board-columns:'+count+'" data-week-count="'+count+'" role="region" tabindex="0" aria-label="Premier League fixture projections">'+d.html+'</div>':'<p class="vxDashNotice" role="status">'+(hit&&!vxDashFdrPending.has(key)?'Fixture projections unavailable. Refresh to retry.':'Loading fixture projections…')+'</p>';
+ const body=d?'<div class="vxBoardLegend">FDR · Projected goals · Clean-sheet odds</div><div class="vxDashCalendarScroll" style="--vx-board-columns:'+count+'" data-week-count="'+count+'" role="region" tabindex="0" aria-label="Premier League fixture projections">'+d.html+'</div>':'<p class="vxDashNotice" role="status">'+(hit&&!vxDashFdrPending.has(key)?esc(hit.error):'Loading fixture projections…')+'</p>';
  const markup=title+controls+body;
  if(root._vxMarkup!==markup){
    const focused=document.activeElement;

@@ -11,7 +11,7 @@ from pathlib import Path
 from math import isclose
 import unittest
 
-from vortex_math_bridge import open_candidate, EditionUnavailable, fetch_inputs, REPOSITORY
+from vortex_math_bridge import open_candidate, open_team_edition, EditionUnavailable, fetch_inputs, REPOSITORY
 
 FIXTURES = os.environ.get('VORTEX_CANDIDATE_FIXTURES')
 
@@ -31,6 +31,10 @@ class TransportTests(unittest.TestCase):
         self.assertEqual(len(calls),5)
         self.assertTrue(all('/'+sha+'/' in x for x in calls[1:]))
         self.assertTrue(all(REPOSITORY in x for x in calls))
+        calls.clear()
+        team_inputs=fetch_inputs(fetch, include_archive=False)
+        self.assertEqual(set(team_inputs),{'source_ref','forecast','forecast_receipt'})
+        self.assertEqual(len(calls),3)
 
 
 @unittest.skipUnless(FIXTURES, 'Run the pinned candidate parity job before enabling this migration')
@@ -77,6 +81,27 @@ class CandidateTests(unittest.TestCase):
                     self.assertIn(r['opponent_id'],range(1,21))
                 all_sides += len(rows)
         self.assertEqual(all_sides,460)
+
+    def test_team_forecasts_remain_available_without_settled_player_archive(self):
+        inputs = {k: v for k, v in self.inputs.items() if k not in ('archive', 'archive_receipt')}
+        teams = open_team_edition(**inputs)
+        for t in self.inputs['bootstrap']['teams']:
+            for gw in range(16, 39):
+                self.assertEqual(list(teams.team_rows(t['id'], gw)), self.edition.team_rows(t['id'], gw))
+        lagged = dict(self.inputs['archive_receipt'], through_gameweek=14, next_gameweek=15)
+        with self.assertRaises(EditionUnavailable) as result:
+            open_candidate(**{**self.inputs, 'archive_receipt': lagged})
+        self.assertEqual(result.exception.code, 'HISTORY_PENDING')
+
+    def test_team_forecast_rejects_mismatched_schedule_or_receipt(self):
+        inputs = {k: v for k, v in self.inputs.items() if k not in ('archive', 'archive_receipt')}
+        changed = [dict(f, kickoff_time='2026-12-25T12:00:00Z') if f['event']==16 else f for f in inputs['fixtures']]
+        with self.assertRaises(EditionUnavailable) as result:
+            open_team_edition(**{**inputs, 'fixtures': changed})
+        self.assertEqual(result.exception.code, 'FIXTURE_CHANGED')
+        with self.assertRaises(EditionUnavailable) as result:
+            open_team_edition(**{**inputs, 'forecast_receipt': dict(inputs['forecast_receipt'],forecast_sha256='a'*64)})
+        self.assertEqual(result.exception.code, 'RECEIPT_INVALID')
 
     def test_manual_scenario_and_unavailable(self):
         default=self.edition.project(1,16)

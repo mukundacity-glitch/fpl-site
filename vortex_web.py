@@ -546,9 +546,13 @@ def app(environ, start_response):
                 return err(400, "Invalid gameweek.")
             if insights and (len(raw_count) != 1 or not re.fullmatch(r"[1-9]|10", raw_count[0])):
                 return err(400, "Choose from 1 to 10 gameweeks.")
+            from vortex_math_bridge import EditionUnavailable
             try:
                 result = asyncio.run(site_competitions.home_rotation(
                     int(raw_start[0]), insights=insights, count=int(raw_count[0]) if insights else None))
+            except EditionUnavailable as exc:
+                return _response(environ,start_response,503,json.dumps({
+                    "error":exc.diagnostic["reason"],"diagnostics":[exc.diagnostic]}).encode())
             except Exception:
                 return err(502, "Fresh canonical rotation FDR unavailable.")
             return _response(environ, start_response, 200, json.dumps(result, ensure_ascii=False).encode())

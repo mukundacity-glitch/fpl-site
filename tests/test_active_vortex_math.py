@@ -11,7 +11,7 @@ import math
 
 import FPL_VORTEX_9_1_0 as app
 import site_fdr
-import vortex_math_site
+import vortex_math_bridge
 from vortex_web import app as web_app
 from vortex_math_bridge import EditionUnavailable, SOURCE_NAME
 from vortex_math_site import project_window, decision_pool
@@ -33,8 +33,10 @@ class ActiveVortexMathTests(unittest.TestCase):
         patch.object(app,'fixtures',new_callable=AsyncMock,return_value=self.fx).start()
         if isinstance(edition,Exception):
             patch.object(app,'current_candidate',side_effect=edition).start()
+            patch.object(app,'current_team_edition',side_effect=edition).start()
         else:
             patch.object(app,'current_candidate',return_value=edition).start()
+            patch.object(app,'current_team_edition',return_value=edition).start()
 
     def test_active_pool_has_exact_full_horizon_values_and_source(self):
         self.patches(self.edition)
@@ -70,6 +72,16 @@ class ActiveVortexMathTests(unittest.TestCase):
         self.assertEqual(status["status"],"unavailable")
         self.assertEqual(status["diagnostics"][0]["code"],"PROVIDER_MISMATCH")
 
+    def test_team_matrix_stays_live_while_player_history_is_pending(self):
+        self.patches(self.edition)
+        with patch.object(app,'current_candidate',side_effect=EditionUnavailable('lagged history',code='HISTORY_PENDING')):
+            status = asyncio.run(app.model_feed_status())
+            pool,_,_,_ = asyncio.run(app.build_pool(1))
+        self.assertEqual(status['status'],'partial')
+        self.assertEqual(status['verified_player_forecast_gameweeks'],[])
+        self.assertEqual(status['fdr_record_gameweeks'],list(range(16,26)))
+        self.assertTrue(all(p['next_xpts'] is None for p in pool))
+
     def test_pitch_rotation_endpoint_renders_canonical_odds_for_both_sides(self):
         self.patches(self.edition)
         env = {}
@@ -81,7 +93,7 @@ class ActiveVortexMathTests(unittest.TestCase):
         status = []
         with patch.dict(os.environ, {"VERCEL": "", "VERCEL_ENV": "", "VERCEL_PROJECT_ID": "",
                                      "VORTEX_PREVIEW_PASSWORD": password}), \
-             patch.object(vortex_math_site, "current_candidate", return_value=self.edition), \
+             patch.object(vortex_math_bridge, "current_team_edition", return_value=self.edition), \
              patch.object(site_fdr, "_remote_payload", return_value={}):
             result = json.loads(b"".join(web_app(env, lambda code, headers: status.append(code))))
         self.assertEqual(status, ["200 OK"])
@@ -111,7 +123,7 @@ class ActiveVortexMathTests(unittest.TestCase):
         from site_competitions import home_rotation
         from statistics import mean
         self.patches(self.edition)
-        with patch.object(vortex_math_site, "current_candidate", return_value=self.edition), \
+        with patch.object(vortex_math_bridge, "current_team_edition", return_value=self.edition), \
              patch.object(site_fdr, "_remote_payload", side_effect=AssertionError("Rotation does not need the supplemental feed")):
             result = asyncio.run(home_rotation(16, insights=True))
             shorter = asyncio.run(home_rotation(18, insights=True, count=4))

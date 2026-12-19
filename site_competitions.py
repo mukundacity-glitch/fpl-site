@@ -111,9 +111,9 @@ async def home_rotation(start, *, insights=False, count=None):
 
 async def _canonical_payload(boot, fixtures, teams, start, horizon, *, include_supplemental=False):
     import asyncio
-    from vortex_math_site import current_candidate, fixture_rows
-    from vortex_math_bridge import SOURCE_NAME
-    edition=await asyncio.to_thread(current_candidate,boot,fixtures)
+    from vortex_math_site import fixture_rows
+    from vortex_math_bridge import SOURCE_NAME, current_team_edition
+    edition=await asyncio.to_thread(current_team_edition,boot,fixtures)
     horizon=min(horizon,39-start)
     index=fixture_rows(edition,fixtures,teams,start,horizon)
     byid={f['id']:f for f in fixtures}
