@@ -1,6 +1,8 @@
 """Home-only premium responsive pitch; presentation, not forecast math."""
 import json
 
+from vortex_math_bridge import SOURCE_NAME
+
 
 CHIP_IMAGE_NAMES = ("WC", "BB", "TC", "FH")
 
@@ -250,7 +252,7 @@ function vxDashFdrLoad(g,force=false){
  if(vxDashFdrPending.has(g)||(!force&&hit&&Date.now()-hit.at<120000))return;
  vxDashFdrPending.add(g);
  api('/api/home-rotation-fdr?gw='+g,{timeout:45000,retries:0}).then(d=>{
-   if(!Array.isArray(d.weeks)||d.weeks.length!==Math.min(6,39-g)||d.weeks.some((w,i)=>w!==g+i)||typeof d.html!=='string'||d.source!=='VORTEX canonical FDR')throw Error('Invalid canonical rotation table');
+   if(!Array.isArray(d.weeks)||d.weeks.length!==Math.min(6,39-g)||d.weeks.some((w,i)=>w!==g+i)||typeof d.html!=='string'||d.source!==VX_ROTATION_SOURCE)throw Error('Invalid canonical rotation table');
    vxDashFdrCache.set(g,{data:d,at:Date.now()});
  }).catch(()=>vxDashFdrCache.set(g,{data:null,at:Date.now()})).finally(()=>{
    vxDashFdrPending.delete(g);if(vxDashSelected()===g)vxDashDrawMatches()
@@ -698,7 +700,9 @@ def apply(page):
     if page.count(sync_anchor) != 1:
         raise RuntimeError("Home FT sync anchor changed")
     page = page.replace(sync_anchor, "state.history=d.history||state.history;state.homeFt=d.public_picks_available?{manager:String(mid),gw:Number(d.gw),value:d.home_next_ft}:null;state.homeChipHistory=Array.isArray(d.history?.chips)?{manager:String(mid),chips:d.history.chips,active:d.active_chip||'',gw:Number(d.gw)}:null;state.homeHit=", 1)
-    page = _patch(page, "function renderPitchInner(){", RENDER_PAIRS, "const VX_CHIP_IMAGES="+json.dumps(home_chip_images())+";\n" + JS + DASH_JS)
+    home_constants = ("const VX_CHIP_IMAGES=" + json.dumps(home_chip_images()) + ";\n"
+                      "const VX_ROTATION_SOURCE=" + json.dumps(SOURCE_NAME) + ";\n")
+    page = _patch(page, "function renderPitchInner(){", RENDER_PAIRS, home_constants + JS + DASH_JS)
     page = _patch(page, "function pcard(p,benchIndex=-1){", CARD_PAIRS)
     # Manual editor: retain its existing validation and save handler.
     editor_pairs = [

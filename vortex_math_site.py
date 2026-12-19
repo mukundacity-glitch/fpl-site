@@ -30,7 +30,10 @@ def fixture_rows(edition, fixtures, teams, start, horizon):
                     opp=item["opponent_id"],opp_short=teams[item["opponent_id"]]["short_name"],home=item["home"],
                     fdr=item["overall_fdr"],attack_fdr=item["attack_fdr"],defence_fdr=item["defence_fdr"],
                     overall_fdr=item["overall_fdr"],xg=item["projected_goals"],cs_probability=item["clean_sheet_probability"],
-                    win_probability=odds[side+"_win_probability"],source=SOURCE_NAME,source_ref=edition.source_ref))
+                    win_probability=odds[side+"_win_probability"],
+                    draw_probability=odds["draw_probability"],
+                    loss_probability=odds[("away" if item["home"] else "home")+"_win_probability"],
+                    source=SOURCE_NAME,source_ref=edition.source_ref))
     expected={(f["id"],f[side]) for f in fixtures if f.get("event") is not None and
         start<=f["event"]<start+horizon and not f.get("started") and not f.get("finished")
         for side in ("team_h","team_a")}

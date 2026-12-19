@@ -112,6 +112,8 @@ async def _canonical_payload(boot, fixtures, teams, start, horizon):
     horizon=min(horizon,39-start)
     index=fixture_rows(edition,fixtures,teams,start,horizon)
     byid={f['id']:f for f in fixtures}
+    goals_by_side = {(row['fixture_id'], tid): row['xg']
+                     for tid, weeks in index.items() for week in weeks for row in week}
     rows=[]
     for tid,weeks in index.items():
         for week in weeks:
@@ -119,7 +121,10 @@ async def _canonical_payload(boot, fixtures, teams, start, horizon):
                 rows.append({'fixture_id':r['fixture_id'],'gameweek':r['gw'],'team_id':tid,
                     'opponent_id':r['opp'],'venue':'H' if r['home'] else 'A','kickoff':byid[r['fixture_id']]['kickoff_time'],
                     'attack_fdr':r['attack_fdr'],'defence_fdr':r['defence_fdr'],'overall_fdr':r['overall_fdr'],
-                    'projected_goals':r['xg'],'cs_probability':r['cs_probability'],
+                    'projected_goals':r['xg'],
+                    'projected_goals_against':goals_by_side[r['fixture_id'], r['opp']],
+                    'win_probability':r['win_probability'],'draw_probability':r['draw_probability'],
+                    'loss_probability':r['loss_probability'],'cs_probability':r['cs_probability'],
                     'status':'current research forecast','started':False,'finished':False})
     verified={(r['fixture_id'],r['team_id']):r for r in rows}
     data={'as_of_utc':edition.calculated_at,'source':SOURCE_NAME,'rows':rows,'teams':list(teams.values()),

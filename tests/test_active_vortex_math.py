@@ -1,11 +1,18 @@
 """Exercise real website entry points against the immutable canonical edition."""
 import asyncio
+import io
+import json
 import os
 import unittest
+from base64 import b64encode
+from wsgiref.util import setup_testing_defaults
 from unittest.mock import patch,AsyncMock
 import math
 
 import FPL_VORTEX_9_1_0 as app
+import site_fdr
+import vortex_math_site
+from vortex_web import app as web_app
 from vortex_math_bridge import EditionUnavailable, SOURCE_NAME
 from vortex_math_site import project_window, decision_pool
 import test_vortex_math_candidate as fixture
@@ -62,6 +69,40 @@ class ActiveVortexMathTests(unittest.TestCase):
         status=asyncio.run(app.model_feed_status())
         self.assertEqual(status["status"],"unavailable")
         self.assertEqual(status["diagnostics"][0]["code"],"PROVIDER_MISMATCH")
+
+    def test_pitch_rotation_endpoint_renders_canonical_odds_for_both_sides(self):
+        self.patches(self.edition)
+        env = {}
+        setup_testing_defaults(env)
+        password = "unit-test-only-rotation-access"
+        env.update(PATH_INFO="/api/home-rotation-fdr", QUERY_STRING="gw=17",
+                   HTTP_AUTHORIZATION="Basic " + b64encode(f"vortex:{password}".encode()).decode(),
+                   **{"wsgi.input": io.BytesIO()})
+        status = []
+        with patch.dict(os.environ, {"VERCEL": "", "VERCEL_ENV": "", "VERCEL_PROJECT_ID": "",
+                                     "VORTEX_PREVIEW_PASSWORD": password}), \
+             patch.object(vortex_math_site, "current_candidate", return_value=self.edition), \
+             patch.object(site_fdr, "_remote_payload", return_value={}):
+            result = json.loads(b"".join(web_app(env, lambda code, headers: status.append(code))))
+        self.assertEqual(status, ["200 OK"])
+        self.assertEqual(result["source"], SOURCE_NAME)
+        self.assertEqual(result["weeks"], list(range(17, 23)))
+        html = result["html"]
+        self.assertEqual(html.count('<tr data-team='), 20)
+        teams = {team["id"]: team for team in self.boot["teams"]}
+        match = next(f for f in self.fx if f["event"] == 17)
+        sides = [next(row for row in self.edition.team_rows(match[key], 17)
+                      if row["fixture_id"] == match["id"]) for key in ("team_h", "team_a")]
+        for row, opponent, side, other in ((sides[0], sides[1], "home", "away"),
+                                           (sides[1], sides[0], "away", "home")):
+            odds = row["odds"]
+            team_name = teams[row["team_id"]]["short_name"]
+            opp_name = teams[opponent["team_id"]]["short_name"]
+            prediction = f"xG {row['projected_goals']:.2f} for / {opponent['projected_goals']:.2f} against"
+            probabilities = (f"W/D/L {odds[side+'_win_probability']:.0%}/"
+                             f"{odds['draw_probability']:.0%}/{odds[other+'_win_probability']:.0%}")
+            tooltip = next(t for t in html.split('data-tip="') if t.startswith(f"{team_name} vs {opp_name}"))
+            self.assertIn(f"{prediction} · {probabilities}", tooltip.split('"', 1)[0])
 
     def test_manual_override_uses_canonical_calculation_and_never_mutates_normal_player(self):
         self.patches(self.edition)
