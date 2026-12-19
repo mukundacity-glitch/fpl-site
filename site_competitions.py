@@ -5,7 +5,7 @@ import json
 import os
 
 import site_fdr
-from fpl_fdr.render import calendar_table, rolling_table
+from fpl_fdr.render import calendar_table, insights_table, rolling_table
 from fpl_fdr.schedule import validate, instant
 
 ALLOWED = ("EUROPE", "FA_CUP", "LEAGUE_CUP", "CHAMPIONSHIP", "INTERNATIONAL",
@@ -64,23 +64,23 @@ async def home_calendar(start):
     import FPL_VORTEX_9_1_0 as vortex
     boot, fixtures = await asyncio.gather(vortex.bootstrap(), vortex.fixtures())
     _, teams = vortex.maps(boot)
-    payload,verified=await _canonical_payload(boot,fixtures,teams,start,5)
+    payload,verified=await _canonical_payload(boot,fixtures,teams,start,5,include_supplemental=True)
     return render_window(payload,fixtures,teams,start,canonical_verified=verified)
 
 
-def render_rotation(payload, fixtures, teams, start, now=None, *, canonical_verified=None):
+def render_rotation(payload, fixtures, teams, start, now=None, *, canonical_verified=None, insights=False):
     """Six selected Premier League gameweeks; exact original rotation renderer."""
     now = now or datetime.now(timezone.utc)
     if type(start) is not int or not 1 <= start <= 38:
         raise ValueError("Invalid gameweek")
-    weeks = list(range(start, min(start + 6, 39)))
+    weeks = list(range(start, min(start + (10 if insights else 6), 39)))
     verified = canonical_verified if canonical_verified is not None else site_fdr.validated_rows(payload, fixtures, teams, now)
     expected = {(int(f["id"]), int(f[side]))
                 for f in fixtures if f.get("event") in weeks
                 and not f.get("started") and not f.get("finished")
                 for side in ("team_h", "team_a")}
     if not expected or not expected.issubset(verified):
-        raise site_fdr.FDRUnavailable("Fresh canonical six-GW window incomplete")
+        raise site_fdr.FDRUnavailable("Fresh canonical fixture window incomplete")
     rows = [{**r, "team": teams[int(r["team_id"])]["short_name"],
              "opponent": teams[int(r["opponent_id"])]["short_name"]}
             for r in payload["rows"]
@@ -91,21 +91,22 @@ def render_rotation(payload, fixtures, teams, start, now=None, *, canonical_veri
                for t in roster}}
     data = {"rows": rows, "teams": roster, "events": payload.get("events", []),
             "calendar": payload.get("calendar", [])}
-    return {"weeks": weeks, "html": rolling_table(data, weeks, assets, {}, "overall", interactive=True),
+    html = insights_table(data, weeks, assets) if insights else rolling_table(data, weeks, assets, {}, "overall", interactive=True)
+    return {"weeks": weeks, "html": html,
             "as_of": payload["as_of_utc"], "source": payload.get("source",site_fdr.SOURCE),
             "source_ref": payload.get("source_ref")}
 
 
-async def home_rotation(start):
+async def home_rotation(start, *, insights=False):
     import asyncio
     import FPL_VORTEX_9_1_0 as vortex
     boot, fixtures = await asyncio.gather(vortex.bootstrap(), vortex.fixtures())
     _, teams = vortex.maps(boot)
-    payload,verified=await _canonical_payload(boot,fixtures,teams,start,6)
-    return render_rotation(payload,fixtures,teams,start,canonical_verified=verified)
+    payload,verified=await _canonical_payload(boot,fixtures,teams,start,10 if insights else 6)
+    return render_rotation(payload,fixtures,teams,start,canonical_verified=verified,insights=insights)
 
 
-async def _canonical_payload(boot, fixtures, teams, start, horizon):
+async def _canonical_payload(boot, fixtures, teams, start, horizon, *, include_supplemental=False):
     import asyncio
     from vortex_math_site import current_candidate, fixture_rows
     from vortex_math_bridge import SOURCE_NAME
@@ -133,9 +134,10 @@ async def _canonical_payload(boot, fixtures, teams, start, horizon):
           'events':boot.get('events',[])}
     # Supplemental cup/European schedule is observational, not a competing
     # forecast. Preserve it where independently fresh; never use its FDR rows.
-    try:
-        extras=await asyncio.to_thread(site_fdr._remote_payload)
-        data['supplemental_schedule']=extras.get('supplemental_schedule')
-    except (OSError,ValueError,KeyError,TypeError):
-        pass
+    if include_supplemental:
+        try:
+            extras=await asyncio.to_thread(site_fdr._remote_payload)
+            data['supplemental_schedule']=extras.get('supplemental_schedule')
+        except (OSError,ValueError,KeyError,TypeError):
+            pass
     return data,verified

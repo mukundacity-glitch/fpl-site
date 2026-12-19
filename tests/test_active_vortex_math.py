@@ -107,6 +107,26 @@ class ActiveVortexMathTests(unittest.TestCase):
             tooltip = next(t for t in html.split('data-tip="') if t.startswith(f"{team_name} vs {opp_name}"))
             self.assertIn(f"{prediction} · {probabilities}", tooltip.split('"', 1)[0])
 
+    def test_fixture_insights_ten_week_board_matches_canonical_average(self):
+        from site_competitions import home_rotation
+        from statistics import mean
+        self.patches(self.edition)
+        with patch.object(vortex_math_site, "current_candidate", return_value=self.edition), \
+             patch.object(site_fdr, "_remote_payload", side_effect=AssertionError("Rotation does not need the supplemental feed")):
+            result = asyncio.run(home_rotation(16, insights=True))
+        self.assertEqual(result["weeks"], list(range(16, 26)))
+        self.assertEqual(result["source_ref"], self.edition.source_ref)
+        self.assertEqual(result["html"].count('<tr data-team='), 20)
+        for team in self.boot["teams"]:
+            tid = team["id"]
+            rows = [row for gw in result["weeks"] for row in self.edition.team_rows(tid, gw)]
+            line = result["html"].split(f'<tr data-team="{tid}"', 1)[1].split(">", 1)[0]
+            expected = {"fdr": mean(r["overall_fdr"] for r in rows),
+                        "goals": sum(r["projected_goals"] for r in rows) / len(result["weeks"]),
+                        "cs": mean(r["clean_sheet_probability"] for r in rows)}
+            for key, value in expected.items():
+                self.assertIn(f' data-{key}="{value}"', line)
+
     def test_manual_override_uses_canonical_calculation_and_never_mutates_normal_player(self):
         self.patches(self.edition)
         pool,_,_,_=asyncio.run(app.build_pool(2,{1:0}))

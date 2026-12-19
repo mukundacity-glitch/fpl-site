@@ -172,6 +172,55 @@ def rolling_table(payload, weeks, assets, config, mode, interactive=False):
     return '<table class="rolling-grid">'+head+''.join(body)+'</tbody></table>'
 
 
+def insights_table(payload, weeks, assets):
+    """One column per week with fixture bands and a separately sortable average."""
+    captions = {"fdr": "FDR", "goals": "xG", "cs": "CS"}
+    metric_titles = {"fdr": "Fixture difficulty", "goals": "Projected goals", "cs": "Clean-sheet odds"}
+
+    def metrics(values):
+        return '<div class="vxBoardMetrics">' + ''.join(
+            f'<span class="{metric_band(key, value)}" title="{metric_titles[key]}" '
+            f'aria-label="{metric_titles[key]} {metric_text(key, value)}">{metric_text(key, value)}</span>'
+            for key, value in values.items()
+        ) + '</div>'
+
+    head = '<th scope="col" class="team">Club</th>' + ''.join(
+        f'<th scope="col" data-rotation-group="{week}"><button type="button" data-sort="fdr{week}" '
+        f'aria-label="Sort by gameweek {week} difficulty">GW {week}</button></th>' for week in weeks
+    )
+    head += '<th scope="col" class="avg" data-rotation-group="summary"><b>Average</b><div class="vxBoardMetrics">' + ''.join(
+        f'<button type="button" data-sort="{key}" aria-label="Sort by average {metric_titles[key].lower()}">{label}</button>'
+        for key, label in captions.items()
+    ) + '</div></th>'
+    index = {}
+    for row in payload["rows"]:
+        index.setdefault((row["team_id"], row["gameweek"]), []).append(row)
+    body = []
+    for team in ordered_teams(payload, weeks, "rolling"):
+        tid, name = team["id"], html.escape(team["name"], quote=True)
+        window = {week: sorted(index.get((tid, week), []), key=lambda row: row["kickoff"] or "") for week in weeks}
+        fixtures = [row for games in window.values() for row in games]
+        avg = aggregate(fixtures, weeks) if fixtures else dict.fromkeys(captions)
+        attrs = ''.join(f' data-{key}="{value if value is not None else ""}"' for key, value in avg.items())
+        attrs += ''.join(
+            f' data-fdr{week}="{mean(r["overall_fdr"] for r in games) if games else ""}"'
+            for week, games in window.items()
+        )
+        badge = assets["badges"].get(str(tid))
+        logo = f'<img src="{html.escape(badge, quote=True)}" alt="" loading="lazy">' if badge else ""
+        parts = [f'<tr data-team="{tid}" data-name="{name}"{attrs}><th scope="row" class="team">{logo}<span>{name}</span></th>']
+        for week, games in window.items():
+            cells = ''.join(
+                f'<div class="vxBoardFixture"><b>{html.escape(r["opponent"])} {html.escape(r["venue"])}</b>'
+                + metrics({"fdr": r["overall_fdr"], "goals": r["projected_goals"], "cs": r["cs_probability"]}) + '</div>'
+                for r in games
+            )
+            parts.append(f'<td data-rotation-group="{week}">' + (cells or '<span class="vxBoardBlank">—</span>') + '</td>')
+        parts.append('<td class="avg" data-rotation-group="summary">' + metrics(avg) + '</td></tr>')
+        body.append(''.join(parts))
+    return '<table class="rolling-grid vxTenWeekGrid"><thead><tr>' + head + '</tr></thead><tbody>' + ''.join(body) + '</tbody></table>'
+
+
 def table(payload: dict, weeks: list[int], assets: dict, config: dict, kind: str = 'rolling', mode: str = 'overall') -> str:
     """Three coordinated views, honest summaries and stable identities after sorting."""
     from .views import eligible, next_gameweek

@@ -539,10 +539,11 @@ def app(environ, start_response):
         # The default ten-GW route and every projection/replay path stay unchanged.
         if path == "/api/home-rotation-fdr" and method in ("GET", "HEAD"):
             try:
-                start = int(parse_qs(query).get("gw", ["0"])[0])
+                params = parse_qs(query)
+                start = int(params.get("gw", ["0"])[0])
                 if not 1 <= start <= 38:
                     return err(400, "Invalid gameweek.")
-                result = asyncio.run(site_competitions.home_rotation(start))
+                result = asyncio.run(site_competitions.home_rotation(start, insights=params.get("view") == ["insights"]))
             except Exception:
                 return err(502, "Fresh canonical rotation FDR unavailable.")
             return _response(environ, start_response, 200, json.dumps(result, ensure_ascii=False).encode())

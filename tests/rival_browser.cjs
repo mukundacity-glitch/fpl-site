@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const {execFileSync}=require('node:child_process');
 (async()=>{
  const html=execFileSync('python3',['-c','from vortex_web import web_html; print(web_html())'],{encoding:'utf8',maxBuffer:4*1024*1024});
- const rotationFixture=JSON.parse(execFileSync('python3',['-c',"import json\nfrom fpl_fdr.render import rolling_table\nteams = [dict(id=i, name=name) for i, name in enumerate((\"Arsenal\", \"Liverpool\", \"Long Club Name Test\"), 1)]\nweeks = list(range(16, 22))\nrows = [dict(team_id=i, gameweek=w, team=teams[i-1][\"name\"], opponent=\"TOT\", venue=\"H\",\n             overall_fdr=rating, attack_fdr=rating, defence_fdr=rating, projected_goals=goals,\n             projected_goals_against=1.1, cs_probability=cs, win_probability=.5,\n             draw_probability=.25, loss_probability=.25, status=\"test fixture\")\n        for w in weeks for i, rating, goals, cs in ((1, 2, 1.4, .4), (2, 3, 1.9, .5))]\nprint(json.dumps(dict(weeks=weeks, source=\"Vortex FPL Data\", source_ref=\"a\"*40,\n                      html=rolling_table(dict(teams=teams, rows=rows), weeks, {\"badges\": {}}, {}, \"overall\", interactive=True))))\n"],{encoding:'utf8'}));
+ const rotationFixture=JSON.parse(execFileSync('python3',['-c',"import json\nfrom fpl_fdr.render import insights_table\nteams = [dict(id=i, name=name) for i, name in enumerate((\"Arsenal\", \"Liverpool\", \"Long Club Name Test\"), 1)]\nweeks = list(range(16, 26))\nrows = [dict(team_id=i, gameweek=w, team=teams[i-1][\"name\"], opponent=\"TOT\", venue=\"H\",\n             overall_fdr=rating, attack_fdr=rating, defence_fdr=rating, projected_goals=goals,\n             projected_goals_against=1.1, cs_probability=cs, win_probability=.5,\n             draw_probability=.25, loss_probability=.25, status=\"test fixture\", kickoff=None)\n        for w in weeks for i, rating, goals, cs in ((1, 2, 1.4, .4), (2, 3, 1.9, .5))]\nprint(json.dumps(dict(weeks=weeks, source=\"Vortex FPL Data\", source_ref=\"a\"*40,\n                      html=insights_table(dict(teams=teams, rows=rows), weeks, {\"badges\": {}}))))\n"],{encoding:'utf8'}));
  const browser=await chromium.launch({channel:'chrome',headless:true,args:['--no-sandbox']});
  try{
   const page=await browser.newPage({viewport:{width:1440,height:900}});
@@ -982,45 +982,60 @@ const {execFileSync}=require('node:child_process');
   assert.equal(await page.evaluate(()=>JSON.stringify({squad:state.squad,star:state.manualStarterIds,bench:state.manualBenchIds,cap:state.captainId,vice:state.viceId})),stateBeforeOptimize);
   await page.evaluate(()=>{state.squad.forEach(p=>p.weeks.find(w=>w.gw===16).xpts=5.6);vxDashPaint()});
   console.log('Future GW Optimize: brute-force maximum, chip scoring, bench order, reset and responsive layout passed');
-   // Fixture projections occupy their own full-width page, with the data cards below.
-   await page.evaluate(()=>{HOME.data={events:[{id:16,is_next:true}],teams:[],elements:[]}});
+   // Open the board through Home and verify the three dashboard cards above it.
+   await page.evaluate(()=>{
+     HOME.data={events:[{id:16,is_next:true}],teams:[],elements:[
+       {id:1,web_name:'Price and transfer leader',element_type:3,cost_change_event:2,now_cost:56,transfers_in_event:639,transfers_out_event:24,total_points:53,minutes:720,goals_scored:1},
+       {id:2,web_name:'Goals leader',element_type:4,cost_change_event:-1,now_cost:70,transfers_in_event:82,transfers_out_event:11,total_points:40,minutes:550,goals_scored:4}]};
+   });
    await page.setViewportSize({width:1440,height:900});
    await page.getByRole('button',{name:'Open fixture difficulty ratings'}).click();
    const insights=page.locator('#fixtureinsights');
-   const rotation=insights.locator('.rolling-grid');
+   const rotation=insights.locator('.vxTenWeekGrid');
    await rotation.waitFor();
    const view=insights.getByLabel('View',{exact:true});
    assert.equal(await view.inputValue(),'all');
    assert.equal(await page.locator('#pitch .rolling-grid').count(),0);
-   assert.deepEqual(await insights.locator('.vxHomeGrid > section').evaluateAll(es=>es.map(e=>e.id)),
-      ['homeProj','homeTop','vxDashLeagues','homePrice','homeTr','homeInjuries','homeHistory']);
-   assert(await insights.evaluate(e=>e.querySelector('#vxInsightsFdr').getBoundingClientRect().bottom<=e.querySelector('.vxHomeGrid').getBoundingClientRect().top));
+   assert.deepEqual(await insights.locator('.vxInsightCards > section').evaluateAll(es=>es.map(e=>e.id)),
+      ['homePrice','homeTop','homeTr']);
+   assert(await insights.evaluate(e=>{
+      const cards=e.querySelector('.vxInsightCards'),bounds=[...cards.children].map(c=>c.getBoundingClientRect());
+      return bounds.every(b=>Math.abs(b.top-bounds[0].top)<1)&&bounds[0].right<bounds[1].left&&bounds[1].right<bounds[2].left&&
+        cards.getBoundingClientRect().bottom<=e.querySelector('#vxInsightsFdr').getBoundingClientRect().top;
+   }));
+   assert.match(await insights.locator('#homePrice').innerText(),/Price and transfer leader/);
+   assert.doesNotMatch(await insights.locator('#homePrice').innerText(),/Goals leader/);
+   assert.match(await insights.locator('#homeTr tbody tr').first().innerText(),/Price and transfer leader/);
+   await insights.locator('#homeTop').getByRole('button',{name:'Goals',exact:true}).click();
+   assert.match(await insights.locator('#homeTop .vxInsightRanked li').first().innerText(),/Goals leader/);
    const order=()=>rotation.locator('tbody tr').evaluateAll(es=>es.map(e=>e.dataset.team));
    assert.deepEqual(await order(),['1','2','3']);
    await rotation.locator('button[data-sort="fdr"]').click();
    assert.deepEqual(await order(),['2','1','3']);
    await rotation.locator('button[data-sort="fdr16"]').click();
    assert.deepEqual(await order(),['1','2','3']);
-   await rotation.locator('button[data-sort="goals16"]').click();
+   await rotation.locator('button[data-sort="goals"]').click();
    assert.deepEqual(await order(),['2','1','3']);
    const scroll=insights.locator('.vxDashCalendarScroll');
+   assert(await scroll.evaluate(e=>e.scrollWidth<=e.clientWidth+1),'All ten weeks should fit at 1440px');
    for(const width of [320,390,768,1024,1440,1920]){
      await page.setViewportSize({width,height:900});
      await view.selectOption('17');
-     assert.equal(await rotation.locator('thead button:visible').count(),3);
+     assert.equal(await rotation.locator('thead button:visible').count(),4);
      assert.equal(await rotation.locator('thead [data-rotation-group="16"]:visible').count(),0);
+     assert.equal(await rotation.locator('thead [data-rotation-group="summary"]:visible').count(),1);
      assert.deepEqual(await order(),['1','2','3']);
-     const geometry=await scroll.evaluate(e=>({scroll:e.scrollWidth,client:e.clientWidth,table:e.querySelector('table').getBoundingClientRect().width,cells:[...e.querySelectorAll('tbody tr:first-child > :not([hidden])')].map(c=>[c.getBoundingClientRect().width,c.scrollWidth])}));
+     const geometry=await scroll.evaluate(e=>({scroll:e.scrollWidth,client:e.clientWidth,table:e.querySelector('table').getBoundingClientRect().width}));
      assert(geometry.scroll<=geometry.client+1,'Single-week table overflows at '+width+' '+JSON.stringify(geometry));
      assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Insights page overflows at '+width);
-     assert(await rotation.locator('.number:visible').first().evaluate(e=>parseFloat(getComputedStyle(e).fontSize)>=16),'Numbers are too small at '+width);
+     assert(await rotation.locator('.vxBoardMetrics span:visible').first().evaluate(e=>parseFloat(getComputedStyle(e).fontSize)>=13),'Numbers are too small at '+width);
      await view.selectOption('summary');
      assert.equal(await rotation.locator('thead button:visible').count(),3);
    }
    await view.selectOption('all');
-   assert.equal(await rotation.locator('thead tr:nth-child(2) button:visible').count(),18);
+   assert.equal(await rotation.locator('thead button[data-sort^="fdr"]:visible').count(),11);
    await view.selectOption('17');
-   const rotationRefresh=page.waitForResponse(r=>r.url().includes('/api/home-rotation-fdr?gw=16'));
+   const rotationRefresh=page.waitForResponse(r=>{const u=new URL(r.url());return u.pathname==='/api/home-rotation-fdr'&&u.searchParams.get('gw')==='16'&&u.searchParams.get('view')==='insights'});
    await insights.getByRole('button',{name:'Refresh',exact:true}).click();
    assert.equal((await rotationRefresh).status(),200);
    assert.equal(await view.inputValue(),'17');

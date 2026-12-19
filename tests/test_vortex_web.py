@@ -420,12 +420,10 @@ init().then(()=>{assert.deepEqual(calls,['fixtures','manager','catalog']);assert
         page = web_html()
         for marker in ("min-width:54px!important;padding-inline:1px!important",
                        "#pitch #homeProj .vxTable-proj td",
-                       "vxTopFitRows(projectHeight,rowHeight,topOverhead)",
-                       "DEFCON = official defensive actions, not fantasy points.",
-                       "aria-pressed", "vxDefconTab"):
+                       "vxDefconValue(p,stats,isGW)",
+                       "aria-pressed", "vxInsightMetricTabs"):
             self.assertIn(marker, page)
-        controls = next(line for line in page.splitlines() if "let topSeg=" in line)
-        self.assertLess(controls.index("DEFCON</button>"), controls.index("GW "))
+        self.assertIn("['defcon','DefCon','','defensive_contribution']", page)
         self.assertIn("font-size:16px!important", page)
         self.assertIn(".vortex-fdr.vfdrGreen{background:#47df81!important", page)
         self.assertIn(".vortex-fdr.vfdrRed{background:#da265c!important", page)
@@ -468,7 +466,7 @@ assert.equal(vxTopFitRows(1200,53,181),19);
         self.assertNotIn('id="teamMatrix"', home)
         self.assertIn("Fixture Difficulty Rating Table", insights)
         self.assertEqual(page.count('id="teamMatrix"'), 1)
-        panels = ("vxInsightsFdr", "homeProj", "homeTop", "vxDashLeagues", "homePrice", "homeTr", "homeHistory")
+        panels = ("homePrice", "homeTop", "homeTr", "vxInsightsFdr", "homeProj", "vxDashLeagues", "homeHistory")
         positions = [insights.index(f'id="{panel}"') for panel in panels]
         self.assertEqual(positions, sorted(positions))
         self.assertNotIn("NEXT 10", home)
@@ -509,9 +507,9 @@ assert.equal(vxTopFitRows(1200,53,181),19);
     def test_top_performer_metric_columns(self):
         from vortex_web import web_html
         page = web_html()
-        for marker in ("vxTopPlayer", "vxTopClub", "vxTopScope", "topRows",
-                       "['price','PRICE']", "['goals','GOALS']", "['points','POINTS']",
-                       "['own','OWN %']", "top:[39,17,13,15,16]"):
+        for marker in ("vxInsightPlayer", "vxInsightTopMode", "topRows", "Performance metric",
+                       "['goals','Goals'", "['points','Points'", "['own','Ownership'",
+                       "cost_change_event", "No confirmed price increases"):
             self.assertIn(marker, page)
         self.assertNotIn("let chips='<div class=\"hpChips\">'+HOME_STATS.map", page)
 
