@@ -1,10 +1,11 @@
 import io
 import json
 import os
+import time
 import unittest
 from base64 import b64encode
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 from wsgiref.util import setup_testing_defaults
 
 from vortex_web import app
@@ -13,10 +14,10 @@ from vortex_web import app
 class PreviewTests(unittest.TestCase):
     password = "unit-test-only-password-123456"
 
-    def request(self, path="/", method="GET", authenticated=True, configured=True, payload=None, origin=None, platform=None):
+    def request(self, path="/", method="GET", authenticated=True, configured=True, payload=None, origin=None, platform=None, query=""):
         env = {}
         setup_testing_defaults(env)
-        env.update(PATH_INFO=path, REQUEST_METHOD=method,  **{'wsgi.input': io.BytesIO()})
+        env.update(PATH_INFO=path, QUERY_STRING=query, REQUEST_METHOD=method, **{'wsgi.input': io.BytesIO()})
         if authenticated:
             env["HTTP_AUTHORIZATION"] = "Basic " + b64encode(("vortex:" + self.password).encode()).decode()
         if payload is not None:
@@ -38,6 +39,38 @@ class PreviewTests(unittest.TestCase):
         result = self.request(authenticated=False)
         self.assertEqual(result["status"], 401)
         self.assertIn("WWW-Authenticate", result["headers"])
+
+    def test_pitch_fixtures_route_is_small_fresh_and_independent_of_analysis_queue(self):
+        import vortex_web
+        teams = [{"id": i, "name": f"Club {i}", "code": i} for i in (1, 2, 3)]
+        boot = {"events": [{"id": 16, "is_current": True}], "teams": teams}
+        matches = [dict(id=i, event=g, team_h=1, team_a=2, team_h_score=0, finished=False,
+                        unrelated_history=[123] * 1000) for i, g in ((1, 16), (2, 17))]
+        stamp = time.time()
+        with patch.object(vortex_web.vortex, "bootstrap", AsyncMock(return_value=boot)), \
+             patch.object(vortex_web.vortex, "fixtures", AsyncMock(return_value=matches)), \
+             patch.dict(vortex_web.vortex.CACHE_META, {"fixtures/": stamp}), \
+             patch.object(vortex_web, "_slots") as analysis_slots:
+            response = self.request("/api/home-fixtures")
+            data = json.loads(response["body"])
+            self.assertEqual(response["status"], 200)
+            self.assertEqual(response["headers"]["Cache-Control"], "private, max-age=15")
+            self.assertEqual(data["gameweek"], 16)
+            self.assertEqual([f["id"] for f in data["fixtures"]], [1])
+            self.assertEqual([t["id"] for t in data["teams"]], [1, 2])
+            self.assertEqual(data["fixtures"][0]["team_h_score"], 0)
+            self.assertNotIn("unrelated_history", data["fixtures"][0])
+            self.assertLess(len(response["body"]), 600)
+            self.assertEqual(json.loads(self.request("/api/home-fixtures", query="gw=17")["body"])["gameweek"], 17)
+            self.assertEqual(self.request("/api/home-fixtures", query="gw=39")["status"], 400)
+            self.assertEqual(self.request("/api/home-fixtures", authenticated=False)["status"], 401)
+            analysis_slots.acquire.assert_not_called()
+        with patch.object(vortex_web.vortex, "bootstrap", AsyncMock(return_value=boot)), \
+             patch.object(vortex_web.vortex, "fixtures", AsyncMock(return_value=matches)), \
+             patch.dict(vortex_web.vortex.CACHE_META, {"fixtures/": stamp - 300}):
+            stale = self.request("/api/home-fixtures")
+            self.assertEqual(stale["headers"]["Cache-Control"], "no-store")
+            self.assertTrue(json.loads(stale["body"])["stale"])
 
     def test_vercel_preview_uses_platform_authentication(self):
         platform = {"VERCEL": "1", "VERCEL_ENV": "preview",
@@ -209,6 +242,7 @@ let document={visibilityState:'visible'}, navigator={};
 const tabs=()=>{}, plannerWallet=()=>({ft:2}), storageJson=(k,d)=>d;
 const PLANNER_LAST_APPLIED_KEY='test';
 const loadSnapshot=()=>false, renderPitch=()=>{};
+const vxDashLoadMatches=()=>calls.push('fixtures');
 const retrySavedManager=async()=>{calls.push('manager');state.squad=[{id:1}];return true};
 const api=async()=>{calls.push('catalog');throw Error('offline')};
 const loadDraft=async()=>{calls.push('draft');throw Error('draft')};
@@ -216,7 +250,7 @@ const applyDuePlannerPlan=async()=>{};
 const refreshLive=async()=>{},ensureTeamMatrix=async()=>{},ensurePlayerDb=async()=>{};
 const $=()=>({textContent:'',classList:{add:()=>{}}});
 """ + start + """
-init().then(()=>{assert.deepEqual(calls,['manager','catalog']);assert.equal(state.managerId,'12345');assert.equal(state.squad.length,1)}).catch(e=>{console.error(e);process.exitCode=1});
+init().then(()=>{assert.deepEqual(calls,['fixtures','manager','catalog']);assert.equal(state.managerId,'12345');assert.equal(state.squad.length,1)}).catch(e=>{console.error(e);process.exitCode=1});
 """
         run = subprocess.run(["node", "-e", harness], capture_output=True, text=True, timeout=10)
         self.assertEqual(run.returncode, 0, run.stderr)
@@ -241,7 +275,7 @@ init().then(()=>{assert.deepEqual(calls,['manager','catalog']);assert.equal(stat
         import asyncio
         from unittest.mock import AsyncMock
         import FPL_VORTEX_9_1_0 as model
-        def index(fx, teams, gw, horizon):
+        def index(fx, teams, gw, horizon, *, edition):
             rows = [[] for _ in range(horizon)]
             if horizon:
                 rows[0] = [{"opp": 2, "overall_fdr": 1, "home": True, "xg": 1.5, "cs_probability": .25, "source": "VORTEX canonical FDR"},
@@ -250,7 +284,7 @@ init().then(()=>{assert.deepEqual(calls,['manager','catalog']);assert.equal(stat
                 rows[2] = [{"opp": 2, "overall_fdr": 5, "home": True, "xg": 1.5, "cs_probability": .25, "source": "VORTEX canonical FDR"}]
             return {1: rows, 2: [[] for _ in range(horizon)]}
         teams = {1: {"id": 1, "code": 1, "short_name": "A"}, 2: {"id": 2, "code": 2, "short_name": "B"}}
-        with patch.object(model, "bootstrap", new_callable=AsyncMock, return_value={}), patch.object(model, "fixtures", new_callable=AsyncMock, return_value=[]), patch.object(model, "maps", return_value=({}, teams)), patch.object(model, "next_planning_gw", return_value=15), patch.object(model, "fixture_index", side_effect=index):
+        with patch.object(model, "bootstrap", new_callable=AsyncMock, return_value={}), patch.object(model, "fixtures", new_callable=AsyncMock, return_value=[]), patch.object(model, "maps", return_value=({}, teams)), patch.object(model, "next_planning_gw", return_value=15), patch.object(model, "fixture_index", side_effect=index), patch.object(model,"current_team_edition",return_value=__import__("types").SimpleNamespace(source_ref="a"*40,calculated_at="fixture")):
             home = asyncio.run(model.team_matrix(38))
             plan = asyncio.run(model.team_matrix(38, plan_season=True))
             self.assertEqual(home["horizon"], 10)
@@ -260,7 +294,7 @@ init().then(()=>{assert.deepEqual(calls,['manager','catalog']);assert.equal(stat
             self.assertEqual(plan["teams"][0]["weeks"][1]["fixtures"], [])
             self.assertEqual(len(plan["teams"][0]["weeks"][0]["fixtures"]), 2)
             self.assertEqual(plan["teams"][0]["weeks"][:10], home["teams"][0]["weeks"])
-        with patch.object(model, "bootstrap", new_callable=AsyncMock, return_value={}), patch.object(model, "fixtures", new_callable=AsyncMock, return_value=[]), patch.object(model, "maps", return_value=({}, teams)), patch.object(model, "next_planning_gw", return_value=38), patch.object(model, "fixture_index", side_effect=index):
+        with patch.object(model, "bootstrap", new_callable=AsyncMock, return_value={}), patch.object(model, "fixtures", new_callable=AsyncMock, return_value=[]), patch.object(model, "maps", return_value=({}, teams)), patch.object(model, "next_planning_gw", return_value=38), patch.object(model, "fixture_index", side_effect=index), patch.object(model,"current_team_edition",return_value=__import__("types").SimpleNamespace(source_ref="a"*40,calculated_at="fixture")):
             plan = asyncio.run(model.team_matrix(38, plan_season=True))
             self.assertEqual(plan["horizon"], 1)
             self.assertEqual(plan["teams"][0]["weeks"][0]["gw"], 38)
@@ -386,12 +420,10 @@ init().then(()=>{assert.deepEqual(calls,['manager','catalog']);assert.equal(stat
         page = web_html()
         for marker in ("min-width:54px!important;padding-inline:1px!important",
                        "#pitch #homeProj .vxTable-proj td",
-                       "vxTopFitRows(projectHeight,rowHeight,topOverhead)",
-                       "DEFCON = official defensive actions, not fantasy points.",
-                       "aria-pressed", "vxDefconTab"):
+                       "vxDefconValue(p,stats,isGW)",
+                       "aria-pressed", "vxInsightMetricTabs"):
             self.assertIn(marker, page)
-        controls = next(line for line in page.splitlines() if "let topSeg=" in line)
-        self.assertLess(controls.index("DEFCON</button>"), controls.index("GW "))
+        self.assertIn("['defcon','DefCon','','defensive_contribution']", page)
         self.assertIn("font-size:16px!important", page)
         self.assertIn(".vortex-fdr.vfdrGreen{background:#47df81!important", page)
         self.assertIn(".vortex-fdr.vfdrRed{background:#da265c!important", page)
@@ -430,7 +462,13 @@ assert.equal(vxTopFitRows(1200,53,181),19);
         page = web_html()
         home = next(line for line in page.splitlines() if line.startswith("function renderPitchInner()"))
         matrix = next(line for line in page.splitlines() if line.startswith("function renderTeamMatrix()"))
-        self.assertIn("Fixture Difficulty Rating Table", home)
+        insights = page.split('<section id="fixtureinsights"', 1)[1].split('<section id="manualplan"', 1)[0]
+        self.assertNotIn('id="teamMatrix"', home)
+        self.assertIn("Fixture Difficulty Rating Table", insights)
+        self.assertEqual(page.count('id="teamMatrix"'), 1)
+        panels = ("homePrice", "homeTop", "homeTr", "vxInsightsFdr", "homeProj", "vxDashLeagues", "homeHistory")
+        positions = [insights.index(f'id="{panel}"') for panel in panels]
+        self.assertEqual(positions, sorted(positions))
         self.assertNotIn("NEXT 10", home)
         self.assertNotIn("SWIPE LEFT", matrix)
         self.assertNotIn("GW${first}–GW${last}", matrix)
@@ -469,9 +507,10 @@ assert.equal(vxTopFitRows(1200,53,181),19);
     def test_top_performer_metric_columns(self):
         from vortex_web import web_html
         page = web_html()
-        for marker in ("vxTopPlayer", "vxTopClub", "vxTopScope", "topRows",
-                       "['price','PRICE']", "['goals','GOALS']", "['points','POINTS']",
-                       "['own','OWN %']", "top:[39,17,13,15,16]"):
+        for marker in ("vxInsightPlayer", "vxInsightTopMode", "topRows", "Performance metric",
+                       "['goals','Goals'", "['points','Points'", "['own','Ownership'",
+                       "cost_change_event", "Price Changes", "['change','Change']",
+                       "Number of weeks", "Start gameweek"):
             self.assertIn(marker, page)
         self.assertNotIn("let chips='<div class=\"hpChips\">'+HOME_STATS.map", page)
 

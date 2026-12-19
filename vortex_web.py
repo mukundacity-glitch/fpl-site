@@ -55,6 +55,7 @@ vortex._yt_feed_latest = _yt_feed_four
 
 
 _slots = threading.BoundedSemaphore(2)
+_home_fixture_slot = threading.BoundedSemaphore(1)
 # Historical safety lookups must not occupy both interactive request slots.
 _safety_slots = threading.BoundedSemaphore(1)
 _history_lock = threading.Lock()
@@ -63,6 +64,14 @@ _history_cached_at = 0.0
 _MAX_BODY = 128 * 1024
 _POST = {"/api/squad", "/api/optimize", "/api/transfers", "/api/planner-paths",
          "/api/chips", "/api/chip-strategy", "/api/chip-strategy-recalc", "/api/chip-candidates"}
+_INSIGHT_PLAYER_FIELDS = frozenset("""
+id code photo first_name second_name web_name team element_type status removed
+now_cost cost_change_event selected_by_percent chance_of_playing_next_round news news_added
+transfers_in_event transfers_out_event price_change_calibrating price_change_hourly_rate
+price_change_locked_until price_change_percent price_change_projections
+total_points minutes goals_scored assists clean_sheets defensive_contribution saves bonus bps
+yellow_cards red_cards expected_goals expected_assists expected_goal_involvements
+""".split())
 vortex.CACHE_DIR = "/tmp/vortex-cache"
 os.makedirs(vortex.CACHE_DIR, exist_ok=True)
 
@@ -318,8 +327,25 @@ async function vxLoadTeamMatrix(force=false){""")
     page = _replace_once(page, "async function liveRankStart(){",
         "async function liveRankStart(){toast('Live-rank sampling requires a durable worker and is not available in the hosted beta.');return;")
     page = home_live_tracker.apply(apply_header_branding(home_premium.apply(apply_premium_theme(plan_pitch_controls.apply(mini_league.apply(rival_tracker.apply(graphic_share.apply(page))))))))
-    # The hosted Home refresh is supplied by the composition layer.
-    return _replace_once(page, "let tm=await api('/api/team-matrix?horizon=10',{retries:3});", "let tm=await ensureTeamMatrix(true);")
+    # Perform naming and display substitutions only after all original layout
+    # anchors have been applied. Null probabilities are unavailable, not 0%.
+    for old,new in (("VORTEX Advanced (next GW)","Vortex FPL Data"),("VORTEX Estimated","Vortex FPL Data"),
+                    ("VORTEX Advanced","Vortex FPL Data"),("Portable v5","Vortex FPL Data"),
+                    ("Running VORTEX chip simulation…","Calculating chip recommendations…"),
+                    ("Math.round((m.start_prob||0)*100)","(m.start_prob==null?'—':Math.round(m.start_prob*100))"),
+                    ("Math.round((m.p10plus||0)*100)","(m.p10plus==null?'—':Math.round(m.p10plus*100))"),
+                    ("Math.round((m.p15plus||0)*100)","(m.p15plus==null?'—':Math.round(m.p15plus*100))"),
+                    ("(+m.p90||0).toFixed(1)","(m.p90==null?'—':Number(m.p90).toFixed(1))"),
+                    ("sim.p10??0","sim.p10??'—'"),("sim.p90??0","sim.p90??'—'"),
+                    ("Math.round((sim.p70plus||0)*100)","(sim.p70plus==null?'—':Math.round(sim.p70plus*100))"),
+                    ("Math.round((sim.p80plus||0)*100)","(sim.p80plus==null?'—':Math.round(sim.p80plus*100))"),
+                    ("Math.round((sim.p90plus||0)*100)","(sim.p90plus==null?'—':Math.round(sim.p90plus*100))"),
+                    ("(+p.next_xpts||0).toFixed(1)","(p.next_xpts==null?'—':Number(p.next_xpts).toFixed(1))"),
+                    ("(+p.horizon_xpts||0).toFixed(1)","(p.horizon_xpts==null?'—':Number(p.horizon_xpts).toFixed(1))"),
+                    ("(m.start_prob||0)<.70","m.start_prob!=null&&m.start_prob<.70"),
+                    ("${p.xmins}m","${p.xmins==null?'—':p.xmins+'m'}")):
+        page=page.replace(old,new)
+    return page
 
 
 @lru_cache(maxsize=1)
@@ -386,6 +412,25 @@ def _validate_payload(data):
     return data
 
 
+async def home_fixture_feed(gameweek=None):
+    boot, games = await asyncio.gather(vortex.bootstrap(), vortex.fixtures())
+    if gameweek is None:
+        gameweek = vortex.current_or_next_gw(boot)
+    score_fields = ("id", "event", "team_h", "team_a", "kickoff_time", "started",
+                    "finished", "team_h_score", "team_a_score")
+    fixtures = [{key: f.get(key) for key in score_fields} for f in games if f.get("event") == gameweek]
+    team_ids = {f[key] for f in fixtures for key in ("team_h", "team_a")}
+    teams = [{key: t.get(key) for key in ("id", "name", "short_name", "code")}
+             for t in boot.get("teams", []) if t.get("id") in team_ids]
+    if team_ids != {t["id"] for t in teams}:
+        raise ValueError("Published team identities are incomplete.")
+    stamp = vortex.CACHE_META.get("fixtures/", 0)
+    next_week = next((e["id"] for e in boot.get("events", []) if e.get("is_next")), None)
+    return {"gameweek": gameweek, "next_gameweek": next_week, "fixtures": fixtures, "teams": teams,
+            "fetched_at": stamp or None, "stale": not stamp or time.time() - stamp > 180,
+            "source": "Official FPL"}
+
+
 def app(environ, start_response):
     global _history_cache, _history_cached_at
     err = lambda code, msg, extra=(): _error(environ, start_response, code, msg, extra)
@@ -447,13 +492,29 @@ def app(environ, start_response):
             return _response(environ, start_response, 200, image.read_bytes(), "image/png", cache_control="private, max-age=86400")
         if path == "/logo-icon.png":
             return _response(environ, start_response, 200, vortex.LOGO_ICON_PNG, "image/png")
+    if path == "/api/home-fixtures" and method in ("GET", "HEAD"):
+        try:
+            raw = parse_qs(query, keep_blank_values=True).get("gw", [])
+            if raw and (len(raw) != 1 or not re.fullmatch(r"[1-9]\d?", raw[0]) or int(raw[0]) > 38):
+                return err(400, "Invalid gameweek.")
+            gameweek = int(raw[0]) if raw else None
+            if not _home_fixture_slot.acquire(timeout=2):
+                return err(429, "Fixture feed busy. Refresh shortly.")
+            try:
+                data = asyncio.run(home_fixture_feed(gameweek))
+            finally:
+                _home_fixture_slot.release()
+            return _response(environ, start_response, 200, json.dumps(data, separators=(",", ":")).encode(),
+                             cache_control="no-store" if data["stale"] else "private, max-age=15")
+        except (OSError, RuntimeError, ValueError, KeyError, TypeError):
+            return err(502, "Official fixtures temporarily unavailable.")
     slots = _safety_slots if path.startswith("/api/home-safety/") and method == "GET" else _slots
     if not slots.acquire(timeout=5):
         return err(429, "Hosted preview is busy. Retry shortly.", [("Retry-After", "5")])
     try:
         # Isolated authenticated migration probe. It cannot activate any existing
         # forecast page or select the former models as a fallback.
-        if path == "/api/hub/vortex-math-candidate" and method in ("GET", "HEAD"):
+        if path in ("/api/hub/vortex-math-candidate","/api/hub/metrics") and method in ("GET", "HEAD"):
             from vortex_math_bridge import current_candidate, EditionUnavailable, SOURCE_NAME, ENGINE_COMMIT
             try:
                 boot = asyncio.run(vortex.bootstrap())
@@ -474,27 +535,24 @@ def app(environ, start_response):
                                diagnostics=[diagnostic],
                                data_note=diagnostic["reason"]+" No legacy forecast substituted.")
                 return _response(environ, start_response, 503, json.dumps(payload, allow_nan=False).encode())
-        if path == "/api/hub/metrics" and method in ("GET", "HEAD"):
-            from hub_inputs import planning
-            try:
-                boot = asyncio.run(vortex.bootstrap())
-                fixtures = asyncio.run(vortex.fixtures())
-                edition = planning(boot, fixtures)
-                result = {"status": edition["status"], "gameweek": edition["receipt"]["start_gameweek"],
-                          "calculated_at": edition["receipt"]["calculated_at"], "settled": edition["settled"],
-                          "digest": edition["receipt"]["forecast_sha256"],
-                          "players": edition["players"], "fixtures": edition["fixtures"]}
-                return _response(environ, start_response, 200, json.dumps(result, allow_nan=False).encode())
-            except (RuntimeError, OSError, ValueError, KeyError, TypeError):
-                return err(503, "Verified planning metrics unavailable.")
         # Plan-only season fixture range; reuse the canonical Home matrix builder.
         # The default ten-GW route and every projection/replay path stay unchanged.
         if path == "/api/home-rotation-fdr" and method in ("GET", "HEAD"):
+            params = parse_qs(query, keep_blank_values=True)
+            insights = params.get("view") == ["insights"]
+            raw_start = params.get("gw", [])
+            raw_count = params.get("weeks", ["10"])
+            if len(raw_start) != 1 or not re.fullmatch(r"[1-9]\d?", raw_start[0]) or not 1 <= int(raw_start[0]) <= 38:
+                return err(400, "Invalid gameweek.")
+            if insights and (len(raw_count) != 1 or not re.fullmatch(r"[1-9]|10", raw_count[0])):
+                return err(400, "Choose from 1 to 10 gameweeks.")
+            from vortex_math_bridge import EditionUnavailable
             try:
-                start = int(parse_qs(query).get("gw", ["0"])[0])
-                if not 1 <= start <= 38:
-                    return err(400, "Invalid gameweek.")
-                result = asyncio.run(site_competitions.home_rotation(start))
+                result = asyncio.run(site_competitions.home_rotation(
+                    int(raw_start[0]), insights=insights, count=int(raw_count[0]) if insights else None))
+            except EditionUnavailable as exc:
+                return _response(environ,start_response,503,json.dumps({
+                    "error":exc.diagnostic["reason"],"diagnostics":[exc.diagnostic]}).encode())
             except Exception:
                 return err(502, "Fresh canonical rotation FDR unavailable.")
             return _response(environ, start_response, 200, json.dumps(result, ensure_ascii=False).encode())
@@ -625,7 +683,16 @@ def app(environ, start_response):
             stamp = vortex.CACHE_META.get("bootstrap-static/", 0)
             meta = {"fetched_at": datetime.fromtimestamp(stamp, timezone.utc).isoformat() if stamp else None,
                     "stale": not stamp or time.time() - stamp > 1800}
-            return _response(environ, start_response, 200, json.dumps({**boot, "_vortex_source": meta}, ensure_ascii=False).encode())
+            if parse_qs(query).get("compact") == ["1"]:
+                boot = {
+                    "elements": [{k: v for k, v in player.items() if k in _INSIGHT_PLAYER_FIELDS}
+                                 for player in boot.get("elements", [])],
+                    "teams": boot.get("teams", []),
+                    "events": boot.get("events", []),
+                }
+            return _response(environ, start_response, 200,
+                             json.dumps({**boot, "_vortex_source": meta}, ensure_ascii=False,
+                                        separators=(",", ":")).encode())
         if path == "/api/home-history" and method != "POST":
             with _history_lock:
                 now = time.monotonic()
@@ -650,6 +717,9 @@ def app(environ, start_response):
             request.do_POST()
         else:
             request.do_GET()
+        if request.code == 503:
+            # Handler emits a sanitized canonical DATA NOTE; preserve it.
+            return _response(environ,start_response,503,request.wfile.getvalue(),request.content_type)
         if request.code >= 500:
             return err(502, "VORTEX could not complete the request.")
         response_body = request.wfile.getvalue()
