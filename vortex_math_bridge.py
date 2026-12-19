@@ -58,7 +58,7 @@ class EditionUnavailable(RuntimeError):
             'RUN_MISMATCH': 'Archive and forecast come from different calculation runs. Publish both from one verified run.',
             'RECEIPT_INVALID': 'An archive or forecast receipt is incomplete, invalid, or does not match its data digest.',
             'STALE_EDITION': 'The forecast edition is stale or does not match the current season, deadline, or gameweek.',
-            'HISTORY_PENDING': 'The verified player history has not reached the latest completed gameweek required for this forecast.',
+            'HISTORY_PENDING': 'Player forecasts are waiting for the required gameweek to settle and for Vortex FPL Data to refresh the verified player history.',
             'ROSTER_CHANGED': 'The current official player or club roster differs from the captured edition.',
             'FIXTURE_CHANGED': 'The current official fixture schedule differs from the captured edition.',
             'ENGINE_INVALID': 'The installed Vortex Math source does not match the approved package pin.',
@@ -287,7 +287,7 @@ class CandidateEdition:
 
 def open_candidate(*, archive, archive_receipt, forecast, forecast_receipt, source_ref,
                    bootstrap, fixtures, now=None):
-    """Verify both artifacts and live fixture/roster identity; open canonical V6 bank."""
+    """Verify both artifacts and live fixture/roster identity; open the canonical player bank."""
     try:
         metrics = _verified_engine(source_ref)
         now = now or datetime.now(timezone.utc)
@@ -295,7 +295,8 @@ def open_candidate(*, archive, archive_receipt, forecast, forecast_receipt, sour
         forecast_receipt = dict(forecast_receipt)
         if len(archive)>8_000_000 or len(forecast)>20_000_000:
             raise ValueError('Compressed input exceeds declared byte limit')
-        if (archive_receipt['complete'] is not True or archive_receipt['review_complete'] is not True
+        review_complete = archive_receipt['review_complete']
+        if (archive_receipt['complete'] is not True or type(review_complete) is not bool
                 or archive_receipt['sha256'] != _digest(archive)
                 or forecast_receipt['scope'] != 'verified_live_draft_no_consumer_activation'):
             raise EditionUnavailable('Archive/forecast receipt invalid', code='RECEIPT_INVALID', source_ref=source_ref)
@@ -315,9 +316,19 @@ def open_candidate(*, archive, archive_receipt, forecast, forecast_receipt, sour
                 or season != forecast_receipt['season']
                 or deadline != instant(forecast_receipt['target_deadline'])
                 or not calculated <= now < min(deadline, calculated+timedelta(hours=12))
-                or archive_doc['review_confirmed'] is not True
                 or archive_doc['source_commit'] != forecast_receipt['provider_commit']):
             raise EditionUnavailable('Wrong gameweek, deadline, season, or freshness', code='STALE_EDITION', source_ref=source_ref)
+        if archive_doc['review_confirmed'] is not True or not review_complete:
+            # The publisher can have every fixture accounted for while FPL
+            # is still reviewing gameweek results. Never replay that archive.
+            period = archive_doc.get('period') or {}
+            pending = archive_receipt.get('pending_fixture_ids')
+            if (archive_doc['review_confirmed'] is not False or period.get('provisional') is not True
+                    or not isinstance(pending, list) or pending != period.get('pending_fixture_ids')
+                    or review_complete != (not pending)
+                    or any(archive_doc[key] != archive_receipt[key] for key in ('through_gameweek', 'next_gameweek'))):
+                raise EditionUnavailable('Archive review metadata disagrees', code='RECEIPT_INVALID', source_ref=source_ref)
+            raise EditionUnavailable('Player archive review is provisional', code='HISTORY_PENDING', source_ref=source_ref)
         if archive_receipt['next_gameweek'] != gw or archive_receipt['through_gameweek'] != gw-1:
             code = 'HISTORY_PENDING' if archive_receipt['through_gameweek'] < gw-1 else 'RUN_MISMATCH'
             raise EditionUnavailable('Player archive is for a different cutoff', code=code, source_ref=source_ref)

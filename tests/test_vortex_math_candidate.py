@@ -5,6 +5,7 @@ checkout through VORTEX_CANDIDATE_FIXTURES and install the exact ENGINE_COMMIT.
 """
 from datetime import datetime, timedelta
 import gzip
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -102,6 +103,27 @@ class CandidateTests(unittest.TestCase):
         with self.assertRaises(EditionUnavailable) as result:
             open_team_edition(**{**inputs, 'forecast_receipt': dict(inputs['forecast_receipt'],forecast_sha256='a'*64)})
         self.assertEqual(result.exception.code, 'RECEIPT_INVALID')
+
+    def test_provisional_archive_blocks_player_replay_without_marking_team_data_unavailable(self):
+        original = self.inputs['archive_receipt']
+        for pending in ([151, 154], []):
+            with self.subTest(pending=pending):
+                doc = json.loads(gzip.decompress(self.inputs['archive']))
+                doc['review_confirmed'] = False
+                doc['period'] = dict(doc.get('period', {}), provisional=True, pending_fixture_ids=pending)
+                archive = gzip.compress(json.dumps(doc).encode())
+                receipt = dict(original, review_complete=not pending, pending_fixture_ids=pending,
+                               sha256=sha256(archive).hexdigest())
+                inputs = dict(self.inputs, archive=archive, archive_receipt=receipt)
+                with self.assertRaises(EditionUnavailable) as blocked:
+                    open_candidate(**inputs)
+                self.assertEqual(blocked.exception.code, 'HISTORY_PENDING')
+                with self.assertRaises(EditionUnavailable) as corrupt:
+                    open_candidate(**dict(inputs, archive_receipt=dict(receipt, sha256='0'*64)))
+                self.assertEqual(corrupt.exception.code, 'RECEIPT_INVALID')
+                with self.assertRaises(EditionUnavailable) as disagree:
+                    open_candidate(**dict(inputs, archive_receipt=dict(receipt, pending_fixture_ids=[160])))
+                self.assertEqual(disagree.exception.code, 'RECEIPT_INVALID')
 
     def test_manual_scenario_and_unavailable(self):
         default=self.edition.project(1,16)
