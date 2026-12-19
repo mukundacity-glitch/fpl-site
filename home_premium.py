@@ -309,8 +309,8 @@ function vxDashDrawFdr(root,first){
  const chooseStart=Array.from({length:39-first},(_,i)=>first+i).map(w=>'<option value="'+w+'" '+(w===start?'selected':'')+'>GW '+w+'</option>').join('');
  const chooseCount=Array.from({length:Math.min(10,39-start)},(_,i)=>i+1).map(n=>'<option value="'+n+'" '+(n===count?'selected':'')+'>'+n+'</option>').join('');
  const options=d?d.weeks.map(w=>'<option value="'+w+'">Gameweek '+w+'</option>').join(''):'';
- const view=d?'<label for="vxRotationView">View <select id="vxRotationView">'+options+'<option value="summary">Averages only</option><option value="all">Selected range</option></select></label>':'';
- const controls='<div class="vxDashFdrControls"><label for="vxRotationStart">Start gameweek <select id="vxRotationStart">'+chooseStart+'</select></label><label for="vxRotationCount">Number of weeks <select id="vxRotationCount">'+chooseCount+'</select></label>'+view+'</div>';
+ const view=d?'<div><label for="vxRotationView">View</label><select id="vxRotationView">'+options+'<option value="summary">Averages only</option><option value="all">Selected range</option></select></div>':'';
+ const controls='<div class="vxDashFdrControls"><div><label for="vxRotationStart">Start gameweek</label><select id="vxRotationStart">'+chooseStart+'</select></div><div><label for="vxRotationCount">Number of weeks</label><select id="vxRotationCount">'+chooseCount+'</select></div>'+view+'</div>';
  const body=d?'<div class="vxBoardLegend">FDR · Projected goals · Clean-sheet odds</div><div class="vxDashCalendarScroll" style="--vx-board-columns:'+count+'" data-week-count="'+count+'" role="region" tabindex="0" aria-label="Premier League fixture projections">'+d.html+'</div>':'<p class="vxDashNotice" role="status">'+(hit&&!vxDashFdrPending.has(key)?'Fixture projections unavailable. Refresh to retry.':'Loading fixture projections…')+'</p>';
  const markup=title+controls+body;
  if(root._vxMarkup!==markup){
@@ -690,7 +690,7 @@ body:has(#fixtureinsights.active) .shell{max-width:1600px!important}
 #fixtureinsights [data-layout=all] .rolling-grid .team{min-width:140px;max-width:170px}
 #fixtureinsights [data-layout=all] .rolling-grid :is(.rolling-metric,.avg,th[scope=col]){min-width:54px}
 #fixtureinsights .vxDashFdrControls{flex-wrap:wrap}
-#fixtureinsights .vxDashFdrControls label{display:flex;align-items:center;flex-wrap:wrap;gap:5px}
+#fixtureinsights .vxDashFdrControls>div{display:flex;align-items:center;flex-wrap:wrap;gap:5px}
 #fixtureinsights .vxBoardLegend{padding:6px 10px;text-align:center;font-size:var(--vx-insight-type);color:var(--muted)}
 #fixtureinsights .vxTenWeekGrid :is(th,td,.team){font-size:var(--vx-insight-type);text-align:center}
 #fixtureinsights [data-layout=all] .vxTenWeekGrid{width:100%;min-width:calc(var(--vx-board-columns,10)*108px + 160px);table-layout:fixed}
