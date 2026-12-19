@@ -109,6 +109,26 @@ async def home_rotation(start, *, insights=False, count=None):
     return render_rotation(payload,fixtures,teams,start,canonical_verified=verified,insights=insights,count=count)
 
 
+async def home_match_forecast(gameweek):
+    import asyncio
+    import FPL_VORTEX_9_1_0 as vortex
+    from fpl_fdr.render import metric_band, metric_text
+
+    boot, fixtures = await asyncio.gather(vortex.bootstrap(), vortex.fixtures())
+    _, teams = vortex.maps(boot)
+    payload, rows = await _canonical_payload(boot, fixtures, teams, gameweek, 1)
+    metrics = (("fdr", "overall_fdr"), ("goals", "projected_goals"), ("cs", "cs_probability"))
+    matches = {}
+    for (fixture_id, team_id), row in rows.items():
+        sides = matches.setdefault(fixture_id, {})
+        sides[team_id] = {
+            metric: {"text": metric_text(metric, row[field]), "band": metric_band(metric, row[field])}
+            for metric, field in metrics
+        }
+    return {"gameweek": gameweek, "matches": matches, "source": payload["source"],
+            "as_of": payload["as_of_utc"]}
+
+
 async def _canonical_payload(boot, fixtures, teams, start, horizon, *, include_supplemental=False):
     import asyncio
     from vortex_math_site import fixture_rows

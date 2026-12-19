@@ -255,7 +255,8 @@ init().then(()=>{assert.deepEqual(calls,['fixtures','manager','catalog']);assert
         run = subprocess.run(["node", "-e", harness], capture_output=True, text=True, timeout=10)
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertIn("managerRestoreNeeded=true", page)
-        self.assertIn("localStorage.setItem('vortex_manager',String(mid))", page)
+        self.assertIn("vxStoreManager(mid);", page)
+        self.assertIn("managerId:vxReadManager()", page)
         self.assertIn("setInterval(()=>retrySavedManager()", page)
 
     def test_plan_season_matrix_uses_canonical_builder_and_preserves_auth(self):
@@ -349,22 +350,22 @@ init().then(()=>{assert.deepEqual(calls,['fixtures','manager','catalog']);assert
         page = web_html()
         for marker in ('id="homePrice"', 'vxHomeSortState', 'matrix-avg',
                        'vxRefreshPitchValues', 'LATEST VORTEX VIDEOS',
-                       'PRICE CHANGES', 'TOP PERFORMERS'):
+                       'Price Changes', 'Top Performers'):
             self.assertIn(marker, page)
         self.assertNotIn("setInterval(()=>refreshLive(false),15000)", page)
 
-    def test_four_youtube_uploads(self):
-        from vortex_web import _yt_feed_four
+    def test_five_youtube_uploads(self):
+        from vortex_web import _yt_feed_five
         cid = "UC" + "a" * 22
         entries = "".join(
             f'<entry><yt:videoId>{i:011d}</yt:videoId><yt:channelId>{cid}</yt:channelId>'
             f'<title>Video {i}</title><published>2026-12-0{i}T00:00:00Z</published></entry>'
-            for i in range(1, 6)
+            for i in range(1, 7)
         )
         xml = '<feed xmlns="http://www.w3.org/2005/Atom" xmlns:yt="http://www.youtube.com/xml/schemas/2015">' + entries + '</feed>'
-        result = _yt_feed_four(xml, cid)
-        self.assertEqual(len(result["videos"]), 4)
-        self.assertEqual(result["video_id"], "00000000005")
+        result = _yt_feed_five(xml, cid)
+        self.assertEqual(len(result["videos"]), 5)
+        self.assertEqual(result["video_id"], "00000000006")
         self.assertEqual(result["videos"][-1]["video_id"], "00000000002")
 
     def test_home_dashboard_stage3(self):
@@ -399,7 +400,7 @@ init().then(()=>{assert.deepEqual(calls,['fixtures','manager','catalog']);assert
         from vortex_web import web_html
         page = web_html()
         for marker in ("VX_NAV_ICONS", "vxNavIcon", "vxTeamDetail", "vxSelectTeam",
-                       "Market feed not connected", "news_added", "vxNewsDate",
+                       "Market odds unavailable", "news_added", "vxNewsDate",
                        "/api/home-bootstrap", "aria-pressed", "FPL FETCHED"):
             self.assertIn(marker, page)
         self.assertIn("['i','d','s'].includes(p.status)", page)
@@ -419,7 +420,6 @@ init().then(()=>{assert.deepEqual(calls,['fixtures','manager','catalog']);assert
         import subprocess
         page = web_html()
         for marker in ("min-width:54px!important;padding-inline:1px!important",
-                       "#pitch #homeProj .vxTable-proj td",
                        "vxDefconValue(p,stats,isGW)",
                        "aria-pressed", "vxInsightMetricTabs"):
             self.assertIn(marker, page)
@@ -450,11 +450,10 @@ assert.equal(vxTopFitRows(1200,53,181),19);
                        "vxKitPortrait", "vxOneName", "vxFitNames",
                        "vxProfileReturnFocus", "vxEnhancePlayers",
                        "mpPlayer(id,true)", "mpProfile(${p.id},'legacyplanner')",
-                       "T=state.teamMatrix?.teams||[]",
-                       "value=matrixWeekValue(t,'XG',gw)",
-                       "vortexMetricRound(r.value,2).toFixed(2)"):
+                       "/api/home-rotation-fdr?view=home&gw=",
+                       "function matrixWeekValue("):
             self.assertIn(marker, page)
-        self.assertNotIn("T=HOME.tm?.teams||state.teamMatrix?.teams", page)
+        self.assertNotIn("Market feed not connected. Click a team for its forecast.", page)
 
 
     def test_compact_matrix_header_and_profile_history(self):
@@ -466,7 +465,9 @@ assert.equal(vxTopFitRows(1200,53,181),19);
         self.assertNotIn('id="teamMatrix"', home)
         self.assertIn("Fixture Difficulty Rating Table", insights)
         self.assertEqual(page.count('id="teamMatrix"'), 1)
-        panels = ("homePrice", "homeTop", "homeTr", "vxInsightsFdr", "homeProj", "vxDashLeagues", "homeHistory")
+        panels = ("vxInsightsFdr", "homePrice", "homeTop", "homeTr", "homeHistory")
+        self.assertNotIn('id="homeProj"', insights)
+        self.assertNotIn('id="vxDashLeagues"', insights)
         positions = [insights.index(f'id="{panel}"') for panel in panels]
         self.assertEqual(positions, sorted(positions))
         self.assertNotIn("NEXT 10", home)

@@ -120,7 +120,8 @@ class ActiveVortexMathTests(unittest.TestCase):
             self.assertIn(f"{prediction} · {probabilities}", tooltip.split('"', 1)[0])
 
     def test_fixture_insights_ten_week_board_matches_canonical_average(self):
-        from site_competitions import home_rotation
+        from site_competitions import home_match_forecast, home_rotation
+        from fpl_fdr.render import metric_band, metric_text
         from statistics import mean
         self.patches(self.edition)
         with patch.object(vortex_math_bridge, "current_team_edition", return_value=self.edition), \
@@ -128,6 +129,17 @@ class ActiveVortexMathTests(unittest.TestCase):
             result = asyncio.run(home_rotation(16, insights=True))
             shorter = asyncio.run(home_rotation(18, insights=True, count=4))
             season_end = asyncio.run(home_rotation(37, insights=True, count=10))
+            home = asyncio.run(home_match_forecast(17))
+        self.assertEqual(home["gameweek"], 17)
+        self.assertEqual(home["source"], result["source"])
+        for team in self.boot["teams"]:
+            tid = team["id"]
+            for row in self.edition.team_rows(tid, 17):
+                side = home["matches"][row["fixture_id"]][tid]
+                for metric, field in (("fdr", "overall_fdr"), ("goals", "projected_goals"),
+                                      ("cs", "clean_sheet_probability")):
+                    self.assertEqual(side[metric], {"text": metric_text(metric, row[field]),
+                                                   "band": metric_band(metric, row[field])})
         self.assertEqual(result["weeks"], list(range(16, 26)))
         self.assertEqual(shorter["weeks"], [18, 19, 20, 21])
         self.assertEqual(shorter["source_ref"], self.edition.source_ref)

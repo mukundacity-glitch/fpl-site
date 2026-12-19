@@ -28,12 +28,21 @@ const {execFileSync}=require('node:child_process');
    if(url.pathname.startsWith('/api/home-safety/')){const [id,gw]=url.pathname.split('/').slice(-2).map(Number);return route.fulfill({json:gw===15||gw===16?{id,gw,final:false,safety_verified:false}:{id,gw,final:true,net:45,rank:100,previous_rank:gw===10?90:110,rank_change:gw===10?-10:10,safety:gw===11?42:null,margin:gw===11?3:null,safety_verified:gw===11,reason:gw===11?null:'Historical cutoff unavailable'}})}
    if(url.pathname.startsWith('/api/home-live-tracker/'))return route.fulfill({json:{id:+url.pathname.split('/').at(-1),gw:15,net:66,rank:12345,rank_gw:14,rank_kind:'published',live:true,final:false,fresh:true,source_time:Date.now()/1000,server_time:Date.now()/1000}});
    if(url.pathname==='/api/fantasy-deadlines')return route.fulfill({json:{source:'Official FPL',fetched_at:Date.now()/1000,events:[{id:15,deadline_time:new Date(Date.now()-100000).toISOString()},{id:16,deadline_time:new Date(Date.now()+172800000).toISOString()},{id:17,deadline_time:new Date(Date.now()+777600000).toISOString()}]}});
-   if(url.pathname==='/api/home-rotation-fdr')return route.fulfill({json:rotationFixture(Number(url.searchParams.get('gw')),Number(url.searchParams.get('weeks')||10))});
+   if(url.pathname==='/api/home-rotation-fdr'){
+     const gameweek=Number(url.searchParams.get('gw'));
+     if(url.searchParams.get('view')==='home'){
+       const side={fdr:{text:'2.5',band:'green'},goals:{text:'1.30',band:'cyan'},cs:{text:'20%',band:'grey'}};
+       return route.fulfill({json:{source:'Vortex FPL Data',gameweek,matches:{2:{1:side,2:side}}}});
+     }
+     return route.fulfill({json:rotationFixture(gameweek,Number(url.searchParams.get('weeks')||10))});
+   }
 
    if(url.pathname==='/api/home-fixtures'){
      const gw=Number(url.searchParams.get('gw')||15);
-     const fixtures=gw===15?[{id:1,event:15,team_h:1,team_a:2,kickoff_time:'2026-12-15T20:00:00Z',started:true,finished:true,team_h_score:2,team_a_score:1}]:[];
-     return route.fulfill({json:{gameweek:gw,source:'Official FPL',stale:false,fixtures,teams:[{id:1,name:'Arsenal'},{id:2,name:'Liverpool'}]}});
+     const fixtures=gw===15?[{id:1,event:15,team_h:1,team_a:2,kickoff_time:'2026-12-15T20:00:00Z',started:true,finished:true,team_h_score:2,team_a_score:1}]:
+       gw===16?[{id:2,event:16,team_h:1,team_a:2,kickoff_time:'2026-12-19T20:00:00Z',started:false,finished:false}]:[];
+     return route.fulfill({json:{gameweek:gw,current_gameweek:15,next_gameweek:16,source:'Official FPL',stale:false,fixtures,
+       teams:[{id:1,name:'Arsenal',short_name:'ARS'},{id:2,name:'Liverpool',short_name:'LIV'}]}});
    }
    if(url.pathname==='/api/raw/fixtures')return route.fulfill({json:[{id:1,event:15,team_h:1,team_a:2,kickoff_time:'2026-12-15T20:00:00Z',started:true,finished:true,team_h_score:2,team_a_score:1}]});
    if(/^\/assets\/chips\/(WC|BB|TC|FH)\.png$/.test(url.pathname))return route.fulfill({path:'.'+url.pathname,contentType:'image/png'});
@@ -577,6 +586,7 @@ const {execFileSync}=require('node:child_process');
   await page.locator('#pitchManager').fill('123457');
   await page.locator('#pitchManager').press('Enter');
   await page.waitForFunction(()=>localStorage.getItem('vortex_manager')==='123457');
+  assert.equal((await page.context().cookies('https://vortex.test')).find(c=>c.name==='vortex_manager')?.value,'123457');
   await page.reload();
   await page.evaluate(()=>showTab('pitch'));
   assert.equal(await page.locator('#pitchManager').inputValue(),'123457');
@@ -786,9 +796,10 @@ const {execFileSync}=require('node:child_process');
     e.style.setProperty('display','none','important');const after=measure();e.style.removeProperty('display');
     const mobile=matchMedia('(max-width:650px)').matches,pr=p.getBoundingClientRect(),overlap=(a,b)=>a.left<b.right-.5&&a.right>b.left+.5&&a.top<b.bottom-.5&&a.bottom>b.top+.5,inside=a=>a.left>=pr.left&&a.right<=pr.right&&a.top>=pr.top&&a.bottom<=pr.bottom;
     const players=[...rows.querySelectorAll('.pCard')].map(n=>n.getBoundingClientRect());
-    return {original:Math.abs(height-(4*cardHeight+(mobile?20:34)))<=4&&css.top===(mobile?'5px':'8px'),same:JSON.stringify(before)===JSON.stringify(after),corners:inside(r)&&inside(share)&&r.top-pr.top<=10&&r.left-pr.left<=10&&share.top-pr.top<=10&&!overlap(r,share)&&players.every(a=>!overlap(a,r)&&!overlap(a,share))}
+    const gap=mobile?20:matchMedia('(min-width:850px)').matches?24:34;
+    return {compact:Math.abs(height-(4*cardHeight+gap))<=4&&css.top===(mobile?'5px':'8px'),same:JSON.stringify(before)===JSON.stringify(after),corners:inside(r)&&inside(share)&&r.top-pr.top<=10&&r.left-pr.left<=10&&share.top-pr.top<=10&&!overlap(r,share)&&players.every(a=>!overlap(a,r)&&!overlap(a,share))}
    });
-   assert.deepEqual(geometry,{original:true,same:true,corners:true},'Original pitch and bench geometry '+width);
+   assert.deepEqual(geometry,{compact:true,same:true,corners:true},'Compact pitch and bench geometry '+width);
   }
   console.log('Live tracker: isolated updates, contrast, stale-data guard, seven widths passed');
   assert.equal(await home.locator('.pitchRows .pCard').count(),11);
@@ -905,13 +916,17 @@ const {execFileSync}=require('node:child_process');
    await page.getByRole('button',{name:'Next gameweek',exact:true}).click();
    assert.equal(await page.locator('#vxDashGw').textContent(),'Gameweek 16');
    assert.equal(await page.locator('#vxDashMatches h3').textContent(),'GW 16 Fixtures');
+   const forecast=page.locator('#vxDashMatches .vxHomeForecast');
+   await forecast.getByText('1.30',{exact:true}).first().waitFor();
+   assert.equal(await forecast.locator('.green').first().evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(75, 200, 80)');
+   assert(await page.locator('#vxDashMatches').getByText('Market odds unavailable',{exact:true}).isVisible());
    await page.getByRole('button',{name:'Previous gameweek',exact:true}).click();
    await page.getByRole('button',{name:'Previous gameweek',exact:true}).click();
    assert.equal(await page.locator('#vxDashGw').textContent(),'Gameweek 14');
    assert(await page.locator('#vxDashOther').getByText('Enter your Manager ID to see past squads.').isVisible());
    await page.evaluate(saved=>{Object.assign(state,saved);vxDashWeek=null;renderPitchInner();vxDashPaint()},savedPitch);
    assert(await page.locator('#vxDashMatches .vxDashMatchList').evaluate(e=>e.scrollHeight<=e.clientHeight+1&&getComputedStyle(e).overflowY==='visible'));
-   assert(await page.locator('#vxDashMatches').evaluate(e=>new Set([...e.querySelectorAll('.vxDashClub,.vxDashScore b,.vxDashScore small,.vxDashDay')].map(n=>getComputedStyle(n).fontSize)).size===1));
+   assert(await page.locator('#vxDashMatches').evaluate(e=>new Set([...e.querySelectorAll('.vxDashMatch .vxDashClub,.vxDashScore b')].map(n=>getComputedStyle(n).fontSize)).size===1));
   const before=await page.evaluate(()=>JSON.stringify({gw:state.gw,ids:state.squad.map(p=>p.id),bank:state.bank}));
   await page.getByRole('button',{name:'Next gameweek',exact:true}).click();
   assert.equal(await page.locator('#vxDashGw').textContent(),'Gameweek 16');
@@ -1001,8 +1016,9 @@ const {execFileSync}=require('node:child_process');
    assert(await insights.evaluate(e=>{
       const cards=e.querySelector('.vxInsightCards'),bounds=[...cards.children].map(c=>c.getBoundingClientRect());
       return bounds.every(b=>Math.abs(b.top-bounds[0].top)<1)&&bounds[0].right<bounds[1].left&&bounds[1].right<bounds[2].left&&
-        cards.getBoundingClientRect().bottom<=e.querySelector('#vxInsightsFdr').getBoundingClientRect().top;
+        e.querySelector('#vxInsightsFdr').getBoundingClientRect().bottom<=cards.getBoundingClientRect().top;
    }));
+   assert.equal(await insights.locator('#homeProj,#vxDashLeagues').count(),0);
    const prices=insights.locator('#homePrice');
    assert.match(await prices.locator('tbody tr').first().innerText(),/Price and transfer leader/);
    assert.match(await prices.innerText(),/Goals leader/);

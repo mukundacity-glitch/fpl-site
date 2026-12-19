@@ -30,8 +30,8 @@ import site_competitions
 import home_live_tracker
 from pathlib import Path
 
-def _yt_feed_four(xml, cid):
-    """Same channel and feed validation; retain four newest unique uploads."""
+def _yt_feed_five(xml, cid):
+    """Keep the five newest unique uploads from the configured channel."""
     import xml.etree.ElementTree as ET
     ns = {"a": "http://www.w3.org/2005/Atom", "yt": "http://www.youtube.com/xml/schemas/2015"}
     rows = []
@@ -48,10 +48,10 @@ def _yt_feed_four(xml, cid):
     unique.sort(key=lambda row: row["published"], reverse=True)
     if not unique:
         raise ValueError("No public uploads returned")
-    return {**unique[0], "videos": unique[:4]}
+    return {**unique[0], "videos": unique[:5]}
 
 
-vortex._yt_feed_latest = _yt_feed_four
+vortex._yt_feed_latest = _yt_feed_five
 
 
 _slots = threading.BoundedSemaphore(2)
@@ -273,6 +273,7 @@ def apply_header_branding(page):
 .top .vxBrand{grid-area:logo;display:flex!important;align-items:center!important;justify-content:flex-start!important;min-width:0;width:100%;height:100%;gap:0!important}
 .top .vxBrandLockup{display:flex;align-items:center;justify-content:flex-start;min-width:0;width:100%;height:100%}
 .top .vxBrand .brandLogo{display:block;width:100%!important;max-width:225px!important;height:auto!important;max-height:100%!important;aspect-ratio:3/1;object-fit:contain!important;object-position:left center;filter:none!important;background:transparent}
+html[data-theme=light] .top .vxBrandLockup{height:auto;background:#111b30;border-radius:8px}
 .top .vxBrandTagline{grid-area:tagline;justify-self:start;display:block;max-width:100%;margin:0!important;padding:0;background:transparent;color:var(--muted)!important;font-size:10px!important;font-weight:850;letter-spacing:.025em!important;text-align:left;white-space:normal;line-height:1.2!important}
 .top:has(.vxBrand)>.topActions{grid-area:actions;justify-self:end}
 @media(max-width:650px){
@@ -414,8 +415,9 @@ def _validate_payload(data):
 
 async def home_fixture_feed(gameweek=None):
     boot, games = await asyncio.gather(vortex.bootstrap(), vortex.fixtures())
+    current_week = vortex.current_or_next_gw(boot)
     if gameweek is None:
-        gameweek = vortex.current_or_next_gw(boot)
+        gameweek = current_week
     score_fields = ("id", "event", "team_h", "team_a", "kickoff_time", "started",
                     "finished", "team_h_score", "team_a_score")
     fixtures = [{key: f.get(key) for key in score_fields} for f in games if f.get("event") == gameweek]
@@ -426,7 +428,8 @@ async def home_fixture_feed(gameweek=None):
         raise ValueError("Published team identities are incomplete.")
     stamp = vortex.CACHE_META.get("fixtures/", 0)
     next_week = next((e["id"] for e in boot.get("events", []) if e.get("is_next")), None)
-    return {"gameweek": gameweek, "next_gameweek": next_week, "fixtures": fixtures, "teams": teams,
+    return {"gameweek": gameweek, "current_gameweek": current_week, "next_gameweek": next_week,
+            "fixtures": fixtures, "teams": teams,
             "fetched_at": stamp or None, "stale": not stamp or time.time() - stamp > 180,
             "source": "Official FPL"}
 
@@ -540,6 +543,7 @@ def app(environ, start_response):
         if path == "/api/home-rotation-fdr" and method in ("GET", "HEAD"):
             params = parse_qs(query, keep_blank_values=True)
             insights = params.get("view") == ["insights"]
+            home = params.get("view") == ["home"]
             raw_start = params.get("gw", [])
             raw_count = params.get("weeks", ["10"])
             if len(raw_start) != 1 or not re.fullmatch(r"[1-9]\d?", raw_start[0]) or not 1 <= int(raw_start[0]) <= 38:
@@ -548,8 +552,12 @@ def app(environ, start_response):
                 return err(400, "Choose from 1 to 10 gameweeks.")
             from vortex_math_bridge import EditionUnavailable
             try:
-                result = asyncio.run(site_competitions.home_rotation(
-                    int(raw_start[0]), insights=insights, count=int(raw_count[0]) if insights else None))
+                start = int(raw_start[0])
+                if home:
+                    result = asyncio.run(site_competitions.home_match_forecast(start))
+                else:
+                    result = asyncio.run(site_competitions.home_rotation(
+                        start, insights=insights, count=int(raw_count[0]) if insights else None))
             except EditionUnavailable as exc:
                 return _response(environ,start_response,503,json.dumps({
                     "error":exc.diagnostic["reason"],"diagnostics":[exc.diagnostic]}).encode())
