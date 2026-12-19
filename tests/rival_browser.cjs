@@ -1017,7 +1017,8 @@ const {execFileSync}=require('node:child_process');
    await rotation.locator('button[data-sort="goals"]').click();
    assert.deepEqual(await order(),['2','1','3']);
    const scroll=insights.locator('.vxDashCalendarScroll');
-   assert(await scroll.evaluate(e=>e.scrollWidth<=e.clientWidth+1),'All ten weeks should fit at 1440px');
+   const fullWidth=await scroll.evaluate(e=>({scroll:e.scrollWidth,client:e.clientWidth,table:e.querySelector('table').getBoundingClientRect().width}));
+   assert(fullWidth.scroll<=fullWidth.client+1,'All ten weeks should fit at 1440px '+JSON.stringify(fullWidth));
    for(const width of [320,390,768,1024,1440,1920]){
      await page.setViewportSize({width,height:900});
      await view.selectOption('17');

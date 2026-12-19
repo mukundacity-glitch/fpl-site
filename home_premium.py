@@ -660,7 +660,9 @@ body:has(#fixtureinsights.active) .shell{max-width:1600px!important}
 #fixtureinsights .vxDashFdrControls{flex-wrap:wrap}
 #fixtureinsights .vxBoardLegend{font-size:var(--vx-insight-type);color:var(--muted)}
 #fixtureinsights .vxTenWeekGrid :is(th,td,.team){font-size:var(--vx-insight-type)}
-#fixtureinsights [data-layout=all] .vxTenWeekGrid :is(td,th):not(.team){min-width:101px}
+#fixtureinsights [data-layout=all] .vxTenWeekGrid{width:100%;min-width:1240px;table-layout:fixed}
+#fixtureinsights [data-layout=all] .vxTenWeekGrid .team{width:138px;min-width:0;max-width:none}
+#fixtureinsights [data-layout=all] .vxTenWeekGrid :is(td,th):not(.team){min-width:0}
 #fixtureinsights [data-layout=focus] .vxTenWeekGrid .team{width:31%}
 #fixtureinsights .vxTenWeekGrid th button[data-sort]{min-height:34px;font-size:var(--vx-insight-type)}
 #fixtureinsights .vxTenWeekGrid .avg b{display:block}
