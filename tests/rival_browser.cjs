@@ -580,6 +580,7 @@ const {execFileSync}=require('node:child_process');
   await page.reload();
   await page.evaluate(()=>showTab('pitch'));
   assert.equal(await page.locator('#pitchManager').inputValue(),'123457');
+   assert(await page.getByRole('img',{name:'Manager ID saved on this browser'}).isVisible());
   await page.locator('#pitchManager').fill('123456');
   await page.locator('#pitchManager').press('Enter');
   await page.waitForFunction(()=>localStorage.getItem('vortex_manager')==='123456');
@@ -896,6 +897,21 @@ const {execFileSync}=require('node:child_process');
   await page.setViewportSize({width:1440,height:900});
   await page.evaluate(()=>vxDashPaint());
   await page.locator('#vxDashMatches').getByText('2 – 1',{exact:true}).waitFor();
+   const savedPitch=await page.evaluate(()=>{
+     const saved={squad:state.squad,lineup:state.lineup,managerId:state.managerId,gw:state.gw};
+     Object.assign(state,{squad:[],lineup:null,managerId:'',gw:15});
+     vxDashWeek=null;renderPitchInner();vxDashPaint();return saved
+   });
+   await page.getByRole('button',{name:'Next gameweek',exact:true}).click();
+   assert.equal(await page.locator('#vxDashGw').textContent(),'Gameweek 16');
+   assert.equal(await page.locator('#vxDashMatches h3').textContent(),'GW 16 Fixtures');
+   await page.getByRole('button',{name:'Previous gameweek',exact:true}).click();
+   await page.getByRole('button',{name:'Previous gameweek',exact:true}).click();
+   assert.equal(await page.locator('#vxDashGw').textContent(),'Gameweek 14');
+   assert(await page.locator('#vxDashOther').getByText('Enter your Manager ID to see past squads.').isVisible());
+   await page.evaluate(saved=>{Object.assign(state,saved);vxDashWeek=null;renderPitchInner();vxDashPaint()},savedPitch);
+   assert(await page.locator('#vxDashMatches .vxDashMatchList').evaluate(e=>e.scrollHeight<=e.clientHeight+1&&getComputedStyle(e).overflowY==='visible'));
+   assert(await page.locator('#vxDashMatches').evaluate(e=>new Set([...e.querySelectorAll('.vxDashClub,.vxDashScore b,.vxDashScore small,.vxDashDay')].map(n=>getComputedStyle(n).fontSize)).size===1));
   const before=await page.evaluate(()=>JSON.stringify({gw:state.gw,ids:state.squad.map(p=>p.id),bank:state.bank}));
   await page.getByRole('button',{name:'Next gameweek',exact:true}).click();
   assert.equal(await page.locator('#vxDashGw').textContent(),'Gameweek 16');
@@ -969,7 +985,7 @@ const {execFileSync}=require('node:child_process');
    // Fixture projections occupy their own full-width page, with the data cards below.
    await page.evaluate(()=>{HOME.data={events:[{id:16,is_next:true}],teams:[],elements:[]}});
    await page.setViewportSize({width:1440,height:900});
-   await page.locator('#tabsBottom [data-tab=fixtureinsights]').click();
+   await page.getByRole('button',{name:'Open fixture difficulty ratings'}).click();
    const insights=page.locator('#fixtureinsights');
    const rotation=insights.locator('.rolling-grid');
    await rotation.waitFor();
