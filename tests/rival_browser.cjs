@@ -949,7 +949,8 @@ const {execFileSync}=require('node:child_process');
      const size=await marketPanel.evaluate(panel=>{
        const title=panel.querySelector('h3'),board=panel.querySelector('.vxHomeMarket'),bounds=panel.getBoundingClientRect();
        return {nowrap:getComputedStyle(title).whiteSpace==='nowrap',title:[title.scrollWidth,title.clientWidth],
-         board:[board.scrollWidth,board.clientWidth],bottom:bounds.bottom,viewport:innerHeight};
+         board:[board.scrollWidth,board.clientWidth],bottom:bounds.bottom,
+         viewport:document.querySelector('.footer')?.getBoundingClientRect().top??innerHeight};
      });
      assert(size.nowrap&&size.title[0]<=size.title[1]+1&&size.board[0]<=size.board[1]+1&&
        (width<850||size.bottom<=size.viewport),'Home market board fits at '+width+' '+JSON.stringify(size));

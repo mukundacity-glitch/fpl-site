@@ -887,6 +887,11 @@ body:has(#fixtureinsights.active) .shell{max-width:1600px!important}
 #pitch .vxHomeMarket tbody td.vxMarketDelta.below{background:#351926;color:#ffb0bd}
 #pitch .vxMarketScores tbody td:nth-child(2){color:#ffda87}
 #pitch .vxHomeMarketNote{margin:0;padding:5px 8px;color:var(--muted);font-size:11px;font-weight:650}
+@media(min-width:850px) and (max-height:840px){
+ #pitch .vxHomeMarket tbody :is(th,td){padding-block:0;border-bottom:0}
+ #pitch .vxHomeMarket caption{height:21px}
+ #pitch .vxHomeMarket thead th{height:28px}
+}
 @media(max-width:410px){
  #pitch .vxMarketClub{gap:2px;padding-inline:1px}
  #pitch .vxMarketClub .vxDashClub img{width:12px;height:12px}
