@@ -36,6 +36,10 @@ const {execFileSync}=require('node:child_process');
      }
      return route.fulfill({json:rotationFixture(gameweek,Number(url.searchParams.get('weeks')||10))});
    }
+   if(url.pathname==='/api/youtube-latest'){
+     const videos=Array.from({length:5},(_,i)=>({video_id:String(i+1).padStart(11,'0'),title:'Fixture upload '+(i+1)}));
+     return route.fulfill({json:{...videos[0],videos}});
+   }
 
    if(url.pathname==='/api/home-fixtures'){
      const gw=Number(url.searchParams.get('gw')||15);
@@ -908,6 +912,21 @@ const {execFileSync}=require('node:child_process');
   await page.setViewportSize({width:1440,height:900});
   await page.evaluate(()=>vxDashPaint());
   await page.locator('#vxDashMatches').getByText('2 – 1',{exact:true}).waitFor();
+  await page.setViewportSize({width:1366,height:768});
+  await page.evaluate(()=>window.scrollTo(0,0));
+  assert(await page.locator('#pitch .homeHero').evaluate(hero=>{
+    const bench=hero.querySelector('.benchBox').getBoundingClientRect(),matches=hero.querySelector('#vxDashMatches').getBoundingClientRect();
+    return bench.bottom<=innerHeight&&matches.bottom<=innerHeight&&matches.left>=bench.right;
+  }),'Home logo, pitch, bench and fixtures fit on desktop');
+  const videos=page.locator('#pitch .homeVideoGrid .ytCard');
+  await page.locator('#homeVideo').scrollIntoViewIfNeeded();
+  await videos.nth(4).waitFor();
+  assert.equal(await videos.count(),5);
+  assert(await videos.evaluateAll(cards=>{
+    const bounds=cards.map(card=>card.getBoundingClientRect());
+    return bounds.every((r,i)=>Math.abs(r.top-bounds[0].top)<1&&(!i||r.left>=bounds[i-1].right));
+  }),'All five thumbnails share one desktop row');
+  await page.setViewportSize({width:1440,height:900});
    const savedPitch=await page.evaluate(()=>{
      const saved={squad:state.squad,lineup:state.lineup,managerId:state.managerId,gw:state.gw};
      Object.assign(state,{squad:[],lineup:null,managerId:'',gw:15});

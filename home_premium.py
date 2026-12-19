@@ -314,7 +314,6 @@ function vxDashShowFdrGroup(root,g,group){
  const region=root.querySelector('.vxDashCalendarScroll');
  if(!region)return;
  const all=group==='all';
- vxDashFdrView.set(g,group);
  region.dataset.layout=all?'all':'focus';
  region.tabIndex=0;
  region.scrollLeft=0;
@@ -340,6 +339,7 @@ function vxDashDrawFdr(root,first){
  const controls='<div class="vxDashFdrControls"><div><label for="vxRotationStart">Start gameweek</label><select id="vxRotationStart">'+chooseStart+'</select></div><div><label for="vxRotationCount">Number of weeks</label><select id="vxRotationCount">'+chooseCount+'</select></div>'+view+'</div>';
  const body=d?'<div class="vxBoardLegend">FDR · Projected goals · Clean-sheet odds</div><div class="vxDashCalendarScroll" style="--vx-board-columns:'+count+'" data-week-count="'+count+'" role="region" tabindex="0" aria-label="Premier League fixture projections">'+d.html+'</div>':'<p class="vxDashNotice" role="status">'+(hit&&!vxDashFdrPending.has(key)?esc(hit.error):'Loading fixture projections…')+'</p>';
  const markup=title+controls+body;
+ const group=vxDashFdrView.get(key)??(window.matchMedia('(min-width: 1100px)').matches?'all':String(start));
  if(root._vxMarkup!==markup){
    const focused=document.activeElement;
    const selectors=['#vxRotationStart','#vxRotationCount','#vxRotationView','[data-vx-rotation-refresh]'];
@@ -351,13 +351,16 @@ function vxDashDrawFdr(root,first){
    root.querySelector('#vxRotationCount').addEventListener('change',e=>{vxFdrCount=Number(e.currentTarget.value);vxInsightsFdr()});
    const select=root.querySelector('#vxRotationView');
    if(select){
-     select.value=vxDashFdrView.get(key)??(window.matchMedia('(min-width: 1100px)').matches?'all':String(start));
+     select.value=group;
      vxDashShowFdrGroup(root,key,select.value);
-     select.addEventListener('change',()=>{vxDashFdrSort.delete(key);vxDashShowFdrGroup(root,key,select.value)});
+     select.addEventListener('change',()=>{vxDashFdrView.set(key,select.value);vxDashFdrSort.delete(key);vxDashShowFdrGroup(root,key,select.value)});
      root.querySelector('.vxDashCalendarScroll').scrollTop=scrollTop;
      root.querySelectorAll('button[data-sort]').forEach(b=>b.addEventListener('click',()=>vxDashSortFdr(root,key,b.dataset.sort)));
    }
    if(focusSelector)root.querySelector(focusSelector)?.focus({preventScroll:true});
+ }else{
+   const select=root.querySelector('#vxRotationView');
+   if(select&&select.value!==group){select.value=group;vxDashShowFdrGroup(root,key,group)}
  }
  vxDashFdrLoad(start,count,key)
 }
@@ -384,6 +387,7 @@ function vxInsightsOpen(){
  if(state.teamMatrix)renderTeamMatrix();
  homeRender();homeFetch(false)
 }
+window.addEventListener('resize',vxInsightsFdr);
 function vxOpenFixtureBoard(){
  showTab('fixtureinsights');
  requestAnimationFrame(()=>document.getElementById('vxInsightsFdr')?.scrollIntoView({block:'start'}))
