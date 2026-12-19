@@ -1,4 +1,4 @@
-2026-12-19 08:00 UTC
+2026-12-19 14:17 UTC
 ok       players.csv (683 rows)
 ok       playerstats.csv (9984 rows)
 ok       teams.csv (20 rows)
