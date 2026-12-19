@@ -12,13 +12,13 @@ ALLOWED = ("EUROPE", "FA_CUP", "LEAGUE_CUP", "CHAMPIONSHIP", "INTERNATIONAL",
            "CLUB_WORLD_CUP", "COMMUNITY_SHIELD", "BREAK")
 
 
-def render_window(payload, fixtures, teams, start, now=None):
+def render_window(payload, fixtures, teams, start, now=None, *, canonical_verified=None):
     """Validate the same canonical fixture sides used by the planner before rendering."""
     now = now or datetime.now(timezone.utc)
     if type(start) is not int or not 1 <= start <= 38:
         raise ValueError("Invalid gameweek")
     weeks = list(range(start, min(start + 5, 39)))
-    verified = site_fdr.validated_rows(payload, fixtures, teams, now)
+    verified = canonical_verified if canonical_verified is not None else site_fdr.validated_rows(payload, fixtures, teams, now)
     expected = {(int(f["id"]), int(f[side]))
                 for f in fixtures if f.get("event") in weeks
                 and not f.get("started") and not f.get("finished")
@@ -56,7 +56,7 @@ def render_window(payload, fixtures, teams, start, now=None):
     html = calendar_table(data, weeks, assets, {}, "calendar", "overall")
     return {"weeks": weeks, "html": html, "as_of": payload["as_of_utc"],
             "schedule_status": status, "schedule_available": schedule is not None,
-            "source": site_fdr.SOURCE}
+            "source": payload.get("source",site_fdr.SOURCE)}
 
 
 async def home_calendar(start):
@@ -64,18 +64,17 @@ async def home_calendar(start):
     import FPL_VORTEX_9_1_0 as vortex
     boot, fixtures = await asyncio.gather(vortex.bootstrap(), vortex.fixtures())
     _, teams = vortex.maps(boot)
-    path = os.environ.get("VORTEX_FDR_FILE")
-    payload = json.loads(Path(path).read_text(encoding="utf-8")) if path else site_fdr._remote_payload()
-    return render_window(payload, fixtures, teams, start)
+    payload,verified=await _canonical_payload(boot,fixtures,teams,start,5)
+    return render_window(payload,fixtures,teams,start,canonical_verified=verified)
 
 
-def render_rotation(payload, fixtures, teams, start, now=None):
+def render_rotation(payload, fixtures, teams, start, now=None, *, canonical_verified=None):
     """Six selected Premier League gameweeks; exact original rotation renderer."""
     now = now or datetime.now(timezone.utc)
     if type(start) is not int or not 1 <= start <= 38:
         raise ValueError("Invalid gameweek")
     weeks = list(range(start, min(start + 6, 39)))
-    verified = site_fdr.validated_rows(payload, fixtures, teams, now)
+    verified = canonical_verified if canonical_verified is not None else site_fdr.validated_rows(payload, fixtures, teams, now)
     expected = {(int(f["id"]), int(f[side]))
                 for f in fixtures if f.get("event") in weeks
                 and not f.get("started") and not f.get("finished")
@@ -93,7 +92,7 @@ def render_rotation(payload, fixtures, teams, start, now=None):
     data = {"rows": rows, "teams": roster, "events": payload.get("events", []),
             "calendar": payload.get("calendar", [])}
     return {"weeks": weeks, "html": rolling_table(data, weeks, assets, {}, "overall", interactive=True),
-            "as_of": payload["as_of_utc"], "source": site_fdr.SOURCE}
+            "as_of": payload["as_of_utc"], "source": payload.get("source",site_fdr.SOURCE)}
 
 
 async def home_rotation(start):
@@ -101,6 +100,35 @@ async def home_rotation(start):
     import FPL_VORTEX_9_1_0 as vortex
     boot, fixtures = await asyncio.gather(vortex.bootstrap(), vortex.fixtures())
     _, teams = vortex.maps(boot)
-    path = os.environ.get("VORTEX_FDR_FILE")
-    payload = json.loads(Path(path).read_text(encoding="utf-8")) if path else site_fdr._remote_payload()
-    return render_rotation(payload, fixtures, teams, start)
+    payload,verified=await _canonical_payload(boot,fixtures,teams,start,6)
+    return render_rotation(payload,fixtures,teams,start,canonical_verified=verified)
+
+
+async def _canonical_payload(boot, fixtures, teams, start, horizon):
+    import asyncio
+    from vortex_math_site import current_candidate, fixture_rows
+    from vortex_math_bridge import SOURCE_NAME
+    edition=await asyncio.to_thread(current_candidate,boot,fixtures)
+    horizon=min(horizon,39-start)
+    index=fixture_rows(edition,fixtures,teams,start,horizon)
+    byid={f['id']:f for f in fixtures}
+    rows=[]
+    for tid,weeks in index.items():
+        for week in weeks:
+            for r in week:
+                rows.append({'fixture_id':r['fixture_id'],'gameweek':r['gw'],'team_id':tid,
+                    'opponent_id':r['opp'],'venue':'H' if r['home'] else 'A','kickoff':byid[r['fixture_id']]['kickoff_time'],
+                    'attack_fdr':r['attack_fdr'],'defence_fdr':r['defence_fdr'],'overall_fdr':r['overall_fdr'],
+                    'projected_goals':r['xg'],'cs_probability':r['cs_probability'],
+                    'status':'current research forecast','started':False,'finished':False})
+    verified={(r['fixture_id'],r['team_id']):r for r in rows}
+    data={'as_of_utc':edition.calculated_at,'source':SOURCE_NAME,'rows':rows,'teams':list(teams.values()),
+          'events':boot.get('events',[])}
+    # Supplemental cup/European schedule is observational, not a competing
+    # forecast. Preserve it where independently fresh; never use its FDR rows.
+    try:
+        extras=await asyncio.to_thread(site_fdr._remote_payload)
+        data['supplemental_schedule']=extras.get('supplemental_schedule')
+    except (OSError,ValueError,KeyError,TypeError):
+        pass
+    return data,verified

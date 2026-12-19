@@ -319,7 +319,26 @@ async function vxLoadTeamMatrix(force=false){""")
         "async function liveRankStart(){toast('Live-rank sampling requires a durable worker and is not available in the hosted beta.');return;")
     page = home_live_tracker.apply(apply_header_branding(home_premium.apply(apply_premium_theme(plan_pitch_controls.apply(mini_league.apply(rival_tracker.apply(graphic_share.apply(page))))))))
     # The hosted Home refresh is supplied by the composition layer.
-    return _replace_once(page, "let tm=await api('/api/team-matrix?horizon=10',{retries:3});", "let tm=await ensureTeamMatrix(true);")
+    page = _replace_once(page, "let tm=await api('/api/team-matrix?horizon=10',{retries:3});", "let tm=await ensureTeamMatrix(true);")
+    # Perform naming and display substitutions only after all original layout
+    # anchors have been applied. Null probabilities are unavailable, not 0%.
+    for old,new in (("VORTEX Advanced (next GW)","Vortex FPL Data"),("VORTEX Estimated","Vortex FPL Data"),
+                    ("VORTEX Advanced","Vortex FPL Data"),("Portable v5","Vortex FPL Data"),
+                    ("Running VORTEX chip simulation…","Calculating chip recommendations…"),
+                    ("Math.round((m.start_prob||0)*100)","(m.start_prob==null?'—':Math.round(m.start_prob*100))"),
+                    ("Math.round((m.p10plus||0)*100)","(m.p10plus==null?'—':Math.round(m.p10plus*100))"),
+                    ("Math.round((m.p15plus||0)*100)","(m.p15plus==null?'—':Math.round(m.p15plus*100))"),
+                    ("(+m.p90||0).toFixed(1)","(m.p90==null?'—':Number(m.p90).toFixed(1))"),
+                    ("sim.p10??0","sim.p10??'—'"),("sim.p90??0","sim.p90??'—'"),
+                    ("Math.round((sim.p70plus||0)*100)","(sim.p70plus==null?'—':Math.round(sim.p70plus*100))"),
+                    ("Math.round((sim.p80plus||0)*100)","(sim.p80plus==null?'—':Math.round(sim.p80plus*100))"),
+                    ("Math.round((sim.p90plus||0)*100)","(sim.p90plus==null?'—':Math.round(sim.p90plus*100))"),
+                    ("(+p.next_xpts||0).toFixed(1)","(p.next_xpts==null?'—':Number(p.next_xpts).toFixed(1))"),
+                    ("(+p.horizon_xpts||0).toFixed(1)","(p.horizon_xpts==null?'—':Number(p.horizon_xpts).toFixed(1))"),
+                    ("(m.start_prob||0)<.70","m.start_prob!=null&&m.start_prob<.70"),
+                    ("${p.xmins}m","${p.xmins==null?'—':p.xmins+'m'}")):
+        page=page.replace(old,new)
+    return page
 
 
 @lru_cache(maxsize=1)
@@ -453,7 +472,7 @@ def app(environ, start_response):
     try:
         # Isolated authenticated migration probe. It cannot activate any existing
         # forecast page or select the former models as a fallback.
-        if path == "/api/hub/vortex-math-candidate" and method in ("GET", "HEAD"):
+        if path in ("/api/hub/vortex-math-candidate","/api/hub/metrics") and method in ("GET", "HEAD"):
             from vortex_math_bridge import current_candidate, EditionUnavailable, SOURCE_NAME, ENGINE_COMMIT
             try:
                 boot = asyncio.run(vortex.bootstrap())
@@ -474,19 +493,6 @@ def app(environ, start_response):
                                diagnostics=[diagnostic],
                                data_note=diagnostic["reason"]+" No legacy forecast substituted.")
                 return _response(environ, start_response, 503, json.dumps(payload, allow_nan=False).encode())
-        if path == "/api/hub/metrics" and method in ("GET", "HEAD"):
-            from hub_inputs import planning
-            try:
-                boot = asyncio.run(vortex.bootstrap())
-                fixtures = asyncio.run(vortex.fixtures())
-                edition = planning(boot, fixtures)
-                result = {"status": edition["status"], "gameweek": edition["receipt"]["start_gameweek"],
-                          "calculated_at": edition["receipt"]["calculated_at"], "settled": edition["settled"],
-                          "digest": edition["receipt"]["forecast_sha256"],
-                          "players": edition["players"], "fixtures": edition["fixtures"]}
-                return _response(environ, start_response, 200, json.dumps(result, allow_nan=False).encode())
-            except (RuntimeError, OSError, ValueError, KeyError, TypeError):
-                return err(503, "Verified planning metrics unavailable.")
         # Plan-only season fixture range; reuse the canonical Home matrix builder.
         # The default ten-GW route and every projection/replay path stay unchanged.
         if path == "/api/home-rotation-fdr" and method in ("GET", "HEAD"):
@@ -650,6 +656,9 @@ def app(environ, start_response):
             request.do_POST()
         else:
             request.do_GET()
+        if request.code == 503:
+            # Handler emits a sanitized canonical DATA NOTE; preserve it.
+            return _response(environ,start_response,503,request.wfile.getvalue(),request.content_type)
         if request.code >= 500:
             return err(502, "VORTEX could not complete the request.")
         response_body = request.wfile.getvalue()

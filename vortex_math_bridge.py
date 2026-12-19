@@ -61,6 +61,7 @@ class EditionUnavailable(RuntimeError):
             'FIXTURE_CHANGED': 'The current official fixture schedule differs from the captured edition.',
             'ENGINE_INVALID': 'The installed Vortex Math source does not match the approved package pin.',
             'INPUT_UNAVAILABLE': 'A required Vortex FPL Data input could not be retrieved or validated.',
+            'COVERAGE_GAP': 'One or more required player forecasts are unavailable. Review the affected player or fixture.',
         }
         return {'code': self.code, 'reason': reasons.get(self.code, reasons['INPUT_UNAVAILABLE']),
                 'source_ref': self.source_ref, 'source': SOURCE_NAME, 'consumer': 'fpl-site',

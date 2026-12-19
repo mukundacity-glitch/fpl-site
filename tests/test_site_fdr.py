@@ -69,16 +69,9 @@ class FDRIntegrationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validated_rows(self.payload,self.fx,self.teams,self.now)
     def test_shared_index_rejects_missing_canonical_feed(self):
-        with tempfile.TemporaryDirectory() as d:
-            path=Path(d)/"forecasts.json"
-            path.write_text(json.dumps(self.payload))
-            with patch.dict(os.environ,{"VORTEX_FDR_FILE":str(path)}):
-                result=fixture_index(self.fx,self.teams,12,2)
-                self.assertEqual(result[1][0][0]["fdr"],3)
-                self.assertEqual(result[1][0][0]["attack_fdr"],2)
-                self.assertEqual(result[1][0][0]["source"],SOURCE)
-                path.unlink()
-                with self.assertRaises(FDRUnavailable):
-                    fixture_index(self.fx,self.teams,12,2)
+        from vortex_math_bridge import EditionUnavailable
+        with self.assertRaises(EditionUnavailable):
+            fixture_index(self.fx,self.teams,12,2,edition=None)
+
 if __name__ == "__main__":
     unittest.main()

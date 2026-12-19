@@ -1,0 +1,99 @@
+"""Website presentation adapter for the canonical Vortex Math edition.
+
+No forecast formula or alternate model lives here. Missing values stay null;
+decision inputs are filtered or explicitly blocked before calling optimizers.
+"""
+from __future__ import annotations
+
+from math import fsum, isfinite
+from vortex_math_bridge import current_candidate, EditionUnavailable, SOURCE_NAME
+
+
+def available(value):
+    return type(value) in (float, int) and isfinite(value)
+
+
+def fixture_rows(edition, fixtures, teams, start, horizon):
+    """Map Vortex Math team-side records onto official fixture identities."""
+    rows={tid:[[] for _ in range(horizon)] for tid in teams}
+    if edition is None:
+        raise EditionUnavailable("No canonical team edition")
+    for tid in teams:
+        for offset in range(horizon):
+            gw=start+offset
+            if gw<edition.gameweek or gw>38:
+                raise EditionUnavailable("Requested window outside current edition",code="STALE_EDITION",source_ref=edition.source_ref)
+            for item in edition.team_rows(tid,gw):
+                odds=item["odds"]
+                side="home" if item["home"] else "away"
+                rows[tid][offset].append(dict(fixture_id=item["fixture_id"],gw=gw,
+                    opp=item["opponent_id"],opp_short=teams[item["opponent_id"]]["short_name"],home=item["home"],
+                    fdr=item["overall_fdr"],attack_fdr=item["attack_fdr"],defence_fdr=item["defence_fdr"],
+                    overall_fdr=item["overall_fdr"],xg=item["projected_goals"],cs_probability=item["clean_sheet_probability"],
+                    win_probability=odds[side+"_win_probability"],source=SOURCE_NAME,source_ref=edition.source_ref))
+    expected={(f["id"],f[side]) for f in fixtures if f.get("event") is not None and
+        start<=f["event"]<start+horizon and not f.get("started") and not f.get("finished")
+        for side in ("team_h","team_a")}
+    observed={(r["fixture_id"],tid) for tid,weeks in rows.items() for week in weeks for r in week}
+    if expected!=observed:
+        raise EditionUnavailable("Missing team fixture context",code="FIXTURE_CHANGED",source_ref=edition.source_ref)
+    return rows
+
+
+def project_window(edition, player_id, team_id, start, horizon, teams, *, minutes_override=None, diagnostic=None):
+    """Retain raw canonical precision and distinguish blank from pending."""
+    weeks=[]
+    for offset in range(horizon):
+        gw=start+offset
+        if edition is None:
+            rows=dict(coverage="pending",xpts=None,xmins=None,expected_goals=None,expected_assists=None,
+                      fixtures=[],diagnostics=[diagnostic] if diagnostic else [])
+            team_rows={}
+        else:
+            rows=edition.project(player_id,gw,minutes_override=minutes_override)
+            team_rows={r["fixture_id"]:r for r in edition.team_rows(team_id,gw)}
+        items=[]
+        for model in rows["fixtures"]:
+            team=team_rows[model["fixture_id"]]
+            odds=team["odds"];side="home" if team["home"] else "away"
+            items.append(dict(model,gw=gw,opp=team["opponent_id"],opp_short=teams[team["opponent_id"]]["short_name"],
+                home=team["home"],fdr=team["overall_fdr"],attack_fdr=team["attack_fdr"],defence_fdr=team["defence_fdr"],
+                overall_fdr=team["overall_fdr"],xg=team["projected_goals"],cs_probability=team["clean_sheet_probability"],
+                win_probability=odds[side+"_win_probability"],source=SOURCE_NAME,source_ref=edition.source_ref,
+                components={"appearance":model["appearance_points"],"goals":model["goal_points"],
+                    "assists":model["assist_points"],"clean_sheet":model["clean_sheet_points"],
+                    "saves":model["save_points"],"bonus":model["bonus_points"],
+                    "def_contrib":model["defcon_points"],"discipline":model["discipline_points"],
+                    "p_play":model["appearance_probability"],"cs_prob":model["clean_sheet_probability"],
+                    "adjustments_in_xpts":model["adjustments_in_xpts"]}))
+        weeks.append(dict(gw=gw,coverage=rows["coverage"],xpts=rows["xpts"],xmins=rows["xmins"],
+            expected_goals=rows["expected_goals"],expected_assists=rows["expected_assists"],fixtures=items,
+            diagnostics=rows.get("diagnostics",[])))
+    first=weeks[0]
+    pending=any(w["coverage"]=="pending" for w in weeks)
+    confidences=[f["minutes_confidence"] for f in first["fixtures"]]
+    conf=confidences[0] if confidences and len(set(confidences))==1 else ("mixed" if confidences else first["coverage"])
+    return dict(weeks=weeks,next_xpts=first["xpts"],xmins=first["xmins"],xmins_confidence=conf,
+        horizon_xpts=None if pending else fsum(w["xpts"] for w in weeks),
+        forecast_coverage="pending" if pending else "complete",forecast_source=SOURCE_NAME,
+        xpts_model=SOURCE_NAME,forecast_at=edition.calculated_at if edition else None,
+        source_ref=edition.source_ref if edition else None,
+        diagnostics=[d for w in weeks for d in w["diagnostics"]],
+        scenario="manual_minutes" if minutes_override is not None else "canonical",
+        original_xpts=first["xpts"],original_xmins=first["xmins"],original_haul=None,original_confidence=None)
+
+
+def decision_ready(player, indices):
+    weeks=player.get("weeks",[])
+    return all(0<=i<len(weeks) and available(weeks[i].get("xpts")) and
+               available(weeks[i].get("xmins",player.get("xmins"))) for i in indices)
+
+
+def decision_pool(pool, indices, *, required=()):
+    indices=tuple(indices)
+    eligible=[p for p in pool if decision_ready(p,indices)]
+    eligible_ids={p["id"] for p in eligible}
+    if not eligible or not set(required).issubset(eligible_ids):
+        raise EditionUnavailable("DATA NOTE: Vortex FPL Data predictions unavailable for required players",
+                                 code="COVERAGE_GAP")
+    return eligible

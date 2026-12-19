@@ -1,36 +1,30 @@
-"""Lock the locally distributed math to the approved MY-FPL-DATA source bytes."""
+"""Active math contract: canonical package only; archived source bytes immutable."""
 from hashlib import sha1
+import ast
 import json
 from pathlib import Path
 import unittest
 
 import FPL_VORTEX_9_1_0 as app
-from shared_math import v5
+from vortex_math._core import player
+from vortex_math_bridge import SOURCE_NAME, ENGINE_COMMIT
 
-ROOT = Path(__file__).resolve().parents[1]
-PIN = "b7b1f2eb62a46018d6900cd7157759f0654bbdfa"
-
-
+ROOT=Path(__file__).resolve().parents[1]
 class SharedMathReleaseTests(unittest.TestCase):
     def test_release_identity(self):
-        receipt = json.loads((ROOT/"shared_math/release.json").read_bytes())
-        raw = (ROOT/"shared_math/v5.py").read_bytes()
-        self.assertEqual(sha1(f"blob {len(raw)}\0".encode()+raw).hexdigest(), PIN)
-        self.assertEqual(receipt["source_git_blob"], PIN)
-        self.assertEqual(receipt["source_commit"], "629a61dc08de298b0b3f9f18c6d15402413faa45")
-        self.assertEqual(receipt["model_id"], app.XPTS_MODEL)
-        self.assertFalse(receipt["runtime_download"])
-        self.assertFalse(receipt["model_promotion"])
-
+        raw=(ROOT/"shared_math/v5.py").read_bytes()
+        self.assertEqual(sha1(f"blob {len(raw)}\0".encode()+raw).hexdigest(),"b7b1f2eb62a46018d6900cd7157759f0654bbdfa")
+        self.assertEqual(app.XPTS_MODEL,SOURCE_NAME)
+        self.assertIn(ENGINE_COMMIT,(ROOT/"pyproject.toml").read_text())
     def test_site_uses_exact_imported_functions(self):
-        for name in ("_f","xmins_estimate","_clamp","_rate90","_appearance_components",
-                     "_strength_ratio","_clean_sheet_probability","fixture_projection",
-                     "fixture_xpts","FDR_MULT","XPTS_MODEL"):
-            with self.subTest(name=name):
-                self.assertIs(getattr(app,name),getattr(v5,name))
-
+        self.assertIs(app._f,player._f)
+        self.assertIs(app._clamp,player._clamp)
+        tree=ast.parse((ROOT/"FPL_VORTEX_9_1_0.py").read_text())
+        for n in ast.walk(tree):
+            if isinstance(n,ast.ImportFrom):
+                self.assertFalse((n.module or "").startswith("shared_math"))
+            if isinstance(n,ast.Import):
+                self.assertNotIn("site_projections",[x.name for x in n.names])
     def test_manual_and_availability_contract(self):
-        self.assertEqual(app.xmins_estimate({},override=100),(90,"manual",[]))
-        self.assertEqual(app.xmins_estimate({},override=-1),(0,"manual",[]))
-        self.assertEqual(app.xmins_estimate({"status":"s","starts":10,"minutes":900})[0],0)
-        self.assertEqual(app.fixture_xpts({"element_type":3},3,0,True),0.0)
+        self.assertEqual(app.player_verdict({"status":"a"},None)["code"],"DATA NOTE")
+        self.assertEqual(app.player_verdict({"status":"s"},0)["code"],"AVOID")
