@@ -542,7 +542,7 @@ function vxDashDrawMatches(){
  const begun=f=>f.started===true||f.finished===true||f.finished_provisional===true;
  const groups=current?[
    ['Results',rows.filter(begun)],
-   ['Upcoming',rows.filter(f=>!begun(f))]
+   ['Still to play',rows.filter(f=>!begun(f))]
  ]:[['',rows]];
  let day='',html='';
  if(next)html=vxHomeMarketBoard(g,teams);
@@ -553,9 +553,9 @@ function vxDashDrawMatches(){
   for(const f of fixtures){const k=f.kickoff_time?new Date(f.kickoff_time):null,ok=k&&!Number.isNaN(+k),date=ok?k.toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long'}):'Kickoff to be confirmed';
   if(day!==date){html+='<div class="vxDashDay">'+esc(date)+'</div>';day=date}
    const score=begun(f)&&f.team_h_score!=null&&f.team_a_score!=null?f.team_h_score+' – '+f.team_a_score:ok?k.toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'}):'TBC',status=f.finished||f.finished_provisional?'FT':f.started?'LIVE':'';
-   html+='<div class="vxDashMatch"><div class="vxDashMatchLine">'+vxDashClub(f.team_h,teams)+'<span class="vxDashScore"><b>'+esc(score)+'</b>'+(status?' <small>'+status+'</small>':'')+'</span>'+vxDashClub(f.team_a,teams)+'</div></div>';
+   const kickoff=!status&&ok?'<time datetime="'+esc(f.kickoff_time)+'">'+esc(score)+'</time>':esc(score);
+   html+='<div class="vxDashMatch"><div class="vxDashMatchLine">'+vxDashClub(f.team_h,teams)+'<span class="vxDashScore"><b>'+kickoff+'</b>'+(status?' <small>'+status+'</small>':'')+'</span>'+vxDashClub(f.team_a,teams)+'</div></div>';
   }
-  if(label==='Upcoming')html+='<div class="vxHomeMarketNote">Market odds unavailable</div>';
  }
  const heading=next?'Market odds':g==null?'Premier League Fixtures':'GW '+g+' Fixtures';
  const notice=hit?.error&&!vxDashFixturePending.has(key)?'Fixtures unavailable. Refresh to retry.':data?'No published fixtures.':'Loading fixtures…';

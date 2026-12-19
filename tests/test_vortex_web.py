@@ -402,7 +402,7 @@ init().then(()=>{assert.deepEqual(calls,['fixtures','manager','catalog']);assert
         from vortex_web import web_html
         page = web_html()
         for marker in ("VX_NAV_ICONS", "vxNavIcon", "vxTeamDetail", "vxSelectTeam",
-                       "Market odds unavailable", "news_added", "vxNewsDate",
+                       "Still to play", "news_added", "vxNewsDate",
                        "/api/home-bootstrap", "aria-pressed", "FPL FETCHED"):
             self.assertIn(marker, page)
         self.assertIn("['i','d','s'].includes(p.status)", page)

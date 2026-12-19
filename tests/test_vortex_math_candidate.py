@@ -118,13 +118,70 @@ class CandidateTests(unittest.TestCase):
                 with self.assertRaises(EditionUnavailable) as blocked:
                     open_candidate(**inputs)
                 self.assertEqual(blocked.exception.code, 'HISTORY_PENDING')
-                self.assertIn('wait for official settlement', blocked.exception.diagnostic['action'])
+                self.assertIn('refresh the matching settled history', blocked.exception.diagnostic['action'])
                 with self.assertRaises(EditionUnavailable) as corrupt:
                     open_candidate(**dict(inputs, archive_receipt=dict(receipt, sha256='0'*64)))
                 self.assertEqual(corrupt.exception.code, 'RECEIPT_INVALID')
                 with self.assertRaises(EditionUnavailable) as disagree:
                     open_candidate(**dict(inputs, archive_receipt=dict(receipt, pending_fixture_ids=[160])))
                 self.assertEqual(disagree.exception.code, 'RECEIPT_INVALID')
+
+    def test_planning_moves_forward_during_an_unfinished_gameweek(self):
+        capture = json.loads(gzip.decompress(self.inputs['archive']))
+        forecast = json.loads(gzip.decompress(self.inputs['forecast']))
+        old = self.edition.gameweek
+        target = old + 1
+        events = capture['bootstrap']['events']
+        deadline = next(e['deadline_time'] for e in events if e['id'] == target)
+        current_end = datetime.fromisoformat(next(e['deadline_time'] for e in events if e['id'] == old))
+        now = current_end + timedelta(hours=5)
+        fixtures = capture['fixtures']
+        earlier = next(f for f in fixtures if f['event'] == old)
+        earlier.update(started=True, finished=True, finished_provisional=True, team_h_score=1, team_a_score=0)
+        forecast['metadata'].update(start_gameweek=target, calculated_at=now.isoformat(),
+                                    target_deadline=deadline)
+        forecast['planning_history'] = dict(schema_version=1, next_gameweek=target,
+            source_snapshot_at=now.isoformat(), bootstrap=capture['bootstrap'],
+            fixtures=fixtures, live=capture['live'])
+        for key in ('team_fixture','player_fixture','player_gameweek'):
+            forecast['tables'][key] = [r for r in forecast['tables'][key] if r['gameweek'] >= target]
+        raw = json.dumps(forecast).encode()
+        receipt = dict(self.inputs['forecast_receipt'], start_gameweek=target, calculated_at=now.isoformat(),
+                       target_deadline=deadline, planning_history=True, forecast_sha256=sha256(raw).hexdigest(),
+                       rows={key: len(rows) for key,rows in forecast['tables'].items()})
+        inputs = dict(forecast=gzip.compress(raw), forecast_receipt=receipt, now=now,
+                      bootstrap=capture['bootstrap'], fixtures=fixtures, source_ref=self.inputs['source_ref'])
+        edition = open_candidate(**inputs)
+        self.assertEqual(edition.gameweek, target)
+        self.assertEqual(edition.bank.metadata['history_through_gameweek'], old - 1)
+        self.assertTrue(all(edition.project(pid,target)['xpts'] is not None for pid in edition.roster))
+        self.assertFalse(any(f['event']==old and f['finished'] for f in self.inputs['fixtures']))
+        self.assertTrue(any(f['event']==old and not f['started'] for f in fixtures))
+
+        # Incomplete results must never enter the selected history.
+        polluted_history = dict(capture['live'], **{str(old): capture['live'][str(old-1)]})
+        polluted = json.dumps(dict(forecast, planning_history=dict(
+            forecast['planning_history'], live=polluted_history))).encode()
+        with self.assertRaises(EditionUnavailable):
+            open_candidate(**dict(inputs, forecast=gzip.compress(polluted),
+                                  forecast_receipt=dict(receipt, forecast_sha256=sha256(polluted).hexdigest())))
+
+        # The pre-deadline edition already covers next week. Use only its
+        # forward rows, and still enforce freshness when the publisher is late.
+        prior = json.loads(gzip.decompress(self.inputs['forecast']))
+        captured = current_end - timedelta(minutes=30)
+        prior['metadata']['calculated_at'] = captured.isoformat()
+        prior['planning_history'] = dict(forecast['planning_history'],
+            next_gameweek=old, source_snapshot_at=captured.isoformat(), live=capture['live'])
+        prior_raw = json.dumps(prior).encode()
+        prior_receipt = dict(self.inputs['forecast_receipt'], planning_history=True,
+            calculated_at=captured.isoformat(), forecast_sha256=sha256(prior_raw).hexdigest())
+        rollover = dict(inputs, forecast=gzip.compress(prior_raw), forecast_receipt=prior_receipt)
+        self.assertEqual(open_candidate(**rollover).project(1,target), edition.project(1,target))
+        self.assertEqual(open_team_edition(**rollover).gameweek,target)
+        with self.assertRaises(EditionUnavailable) as stale:
+            open_candidate(**dict(rollover, now=captured+timedelta(hours=12)))
+        self.assertEqual(stale.exception.code,'STALE_EDITION')
 
     def test_manual_scenario_and_unavailable(self):
         default=self.edition.project(1,16)

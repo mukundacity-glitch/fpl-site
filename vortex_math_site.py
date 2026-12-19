@@ -88,14 +88,26 @@ def project_window(edition, player_id, team_id, start, horizon, teams, *, minute
 
 def decision_ready(player, indices):
     weeks=player.get("weeks",[])
-    return all(0<=i<len(weeks) and available(weeks[i].get("xpts")) and
-               available(weeks[i].get("xmins",player.get("xmins"))) for i in indices)
+    return all(0<=i<len(weeks) and weeks[i].get("coverage")!="pending" and
+               available(weeks[i].get("xpts")) and available(weeks[i].get("xmins")) for i in indices)
 
 
 def decision_pool(pool, indices, *, required=()):
     indices=tuple(indices)
     eligible=[p for p in pool if decision_ready(p,indices)]
     eligible_ids={p["id"] for p in eligible}
+    if not eligible and pool and indices:
+        # Preserve a shared upstream blocker instead of making unsettled
+        # history look like an isolated player-coverage problem.
+        diagnostics = [
+            (note.get("code"), note.get("source_ref"))
+            for p in pool for i in indices if 0 <= i < len(p.get("weeks", []))
+            for note in (p["weeks"][i].get("diagnostics") or [{}])
+        ]
+        if len(diagnostics) == len(pool) * len(indices) and len(set(diagnostics)) == 1:
+            code, ref = diagnostics[0]
+            if code == "HISTORY_PENDING":
+                raise EditionUnavailable("Required gameweek history is unsettled", code=code, source_ref=ref)
     if not eligible or not set(required).issubset(eligible_ids):
         raise EditionUnavailable("DATA NOTE: Vortex FPL Data predictions unavailable for required players",
                                  code="COVERAGE_GAP")

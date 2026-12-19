@@ -19,7 +19,7 @@ from tempfile import TemporaryDirectory
 from urllib.request import Request, urlopen
 
 REPOSITORY = 'mukundacity-glitch/MY-FPL-DATA'
-ENGINE_COMMIT = '207abcb2ff2fed68a50715c2342898882630be0f'
+ENGINE_COMMIT = '8f41a94074d2eefc5ba7ccd84d2ee0dfaa0ea62a'
 # SHA-256 calculated from source bytes independently matched to every Git blob
 # at ENGINE_COMMIT. Pinning a package version alone is insufficient.
 _ENGINE_FILES = {
@@ -33,7 +33,7 @@ _ENGINE_FILES = {
     '_core/fpl_scoring.py': '971896f8ca997c5f5feebab2146cdab9f5cf5947f3c3bfb7d6fa6666720b912a',
     '_core/player.py': '0903272602d79a04acd4c3d8f0614767ce6e945eb7a5c0b46e8191aba6c74079',
     '_core/point_in_time.py': '357b8e679aad203222cfa1b5955d320c9f954f70e3e29f25b3d5c3aa91cc6bb3',
-    'metrics.py': '13ab5414ba70e80c0403298dd81ac151b68d83905777e858c68ca2200f830d29',
+    'metrics.py': '7465162337f2cd4dfaeaaf37d6612eb7e422cdc547ebbdb8161f3d6eeb2851f6',
 }
 SOURCE_NAME = 'Vortex FPL Data'
 ARCHIVE = 'independent_data/archive/latest.json.gz'
@@ -58,14 +58,14 @@ class EditionUnavailable(RuntimeError):
             'RUN_MISMATCH': 'Archive and forecast come from different calculation runs. Publish both from one verified run.',
             'RECEIPT_INVALID': 'An archive or forecast receipt is incomplete, invalid, or does not match its data digest.',
             'STALE_EDITION': 'The forecast edition is stale or does not match the current season, deadline, or gameweek.',
-            'HISTORY_PENDING': 'Player forecasts are waiting for the required gameweek to settle and for Vortex FPL Data to refresh the verified player history.',
+            'HISTORY_PENDING': 'Vortex FPL Data has not published matching settled history for this forecast edition.',
             'ROSTER_CHANGED': 'The current official player or club roster differs from the captured edition.',
             'FIXTURE_CHANGED': 'The current official fixture schedule differs from the captured edition.',
             'ENGINE_INVALID': 'The installed Vortex Math source does not match the approved package pin.',
             'INPUT_UNAVAILABLE': 'A required Vortex FPL Data input could not be retrieved or validated.',
             'COVERAGE_GAP': 'One or more required player forecasts are unavailable. Review the affected player or fixture.',
         }
-        action = ('wait for official settlement and the verified archive refresh' if self.code == 'HISTORY_PENDING'
+        action = ('refresh the matching settled history in Vortex FPL Data' if self.code == 'HISTORY_PENDING'
                   else 'repair the canonical edition; do not substitute legacy forecasts')
         return {'code': self.code, 'reason': reasons.get(self.code, reasons['INPUT_UNAVAILABLE']),
                 'source_ref': self.source_ref, 'source': SOURCE_NAME, 'consumer': 'fpl-site',
@@ -118,7 +118,7 @@ def fetch_inputs(fetch=_get, *, include_archive=True):
     base = 'https://raw.githubusercontent.com/' + REPOSITORY + '/' + sha + '/'
     result = dict(source_ref=sha, forecast=fetch(base+FORECAST, 20_000_000),
                   forecast_receipt=_json(fetch(base+FORECAST_RECEIPT, 128_000), 128_000))
-    if include_archive:
+    if include_archive and not result['forecast_receipt'].get('planning_history'):
         result.update(archive=fetch(base+ARCHIVE, 8_000_000),
                       archive_receipt=_json(fetch(base+ARCHIVE_RECEIPT, 128_000), 128_000))
     return result
@@ -151,37 +151,53 @@ class TeamEdition:
         return self.rows.get((team_id, gameweek), ())
 
 
+def _forecast_document(forecast, receipt, source_ref, bootstrap, clock):
+    raw = _decompressed(forecast, 100_000_000)
+    if receipt['schema_version'] != 1 or receipt['scope'] != 'verified_live_draft_no_consumer_activation' or _digest(raw) != receipt['forecast_sha256']:
+        raise EditionUnavailable('Invalid forecast receipt', code='RECEIPT_INVALID', source_ref=source_ref)
+    doc = _json(raw, 100_000_000)
+    meta = doc['metadata']
+    keys = ('season', 'start_gameweek', 'through_gameweek', 'calculated_at', 'target_deadline', 'provider_commit', 'selected_math')
+    if (meta['scope'] != 'fresh_draft_forecast_no_model_promotion' or any(meta[k] != receipt[k] for k in keys)
+            or meta['official_source_sha256'] != receipt['source_sha256']
+            or not re.fullmatch(r'[0-9a-f]{40}', receipt['provider_commit'])
+            or not re.fullmatch(r'[0-9a-f]{40}', receipt['engine_commit'])
+            or receipt['rows'] != {k: len(v) for k, v in doc['tables'].items()}):
+        raise EditionUnavailable('Forecast metadata disagrees', code='RECEIPT_INVALID', source_ref=source_ref)
+    start = receipt['start_gameweek']
+    events = {e['id']: e for e in bootstrap['events']}
+    year = int(events[1]['deadline_time'][:4])
+    deadline, checked = instant(receipt['target_deadline']), instant(receipt['calculated_at'])
+    active = deadline_gameweek(events.values(), now=clock)
+    replay = receipt.get('planning_history') is True
+    rolling = replay and active == start + 1 and deadline <= clock
+    if (type(start) is not int or not 1 <= start <= 38 or receipt['through_gameweek'] != 38
+            or (active != start and not rolling)
+            or receipt['season'] != f'{year}-{(year+1)%100:02d}' or instant(events[start]['deadline_time']) != deadline
+            or not checked < deadline or not checked <= clock < checked + timedelta(hours=12)):
+        raise EditionUnavailable('Wrong team forecast window', code='STALE_EDITION', source_ref=source_ref)
+    if ('planning_history' in doc) != replay:
+        raise EditionUnavailable('Planning history receipt disagrees', code='RECEIPT_INVALID', source_ref=source_ref)
+    return doc, active
+
+
+def deadline_gameweek(events, *, now=None):
+    clock = now or datetime.now(timezone.utc)
+    future = [(instant(e['deadline_time']), e['id']) for e in events
+              if e.get('deadline_time') and instant(e['deadline_time']) > clock]
+    return min(future)[1] if future else None
+
+
 def open_team_edition(*, forecast, forecast_receipt, source_ref, bootstrap, fixtures, now=None):
     """Replay current team rows using the pinned library and official future fixtures."""
     try:
         engine = _verified_engine(source_ref)
         receipt = forecast_receipt
-        raw = _decompressed(forecast, 100_000_000)
-        if receipt['schema_version'] != 1 or receipt['scope'] != 'verified_live_draft_no_consumer_activation' or _digest(raw) != receipt['forecast_sha256']:
-            raise EditionUnavailable('Invalid forecast receipt', code='RECEIPT_INVALID', source_ref=source_ref)
-        doc = _json(raw, 100_000_000)
-        meta = doc['metadata']
-        keys = ('season', 'start_gameweek', 'through_gameweek', 'calculated_at', 'target_deadline', 'provider_commit', 'selected_math')
-        if (meta['scope'] != 'fresh_draft_forecast_no_model_promotion' or any(meta[k] != receipt[k] for k in keys)
-                or meta['official_source_sha256'] != receipt['source_sha256']
-                or not re.fullmatch(r'[0-9a-f]{40}', receipt['provider_commit'])
-                or not re.fullmatch(r'[0-9a-f]{40}', receipt['engine_commit'])
-                or receipt['rows'] != {k: len(v) for k, v in doc['tables'].items()}):
-            raise EditionUnavailable('Forecast metadata disagrees', code='RECEIPT_INVALID', source_ref=source_ref)
-        start = receipt['start_gameweek']
-        events = {e['id']: e for e in bootstrap['events']}
-        clock = now or datetime.now(timezone.utc)
-        year = int(events[1]['deadline_time'][:4])
-        deadline, checked = instant(receipt['target_deadline']), instant(receipt['calculated_at'])
-        if (type(start) is not int or not 1 <= start <= 38 or receipt['through_gameweek'] != 38
-                or [e['id'] for e in events.values() if e.get('is_next')] != [start]
-                or receipt['season'] != f'{year}-{(year+1)%100:02d}' or instant(events[start]['deadline_time']) != deadline
-                or not checked <= clock < min(deadline, checked + timedelta(hours=12))):
-            raise EditionUnavailable('Wrong team forecast window', code='STALE_EDITION', source_ref=source_ref)
+        doc, start = _forecast_document(forecast, receipt, source_ref, bootstrap, now or datetime.now(timezone.utc))
         clubs = _identity(bootstrap['teams'], ('code',))
         scheduled = [f for f in fixtures if f.get('event') is not None and f['event'] >= start and f.get('kickoff_time')]
         official = {f['id']: f for f in scheduled}
-        forecasts = doc['tables']['team_fixture']
+        forecasts = [r for r in doc['tables']['team_fixture'] if r['gameweek'] >= start]
         if len(official) != len(scheduled) or len(forecasts) != len(official) or {r['fixture_id'] for r in forecasts} != set(official):
             raise EditionUnavailable('Team forecast schedule has changed', code='FIXTURE_CHANGED', source_ref=source_ref)
         rows = defaultdict(list)
@@ -287,12 +303,28 @@ class CandidateEdition:
                     source=SOURCE_NAME,source_ref=self.source_ref,diagnostics=[note])
 
 
-def open_candidate(*, archive, archive_receipt, forecast, forecast_receipt, source_ref,
-                   bootstrap, fixtures, now=None):
+def open_candidate(*, forecast, forecast_receipt, source_ref, bootstrap, fixtures,
+                   archive=None, archive_receipt=None, now=None):
     """Verify both artifacts and live fixture/roster identity; open the canonical player bank."""
     try:
         metrics = _verified_engine(source_ref)
         now = now or datetime.now(timezone.utc)
+        doc, gw = _forecast_document(forecast, forecast_receipt, source_ref, bootstrap, now)
+        planning_deadline = next(e['deadline_time'] for e in bootstrap['events'] if e['id']==gw)
+        if forecast_receipt.get('planning_history') is True:
+            replay = doc['planning_history']
+            if planning_deadline != next(e['deadline_time'] for e in replay['bootstrap']['events'] if e['id']==gw):
+                raise EditionUnavailable('Official planning deadline changed', code='STALE_EDITION', source_ref=source_ref)
+            changed = _check_replay_identity(replay, bootstrap, fixtures, gw, source_ref)
+            with TemporaryDirectory(prefix='vortex-inputs-') as directory:
+                path = Path(directory)/'forecast.gz'
+                path.write_bytes(forecast)
+                bank = metrics.open_planning_bank(path, forecast_sha256=forecast_receipt['forecast_sha256'],
+                                                  season=forecast_receipt['season'], gameweek=gw, now=now)
+            return CandidateEdition(bank, source_ref, forecast_receipt['calculated_at'],
+                                    planning_deadline,{p['id']:p for p in bootstrap['elements']},
+                                    changed,{f['id']:f for f in fixtures})
+
         archive_receipt = dict(archive_receipt)
         forecast_receipt = dict(forecast_receipt)
         if len(archive)>8_000_000 or len(forecast)>20_000_000:
@@ -305,24 +337,11 @@ def open_candidate(*, archive, archive_receipt, forecast, forecast_receipt, sour
         if archive_receipt['source_commit'] != forecast_receipt['provider_commit']:
             raise EditionUnavailable('Archive/forecast provider mismatch', code='PROVIDER_MISMATCH', source_ref=source_ref)
         archive_doc = _json(_decompressed(archive, 25_000_000), 25_000_000)
-        forecast_raw = _decompressed(forecast, 100_000_000)
-        if forecast_receipt['forecast_sha256'] != _digest(forecast_raw):
-            raise EditionUnavailable('Forecast receipt hash mismatch', code='RECEIPT_INVALID', source_ref=source_ref)
-        del forecast_raw
-        gw = forecast_receipt['start_gameweek']
-        events = {e['id']:e for e in bootstrap['events']}
-        year = int(events[1]['deadline_time'][:4]); season = f'{year}-{(year+1)%100:02d}'
-        deadline = instant(events[gw]['deadline_time'])
-        calculated = instant(forecast_receipt['calculated_at'])
-        if ([e['id'] for e in events.values() if e.get('is_next')] != [gw]
-                or season != forecast_receipt['season']
-                or deadline != instant(forecast_receipt['target_deadline'])
-                or not calculated <= now < min(deadline, calculated+timedelta(hours=12))
-                or archive_doc['source_commit'] != forecast_receipt['provider_commit']):
+        if archive_doc['source_commit'] != forecast_receipt['provider_commit']:
             raise EditionUnavailable('Wrong gameweek, deadline, season, or freshness', code='STALE_EDITION', source_ref=source_ref)
         if archive_doc['review_confirmed'] is not True or not review_complete:
-            # The publisher can have every fixture accounted for while FPL
-            # is still reviewing gameweek results. Never replay that archive.
+            # A partial archive can supply the same settled prefix the forecast
+            # used. The engine independently checks every included round.
             period = archive_doc.get('period') or {}
             pending = archive_receipt.get('pending_fixture_ids')
             if (archive_doc['review_confirmed'] is not False or period.get('provisional') is not True
@@ -330,7 +349,9 @@ def open_candidate(*, archive, archive_receipt, forecast, forecast_receipt, sour
                     or review_complete != (not pending)
                     or any(archive_doc[key] != archive_receipt[key] for key in ('through_gameweek', 'next_gameweek'))):
                 raise EditionUnavailable('Archive review metadata disagrees', code='RECEIPT_INVALID', source_ref=source_ref)
-            raise EditionUnavailable('Player archive review is provisional', code='HISTORY_PENDING', source_ref=source_ref)
+            history = doc['metadata']['settled_history_gameweeks']
+            if not history or history[-1] >= archive_doc['through_gameweek']:
+                raise EditionUnavailable('No settled history for the forecast cutoff', code='HISTORY_PENDING', source_ref=source_ref)
         if archive_receipt['next_gameweek'] != gw or archive_receipt['through_gameweek'] != gw-1:
             code = 'HISTORY_PENDING' if archive_receipt['through_gameweek'] < gw-1 else 'RUN_MISMATCH'
             raise EditionUnavailable('Player archive is for a different cutoff', code=code, source_ref=source_ref)
@@ -339,29 +360,33 @@ def open_candidate(*, archive, archive_receipt, forecast, forecast_receipt, sour
                 or model_receipt['run_attempt'] != forecast_receipt['run_attempt']
                 or model_receipt['commit'] != forecast_receipt['engine_commit']):
             raise EditionUnavailable('Archive and forecast run mismatch', code='RUN_MISMATCH', source_ref=source_ref)
-        live_players = bootstrap['elements']
-        captured_players = archive_doc['bootstrap']['elements']
-        ids = ('code','team','element_type')
-        if _identity(live_players, ids) != _identity(captured_players, ids):
-            raise EditionUnavailable('Official player identities changed', code='ROSTER_CHANGED', source_ref=source_ref)
-        if _identity(bootstrap['teams'], ('code',)) != _identity(archive_doc['bootstrap']['teams'],('code',)):
-            raise EditionUnavailable('Official club identities changed', code='ROSTER_CHANGED', source_ref=source_ref)
-        if _fixture_ids(fixtures,gw) != _fixture_ids(archive_doc['fixtures'],gw):
-            raise EditionUnavailable('Official fixture identities changed', code='FIXTURE_CHANGED', source_ref=source_ref)
-        captured_avail = _identity(captured_players, ('status','chance_of_playing_next_round'))
-        live_avail = _identity(live_players, ('status','chance_of_playing_next_round'))
-        changed = frozenset(i for i in live_avail if live_avail[i] != captured_avail[i])
+        changed = _check_replay_identity(archive_doc, bootstrap, fixtures, gw, source_ref)
         with TemporaryDirectory(prefix='vortex-inputs-') as directory:
             a, f = Path(directory)/'archive.gz', Path(directory)/'forecast.gz'
             a.write_bytes(archive); f.write_bytes(forecast)
             bank = metrics.open_bank(a,f,archive_sha256=archive_receipt['sha256'],
                                      forecast_sha256=forecast_receipt['forecast_sha256'],
-                                     season=season,gameweek=gw,now=now)
+                                     season=forecast_receipt['season'],gameweek=gw,now=now)
         return CandidateEdition(bank,source_ref,forecast_receipt['calculated_at'],
-                                forecast_receipt['target_deadline'],{p['id']:p for p in live_players},
+                                forecast_receipt['target_deadline'],{p['id']:p for p in bootstrap['elements']},
                                 changed,{f['id']:f for f in fixtures})
     except (OSError, KeyError, ValueError, TypeError, OverflowError) as exc:
         raise EditionUnavailable('Vortex FPL Data candidate inputs unavailable or invalid: '+str(exc)) from exc
+
+
+def _check_replay_identity(replay, bootstrap, fixtures, gameweek, source_ref):
+    captured = replay['bootstrap']
+    fields = ('code','team','element_type')
+    if _identity(bootstrap['elements'], fields) != _identity(captured['elements'], fields):
+        raise EditionUnavailable('Official player identities changed', code='ROSTER_CHANGED', source_ref=source_ref)
+    if _identity(bootstrap['teams'], ('code',)) != _identity(captured['teams'], ('code',)):
+        raise EditionUnavailable('Official club identities changed', code='ROSTER_CHANGED', source_ref=source_ref)
+    if _fixture_ids(fixtures,gameweek) != _fixture_ids(replay['fixtures'],gameweek):
+        raise EditionUnavailable('Official fixture identities changed', code='FIXTURE_CHANGED', source_ref=source_ref)
+    availability = ('status','chance_of_playing_next_round')
+    captured_availability = _identity(captured['elements'], availability)
+    return frozenset(i for i, value in _identity(bootstrap['elements'], availability).items()
+                     if value != captured_availability[i])
 
 
 def current_candidate(bootstrap, fixtures, *, now=None):

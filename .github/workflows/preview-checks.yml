@@ -44,7 +44,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: mukundacity-glitch/MY-FPL-DATA
-          ref: 207abcb2ff2fed68a50715c2342898882630be0f
+          ref: 8f41a94074d2eefc5ba7ccd84d2ee0dfaa0ea62a
           path: canonical-engine
           persist-credentials: false
           sparse-checkout-cone-mode: false

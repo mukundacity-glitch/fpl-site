@@ -45,7 +45,8 @@ const {execFileSync}=require('node:child_process');
 
    if(url.pathname==='/api/home-fixtures'){
      const gw=Number(url.searchParams.get('gw')||15);
-     const fixtures=gw===15?[{id:1,event:15,team_h:1,team_a:2,kickoff_time:'2026-12-15T20:00:00Z',started:true,finished:true,team_h_score:2,team_a_score:1}]:
+     const fixtures=gw===15?[{id:1,event:15,team_h:1,team_a:2,kickoff_time:'2026-12-15T20:00:00Z',started:true,finished:true,team_h_score:2,team_a_score:1},
+       {id:2,event:15,team_h:3,team_a:4,kickoff_time:'2026-12-16T20:00:00Z',started:false,finished:false}]:
        gw===16?marketMatches.map(m=>({id:m.id,event:16,team_h:m.home,team_a:m.away,kickoff_time:'2026-12-19T20:00:00Z',started:false,finished:false})):[];
      return route.fulfill({json:{gameweek:gw,current_gameweek:15,next_gameweek:16,source:'Official FPL',stale:false,fixtures,
        teams:marketTeams}});
@@ -619,6 +620,25 @@ const {execFileSync}=require('node:child_process');
       assert(await page.locator('#tabsBottom').evaluate(e=>e.scrollWidth<=e.clientWidth+1),'footer overflow '+id+' '+width);
     }
   }
+  await page.setViewportSize({width:320,height:740});
+  const chipMenu=page.locator('#moreBtn'),chipLink=page.locator('#moreMenu [data-tab=chips]');
+  await chipMenu.focus();
+  await page.keyboard.press('Enter');
+  assert.equal(await chipMenu.getAttribute('aria-expanded'),'true');
+  assert(await page.locator('#moreMenu').evaluate(p=>p.contains(document.activeElement)));
+  await page.keyboard.press('Escape');
+  assert.equal(await chipMenu.getAttribute('aria-expanded'),'false');
+  await page.keyboard.press('Enter');
+  await chipLink.focus();
+  await page.keyboard.press('Enter');
+  assert.equal(await chipLink.getAttribute('aria-current'),'page');
+  assert(await chipMenu.evaluate(e=>document.activeElement===e));
+  const chips=page.locator('#chips');
+  assert(await chips.getByRole('heading',{name:'CHIP STRATEGY'}).isVisible());
+  assert.equal(await chips.locator('#strategyRisk').count(),0);
+  assert.match(await chips.textContent(),/Recommendations use expected points/);
+  assert(await chips.locator('.strategyControls').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+  await page.setViewportSize({width:1440,height:900});
   await page.evaluate(()=>showTab('settings'));
   const settingsButton=page.locator('#settings .btn.primary').first();
   assert.equal(await settingsButton.evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(8, 125, 96)');
@@ -914,6 +934,9 @@ const {execFileSync}=require('node:child_process');
   await page.setViewportSize({width:1440,height:900});
   await page.evaluate(()=>vxDashPaint());
   await page.locator('#vxDashMatches').getByText('2 – 1',{exact:true}).waitFor();
+  const matches=page.locator('#vxDashMatches');
+  assert.deepEqual(await matches.locator('.vxDashFixtureGroup').allTextContents(),['Results','Still to play']);
+  assert.equal(await matches.locator('time').getAttribute('datetime'),'2026-12-16T20:00:00Z');
   await page.setViewportSize({width:1366,height:768});
   await page.evaluate(()=>window.scrollTo(0,0));
   assert(await page.locator('#pitch .homeHero').evaluate(hero=>{

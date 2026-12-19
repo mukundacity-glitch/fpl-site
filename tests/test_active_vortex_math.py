@@ -31,12 +31,31 @@ class ActiveVortexMathTests(unittest.TestCase):
         self.addCleanup(patch.stopall)
         patch.object(app,'bootstrap',new_callable=AsyncMock,return_value=self.boot).start()
         patch.object(app,'fixtures',new_callable=AsyncMock,return_value=self.fx).start()
+        patch.object(app,'deadline_gameweek',
+                     side_effect=lambda events: vortex_math_bridge.deadline_gameweek(
+                         events, now=fixture.CandidateTests.inputs['now'])).start()
         if isinstance(edition,Exception):
             patch.object(app,'current_candidate',side_effect=edition).start()
             patch.object(app,'current_team_edition',side_effect=edition).start()
         else:
             patch.object(app,'current_candidate',return_value=edition).start()
             patch.object(app,'current_team_edition',return_value=edition).start()
+
+    def request(self, path, payload=None):
+        env = {}
+        setup_testing_defaults(env)
+        password = "unit-test-only-vortex-forecast-access"
+        env.update(PATH_INFO=path,
+                   HTTP_AUTHORIZATION="Basic " + b64encode(f"vortex:{password}".encode()).decode())
+        if payload is not None:
+            body = json.dumps(payload).encode()
+            env.update(REQUEST_METHOD="POST", CONTENT_TYPE="application/json",
+                       CONTENT_LENGTH=str(len(body)), **{"wsgi.input": io.BytesIO(body)})
+        response = []
+        with patch.dict(os.environ, {"VERCEL": "", "VERCEL_ENV": "", "VERCEL_PROJECT_ID": "",
+                                     "VORTEX_PREVIEW_PASSWORD": password}):
+            data = json.loads(b"".join(web_app(env, lambda status, headers: response.append(status))))
+        return response[0], data
 
     def test_active_pool_has_exact_full_horizon_values_and_source(self):
         self.patches(self.edition)
@@ -81,6 +100,28 @@ class ActiveVortexMathTests(unittest.TestCase):
         self.assertEqual(status['verified_player_forecast_gameweeks'],[])
         self.assertEqual(status['fdr_record_gameweeks'],list(range(16,26)))
         self.assertTrue(all(p['next_xpts'] is None for p in pool))
+
+    def test_hosted_decisions_preserve_the_shared_settlement_blocker(self):
+        self.patches(self.edition)
+        pending = EditionUnavailable("Unsettled official gameweek", code="HISTORY_PENDING",
+                                     source_ref=self.edition.source_ref)
+        routes = {
+            "/api/optimize": {"horizon": 1},
+            "/api/transfers": {"horizon": 1},
+            "/api/planner-paths": {"horizon": 1},
+            "/api/chips": {"horizon": 1},
+            "/api/chip-strategy": {"mode": "FH"},
+            "/api/chip-strategy-recalc": {"mode": "FH"},
+            "/api/chip-candidates": {"mode": "FH"},
+        }
+        with patch.object(app, "current_candidate", side_effect=pending):
+            for path, payload in routes.items():
+                with self.subTest(path=path):
+                    status, data = self.request(path, payload)
+                    self.assertEqual(status, "503 Service Unavailable")
+                    self.assertEqual(data["diagnostics"], [pending.diagnostic])
+                    self.assertNotIn("players", data)
+                    self.assertNotIn("paths", data)
 
     def test_pitch_rotation_endpoint_renders_canonical_odds_for_both_sides(self):
         self.patches(self.edition)
@@ -178,13 +219,14 @@ class ActiveVortexMathTests(unittest.TestCase):
         self.assertNotIn(bad,decision_pool([bad,eligible[1]],[0]))
         with self.assertRaises(EditionUnavailable):
             decision_pool([bad,eligible[1]],[0],required=[bad["id"]])
+        missing_minutes = dict(p, weeks=[dict(xpts=3)])
+        with self.assertRaises(EditionUnavailable):
+            decision_pool([missing_minutes],[0])
 
     def test_deterministic_free_hit_is_legal_and_has_no_fabricated_distribution(self):
-        from types import SimpleNamespace
         self.patches(self.edition)
-        req=SimpleNamespace(mode="FH",budget=1000,horizon=1,risk="balanced",
-            bench_policy="balanced",lock_ids=[],avoid_ids=[],xmins_overrides={})
-        out=asyncio.run(app.chip_strategy(req))
+        status, out = self.request("/api/chip-strategy", {"mode":"FH","budget":1000,"horizon":1})
+        self.assertEqual(status, "200 OK")
         self.assertEqual(len(out["players"]),15)
         self.assertTrue(app.valid_squad(out["players"]))
         self.assertLessEqual(out["used"],1000)

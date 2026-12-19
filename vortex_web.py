@@ -347,7 +347,61 @@ async function vxLoadTeamMatrix(force=false){""")
                     ("(m.start_prob||0)<.70","m.start_prob!=null&&m.start_prob<.70"),
                     ("${p.xmins}m","${p.xmins==null?'—':p.xmins+'m'}")):
         page=page.replace(old,new)
-    return apply_forecast_availability(page)
+    return apply_navigation_accessibility(apply_forecast_availability(page))
+
+
+def apply_navigation_accessibility(page):
+    page = _replace_once(page, '<nav class="footer">', '<nav class="footer" aria-label="Primary navigation">')
+    page = _replace_between(page, "function tabs(){", "function moreSync(", """function tabs(){
+ const labels=Object.fromEntries(TABS);
+ const item=(id,label,style)=>`<button class="${style}" data-tab="${id}" aria-controls="${id}">${label}</button>`;
+ const footer=document.querySelector('.footer');
+ $('#tabsBottom').innerHTML=PRIMARY_TABS.map(id=>item(id,labels[id],'tab')).join('')
+  +'<button class="tab" id="moreBtn" aria-expanded="false" aria-controls="moreMenu">More ▴</button>';
+ let panel=$('#moreMenu');
+ if(!panel){
+  panel=document.createElement('div');
+  panel.id='moreMenu';
+  panel.className='moreMenu';
+  footer.prepend(panel);
+ }
+ panel.innerHTML=TABS.filter(([id])=>!PRIMARY_TABS.includes(id)).map(([id,label])=>item(id,label,'moreItem')).join('');
+ const more=$('#moreBtn');
+ more.onclick=()=>{
+  const open=panel.classList.toggle('open');
+  more.setAttribute('aria-expanded',String(open));
+  if(open)(panel.querySelector('[aria-current="page"]')||panel.querySelector('button'))?.focus();
+ };
+ panel.onkeydown=event=>{
+  if(event.key!=='Escape')return;
+  event.preventDefault();
+  event.stopPropagation();
+  panel.classList.remove('open');
+  more.setAttribute('aria-expanded','false');
+  more.focus();
+ };
+ footer.querySelectorAll('[data-tab]').forEach(button=>{
+  button.onclick=()=>showTab(button.dataset.tab);
+ });
+ moreSync(document.querySelector('main > .page.active')?.id||'pitch');
+}
+""")
+    return _replace_between(page, "function moreSync(", "function showTab(", """function moreSync(id){
+ const panel=$('#moreMenu'),more=$('#moreBtn');
+ if(panel?.contains(document.activeElement))more?.focus();
+ panel?.classList.remove('open');
+ if(more){
+  more.setAttribute('aria-expanded','false');
+  more.classList.toggle('active',!PRIMARY_TABS.includes(id));
+ }
+ document.querySelectorAll('.footer [data-tab]').forEach(button=>{
+  const current=button.dataset.tab===id;
+  button.classList.toggle('active',current);
+  if(current)button.setAttribute('aria-current','page');
+  else button.removeAttribute('aria-current');
+ });
+}
+""")
 
 
 def apply_forecast_availability(page):
@@ -457,6 +511,16 @@ function insXp(p,n){return horizonXP(p,n)}
     for metric in ("c.strategy.start_prob", "c.strategy.p10plus"):
         page = _replace_once(page, f"${{Math.round(({metric}||0)*100)}}%",
                              f"${{vxForecastPercent({metric})}}")
+    page = _replace_between(page, '<label>Risk profile<select id="strategyRisk"', '<label>Bench policy', '')
+    page = _replace_once(page, "function strategyRisk(){return $('#strategyRisk')?.value||'balanced'}",
+                         "function strategyRisk(){return 'balanced'}")
+    page = _replace_once(page,
+        "Uses the same VORTEX xPts/xMins engine, official FPL rules and main-pitch assets. Balanced is recommended; Aggressive adds controlled one-week ceiling/CoVar without forcing weak stacks.",
+        "Recommendations use expected points. Start and haul probabilities, score ranges and club correlations are pending validation.")
+    page = _replace_once(page, "${Math.round((corr.largest_team_share||0)*100)}%",
+                         "${vxForecastPercent(corr.largest_team_share)}")
+    page = _replace_once(page, "Club exposure: ${esc(exp||'diversified')} · CoVar adjustment ${(+corr.adjustment||0).toFixed(2)}.",
+                         "Club exposure: ${esc(exp||'—')}.")
     return page
 
 
@@ -538,7 +602,11 @@ async def home_fixture_feed(gameweek=None):
     if team_ids != {t["id"] for t in teams}:
         raise ValueError("Published team identities are incomplete.")
     stamp = vortex.CACHE_META.get("fixtures/", 0)
-    next_week = next((e["id"] for e in boot.get("events", []) if e.get("is_next")), None)
+    from vortex_math_bridge import deadline_gameweek
+    events = boot.get("events", [])
+    next_week = deadline_gameweek(events)
+    if not any(e.get("deadline_time") for e in events):
+        next_week = next((e["id"] for e in events if e.get("is_next")), None)
     return {"gameweek": gameweek, "current_gameweek": current_week, "next_gameweek": next_week,
             "fixtures": fixtures, "teams": teams,
             "fetched_at": stamp or None, "stale": not stamp or time.time() - stamp > 180,

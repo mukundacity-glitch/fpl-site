@@ -51,7 +51,7 @@ from dataclasses import dataclass
 from typing import Any, Iterable
 
 # Pinned, locally bundled MY-FPL-DATA release; no runtime download or model substitution.
-from vortex_math_bridge import SOURCE_NAME, EditionUnavailable, current_team_edition
+from vortex_math_bridge import SOURCE_NAME, EditionUnavailable, current_team_edition, deadline_gameweek
 from vortex_math_site import current_candidate, fixture_rows, project_window, decision_pool, decision_ready
 from vortex_math._core.player import _f, _clamp
 XPTS_MODEL = SOURCE_NAME
@@ -211,16 +211,13 @@ def current_or_next_gw(boot: dict[str, Any]) -> int:
 
 
 def next_planning_gw(boot: dict[str, Any]) -> int:
-    """Return the next gameweek for forward planning.
-
-    Prefer FPL's explicit ``is_next`` flag so the Home fixture matrix never
-    starts on the currently active gameweek.  The fallbacks keep the matrix
-    usable during brief API transition states between gameweeks.
-    """
+    """Follow the earliest future deadline even when FPL's flags lag."""
     events = sorted(
         (e for e in boot.get("events", []) if e.get("id") is not None),
         key=lambda e: int(e["id"]),
     )
+    if any(e.get("deadline_time") for e in events):
+        return deadline_gameweek(events) or int(events[-1]["id"])
     for e in events:
         if e.get("is_next"):
             return int(e["id"])
@@ -1819,7 +1816,8 @@ async def model_feed_status():
         weeks=list(range(gw,min(gw+10,39)))
         return {'target_gw':gw,'source':SOURCE_NAME,'verified_player_count':verified,'total_players':count,
                 'verified_player_forecast_gameweeks':[gw],'fdr_record_gameweeks':weeks,
-                'metadata':{'source_ref':edition.source_ref,'forecast_at':edition.calculated_at},
+                'metadata':{'source_ref':edition.source_ref,'forecast_at':edition.calculated_at,
+                            'history_through_gameweek':edition.bank.metadata['history_through_gameweek']},
                 'status':'ok' if verified==count else 'partial','message':SOURCE_NAME,
                 'full_10gw_advanced_available':False,'note':'Current canonical edition; missing coverage is never substituted.'}
     except EditionUnavailable as exc:
