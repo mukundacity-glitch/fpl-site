@@ -948,11 +948,21 @@ const {execFileSync}=require('node:child_process');
      await page.evaluate(()=>window.scrollTo(0,0));
      const size=await marketPanel.evaluate(panel=>{
        const title=panel.querySelector('h3'),board=panel.querySelector('.vxHomeMarket'),bounds=panel.getBoundingClientRect();
+       const opponents=[...board.querySelectorAll('.vxMarketOpponent')];
+       const opponentClips=opponents.filter(opponent=>{
+         const range=document.createRange();
+         range.selectNodeContents(opponent);
+         const text=range.getBoundingClientRect(),cell=opponent.closest('th').getBoundingClientRect();
+         return text.width===0||text.left<cell.left-1||text.right>cell.right+1;
+       }).length;
+       const second=opponents[1],club=second.previousElementSibling.getBoundingClientRect();
        return {nowrap:getComputedStyle(title).whiteSpace==='nowrap',title:[title.scrollWidth,title.clientWidth],
          board:[board.scrollWidth,board.clientWidth],bottom:bounds.bottom,
-         viewport:document.querySelector('.footer')?.getBoundingClientRect().top??innerHeight};
+         viewport:document.querySelector('.footer')?.getBoundingClientRect().top??innerHeight,
+         opponentClips,secondLine:second.getBoundingClientRect().top>=club.bottom-1};
      });
      assert(size.nowrap&&size.title[0]<=size.title[1]+1&&size.board[0]<=size.board[1]+1&&
+       size.opponentClips===0&&(width>390||size.secondLine)&&
        (width<850||size.bottom<=size.viewport),'Home market board fits at '+width+' '+JSON.stringify(size));
    }
    await page.setViewportSize({width:1440,height:900});
