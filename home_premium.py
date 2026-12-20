@@ -18,11 +18,11 @@ RENDER_PAIRS = [
   ],
   [
     "let head=`${topSummary()}${idBar}${homePlanBanner()}${chipBar()}`;",
-    "let head=`<div class=\"vxHomeTop\"><div class=\"vxHomeHeadline\"><div><small>FPL VORTEX · MY SQUAD</small><div class=\"vxDashNav\"><button type=\"button\" data-vx-gw-step=\"-1\" aria-label=\"Previous gameweek\" onclick=\"vxDashStep(-1)\">‹</button><h2 id=\"vxDashGw\">Gameweek ${esc(state.gw)}</h2><button type=\"button\" data-vx-gw-step=\"1\" aria-label=\"Next gameweek\" onclick=\"vxDashStep(1)\">›</button></div></div></div><div class=\"vxHomeActions\"><button class=\"btn vxHomeFuture\" onclick=\"showTab('manualplan')\">Plan weeks ›</button></div><div class=\"vxHomeMetrics\">${topSummary()}${vxHomeChipBar(vxDashSelected())}</div></div>${homePlanBanner()}`;"
+    "let head=`<div class=\"vxHomeTop\"><div class=\"vxHomeHeadline\"><div><small>FPL VORTEX · MY SQUAD</small><div class=\"vxDashNav\"><button type=\"button\" data-vx-gw-step=\"-1\" aria-label=\"Previous gameweek\" onclick=\"vxDashStep(-1)\">‹</button><h2 id=\"vxDashGw\">Gameweek ${esc(state.gw)}</h2><button type=\"button\" data-vx-gw-step=\"1\" aria-label=\"Next gameweek\" onclick=\"vxDashStep(1)\">›</button></div></div></div><div class=\"vxHomeActions\">${vxHomeToolbar()}<button class=\"btn vxHomeFuture\" onclick=\"showTab('manualplan')\">Plan weeks ›</button></div><div class=\"vxHomeMetrics\">${topSummary()}${vxHomeChipBar(vxDashSelected())}</div></div>${homePlanBanner()}`;"
   ],
   [
     "<h2>MY PITCH</h2><div class=\"tools\"><button class=\"iconBtn loadBtn\" id=\"loadBtn\" onclick=\"loadAndRefresh()\">↻ LOAD</button><button class=\"iconBtn manualBtn\" onclick=\"openManualLineup()\">✎ MANUAL</button><button class=\"iconBtn swapBtn\" onclick=\"showTab('players')\">⇄ PLAYERS</button>${hasUndo?'<button class=\"iconBtn\" onclick=\"undoLastTransfer()\">↺ UNDO</button>':''}${state.managerId?'<button class=\"iconBtn\" onclick=\"resetToOfficialSquad()\">⟲ RESET TO OFFICIAL</button>':''}</div></div>",
-    "<div class=\"vxHomeIdentity\"><h2>STARTING XI</h2>${idBar}${vxHomeToolbar()}</div><div class=\"tools vxHomeResetTools\">${vxHomeLineupTools(hasUndo)}${state.managerId?'<button type=\"button\" class=\"iconBtn vxHomeReset\" onclick=\"resetToOfficialSquad()\">Reset</button>':''}</div></div>"
+    "<div class=\"vxHomeIdentity\"><h2>STARTING XI</h2>${idBar}</div><div class=\"tools vxHomeResetTools\">${vxHomeLineupTools(hasUndo)}${state.managerId?'<button type=\"button\" class=\"iconBtn vxHomeReset\" onclick=\"resetToOfficialSquad()\">Reset</button>':''}</div></div>"
   ],
   [
     "${head}<div class=\"homeHero\"><section class=\"homeSquad\">${pitchHead}<div class=\"emptyPitch\">",
@@ -128,14 +128,12 @@ function vxHomeMountManager(account,squad,view,other,focused){
   if(!target){const title=heading.querySelector('h2');if(!title)return;target=document.createElement('div');target.className='vxHomeIdentity';title.before(target);target.append(title)}
  }
  if(target&&account.parentElement!==target){target.append(account);if(focused){const input=account.querySelector('input');input.focus({preventScroll:true})}}
- const modes=squad.querySelector('.vxHomeModes');
- if(target&&modes&&modes.parentElement!==target){target.append(modes)}
 }
 // Current squad controls stay in the Starting XI heading; future previews
 // retain separate Optimize/Reset actions so current picks are not edited.
 function vxHomeLineupTools(hasUndo){
  const tool=(cls,id,action,icon,label,description)=>'<button type="button" class="iconBtn vxHomeLineupTool '+cls+'"'+(id?' id="'+id+'"':'')+' onclick="'+action+'" aria-label="'+esc(description)+'" title="'+esc(description)+'"><span aria-hidden="true" class="vxHomeToolIcon">'+icon+'</span><span class="vxHomeToolLabel">'+label+'</span></button>';
- return tool('manualBtn','','openManualLineup()','✎','Edit XI','Manual GW'+state.gw+' XI / bench / captain — edit 11 starters and 4 bench')+tool('swapBtn','','showTab(&quot;players&quot;)','⇄','Players','Players')+(hasUndo?tool('vxHomeUndo','','undoLastTransfer()','↺','Undo','Undo last transfer'):'')
+ return tool('loadBtn','loadBtn','loadAndRefresh()','↻','Load','Load fresh FPL data')+tool('manualBtn','','openManualLineup()','✎','Edit XI','Manual GW'+state.gw+' XI / bench / captain — edit 11 starters and 4 bench')+tool('swapBtn','','showTab(&quot;players&quot;)','⇄','Players','Players')+(hasUndo?tool('vxHomeUndo','','undoLastTransfer()','↺','Undo','Undo last transfer'):'')
 }
 
 function vxHomeToolbar(){
@@ -252,7 +250,7 @@ function vxDashLoadMatches(force=false){
  vxDashFixturePending.add(key);vxDashDrawMatches();
  const nextKnown=[...vxDashFixtureCache.values()].some(entry=>entry.data?.next_gameweek===key&&Date.now()-entry.at<120000);
  if(nextKnown)vxLoadHomeMarket(key,force);
- const suffix=key==='current'?(force?'?refresh=1':''):('?gw='+key+(force?'&refresh=1':''));
+ const suffix=key==='current'?'':'?gw='+key;
  api('/api/home-fixtures'+suffix,{timeout:8000,retries:0,cache:force?'reload':'default'}).then(d=>{
    if(d.source!=='Official FPL'||!Number.isInteger(d.gameweek)||(key!=='current'&&key!==d.gameweek)||
       !Array.isArray(d.fixtures)||!Array.isArray(d.teams)||d.fixtures.some(f=>f.event!==d.gameweek))throw Error('Invalid fixtures');
@@ -505,7 +503,7 @@ function vxHomeMarketBoard(g,teams){
  const board=vxHomeMarketCache.get(g)?.data;
  if(!board){
    const status=vxHomeMarketPending.has(g)?'Loading market odds…':'No verified market odds for this gameweek.';
-   return {html:'<p class="vxHomeMarketNote" role="status">'+status+'</p>',edition:'',stampTitle:''};
+   return '<p class="vxHomeMarketNote" role="status">'+status+'</p>';
  }
  const code=id=>esc(teams.find(t=>t.id===id)?.short_name??'—');
  const opponents=new Map();
@@ -527,15 +525,13 @@ function vxHomeMarketBoard(g,teams){
  }).join('');
  const scores=board.matches.map(m=>'<tr><th scope="row">'+code(m.home)+'</th><td>'+m.score.map(esc).join('–')+'</td><td>'+code(m.away)+'</td></tr>').join('');
  const stamp=new Date(board.published_at);
- const editionDate=Number.isNaN(+stamp)?'':stamp.toLocaleDateString(undefined,{month:'short',day:'numeric'});
- const edition=editionDate?'GW'+g+' · '+editionDate+' edition':'GW'+g+' edition';
- const html='<div class="vxHomeMarket"><table class="vxMarketTeams" data-comparison="'+hasDelta+'"><caption>'+board.rows.length+' clubs / attack rank</caption><thead><tr>'+
+ const edition=stamp.toLocaleDateString(undefined,{month:'short',day:'numeric'});
+ return '<div class="vxHomeMarket"><table class="vxMarketTeams" data-comparison="'+hasDelta+'"><caption>'+board.rows.length+' clubs / attack rank</caption><thead><tr>'+
    '<th scope="col">#</th><th scope="col">Club / opponent</th><th scope="col">Proj.<br>goals</th><th scope="col">CS<br>odds</th>'+
    (hasDelta?'<th scope="col">GW'+esc(board.comparison_gameweek)+' xG<br>vs market</th>':'')+
    '</tr></thead><tbody>'+rows+'</tbody></table><table class="vxMarketScores"><caption>Most likely scorelines</caption>'+
    '<thead><tr><th scope="col">Home</th><th scope="col">Score</th><th scope="col">Away</th></tr></thead><tbody>'+scores+'</tbody></table>'+
-   '</div>';
- return {html,edition,stampTitle:Number.isNaN(+stamp)?'':stamp.toLocaleString()};
+   '</div><p class="vxHomeMarketNote" title="'+esc(stamp.toLocaleString())+'">GW'+g+' · '+esc(edition)+' edition</p>';
 }
 function vxDashDrawMatches(){
  const root=document.getElementById('vxDashMatches');if(!root)return;
@@ -543,19 +539,13 @@ function vxDashDrawMatches(){
  const g=data?.gameweek??(key==='current'?null:key),teams=data?.teams??[];
  const rows=(data?.fixtures??[]).slice().sort((a,b)=>String(a.kickoff_time||'9999').localeCompare(String(b.kickoff_time||'9999')));
  const next=!!data&&g===data.next_gameweek,current=!!data&&g===data.current_gameweek;
- const isFuture=!!data&&g>data.current_gameweek;
  const begun=f=>f.started===true||f.finished===true||f.finished_provisional===true;
  const groups=current?[
    ['Results',rows.filter(begun)],
    ['Still to play',rows.filter(f=>!begun(f))]
  ]:[['',rows]];
- let day='',html='',editionLabel='',editionTitle='';
- if(next){
-   const board=vxHomeMarketBoard(g,teams);
-   html=board.html;
-   editionLabel=isFuture?board.edition:'';
-   editionTitle=board.stampTitle;
- }
+ let day='',html='';
+ if(next)html=vxHomeMarketBoard(g,teams);
  else for(const [label,fixtures] of groups){
   if(!fixtures.length)continue;
   day='';
@@ -568,10 +558,9 @@ function vxDashDrawMatches(){
   }
  }
  const heading=next?'Market odds':g==null?'Premier League Fixtures':'GW '+g+' Fixtures';
- const editionHtml=(!current&&editionLabel)?'<div class="vxDashEdition" title="'+esc(editionTitle)+'">'+esc(editionLabel)+'</div>':'';
  const notice=hit?.error&&!vxDashFixturePending.has(key)?'Fixtures unavailable. Refresh to retry.':data?'No published fixtures.':'Loading fixtures…';
  const stale=data&&(data.stale||hit.error)?'<p class="vxDashNotice" role="status">Last available fixtures · live update delayed</p>':'';
- const markup='<div class="vxDashPanelHead"><div class="vxDashHeadStack"><h3>'+heading+'</h3>'+editionHtml+'</div><div class="vxDashPanelTools"><button type="button" class="btn" onclick="vxOpenFixtureBoard()" aria-label="Open fixture difficulty ratings">FDR</button><button type="button" class="btn" onclick="vxDashLoadMatches(true)">Refresh</button></div></div><div class="vxDashMatchList">'+stale+(html||'<p class="vxDashNotice" role="status">'+notice+'</p>')+'</div>';
+ const markup='<div class="vxDashPanelHead"><h3>'+heading+'</h3><div class="vxDashPanelTools"><button type="button" class="btn" onclick="vxOpenFixtureBoard()" aria-label="Open fixture difficulty ratings">FDR</button><button type="button" class="btn" onclick="vxDashLoadMatches(true)">Refresh</button></div></div><div class="vxDashMatchList">'+stale+(html||'<p class="vxDashNotice" role="status">'+notice+'</p>')+'</div>';
  if(root._vxMarkup!==markup){root.innerHTML=markup;root._vxMarkup=markup}
 }
 let vxHomeVideoObserver=null;
