@@ -593,7 +593,7 @@ function vxDashCard(p,g,past,bench,cap,vice){
 }
 // Home preview only: no mutation of official squad, planner draft or stored picks.
 const vxDashOptimized=new Set(),vxDashForecastRetry=new Map();
-let vxDashOptimizePending=false;
+let vxDashOptimizePending=false,vxDashOptimizeSequence=0;
 function vxDashProjection(p,g){
  if(!p||p._fallback)return null;
  const value=mpProjected(p,g);
@@ -635,6 +635,7 @@ async function vxDashOptimize(reset=false){
  const g=vxDashSelected();if(g<=Number(state.gw))return;
  let base=vxDashFuture(g);
  if(reset){
+  ++vxDashOptimizeSequence;vxDashOptimizePending=false;
   vxDashOptimized.delete(base.key);
   vxDashPaint();
   toast('Original preview XI restored');
@@ -643,25 +644,27 @@ async function vxDashOptimize(reset=false){
  }
  if(vxDashOptimizePending)return;
  if(!vxDashOptimizeXi(base.ps,g,base.chip)){
-  vxDashOptimizePending=true;
+  vxDashOptimizePending=true;const sequence=++vxDashOptimizeSequence;
   vxDashPaint();
   try{
    const data=await api('/api/players?horizon=10',{timeout:15000,retries:0});
    const by=new Map((data.players||[]).map(p=>[+p.id,p]));
+   const refs=new Set();
    const updated=base.ps.map(p=>{
     const candidate=by.get(+p.id),row=candidate?.weeks?.find(w=>+w.gw===g);
-    if(candidate?.forecast_source!=='Vortex FPL Data'||!candidate.source_ref||row?.coverage==='pending'||!Number.isFinite(row?.xpts))return p;
+    if(candidate?.forecast_source!=='Vortex FPL Data'||!candidate.source_ref||row?.coverage==='pending'||!Number.isFinite(row?.xpts))return null;
+    refs.add(candidate.source_ref);
     return {...p,_fallback:false,weeks:[...(p.weeks||[]).filter(w=>+w.gw!==g),row]}
    });
-   if(vxDashSelected()!==g||vxDashFuture(g).key!==base.key)return;
-   if(vxDashOptimizeXi(updated,g,base.chip)){
+   if(sequence!==vxDashOptimizeSequence||vxDashSelected()!==g||vxDashFuture(g).key!==base.key)return;
+   if(refs.size===1&&updated.every(Boolean)&&vxDashOptimizeXi(updated,g,base.chip)){
     if(vxDashForecastRetry.size>=76)vxDashForecastRetry.clear();
     vxDashForecastRetry.set(base.key,{ps:updated,at:Date.now()});
     base=vxDashFuture(g)
    }
   }catch(_){/* preserve the previous verified edition */}
-  finally{vxDashOptimizePending=false;vxDashPaint()}
-  if(vxDashSelected()!==g||vxDashFuture(g).key!==base.key)return;
+  finally{if(sequence===vxDashOptimizeSequence){vxDashOptimizePending=false;vxDashPaint()}}
+  if(sequence!==vxDashOptimizeSequence||vxDashSelected()!==g||vxDashFuture(g).key!==base.key)return;
  }
  if(!vxDashOptimizeXi(base.ps,g,base.chip)){toast('Cannot optimize: verified projections are incomplete for this squad.');return}
  if(vxDashOptimized.size>=76)vxDashOptimized.clear();
@@ -861,6 +864,12 @@ body:has(#fixtureinsights.active) .shell{max-width:1600px!important}
 #pitch #vxDashOther .vxFutureHeading .vxHomeModes{display:flex;flex:none;padding:0;border:0;background:transparent;gap:2px}
 #pitch #vxDashOther .vxFutureHeading .vxHomeModes button{width:24px;min-width:24px;min-height:26px;height:26px;padding:2px}
 #pitch #vxDashOther .vxFutureHeading .vxModeDivider{display:none}
+@media(max-width:520px){
+ #pitch #vxDashOther .vxFutureHeading{flex-wrap:wrap!important;gap:3px}
+ #pitch #vxDashOther .vxFutureHeading .vxHomeIdentity{flex:1 0 100%;min-width:0}
+ #pitch #vxDashOther .vxFutureHeading .vxHomeResetTools{margin-left:auto;flex:0 0 auto}
+}
+
 
 #pitch #vxDashOther .vxFutureNote{min-height:14px;padding:2px 2px 4px;line-height:1.2}
 #pitch #vxDashOther .pitchWrap>.vxFuturePoints{position:absolute;top:5px;right:5px;z-index:7;display:grid!important;gap:2px;align-content:center;text-align:center;box-sizing:border-box;min-width:65px;max-width:80px;min-height:36px;padding:3px 5px;border:1px solid #c7e6c9;border-radius:7px;background:#182c35;color:#fff;box-shadow:0 1px 4px #0004}
