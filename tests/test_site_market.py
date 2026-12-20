@@ -59,3 +59,22 @@ class MarketBoardTests(unittest.TestCase):
         self.assertEqual(board["matches"], self.edition["matches"])
         self.assertEqual(board["rows"][0], {**self.edition["rows"][0], "delta": None})
         self.assertIsNone(board["comparison_gameweek"])
+
+    def test_verified_model_fallback_is_labeled_and_never_invents_market_quotes(self):
+        from vortex_math_bridge import SOURCE_NAME
+        stamp = "2026-12-19T19:45:00Z"
+        payload = {"source": SOURCE_NAME, "source_ref": "a"*40, "as_of_utc": stamp}
+        base = {"fixture_id": 161, "gameweek": 17, "kickoff": self.fixtures[0]["kickoff_time"]}
+        verified = {(161, 1): dict(base, team_id=1, opponent_id=2, venue="H", projected_goals=2.26, cs_probability=.41),
+                    (161, 2): dict(base, team_id=2, opponent_id=1, venue="A", projected_goals=.9, cs_probability=.1)}
+        board = site_market._model_board(17, self.boot, self.fixtures, payload, verified, self.now)
+        self.assertEqual(board["market_status"], "unavailable")
+        self.assertEqual(board["source"], SOURCE_NAME)
+        self.assertEqual(board["rows"][0]["goals"], "2.26")
+        self.assertEqual(board["rows"][0]["cs"], "41%")
+        self.assertEqual(board["matches"][0]["projected_score"], ["2.26", "0.90"])
+        self.assertNotIn("score", board["matches"][0])
+        with self.assertRaises(ValueError):
+            site_market._model_board(17, self.boot, self.fixtures, payload, {(161, 1): verified[161, 1]}, self.now)
+        with self.assertRaises(ValueError):
+            site_market._model_board(17, self.boot, self.fixtures, dict(payload, as_of_utc="2026-12-18T19:00:00Z"), verified, self.now)

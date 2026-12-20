@@ -274,9 +274,9 @@ function vxLoadHomeMarket(g,force=false){
  vxHomeMarketPending.add(g);
  vxDashDrawMatches();
  api('/api/home-rotation-fdr?view=market&gw='+g,{timeout:12000,retries:0}).then(result=>{
-   if(result.gameweek!==g||result.source!=='FPL FDR'||!Array.isArray(result.rows)||!Array.isArray(result.matches))throw Error('Invalid market board');
+   if(result.gameweek!==g||!(result.source==='FPL FDR'||(result.source==='Vortex FPL Data'&&result.market_status==='unavailable'&&/^[a-f0-9]{40}$/.test(result.source_ref)))||!Array.isArray(result.rows)||!Array.isArray(result.matches))throw Error('Invalid market board');
    vxHomeMarketCache.set(g,{at:Date.now(),data:result});
- }).catch(()=>vxHomeMarketCache.set(g,{at:Date.now()})).finally(()=>{
+ }).catch(()=>vxHomeMarketCache.set(g,{at:Date.now()-105000})).finally(()=>{
    vxHomeMarketPending.delete(g);
    if(vxDashFixtureCache.get(vxDashFixtureKey())?.data?.gameweek===g)vxDashDrawMatches()
  });
@@ -523,15 +523,16 @@ function vxHomeMarketBoard(g,teams){
      '<td class="'+esc(r.goals_band)+'">'+esc(r.goals)+'</td><td class="'+esc(r.cs_band)+'">'+esc(r.cs)+'</td>'+
      (hasDelta?'<td class="vxMarketDelta '+deltaClass+'">'+esc(r.delta??'—')+'</td>':'')+'</tr>';
  }).join('');
- const scores=board.matches.map(m=>'<tr><th scope="row">'+code(m.home)+'</th><td>'+m.score.map(esc).join('–')+'</td><td>'+code(m.away)+'</td></tr>').join('');
+ const modeled=board.market_status==='unavailable';
+ const scores=board.matches.map(m=>'<tr><th scope="row">'+code(m.home)+'</th><td>'+(modeled?m.projected_score:m.score).map(esc).join('–')+'</td><td>'+code(m.away)+'</td></tr>').join('');
  const stamp=new Date(board.published_at);
  const edition=stamp.toLocaleDateString(undefined,{month:'short',day:'numeric'});
  return '<div class="vxHomeMarket"><table class="vxMarketTeams" data-comparison="'+hasDelta+'"><caption>'+board.rows.length+' clubs / attack rank</caption><thead><tr>'+
-   '<th scope="col">#</th><th scope="col">Club / opponent</th><th scope="col">Proj.<br>goals</th><th scope="col">CS<br>odds</th>'+
+   '<th scope="col">#</th><th scope="col">Club / opponent</th><th scope="col">Proj.<br>goals</th><th scope="col">CS<br>'+(modeled?'prob.':'odds')+'</th>'+
    (hasDelta?'<th scope="col">GW'+esc(board.comparison_gameweek)+' xG<br>vs market</th>':'')+
-   '</tr></thead><tbody>'+rows+'</tbody></table><table class="vxMarketScores"><caption>Most likely scorelines</caption>'+
+   '</tr></thead><tbody>'+rows+'</tbody></table><table class="vxMarketScores"><caption>'+ (modeled?'Projected goals (xG)':'Most likely scorelines') +'</caption>'+
    '<thead><tr><th scope="col">Home</th><th scope="col">Score</th><th scope="col">Away</th></tr></thead><tbody>'+scores+'</tbody></table>'+
-   '</div><p class="vxHomeMarketNote" title="'+esc(stamp.toLocaleString())+'">GW'+g+' · '+esc(edition)+' edition</p>';
+   '</div><p class="vxHomeMarketNote" title="'+esc(stamp.toLocaleString())+'">GW'+g+' · '+esc(edition)+' edition'+(modeled?' · Vortex FPL Data · bookmaker quotes unavailable':'')+'</p>';
 }
 function vxDashDrawMatches(){
  const root=document.getElementById('vxDashMatches');if(!root)return;
@@ -557,7 +558,7 @@ function vxDashDrawMatches(){
    html+='<div class="vxDashMatch"><div class="vxDashMatchLine">'+vxDashClub(f.team_h,teams)+'<span class="vxDashScore"><b>'+kickoff+'</b>'+(status?' <small>'+status+'</small>':'')+'</span>'+vxDashClub(f.team_a,teams)+'</div></div>';
   }
  }
- const heading=next?'Market odds':g==null?'Premier League Fixtures':'GW '+g+' Fixtures';
+ const heading=next?(vxHomeMarketCache.get(g)?.data?.market_status==='unavailable'?'Team projections':'Market odds'):g==null?'Premier League Fixtures':'GW '+g+' Fixtures';
  const notice=hit?.error&&!vxDashFixturePending.has(key)?'Fixtures unavailable. Refresh to retry.':data?'No published fixtures.':'Loading fixtures…';
  const stale=data&&(data.stale||hit.error)?'<p class="vxDashNotice" role="status">Last available fixtures · live update delayed</p>':'';
  const markup='<div class="vxDashPanelHead"><h3>'+heading+'</h3><div class="vxDashPanelTools"><button type="button" class="btn" onclick="vxOpenFixtureBoard()" aria-label="Open fixture difficulty ratings">FDR</button><button type="button" class="btn" onclick="vxDashLoadMatches(true)">Refresh</button></div></div><div class="vxDashMatchList">'+stale+(html||'<p class="vxDashNotice" role="status">'+notice+'</p>')+'</div>';

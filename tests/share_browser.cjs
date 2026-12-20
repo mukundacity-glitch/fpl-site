@@ -14,7 +14,7 @@ const {execFileSync} = require('node:child_process');
  try {
  const page=await browser.newPage({viewport:{width:850,height:650},acceptDownloads:true});
  const rows=Array.from({length:20},(_,i)=>'<tr><td>TEAM '+(i+1)+'</td>'+Array.from({length:10},(_,j)=>'<td style="background:#47df81;color:#000;width:82px">GW'+(j+15)+'<br>2.5</td>').join('')+'</tr>').join('');
- const body='<html data-theme="dark"><head><style>body{background:#071522;color:white;font:16px Arial} .homeMatrix{width:570px;height:280px;display:flex;flex-direction:column;background:#102434}.sectionHead{display:flex}.teamTable{height:200px;overflow:auto}.teamTable table{width:1000px;border-spacing:2px}.teamTable td{height:35px;white-space:nowrap}'+css+'</style></head><body><main id="pitch"><div class="vxHomeTop" style="width:100%;background:#172a3e"><h2 id="vxDashGw">Gameweek 15</h2><div class="vxHomeMetrics"><div class="scorebar" style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));background:#ff00aa;height:40px"><div class="miniK"><b>45</b><span>LIVE NET</span></div></div></div></div><section class="homeSquad" style="width:min(500px,100%);box-sizing:border-box"><div class="sectionHead"><h2>MY PITCH</h2></div><div class="pitchWrap" style="height:350px;background:#228844;position:relative"><img src="/logo.png" style="width:48px;height:48px"><div class="pitchRows" style="position:absolute;inset:5px;display:grid;grid-template-columns:repeat(4,1fr);gap:4px">'+Array.from({length:11},(_,i)=>'<div class="pCard" style="background:#e1c357;margin:3px">P'+(i+1)+'</div>').join('')+'</div></div><div class="benchBox" style="background:#00aaff;height:80px;display:flex;justify-content:space-around">'+Array.from({length:4},(_,i)=>'<div class="pCard">SUB '+(i+1)+'</div>').join('')+'</div></section><section class="homeMatrix"><div class="sectionHead vxMatrixHeading"><h3>FIXTURE DIFFICULTY RATING TABLE</h3></div><div id="teamMatrix" style="height:0;flex:1;display:flex;flex-direction:column"><div class="matrixModes"><button class="matrixMode active">FDR</button></div><div class="teamTable"><table>'+rows+'</table></div></div></section></main><script>'+js+'</script></body></html>';
+ const body='<html data-theme="dark"><head><style>body{background:#071522;color:white;font:16px Arial} .homeMatrix{width:570px;height:280px;display:flex;flex-direction:column;background:#102434}.sectionHead{display:flex}.teamTable{height:200px;overflow:auto}.teamTable table{width:1000px;border-spacing:2px}.teamTable td{height:35px;white-space:nowrap}'+css+'</style></head><body><main id="pitch"><div class="vxHomeTop" style="width:100%;background:#172a3e"><h2 id="vxDashGw">Gameweek 15</h2><div class="vxHomeActions"><button class="vxHomeFuture">Plan weeks</button></div><div class="vxHomeMetrics"><div class="scorebar" style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));background:#ff00aa;height:40px"><div class="miniK"><b>45</b><span>LIVE NET</span></div></div></div></div><section class="homeSquad" style="width:min(500px,100%);box-sizing:border-box"><div class="sectionHead"><h2>MY PITCH</h2></div><div class="pitchWrap" style="height:350px;background:#228844;position:relative"><img src="/logo.png" style="width:48px;height:48px"><div class="pitchRows" style="position:absolute;inset:5px;display:grid;grid-template-columns:repeat(4,1fr);gap:4px">'+Array.from({length:11},(_,i)=>'<div class="pCard" style="background:#e1c357;margin:3px">P'+(i+1)+'</div>').join('')+'</div></div><div class="benchBox" style="background:#00aaff;height:80px;display:flex;justify-content:space-around">'+Array.from({length:4},(_,i)=>'<div class="pCard">SUB '+(i+1)+'</div>').join('')+'</div></section><section class="homeMatrix"><div class="sectionHead vxMatrixHeading"><h3>FIXTURE DIFFICULTY RATING TABLE</h3></div><div id="teamMatrix" style="height:0;flex:1;display:flex;flex-direction:column"><div class="matrixModes"><button class="matrixMode active">FDR</button></div><div class="teamTable"><table>'+rows+'</table></div></div></section></main><script>'+js+'</script></body></html>';
  await page.route('https://vortex.test/**',r=>r.fulfill(r.request().url().endsWith('/logo.png')?{body:logo,contentType:'image/png'}:{body,contentType:'text/html'}));
  await page.route('https://cdn.jsdelivr.net/**',r=>r.fulfill({body:renderer,contentType:'application/javascript',headers:{'access-control-allow-origin':'*'}}));
  await page.goto('https://vortex.test/');
@@ -29,7 +29,7 @@ const {execFileSync} = require('node:child_process');
  assert(download.suggestedFilename().endsWith('.png'));
  const bytes=readFileSync(await download.path());assert.equal(bytes.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
  await page.locator('#vxShareDialog .vxShareClose').click();
- await page.locator('.homeSquad .pitchWrap > .vxPitchShare').click();
+ await page.locator('#pitch .vxHomeActions .vxHomeShare').click();
  assert.equal(await page.locator('.homeSquad .sectionHead .vxShareButton').count(),0);
  await page.locator('#vxShareStatus').filter({hasText:'PNG ready'}).waitFor({timeout:45000});
  async function checkHomePNG(){
@@ -43,7 +43,7 @@ const {execFileSync} = require('node:child_process');
  await page.locator('#vxShareDialog .vxShareClose').click();
  await page.setViewportSize({width:360,height:480});
  await page.evaluate(()=>{window.scrollTo(0,300);window.rejectNative=true;window.nativeAttempts=0;Object.defineProperty(navigator,'canShare',{configurable:true,value:d=>d.files?.length===1&&d.files[0].type==='image/png'});Object.defineProperty(navigator,'share',{configurable:true,value:async d=>{window.nativeAttempts++;if(window.rejectNative)throw new DOMException('Activation expired','NotAllowedError');window.nativeFile={name:d.files[0].name,type:d.files[0].type,size:d.files[0].size,text:d.text}}})});
- await page.locator('.homeSquad .pitchWrap > .vxPitchShare').click();
+ await page.locator('#pitch .vxHomeActions .vxHomeShare').click();
  await page.locator('#vxShareStatus').filter({hasText:'PNG ready'}).waitFor({timeout:45000});
  const mobile=await checkHomePNG();
  const caption=await page.locator('#vxShareCaption').inputValue();
@@ -58,13 +58,13 @@ const {execFileSync} = require('node:child_process');
  await page.locator('#vxShareDialog').waitFor({state:'hidden'});
  // One-tap native path when capture completes within the browser activation.
  await page.evaluate(()=>{window.nativeFile=null});
- await page.locator('.homeSquad .pitchWrap > .vxPitchShare').click();
+ await page.locator('#pitch .vxHomeActions .vxHomeShare').click();
  await page.waitForFunction(()=>window.nativeFile?.size>10000,{},{timeout:45000});
  assert.equal(await page.evaluate(()=>window.nativeFile.text),caption);
  assert.equal(await page.locator('#vxShareDialog').evaluate(d=>d.open),false);
  // Exercise real Android-compatible MIME/filename path with the same 4K canvas.
  await page.evaluate(()=>{window.nativeFile=null;Object.defineProperty(navigator,'canShare',{configurable:true,value:d=>d.files?.length===1&&d.files[0].type==='image/jpeg'})});
- await page.locator('.homeSquad .pitchWrap > .vxPitchShare').click();
+ await page.locator('#pitch .vxHomeActions .vxHomeShare').click();
  await page.waitForFunction(()=>window.nativeFile?.type==='image/jpeg',{},{timeout:45000});
  assert(await page.evaluate(()=>window.nativeFile.name.endsWith('.jpg')&&window.nativeFile.text.includes('#FPLVortex')&&window.nativeFile.size>1000));
  console.log('4K uncropped Home PNG, share rejection recovery, JPEG and native caption handoff passed',desktop,mobile);

@@ -513,8 +513,6 @@ async def completed_safety(mid,gw, *, summary_only=False):
 CSS = r"""
 #pitch .homeSquad .pitchWrap>.vxLiveTracker{display:grid!important;position:absolute;top:5px;left:5px;z-index:8;width:78px;box-sizing:border-box;border:1px solid #b8c4c9;border-radius:4px;background:#fff;color:#000;text-align:center;font-variant-numeric:tabular-nums;line-height:1.05;pointer-events:none;overflow:hidden}
 /* Only the two corner overlays move; pitch rows and cards keep their approved geometry. */
-#pitch .homeSquad:not([data-home-view=list]) .pitchWrap:has(>.vxLiveTracker)>.vxPitchShare{left:auto;right:5px;top:5px}
-#pitch .homeSquad:not([data-home-view=list]) .pitchWrap:has(>.vxLiveTracker):is(:has(>.vxChipClose),:has(>.vxFuturePoints))>.vxPitchShare{top:45px}
 #pitch .homeSquad .vxLiveTracker .vxTrackNet{display:grid;gap:1px;padding:4px 2px;background:#fff;color:#000}
 #pitch .homeSquad .vxLiveTracker .vxTrackNet b{font-size:20px;font-weight:900;color:#000}
 #pitch .homeSquad .vxLiveTracker .vxTrackNet small{font-size:9px;font-weight:800;white-space:nowrap;color:#000}
@@ -648,7 +646,7 @@ function vxTrackContext(){
  if(!home||!state.managerId||!Number.isInteger(g)||g<1||g>Math.min(38,current+1))return null;
  const pitch=g===current?home.querySelector(':scope > .pitchWrap'):home.querySelector('#vxDashOther .pitchWrap');
  if(!pitch)return null;
- const share=pitch.querySelector(':scope > .vxPitchShare');
+ const share=home.closest('#pitch')?.querySelector('.vxHomeActions .vxHomeShare');
  return {pitch,share,key:String(state.managerId)+':'+g,mid:String(state.managerId),gw:g,historical:g<current}
 }
 function vxTrackTone(margin){return typeof margin==='number'&&Number.isFinite(margin)?margin<0?'negative':'positive':'unknown'}
