@@ -2,6 +2,7 @@
 import asyncio
 from datetime import datetime, timezone
 import json
+import math
 import os
 import re
 
@@ -54,7 +55,7 @@ def _from_feed(payload, schedule, now):
 def _verify(edition, gameweek, season, deadline, schedule, teams, now):
     published = site_fdr.instant(edition["published_at"])
     if (edition["gameweek"] != gameweek or edition["season"] != season
-            or not published <= now < deadline):
+            or not published <= now < deadline or now - published > site_fdr.MAX_AGE):
         raise ValueError("Market edition does not match this upcoming gameweek")
     rows = edition["rows"]
     matches = edition["matches"]
@@ -102,8 +103,71 @@ def board_for_week(gameweek, boot, fixtures, now=None):
                    gameweek, season, deadline, schedule, teams, now)
 
 
+def _model_board(gameweek, boot, fixtures, payload, verified, now=None):
+    """Render the same verified canonical team projection used by Fixtures.
+
+    Never label projected probabilities as bookmaker quotes or manufacture
+    a modal scoreline. The two displayed match values are canonical xG.
+    """
+    from vortex_math_bridge import SOURCE_NAME
+    now = now or datetime.now(timezone.utc)
+    events = {e["id"]: e for e in boot["events"]}
+    if [e["id"] for e in events.values() if e.get("is_next")] != [gameweek]:
+        raise ValueError("Team projections apply only to the next gameweek")
+    year = int(events[1]["deadline_time"][:4])
+    deadline = site_fdr.instant(events[gameweek]["deadline_time"])
+    stamp = site_fdr.instant(payload["as_of_utc"])
+    if (payload.get("source") != SOURCE_NAME or not re.fullmatch(r"[0-9a-f]{40}", str(payload.get("source_ref")))
+            or not stamp <= now < deadline or now - stamp > site_fdr.MAX_AGE):
+        raise ValueError("Canonical team forecast is stale or unverified")
+    schedule = {f["id"]: f for f in fixtures if f["event"] == gameweek}
+    teams = {t["id"]: [] for t in boot["teams"]}
+    expected = {(fid, f[side]) for fid, f in schedule.items() for side in ("team_h", "team_a")}
+    if not schedule or set(verified) != expected:
+        raise ValueError("Incomplete canonical team fixture coverage")
+    matches = []
+    for fid, f in schedule.items():
+        if not f.get("kickoff_time") or f["started"] or f["finished"]:
+            raise ValueError("Fixture no longer available for forecast")
+        xg = []
+        for side, opp in (("team_h", "team_a"), ("team_a", "team_h")):
+            tid = f[side]
+            r = verified[fid, tid]
+            if (r["gameweek"], r["fixture_id"], r["team_id"], r["opponent_id"], r["venue"], site_fdr.instant(r["kickoff"])) != (
+                gameweek, fid, tid, f[opp], "H" if side == "team_h" else "A", site_fdr.instant(f["kickoff_time"])):
+                raise ValueError("Canonical fixture identity changed")
+            goals = site_fdr.number(r["projected_goals"], 0, 40)
+            cs = site_fdr.number(r["cs_probability"], 0, 1)
+            teams[tid].append((goals, cs))
+            xg.append(metric_text("goals", goals))
+        matches.append({"id": fid, "home": f["team_h"], "away": f["team_a"],
+                        "kickoff": f["kickoff_time"], "projected_score": xg})
+    rows = []
+    for tid, values in teams.items():
+        goals = math.fsum(v[0] for v in values) if values else None
+        cs = math.fsum(v[1] for v in values) / len(values) if values else None
+        rows.append({"team": tid, "goals": metric_text("goals", goals),
+                     "goals_band": metric_band("goals", goals / len(values) if values else None),
+                     "cs": metric_text("cs", cs), "cs_band": metric_band("cs", cs), "delta": None,
+                     "_rank": goals if goals is not None else -1})
+    rows.sort(key=lambda row: (-row.pop("_rank"), row["team"]))
+    matches.sort(key=lambda m: (m["kickoff"], m["id"]))
+    return {"gameweek": gameweek, "season": f"{year}-{(year+1)%100:02d}",
+            "published_at": payload["as_of_utc"], "comparison_gameweek": None,
+            "source": SOURCE_NAME, "source_ref": payload["source_ref"],
+            "market_status": "unavailable", "rows": rows, "matches": matches}
+
+
 async def home_market_board(gameweek):
     import FPL_VORTEX_9_1_0 as vortex
+    from site_competitions import _canonical_payload
 
     boot, fixtures = await asyncio.gather(vortex.bootstrap(), vortex.fixtures())
-    return await asyncio.to_thread(board_for_week, gameweek, boot, fixtures)
+    try:
+        return await asyncio.to_thread(board_for_week, gameweek, boot, fixtures)
+    except (OSError, KeyError, TypeError, ValueError):
+        if [e["id"] for e in boot["events"] if e.get("is_next")] != [gameweek]:
+            raise ValueError("Market odds are available for the next gameweek only")
+        _, teams = vortex.maps(boot)
+        payload, verified = await _canonical_payload(boot, fixtures, teams, gameweek, 1)
+        return _model_board(gameweek, boot, fixtures, payload, verified)

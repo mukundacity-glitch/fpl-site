@@ -754,7 +754,7 @@ const {execFileSync}=require('node:child_process');
    const ctx=vxTrackContext(),card=ctx.pitch.querySelector('.pCard'),share=ctx.share,box=ctx.pitch.querySelector('.vxLiveTracker'),saved=vxTrack.data;
    const check=(net)=>{vxTrack.data={...saved,net,safety:67,margin:net-67,previous_rank:saved.rank+(net<67?-10:net===67?0:10),rank_change:net<67?-10:net===67?0:10,safety_verified:true};vxTrackPaint(ctx);const upper=box.querySelector('.vxTrackNet'),lower=box.querySelector('.vxTrackSafety');return {tone:box.dataset.tone,upper:getComputedStyle(upper).backgroundColor,upperText:getComputedStyle(upper).color,color:getComputedStyle(lower).color,bg:getComputedStyle(lower).backgroundColor,text:lower.textContent}};
    const negative=check(66),zero=check(67),positive=check(72);vxTrack.data={...saved,fresh:false,safety:67,safety_verified:true};vxTrackPaint(ctx);const unknown=box.dataset.tone;vxTrack.data=saved;vxTrackPaint(ctx);
-   return {negative,zero,positive,unknown,unchanged:card===ctx.pitch.querySelector('.pCard')&&share===ctx.pitch.querySelector('.vxPitchShare')&&box===ctx.pitch.querySelector('.vxLiveTracker')}
+   return {negative,zero,positive,unknown,unchanged:card===ctx.pitch.querySelector('.pCard')&&share===document.querySelector('#pitch .vxHomeActions .vxHomeShare')&&box===ctx.pitch.querySelector('.vxLiveTracker')}
   });
   const liveSafetyCheck=await page.evaluate(()=>{
    const ctx=vxTrackContext(),box=ctx.pitch.querySelector('.vxLiveTracker'),saved=vxTrack.data,old=vxLiveSafety.get(ctx.key),now=Date.now();
@@ -815,7 +815,7 @@ const {execFileSync}=require('node:child_process');
   for(const width of [320,375,412,768,1024,1440,1920]){
    await page.setViewportSize({width,height:900});
    const geometry=await tracker.evaluate(e=>{
-    const p=e.parentElement,rows=p.querySelector('.pitchRows'),r=e.getBoundingClientRect(),share=p.querySelector('.vxPitchShare').getBoundingClientRect(),css=getComputedStyle(rows);
+    const p=e.parentElement,rows=p.querySelector('.pitchRows'),r=e.getBoundingClientRect(),share=document.querySelector('#pitch .vxHomeActions .vxHomeShare').getBoundingClientRect(),css=getComputedStyle(rows);
     const home=p.closest('.homeSquad'),bench=home.querySelector('.benchBox'),rect=n=>{const q=n.getBoundingClientRect();return [q.x,q.y,q.width,q.height]};
     const measure=()=>[rect(p),rect(rows),...Array.from(rows.querySelectorAll('.pCard'),rect),...(bench?[rect(bench)]:[])];
     const before=measure(),height=parseFloat(getComputedStyle(p).height),cardHeight=parseFloat(getComputedStyle(rows.querySelector('.pCard')).height);
@@ -823,7 +823,7 @@ const {execFileSync}=require('node:child_process');
     const mobile=matchMedia('(max-width:650px)').matches,pr=p.getBoundingClientRect(),overlap=(a,b)=>a.left<b.right-.5&&a.right>b.left+.5&&a.top<b.bottom-.5&&a.bottom>b.top+.5,inside=a=>a.left>=pr.left&&a.right<=pr.right&&a.top>=pr.top&&a.bottom<=pr.bottom;
     const players=[...rows.querySelectorAll('.pCard')].map(n=>n.getBoundingClientRect());
     const gap=mobile?20:matchMedia('(min-width:850px)').matches?24:34;
-    return {compact:Math.abs(height-(4*cardHeight+gap))<=4&&css.top===(mobile?'5px':'8px'),same:JSON.stringify(before)===JSON.stringify(after),corners:inside(r)&&inside(share)&&r.top-pr.top<=10&&r.left-pr.left<=10&&share.top-pr.top<=10&&!overlap(r,share)&&players.every(a=>!overlap(a,r)&&!overlap(a,share))}
+    return {compact:Math.abs(height-(4*cardHeight+gap))<=4&&css.top===(mobile?'5px':'8px'),same:JSON.stringify(before)===JSON.stringify(after),corners:inside(r)&&!inside(share)&&r.top-pr.top<=10&&r.left-pr.left<=10&&!overlap(r,share)&&players.every(a=>!overlap(a,r)&&!overlap(a,share))}
    });
    assert.deepEqual(geometry,{compact:true,same:true,corners:true},'Compact pitch and bench geometry '+width);
   }
@@ -877,11 +877,11 @@ const {execFileSync}=require('node:child_process');
     assert.equal(await page.locator('#pitch #pitchManager').count(),1);
     assert.equal(await page.locator('#pitch .vxHomeAccount,#pitch .idBar').count(),0);
     assert.equal(await home.locator('.manualDetails').count(),0);
-    const share=home.locator(':scope > .pitchWrap > .vxPitchShare');
+    const share=page.locator('#pitch .vxHomeActions .vxHomeShare');
     await share.waitFor({state:'visible'});
-    assert.equal(await home.locator('.vxShareButton').count(),1);
+    assert.equal(await page.locator('#pitch .vxHomeActions .vxHomeShare').count(),1);
     assert.equal(await home.locator('.pitchHead .vxShareButton').count(),0);
-    assert(await share.evaluate(b=>{const r=b.getBoundingClientRect(),p=b.parentElement.getBoundingClientRect();return r.width>=36&&r.height>=36&&r.left>=p.left&&p.right-r.right<=12&&r.right<=p.right&&r.top>=p.top&&r.bottom<=p.bottom&&[...b.parentElement.querySelectorAll('.pCard')].every(c=>{const a=c.getBoundingClientRect();return r.right<=a.left||r.left>=a.right||r.bottom<=a.top||r.top>=a.bottom})}),'Share must not cover players at '+width);
+    assert(await share.evaluate(b=>{const r=b.getBoundingClientRect(),p=b.parentElement.getBoundingClientRect();return r.width>=26&&r.height>=26&&r.left>=p.left-1&&r.right<=p.right+1&&r.top>=p.top-1&&r.bottom<=p.bottom+1&&b.nextElementSibling?.classList.contains('vxHomeFuture')&&!document.querySelector('#pitch .homeSquad .pitchWrap .vxShareButton')}),'Share must not cover players at '+width);
   }
   // Existing action handlers remain accessible from the compact heading.
   await page.setViewportSize({width:375,height:812});
@@ -927,7 +927,7 @@ const {execFileSync}=require('node:child_process');
   assert.equal(await page.locator('#pitch [data-home-mode=list]').getAttribute('aria-pressed'),'true');
   assert.equal(await home.getAttribute('data-home-view'),'list');
   assert.equal(await home.locator('.pCard').count(),15);
-  await home.locator('.pitchWrap > .vxPitchShare').waitFor({state:'visible'});
+  await page.locator('#pitch .vxHomeActions .vxHomeShare').waitFor({state:'visible'});
   await page.locator('#pitch .vxHomeTop').getByRole('button',{name:'Pitch',exact:true}).click();
   assert.equal(await page.locator('#pitch [data-home-mode=pitch]').getAttribute('aria-pressed'),'true');
   assert.equal(await home.getAttribute('data-home-view'),'pitch');
@@ -1058,7 +1058,7 @@ const {execFileSync}=require('node:child_process');
    assert(await page.locator('#vxDashOther .vxFutureHeading').evaluate(e=>{const r=e.getBoundingClientRect(),h=e.querySelector('h2').getBoundingClientRect(),o=e.querySelector('.vxFutureOptimize').getBoundingClientRect(),b=e.querySelector('.vxFutureReset').getBoundingClientRect();const modes=e.querySelector('.vxHomeModes').getBoundingClientRect(),inside=a=>a.left>=r.left-1&&a.right<=r.right+1&&a.top>=r.top-1&&a.bottom<=r.bottom+1;return [h,modes,o,b].every(inside)&&modes.right<=o.left+1&&o.right<=b.left+1&&modes.top<o.bottom&&o.top<b.bottom&&(h.right<=modes.left+1||h.bottom<=modes.top+1)}),'Future controls '+width);
    assert(await page.locator('#vxDashOther .vxFuturePoints').evaluate(e=>{const r=e.getBoundingClientRect(),p=e.parentElement.getBoundingClientRect();return r.right<=p.right&&r.top>=p.top&&[...e.parentElement.querySelectorAll('.pCard')].every(c=>{const a=c.getBoundingClientRect();return r.right<=a.left||r.left>=a.right||r.bottom<=a.top||r.top>=a.bottom})}),'Future total overlaps player '+width);
    await page.locator('#vxDashOther .pitchWrap>.vxLiveTracker').waitFor({state:'visible'});
-   assert(await page.locator('#vxDashOther .pitchWrap').evaluate(p=>{const overlays=[...p.querySelectorAll(':scope > .vxLiveTracker,:scope > .vxPitchShare,:scope > .vxFuturePoints')].map(n=>n.getBoundingClientRect()),cards=[...p.querySelectorAll('.pCard')].map(n=>n.getBoundingClientRect()),overlap=(a,b)=>a.left<b.right-.5&&a.right>b.left+.5&&a.top<b.bottom-.5&&a.bottom>b.top+.5;return overlays.length===3&&overlays.every((a,i)=>cards.every(b=>!overlap(a,b))&&overlays.every((b,j)=>i===j||!overlap(a,b)))}),'Future overlays must not cover players or each other '+width);
+   assert(await page.locator('#vxDashOther .pitchWrap').evaluate(p=>{const overlays=[...p.querySelectorAll(':scope > .vxLiveTracker,:scope > .vxFuturePoints')].map(n=>n.getBoundingClientRect()),cards=[...p.querySelectorAll('.pCard')].map(n=>n.getBoundingClientRect()),overlap=(a,b)=>a.left<b.right-.5&&a.right>b.left+.5&&a.top<b.bottom-.5&&a.bottom>b.top+.5;return overlays.length===2&&overlays.every((a,i)=>cards.every(b=>!overlap(a,b))&&overlays.every((b,j)=>i===j||!overlap(a,b)))}),'Future overlays must not cover players or each other '+width);
   }
   await page.locator('#vxDashOther .vxFutureReset').click();
   assert.equal(await page.locator('#vxDashOther .vxFuturePoints b').textContent(),optTest.baseScore.toFixed(1));
@@ -1173,7 +1173,7 @@ const {execFileSync}=require('node:child_process');
     assert.equal(await profile.locator('.mp-profile-actions').count(),0);
     await profile.getByRole('button',{name:'Close profile'}).click();
     assert.equal(await page.locator('#pitch .scorebar .miniK').first().locator('b').textContent(),'45');
-    const historyShare=page.locator('#vxDashOther .pitchWrap .vxPitchShare');
+    const historyShare=page.locator('#pitch .vxHomeActions .vxHomeShare');
     await historyShare.waitFor({state:'visible'});
     const historicalTracker=page.locator('#vxDashOther .pitchWrap>.vxLiveTracker');
     await historicalTracker.waitFor({state:'visible'});
@@ -1195,20 +1195,20 @@ const {execFileSync}=require('node:child_process');
       await calc.waitFor({state:'detached'});
     }
     assert.equal(await historicalTracker.locator('.vxTrackNet').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(255, 255, 255)');
-    assert.equal(await home.locator('.vxShareButton').count(),1);
+    assert.equal(await page.locator('#pitch .vxHomeActions .vxHomeShare').count(),1);
     const close=page.locator('#vxDashOther .pitchWrap .vxChipClose');
     assert.equal(await close.count(),1);
     for(const width of [320,375,768,1440]){
       await page.setViewportSize({width,height:900});
       assert(await close.evaluate(b=>{const r=b.getBoundingClientRect(),p=b.parentElement.getBoundingClientRect();return r.width>=36&&r.height>=36&&r.left>=p.left&&r.right<=p.right&&r.top>=p.top&&r.bottom<=p.bottom&&[...b.parentElement.querySelectorAll('.pCard')].every(c=>{const a=c.getBoundingClientRect();return r.right<=a.left||r.left>=a.right||r.bottom<=a.top||r.top>=a.bottom})}),'Close must not cover players at '+width);
-      assert(await historicalTracker.evaluate(e=>{const p=e.parentElement,overlays=[...p.querySelectorAll(':scope > .vxLiveTracker,:scope > .vxPitchShare,:scope > .vxChipClose')].map(n=>n.getBoundingClientRect()),cards=[...p.querySelectorAll('.pCard')].map(n=>n.getBoundingClientRect()),overlap=(a,b)=>a.left<b.right-.5&&a.right>b.left+.5&&a.top<b.bottom-.5&&a.bottom>b.top+.5;return overlays.length===3&&overlays.every((a,i)=>cards.every(b=>!overlap(a,b))&&overlays.every((b,j)=>i===j||!overlap(a,b)))}),'Historical overlays must not cover players or each other '+width);
+      assert(await historicalTracker.evaluate(e=>{const p=e.parentElement,overlays=[...p.querySelectorAll(':scope > .vxLiveTracker,:scope > .vxChipClose')].map(n=>n.getBoundingClientRect()),cards=[...p.querySelectorAll('.pCard')].map(n=>n.getBoundingClientRect()),overlap=(a,b)=>a.left<b.right-.5&&a.right>b.left+.5&&a.top<b.bottom-.5&&a.bottom>b.top+.5;return overlays.length===2&&overlays.every((a,i)=>cards.every(b=>!overlap(a,b))&&overlays.every((b,j)=>i===j||!overlap(a,b)))}),'Historical overlays must not cover players or each other '+width);
     }
     await close.click();
     assert.equal(await page.locator('#vxDashGw').textContent(),'Gameweek 15');
     assert.equal(await page.locator('#pitch .vxChipClose').count(),0);
     assert.equal(await page.locator('#vxDashOther .pCard').count(),0);
-    await home.locator(':scope > .pitchWrap > .vxPitchShare').waitFor({state:'visible'});
-    assert.equal(await home.locator('.vxShareButton').count(),1);
+    await page.locator('#pitch .vxHomeActions .vxHomeShare').waitFor({state:'visible'});
+    assert.equal(await page.locator('#pitch .vxHomeActions .vxHomeShare').count(),1);
     assert.equal(await page.evaluate(()=>JSON.stringify({gw:state.gw,ids:state.squad.map(p=>p.id),bank:state.bank})),before);
   }
   await page.evaluate(()=>{state.homeChipHistory={manager:'123',chips:[],active:'3xc',gw:15};vxDashWeek=null;vxDashPaint()});
@@ -1240,15 +1240,27 @@ const {execFileSync}=require('node:child_process');
   await page.evaluate(()=>{vxDashWeek=null;vxDashPaint();const c=vxTrackContext();if(c)vxTrackPaint(c)});
   for(const width of [320,375,768,1440]){
     await page.setViewportSize({width,height:900});
-    await page.locator('#pitch.active .homeSquad > .pitchWrap > .vxPitchShare').waitFor({state:'visible'});
+    await page.locator('#pitch.active .vxHomeActions .vxHomeShare').waitFor({state:'visible'});
     assert(await page.locator('#pitch.active .homeSquad > .pitchWrap').evaluate(p=>{
-      const a=p.querySelector('.vxPitchShare')?.getBoundingClientRect(),b=p.querySelector('.vxLiveTracker')?.getBoundingClientRect();
-      return a&&b&&(a.right<=b.left||a.left>=b.right||a.bottom<=b.top||a.top>=b.bottom)
+      const a=document.querySelector('#pitch .vxHomeActions .vxHomeShare')?.getBoundingClientRect(),b=p.querySelector('.vxLiveTracker')?.getBoundingClientRect();
+      return a&&b&&!p.querySelector('.vxShareButton')&&(a.right<=b.left||a.left>=b.right||a.bottom<=b.top||a.top>=b.bottom)
     }),'Production stylesheet: Share and Safety do not overlap at '+width);
     assert(await page.locator('#pitch .vxHomeHeadline').evaluate(e=>{
       const a=e.querySelector('small').getBoundingClientRect(),b=e.querySelector('h2').getBoundingClientRect();
       return a.top<b.bottom&&b.top<a.bottom&&a.right<=b.left
     }),'Gameweek and My Squad same row at '+width);
+    assert(await page.locator('#pitch .vxHomeTop').evaluate(e=>{
+      const r=e.getBoundingClientRect(),n=e.querySelector('.vxDashNav').getBoundingClientRect();
+      return innerWidth<900||Math.abs((n.left+n.right-r.left-r.right)/2)<=3
+    }),'Centered GW navigation at '+width);
+    assert(await page.locator('#pitch .vxHomeMetrics .scorebar').evaluate(e=>[...e.querySelectorAll('.miniK')].every(k=>{
+      const r=k.getBoundingClientRect(),b=k.querySelector('b').getBoundingClientRect(),l=k.querySelector('span').getBoundingClientRect();
+      return Math.abs((r.left+r.right-b.left-b.right)/2)<=2&&Math.abs((r.top+r.bottom-b.top-l.bottom)/2)<=3
+    })),'KPI values centered at '+width);
+    assert(await page.locator('#pitch .homeSquad > .pitchWrap').evaluate(p=>{
+      const r=p.getBoundingClientRect();
+      return [...p.querySelectorAll('.pCard')].every(c=>{const a=c.getBoundingClientRect();return a.top>=r.top-1&&a.bottom<=r.bottom+1&&a.left>=r.left-1&&a.right<=r.right+1})
+    }),'All eleven players fit in the pitch at '+width);
   }
   console.log('Production stylesheet: compact navigation and distinct pitch safety/share overlays passed.');
   console.log('Compact Reset layout and actual published squad restoration passed.');

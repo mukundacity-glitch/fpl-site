@@ -1793,3 +1793,37 @@ html[data-theme="light"] #pitch .vxMarketScores tbody td:nth-child(2) {
  #pitch #vxDashOther .vxFutureHeading .vxHomeResetTools{gap:2px}
  #pitch #vxDashOther .vxFutureHeading .vxHomeModes button{width:24px;min-width:24px;height:25px;min-height:25px}
 }
+
+/* Home header, compact vertically centered summary, and stable pitch sizing. */
+#pitch .vxHomeTop{position:relative}
+#pitch .vxHomeActions .vxHomeShare{display:inline-flex;align-items:center;justify-content:center;flex:0 0 30px;width:30px;height:30px;min-width:30px;min-height:30px;padding:5px;margin:0;position:static;transform:none}
+#pitch .vxHomeMetrics .scorebar{max-width:none!important;align-items:stretch!important;min-height:0!important}
+#pitch .vxHomeMetrics .scorebar .miniK{display:flex!important;flex-direction:column;justify-content:center!important;align-items:center!important;text-align:center!important;padding:5px 2px!important;min-height:42px;gap:3px}
+#pitch .vxHomeMetrics .scorebar .miniK b,#pitch .vxHomeMetrics .scorebar .miniK span{display:block;text-align:center;width:100%;margin:0!important;line-height:1.12}
+#pitch .vxHomeMetrics .scorebar .miniK b{font-size:clamp(12px,1.45vw,19px)!important}
+#pitch .vxHomeMetrics .scorebar .miniK span{font-size:clamp(8px,.9vw,11px)!important}
+#pitch .vxHomeMetrics .vxHomeChipStrip{height:auto;align-items:stretch}
+#pitch .homeSquad{container-type:inline-size}
+#pitch .homeSquad:not([data-home-view=list]) .pitchWrap{
+ width:100%!important;max-width:none!important;aspect-ratio:auto!important;
+ height:max(calc(4 * var(--vx-home-card-height) + 64px),min(89cqw,560px))!important;
+ min-height:0!important;max-height:none!important;overflow:hidden;
+}
+#pitch .homeSquad:not([data-home-view=list]) .pitchWrap>.pitchRows{
+ inset:46px 6px 6px!important;grid-template-rows:repeat(4,minmax(0,1fr))!important;gap:3px!important;
+}
+#pitch .homeSquad:not([data-home-view=list]) #vxDashOther .pitchRows{inset:46px 6px 6px!important}
+#pitch .homeSquad:not([data-home-view=list]) .benchBox{max-width:none!important}
+@media(min-width:900px){
+ #pitch .vxHomeHeadline > div{min-height:30px;display:flex;align-items:center}
+ #pitch .vxDashNav{position:absolute;left:50%;top:3px;transform:translateX(-50%);height:30px;justify-content:center;white-space:nowrap}
+ #pitch .vxHomeTop{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"heading action" "metrics metrics"}
+}
+@media(max-width:899px){
+ #pitch .vxHomeHeadline > div{display:flex;align-items:center;justify-content:space-between}
+ #pitch .vxDashNav{justify-content:center}
+}
+@media(max-width:560px){
+ #pitch .vxHomeMetrics .scorebar .miniK{min-height:34px;padding:3px 1px!important;gap:2px}
+ #pitch .vxHomeActions .vxHomeShare{width:26px;height:26px;min-width:26px;min-height:26px;flex-basis:26px}
+}
