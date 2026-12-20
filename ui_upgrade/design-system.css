@@ -1677,11 +1677,11 @@ html[data-theme="light"] #pitch .vxDashEdition {
 }
 
 /* Preserve canonical FDR metric band colors inside Market Odds */
-#pitch .vxHomeMarket tbody td.green { background: #47df81 !important; color: #091424 !important; font-weight: 800; }
-#pitch .vxHomeMarket tbody td.cyan { background: #61d9f1 !important; color: #091424 !important; font-weight: 800; }
-#pitch .vxHomeMarket tbody td.grey { background: #e2e8f0 !important; color: #091424 !important; font-weight: 800; }
-#pitch .vxHomeMarket tbody td.red { background: #d92662 !important; color: #ffffff !important; font-weight: 800; }
-#pitch .vxHomeMarket tbody td.unknown { background: #94a3b8 !important; color: #091424 !important; font-weight: 700; }
+#pitch .vxHomeMarket tbody tr:nth-child(n) td.green { background: #47df81 !important; color: #091424 !important; font-weight: 800; }
+#pitch .vxHomeMarket tbody tr:nth-child(n) td.cyan { background: #61d9f1 !important; color: #091424 !important; font-weight: 800; }
+#pitch .vxHomeMarket tbody tr:nth-child(n) td.grey { background: #e2e8f0 !important; color: #091424 !important; font-weight: 800; }
+#pitch .vxHomeMarket tbody tr:nth-child(n) td.red { background: #d92662 !important; color: #ffffff !important; font-weight: 800; }
+#pitch .vxHomeMarket tbody tr:nth-child(n) td.unknown { background: #94a3b8 !important; color: #091424 !important; font-weight: 700; }
 
 /* Moon View (light mode) Market Odds: crisp alternating contrast, ZERO invisible rows */
 html[data-theme="light"] #pitch .vxHomeMarket {
@@ -1848,11 +1848,11 @@ html[data-theme="light"] #pitch .vxMarketScores tbody td:nth-child(2) {
 #pitch .vxMarketGoal.grey{background:#e2e8f0;color:#091424}
 #pitch .vxMarketGoal.red{background:#d92662;color:white}
 #pitch .vxMarketGoal.unknown{background:#94a3b8;color:#091424}
-html[data-theme=light] #pitch .vxHomeMarket tbody td.green{background:#47df81!important;color:#091424!important}
-html[data-theme=light] #pitch .vxHomeMarket tbody td.cyan{background:#61d9f1!important;color:#091424!important}
-html[data-theme=light] #pitch .vxHomeMarket tbody td.grey{background:#e2e8f0!important;color:#091424!important}
-html[data-theme=light] #pitch .vxHomeMarket tbody td.red{background:#d92662!important;color:#fff!important}
-html[data-theme=light] #pitch .vxHomeMarket tbody td.unknown{background:#94a3b8!important;color:#091424!important}
+html[data-theme=light] #pitch .vxHomeMarket tbody tr:nth-child(n) td.green{background:#47df81!important;color:#091424!important}
+html[data-theme=light] #pitch .vxHomeMarket tbody tr:nth-child(n) td.cyan{background:#61d9f1!important;color:#091424!important}
+html[data-theme=light] #pitch .vxHomeMarket tbody tr:nth-child(n) td.grey{background:#e2e8f0!important;color:#091424!important}
+html[data-theme=light] #pitch .vxHomeMarket tbody tr:nth-child(n) td.red{background:#d92662!important;color:#fff!important}
+html[data-theme=light] #pitch .vxHomeMarket tbody tr:nth-child(n) td.unknown{background:#94a3b8!important;color:#091424!important}
 #pitch .vxHomeMedia .homeVideoPanel .hpHead{min-height:0!important;padding:0 0 3px!important;justify-content:flex-end}
 #pitch .vxHomeMedia .homeVideoPanel .hpHead .btn{min-height:22px!important;padding:2px 6px!important;font-size:10px!important}
 @media(max-width:849px){#pitch .vxDashMatches.vxMarketActive{height:auto!important}#pitch .vxMarketActive .vxDashMatchList{overflow:visible}}
