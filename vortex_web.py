@@ -27,11 +27,12 @@ import mini_league
 import plan_pitch_controls
 import asyncio
 import site_competitions
+import site_market
 import home_live_tracker
 from pathlib import Path
 
-def _yt_feed_four(xml, cid):
-    """Same channel and feed validation; retain four newest unique uploads."""
+def _yt_feed_five(xml, cid):
+    """Keep the five newest unique uploads from the configured channel."""
     import xml.etree.ElementTree as ET
     ns = {"a": "http://www.w3.org/2005/Atom", "yt": "http://www.youtube.com/xml/schemas/2015"}
     rows = []
@@ -48,13 +49,14 @@ def _yt_feed_four(xml, cid):
     unique.sort(key=lambda row: row["published"], reverse=True)
     if not unique:
         raise ValueError("No public uploads returned")
-    return {**unique[0], "videos": unique[:4]}
+    return {**unique[0], "videos": unique[:5]}
 
 
-vortex._yt_feed_latest = _yt_feed_four
+vortex._yt_feed_latest = _yt_feed_five
 
 
 _slots = threading.BoundedSemaphore(2)
+_home_fixture_slot = threading.BoundedSemaphore(1)
 # Historical safety lookups must not occupy both interactive request slots.
 _safety_slots = threading.BoundedSemaphore(1)
 _history_lock = threading.Lock()
@@ -63,6 +65,14 @@ _history_cached_at = 0.0
 _MAX_BODY = 128 * 1024
 _POST = {"/api/squad", "/api/optimize", "/api/transfers", "/api/planner-paths",
          "/api/chips", "/api/chip-strategy", "/api/chip-strategy-recalc", "/api/chip-candidates"}
+_INSIGHT_PLAYER_FIELDS = frozenset("""
+id code photo first_name second_name web_name team element_type status removed
+now_cost cost_change_event selected_by_percent chance_of_playing_next_round news news_added
+transfers_in_event transfers_out_event price_change_calibrating price_change_hourly_rate
+price_change_locked_until price_change_percent price_change_projections
+total_points minutes goals_scored assists clean_sheets defensive_contribution saves bonus bps
+yellow_cards red_cards expected_goals expected_assists expected_goal_involvements
+""".split())
 vortex.CACHE_DIR = "/tmp/vortex-cache"
 os.makedirs(vortex.CACHE_DIR, exist_ok=True)
 
@@ -264,6 +274,7 @@ def apply_header_branding(page):
 .top .vxBrand{grid-area:logo;display:flex!important;align-items:center!important;justify-content:flex-start!important;min-width:0;width:100%;height:100%;gap:0!important}
 .top .vxBrandLockup{display:flex;align-items:center;justify-content:flex-start;min-width:0;width:100%;height:100%}
 .top .vxBrand .brandLogo{display:block;width:100%!important;max-width:225px!important;height:auto!important;max-height:100%!important;aspect-ratio:3/1;object-fit:contain!important;object-position:left center;filter:none!important;background:transparent}
+html[data-theme=light] .top .vxBrandLockup{height:auto;background:#111b30;border-radius:8px}
 .top .vxBrandTagline{grid-area:tagline;justify-self:start;display:block;max-width:100%;margin:0!important;padding:0;background:transparent;color:var(--muted)!important;font-size:10px!important;font-weight:850;letter-spacing:.025em!important;text-align:left;white-space:normal;line-height:1.2!important}
 .top:has(.vxBrand)>.topActions{grid-area:actions;justify-self:end}
 @media(max-width:650px){
@@ -318,8 +329,199 @@ async function vxLoadTeamMatrix(force=false){""")
     page = _replace_once(page, "async function liveRankStart(){",
         "async function liveRankStart(){toast('Live-rank sampling requires a durable worker and is not available in the hosted beta.');return;")
     page = home_live_tracker.apply(apply_header_branding(home_premium.apply(apply_premium_theme(plan_pitch_controls.apply(mini_league.apply(rival_tracker.apply(graphic_share.apply(page))))))))
-    # The hosted Home refresh is supplied by the composition layer.
-    return _replace_once(page, "let tm=await api('/api/team-matrix?horizon=10',{retries:3});", "let tm=await ensureTeamMatrix(true);")
+    # Perform naming and display substitutions only after all original layout
+    # anchors have been applied. Null probabilities are unavailable, not 0%.
+    for old,new in (("VORTEX Advanced (next GW)","Vortex FPL Data"),("VORTEX Estimated","Vortex FPL Data"),
+                    ("VORTEX Advanced","Vortex FPL Data"),("Portable v5","Vortex FPL Data"),
+                    ("Running VORTEX chip simulation…","Calculating chip recommendations…"),
+                    ("Math.round((m.start_prob||0)*100)","(m.start_prob==null?'—':Math.round(m.start_prob*100))"),
+                    ("Math.round((m.p10plus||0)*100)","(m.p10plus==null?'—':Math.round(m.p10plus*100))"),
+                    ("Math.round((m.p15plus||0)*100)","(m.p15plus==null?'—':Math.round(m.p15plus*100))"),
+                    ("(+m.p90||0).toFixed(1)","(m.p90==null?'—':Number(m.p90).toFixed(1))"),
+                    ("sim.p10??0","sim.p10??'—'"),("sim.p90??0","sim.p90??'—'"),
+                    ("Math.round((sim.p70plus||0)*100)","(sim.p70plus==null?'—':Math.round(sim.p70plus*100))"),
+                    ("Math.round((sim.p80plus||0)*100)","(sim.p80plus==null?'—':Math.round(sim.p80plus*100))"),
+                    ("Math.round((sim.p90plus||0)*100)","(sim.p90plus==null?'—':Math.round(sim.p90plus*100))"),
+                    ("(+p.next_xpts||0).toFixed(1)","(p.next_xpts==null?'—':Number(p.next_xpts).toFixed(1))"),
+                    ("(+p.horizon_xpts||0).toFixed(1)","(p.horizon_xpts==null?'—':Number(p.horizon_xpts).toFixed(1))"),
+                    ("(m.start_prob||0)<.70","m.start_prob!=null&&m.start_prob<.70"),
+                    ("${p.xmins}m","${p.xmins==null?'—':p.xmins+'m'}")):
+        page=page.replace(old,new)
+    return apply_navigation_accessibility(apply_forecast_availability(page))
+
+
+def apply_navigation_accessibility(page):
+    page = _replace_once(page, '<nav class="footer">', '<nav class="footer" aria-label="Primary navigation">')
+    page = _replace_between(page, "function tabs(){", "function moreSync(", """function tabs(){
+ const labels=Object.fromEntries(TABS);
+ const item=(id,label,style)=>`<button class="${style}" data-tab="${id}" aria-controls="${id}">${label}</button>`;
+ const footer=document.querySelector('.footer');
+ $('#tabsBottom').innerHTML=PRIMARY_TABS.map(id=>item(id,labels[id],'tab')).join('')
+  +'<button class="tab" id="moreBtn" aria-expanded="false" aria-controls="moreMenu">More ▴</button>';
+ let panel=$('#moreMenu');
+ if(!panel){
+  panel=document.createElement('div');
+  panel.id='moreMenu';
+  panel.className='moreMenu';
+  footer.prepend(panel);
+ }
+ panel.innerHTML=TABS.filter(([id])=>!PRIMARY_TABS.includes(id)).map(([id,label])=>item(id,label,'moreItem')).join('');
+ const more=$('#moreBtn');
+ more.onclick=()=>{
+  const open=panel.classList.toggle('open');
+  more.setAttribute('aria-expanded',String(open));
+  if(open)(panel.querySelector('[aria-current="page"]')||panel.querySelector('button'))?.focus();
+ };
+ panel.onkeydown=event=>{
+  if(event.key!=='Escape')return;
+  event.preventDefault();
+  event.stopPropagation();
+  panel.classList.remove('open');
+  more.setAttribute('aria-expanded','false');
+  more.focus();
+ };
+ footer.querySelectorAll('[data-tab]').forEach(button=>{
+  button.onclick=()=>showTab(button.dataset.tab);
+ });
+ moreSync(document.querySelector('main > .page.active')?.id||'pitch');
+}
+""")
+    return _replace_between(page, "function moreSync(", "function showTab(", """function moreSync(id){
+ const panel=$('#moreMenu'),more=$('#moreBtn');
+ if(panel?.contains(document.activeElement))more?.focus();
+ panel?.classList.remove('open');
+ if(more){
+  more.setAttribute('aria-expanded','false');
+  more.classList.toggle('active',!PRIMARY_TABS.includes(id));
+ }
+ document.querySelectorAll('.footer [data-tab]').forEach(button=>{
+  const current=button.dataset.tab===id;
+  button.classList.toggle('active',current);
+  if(current)button.setAttribute('aria-current','page');
+  else button.removeAttribute('aria-current');
+ });
+}
+""")
+
+
+def apply_forecast_availability(page):
+    """Use verified player forecasts in the hosted views and preserve missing values."""
+    page = _replace_between(page, "function fallbackPlayerDb(){", "function teamCountAfterOut(",
+        """let vxPlayersRequest=null,vxPlayersAt=0;
+async function ensurePlayerDb(force=false){
+ if(vxPlayersRequest)return vxPlayersRequest;
+ if(!force&&state.playerDb?.length&&Date.now()-vxPlayersAt<60000)return state.playerDb;
+ vxPlayersRequest=api('/api/players?horizon=6').then(data=>{
+   if(!Array.isArray(data.players))throw Error('Verified player data unavailable.');
+   state.playerDb=data.players;
+   vxPlayersAt=Date.now();
+   return state.playerDb;
+ });
+ try{return await vxPlayersRequest}
+ catch(error){state.playerDb=null;throw error}
+ finally{vxPlayersRequest=null}
+}
+""")
+    page = _replace_between(page, "function horizonXP(", "function vortexMetricRound(",
+        """function vxForecastSum(values){
+ return values.length&&values.every(Number.isFinite)?values.reduce((sum,n)=>sum+n,0):null;
+}
+function vxForecastLabel(value,digits=1){return Number.isFinite(value)?value.toFixed(digits):'—'}
+function vxForecastPercent(value){return Number.isFinite(value)?Math.round(value*100)+'%':'—'}
+function horizonXP(player,weeks=6){
+ const rows=player?.weeks??[];
+ return weeks>0&&rows.length>=weeks?vxForecastSum(rows.slice(0,weeks).map(w=>w.xpts)):null;
+}
+""")
+    page = _replace_between(page, "function projectedScore(){", "function liveScore(){",
+        """function projectedScore(){
+ const lineup=currentLineup(),starters=lineup.starters??[],captain=starters.find(p=>p.id===capId());
+ if(starters.length!==11)return null;
+ const values=[...starters.map(p=>p.next_xpts),captain?.next_xpts];
+ if(state.activeChip==='BB'){
+   if(lineup.bench?.length!==4)return null;
+   values.push(...lineup.bench.map(p=>p.next_xpts));
+ }
+ if(state.activeChip==='TC')values.push(captain?.next_xpts);
+ return vxForecastSum(values);
+}
+""")
+    page = _replace_between(page, "async function insLoad(){", "function insStamp(){",
+        """async function insLoad(){
+ state.insDb=await ensurePlayerDb(true);
+ state.insAt=Date.now();
+ state.insLive=true;
+ return state.insDb;
+}
+""")
+    page = _replace_between(page, "function insSum(", "function insAvail(",
+        """function insSum(p,wi,key){
+ const week=p.weeks?.[wi];
+ if(!Number.isFinite(week?.xpts))return null;
+ if(week.coverage==='blank')return 0;
+ return vxForecastSum((week.fixtures??[]).map(f=>f.components?.[key]));
+}
+function insXp(p,n){return horizonXP(p,n)}
+""")
+    replacements = (
+        ("display:gross.toFixed(1),detail:''", "display:vxForecastLabel(sc.value),detail:''"),
+        ("arr=(state.playerDb||[]).filter(p=>p.element_type===out.element_type&&!sids.has(p.id));",
+         "arr=(state.playerDb||[]).filter(p=>p.element_type===out.element_type&&!sids.has(p.id)&&horizonXP(p,6)!==null);"),
+        ('<div class="candList">${rows}</div><div class="row" style="margin-top:10px"><button class="btn" onclick="openPlayer',
+         '<div class="candList">${rows||\'<p class="tiny" role="status">Verified six-gameweek player forecasts are unavailable for these replacements.</p>\'}</div><div class="row" style="margin-top:10px"><button class="btn" onclick="openPlayer'),
+        ("All ${out.position} players · ranked by projected points over next 6 GWs",
+         "${out.position} players with verified forecasts · ranked by projected points over next 6 GWs"),
+        ("const nx=p=>(+p.next_xpts||insXp(p,1)||0);", "const nx=p=>insXp(p,1);"),
+        ("mine=squad.map(p=>by.get(p.id)||p)", "mine=squad.map(p=>by.get(p.id)||{...p,weeks:[],xmins:null})"),
+        ("const caps=pool.map(p=>({id:p.id,name:p.name,xpts:nx(p),score:nx(p)*insAvail(p),flag:insFlagText(p)}))",
+         "const caps=(pool.every(p=>nx(p)!==null)?pool:[]).map(p=>({id:p.id,name:p.name,xpts:nx(p),score:nx(p),flag:insFlagText(p)}))"),
+        ("mine.filter(p=>insAvail(p)<1||(+p.xmins||0)<60)",
+         "mine.filter(p=>insAvail(p)<1||(Number.isFinite(p.xmins)&&p.xmins<60))"),
+        ("if(insAvail(c)<0.75||(+c.xmins||0)<55)return;\n      const gain=insXp(c,horizon)-insXp(o,horizon);",
+         """if(insAvail(c)<0.75||!Number.isFinite(c.xmins)||c.xmins<55)return;
+      const incoming=insXp(c,horizon),outgoing=insXp(o,horizon);
+      if(incoming===null||outgoing===null)return;
+      const gain=incoming-outgoing;"""),
+        ("return {captains:caps,risks,swaps:swaps.slice(0,3),horizon};",
+         "return {captains:caps,risks,swaps:swaps.slice(0,3),horizon,pending:mine.some(p=>insXp(p,horizon)===null)};"),
+        ("const ok=p=>insAvail(p)>=0.5,byMin=(a,b)=>(+b.xmins||0)-(+a.xmins||0);",
+         "const ok=p=>insAvail(p)>=0.5&&Number.isFinite(p.xmins),byMin=(a,b)=>b.xmins-a.xmins;"),
+        ("const out=[gk[0],...chosen[2],...chosen[3],...chosen[4]],ids=new Set(out.map(p=>p.id));",
+         """const out=[gk[0],...chosen[2],...chosen[3],...chosen[4]],ids=new Set(out.map(p=>p.id));
+  if(out.length!==11||chosen[2].length<3||chosen[3].length<2||chosen[4].length<1)return {xi:[],bench:[],formation:''};"""),
+        ("xpts:insXp(p,h),xmins:+p.xmins||0,goals:", "xpts:insXp(p,h),xmins:p.xmins,goals:"),
+        ("const key=o.sort||'xpts';rows.sort((a,b)=>(b[key]-a[key])||(b.xpts-a.xpts));",
+         "const key=o.sort||'xpts', compare=(a,b)=>a==null?(b==null?0:1):b==null?-1:b-a;rows.sort((a,b)=>compare(a[key],b[key])||compare(a.xpts,b.xpts));"),
+        ("+p.xmins||0,...gws.map((g,i)=>ws[i]?(+ws[i].xpts||0).toFixed(2):''),insXp(p,99).toFixed(2)",
+         "p.xmins??'',...gws.map((g,i)=>Number.isFinite(ws[i]?.xpts)?ws[i].xpts.toFixed(2):''),insXp(p,n)?.toFixed(2)??''"),
+        ("join(''):'<div class=\"tiny\">No swap improves your team within budget.</div>';",
+         "join(''):(b.pending?'<p class=\"tiny\" role=\"status\">Verified player forecasts are pending.</p>':'<div class=\"tiny\">No swap improves your team within budget.</div>');"),
+        ("</h2></div>${cap}</div><div class=\"card\"><div class=\"sectionHead\"><h2>RISKS",
+         """</h2></div>${cap||'<p class="tiny" role="status">Verified captain projections are pending.</p>'}</div><div class="card"><div class="sectionHead"><h2>RISKS"""),
+    )
+    for old, new in replacements:
+        page = _replace_once(page, old, new)
+    for key in ("xmins", "xpts", "goals", "assists", "xcs", "bonus", "defcon"):
+        digits = 0 if key == "xmins" else 2 if key == "xcs" else 1
+        old = "${r.xmins}" if key == "xmins" else f"${{r.{key}.toFixed({digits})}}"
+        page = _replace_once(page, old, f"${{vxForecastLabel(r.{key},{digits})}}")
+    for metric in ("m.start_prob", "m.p10plus", "m.p15plus", "sim.p70plus", "sim.p80plus", "sim.p90plus"):
+        page = _replace_once(page, f"${{({metric}==null?'—':Math.round({metric}*100))}}%",
+                             f"${{vxForecastPercent({metric})}}")
+    for metric in ("c.strategy.start_prob", "c.strategy.p10plus"):
+        page = _replace_once(page, f"${{Math.round(({metric}||0)*100)}}%",
+                             f"${{vxForecastPercent({metric})}}")
+    page = _replace_between(page, '<label>Risk profile<select id="strategyRisk"', '<label>Bench policy', '')
+    page = _replace_once(page, "function strategyRisk(){return $('#strategyRisk')?.value||'balanced'}",
+                         "function strategyRisk(){return 'balanced'}")
+    page = _replace_once(page,
+        "Uses the same VORTEX xPts/xMins engine, official FPL rules and main-pitch assets. Balanced is recommended; Aggressive adds controlled one-week ceiling/CoVar without forcing weak stacks.",
+        "Recommendations use expected points. Start and haul probabilities, score ranges and club correlations are pending validation.")
+    page = _replace_once(page, "${Math.round((corr.largest_team_share||0)*100)}%",
+                         "${vxForecastPercent(corr.largest_team_share)}")
+    page = _replace_once(page, "Club exposure: ${esc(exp||'diversified')} · CoVar adjustment ${(+corr.adjustment||0).toFixed(2)}.",
+                         "Club exposure: ${esc(exp||'—')}.")
+    return page
 
 
 @lru_cache(maxsize=1)
@@ -386,6 +588,31 @@ def _validate_payload(data):
     return data
 
 
+async def home_fixture_feed(gameweek=None):
+    boot, games = await asyncio.gather(vortex.bootstrap(), vortex.fixtures())
+    current_week = vortex.current_or_next_gw(boot)
+    if gameweek is None:
+        gameweek = current_week
+    score_fields = ("id", "event", "team_h", "team_a", "kickoff_time", "started",
+                    "finished", "finished_provisional", "team_h_score", "team_a_score")
+    fixtures = [{key: f.get(key) for key in score_fields} for f in games if f.get("event") == gameweek]
+    team_ids = {f[key] for f in fixtures for key in ("team_h", "team_a")}
+    teams = [{key: t.get(key) for key in ("id", "name", "short_name", "code")}
+             for t in boot.get("teams", []) if t.get("id") in team_ids]
+    if team_ids != {t["id"] for t in teams}:
+        raise ValueError("Published team identities are incomplete.")
+    stamp = vortex.CACHE_META.get("fixtures/", 0)
+    from vortex_math_bridge import deadline_gameweek
+    events = boot.get("events", [])
+    next_week = deadline_gameweek(events)
+    if not any(e.get("deadline_time") for e in events):
+        next_week = next((e["id"] for e in events if e.get("is_next")), None)
+    return {"gameweek": gameweek, "current_gameweek": current_week, "next_gameweek": next_week,
+            "fixtures": fixtures, "teams": teams,
+            "fetched_at": stamp or None, "stale": not stamp or time.time() - stamp > 180,
+            "source": "Official FPL"}
+
+
 def app(environ, start_response):
     global _history_cache, _history_cached_at
     err = lambda code, msg, extra=(): _error(environ, start_response, code, msg, extra)
@@ -447,19 +674,78 @@ def app(environ, start_response):
             return _response(environ, start_response, 200, image.read_bytes(), "image/png", cache_control="private, max-age=86400")
         if path == "/logo-icon.png":
             return _response(environ, start_response, 200, vortex.LOGO_ICON_PNG, "image/png")
+    if path == "/api/home-fixtures" and method in ("GET", "HEAD"):
+        try:
+            raw = parse_qs(query, keep_blank_values=True).get("gw", [])
+            if raw and (len(raw) != 1 or not re.fullmatch(r"[1-9]\d?", raw[0]) or int(raw[0]) > 38):
+                return err(400, "Invalid gameweek.")
+            gameweek = int(raw[0]) if raw else None
+            if not _home_fixture_slot.acquire(timeout=2):
+                return err(429, "Fixture feed busy. Refresh shortly.")
+            try:
+                data = asyncio.run(home_fixture_feed(gameweek))
+            finally:
+                _home_fixture_slot.release()
+            return _response(environ, start_response, 200, json.dumps(data, separators=(",", ":")).encode(),
+                             cache_control="no-store" if data["stale"] else "private, max-age=15")
+        except (OSError, RuntimeError, ValueError, KeyError, TypeError):
+            return err(502, "Official fixtures temporarily unavailable.")
     slots = _safety_slots if path.startswith("/api/home-safety/") and method == "GET" else _slots
     if not slots.acquire(timeout=5):
         return err(429, "Hosted preview is busy. Retry shortly.", [("Retry-After", "5")])
     try:
+        # Isolated authenticated migration probe. It cannot activate any existing
+        # forecast page or select the former models as a fallback.
+        if path in ("/api/hub/vortex-math-candidate","/api/hub/metrics") and method in ("GET", "HEAD"):
+            from vortex_math_bridge import current_candidate, EditionUnavailable, SOURCE_NAME, ENGINE_COMMIT
+            try:
+                boot = asyncio.run(vortex.bootstrap())
+                fixtures = asyncio.run(vortex.fixtures())
+                candidate = current_candidate(boot, fixtures)
+                gw = candidate.gameweek
+                players = [candidate.project(int(p["id"]), gw) for p in boot["elements"]]
+                team_sides = [r for t in boot["teams"] for r in candidate.team_rows(int(t["id"]), gw)]
+                payload = dict(status="partial" if any(p["coverage"]=="pending" for p in players) else "ok",
+                               release_status="candidate_not_production", model=SOURCE_NAME,
+                               engine_commit=ENGINE_COMMIT, source_ref=candidate.source_ref,
+                               gameweek=gw, calculated_at=candidate.calculated_at,
+                               target_deadline=candidate.deadline, players=players, team_sides=team_sides)
+                return _response(environ, start_response, 200, json.dumps(payload, allow_nan=False).encode())
+            except (EditionUnavailable, OSError, RuntimeError, ValueError, KeyError, TypeError, ImportError) as exc:
+                diagnostic = (exc if isinstance(exc, EditionUnavailable) else EditionUnavailable("Candidate unavailable")).diagnostic
+                payload = dict(status="unavailable", release_status="candidate_not_production", model=SOURCE_NAME,
+                               diagnostics=[diagnostic],
+                               data_note=diagnostic["reason"]+" No legacy forecast substituted.")
+                return _response(environ, start_response, 503, json.dumps(payload, allow_nan=False).encode())
         # Plan-only season fixture range; reuse the canonical Home matrix builder.
         # The default ten-GW route and every projection/replay path stay unchanged.
         if path == "/api/home-rotation-fdr" and method in ("GET", "HEAD"):
+            params = parse_qs(query, keep_blank_values=True)
+            insights = params.get("view") == ["insights"]
+            home = params.get("view") == ["home"]
+            market = params.get("view") == ["market"]
+            raw_start = params.get("gw", [])
+            raw_count = params.get("weeks", ["10"])
+            if len(raw_start) != 1 or not re.fullmatch(r"[1-9]\d?", raw_start[0]) or not 1 <= int(raw_start[0]) <= 38:
+                return err(400, "Invalid gameweek.")
+            if insights and (len(raw_count) != 1 or not re.fullmatch(r"[1-9]|10", raw_count[0])):
+                return err(400, "Choose from 1 to 10 gameweeks.")
+            from vortex_math_bridge import EditionUnavailable
             try:
-                start = int(parse_qs(query).get("gw", ["0"])[0])
-                if not 1 <= start <= 38:
-                    return err(400, "Invalid gameweek.")
-                result = asyncio.run(site_competitions.home_rotation(start))
+                start = int(raw_start[0])
+                if market:
+                    result = asyncio.run(site_market.home_market_board(start))
+                elif home:
+                    result = asyncio.run(site_competitions.home_match_forecast(start))
+                else:
+                    result = asyncio.run(site_competitions.home_rotation(
+                        start, insights=insights, count=int(raw_count[0]) if insights else None))
+            except EditionUnavailable as exc:
+                return _response(environ,start_response,503,json.dumps({
+                    "error":exc.diagnostic["reason"],"diagnostics":[exc.diagnostic]}).encode())
             except Exception:
+                if market:
+                    return err(503, "No verified market odds for this gameweek.")
                 return err(502, "Fresh canonical rotation FDR unavailable.")
             return _response(environ, start_response, 200, json.dumps(result, ensure_ascii=False).encode())
         if path == "/api/fantasy-deadlines" and method in ("GET", "HEAD"):
@@ -589,7 +875,16 @@ def app(environ, start_response):
             stamp = vortex.CACHE_META.get("bootstrap-static/", 0)
             meta = {"fetched_at": datetime.fromtimestamp(stamp, timezone.utc).isoformat() if stamp else None,
                     "stale": not stamp or time.time() - stamp > 1800}
-            return _response(environ, start_response, 200, json.dumps({**boot, "_vortex_source": meta}, ensure_ascii=False).encode())
+            if parse_qs(query).get("compact") == ["1"]:
+                boot = {
+                    "elements": [{k: v for k, v in player.items() if k in _INSIGHT_PLAYER_FIELDS}
+                                 for player in boot.get("elements", [])],
+                    "teams": boot.get("teams", []),
+                    "events": boot.get("events", []),
+                }
+            return _response(environ, start_response, 200,
+                             json.dumps({**boot, "_vortex_source": meta}, ensure_ascii=False,
+                                        separators=(",", ":")).encode())
         if path == "/api/home-history" and method != "POST":
             with _history_lock:
                 now = time.monotonic()
@@ -614,6 +909,9 @@ def app(environ, start_response):
             request.do_POST()
         else:
             request.do_GET()
+        if request.code == 503:
+            # Handler emits a sanitized canonical DATA NOTE; preserve it.
+            return _response(environ,start_response,503,request.wfile.getvalue(),request.content_type)
         if request.code >= 500:
             return err(502, "VORTEX could not complete the request.")
         response_body = request.wfile.getvalue()

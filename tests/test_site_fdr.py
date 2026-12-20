@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from site_fdr import validated_rows, SOURCE, FDRUnavailable
 from FPL_VORTEX_9_1_0 import fixture_index
@@ -39,55 +39,14 @@ class FDRIntegrationTests(unittest.TestCase):
                 load_rows(self.fx, self.teams)
             self.assertEqual(fetch.call_count, 2)
 
-    def test_expired_private_feed_rejected(self):
+    def test_expired_cdn_copy_retries_same_feed(self):
         from site_fdr import load_rows
         old = dict(self.payload, as_of_utc=(self.now-timedelta(hours=13)).isoformat())
         with patch.dict(os.environ, {"VORTEX_FDR_FILE": ""}), \
              patch("site_fdr._last_feed", None), patch("site_fdr._retry_at", 0), \
-             patch("site_fdr._download_feed", return_value=old) as fetch:
-            with self.assertRaises(FDRUnavailable):
-                load_rows(self.fx, self.teams)
-            fetch.assert_called_once_with()
-
-    def test_private_feed_uses_scoped_authorization(self):
-        from site_fdr import _download_feed, FEED_URL, TOKEN_ENV, _NoRedirect
-        response = MagicMock()
-        response.__enter__.return_value.read.return_value = json.dumps(self.payload).encode()
-        with patch.dict(os.environ, {TOKEN_ENV: "test-only-token"}), \
-             patch("site_fdr.build_opener") as opener:
-            opener.return_value.open.return_value = response
-            self.assertEqual(_download_feed(), self.payload)
-            req = opener.return_value.open.call_args.args[0]
-            self.assertEqual(req.full_url, FEED_URL)
-            self.assertEqual(req.get_header("Authorization"), "Bearer test-only-token")
-            self.assertEqual(req.get_header("Accept"), "application/vnd.github.raw+json")
-            self.assertIsInstance(opener.call_args.args[0], _NoRedirect)
-            self.assertIsNone(_NoRedirect().redirect_request(req, None, 302, "", {}, "https://example.invalid/"))
-            response.__enter__.return_value.read.assert_called_once_with(2_000_001)
-
-    def test_missing_token_never_makes_unauthenticated_request(self):
-        from site_fdr import _download_feed, TOKEN_ENV
-        with patch.dict(os.environ, {TOKEN_ENV: ""}), patch("site_fdr.build_opener") as opener:
-            with self.assertRaises(ValueError):
-                _download_feed()
-            opener.assert_not_called()
-
-    def test_private_feed_size_limit(self):
-        from site_fdr import _download_feed, TOKEN_ENV
-        with patch.dict(os.environ, {TOKEN_ENV: "test-only-token"}), patch("site_fdr.build_opener") as opener:
-            opener.return_value.open.return_value.__enter__.return_value.read.return_value = b"x" * 2_000_001
-            with self.assertRaises(ValueError):
-                _download_feed()
-
-    def test_failed_refresh_does_not_replace_valid_cache(self):
-        from site_fdr import load_rows
-        invalid = dict(self.payload, stale=True)
-        with patch.dict(os.environ, {"VORTEX_FDR_FILE": ""}), \
-             patch("site_fdr._last_feed", None), patch("site_fdr._retry_at", 0), \
-             patch("site_fdr.time.monotonic", side_effect=[1, 65]), \
-             patch("site_fdr._download_feed", side_effect=[self.payload, invalid]):
+             patch("site_fdr._download_feed", side_effect=[old, self.payload]) as fetch:
             self.assertEqual(len(load_rows(self.fx, self.teams)), 2)
-            self.assertEqual(len(load_rows(self.fx, self.teams)), 2)
+            self.assertEqual(fetch.call_count, 2)
 
     def test_matches_both_sides(self):
         rows=validated_rows(self.payload,self.fx,self.teams,self.now)
@@ -110,16 +69,9 @@ class FDRIntegrationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validated_rows(self.payload,self.fx,self.teams,self.now)
     def test_shared_index_rejects_missing_canonical_feed(self):
-        with tempfile.TemporaryDirectory() as d:
-            path=Path(d)/"forecasts.json"
-            path.write_text(json.dumps(self.payload))
-            with patch.dict(os.environ,{"VORTEX_FDR_FILE":str(path)}):
-                result=fixture_index(self.fx,self.teams,12,2)
-                self.assertEqual(result[1][0][0]["fdr"],3)
-                self.assertEqual(result[1][0][0]["attack_fdr"],2)
-                self.assertEqual(result[1][0][0]["source"],SOURCE)
-                path.unlink()
-                with self.assertRaises(FDRUnavailable):
-                    fixture_index(self.fx,self.teams,12,2)
+        from vortex_math_bridge import EditionUnavailable
+        with self.assertRaises(EditionUnavailable):
+            fixture_index(self.fx,self.teams,12,2,edition=None)
+
 if __name__ == "__main__":
     unittest.main()

@@ -34,7 +34,6 @@ Important
 from __future__ import annotations
 
 import asyncio
-import site_projections
 import base64
 import html
 import json
@@ -51,6 +50,12 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass
 from typing import Any, Iterable
 
+# Pinned, locally bundled MY-FPL-DATA release; no runtime download or model substitution.
+from vortex_math_bridge import SOURCE_NAME, EditionUnavailable, current_team_edition, deadline_gameweek
+from vortex_math_site import current_candidate, fixture_rows, project_window, decision_pool, decision_ready
+from vortex_math._core.player import _f, _clamp
+XPTS_MODEL = SOURCE_NAME
+
 # ------------------------- Android / Colab portable runtime -------------------------
 #
 # This build intentionally uses ONLY the Python standard library.  Pydroid 3 on
@@ -64,7 +69,6 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace
 
 APP_VERSION = "9.1.0-unified-intelligence-engine"
-XPTS_MODEL = "VORTEX calibrated xPts v5"
 FPL_BASE = "https://fantasy.premierleague.com/api"
 CACHE: dict[str, tuple[float, Any]] = {}
 CACHE_META: dict[str, float] = {}
@@ -101,7 +105,6 @@ def _disk_cache_save(key: str, data: Any) -> None:
 DEFAULT_DRAFT_NAMES = []
 
 POSITION_NAMES = {1: "GK", 2: "DEF", 3: "MID", 4: "FWD"}
-FDR_MULT = {1: 1.25, 2: 1.13, 3: 1.00, 4: 0.88, 5: 0.76}
 TEAM_COLORS = {
     "ARS": ("#d71920", "#ffffff"), "AVL": ("#670e36", "#95bfe5"), "BOU": ("#d71920", "#111111"),
     "BRE": ("#e30613", "#ffffff"), "BHA": ("#0057b8", "#ffffff"), "BUR": ("#6c1d45", "#99d6ea"),
@@ -208,16 +211,13 @@ def current_or_next_gw(boot: dict[str, Any]) -> int:
 
 
 def next_planning_gw(boot: dict[str, Any]) -> int:
-    """Return the next gameweek for forward planning.
-
-    Prefer FPL's explicit ``is_next`` flag so the Home fixture matrix never
-    starts on the currently active gameweek.  The fallbacks keep the matrix
-    usable during brief API transition states between gameweeks.
-    """
+    """Follow the earliest future deadline even when FPL's flags lag."""
     events = sorted(
         (e for e in boot.get("events", []) if e.get("id") is not None),
         key=lambda e: int(e["id"]),
     )
+    if any(e.get("deadline_time") for e in events):
+        return deadline_gameweek(events) or int(events[-1]["id"])
     for e in events:
         if e.get("is_next"):
             return int(e["id"])
@@ -241,215 +241,6 @@ def current_deadline(boot: dict[str, Any], gw: int) -> str | None:
     return None
 
 # ------------------------- models -------------------------
-
-def _f(v: Any, default: float = 0.0) -> float:
-    try:
-        return float(v)
-    except (TypeError, ValueError):
-        return default
-
-
-def xmins_estimate(player: dict, summary: dict | None = None, override: float | None = None) -> tuple[int, str, list[int]]:
-    if override is not None:
-        return int(max(0, min(90, round(override)))), "manual", []
-    summary = summary or {}
-    hist = summary.get("history", [])[-6:]
-    recent = [int(_f(h.get("minutes"))) for h in hist]
-    if hist:
-        weights = [0.05, 0.08, 0.12, 0.18, 0.24, 0.33][-len(hist):]
-        weighted = sum(m * w for m, w in zip(recent, weights)) / max(sum(weights), 1e-9)
-        # Reward repeated starts, but do not erase sub risk.
-        starts90 = sum(1 for h in hist[-4:] if (h.get("starts") if h.get("starts") is not None else _f(h.get("minutes")) >= 60))
-        if starts90 >= 4:
-            weighted = max(weighted, 78)
-        elif starts90 == 3:
-            weighted = max(weighted, 72)
-        conf = "high" if len(hist) >= 4 else "medium"
-    else:
-        starts = _f(player.get("starts"))
-        mins = _f(player.get("minutes"))
-        if starts > 0:
-            weighted = min(90.0, mins / starts)
-            conf = "medium"
-        else:
-            # Pre-season / zero-history fallback: use FPL signals rather than pretending certainty.
-            ep = _f(player.get("ep_next"))
-            own = _f(player.get("selected_by_percent"))
-            price = _f(player.get("now_cost")) / 10
-            if ep >= 4.5 or own >= 10 or price >= 8:
-                weighted = 78
-            elif ep >= 3 or own >= 3 or price >= 5.5:
-                weighted = 70
-            else:
-                weighted = 55
-            conf = "low"
-
-    chance = player.get("chance_of_playing_next_round")
-    if chance is not None:
-        weighted *= max(0.0, min(1.0, _f(chance) / 100.0))
-    status = player.get("status", "a")
-    if status == "i": weighted *= 0.12
-    elif status == "d": weighted *= 0.65
-    elif status == "s": weighted = 0
-    elif status == "u": weighted *= 0.45
-    return int(max(0, min(90, round(weighted)))), conf, recent
-
-
-def _clamp(v: float, lo: float, hi: float) -> float:
-    return max(lo, min(hi, v))
-
-
-def _rate90(player: dict, per90_key: str, total_key: str, actual_fallback_key: str | None = None) -> float:
-    """Return a per-90 rate using the live FPL per-90 field when present.
-
-    If that field is absent, derive it from the season total/minutes.  For xG/xA
-    only, an actual-goal/assist rate is allowed as a damped fallback so that a
-    brand-new API schema does not collapse projections to appearance points.
-    """
-    direct = _f(player.get(per90_key))
-    if direct > 0:
-        return direct
-    mins = _f(player.get("minutes"))
-    total = _f(player.get(total_key))
-    if mins > 0 and total > 0:
-        return total * 90.0 / mins
-    if actual_fallback_key and mins > 0:
-        actual = _f(player.get(actual_fallback_key))
-        if actual > 0:
-            return 0.78 * actual * 90.0 / mins
-    return 0.0
-
-
-def _appearance_components(xmins: int) -> tuple[float, float, float]:
-    """Approximate expected appearance points and 60-minute probability."""
-    xm = _clamp(float(xmins), 0.0, 90.0)
-    if xm <= 0:
-        return 0.0, 0.0, 0.0
-    # Probability of any appearance rises quickly; 60+ probability is the
-    # slower-moving component that matters for the second appearance point/CS.
-    p_play = _clamp(xm / 55.0, 0.05, 0.995) if xm < 55 else 0.995
-    p60 = p_play * _clamp((xm - 25.0) / 50.0, 0.0, 1.0)
-    return p_play + p60, p_play, p60
-
-
-def _strength_ratio(own_team: dict | None, opp_team: dict | None, home: bool, attack: bool) -> float:
-    if not own_team or not opp_team:
-        return 1.0
-    if attack:
-        own_key = "strength_attack_home" if home else "strength_attack_away"
-        opp_key = "strength_defence_away" if home else "strength_defence_home"
-    else:
-        own_key = "strength_defence_home" if home else "strength_defence_away"
-        opp_key = "strength_attack_away" if home else "strength_attack_home"
-    a, b = _f(own_team.get(own_key)), _f(opp_team.get(opp_key))
-    if a <= 0 or b <= 0:
-        return 1.0
-    # Damp the public team-strength ratio because FDR already contains opponent
-    # quality.  This is a refinement, not a second full difficulty multiplier.
-    return _clamp(math.sqrt(a / b), 0.88, 1.12)
-
-
-def _clean_sheet_probability(fdr: int, home: bool, own_team: dict | None, opp_team: dict | None) -> float:
-    base = {1: 0.53, 2: 0.43, 3: 0.32, 4: 0.22, 5: 0.14}.get(int(fdr or 3), 0.32)
-    base *= 1.06 if home else 0.94
-    base *= _strength_ratio(own_team, opp_team, home, attack=False)
-    return _clamp(base, 0.06, 0.66)
-
-
-def fixture_projection(player: dict, own_team: dict | None, opp_team: dict | None,
-                       fdr: int, mins: int, home: bool, is_next: bool = False, fixture_context: dict | None = None) -> dict[str, Any]:
-    """Transparent VORTEX xPts v5 projection for 2026/27.
-
-    V3 fixes/extends the v2 model:
-    - goalkeeper goals are 10 points (current FPL scoring)
-    - defensive-contribution expectation is included when the live API exposes
-      usable DC history; defenders need 10 CBIT, MID/FWD 12 CBIRT for +2
-    - official FPL ep_next is used as a strong current-GW calibration prior,
-      especially when a new season has little player history
-    - xMins is applied only to component rates, never a second time to ep_next
-    - the returned breakdown is deliberately visible in the UI
-    """
-    pos = int(player.get("element_type", 3))
-    fdr = int(fixture_context["attack_fdr"] if fixture_context and "attack_fdr" in fixture_context else fdr or 3)
-    xm = int(_clamp(mins, 0, 90))
-    min_factor = xm / 90.0
-    app_pts, p_play, p60 = _appearance_components(xm)
-
-    xg90 = _rate90(player, "expected_goals_per_90", "expected_goals", "goals_scored")
-    xa90 = _rate90(player, "expected_assists_per_90", "expected_assists", "assists")
-    goal_value = {1: 10.0, 2: 6.0, 3: 5.0, 4: 4.0}.get(pos, 4.0)
-    attack_factor = FDR_MULT.get(fdr, 1.0) * (1.035 if home else 0.975) * _strength_ratio(own_team, opp_team, home, attack=True)
-    goal_pts = xg90 * min_factor * goal_value * attack_factor
-    assist_pts = xa90 * min_factor * 3.0 * attack_factor
-
-    cs_prob = (fixture_context["cs_probability"] if fixture_context and "cs_probability" in fixture_context else _clean_sheet_probability(fdr, home, own_team, opp_team))
-    if pos in (1, 2):
-        cs_pts = 4.0 * cs_prob * p60
-    elif pos == 3:
-        cs_pts = 1.0 * cs_prob * p60
-    else:
-        cs_pts = 0.0
-
-    saves90 = _rate90(player, "saves_per_90", "saves") if pos == 1 else 0.0
-    save_factor = {1: 0.90, 2: 0.95, 3: 1.00, 4: 1.08, 5: 1.15}.get(fdr, 1.0)
-    save_pts = (saves90 * min_factor * save_factor / 3.0) if pos == 1 else 0.0
-
-    season_mins = max(0.0, _f(player.get("minutes")))
-    starts = max(0.0, _f(player.get("starts")))
-    bonus90 = (_f(player.get("bonus")) * 90.0 / season_mins) if season_mins >= 90 else 0.0
-    bonus_pts = min(1.05, bonus90 * min_factor * 0.50)
-
-    # Defensive contribution points were retained for 2026/27.  Different API
-    # schema versions have used/experimented with different field names, so read
-    # defensively.  If the public API has no usable DC history yet, this remains
-    # zero rather than inventing player-specific data.
-    # Actual action totals are not awarded fantasy points. Use only explicit
-    # hit counts or an explicitly named fantasy-point total for this component.
-    dc_hits = player.get('defensive_contribution_hits')
-    if dc_hits is None:
-        points=player.get('defensive_contribution_points',player.get('defensive_contribution_pts'))
-        dc_hits = _f(points)/2 if points is not None else None
-    dc_pts = 0.0
-    appearances = max(starts,_f(player.get('appearances')))
-    if pos in (2,3,4) and appearances>0 and dc_hits is not None:
-        dc_pts=2.0*_clamp(_f(dc_hits)/appearances,0.0,1.0)*p60
-
-    yellow90 = (_f(player.get("yellow_cards")) * 90.0 / season_mins) if season_mins >= 90 else 0.0
-    red90 = (_f(player.get("red_cards")) * 90.0 / season_mins) if season_mins >= 90 else 0.0
-    discipline = -(yellow90 + 3.0 * red90) * min_factor
-
-    model = app_pts + goal_pts + assist_pts + cs_pts + save_pts + bonus_pts + dc_pts + discipline
-
-    # ep_next is the official site's immediate expected-points signal.  At the
-    # start of a season it is often more informative than empty per-90 history,
-    # so V3 uses it as a strong calibration prior without double-minuting it.
-    ep = _f(player.get("ep_next"))
-    if ep > 0:
-        if is_next:
-            if season_mins < 180:
-                model = 0.28 * model + 0.72 * ep
-            else:
-                model = 0.62 * model + 0.38 * ep
-        elif season_mins < 180:
-            future_prior = ep * FDR_MULT.get(fdr, 1.0) * (1.02 if home else 0.98)
-            model = 0.48 * model + 0.52 * future_prior
-
-    xpts = round(_clamp(model, 0.0, 20.0), 2)
-    return {
-        "xpts": xpts,
-        "components": {
-            "appearance": round(app_pts, 2), "goals": round(goal_pts, 2),
-            "assists": round(assist_pts, 2), "clean_sheet": round(cs_pts, 2),
-            "saves": round(save_pts, 2), "bonus": round(bonus_pts, 2),
-            "def_contrib": round(dc_pts, 2), "discipline": round(discipline, 2),
-            "cs_prob": round(cs_prob, 3), "p_play": round(p_play, 3),
-            "p60": round(p60, 3), "fpl_ep_next": round(ep, 2),
-        },
-    }
-
-def fixture_xpts(player: dict, fdr: int, mins: int, home: bool, is_next: bool = False,
-                  own_team: dict | None = None, opp_team: dict | None = None) -> float:
-    return float(fixture_projection(player, own_team, opp_team, fdr, mins, home, is_next)["xpts"])
 
 def price_pressure(player: dict) -> dict[str, Any]:
     tins = _f(player.get("transfers_in_event"))
@@ -480,6 +271,8 @@ def player_verdict(player: dict, xm: int) -> dict[str, str]:
         return {"code": "AVOID", "reason": "Unavailable / suspension / ruled-out signal"}
     if status in {"d", "u"} or (chance is not None and _f(chance) < 75):
         return {"code": "DOUBT", "reason": "Availability risk — re-check press conference"}
+    if xm is None:
+        return {"code":"DATA NOTE","reason":"Current Vortex FPL Data forecast unavailable"}
     if xm < 60:
         return {"code": "MINUTES RISK", "reason": "Low projected minutes"}
     if xm < 75:
@@ -487,23 +280,8 @@ def player_verdict(player: dict, xm: int) -> dict[str, str]:
     return {"code": "START", "reason": "Available with strong projected minutes"}
 
 
-def fixture_index(fx: list[dict], tmap: dict[int, dict], start_gw: int, horizon: int) -> dict[int, list[list[dict]]]:
-    from site_fdr import load_rows, FDRUnavailable
-    canonical = load_rows(fx, tmap)
-    out: dict[int, list[list[dict]]] = {tid: [[] for _ in range(horizon)] for tid in tmap}
-    for m in fx:
-        gw = m.get("event")
-        if not gw or gw < start_gw or gw >= start_gw + horizon or m.get("finished") or m.get("started"):
-            continue
-        idx = int(gw) - start_gw
-        h, a = int(m["team_h"]), int(m["team_a"])
-        for tid, opp, home in ((h, a, True), (a, h, False)):
-            model = canonical.get((int(m.get("id") or 0), tid))
-            if model is None:
-                raise FDRUnavailable(f"VORTEX FDR unavailable for fixture {m.get('id')} / GW{gw}")
-            row = {"fixture_id": int(m["id"]), "gw": int(gw), "opp": opp, "opp_short": tmap[opp].get("short_name"), "home": home, **model}
-            out[tid][idx].append(row)
-    return out
+def fixture_index(fx, tmap, start_gw, horizon, *, edition):
+    return fixture_rows(edition, fx, tmap, start_gw, horizon)
 
 
 def player_asset_candidates(player: dict) -> list[str]:
@@ -554,26 +332,30 @@ async def build_pool(horizon: int = 10, overrides: dict[int, float] | None = Non
     overrides = overrides or {}
     boot, fx = await asyncio.gather(bootstrap(), fixtures())
     pmap, tmap = maps(boot)
-    gw = int(start_gw) if start_gw else current_or_next_gw(boot)
-    fidx = fixture_index(fx, tmap, gw, horizon)
-    edition = site_projections.projections(boot, fx, next_planning_gw(boot))
-    detailed_ids = list(dict.fromkeys(int(x) for x in detailed_ids))
-    smap = await summaries(detailed_ids) if detailed_ids else {}
-    pool = []
-    for pid, p in pmap.items():
-        team = tmap[int(p["team"])]
-        xm, conf, recent = xmins_estimate(p, smap.get(pid), overrides.get(pid))
-        weeks = []
-        total = 0.0
-        for wi, matches in enumerate(fidx.get(int(p["team"]), [[] for _ in range(horizon)])):
-            match_rows, week_pts = [], 0.0
-            for m in matches:
-                proj = fixture_projection(p, team, tmap.get(int(m["opp"])), m["fdr"], xm, m["home"], is_next=(wi == 0), fixture_context=m)
-                xp = float(proj["xpts"])
-                week_pts += xp
-                match_rows.append({**m, "xpts": xp, "components": proj.get("components", {})})
-            weeks.append({"gw": gw + wi, "fixtures": match_rows, "xpts": round(week_pts, 2)})
-            total += week_pts
+    # Forecast windows follow the next fixture week. FPL can leave a finished
+    # week marked is_current while is_next already points to the new deadline.
+    gw = int(start_gw) if start_gw else next_planning_gw(boot)
+    upcoming = next_planning_gw(boot)
+    if not upcoming <= gw <= 38:
+        raise EditionUnavailable("Requested gameweek is outside the current forecast edition", code="STALE_EDITION")
+    horizon=min(max(1,int(horizon)),39-gw)
+    edition=None; diagnostic=None
+    if pmap:
+        try:
+            edition=await asyncio.to_thread(current_candidate,boot,fx)
+            if edition.gameweek!=upcoming:
+                raise EditionUnavailable("Wrong canonical gameweek",code="STALE_EDITION")
+        except EditionUnavailable as exc:
+            edition=None;diagnostic=exc.diagnostic
+    detailed_ids=list(dict.fromkeys(int(x) for x in detailed_ids))
+    smap=await summaries(detailed_ids) if detailed_ids else {}
+    pool=[]
+    for pid,p in pmap.items():
+        team=tmap[int(p["team"])]
+        projection=project_window(edition,pid,int(p["team"]),gw,horizon,tmap,
+                                  minutes_override=overrides.get(pid),diagnostic=diagnostic)
+        xm=projection["xmins"];conf=projection["xmins_confidence"]
+        recent=[h.get("minutes") for h in smap.get(pid,{}).get("history",[])[-6:]]
         pp = price_pressure(p)
         row = {
             "id": pid, "name": p.get("web_name"), "first_name": p.get("first_name"), "second_name": p.get("second_name"),
@@ -581,7 +363,7 @@ async def build_pool(horizon: int = 10, overrides: dict[int, float] | None = Non
             "position": POSITION_NAMES.get(int(p["element_type"]), "?"), "element_type": int(p["element_type"]),
             "price_tenths": int(p.get("now_cost") or 0), "price": round(int(p.get("now_cost") or 0) / 10, 1),
             "xmins": xm, "xmins_confidence": conf, "recent_minutes": recent,
-            "weeks": weeks, "next_xpts": weeks[0]["xpts"] if weeks else 0.0, "horizon_xpts": round(total, 2),
+            **projection,
             "status": p.get("status"), "chance": p.get("chance_of_playing_next_round"), "news": p.get("news"), "news_added": p.get("news_added"),
             "selected_by_percent": p.get("selected_by_percent"), "form": p.get("form"), "ep_next": p.get("ep_next"),
             "total_points": p.get("total_points"), "minutes": p.get("minutes"), "starts": p.get("starts"),
@@ -599,8 +381,6 @@ async def build_pool(horizon: int = 10, overrides: dict[int, float] | None = Non
             "code": p.get("code"), "photo": p.get("photo"), "has_temporary_code": p.get("has_temporary_code"),
             "photo_urls": player_asset_candidates(p), "badge_urls": badge_candidates(team),
         }
-        if pid not in overrides and site_projections.apply_projection(row, edition):
-            row["verdict"] = player_verdict(p, row["xmins"])
         pool.append(row)
     return pool, pmap, tmap, gw
 
@@ -615,6 +395,10 @@ def valid_squad(players: list[dict]) -> bool:
 
 
 def lineup_for_week(squad: list[dict], wi: int = 0) -> dict[str, Any]:
+    if not valid_squad(squad) or any(not decision_ready(p,[wi]) for p in squad):
+        return {"starters":[],"bench":squad,"score":None,"captain":None,"vice":None,
+                "base_xi":None,"bench_points":None,"status":"unavailable",
+                "data_note":"Vortex FPL Data: complete verified squad forecasts are required."}
     def pts(p):
         weeks = p.get("weeks", [])
         return float(weeks[wi]["xpts"]) if wi < len(weeks) else 0.0
@@ -721,6 +505,7 @@ def solve_multigw(pool: list[dict], week_indices: list[int], budget: int = 1000,
     week_indices = list(week_indices)
     if not week_indices:
         return {"status":"INFEASIBLE","players":[],"score":0,"cost":0,"itb":budget}
+    pool=decision_pool(pool,week_indices,required=targets)
     cand = shortlist(pool, week_indices, per_pos=38, min_xmins=min_xmins, avoid=avoid, targets=targets)
     byid = {p["id"]: p for p in cand}
     if any(pid not in byid for pid in targets):
@@ -860,6 +645,7 @@ def transfer_plan(pool: list[dict], current_ids: list[int], bank: int, horizon: 
     the current price until the user supplies a known sale value.  This avoids
     silently pretending we know historic purchase prices.
     """
+    pool=decision_pool(pool,range(horizon),required=current_ids)
     pby = {p["id"]: p for p in pool}
     current_ids = [i for i in current_ids if i in pby]
     sale_prices = {int(k): int(v) for k, v in (sale_prices or {}).items()}
@@ -1009,9 +795,6 @@ def _planner_path(pool: list[dict], initial_ids: list[int], bank: int, ft_start:
 
 
 def apply_recent_minutes(p, raw, history, fx, override=None):
-    """Per-fixture recent playing time; keep explicit user overrides."""
-    if override is not None:
-        return
     counts=Counter(int(f['event']) for f in fx if f.get('finished') and f.get('event') and p['team_id'] in (f['team_h'],f['team_a']))
     recent=[h for h in history if counts[h['gw']]>0 or h['minutes']>0]
     if not recent:
@@ -1019,68 +802,26 @@ def apply_recent_minutes(p, raw, history, fx, override=None):
     p['recent_history']=recent
     p['recent_starts']=sum(h['starts'] for h in recent) if all(h['starts'] is not None for h in recent) else None
     p['recent_matches']=sum(max(counts[h['gw']],1) for h in recent)
-    normalized=[{'minutes':min(90,h['minutes']/max(1,counts[h['gw']])), 'starts':h['starts']} for h in recent]
-    if p.get('xpts_model') == site_projections.MODEL:
-        p['recent_minutes'] = [h['minutes'] for h in recent]
-        return
-    xm,conf,_=xmins_estimate(raw,{'history':normalized})
-    p['xmins']=xm; p['xmins_confidence']=conf
     p['recent_minutes']=[h['minutes'] for h in recent]
 
 
 async def planner_source_pool(horizon, overrides, ids, start_gw=None):
-    """Use verified canonical next-GW forecast and shared Home FDR; label other weeks."""
-    boot = await bootstrap()
-    upcoming = next_planning_gw(boot)
-    gw = int(start_gw or upcoming)
-    horizon = min(horizon, max(1, 39-gw))
-    pool,pmap,tmap,gw = await build_pool(horizon,overrides,detailed_ids=ids,start_gw=gw)
-    meta={}
-    model,_,status=original_model_snapshot(boot,upcoming,meta)
+    boot=await bootstrap();upcoming=next_planning_gw(boot);gw=int(start_gw or upcoming)
+    horizon=min(horizon,max(1,39-gw))
+    pool,pmap,tmap,gw=await build_pool(horizon,overrides,detailed_ids=ids,start_gw=gw)
+    pool=decision_pool(pool,range(horizon),required=ids)
     fx=await fixtures()
-    matrix, (history, season, _) = await asyncio.gather(team_matrix(10), season_player_actuals(boot, upcoming, fx))
-    ratings={(t['id'],w['gw'],f['opp_short'],f['home']):f for t in matrix['teams'] for w in t['weeks'] for f in w['fixtures']}
-    matched=0
+    matrix,(history,season,_)=await asyncio.gather(team_matrix(10),season_player_actuals(boot,upcoming,fx))
     for p in pool:
-        raw=dict(pmap[p['id']]); r=model.get(p['id'])
+        raw=pmap[p['id']]
         enrich_actuals(p,raw,season.get(p['id'],[]))
-        for key in ('defensive_contribution_hits','appearances'):
-            value=p.get('dc_hits' if key=='defensive_contribution_hits' else key)
-            if value is not None: raw[key]=value
         apply_recent_minutes(p,raw,history.get(p['id'],[]),fx,overrides.get(p['id']))
-        if p.get('xpts_model') == site_projections.MODEL:
-            matched += 1
-            meta['forecast_at'] = p['forecast_at']
-            p['original_xmins'] = p['xmins']
-            continue
-        xp=xm=None
-        if r and r.get('player_code')==raw.get('code') and r.get('team_id')==raw.get('team'):
-            xp=stat_number(r.get('gameweek_expected_points')); xm=stat_number(r.get('expected_minutes'))
-        use_original=xp is not None and xp>=0 and xm is not None and xm>=0 and gw==upcoming and p['id'] not in overrides
-        if use_original:
-            matched+=1
-            p['original_haul']=None if stat_number(r.get('prob_10_plus')) is None else 100*float(r['prob_10_plus'])
-            p['original_confidence']=None if stat_number(r.get('player_model_confidence')) is None else 100*float(r['player_model_confidence'])
-        p['forecast_source']='VORTEX Advanced (next GW)' if use_original else 'VORTEX Estimated'
-        for w in p['weeks']:
-            for f in w['fixtures']:
-                shared=ratings.get((p['team_id'],w['gw'],f['opp_short'],f['home']))
-                if shared:
-                    f['fdr']=shared['fdr']; f['source']=shared['source']
-                f.update(fixture_projection(raw,tmap[p['team_id']],tmap.get(f['opp']),f['attack_fdr'],p['xmins'],f['home'],is_next=(w['gw']==upcoming),fixture_context=f))
-            w['xpts']=round(sum(f['xpts'] for f in w['fixtures']),2)
-            if use_original and w['gw']==upcoming:
-                w['xpts']=xp
-                # Do not misrepresent the GW aggregate as independently forecast match values.
-                if len(w['fixtures'])==1: w['fixtures'][0]['xpts']=xp
-                elif len(w['fixtures'])>1:
-                    for f in w['fixtures']: f['xpts']=None
-        if use_original:
-            p['original_xmins']=xm
-            if len(p['weeks'][0]['fixtures'])<=1: p['xmins']=min(90,xm)
-        p['next_xpts']=p['weeks'][0]['xpts']; p['horizon_xpts']=round(sum(w['xpts'] for w in p['weeks']),2)
-    v3_count = sum(p.get('xpts_model') == site_projections.MODEL for p in pool)
-    return pool,gw,horizon,{'v3_count':v3_count,'advanced_count':matched,'forecast_at':meta.get('forecast_at') if matched else None,'fdr_source':matrix['source'],'shared_matrix':matrix,'status':site_projections.MODEL if v3_count else 'VORTEX Advanced research next GW + estimated future weeks' if matched else 'VORTEX Estimated','release_flags':meta.get('release_flags',{}),'future_note':'V3 estimates cover complete windows. Manual scenarios retain their own minutes.' if v3_count else 'Future weeks use the portable model; shared advanced FDR is rounded only for portable scoring.'}
+    stamps={p['source_ref'] for p in pool}
+    if len(stamps)!=1 or matrix.get('source_ref') not in stamps:
+        raise EditionUnavailable("Planner edition changed during request",code="RUN_MISMATCH")
+    return pool,gw,horizon,{'advanced_count':len(pool),'forecast_at':pool[0]['forecast_at'],
+        'fdr_source':SOURCE_NAME,'shared_matrix':matrix,'status':SOURCE_NAME,
+        'release_flags':{},'future_note':'Manual minutes are labelled scenarios.'}
 
 
 async def planner_paths(data: dict, report=None) -> dict:
@@ -1182,6 +923,7 @@ def chip_roadmap(gains: dict, used: dict | None = None) -> list[dict]:
 
 
 def chip_lab(pool: list[dict], current_ids: list[int], bank: int, horizon: int = 10, used: dict | None = None) -> dict:
+    pool=decision_pool(pool,range(horizon),required=current_ids)
     pby={p["id"]:p for p in pool}; squad=[pby[i] for i in current_ids if i in pby]
     if len(squad)!=15: return {"error":"Chip Lab needs exactly 15 valid current players."}
     horizon=min(horizon,max((len(p.get("weeks",[])) for p in squad),default=0))
@@ -1222,74 +964,27 @@ STRATEGY_RISK = {
 }
 
 
-def _strategy_start_prob(p: dict, wi: int = 0) -> float:
-    weeks = p.get("weeks", [])
-    comps = []
-    if wi < len(weeks):
-        for fx in weeks[wi].get("fixtures", []):
-            c = fx.get("components", {}) or {}
-            if c.get("p_play") is not None:
-                comps.append(float(c.get("p_play") or 0.0))
-    if comps:
-        base = max(comps)
-    else:
-        xm = float(p.get("xmins") or 0)
-        base = _clamp(0.10 + 0.95 * (xm / 90.0), 0.05, 0.98)
-    chance = p.get("chance")
-    if chance is not None:
-        base *= _clamp(_f(chance) / 100.0, 0.0, 1.0)
-    status = str(p.get("status") or "a")
-    if status == "i": base *= 0.12
-    elif status == "d": base *= 0.74
-    elif status == "s": base = 0.0
-    elif status == "u": base *= 0.48
-    return round(_clamp(base, 0.0, 0.99), 4)
+def _strategy_start_prob(p,wi=0):
+    # Used only for eligibility of budget options, not exposed as start odds.
+    week=p['weeks'][wi]
+    return max((f['appearance_probability'] for f in week['fixtures']),default=0.0)
 
 
-def _strategy_week_metrics(p: dict, wi: int = 0) -> dict:
-    weeks = p.get("weeks", [])
-    week = weeks[wi] if wi < len(weeks) else {"xpts": 0.0, "fixtures": []}
-    xpts = float(week.get("xpts") or 0.0)
-    attack = cs = saves = bonus = dc = 0.0
-    cs_prob = 0.0
-    for fx in week.get("fixtures", []):
-        c = fx.get("components", {}) or {}
-        attack += _f(c.get("goals")) + _f(c.get("assists"))
-        cs += _f(c.get("clean_sheet"))
-        saves += _f(c.get("saves"))
-        bonus += _f(c.get("bonus"))
-        dc += _f(c.get("def_contrib"))
-        cs_prob = max(cs_prob, _f(c.get("cs_prob")))
-    start_prob = _strategy_start_prob(p, wi)
-    # A transparent variance proxy.  It does not add to xPts; it only estimates
-    # the width of the one-week score distribution for ceiling decisions.
-    variance = max(2.2, 2.1 + 3.2 * attack + 1.8 * cs + 1.4 * saves + 1.6 * bonus + 1.2 * dc)
-    std = math.sqrt(variance) * (1.0 + 0.20 * (1.0 - start_prob))
-    if len(week.get("fixtures", [])) > 1:
-        std *= 1.16
-    z10 = (9.5 - xpts) / max(std, 0.65)
-    z15 = (14.5 - xpts) / max(std, 0.65)
-    p10 = 0.5 * math.erfc(z10 / math.sqrt(2.0))
-    p15 = 0.5 * math.erfc(z15 / math.sqrt(2.0))
-    p90 = xpts + 1.2816 * std
-    return {
-        "xpts": round(xpts, 3), "start_prob": round(start_prob, 4),
-        "std": round(std, 3), "p10plus": round(_clamp(p10, 0.0, 1.0), 4),
-        "p15plus": round(_clamp(p15, 0.0, 1.0), 4), "p90": round(max(xpts, p90), 2),
-        "attack_ev": round(attack, 3), "cs_ev": round(cs, 3), "save_ev": round(saves, 3),
-        "bonus_ev": round(bonus, 3), "defcon_ev": round(dc, 3), "cs_prob": round(cs_prob, 3),
-    }
+def _strategy_week_metrics(p,wi=0):
+    week=p['weeks'][wi]
+    if not decision_ready(p,[wi]):
+        raise EditionUnavailable("Required player week unavailable",code="COVERAGE_GAP")
+    fx=week['fixtures']
+    return {'xpts':week['xpts'],'start_prob':None,'std':None,'p10plus':None,'p15plus':None,'p90':None,
+        'attack_ev':sum(f['goal_points']+f['assist_points'] for f in fx),
+        'cs_ev':sum(f['clean_sheet_points'] for f in fx),'save_ev':sum(f['save_points'] for f in fx),
+        'bonus_ev':sum(f['bonus_points'] for f in fx),'defcon_ev':sum(f['defcon_points'] for f in fx),
+        'cs_prob':max((f['clean_sheet_probability'] for f in fx),default=0.0),
+        'appearance_prob_any_fixture_max':_strategy_start_prob(p,wi)}
 
 
-def _strategy_value(p: dict, wi: int, risk: str = "balanced", mode: str = "FH") -> float:
-    cfg = STRATEGY_RISK.get(str(risk).lower(), STRATEGY_RISK["balanced"])
-    m = _strategy_week_metrics(p, wi)
-    base = m["xpts"]
-    ceiling = max(0.0, m["p90"] - base) * 0.22 + 3.6 * m["p10plus"] + 5.2 * m["p15plus"]
-    minutes_penalty = (1.0 - m["start_prob"]) * cfg["minutes"]
-    if str(mode).upper() == "WC":
-        return base + 0.06 * ceiling + 0.18 * m["start_prob"] - 0.60 * minutes_penalty
-    return base + cfg["ceiling"] * ceiling - minutes_penalty
+def _strategy_value(p,wi,risk="balanced",mode="FH"):
+    return p['weeks'][wi]['xpts']
 
 
 def _strategy_lineup(squad: list[dict], wi: int = 0, risk: str = "balanced", mode: str = "FH",
@@ -1333,16 +1028,9 @@ def _strategy_lineup(squad: list[dict], wi: int = 0, risk: str = "balanced", mod
     bench_out = sorted([p for p in squad if p["id"] not in starter_ids and p["element_type"] != 1], key=util, reverse=True)
     bench = reserve_gks + bench_out
 
-    # Captaincy remains primarily xPts-led; ceiling is a controlled tiebreaker.
-    cap_rank = []
-    for p in starters:
-        m = _strategy_week_metrics(p, wi)
-        cfg = STRATEGY_RISK.get(str(risk).lower(), STRATEGY_RISK["balanced"])
-        cap_score = m["xpts"] + cfg["ceiling"] * (1.8 * m["p10plus"] + 2.8 * m["p15plus"]) - 1.8 * (1.0 - m["start_prob"])
-        cap_rank.append((cap_score, m["start_prob"], m["xpts"], p))
-    cap_rank.sort(key=lambda x: (x[0], x[1], x[2]), reverse=True)
-    captain = cap_rank[0][3] if cap_rank else None
-    vice = cap_rank[1][3] if len(cap_rank) > 1 else captain
+    ranked=sorted(starters,key=lambda p:(raw(p),p['weeks'][wi]['xmins']),reverse=True)
+    captain=ranked[0] if ranked else None
+    vice=ranked[1] if len(ranked)>1 else None
     base_xi = sum(raw(p) for p in starters)
     cap_bonus = raw(captain) if captain else 0.0
     return {
@@ -1352,31 +1040,11 @@ def _strategy_lineup(squad: list[dict], wi: int = 0, risk: str = "balanced", mod
     }
 
 
-def _strategy_correlation(lineup: dict, wi: int, risk: str) -> dict:
-    starters = lineup.get("starters", []) or []
-    by_team = defaultdict(list)
-    for p in starters: by_team[p["team_id"]].append(p)
-    raw = 0.0; detail = []; exposure = {}
-    total_x = max(0.001, sum(_strategy_week_metrics(p, wi)["xpts"] for p in starters))
-    team_xpts = defaultdict(float)
-    for p in starters:
-        team_xpts[p["team_short"]] += _strategy_week_metrics(p, wi)["xpts"]
-    for tid, rows in by_team.items():
-        exposure[rows[0].get("team_short") or str(tid)] = len(rows)
-        if len(rows) < 2: continue
-        att = [p for p in rows if p["element_type"] in (3,4)]
-        deff = [p for p in rows if p["element_type"] in (1,2)]
-        att_pairs = len(att) * (len(att) - 1) / 2
-        def_pairs = len(deff) * (len(deff) - 1) / 2
-        att_signal = sum(_strategy_week_metrics(p, wi)["attack_ev"] for p in att) / max(1, len(att))
-        cs_signal = max([_strategy_week_metrics(p, wi)["cs_prob"] for p in deff] or [0.0])
-        raw += att_pairs * att_signal * 0.22 + def_pairs * cs_signal * 0.70
-        detail.append({"team": rows[0].get("team_short"), "players": len(rows), "attacking_pairs": int(att_pairs), "defensive_pairs": int(def_pairs)})
-    largest = max(team_xpts.values(), default=0.0) / total_x
-    cfg = STRATEGY_RISK.get(str(risk).lower(), STRATEGY_RISK["balanced"])
-    penalty = max(0.0, largest - (0.44 if risk == "aggressive" else 0.38)) * 5.0
-    adjustment = cfg["corr"] * raw - penalty
-    return {"adjustment": round(adjustment, 3), "largest_team_share": round(largest, 3), "exposure": exposure, "detail": detail}
+def _strategy_correlation(lineup,wi,risk):
+    # Exposure is a count of selected players, not a covariance forecast.
+    counts=Counter(p['team_short'] for p in lineup.get('starters',[]))
+    return {'adjustment':0.0,'largest_team_share':None,'exposure':dict(counts),'detail':[],
+            'status':'unavailable','data_note':'Canonical score covariance is unavailable.'}
 
 
 def _strategy_objective(squad: list[dict], mode: str, horizon: int, risk: str, bench_policy: str) -> float:
@@ -1426,14 +1094,11 @@ def _strategy_enrich(p: dict, wi: int, mode: str, horizon: int, selected: bool =
     row["strategy"] = m
     row["fdr5"] = _strategy_fixture5(p)
     conf = str(p.get("xmins_confidence") or "low").lower()
-    if m["start_prob"] >= 0.88 and conf in {"high","medium"}: confidence = "HIGH"
-    elif m["start_prob"] >= 0.68: confidence = "MEDIUM"
-    else: confidence = "LOW"
+    confidence = conf.upper()
     row["strategy_confidence"] = confidence
     reasons=[]
     reasons.append(f"{m['xpts']:.1f} GW xPts")
-    reasons.append(f"{int(round(m['start_prob']*100))}% start estimate")
-    reasons.append(f"{int(round(m['p10plus']*100))}% 10+ chance")
+    reasons.append("Vortex FPL Data forecast")
     if m["attack_ev"] >= 0.7: reasons.append("strong attacking-return component")
     if m["cs_prob"] >= 0.34 and p["element_type"] in (1,2): reasons.append("strong clean-sheet route")
     if m["defcon_ev"] >= 0.7: reasons.append("defensive-contribution route")
@@ -1494,33 +1159,9 @@ def _strategy_improve(pool: list[dict], squad: list[dict], mode: str, horizon: i
     return current
 
 
-def _strategy_simulate(lineup: dict, wi: int, risk: str, n: int = 900) -> dict:
-    starters=lineup.get("starters",[]) or []
-    cap=lineup.get("captain")
-    if not starters: return {"mean":0,"p10":0,"p50":0,"p90":0,"p70plus":0,"p80plus":0,"p90plus":0,"samples":0}
-    seed="|".join(map(str,sorted(p["id"] for p in starters)))+f"|{wi}|{cap.get('id') if cap else 0}|{risk}"
-    rng=random.Random(seed); vals=[]
-    for _ in range(n):
-        team_shock={tid:rng.gauss(0,1) for tid in {p["team_id"] for p in starters}}
-        total=0.0
-        for p in starters:
-            m=_strategy_week_metrics(p,wi)
-            if rng.random()>m["start_prob"]:
-                score=max(-1.0,rng.gauss(1.1,1.1))
-            else:
-                shared=0.34*m["std"]*team_shock[p["team_id"]]
-                own_sd=max(0.8,m["std"]*math.sqrt(max(0.35,1-0.34**2)))
-                score=max(-2.0,rng.gauss(m["xpts"],own_sd)+shared)
-            total+=score
-            if cap and p["id"]==cap["id"]: total+=score
-        vals.append(total)
-    vals.sort()
-    def qv(q):
-        if not vals:return 0.0
-        idx=min(len(vals)-1,max(0,int(round(q*(len(vals)-1)))))
-        return vals[idx]
-    return {"mean":round(sum(vals)/len(vals),2),"p10":round(qv(.10),1),"p50":round(qv(.50),1),"p90":round(qv(.90),1),
-            "p70plus":round(sum(v>=70 for v in vals)/len(vals),4),"p80plus":round(sum(v>=80 for v in vals)/len(vals),4),"p90plus":round(sum(v>=90 for v in vals)/len(vals),4),"samples":len(vals)}
+def _strategy_simulate(lineup,wi,risk,n=900):
+    return {key:None for key in ('mean','p10','p50','p90','p70plus','p80plus','p90plus')} | {
+        'samples':0,'status':'unavailable','data_note':'Vortex FPL Data has no validated score distribution for this edition.'}
 
 
 def _strategy_analyse(pool: list[dict], squad: list[dict], mode: str, horizon: int, risk: str,
@@ -1560,7 +1201,7 @@ def _strategy_analyse(pool: list[dict], squad: list[dict], mode: str, horizon: i
             "captain_id":cap.get("id") if cap else 0,"vice_id":vice.get("id") if vice else 0,
             "players":enriched,"starters":starters,"bench":bench,"correlation":corr,"simulation":sim,
             "weighted_horizon_xpts":round(weighted,2) if mode=="WC" else None,"horizon_rows":horizon_rows,
-            "model":"VORTEX chip strategy v8.1 · component xPts + xMins + ceiling + controlled CoVar"}
+            "model":SOURCE_NAME}
 
 
 async def chip_strategy(req):
@@ -1570,6 +1211,7 @@ async def chip_strategy(req):
     locks={int(x) for x in getattr(req,"lock_ids",[]) if str(x).isdigit()}; avoids={int(x) for x in getattr(req,"avoid_ids",[]) if str(x).isdigit()}
     pool,_,_,gw=await build_pool(max(horizon,5),overrides,detailed_ids=list(locks))
     weeks=[0] if mode=="FH" else list(range(horizon))
+    pool=decision_pool(pool,weeks,required=locks)
     base=solve_multigw(pool,weeks,budget=budget,targets=locks,avoid=avoids,min_xmins=35 if mode=="FH" else 45,bench_weight=0.04 if mode=="FH" else 0.10)
     squad=base.get("players",[]) or []
     if len(squad)!=15: return {"error":f"No legal {mode} squad found for this budget/constraints.","status":base.get("status")}
@@ -1582,7 +1224,7 @@ async def chip_strategy_recalc(req):
     mode=str(getattr(req,"mode","FH")).upper(); horizon=1 if mode=="FH" else max(3,min(int(getattr(req,"horizon",6)),10))
     budget=int(getattr(req,"budget",1000)); risk=str(getattr(req,"risk","balanced")).lower(); bench_policy=str(getattr(req,"bench_policy","balanced")).lower()
     ids=[int(x) for x in getattr(req,"squad_ids",[])]; overrides={int(k):v for k,v in getattr(req,"xmins_overrides",{}).items() if str(k).isdigit()}
-    pool,_,_,gw=await build_pool(max(horizon,5),overrides,detailed_ids=ids); byid={p["id"]:p for p in pool}; squad=[byid[i] for i in ids if i in byid]
+    pool,_,_,gw=await build_pool(max(horizon,5),overrides,detailed_ids=ids); pool=decision_pool(pool,range(horizon),required=ids); byid={p["id"]:p for p in pool}; squad=[byid[i] for i in ids if i in byid]
     out=_strategy_analyse(pool,squad,mode,horizon,risk,bench_policy,budget,getattr(req,"manual_starter_ids",None))
     out["gw"]=gw; return out
 
@@ -1590,7 +1232,7 @@ async def chip_strategy_recalc(req):
 async def chip_candidates(req):
     mode=str(getattr(req,"mode","FH")).upper(); horizon=1 if mode=="FH" else max(3,min(int(getattr(req,"horizon",6)),10)); risk=str(getattr(req,"risk","balanced")).lower()
     pos=int(getattr(req,"element_type",3)); exclude={int(x) for x in getattr(req,"exclude_ids",[])}
-    pool,_,_,gw=await build_pool(max(horizon,5)); rows=[p for p in pool if p["element_type"]==pos and p["id"] not in exclude and str(p.get("status") or "a") not in {"s","i"}]
+    pool,_,_,gw=await build_pool(max(horizon,5)); pool=decision_pool(pool,range(horizon)); rows=[p for p in pool if p["element_type"]==pos and p["id"] not in exclude and str(p.get("status") or "a") not in {"s","i"}]
     rows.sort(key=lambda p: (_strategy_value(p,0,risk,mode), p.get("horizon_xpts",0)), reverse=True)
     main_n=6 if pos in (1,4) else 28; main=rows[:main_n]
     playable=[p for p in rows if _strategy_start_prob(p,0)>=0.45]
@@ -1653,32 +1295,7 @@ async def player_database(horizon:int=3,start_gw:int|None=None):
     return {"gw":gw,"count":len(pool),"horizon":horizon,"players":pool,"model":XPTS_MODEL}
 
 
-def original_model_snapshot(boot, gw, metadata=None):
-    """Read a fresh canonical Phase 12 package, never archive/seed forecasts."""
-    from datetime import datetime, timezone, timedelta
-    from pathlib import Path
-    root=Path(__file__).resolve().parent
-    roots=[Path(os.environ['VORTEX_MODEL_DIR']).expanduser()] if os.environ.get('VORTEX_MODEL_DIR') else [root/'vortex_model', Path.home()/'My Drive'/'FPL_VORTEX_DATA'/'06_SNAPSHOTS'/'2026-27'/f'GW{gw:02d}']
-    cloud=Path.home()/'Library'/'CloudStorage'
-    if cloud.is_dir() and not os.environ.get('VORTEX_MODEL_DIR'):
-        roots += [d/'My Drive'/'FPL_VORTEX_DATA'/'06_SNAPSHOTS'/'2026-27'/f'GW{gw:02d}' for d in cloud.glob('GoogleDrive-*')]
-    now=datetime.now(timezone.utc); found=[]; reason='No current Phase 12 package in local/Drive folders'
-    for base in roots:
-        if not base.is_dir(): continue
-        for mf in [base/'manifest.json', *base.glob('*/manifest.json'), *base.glob('*/*/manifest.json')]:
-            if not mf.is_file(): continue
-            try:
-                m=json.loads(mf.read_text(encoding='utf-8')); raw=json.loads((mf.parent/'player_gameweek_forecast.json').read_text(encoding='utf-8'))
-                dt=lambda v: datetime.fromisoformat(v.replace('Z','+00:00'))
-                stamp,deadline=dt(m['forecast_timestamp']),dt(m['deadline_time'])
-                if not (m.get('is_pre_deadline') and m.get('immutable_forecast_package') and m.get('phase_versions',{}).get('phase10') and int(m['gameweek'])==gw and timedelta(0)<=now-stamp<=timedelta(minutes=45) and now<deadline and deadline==dt(current_deadline(boot,gw)) and isinstance(raw,list) and len(raw)>=100 and len({r['player_id'] for r in raw})==len(raw) and all(int(r['gameweek'])==gw for r in raw)):
-                    raise ValueError('stale/incomplete or wrong GW')
-                found.append((stamp,m,raw,[]))
-            except Exception as e: reason=str(e)
-    if not found: return {},[], 'Portable v5 · '+reason
-    stamp,m,raw,fdr=max(found,key=lambda a:a[0]); flags=m.get('production_flags',{})
-    if metadata is not None: metadata.update(forecast_at=stamp.isoformat(), release_flags=flags, snapshot_id=m.get('snapshot_id'))
-    return {int(r['player_id']):r for r in raw}, fdr if isinstance(fdr,list) else [], 'Day 1 Phase 12 · '+stamp.strftime('%d %b %H:%M UTC')+' · research forecasts; release flags: '+json.dumps(flags,separators=(',',':'))[:220]
+
 
 def stat_number(value):
     try:
@@ -1842,7 +1459,7 @@ def player_insights(p):
     else:
         add('Starts not verified','At least three recorded fixtures with explicit start counts are required.')
     xp=n(p.get('original_xpts'))
-    source='VORTEX Advanced' if xp is not None else 'VORTEX Estimated'
+    source=SOURCE_NAME
     if xp is None: xp=n(p.get('next_xpts'))
     xm=n(p.get('original_xmins'))
     if xm is None: xm=n(p.get('xmins'))
@@ -1872,11 +1489,16 @@ async def player_stats_database():
     gw = next_planning_gw(boot)
     pool, pmap, _, _ = await build_pool(6, start_gw=gw)
     forecast_meta = {}
-    model, _, status = original_model_snapshot(boot, gw, forecast_meta)
+    status = SOURCE_NAME
     fx=await fixtures()
-    matrix, (history, season, coverage) = await asyncio.gather(team_matrix(10), season_player_actuals(boot, gw, fx))
+    history, season, coverage = await season_player_actuals(boot,gw,fx)
+    try:
+        matrix=await team_matrix(10)
+        if pool and any(p.get('source_ref')!=matrix.get('source_ref') for p in pool):
+            raise EditionUnavailable("Edition changed during player stats",code="RUN_MISMATCH")
+    except EditionUnavailable as exc:
+        matrix={'gw':gw,'teams':[],'source':SOURCE_NAME,'status':'unavailable','diagnostics':[exc.diagnostic]}
     by_team={t['id']:t['weeks'] for t in matrix['teams']}
-    ratings={(t['id'],w['gw'],f['opp_short'],f['home']):f for t in matrix['teams'] for w in t['weeks'] for f in w['fixtures']}
     _, tmap = maps(boot)
     # Exact same fixtures and gameweek window as Home. Preserve the portable
     # projection formula, applying actual recent minutes when available.
@@ -1928,33 +1550,10 @@ async def player_stats_database():
         if p['appearances'] is not None: rawp['appearances']=p['appearances']
         p['display_fixtures']=by_team.get(p['team_id'],[])
         apply_recent_minutes(p,rawp,history.get(p['id'],[]),fx)
-        if p.get('xpts_model') == site_projections.MODEL:
-            p['original_xpts'], p['original_xmins'] = p['next_xpts'], p['xmins']
-            p['insights'] = player_insights(p)
-            forecast_meta['forecast_at'] = p['forecast_at']
-            status = site_projections.MODEL
-            matched += 1
-            continue
-        # Recompute the portable estimate using verified hit counts, not action totals.
-        for wi,w in enumerate(p['weeks']):
-            for f in w['fixtures']:
-                shared=ratings.get((p['team_id'],w['gw'],f['opp_short'],f['home']))
-                if shared: f['fdr']=shared['fdr']; f['source']=shared['source']
-                f.update(fixture_projection(rawp,tmap.get(p['team_id']),tmap.get(f['opp']),f['attack_fdr'],p['xmins'],f['home'],is_next=wi==0,fixture_context=f))
-            w['xpts']=round(sum(f['xpts'] for f in w['fixtures']),2)
-        p['next_xpts']=p['weeks'][0]['xpts'] if p['weeks'] else None
-        p['horizon_xpts']=round(sum(w['xpts'] for w in p['weeks']),2)
-        r = model.get(p['id'])
-        if r and r.get('player_code') == rawp.get('code') and r.get('team_id') == rawp.get('team'):
-            xp, xm = numeric(r.get('gameweek_expected_points')), numeric(r.get('expected_minutes'))
-            if xp is not None and xp >= 0 and xm is not None and xm >= 0:
-                p['original_xpts'], p['original_xmins'] = xp, xm
-                for field, key in [('original_haul','prob_10_plus'), ('original_confidence','player_model_confidence')]:
-                    n = numeric(r.get(key))
-                    if n is not None and 0 <= n <= 1: p[field] = 100*n
-                matched += 1
-        p['insights'] = player_insights(p)
-    if model: status += f' · {matched}/{len(pool)} matched; other players use v5'
+        if p['next_xpts'] is not None:
+            matched+=1
+            forecast_meta['forecast_at']=p['forecast_at']
+        p['insights']=player_insights(p)
     # CACHE_META records successful network fetches, not the age of disk-cache data.
     data_ts=CACHE_META.get('bootstrap-static/')
     fetched=datetime.fromtimestamp(data_ts, timezone.utc).isoformat() if data_ts else None
@@ -1963,7 +1562,7 @@ async def player_stats_database():
              'estimated_at':datetime.now(timezone.utc).isoformat(), 'fpl_fetched_at':fetched}
     diagnostics={'gameweek':gw,'forecast_status':status,'matrix_source':matrix.get('source'),
                  'forecast_metadata':forecast_meta,'summary':summary,'actuals_coverage':coverage,
-                 'note':'Original forecasts are research estimates; consult release flags. Portable estimates may use cached FPL inputs.'}
+                 'note':'A missing forecast remains unavailable; no substitute mathematics.'}
     global PLAYER_FORECAST_DIAGNOSTICS
     PLAYER_FORECAST_DIAGNOSTICS=diagnostics
     return {'gw':gw,'players':pool,'forecast_summary':summary,'matrix':matrix,'actuals_coverage':coverage}
@@ -2156,16 +1755,7 @@ async def chips(req:ChipRequest):
     return out
 
 
-def _team_projected_goals(own_team: dict | None, opp_team: dict | None, home: bool, fdr: int) -> float:
-    """VORTEX team xG-style projection from official FPL strengths + FDR.
 
-    This is a transparent model estimate, not bookmaker odds.  It exists so the
-    20-team matrix can stay live without depending on a paid external feed.
-    """
-    base = 1.52 if home else 1.24
-    f = {1: 1.31, 2: 1.16, 3: 1.00, 4: 0.84, 5: 0.69}.get(int(fdr or 3), 1.0)
-    strength = _strength_ratio(own_team, opp_team, home, attack=True)
-    return round(_clamp(base * f * strength, 0.28, 3.35), 2)
 
 
 async def team_matrix(horizon: int = 10, *, plan_season: bool = False):
@@ -2181,7 +1771,9 @@ async def team_matrix(horizon: int = 10, *, plan_season: bool = False):
     gw = next_planning_gw(boot)
     if plan_season:
         horizon = min(horizon, max(0, 39 - gw))
-    fi = fixture_index(fx, tmap, gw, horizon)
+    horizon=min(horizon,39-gw)
+    edition=await asyncio.to_thread(current_team_edition,boot,fx) if tmap else None
+    fi=fixture_index(fx,tmap,gw,horizon,edition=edition) if tmap else {}
     advanced_used=0
     teams = []
     for tid, team in sorted(tmap.items(), key=lambda kv: str(kv[1].get("short_name") or "")):
@@ -2212,28 +1804,36 @@ async def team_matrix(horizon: int = 10, *, plan_season: bool = False):
             "avg_fdr": avg_fdr,
         })
     teams.sort(key=lambda t: (float(t.get("avg_fdr") or 9.99), str(t.get("short_name") or "")))
-    return {"gw": gw, "horizon": horizon, "teams": teams, "source": "VORTEX canonical FDR"}
+    return {"gw":gw,"horizon":horizon,"teams":teams,"source":SOURCE_NAME,
+            "source_ref":edition.source_ref if edition else None,"forecast_at":edition.calculated_at if edition else None}
 
 async def model_feed_status():
-    boot=await bootstrap();gw=next_planning_gw(boot);meta={}
-    model,_,message=original_model_snapshot(boot,gw,meta)
+    boot,fx=await asyncio.gather(bootstrap(),fixtures())
+    gw=next_planning_gw(boot);count=len(boot.get('elements',[]))
     try:
-        matrix=await team_matrix(10)
-        fdr_weeks=sorted({w["gw"] for t in matrix["teams"] for w in t["weeks"] if w["fixtures"]})
-    except RuntimeError:
-        fdr_weeks=[]
-    identity=0
-    for p in boot.get('elements',[]):
-        r=model.get(int(p['id']))
-        if r and r.get('player_code')==p.get('code') and r.get('team_id')==p.get('team'):
-            xp=stat_number(r.get('gameweek_expected_points'));xm=stat_number(r.get('expected_minutes'))
-            if xp is not None and xp>=0 and xm is not None and xm>=0:identity+=1
-    return {'target_gw':gw,'source':'Canonical VORTEX Phase 12' if identity else 'VORTEX portable estimates',
-            'verified_player_count':identity,'total_players':len(boot.get('elements',[])),
-            'verified_player_forecast_gameweeks':[gw] if identity else [],
-            'fdr_record_gameweeks':fdr_weeks,
-            'metadata':meta,'message':message,'full_10gw_advanced_available':False,
-            'note':'Canonical feed in this version supports the next-GW aggregate; future weeks are portable estimates.'}
+        edition=await asyncio.to_thread(current_candidate,boot,fx)
+        verified=sum(edition.project(int(p['id']),gw)['coverage']!='pending' for p in boot['elements'])
+        weeks=list(range(gw,min(gw+10,39)))
+        return {'target_gw':gw,'source':SOURCE_NAME,'verified_player_count':verified,'total_players':count,
+                'verified_player_forecast_gameweeks':[gw],'fdr_record_gameweeks':weeks,
+                'metadata':{'source_ref':edition.source_ref,'forecast_at':edition.calculated_at,
+                            'history_through_gameweek':edition.bank.metadata['history_through_gameweek']},
+                'status':'ok' if verified==count else 'partial','message':SOURCE_NAME,
+                'full_10gw_advanced_available':False,'note':'Current canonical edition; missing coverage is never substituted.'}
+    except EditionUnavailable as exc:
+        result = {'target_gw':gw,'source':SOURCE_NAME,'verified_player_count':0,'total_players':count,
+            'verified_player_forecast_gameweeks':[],'fdr_record_gameweeks':[],'metadata':{},
+            'status':'unavailable','message':exc.diagnostic['reason'],'diagnostics':[exc.diagnostic],
+            'full_10gw_advanced_available':False}
+        if exc.code in ('HISTORY_PENDING', 'PROVIDER_MISMATCH', 'RUN_MISMATCH'):
+            try:
+                team = await asyncio.to_thread(current_team_edition, boot, fx)
+            except EditionUnavailable:
+                pass
+            else:
+                result.update(status='partial', fdr_record_gameweeks=list(range(gw,min(gw+10,39))),
+                              metadata={'source_ref':team.source_ref,'forecast_at':team.calculated_at})
+        return result
 
 
 async def status():
@@ -4397,6 +3997,8 @@ class VortexHandler(BaseHTTPRequestHandler):
             if path=="/api/model/status": return self._send_json(_run(model_feed_status()))
             if path=="/api/status": return self._send_json(_run(status()))
             return self._send_json({"error":"not found"},404)
+        except EditionUnavailable as exc:
+            return self._send_json({"error":exc.diagnostic['reason'],"status":"unavailable","diagnostics":[exc.diagnostic]},503)
         except Exception as e:
             return self._send_json({"error":str(e),"type":type(e).__name__},500)
     def do_POST(self):
@@ -4425,6 +4027,8 @@ class VortexHandler(BaseHTTPRequestHandler):
             if path=="/api/chip-candidates":
                 r=_req(d,{"mode":"FH","horizon":6,"risk":"balanced","element_type":3,"exclude_ids":[]}); return self._send_json(_run(chip_candidates(r)))
             return self._send_json({"error":"not found"},404)
+        except EditionUnavailable as exc:
+            return self._send_json({"error":exc.diagnostic['reason'],"status":"unavailable","diagnostics":[exc.diagnostic]},503)
         except Exception as e:
             return self._send_json({"error":str(e),"type":type(e).__name__},500)
 
