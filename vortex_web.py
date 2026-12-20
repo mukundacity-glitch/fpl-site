@@ -534,7 +534,7 @@ function insXp(p,n){return horizonXP(p,n)}
         '<link rel="preconnect" href="https://fonts.googleapis.com">'
         '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
         '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" media="print" onload="this.media=&quot;all&quot;">'
-        '<link rel="stylesheet" href="/design-system.css?v=6">'
+        '<link rel="stylesheet" href="/design-system.css?v=7">'
         '<script src="/enhancements.js?v=6" defer></script>'
     )
     if '</head>' in page and '/design-system.css' not in page:

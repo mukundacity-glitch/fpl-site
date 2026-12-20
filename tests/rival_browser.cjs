@@ -947,6 +947,7 @@ const {execFileSync}=require('node:child_process');
   await page.locator('#homeVideo').scrollIntoViewIfNeeded();
   await videos.nth(4).waitFor();
   assert.equal(await videos.count(),5);
+  assert.equal(await page.locator('#pitch .homeVideoPanel .hpHead h3').count(),0);
   assert(await videos.evaluateAll(cards=>{
     const bounds=cards.map(card=>card.getBoundingClientRect());
     return bounds.every((r,i)=>Math.abs(r.top-bounds[0].top)<1&&(!i||r.left>=bounds[i-1].right));
@@ -965,6 +966,12 @@ const {execFileSync}=require('node:child_process');
    assert.equal(await marketPanel.locator('h3').textContent(),'Market odds');
    assert.equal(await marketTable.locator('tbody tr').count(),20);
    assert.equal(await marketPanel.locator('.vxMarketScores tbody tr').count(),10);
+   assert.equal(await marketPanel.locator('.vxMarketScores tbody .vxDashClub img').count(),20);
+   assert.equal(await marketPanel.locator('.vxMarketScorePair').first().textContent(),'2–0');
+   assert.equal(await marketPanel.locator('.vxMarketScorePair .vxMarketGoal').first().evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(71, 223, 129)');
+   assert.equal(await marketPanel.locator('.vxHomeMarketEdition').count(),0);
+   assert.match(await page.locator('#pitch .homeSquad > .vxHomeMarketEdition').textContent(),/^GW16 · /);
+   assert(await marketPanel.locator('thead th').evaluateAll(es=>es.every(e=>getComputedStyle(e).textTransform==='uppercase'&&getComputedStyle(e).whiteSpace==='nowrap'&&getComputedStyle(e).textAlign==='center')));
    assert.equal(await marketTable.locator('.green').first().evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(71, 223, 129)');
    for(const width of [320,390,1366]){
      await page.setViewportSize({width,height:768});
@@ -1002,6 +1009,25 @@ const {execFileSync}=require('node:child_process');
   assert.equal(await page.locator('#vxDashOther .pCard').count(),15);
   assert.equal(await page.locator('#vxDashOther .stat').first().textContent(),'5.6');
   assert.equal(await page.locator('#vxDashOther .vxFuturePoints b').textContent(),'67.2');
+  await page.locator('#vxDashMatches .vxMarketTeams').waitFor();
+  await page.evaluate(()=>vxAlignHomeMarket());
+  assert(await page.locator('#pitch .homeHero').evaluate(hero=>{
+    const bench=hero.querySelector('#vxDashOther .benchBox').getBoundingClientRect();
+    const market=hero.querySelector('#vxDashMatches').getBoundingClientRect();
+    const note=hero.querySelector('.vxHomeMarketEdition').getBoundingClientRect();
+    return Math.abs(bench.bottom-market.bottom)<=3&&note.top>=bench.bottom-1;
+  }),'Market bottom aligns with squad and disclosure follows bench');
+  // Verified model fallback retains the same rows and per-team FDR bands.
+  await page.evaluate(()=>{
+    const cached=vxHomeMarketCache.get(16);const original=cached.data;
+    window._vxTestMarket=original;
+    cached.data={...original,market_status:'unavailable',comparison_gameweek:null,matches:original.matches.map(m=>({...m,projected_score:['1.32','2.08']}))};
+    vxDashDrawMatches()
+  });
+  assert.equal(await page.locator('#vxDashMatches .vxMarketScores tbody tr').count(),10);
+  assert.equal(await page.locator('#vxDashMatches .vxMarketScorePair').first().textContent(),'1.32–2.08');
+  assert.match(await page.locator('#pitch .vxHomeMarketEdition').textContent(),/Vortex FPL Data · bookmaker quotes unavailable/);
+  await page.evaluate(()=>{vxHomeMarketCache.get(16).data=window._vxTestMarket;delete window._vxTestMarket;vxDashDrawMatches()});
   await page.locator('#vxDashOther .pitchRows .pCard').first().click();
   await profile.locator('.mp-profhero h2').waitFor();
   assert((await profile.locator('.mp-profidentity').textContent()).includes('GW16'));

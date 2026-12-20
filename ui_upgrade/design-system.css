@@ -1827,3 +1827,33 @@ html[data-theme="light"] #pitch .vxMarketScores tbody td:nth-child(2) {
  #pitch .vxHomeMetrics .scorebar .miniK{min-height:34px;padding:3px 1px!important;gap:2px}
  #pitch .vxHomeActions .vxHomeShare{width:26px;height:26px;min-width:26px;min-height:26px;flex-basis:26px}
 }
+
+/* Home market presentation: unchanged pitch/rows, compact headers and club crests. */
+#pitch .vxHomeMarketEdition{display:block;text-align:center;margin:0;padding:4px 3px;font-size:10px;line-height:1.2}
+#pitch .vxDashMatches.vxMarketActive{height:var(--vx-home-market-height,auto)!important;align-self:start!important;min-height:0}
+#pitch .vxMarketActive .vxDashMatchList{overflow:auto;overscroll-behavior:contain}
+#pitch .vxHomeMarket{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)!important;gap:4px!important;padding:4px!important;flex:1 0 auto!important}
+#pitch .vxHomeMarket caption,#pitch .vxHomeMarket thead th{text-align:center!important;text-transform:uppercase;white-space:nowrap!important;padding:3px 1px!important;font-size:clamp(8px,.64vw,11px)!important;line-height:1.15!important}
+#pitch .vxHomeMarket tbody :is(th,td){padding:3px 1px!important}
+#pitch .vxMarketTeams thead th:nth-child(2){width:42%}
+#pitch .vxMarketTeams[data-comparison=true] thead th:nth-child(2){width:37%}
+#pitch .vxMarketScores thead th:nth-child(2){width:45%}
+#pitch .vxMarketScores .vxDashClub{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;text-align:center;font:inherit;line-height:1.05}
+#pitch .vxMarketScores .vxDashClub img{display:block;width:clamp(11px,1.2vw,18px);height:clamp(11px,1.2vw,18px);object-fit:contain}
+#pitch .vxMarketScores .vxDashClub img[hidden]{display:none}
+#pitch .vxMarketScores .vxMarketScorePair{white-space:nowrap;font-size:clamp(9px,.78vw,13px)!important}
+#pitch .vxMarketGoal{display:inline-block;padding:2px 1px;border-radius:3px;font-weight:800}
+#pitch .vxMarketGoal.green{background:#47df81;color:#091424}
+#pitch .vxMarketGoal.cyan{background:#61d9f1;color:#091424}
+#pitch .vxMarketGoal.grey{background:#e2e8f0;color:#091424}
+#pitch .vxMarketGoal.red{background:#d92662;color:white}
+#pitch .vxMarketGoal.unknown{background:#94a3b8;color:#091424}
+html[data-theme=light] #pitch .vxHomeMarket tbody td.green{background:#47df81!important;color:#091424!important}
+html[data-theme=light] #pitch .vxHomeMarket tbody td.cyan{background:#61d9f1!important;color:#091424!important}
+html[data-theme=light] #pitch .vxHomeMarket tbody td.grey{background:#e2e8f0!important;color:#091424!important}
+html[data-theme=light] #pitch .vxHomeMarket tbody td.red{background:#d92662!important;color:#fff!important}
+html[data-theme=light] #pitch .vxHomeMarket tbody td.unknown{background:#94a3b8!important;color:#091424!important}
+#pitch .vxHomeMedia .homeVideoPanel .hpHead{min-height:0!important;padding:0 0 3px!important;justify-content:flex-end}
+#pitch .vxHomeMedia .homeVideoPanel .hpHead .btn{min-height:22px!important;padding:2px 6px!important;font-size:10px!important}
+@media(max-width:849px){#pitch .vxDashMatches.vxMarketActive{height:auto!important}#pitch .vxMarketActive .vxDashMatchList{overflow:visible}}
+@media(max-width:560px){#pitch .vxHomeMarket{grid-template-columns:minmax(0,1fr)!important}#pitch .vxMarketScores .vxDashClub{flex-direction:row;gap:4px}#pitch .vxMarketScores .vxDashClub img{width:16px;height:16px}}
