@@ -960,6 +960,7 @@ const {execFileSync}=require('node:child_process');
    });
    await page.getByRole('button',{name:'Next gameweek',exact:true}).click();
    assert.equal(await page.locator('#vxDashGw').textContent(),'Gameweek 16');
+   const marketStyles=await page.addStyleTag({path:'ui_upgrade/design-system.css'});
    const marketPanel=page.locator('#vxDashMatches');
    const marketTable=marketPanel.locator('.vxMarketTeams');
    await marketTable.getByText('2.26',{exact:true}).waitFor();
@@ -995,6 +996,7 @@ const {execFileSync}=require('node:child_process');
        size.opponentClips===0&&(width>390||size.secondLine)&&
        (width<850||size.bottom<=size.viewport),'Home market board fits at '+width+' '+JSON.stringify(size));
    }
+   await marketStyles.evaluate(e=>e.remove());
    await page.setViewportSize({width:1440,height:900});
    await page.getByRole('button',{name:'Previous gameweek',exact:true}).click();
    await page.getByRole('button',{name:'Previous gameweek',exact:true}).click();
@@ -1009,6 +1011,7 @@ const {execFileSync}=require('node:child_process');
   assert.equal(await page.locator('#vxDashOther .pCard').count(),15);
   assert.equal(await page.locator('#vxDashOther .stat').first().textContent(),'5.6');
   assert.equal(await page.locator('#vxDashOther .vxFuturePoints b').textContent(),'67.2');
+  const futureMarketStyles=await page.addStyleTag({path:'ui_upgrade/design-system.css'});
   await page.locator('#vxDashMatches .vxMarketTeams').waitFor();
   await page.evaluate(()=>vxAlignHomeMarket());
   assert(await page.locator('#pitch .homeHero').evaluate(hero=>{
@@ -1028,6 +1031,7 @@ const {execFileSync}=require('node:child_process');
   assert.equal(await page.locator('#vxDashMatches .vxMarketScorePair').first().textContent(),'1.32–2.08');
   assert.match(await page.locator('#pitch .vxHomeMarketEdition').textContent(),/Vortex FPL Data · bookmaker quotes unavailable/);
   await page.evaluate(()=>{vxHomeMarketCache.get(16).data=window._vxTestMarket;delete window._vxTestMarket;vxDashDrawMatches()});
+  await futureMarketStyles.evaluate(e=>e.remove());
   await page.locator('#vxDashOther .pitchRows .pCard').first().click();
   await profile.locator('.mp-profhero h2').waitFor();
   assert((await profile.locator('.mp-profidentity').textContent()).includes('GW16'));
