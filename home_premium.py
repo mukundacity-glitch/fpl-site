@@ -543,8 +543,8 @@ function vxAlignHomeMarket(){
  const bench=[...squad.querySelectorAll('.benchBox')].find(e=>e.getClientRects().length);
  const pitch=[...squad.querySelectorAll('.pitchWrap')].find(e=>e.getClientRects().length);
  const end=bench||pitch;
- const align=panel.classList.contains('vxMarketActive')&&innerWidth>=850&&squad.dataset.homeView!=='list'&&end;
- if(align){const h=Math.floor(end.getBoundingClientRect().bottom-panel.getBoundingClientRect().top);if(h>120)panel.style.setProperty('--vx-home-market-height',h+'px');else panel.style.removeProperty('--vx-home-market-height')}
+ const align=panel.classList.contains('vxMarketActive')&&innerWidth>=850&&squad.dataset.homeView!=='list';
+ if(align){const bottom=end?end.getBoundingClientRect().bottom:(document.querySelector('.footer')?.getBoundingClientRect().top??innerHeight)-2;const h=Math.floor(bottom-panel.getBoundingClientRect().top);if(h>120)panel.style.setProperty('--vx-home-market-height',h+'px');else panel.style.removeProperty('--vx-home-market-height')}
  else panel.style.removeProperty('--vx-home-market-height');
 }
 function vxHomeMarketFooter(board,g){
