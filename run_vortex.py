@@ -129,7 +129,7 @@ def _serve_crest(environ, start_response, code: int):
 def _inject_upgrade_layer(html_bytes: bytes) -> bytes:
     text = html_bytes.decode("utf-8", errors="replace")
     text = text.replace('<meta name="theme-color" content="#061426">', '<meta name="theme-color" content="#091723">')
-    if "</head>" in text:
+    if "</head>" in text and "/design-system.css" not in text:
         text = text.replace("</head>", _HEAD_INJECT + "</head>", 1)
     return text.encode("utf-8")
 
