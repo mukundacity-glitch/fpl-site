@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "scope": "unchanged_website_incumbent_math_distribution",
+  "model_id": "VORTEX calibrated xPts v5",
+  "source_repository": "mukundacity-glitch/MY-FPL-DATA",
+  "source_commit": "629a61dc08de298b0b3f9f18c6d15402413faa45",
+  "source_path": "fpl_vortex_core/src/fpl_vortex_core/adapters/_portable_v5_math.py",
+  "source_git_blob": "b7b1f2eb62a46018d6900cd7157759f0654bbdfa",
+  "distribution_path": "shared_math/v5.py",
+  "original_site_commit": "de3bb83eb2474cabe72ba56ac7510cb285323ca9",
+  "original_site_blob": "54af1152c86e304f3614673708a54317c6a1c316",
+  "runtime_download": false,
+  "model_promotion": false
+}

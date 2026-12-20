@@ -1,0 +1,48 @@
+name: Vortex Math candidate compatibility
+on:
+  pull_request:
+    branches: [vercel-python-preview]
+    paths:
+      - 'vortex_math_bridge.py'
+      - 'vortex_web.py'
+      - 'tests/test_vortex_math_candidate*.py'
+      - 'pyproject.toml'
+      - '.github/workflows/vortex-math-candidate.yml'
+permissions:
+  contents: read
+jobs:
+  candidate-parity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: mukundacity-glitch/MY-FPL-DATA
+          ref: 8f41a94074d2eefc5ba7ccd84d2ee0dfaa0ea62a
+          path: candidate-engine
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /vortex_math/
+            /pyproject.toml
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: mukundacity-glitch/MY-FPL-DATA
+          ref: 1f1b4d1d93526e71b0f4cff01a5e242b2757afc5
+          path: candidate-fixtures
+          persist-credentials: false
+          sparse-checkout: |
+            independent_data/archive
+            exports/metrics_current
+      - name: Install exact isolated Vortex Math code
+        run: python -m pip install ./candidate-engine
+      - name: Verify actual canonical candidate, website regression and protected endpoint
+        env:
+          VORTEX_CANDIDATE_FIXTURES: ${{ github.workspace }}/candidate-fixtures
+        run: python -m unittest discover -s tests -v

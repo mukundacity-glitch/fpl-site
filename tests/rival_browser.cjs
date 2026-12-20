@@ -4,16 +4,19 @@ const assert=require('node:assert/strict');
 const {execFileSync}=require('node:child_process');
 (async()=>{
  const html=execFileSync('python3',['-c','from vortex_web import web_html; print(web_html())'],{encoding:'utf8',maxBuffer:4*1024*1024});
+ const rotationFixture=(start,count)=>JSON.parse(execFileSync('python3',['-c',"import json, sys\nfrom fpl_fdr.render import insights_table\nteams = [dict(id=i, name=name) for i, name in enumerate((\"Arsenal\", \"Liverpool\", \"Long Club Name Test\"), 1)]\nstart, count = map(int, sys.argv[1:3])\nweeks = list(range(start, min(start+count, 39)))\nrows = [dict(team_id=i, gameweek=w, team=teams[i-1][\"name\"], opponent=\"TOT\", venue=\"H\",\n             overall_fdr=rating, attack_fdr=rating, defence_fdr=rating, projected_goals=goals,\n             projected_goals_against=1.1, cs_probability=cs, win_probability=.5,\n             draw_probability=.25, loss_probability=.25, status=\"test fixture\", kickoff=None)\n        for w in weeks for i, rating, goals, cs in ((1, 2, 1.4, .4), (2, 3, 1.9, .5))]\nprint(json.dumps(dict(weeks=weeks, source=\"Vortex FPL Data\", source_ref=\"a\"*40,\n                      html=insights_table(dict(teams=teams, rows=rows), weeks, {\"badges\": {}}))))\n",String(start),String(count)],{encoding:'utf8'}));
  const browser=await chromium.launch({channel:'chrome',headless:true,args:['--no-sandbox']});
  try{
   const page=await browser.newPage({viewport:{width:1440,height:900}});
   const types=[1,2,2,2,3,3,3,3,3,4,4,1,2,2,4];
+  const marketTeams=Array.from({length:20},(_,i)=>({id:i+1,name:i===0?'Arsenal':i===1?'Liverpool':'Club '+(i+1),short_name:i===0?'ARS':i===1?'LIV':'T'+(i+1),code:i+1}));
+  const marketMatches=Array.from({length:10},(_,i)=>({id:i+2,home:i*2+1,away:i*2+2,score:[2,0]}));
   const fixture=id=>({id,manager:id===123?'Test Owner':'Test Rival '+id,team:'Fixture '+id,gw:14,pick_gw:14,next_gw:15,bank:4,value:1042,squad_value:1038,hits:4,next_ft:2,ft_gw:15,official_rank:id,rank_gw:14,gw_rank:397581,rank_change:id===123?10:-10,season_count:9,season_avg:318483,season_avg_n:3,live_gross:id===123?49:44,live_net:id===123?45:40,in_play:{count:1,denominator:11,player_ids:[1]},live_total:id===123?800:795,fresh:true,transfers:[{gw:14,in:'Fixture in',out:'Fixture out',in_player:{id:21,name:'Fixture in',team:'TST',has_temporary_code:true,badge_urls:['https://resources.premierleague.com/test-in.png']},out_player:{id:22,name:'Fixture out',team:'TST',has_temporary_code:true,badge_urls:['https://resources.premierleague.com/test-out.png']}}],chips:[{name:'bboost',gw:1},{name:'3xc',gw:4}],past:[{season:'2025/26',rank:100,points:2000}],players:types.map((type,i)=>({id:i+1+(id!==123&&i===10?100:0),name:'Player '+(i+1),team:'TST',type,position:i+1,contribution:i<11?4:0,playing_now:i===0,minutes:i===0?45:0,points:i===0?3:0,mult:i<11?(i===4?2:1):0,price_tenths:55,team_id:Math.floor(i/3)+1,is_captain:i===4,is_vice:i===5,has_temporary_code:true}))});
   await page.route('https://vortex.test/**',async route=>{
    const url=new URL(route.request().url()),m=url.pathname.match(/^\/api\/rivals\/(\d+)$/);
    if(m)return route.fulfill({json:fixture(+m[1])});
    const hist=url.pathname.match(/^\/api\/rivals\/(\d+)\/gw\/(\d+)$/);
-   if(hist)return route.fulfill({json:{...fixture(+hist[1]),pick_gw:+hist[2],chip:'bboost'}});
+   if(hist)return route.fulfill({json:{...fixture(+hist[1]),pick_gw:+hist[2],chip:'bboost',final:true}});
    const tx=url.pathname.match(/^\/api\/rivals\/(\d+)\/transfers\/(\d+)$/);
    if(tx){const gw=+tx[2],id=+tx[1];return route.fulfill({json:{id,gw,count:1,hits:4,delta:gw===14?5:-2,complete:true,final:gw!==14,rows:[{type:3,matched:true,out:{id:22,name:gw===14?'Fixture out':'Earlier out',type:3,points:gw===14?3:6,has_temporary_code:true},in:{id:21,name:gw===14?'Fixture in':'Earlier in',type:3,points:gw===14?12:8,has_temporary_code:true}}]}})}
 
@@ -24,6 +27,33 @@ const {execFileSync}=require('node:child_process');
    if(ml){const kind=ml[1],id=+ml[2];return route.fulfill({json:{league:{id,kind,name:kind==='classic'?'Fixture League':'Fixture H2H'},gw:14,page:+ml[3],window:+ml[4],page_count:2,has_next:false,live_rank_complete:kind==='classic',live_available:true,rows:[{id:123,team:'Fixture 123',manager:'Test Owner',rank:1,total:800,live_net:45,live_total:805,live_rank:1,h2h_points:12,won:4,drawn:0,lost:0,captain:{id:1,name:'Calvert-Lewin',has_temporary_code:true},captain_points:4,in_play:{count:1,denominator:11},recent:[{gw:13,points:50}],chips:[{name:'bboost',gw:1}],history:[{gw:1,rank:200},{gw:2,rank:100}]},{id:179777,team:'Fixture 179777',manager:'Test Rival',rank:2,total:795,live_net:40,live_total:795,live_rank:2,h2h_points:6,won:2,drawn:0,lost:2,captain:{id:5,name:'B.Fernandes',has_temporary_code:true},captain_points:32,history:[{gw:1,rank:100},{gw:2,rank:200}],chips:[]}],matches:kind==='h2h'?[{home:'Fixture 123',away:'Fixture 179777',home_points:45,away_points:40}]:null}})}
    if(url.pathname==='/api/rivals-market')return route.fulfill({json:{source_time:1760000000,gw:14,next_gw:15,players:[{id:111,name:'Fixture outgoing',element_type:4,team_id:4,price_tenths:55,transfers_out_event:1000,transfers_in_event:20,status:'a'},{id:1001,name:'Fixture incoming',element_type:4,team_id:20,price_tenths:50,transfers_in_event:2500,transfers_out_event:100,status:'a'},{id:1002,name:'Wrong position',element_type:3,team_id:20,price_tenths:50,transfers_in_event:9000,transfers_out_event:0,status:'a'}]}});
    if(url.pathname.startsWith('/api/manual-plan/profile/'))return route.fulfill({json:{history:[],totals:{},ranks:{}}});
+   if(url.pathname.startsWith('/api/home-safety/')){const [id,gw]=url.pathname.split('/').slice(-2).map(Number);return route.fulfill({json:gw===15||gw===16?{id,gw,final:false,safety_verified:false}:{id,gw,final:true,net:45,rank:100,previous_rank:gw===10?90:110,rank_change:gw===10?-10:10,safety:gw===11?42:null,margin:gw===11?3:null,safety_verified:gw===11,reason:gw===11?null:'Historical cutoff unavailable'}})}
+   if(url.pathname.startsWith('/api/home-live-tracker/'))return route.fulfill({json:{id:+url.pathname.split('/').at(-1),gw:15,net:66,rank:12345,rank_gw:14,rank_kind:'published',live:true,final:false,fresh:true,source_time:Date.now()/1000,server_time:Date.now()/1000}});
+   if(url.pathname==='/api/fantasy-deadlines')return route.fulfill({json:{source:'Official FPL',fetched_at:Date.now()/1000,events:[{id:15,deadline_time:new Date(Date.now()-100000).toISOString()},{id:16,deadline_time:new Date(Date.now()+172800000).toISOString()},{id:17,deadline_time:new Date(Date.now()+777600000).toISOString()}]}});
+   if(url.pathname==='/api/home-rotation-fdr'){
+     const gameweek=Number(url.searchParams.get('gw'));
+     if(url.searchParams.get('view')==='market'){
+       const rows=marketTeams.map(t=>({team:t.id,goals:t.id===1?'2.26':'1.30',goals_band:t.id===1?'green':'cyan',cs:'41%',cs_band:'green',delta:'+1.74'}));
+       return route.fulfill({json:{source:'FPL FDR',gameweek,published_at:'2026-12-19T16:59:02Z',comparison_gameweek:14,rows,matches:marketMatches}});
+     }
+     return route.fulfill({json:rotationFixture(gameweek,Number(url.searchParams.get('weeks')||10))});
+   }
+   if(url.pathname==='/api/youtube-latest'){
+     const videos=Array.from({length:5},(_,i)=>({video_id:String(i+1).padStart(11,'0'),title:'Fixture upload '+(i+1)}));
+     return route.fulfill({json:{...videos[0],videos}});
+   }
+
+   if(url.pathname==='/api/home-fixtures'){
+     const gw=Number(url.searchParams.get('gw')||15);
+     const fixtures=gw===15?[{id:1,event:15,team_h:1,team_a:2,kickoff_time:'2026-12-15T20:00:00Z',started:true,finished:true,team_h_score:2,team_a_score:1},
+       {id:2,event:15,team_h:3,team_a:4,kickoff_time:'2026-12-16T20:00:00Z',started:false,finished:false}]:
+       gw===16?marketMatches.map(m=>({id:m.id,event:16,team_h:m.home,team_a:m.away,kickoff_time:'2026-12-19T20:00:00Z',started:false,finished:false})):[];
+     return route.fulfill({json:{gameweek:gw,current_gameweek:15,next_gameweek:16,source:'Official FPL',stale:false,fixtures,
+       teams:marketTeams}});
+   }
+   if(url.pathname==='/api/raw/fixtures')return route.fulfill({json:[{id:1,event:15,team_h:1,team_a:2,kickoff_time:'2026-12-15T20:00:00Z',started:true,finished:true,team_h_score:2,team_a_score:1}]});
+   if(/^\/assets\/chips\/(WC|BB|TC|FH)\.png$/.test(url.pathname))return route.fulfill({path:'.'+url.pathname,contentType:'image/png'});
+   if(url.pathname==='/1.png')return route.fulfill({path:'1.png',contentType:'image/png'});
    if(url.pathname==='/')return route.fulfill({body:html,contentType:'text/html'});
    if(url.pathname==='/silhouette.svg')return route.fulfill({body:'<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect width="20" height="20" fill="#336699"/></svg>',contentType:'image/svg+xml'});
    return route.fulfill({status:404,body:'{}',contentType:'application/json'});
@@ -39,6 +69,29 @@ const {execFileSync}=require('node:child_process');
     let a=luminance(fg),b=luminance(bg);assert((Math.max(a,b)+.05)/(Math.min(a,b)+.05)>=4.5,'theme contrast '+fg+' '+bg)
   }
   assert.equal(await page.locator('header.top').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(9, 23, 35)');
+  assert.equal(await page.locator('header.top .brandLogo').getAttribute('src'),'/1.png');
+  assert.equal(await page.locator('header.top .wordmark').count(),0);
+  assert.equal(await page.locator('header.top .vxBrandTagline').textContent(),'LIVE SQUAD INTELLIGENCE');
+  assert.equal(await page.locator('header.top .vxBrandPurpose').count(),0);
+  for (const theme of ['dark','light']){
+    await page.evaluate(t=>document.documentElement.dataset.theme=t,theme);
+    assert(await page.locator('header.top .vxBrandTagline').evaluate(e=>{const s=getComputedStyle(e);const probe=document.createElement('span');probe.style.color='var(--muted)';e.append(probe);const expected=getComputedStyle(probe).color;probe.remove();return s.backgroundColor==='rgba(0, 0, 0, 0)'&&s.color===expected}));
+    for(const width of [320,375,768,1024,1440,1920]){
+      await page.setViewportSize({width,height:900});
+      const layout=await page.locator('header.top').evaluate(async h=>{
+        const logo=h.querySelector('.brandLogo'),tag=h.querySelector('.vxBrandTagline'),actions=h.querySelector('.topActions');
+        await logo.decode();
+        const hr=h.getBoundingClientRect(),lr=logo.getBoundingClientRect(),tr=tag.getBoundingClientRect(),ar=actions.getBoundingClientRect();
+        const overlap=(a,b)=>a.left<b.right-.5&&a.right>b.left+.5&&a.top<b.bottom-.5&&a.bottom>b.top+.5;
+        return {left:Math.abs(lr.left-hr.left)<=2,ratio:Math.abs(lr.width/lr.height-logo.naturalWidth/logo.naturalHeight)<.02,size:lr.width,height:hr.height,home:document.querySelector('#pitch').classList.contains('active'),inside:[lr,tr,ar].every(r=>r.left>=hr.left-1&&r.right<=hr.right+1&&r.top>=hr.top-1&&r.bottom<=hr.bottom+1),overlap:overlap(lr,tr)||overlap(lr,ar)||overlap(tr,ar)};
+      });
+      assert(layout.left&&layout.ratio&&layout.inside&&!layout.overlap,'header geometry '+theme+' '+width+' '+JSON.stringify(layout));
+      assert(layout.height<=(width<=650&&layout.home?48:width<=350?58:width<=650?60:80)+1,'header grew '+width);
+      assert(layout.size>(width<=650&&layout.home?110:width<=350?125:width<=650?132:180),'logo not enlarged '+width);
+    }
+  }
+  await page.setViewportSize({width:1440,height:900});
+  await page.evaluate(()=>document.documentElement.dataset.theme='dark');
   const community=page.locator('#vxCommunityStrip');
   await community.waitFor();
   assert.equal(await community.locator('a svg').count(),5);
@@ -50,7 +103,7 @@ const {execFileSync}=require('node:child_process');
   assert(await community.evaluate(e=>e.parentElement.tagName==='MAIN'&&e===e.parentElement.lastElementChild));
   assert(await page.locator('#pitch').evaluate(e=>!e.textContent.includes('Actual official FPL statistics. AVG = earlier played gameweeks')));
 
-  assert.deepEqual(await page.locator('#tabsBottom [data-tab]').evaluateAll(es=>es.map(e=>e.dataset.tab)),['pitch','manualplan','rivals','players','planner']);
+  assert.deepEqual(await page.locator('#tabsBottom [data-tab]').evaluateAll(es=>es.map(e=>e.dataset.tab)),['pitch','fixtureinsights','manualplan','rivals','players','planner']);
   assert.equal(await page.locator('#moreMenu [data-tab=rivals]').count(),0);
   await page.locator('#tabsBottom [data-tab=rivals]').click();
   assert.equal(await page.locator('.mp-top-title').isVisible(),false);
@@ -529,6 +582,29 @@ const {execFileSync}=require('node:child_process');
   await page.reload();
   await page.locator('#tabsBottom [data-tab=manualplan]').click();
   assert.equal(await page.locator('#mpTeamId').inputValue(),'123456');
+  await page.evaluate(()=>showTab('pitch'));
+  assert.equal(await page.locator('#pitchManager').inputValue(),'123456');
+  assert.equal(await page.locator('#pitch #pitchManager').count(),1);
+  assert.equal(await page.locator('#pitch .pitchHead #pitchManager').count(),1);
+  await page.locator('#pitchManager').fill('');
+  await page.locator('#pitchManager').press('Enter');
+  assert.equal(await page.locator('#pitchManager').inputValue(),'123456');
+  assert.equal(await page.evaluate(()=>localStorage.getItem('vortex_manager')),'123456');
+  await page.locator('#pitchManager').fill('123457');
+  await page.locator('#pitchManager').press('Enter');
+  await page.waitForFunction(()=>localStorage.getItem('vortex_manager')==='123457');
+  assert.equal((await page.context().cookies('https://vortex.test')).find(c=>c.name==='vortex_manager')?.value,'123457');
+  await page.reload();
+  await page.evaluate(()=>showTab('pitch'));
+  assert.equal(await page.locator('#pitchManager').inputValue(),'123457');
+   assert(await page.getByRole('img',{name:'Manager ID saved on this browser'}).isVisible());
+  await page.locator('#pitchManager').fill('123456');
+  await page.locator('#pitchManager').press('Enter');
+  await page.waitForFunction(()=>localStorage.getItem('vortex_manager')==='123456');
+  await page.evaluate(()=>showTab('settings'));
+  assert.equal(await page.locator('#manager').inputValue(),'123456');
+  assert.equal(await page.evaluate(()=>localStorage.getItem('vortex_manager')),'123456');
+  await page.evaluate(()=>showTab('manualplan'));
   assert.equal(await page.locator('#mpRivalId').count(),0);
   assert(await page.evaluate(()=>JSON.parse(localStorage.getItem('vortex_rivals_v1')||'[]').includes('179777')));
   // Exercise every existing page navigation, including secondary tabs.
@@ -540,15 +616,50 @@ const {execFileSync}=require('node:child_process');
       await page.evaluate(id=>showTab(id),id);
       assert.equal(await page.locator('main > section.page.active').getAttribute('id'),id);
       assert(await page.locator('header.top').evaluate(e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1}),'header overflow '+id+' '+width);
+      assert(await page.locator('header.top .vxBrandTagline').evaluate(e=>e.scrollWidth<=e.clientWidth+1),'brand tagline overflow '+id+' '+width);
       assert(await page.locator('#tabsBottom').evaluate(e=>e.scrollWidth<=e.clientWidth+1),'footer overflow '+id+' '+width);
     }
   }
+  await page.setViewportSize({width:320,height:740});
+  const chipMenu=page.locator('#moreBtn'),chipLink=page.locator('#moreMenu [data-tab=chips]');
+  await chipMenu.focus();
+  await page.keyboard.press('Enter');
+  assert.equal(await chipMenu.getAttribute('aria-expanded'),'true');
+  assert(await page.locator('#moreMenu').evaluate(p=>p.contains(document.activeElement)));
+  await page.keyboard.press('Escape');
+  assert.equal(await chipMenu.getAttribute('aria-expanded'),'false');
+  await page.keyboard.press('Enter');
+  await chipLink.focus();
+  await page.keyboard.press('Enter');
+  assert.equal(await chipLink.getAttribute('aria-current'),'page');
+  assert(await chipMenu.evaluate(e=>document.activeElement===e));
+  const chips=page.locator('#chips');
+  assert(await chips.getByRole('heading',{name:'CHIP STRATEGY'}).isVisible());
+  assert.equal(await chips.locator('#strategyRisk').count(),0);
+  assert.match(await chips.textContent(),/Recommendations use expected points/);
+  assert(await chips.locator('.strategyControls').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+  await page.setViewportSize({width:1440,height:900});
   await page.evaluate(()=>showTab('settings'));
   const settingsButton=page.locator('#settings .btn.primary').first();
   assert.equal(await settingsButton.evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(8, 125, 96)');
   assert.equal(await page.locator('#settings .card').first().evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(16, 35, 51)');
   await settingsButton.focus();await page.keyboard.press('Tab');
   assert(await page.evaluate(()=>document.activeElement.matches(':focus-visible')&&getComputedStyle(document.activeElement).outlineStyle!=='none'));
+  await page.locator('#vxDeadlineTitle').filter({hasText:'GW 16 DEADLINE'}).waitFor();
+  assert.match(await page.locator('#vxDeadlineClock').textContent(),/^\d{2,}:\d{2}:\d{2}$/);
+  assert.equal(await page.locator('#liveBadge').isVisible(),false);
+  const totalHours=await page.evaluate(()=>{
+    const oldEvents=vxDeadlineEvents,oldFetched=vxDeadlineFetched;
+    try {
+      const now=Date.parse('2026-12-17T18:05:00Z');
+      vxDeadlineEvents=[{id:16,deadline_time:'2026-12-19T11:00:00Z'}];
+      vxDeadlineFetched=now;
+      vxDeadlineTick(now);
+      return {label:document.getElementById('vxDeadlineTitle').textContent,clock:document.getElementById('vxDeadlineClock').textContent};
+    } finally {vxDeadlineEvents=oldEvents;vxDeadlineFetched=oldFetched;vxDeadlineTick()}
+  });
+  assert.deepEqual(totalHours,{label:'GW 16 DEADLINE',clock:'40:55:00'});
+  assert.equal(await page.evaluate(()=>vxDeadlineNext([{id:16,deadline_time:'2026-12-19T11:00:00Z'},{id:17,deadline_time:'2026-12-26T11:00:00Z'}],Date.parse('2026-12-19T11:00:00Z')).id),17);
   const themeToggle=page.locator('#themeToggle');
   assert.equal(await page.locator('#themeSw button').count(),1);
   assert.equal(await page.locator('#themeSw i').count(),0);
@@ -607,17 +718,141 @@ const {execFileSync}=require('node:child_process');
   // Home: actual hosted pitch rendering with 15 test players, no live API writes.
   await page.evaluate(()=>{
     const positions=['GK','DEF','DEF','DEF','MID','MID','MID','MID','FWD','FWD','FWD','GK','DEF','DEF','MID'];
-    const players=positions.map((position,i)=>({id:99010+i,name:i===2?'Calvert-Lewin':'Home Player '+(i+1),position,team_id:Math.floor(i/3)+1,team_short:'TST',price_tenths:55,xmins:90,next_xpts:4.6,has_temporary_code:true,weeks:[{gw:15,xpts:4.6,fixtures:[{opp_short:'ARS',home:false,fdr:4}]}]}));
+    const players=positions.map((position,i)=>({id:99010+i,name:i===2?'Calvert-Lewin':'Home Player '+(i+1),position,team_id:Math.floor(i/3)+1,team_short:'TST',price_tenths:55,xmins:90,next_xpts:4.6,has_temporary_code:true,weeks:[{gw:15,xpts:4.6,fixtures:[{opp_short:'ARS',home:false,fdr:4}]},{gw:16,xpts:5.6,fixtures:[{opp_short:'TOT',home:true,fdr:2}]}]}));
     state.squad=players;state.manualStarterIds=players.slice(0,11).map(p=>p.id);state.manualBenchIds=players.slice(11).map(p=>p.id);state.captainId=players[4].id;state.viceId=players[5].id;state.liveStarted=false;state.gw=15;state.bank=20;state.liveMap={};state.pBonus={};state.teamMatrix=null;
     document.querySelectorAll('.page').forEach(e=>e.classList.remove('active'));document.querySelector('#pitch').classList.add('active');
     // Suppress unrelated network refresh in this isolated layout fixture.
     homeAfter=()=>{};saveSnapshot=()=>{};renderPitchInner();vxEnhancePlayers();
   });
+  await page.evaluate(()=>{state.managerId='123';state.homeFt={manager:'123',gw:15,value:3};renderPitchInner()});
+  assert.equal(await page.locator('#pitch .scorebar .miniK').last().locator('b').textContent(),'3');
+  await page.evaluate(()=>{state.homeFt={manager:'different',gw:15,value:5};renderPitchInner()});
+  assert.equal(await page.locator('#pitch .scorebar .miniK').last().locator('b').textContent(),'—');
+  await page.evaluate(()=>{state.homeFt={manager:'123',gw:15,value:2};renderPitchInner()});
   const home=page.locator('#pitch .homeSquad');
+  // Floating scrolling tools must be absent from the entire document, while native
+  // vertical scrolling and gameweek controls remain available.
+  assert.equal(await page.locator('.vxPageNav,.vxRail,[aria-label="Scroll up"],[aria-label="Scroll down"]').count(),0);
+  for(const width of [320,375,768,1440]){
+    await page.setViewportSize({width,height:600});
+    assert(await page.evaluate(()=>document.scrollingElement.scrollHeight>innerHeight),'Page remains scrollable '+width);
+    await page.evaluate(()=>window.scrollTo(0,0));
+    await page.mouse.move(120,450);
+    await page.mouse.wheel(0,500);
+    await page.waitForFunction(()=>window.scrollY>0);
+    assert.equal(await page.locator('.vxPageNav,.vxRail').count(),0);
+    await page.evaluate(()=>window.scrollTo(0,0));
+  }
+  assert.equal(await page.locator('#pitch [data-vx-gw-step]').count(),2);
+  console.log('No floating scroll tools; native wheel scrolling and GW navigation preserved');
+  const tracker=home.locator(':scope > .pitchWrap > .vxLiveTracker');
+  await tracker.locator('[data-net]').filter({hasText:'66'}).waitFor();
+  assert.match(await tracker.getAttribute('aria-label'),/published rank 12,345/);
+  assert.equal(await tracker.locator('[data-safety]').textContent(),'—');
+  assert.equal(await tracker.getAttribute('data-tone'),'unknown');
+  const trackerCheck=await page.evaluate(()=>{
+   const ctx=vxTrackContext(),card=ctx.pitch.querySelector('.pCard'),share=ctx.share,box=ctx.pitch.querySelector('.vxLiveTracker'),saved=vxTrack.data;
+   const check=(net)=>{vxTrack.data={...saved,net,safety:67,margin:net-67,previous_rank:saved.rank+(net<67?-10:net===67?0:10),rank_change:net<67?-10:net===67?0:10,safety_verified:true};vxTrackPaint(ctx);const upper=box.querySelector('.vxTrackNet'),lower=box.querySelector('.vxTrackSafety');return {tone:box.dataset.tone,upper:getComputedStyle(upper).backgroundColor,upperText:getComputedStyle(upper).color,color:getComputedStyle(lower).color,bg:getComputedStyle(lower).backgroundColor,text:lower.textContent}};
+   const negative=check(66),zero=check(67),positive=check(72);vxTrack.data={...saved,fresh:false,safety:67,safety_verified:true};vxTrackPaint(ctx);const unknown=box.dataset.tone;vxTrack.data=saved;vxTrackPaint(ctx);
+   return {negative,zero,positive,unknown,unchanged:card===ctx.pitch.querySelector('.pCard')&&share===ctx.pitch.querySelector('.vxPitchShare')&&box===ctx.pitch.querySelector('.vxLiveTracker')}
+  });
+  const liveSafetyCheck=await page.evaluate(()=>{
+   const ctx=vxTrackContext(),box=ctx.pitch.querySelector('.vxLiveTracker'),saved=vxTrack.data,old=vxLiveSafety.get(ctx.key),now=Date.now();
+   try{
+    const fresh={id:+ctx.mid,gw:ctx.gw,net:66,rank:saved.rank,live:true,final:false,safety:67,margin:-1,safety_verified:true,previous_rank:saved.rank-10,rank_change:-10,source_time:now/1000,server_time:now/1000};
+    vxLiveSafety.set(ctx.key,{data:fresh,received:now});vxTrackPaint(ctx,now);const exact=box.querySelector('[data-safety]').textContent;
+    vxTrack.data={...saved,net:67};vxTrackPaint(ctx,now);const changed=box.querySelector('[data-safety]').textContent;
+    vxTrack.data=saved;vxTrackPaint(ctx,now+121000);const stale=box.querySelector('[data-safety]').textContent;
+    return {exact,changed,stale}
+   } finally{vxTrack.data=saved;if(old)vxLiveSafety.set(ctx.key,old);else vxLiveSafety.delete(ctx.key);vxTrackPaint(ctx)}
+  });
+  assert.deepEqual(liveSafetyCheck,{exact:'67 (-1)',changed:'—',stale:'—'});
+  const archiveCheck=await page.evaluate(()=>{
+    const ctx=vxTrackContext(),old=vxDeadlineEvents;
+    try{
+      const season='2026-08-21T17:30:00Z';
+      vxDeadlineEvents=[{id:1,deadline_time:season}];
+      const key=vxSafetyArchiveKey(ctx);
+      const final={id:+ctx.mid,gw:ctx.gw,season_key:season,net:66,safety:67,margin:-1,rank:12000,previous_rank:10000,rank_change:-2000,final:true,safety_verified:true};
+      vxSafetyArchiveWrite(ctx,final);
+      const saved=vxSafetyArchiveRead(ctx)?.safety;
+      vxSafetyArchiveWrite(ctx,{...final,safety:64,margin:2});
+      const rejected=vxSafetyArchiveRead(ctx)?.safety;
+      const box=ctx.pitch.querySelector('.vxLiveTracker');
+      const previous=vxFinalSafety.get(ctx.key);vxFinalSafety.delete(ctx.key);vxTrackPaint(ctx);
+      const notPainted=box.querySelector('[data-safety]').textContent;
+      if(previous)vxFinalSafety.set(ctx.key,previous);
+      const other=vxSafetyArchiveRead({...ctx,mid:'987654',key:'987654:'+ctx.gw});
+      vxDeadlineEvents=[{id:1,deadline_time:'2027-08-21T17:30:00Z'}];
+      const nextSeason=vxSafetyArchiveRead(ctx);
+      localStorage.removeItem(key);
+      return {saved,rejected,notPainted,other,nextSeason};
+    }finally{vxDeadlineEvents=old}
+  });
+  assert.deepEqual(archiveCheck,{saved:67,rejected:67,notPainted:'—',other:null,nextSeason:null});
+  const white={upper:'rgb(255, 255, 255)',upperText:'rgb(0, 0, 0)'};
+  assert.deepEqual(trackerCheck,{negative:{tone:'negative',...white,color:'rgb(255, 255, 255)',bg:'rgb(208, 0, 50)',text:'67 (-1)'},zero:{tone:'positive',...white,color:'rgb(0, 0, 0)',bg:'rgb(66, 232, 120)',text:'67 (0)'},positive:{tone:'positive',...white,color:'rgb(0, 0, 0)',bg:'rgb(66, 232, 120)',text:'67 (+5)'},unknown:'unknown',unchanged:true});
+  // Reproduce a mutable entry rank differing from the finalized GW history.
+  const steady=await page.evaluate(async()=>{
+    const ctx=vxTrackContext(),box=ctx.pitch.querySelector('.vxLiveTracker'),old={...vxTrack},oldFinal=vxFinalSafety.get(ctx.key),oldRetry=vxFinalRetry.get(ctx.key),now=Date.now();
+    try{
+      vxFinalSafety.set(ctx.key,{id:+ctx.mid,gw:ctx.gw,net:66,rank:164130,previous_rank:161499,rank_change:-2631,safety:67,margin:-1,safety_verified:true,final:true});
+      vxFinalRetry.set(ctx.key,now+300000);
+      const seen=[];
+      for(let i=0;i<12;i++){
+        vxTrack.key=ctx.key;vxTrack.received=now;vxTrack.data={id:+ctx.mid,gw:ctx.gw,net:66,rank:164129,rank_kind:'published',rank_gw:null,final:true,started:true,live:false,fresh:true,source_time:now/1000,server_time:now/1000};
+        await vxTrackTick(now+i*1000);
+        seen.push({net:box.querySelector('[data-net]').textContent,safety:box.querySelector('[data-safety]').textContent,tone:box.dataset.tone,retry:vxFinalRetry.get(ctx.key),same:box===ctx.pitch.querySelector('.vxLiveTracker')});
+      }
+      return seen.every(x=>x.net==='66'&&x.safety==='67 (-1)'&&x.tone==='negative'&&x.retry===now+300000&&x.same);
+    }finally{
+      Object.assign(vxTrack,old);if(oldFinal)vxFinalSafety.set(ctx.key,oldFinal);else vxFinalSafety.delete(ctx.key);
+      if(oldRetry!==undefined)vxFinalRetry.set(ctx.key,oldRetry);else vxFinalRetry.delete(ctx.key);
+      vxTrackPaint(ctx);
+    }
+  });
+  assert.equal(steady,true,'Finalized safety must survive a conflicting entry rank and repeated ticks without resetting retry');
+  for(const width of [320,375,412,768,1024,1440,1920]){
+   await page.setViewportSize({width,height:900});
+   const geometry=await tracker.evaluate(e=>{
+    const p=e.parentElement,rows=p.querySelector('.pitchRows'),r=e.getBoundingClientRect(),share=p.querySelector('.vxPitchShare').getBoundingClientRect(),css=getComputedStyle(rows);
+    const home=p.closest('.homeSquad'),bench=home.querySelector('.benchBox'),rect=n=>{const q=n.getBoundingClientRect();return [q.x,q.y,q.width,q.height]};
+    const measure=()=>[rect(p),rect(rows),...Array.from(rows.querySelectorAll('.pCard'),rect),...(bench?[rect(bench)]:[])];
+    const before=measure(),height=parseFloat(getComputedStyle(p).height),cardHeight=parseFloat(getComputedStyle(rows.querySelector('.pCard')).height);
+    e.style.setProperty('display','none','important');const after=measure();e.style.removeProperty('display');
+    const mobile=matchMedia('(max-width:650px)').matches,pr=p.getBoundingClientRect(),overlap=(a,b)=>a.left<b.right-.5&&a.right>b.left+.5&&a.top<b.bottom-.5&&a.bottom>b.top+.5,inside=a=>a.left>=pr.left&&a.right<=pr.right&&a.top>=pr.top&&a.bottom<=pr.bottom;
+    const players=[...rows.querySelectorAll('.pCard')].map(n=>n.getBoundingClientRect());
+    const gap=mobile?20:matchMedia('(min-width:850px)').matches?24:34;
+    return {compact:Math.abs(height-(4*cardHeight+gap))<=4&&css.top===(mobile?'5px':'8px'),same:JSON.stringify(before)===JSON.stringify(after),corners:inside(r)&&inside(share)&&r.top-pr.top<=10&&r.left-pr.left<=10&&share.top-pr.top<=10&&!overlap(r,share)&&players.every(a=>!overlap(a,r)&&!overlap(a,share))}
+   });
+   assert.deepEqual(geometry,{compact:true,same:true,corners:true},'Compact pitch and bench geometry '+width);
+  }
+  console.log('Live tracker: isolated updates, contrast, stale-data guard, seven widths passed');
   assert.equal(await home.locator('.pitchRows .pCard').count(),11);
   assert.equal(await home.locator('.benchRow .pCard').count(),4);
   assert.equal(await home.locator('.pCard .vxHomeFixture').first().textContent(),'ARS (A)');
   assert.equal(await home.locator('.pCard .vxHomePortrait .stat').first().textContent(),'4.6');
+  // Reproduce original grey screen: no Plan data has been loaded.
+  await page.evaluate(()=>{MP.data=null;MP.weeks=[];MP.profileCache={}});
+  const profile=page.locator('#mpProfile');
+  const profileErrors=[];const onProfileError=e=>profileErrors.push(e.message);page.on('pageerror',onProfileError);
+  for(const card of await home.locator(':scope > .pitchWrap .pCard,:scope > .benchBox .pCard').all()){
+   await card.click();
+   await profile.locator('.mp-profhero h2').waitFor();
+   assert.equal(await profile.locator('.mp-profile-actions').count(),0);
+   assert((await profile.locator('.mp-profidentity').textContent()).includes('GW15'));
+   assert((await profile.locator('.mp-profidentity').textContent()).includes('4.6 xPts'));
+   await profile.getByRole('button',{name:'Close profile'}).click();
+   assert.equal(await profile.count(),0);
+   assert(await card.evaluate(e=>document.activeElement===e));
+  }
+  await home.locator(':scope > .pitchWrap .pCard').first().click();
+  await profile.getByRole('button',{name:'Fixtures',exact:true}).click();
+  assert((await profile.locator('#mpProfileDetail').textContent()).includes('GW16'));
+  await page.keyboard.press('Escape');
+  assert.equal(await profile.count(),0);
+  assert.deepEqual(profileErrors,[]);
+  page.off('pageerror',onProfileError);
   for(const width of [320,375,412,768,1024,1440,1920]){
     await page.setViewportSize({width,height:900});
     const geo=await home.evaluate(e=>{
@@ -629,19 +864,378 @@ const {execFileSync}=require('node:child_process');
     const summary=await page.locator('#pitch .vxHomeTop').evaluate(e=>{
       const h=e.querySelector('.vxHomeHeadline').getBoundingClientRect(),m=e.querySelector('.scorebar').getBoundingClientRect(),a=e.querySelector('.vxHomeFuture').getBoundingClientRect();
       const cards=[...e.querySelectorAll('.scorebar .miniK')].map(n=>n.getBoundingClientRect());
-      return {heading:e.querySelector('h2').textContent,labels:[...e.querySelectorAll('.scorebar .miniK span')].map(n=>n.textContent),count:cards.length,inside:cards.every(c=>c.left>=m.left-1&&c.right<=m.right+1&&c.top>=m.top-1&&c.bottom<=m.bottom+1),oneRow:cards.every(c=>Math.abs(c.top-cards[0].top)<2),wide:m.left>=h.right-1&&a.left>=m.right-1&&m.top<h.bottom&&h.top<m.bottom,narrow:m.top>=h.bottom-1,order:e.children[1].classList.contains('scorebar')};
+      const modes=e.querySelector('.vxHomeModes').getBoundingClientRect(),chips=e.querySelector('.vxHomeChipStrip').getBoundingClientRect(),cc=[...e.querySelectorAll('.vxHomeChipStrip .homeChip')].map(n=>n.getBoundingClientRect());
+      return {heading:e.querySelector('h2').textContent,labels:[...e.querySelectorAll('.scorebar .miniK span')].map(n=>n.textContent),count:cards.length,inside:cards.every(c=>c.left>=m.left-1&&c.right<=m.right+1&&c.top>=m.top-1&&c.bottom<=m.bottom+1),oneRow:cards.every(c=>Math.abs(c.top-cards[0].top)<2),toolbar:h.right<=modes.left+1&&modes.right<=a.left+1&&a.top<h.bottom&&h.top<a.bottom,below:m.top>=h.bottom-1&&m.top>=a.bottom-1,chipRow:cc.length===4&&cc.every(c=>Math.abs(c.top-cc[0].top)<2&&c.left>=chips.left-1&&c.right<=chips.right+1),chipRight:chips.left>=m.right-1&&Math.abs(chips.top-m.top)<2&&chips.right<=e.getBoundingClientRect().right+1};
     });
     assert.equal(summary.heading,'Gameweek 15');
-    assert.equal(summary.count,4);
+    assert.equal(summary.count,5);
+    assert.equal(summary.labels.at(-1),'FT');
     assert(!summary.labels.includes('GW'),'Redundant GW metric must be absent');
-    assert(summary.order&&summary.inside&&summary.oneRow&&(width>=640?summary.wide:summary.narrow),'Home summary layout '+width+' '+JSON.stringify(summary));
+    assert(summary.toolbar&&summary.below&&summary.chipRow&&summary.chipRight&&summary.inside&&summary.oneRow,'Home summary layout '+width+' '+JSON.stringify(summary));
+    const reset=await home.locator('.pitchHead').evaluate(e=>{const h=e.querySelector('h2'),b=e.querySelector('.vxHomeReset'),id=e.querySelector('#pitchManager'),r=h.getBoundingClientRect(),q=b.getBoundingClientRect(),m=id.getBoundingClientRect(),p=e.getBoundingClientRect(),tools=[...e.querySelectorAll('.vxHomeLineupTool')],boxes=tools.map(x=>x.getBoundingClientRect()),inside=x=>x.left>=p.left-1&&x.right<=p.right+1&&x.top>=p.top-1&&x.bottom<=p.bottom+1,overlap=(a,c)=>a.left<c.right-1&&c.left<a.right-1&&a.top<c.bottom-1&&c.top<a.bottom-1;return {label:b.textContent,ok:inside(r)&&inside(m)&&r.right<=m.left+1&&r.top<m.bottom&&m.top<r.bottom&&boxes.at(-1).right<=q.left+1&&inside(q)&&!overlap(q,r)&&!overlap(q,m)&&h.scrollWidth<=h.clientWidth+1&&q.height>=24&&boxes.every((x,i)=>inside(x)&&x.height>=24&&x.width>=24&&!overlap(x,r)&&!overlap(x,m)&&(!i||boxes[i-1].right<=x.left+1)),tools:tools.length}});
+    assert.deepEqual(reset,{label:'Reset',ok:true,tools:3},'Compact manual controls '+width);
+    assert.equal(await page.locator('#pitch #pitchManager').count(),1);
+    assert.equal(await page.locator('#pitch .vxHomeAccount,#pitch .idBar').count(),0);
+    assert.equal(await home.locator('.manualDetails').count(),0);
+    const share=home.locator(':scope > .pitchWrap > .vxPitchShare');
+    await share.waitFor({state:'visible'});
+    assert.equal(await home.locator('.vxShareButton').count(),1);
+    assert.equal(await home.locator('.pitchHead .vxShareButton').count(),0);
+    assert(await share.evaluate(b=>{const r=b.getBoundingClientRect(),p=b.parentElement.getBoundingClientRect();return r.width>=36&&r.height>=36&&r.left>=p.left&&p.right-r.right<=12&&r.right<=p.right&&r.top>=p.top&&r.bottom<=p.bottom&&[...b.parentElement.querySelectorAll('.pCard')].every(c=>{const a=c.getBoundingClientRect();return r.right<=a.left||r.left>=a.right||r.bottom<=a.top||r.top>=a.bottom})}),'Share must not cover players at '+width);
+  }
+  // Existing action handlers remain accessible from the compact heading.
+  await page.setViewportSize({width:375,height:812});
+  await page.evaluate(()=>{state.catalog={...(state.catalog||{}),players:state.squad.map(p=>({...p,team:p.team_short}))}});
+  await home.locator('.pitchHead .manualBtn').click();
+  await page.locator('#modal.show #manual_14').waitFor();
+  assert.equal(await page.locator('#modal .manualSlot').count(),15);
+  const manualBefore=await page.evaluate(()=>JSON.stringify(state.manualStarterIds));
+  await page.locator('#manual_0').fill('Unsaved change');
+  await page.getByRole('button',{name:'Close manual editor'}).click();
+  assert.equal(await page.locator('#modal.show').count(),0);
+  assert.equal(await page.evaluate(()=>JSON.stringify(state.manualStarterIds)),manualBefore);
+  await home.locator('.pitchHead .manualBtn').click();
+  assert.notEqual(await page.locator('#manual_0').inputValue(),'Unsaved change');
+  await page.evaluate(()=>{window.manualSaveCalls=0;window.oldManualSave=saveManualLineup;saveManualLineup=async()=>{window.manualSaveCalls++;vxManualCommitting=true;closeModal();vxManualCommitting=false}});
+  await page.getByRole('button',{name:'Save manual team',exact:true}).first().click();
+  assert.equal(await page.evaluate(()=>window.manualSaveCalls),1);
+  assert.equal(await page.locator('#modal.show').count(),0);
+  await page.evaluate(()=>saveManualLineup=window.oldManualSave);
+  await home.locator('.pitchHead .swapBtn').click();
+  assert(await page.locator('#players').evaluate(e=>e.classList.contains('active')));
+  await page.evaluate(()=>{showTab('pitch');window.loadToolCalls=0;window.savedLoadTool=loadAndRefresh;loadAndRefresh=()=>{window.loadToolCalls++}});
+  await home.locator('.pitchHead #loadBtn').click();
+  assert.equal(await page.evaluate(()=>window.loadToolCalls),1);
+  await page.evaluate(()=>{loadAndRefresh=window.savedLoadTool;state.preTransferSnapshot={test:true};renderPitchInner()});
+  assert(await home.locator('.pitchHead .vxHomeUndo').isVisible());
+  await page.evaluate(()=>{state.preTransferSnapshot=null;localStorage.removeItem('vortex_pre_transfer_snapshot');renderPitchInner()});
+  const chipCheck=await page.evaluate(()=>{const old=state.homeChipHistory;try{state.homeChipHistory={manager:String(state.managerId),chips:[{name:'wildcard',event:4},{name:'bboost',event:19},{name:'3xc',event:21}],active:'',gw:19};return [vxHomeChipStatus('WC',19),vxHomeChipStatus('BB',19),vxHomeChipStatus('WC',20),vxHomeChipStatus('BB',20),vxHomeChipStatus('TC',20),vxHomeChipStatus('TC',21),vxHomeChipStatus('FH',21)]}finally{state.homeChipHistory=old}});
+  assert.deepEqual(chipCheck,['used','used','unused','unused','unused','used','unused']);
+  assert.equal(await page.locator('#pitch .vxHomeChipStrip').count(),1);
+  assert.equal(await page.locator('#pitch .vxHomeChipStrip .homeChip').count(),4);
+  const chipImages=page.locator('#pitch .vxHomeChipStrip img');
+  assert.equal(await chipImages.count(),4);
+  assert.deepEqual(await chipImages.evaluateAll(imgs=>imgs.map(i=>i.getAttribute('alt'))),['WC','BB','TC','FH']);
+  await page.waitForFunction(()=>[...document.querySelectorAll('#pitch .vxHomeChipStrip img')].every(i=>i.complete&&i.naturalWidth===1254&&i.naturalHeight===1254));
+  assert.equal(await page.locator('#pitch .vxHomeChipCode').count(),0);
+  for(const theme of ['light','dark']){
+    await page.evaluate(t=>document.documentElement.dataset.theme=t,theme);
+    assert(await chipImages.evaluateAll(imgs=>imgs.every(i=>getComputedStyle(i).objectFit==='contain'&&getComputedStyle(i).opacity==='1'&&i.getBoundingClientRect().width>0)));
   }
   await page.setViewportSize({width:375,height:812});
-  await home.getByRole('button',{name:'List',exact:true}).click();
+  await page.locator('#pitch .vxHomeTop').getByRole('button',{name:'List',exact:true}).click();
+  assert.equal(await page.locator('#pitch [data-home-mode=list]').getAttribute('aria-pressed'),'true');
   assert.equal(await home.getAttribute('data-home-view'),'list');
   assert.equal(await home.locator('.pCard').count(),15);
-  await home.getByRole('button',{name:'Pitch',exact:true}).click();
+  await home.locator('.pitchWrap > .vxPitchShare').waitFor({state:'visible'});
+  await page.locator('#pitch .vxHomeTop').getByRole('button',{name:'Pitch',exact:true}).click();
+  assert.equal(await page.locator('#pitch [data-home-mode=pitch]').getAttribute('aria-pressed'),'true');
   assert.equal(await home.getAttribute('data-home-view'),'pitch');
+  await page.setViewportSize({width:1440,height:900});
+  await page.evaluate(()=>vxDashPaint());
+  await page.locator('#vxDashMatches').getByText('2 – 1',{exact:true}).waitFor();
+  const matches=page.locator('#vxDashMatches');
+  assert.deepEqual(await matches.locator('.vxDashFixtureGroup').allTextContents(),['Results','Still to play']);
+  assert.equal(await matches.locator('time').getAttribute('datetime'),'2026-12-16T20:00:00Z');
+  await page.setViewportSize({width:1366,height:768});
+  await page.evaluate(()=>window.scrollTo(0,0));
+  assert(await page.locator('#pitch .homeHero').evaluate(hero=>{
+    const bench=hero.querySelector('.benchBox').getBoundingClientRect(),matches=hero.querySelector('#vxDashMatches').getBoundingClientRect();
+    return bench.bottom<=innerHeight&&matches.bottom<=innerHeight&&matches.left>=bench.right;
+  }),'Home logo, pitch, bench and fixtures fit on desktop');
+  const videos=page.locator('#pitch .homeVideoGrid .ytCard');
+  await page.locator('#homeVideo').scrollIntoViewIfNeeded();
+  await videos.nth(4).waitFor();
+  assert.equal(await videos.count(),5);
+  assert(await videos.evaluateAll(cards=>{
+    const bounds=cards.map(card=>card.getBoundingClientRect());
+    return bounds.every((r,i)=>Math.abs(r.top-bounds[0].top)<1&&(!i||r.left>=bounds[i-1].right));
+  }),'All five thumbnails share one desktop row');
+  await page.setViewportSize({width:1440,height:900});
+   const savedPitch=await page.evaluate(()=>{
+     const saved={squad:state.squad,lineup:state.lineup,managerId:state.managerId,gw:state.gw};
+     Object.assign(state,{squad:[],lineup:null,managerId:'',gw:15});
+     vxDashWeek=null;renderPitchInner();vxDashPaint();return saved
+   });
+   await page.getByRole('button',{name:'Next gameweek',exact:true}).click();
+   assert.equal(await page.locator('#vxDashGw').textContent(),'Gameweek 16');
+   const marketPanel=page.locator('#vxDashMatches');
+   const marketTable=marketPanel.locator('.vxMarketTeams');
+   await marketTable.getByText('2.26',{exact:true}).waitFor();
+   assert.equal(await marketPanel.locator('h3').textContent(),'Market odds');
+   assert.equal(await marketTable.locator('tbody tr').count(),20);
+   assert.equal(await marketPanel.locator('.vxMarketScores tbody tr').count(),10);
+   assert.equal(await marketTable.locator('.green').first().evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(71, 223, 129)');
+   for(const width of [320,390,1366]){
+     await page.setViewportSize({width,height:768});
+     await page.evaluate(()=>window.scrollTo(0,0));
+     const size=await marketPanel.evaluate(panel=>{
+       const title=panel.querySelector('h3'),board=panel.querySelector('.vxHomeMarket'),bounds=panel.getBoundingClientRect();
+       const opponents=[...board.querySelectorAll('.vxMarketOpponent')];
+       const opponentClips=opponents.filter(opponent=>{
+         const range=document.createRange();
+         range.selectNodeContents(opponent);
+         const text=range.getBoundingClientRect(),cell=opponent.closest('th').getBoundingClientRect();
+         return text.width===0||text.left<cell.left-1||text.right>cell.right+1;
+       }).length;
+       const second=opponents[1],club=second.previousElementSibling.getBoundingClientRect();
+       return {nowrap:getComputedStyle(title).whiteSpace==='nowrap',title:[title.scrollWidth,title.clientWidth],
+         board:[board.scrollWidth,board.clientWidth],bottom:bounds.bottom,
+         viewport:document.querySelector('.footer')?.getBoundingClientRect().top??innerHeight,
+         opponentClips,secondLine:second.getBoundingClientRect().top>=club.bottom-1};
+     });
+     assert(size.nowrap&&size.title[0]<=size.title[1]+1&&size.board[0]<=size.board[1]+1&&
+       size.opponentClips===0&&(width>390||size.secondLine)&&
+       (width<850||size.bottom<=size.viewport),'Home market board fits at '+width+' '+JSON.stringify(size));
+   }
+   await page.setViewportSize({width:1440,height:900});
+   await page.getByRole('button',{name:'Previous gameweek',exact:true}).click();
+   await page.getByRole('button',{name:'Previous gameweek',exact:true}).click();
+   assert.equal(await page.locator('#vxDashGw').textContent(),'Gameweek 14');
+   assert(await page.locator('#vxDashOther').getByText('Enter your Manager ID to see past squads.').isVisible());
+   await page.evaluate(saved=>{Object.assign(state,saved);vxDashWeek=null;renderPitchInner();vxDashPaint()},savedPitch);
+   assert(await page.locator('#vxDashMatches .vxDashMatchList').evaluate(e=>e.scrollHeight<=e.clientHeight+1&&getComputedStyle(e).overflowY==='visible'));
+   assert(await page.locator('#vxDashMatches').evaluate(e=>new Set([...e.querySelectorAll('.vxDashMatch .vxDashClub,.vxDashScore b')].map(n=>getComputedStyle(n).fontSize)).size===1));
+  const before=await page.evaluate(()=>JSON.stringify({gw:state.gw,ids:state.squad.map(p=>p.id),bank:state.bank}));
+  await page.getByRole('button',{name:'Next gameweek',exact:true}).click();
+  assert.equal(await page.locator('#vxDashGw').textContent(),'Gameweek 16');
+  assert.equal(await page.locator('#vxDashOther .pCard').count(),15);
+  assert.equal(await page.locator('#vxDashOther .stat').first().textContent(),'5.6');
+  assert.equal(await page.locator('#vxDashOther .vxFuturePoints b').textContent(),'67.2');
+  await page.locator('#vxDashOther .pitchRows .pCard').first().click();
+  await profile.locator('.mp-profhero h2').waitFor();
+  assert((await profile.locator('.mp-profidentity').textContent()).includes('GW16'));
+  assert((await profile.locator('.mp-profidentity').textContent()).includes('5.6 xPts'));
+  assert.equal(await profile.locator('.mp-profile-actions').count(),0);
+  await profile.getByRole('button',{name:'Close profile'}).click();
+  const futureTracker=page.locator('#vxDashOther .pitchWrap>.vxLiveTracker');
+  await futureTracker.waitFor({state:'visible'});
+  assert.equal(await futureTracker.locator('[data-net]').textContent(),'—');
+  assert.equal(await futureTracker.locator('[data-safety]').textContent(),'—');
+  assert.equal(await futureTracker.getAttribute('data-tone'),'unknown');
+  const transition=await page.evaluate(()=>{
+   const ctx=vxTrackContext(),old={...vxTrack},box=ctx.pitch.querySelector('.vxLiveTracker');
+   vxTrack.key=ctx.key;vxTrack.received=Date.now();
+   const d={id:+ctx.mid,gw:16,net:0,rank:12345,rank_kind:'published',fresh:true,source_time:Date.now()/1000,server_time:Date.now()/1000};
+   vxTrack.data={...d,started:false};vxTrackPaint(ctx);const before=box.querySelector('[data-net]').textContent;
+   vxTrack.data={...d,started:true,live:true,net:4};vxTrackPaint(ctx);const after=box.querySelector('[data-net]').textContent;
+   const same=box===ctx.pitch.querySelector('.vxLiveTracker');
+   Object.assign(vxTrack,old);vxTrackPaint(ctx);return {before,after,same}
+  });
+  assert.deepEqual(transition,{before:'—',after:'4',same:true});
+  const originalFuture=await page.locator('#vxDashOther .pitchRows .pCard img[data-vortex-player]').evaluateAll(es=>es.map(e=>e.dataset.vortexPlayer));
+  const optTest=await page.evaluate(()=>{
+   const original=JSON.stringify({squad:state.squad,star:state.manualStarterIds,bench:state.manualBenchIds,cap:state.captainId,vice:state.viceId});
+   const values=[2,1,2,3,4,5,6,7,8,9,10,12,11,13,14];
+   state.squad.forEach((p,i)=>p.weeks.find(w=>w.gw===16).xpts=values[i]);
+   vxDashPaint();
+   const base=vxDashFuture(16),opt=vxDashOptimizeXi(base.ps,16),best={score:-Infinity};
+   for(let mask=0;mask<(1<<15);mask++){
+    const ids=base.ps.filter((_,i)=>mask&(1<<i)).map(p=>p.id);if(ids.length!==11||!tpLegalXi(ids,base.ps))continue;
+    const v=ids.map(id=>values[base.ps.findIndex(p=>p.id===id)]),score=v.reduce((a,b)=>a+b,0)+Math.max(...v);
+    best.score=Math.max(best.score,score);
+   }
+   const chipTC=vxDashOptimizeXi(base.ps,16,'TC'),chipBB=vxDashOptimizeXi(base.ps,16,'BB');
+   const incomplete=base.ps.map((p,i)=>i===0?{...p,weeks:[]}:p);
+   const after=JSON.stringify({squad:state.squad,star:state.manualStarterIds,bench:state.manualBenchIds,cap:state.captainId,vice:state.viceId});
+   return {opt,best:best.score,chipTC:chipTC.score,chipBB:chipBB.score,missing:vxDashOptimizeXi(incomplete,16),original,after,baseScore:vxDashTotal(base.ps,base.star,base.bench,base.cap,'',16)};
+  });
+  assert.equal(optTest.opt.score,optTest.best);
+  assert.equal(optTest.chipTC,optTest.best+14);
+  assert.equal(optTest.chipBB,valuesSum([2,1,2,3,4,5,6,7,8,9,10,12,11,13,14])+14);
+  assert.equal(optTest.missing,null);
+  function valuesSum(a){return a.reduce((x,y)=>x+y,0)}
+  const stateBeforeOptimize=await page.evaluate(()=>JSON.stringify({squad:state.squad,star:state.manualStarterIds,bench:state.manualBenchIds,cap:state.captainId,vice:state.viceId}));
+  await page.locator('#vxDashOther .vxFutureOptimize').click();
+  assert.equal(await page.locator('#vxDashOther .vxFuturePoints b').textContent(),optTest.best.toFixed(1));
+  assert.equal(await page.locator('#pitch .scorebar .miniK').first().locator('b').textContent(),optTest.best.toFixed(1));
+  assert.equal(await page.locator('#vxDashOther .vxFutureOptimize').getAttribute('aria-pressed'),'true');
+  assert.deepEqual(await page.locator('#vxDashOther .benchRow .stat').allTextContents(),await page.evaluate(()=>vxDashOptimizeXi(state.squad,16).bench.map(id=>mpFmt(mpProjected(state.squad.find(p=>p.id===id),16)))));
+  assert.equal(await page.locator('#vxDashOther .pitchRows .pCard').count(),11);
+  assert.equal(await page.locator('#vxDashOther .benchRow .pCard').count(),4);
+  for(const width of [320,375,412,768,1024,1440,1920]){
+   await page.setViewportSize({width,height:900});
+   assert(await page.locator('#vxDashOther .vxFutureHeading').evaluate(e=>{const r=e.getBoundingClientRect(),h=e.querySelector('h2').getBoundingClientRect(),o=e.querySelector('.vxFutureOptimize').getBoundingClientRect(),b=e.querySelector('.vxFutureReset').getBoundingClientRect();return h.right<=o.left+1&&o.right<=b.left+1&&b.right<=r.right+1&&o.top<h.bottom&&o.bottom>h.top}),'Future controls '+width);
+   assert(await page.locator('#vxDashOther .vxFuturePoints').evaluate(e=>{const r=e.getBoundingClientRect(),p=e.parentElement.getBoundingClientRect();return r.right<=p.right&&r.top>=p.top&&[...e.parentElement.querySelectorAll('.pCard')].every(c=>{const a=c.getBoundingClientRect();return r.right<=a.left||r.left>=a.right||r.bottom<=a.top||r.top>=a.bottom})}),'Future total overlaps player '+width);
+   await page.locator('#vxDashOther .pitchWrap>.vxLiveTracker').waitFor({state:'visible'});
+   assert(await page.locator('#vxDashOther .pitchWrap').evaluate(p=>{const overlays=[...p.querySelectorAll(':scope > .vxLiveTracker,:scope > .vxPitchShare,:scope > .vxFuturePoints')].map(n=>n.getBoundingClientRect()),cards=[...p.querySelectorAll('.pCard')].map(n=>n.getBoundingClientRect()),overlap=(a,b)=>a.left<b.right-.5&&a.right>b.left+.5&&a.top<b.bottom-.5&&a.bottom>b.top+.5;return overlays.length===3&&overlays.every((a,i)=>cards.every(b=>!overlap(a,b))&&overlays.every((b,j)=>i===j||!overlap(a,b)))}),'Future overlays must not cover players or each other '+width);
+  }
+  await page.locator('#vxDashOther .vxFutureReset').click();
+  assert.equal(await page.locator('#vxDashOther .vxFuturePoints b').textContent(),optTest.baseScore.toFixed(1));
+  assert.deepEqual(await page.locator('#vxDashOther .pitchRows .pCard img[data-vortex-player]').evaluateAll(es=>es.map(e=>e.dataset.vortexPlayer)),originalFuture);
+  assert.equal(await page.evaluate(()=>JSON.stringify({squad:state.squad,star:state.manualStarterIds,bench:state.manualBenchIds,cap:state.captainId,vice:state.viceId})),stateBeforeOptimize);
+  await page.evaluate(()=>{state.squad.forEach(p=>p.weeks.find(w=>w.gw===16).xpts=5.6);vxDashPaint()});
+  console.log('Future GW Optimize: brute-force maximum, chip scoring, bench order, reset and responsive layout passed');
+   // Open the board through Home and verify the three dashboard cards above it.
+   await page.evaluate(()=>{
+     HOME.data={events:[{id:16,is_next:true}],teams:[],elements:[
+       {id:1,web_name:'Price and transfer leader',element_type:3,cost_change_event:2,now_cost:56,transfers_in_event:639,transfers_out_event:24,total_points:53,minutes:720,goals_scored:1},
+       {id:2,web_name:'Goals leader',element_type:4,cost_change_event:-1,now_cost:70,transfers_in_event:82,transfers_out_event:11,total_points:40,minutes:550,goals_scored:4}]};
+   });
+   await page.setViewportSize({width:1440,height:900});
+   await page.getByRole('button',{name:'Open fixture difficulty ratings'}).click();
+   const insights=page.locator('#fixtureinsights');
+   const rotation=insights.locator('.vxTenWeekGrid');
+   await rotation.waitFor();
+   const view=insights.getByLabel('View',{exact:true});
+   assert.equal(await view.inputValue(),'all');
+   assert.equal(await page.locator('#pitch .rolling-grid').count(),0);
+   assert.deepEqual(await insights.locator('.vxInsightCards > section').evaluateAll(es=>es.map(e=>e.id)),
+      ['homePrice','homeTop','homeTr']);
+   assert(await insights.evaluate(e=>{
+      const cards=e.querySelector('.vxInsightCards'),bounds=[...cards.children].map(c=>c.getBoundingClientRect());
+      return bounds.every(b=>Math.abs(b.top-bounds[0].top)<1)&&bounds[0].right<bounds[1].left&&bounds[1].right<bounds[2].left&&
+        e.querySelector('#vxInsightsFdr').getBoundingClientRect().bottom<=cards.getBoundingClientRect().top;
+   }));
+   assert.equal(await insights.locator('#homeProj,#vxDashLeagues').count(),0);
+   const prices=insights.locator('#homePrice');
+   assert.match(await prices.locator('tbody tr').first().innerText(),/Price and transfer leader/);
+   assert.match(await prices.innerText(),/Goals leader/);
+   await prices.getByRole('button',{name:/^Change/}).click();
+   assert.equal(await prices.locator('th[aria-sort]').getAttribute('aria-sort'),'ascending');
+   assert.match(await prices.locator('tbody tr').first().innerText(),/Goals leader/);
+   assert.match(await prices.locator('tbody tr').first().innerText(),/−£0.1m/);
+   assert.equal(await insights.locator('#homeTr tbody .vxInsightBar').count(),2);
+   assert.equal(await rotation.locator('.team').first().evaluate(e=>getComputedStyle(e).textAlign),'center');
+   assert.match(await insights.locator('#homeTr tbody tr').first().innerText(),/Price and transfer leader/);
+   await insights.locator('#homeTop').getByRole('button',{name:'Goals',exact:true}).click();
+   assert.match(await insights.locator('#homeTop .vxInsightRanked li').first().innerText(),/Goals leader/);
+   const order=()=>rotation.locator('tbody tr').evaluateAll(es=>es.map(e=>e.dataset.team));
+   assert.deepEqual(await order(),['1','2','3']);
+   await rotation.locator('button[data-sort="fdr"]').click();
+   assert.deepEqual(await order(),['2','1','3']);
+   await rotation.locator('button[data-sort="fdr16"]').click();
+   assert.deepEqual(await order(),['1','2','3']);
+   await rotation.locator('button[data-sort="goals"]').click();
+   assert.deepEqual(await order(),['2','1','3']);
+   const scroll=insights.locator('.vxDashCalendarScroll');
+   const fullWidth=await scroll.evaluate(e=>({scroll:e.scrollWidth,client:e.clientWidth,table:e.querySelector('table').getBoundingClientRect().width}));
+   assert(fullWidth.scroll<=fullWidth.client+1,'All ten weeks should fit at 1440px '+JSON.stringify(fullWidth));
+   for(const width of [320,390,768,1024,1440,1920]){
+     await page.setViewportSize({width,height:900});
+     if(width===390){
+       await insights.getByRole('button',{name:'Transfers',exact:true}).click();
+       assert(await insights.locator('#homeTr').isVisible());
+       assert.equal(await insights.locator('#homePrice').isVisible(),false);
+       await insights.getByRole('button',{name:'Top',exact:true}).click();
+       assert(await insights.locator('#homeTop').isVisible());
+     }
+     await view.selectOption('17');
+     assert.equal(await rotation.locator('thead button:visible').count(),4);
+     assert.equal(await rotation.locator('thead [data-rotation-group="16"]:visible').count(),0);
+     assert.equal(await rotation.locator('thead [data-rotation-group="summary"]:visible').count(),1);
+     assert.deepEqual(await order(),['1','2','3']);
+     const geometry=await scroll.evaluate(e=>({scroll:e.scrollWidth,client:e.clientWidth,table:e.querySelector('table').getBoundingClientRect().width}));
+     assert(geometry.scroll<=geometry.client+1,'Single-week table overflows at '+width+' '+JSON.stringify(geometry));
+     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Insights page overflows at '+width);
+     assert(await rotation.locator('.vxBoardMetrics span:visible').first().evaluate(e=>parseFloat(getComputedStyle(e).fontSize)>=13),'Numbers are too small at '+width);
+     await view.selectOption('summary');
+     assert.equal(await rotation.locator('thead button:visible').count(),3);
+   }
+   await view.selectOption('all');
+   assert.equal(await rotation.locator('thead button[data-sort^="fdr"]:visible').count(),11);
+   await view.selectOption('17');
+   const rotationRefresh=page.waitForResponse(r=>{const u=new URL(r.url());return u.pathname==='/api/home-rotation-fdr'&&u.searchParams.get('gw')==='16'&&u.searchParams.get('view')==='insights'});
+   await insights.getByRole('button',{name:'Refresh',exact:true}).click();
+   assert.equal((await rotationRefresh).status(),200);
+   assert.equal(await view.inputValue(),'17');
+   await insights.getByLabel('Number of weeks',{exact:true}).selectOption('4');
+   await rotation.locator('thead [data-rotation-group="19"]').waitFor();
+   assert.equal(await rotation.locator('thead [data-rotation-group="20"]').count(),0);
+   await insights.getByLabel('Start gameweek',{exact:true}).selectOption('18');
+   await rotation.locator('thead [data-rotation-group="21"]').waitFor();
+   assert.equal(await rotation.locator('thead [data-rotation-group="17"]').count(),0);
+   assert.equal(await rotation.locator('thead [data-rotation-group="22"]').count(),0);
+   assert.equal(await rotation.locator('thead [data-rotation-group="summary"]').count(),1);
+   await page.locator('#tabsBottom [data-tab=pitch]').click();
+   assert.equal(await page.locator('#vxDashGw').textContent(),'Gameweek 16');
+  await page.getByRole('button',{name:'Previous gameweek',exact:true}).click();
+  assert.equal(await page.locator('#vxDashGw').textContent(),'Gameweek 15');
+  await page.getByRole('button',{name:'Previous gameweek',exact:true}).click();
+  await page.locator('#vxDashOther .pCard').first().waitFor();
+  assert.equal(await page.locator('#vxDashOther .pCard').count(),15);
+  await page.getByRole('button',{name:'Next gameweek',exact:true}).click();
+  assert.equal(await page.evaluate(()=>JSON.stringify({gw:state.gw,ids:state.squad.map(p=>p.id),bank:state.bank})),before);
+  // All four chips open their actual published GW without editing the current squad.
+  await page.evaluate(()=>{state.entry={...state.entry,id:123,started_event:1};state.homeChipHistory={manager:'123',chips:[{name:'wildcard',event:10},{name:'bboost',event:11},{name:'3xc',event:12},{name:'freehit',event:13}],active:'',gw:15};vxDashPaint()});
+  for(const [code,gw] of [['WC',10],['FH',13],['BB',11],['TC',12]]){
+    const chip=page.locator('#pitch .vxHomeChipStrip [data-chip='+code+']');
+    assert.equal(await chip.getAttribute('data-chip-gw'),String(gw));
+    await chip.click();
+    assert.equal(await page.locator('#vxDashGw').textContent(),'Gameweek '+gw);
+    await page.locator('#vxDashOther .pCard').first().waitFor();
+    assert.equal(await page.locator('#vxDashOther .pitchRows .pCard').count(),11);
+    assert.equal(await page.locator('#vxDashOther .benchRow .pCard').count(),4);
+    assert.equal(await page.locator('#vxDashOther .stat').first().textContent(),'3');
+    await page.locator('#vxDashOther .pitchRows .pCard').first().click();
+    await profile.locator('.mp-profhero h2').waitFor();
+    assert((await profile.locator('.mp-profidentity').textContent()).includes('GW'+gw));
+    assert.equal(await profile.locator('.mp-profile-actions').count(),0);
+    await profile.getByRole('button',{name:'Close profile'}).click();
+    assert.equal(await page.locator('#pitch .scorebar .miniK').first().locator('b').textContent(),'45');
+    const historyShare=page.locator('#vxDashOther .pitchWrap .vxPitchShare');
+    await historyShare.waitFor({state:'visible'});
+    const historicalTracker=page.locator('#vxDashOther .pitchWrap>.vxLiveTracker');
+    await historicalTracker.waitFor({state:'visible'});
+    assert.equal(await historicalTracker.locator('[data-net]').textContent(),'45');
+    await historicalTracker.locator('[data-safety]').filter({hasText:gw===11?'42 (+3)':gw===10?'≥46 (≤-1)':'≤45 (≥0)'}).waitFor();
+    assert.equal(await historicalTracker.getAttribute('data-tone'),gw===10?'negative':'positive');
+    const stableHistory=await historicalTracker.evaluate(e=>{
+      const before=e.querySelector('[data-safety]').textContent,pitch=e.parentElement,card=pitch.querySelector('.pCard');
+      for(let n=0;n<5;n++)vxDashPaint();
+      return e.isConnected&&pitch===document.querySelector('#vxDashOther .pitchWrap')&&card===pitch.querySelector('.pCard')&&e.querySelector('[data-safety]').textContent===before;
+    });
+    assert.equal(stableHistory,true,'Historical pitch and safety must survive unchanged repaints');
+    if(gw===11){
+      await historicalTracker.locator('[data-safety]').click();
+      const calc=page.locator('#vxSafetyCalc');
+      await calc.waitFor({state:'visible'});
+      assert((await calc.textContent()).includes('Safety score42'));
+      await calc.getByRole('button',{name:'Close safety calculation'}).click();
+      await calc.waitFor({state:'detached'});
+    }
+    assert.equal(await historicalTracker.locator('.vxTrackNet').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(255, 255, 255)');
+    assert.equal(await home.locator('.vxShareButton').count(),1);
+    const close=page.locator('#vxDashOther .pitchWrap .vxChipClose');
+    assert.equal(await close.count(),1);
+    for(const width of [320,375,768,1440]){
+      await page.setViewportSize({width,height:900});
+      assert(await close.evaluate(b=>{const r=b.getBoundingClientRect(),p=b.parentElement.getBoundingClientRect();return r.width>=36&&r.height>=36&&r.left>=p.left&&r.right<=p.right&&r.top>=p.top&&r.bottom<=p.bottom&&[...b.parentElement.querySelectorAll('.pCard')].every(c=>{const a=c.getBoundingClientRect();return r.right<=a.left||r.left>=a.right||r.bottom<=a.top||r.top>=a.bottom})}),'Close must not cover players at '+width);
+      assert(await historicalTracker.evaluate(e=>{const p=e.parentElement,overlays=[...p.querySelectorAll(':scope > .vxLiveTracker,:scope > .vxPitchShare,:scope > .vxChipClose')].map(n=>n.getBoundingClientRect()),cards=[...p.querySelectorAll('.pCard')].map(n=>n.getBoundingClientRect()),overlap=(a,b)=>a.left<b.right-.5&&a.right>b.left+.5&&a.top<b.bottom-.5&&a.bottom>b.top+.5;return overlays.length===3&&overlays.every((a,i)=>cards.every(b=>!overlap(a,b))&&overlays.every((b,j)=>i===j||!overlap(a,b)))}),'Historical overlays must not cover players or each other '+width);
+    }
+    await close.click();
+    assert.equal(await page.locator('#vxDashGw').textContent(),'Gameweek 15');
+    assert.equal(await page.locator('#pitch .vxChipClose').count(),0);
+    assert.equal(await page.locator('#vxDashOther .pCard').count(),0);
+    await home.locator(':scope > .pitchWrap > .vxPitchShare').waitFor({state:'visible'});
+    assert.equal(await home.locator('.vxShareButton').count(),1);
+    assert.equal(await page.evaluate(()=>JSON.stringify({gw:state.gw,ids:state.squad.map(p=>p.id),bank:state.bank})),before);
+  }
+  await page.evaluate(()=>{state.homeChipHistory={manager:'123',chips:[],active:'3xc',gw:15};vxDashWeek=null;vxDashPaint()});
+  assert.equal(await page.locator('#pitch [data-chip=TC]').getAttribute('data-chip-gw'),'15');
+  await page.locator('#pitch [data-chip=TC]').click();
+  await page.locator('#pitch .vxChipClose').click();
+  assert.equal(await page.locator('#pitch .vxChipClose').count(),0);
+  assert.equal(await page.locator('#vxDashGw').textContent(),'Gameweek 15');
+  assert(await page.locator('#pitch [data-chip=WC]').isDisabled());
+  await page.evaluate(()=>{state.homeChipHistory.manager='other';vxDashPaint()});
+  assert(await page.locator('#pitch [data-chip=TC]').isDisabled());
+  // Real reset path with a published-manager API fixture; no real account writes.
+  const official=await page.evaluate(()=>{state.homeChipHistory=null;const players=state.squad.map((p,i)=>({...p,id:p.id+1000,multiplier:i<11?(i===4?2:1):0,pick_position:i+1,is_captain:i===4,is_vice:i===5}));return {public_picks_available:true,entry:{id:123,started_event:1},history:{current:[],chips:[]},players,lineup:null,gw:15,bank:35,active_chip:null,entry_history:{event_transfers_cost:0},home_next_ft:2}});
+  await page.route('**/api/manager/123?*',route=>route.fulfill({json:official}));
+  await page.evaluate(()=>{managerSyncPending=false;state.source='manual';state.preTransferSnapshot={test:true};localStorage.setItem('vortex_pre_transfer_snapshot','{}');window.resetPlannerCalls=0;applyDuePlannerPlan=async()=>{window.resetPlannerCalls++;return false};refreshLive=async()=>{};renderPitchInner()});
+  await page.locator('#pitch .pitchHead').getByRole('button',{name:'Reset',exact:true}).click();
+  await page.waitForFunction(()=>!managerSyncPending&&state.source==='manager'&&state.bank===35);
+  assert.deepEqual(await page.evaluate(()=>state.squad.map(p=>p.id)),official.players.map(p=>p.id));
+  assert.deepEqual(await page.evaluate(()=>state.manualStarterIds),official.players.slice(0,11).map(p=>p.id));
+  assert.deepEqual(await page.evaluate(()=>state.manualBenchIds),official.players.slice(11).map(p=>p.id));
+  assert.equal(await page.evaluate(()=>state.captainId),official.players[4].id);
+  assert.equal(await page.evaluate(()=>state.viceId),official.players[5].id);
+  assert.equal(await page.evaluate(()=>window.resetPlannerCalls),0);
+  assert.equal(await page.evaluate(()=>localStorage.getItem('vortex_pre_transfer_snapshot')),null);
+  console.log('Compact Reset layout and actual published squad restoration passed.');
+  console.log('Chip history navigation, points and read-only squad checks passed.');
+  console.log('Gameweek navigation and official fixtures passed.');
   console.log('Home compact pitch and list passed across seven viewport widths.');
   console.log('Premium theme checks passed: unchanged canonical fixture palette, contrast, navigation across '+pages.length+' pages and keyboard focus.');
   console.log('Plan browser checks passed: actual replacement clicks, switch undo, replay FT, 20 clubs, range and responsive fixture layout, manager/rival persistence.');

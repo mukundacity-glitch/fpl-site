@@ -84,3 +84,18 @@ The preview can read a verified local V3 research edition. Generate a fresh file
 The supplied pitch reference supersedes the four-week stack on Plan. Each starter and substitute shows one gameweek, with side-by-side opponents for doubles. Purple #37003c xPts and white names sit above green #09fc7a (below 3), grey #e7e7e7 (3) or pink #ff1651 (above 3) fixture strips. The matrix and player table keep the canonical scale. The outlook uses replayed net xPts and the club filter follows the selected squad.
 
 The core replay owns remaining transfers, ITB and GW-keyed scoring. Hosted controls use the same values. Refresh reconciles starting bank with Home. The FDR reader retries an expired CDN response via the same main file on GitHub Contents and revalidates cached data on every use. The 12-hour limit remains. Local checks covered Chrome at 320–1920px and a live GW16 sample. Check deployment separately.
+
+## December 18, 2026 • Shared math and release verification
+
+- PR #63 merged the pinned MY-FPL-DATA V5 implementation without changing forecast formulas. Its post-merge deployment was READY, but the stable application alias was still on the earlier commit at the time of inspection.
+- PR #64 (`696e6de7ed763243d6de1c53b843b6124cc8cdf9`) corrected default forward forecast selection. The official feed marked finished GW15 `is_current` and upcoming GW16 `is_next`; player forecasts had selected GW15 while the model status and team matrix selected GW16. Explicit `start_gw` remains supported. All 101 Python tests and post-merge preview/security checks passed. The merged Vercel deployment `dpl_5SCYMtEbcanQ56xCJXgJQy3PFFeT` returned HTTP 200 and GW16 from all three endpoints.
+- PR #65 (`62d52e1aaf0a108688746de3bf4cda68181cc368`) updated only `package-lock.json`: transitive `body-parser` 2.3.0 to patched 2.4.0 and `qs` 6.16.0 to 6.17.2. Express stayed at 5.2.1. Fresh `npm ci`, `npm audit --audit-level=low` (zero findings), 101 Python tests, a local Express JSON API probe, the post-merge security check, and Vercel build passed. Its deployment is `dpl_BgBGEEmRRt6pPvFPCZNJzYgKcmB6`.
+- The stable application alias `fpl-site-git-vercel-python-preview-ermuku-1848.vercel.app` now resolves to the PR #65 deployment and returned HTTP 200 with GW16 player forecasts. The repository's separate `main` data branch still produces a Vercel production build error because it has no Python entrypoint; it is not the application branch. Do not merge the application into `main` to address that error.
+- Remaining work: comprehensive mathematical/data audit in MY-FPL-DATA, original V4 source search, settled-outcome accuracy comparison, and sequential consumer integrations. The site import preserves V5 semantics; it is not a common-model promotion.
+
+### Provisional metric integration
+
+The authenticated GET /api/hub/metrics endpoint reads the shared planning edition and
+checks the current roster, season, deadline and fixture identities. It returns HTTP 503
+if verification fails. Existing V5 calculations and canonical FDR remain independent.
+Verify the protected preview after deployment before recording live availability.

@@ -1,0 +1,42 @@
+name: Verify shared mathematical release
+on:
+  pull_request:
+    branches: [vercel-python-preview]
+    paths:
+      - 'FPL_VORTEX_9_1_0.py'
+      - 'shared_math/**'
+      - 'tests/test_shared_math.py'
+      - 'tests/verify_shared_math.py'
+      - '.github/workflows/shared-math-parity.yml'
+permissions:
+  contents: read
+jobs:
+  incumbent-parity:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'hub/shared-math-incumbent-parity'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/checkout@v4
+        with:
+          ref: de3bb83eb2474cabe72ba56ac7510cb285323ca9
+          path: math-baseline
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /FPL_VORTEX_9_1_0.py
+      - uses: actions/checkout@v4
+        with:
+          repository: mukundacity-glitch/MY-FPL-DATA
+          ref: 629a61dc08de298b0b3f9f18c6d15402413faa45
+          path: math-release
+          persist-credentials: false
+          sparse-checkout: fpl_vortex_core
+      - name: Verify exact source bytes and real website numerical parity
+        run: python tests/verify_shared_math.py --baseline math-baseline --hub math-release

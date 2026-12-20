@@ -220,3 +220,9 @@ function vxHomeNetScore(){
  return {...sc,value:net,label:'LIVE NET',display:net.toFixed(0),detail:hit?'<small class="vxNetBreakdown" aria-label="Gross points minus transfer hits equals net points">'+gross.toFixed(0)+' − '+hit.toFixed(0)+' = '+net.toFixed(0)+'</small>':''}
 }
 """
+
+# Players tab: keep team badge, show position and price on one line.
+PATCH.setdefault("replacements", []).append([
+    "<small>${badgeTag(p)} ${vxTeamText(p.team_id??p.team_short,p.team_short)} \u00b7 ${esc(p.position)} \u00b7 ${money(p.price_tenths)}</small>",
+    "<small>${badgeTag(p)}<span class=\"vx-pos\">${esc(p.position)} \u00b7 ${money(p.price_tenths)}</span></small>",
+])
