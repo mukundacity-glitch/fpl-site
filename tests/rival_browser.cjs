@@ -1055,7 +1055,7 @@ const {execFileSync}=require('node:child_process');
   assert.equal(await page.locator('#vxDashOther .benchRow .pCard').count(),4);
   for(const width of [320,375,412,768,1024,1440,1920]){
    await page.setViewportSize({width,height:900});
-   assert(await page.locator('#vxDashOther .vxFutureHeading').evaluate(e=>{const r=e.getBoundingClientRect(),h=e.querySelector('h2').getBoundingClientRect(),o=e.querySelector('.vxFutureOptimize').getBoundingClientRect(),b=e.querySelector('.vxFutureReset').getBoundingClientRect();return h.right<=o.left+1&&o.right<=b.left+1&&b.right<=r.right+1&&o.top<h.bottom&&o.bottom>h.top}),'Future controls '+width);
+   assert(await page.locator('#vxDashOther .vxFutureHeading').evaluate(e=>{const r=e.getBoundingClientRect(),h=e.querySelector('h2').getBoundingClientRect(),o=e.querySelector('.vxFutureOptimize').getBoundingClientRect(),b=e.querySelector('.vxFutureReset').getBoundingClientRect();const modes=e.querySelector('.vxHomeModes').getBoundingClientRect(),inside=a=>a.left>=r.left-1&&a.right<=r.right+1&&a.top>=r.top-1&&a.bottom<=r.bottom+1;return [h,modes,o,b].every(inside)&&modes.right<=o.left+1&&o.right<=b.left+1&&modes.top<o.bottom&&o.top<b.bottom&&(h.right<=modes.left+1||h.bottom<=modes.top+1)}),'Future controls '+width);
    assert(await page.locator('#vxDashOther .vxFuturePoints').evaluate(e=>{const r=e.getBoundingClientRect(),p=e.parentElement.getBoundingClientRect();return r.right<=p.right&&r.top>=p.top&&[...e.parentElement.querySelectorAll('.pCard')].every(c=>{const a=c.getBoundingClientRect();return r.right<=a.left||r.left>=a.right||r.bottom<=a.top||r.top>=a.bottom})}),'Future total overlaps player '+width);
    await page.locator('#vxDashOther .pitchWrap>.vxLiveTracker').waitFor({state:'visible'});
    assert(await page.locator('#vxDashOther .pitchWrap').evaluate(p=>{const overlays=[...p.querySelectorAll(':scope > .vxLiveTracker,:scope > .vxPitchShare,:scope > .vxFuturePoints')].map(n=>n.getBoundingClientRect()),cards=[...p.querySelectorAll('.pCard')].map(n=>n.getBoundingClientRect()),overlap=(a,b)=>a.left<b.right-.5&&a.right>b.left+.5&&a.top<b.bottom-.5&&a.bottom>b.top+.5;return overlays.length===3&&overlays.every((a,i)=>cards.every(b=>!overlap(a,b))&&overlays.every((b,j)=>i===j||!overlap(a,b)))}),'Future overlays must not cover players or each other '+width);
@@ -1233,6 +1233,24 @@ const {execFileSync}=require('node:child_process');
   assert.equal(await page.evaluate(()=>state.viceId),official.players[5].id);
   assert.equal(await page.evaluate(()=>window.resetPlannerCalls),0);
   assert.equal(await page.evaluate(()=>localStorage.getItem('vortex_pre_transfer_snapshot')),null);
+  // The production stylesheet used to override the safety-aware corner logic.
+  // Load the real layer (not the mock 404) and inspect its actual geometry.
+  await page.addStyleTag({path:'ui_upgrade/design-system.css'});
+  await page.addScriptTag({path:'ui_upgrade/enhancements.js'});
+  await page.evaluate(()=>{vxDashWeek=null;vxDashPaint();const c=vxTrackContext();if(c)vxTrackPaint(c)});
+  for(const width of [320,375,768,1440]){
+    await page.setViewportSize({width,height:900});
+    await page.locator('#pitch.active .homeSquad > .pitchWrap > .vxPitchShare').waitFor({state:'visible'});
+    assert(await page.locator('#pitch.active .homeSquad > .pitchWrap').evaluate(p=>{
+      const a=p.querySelector('.vxPitchShare')?.getBoundingClientRect(),b=p.querySelector('.vxLiveTracker')?.getBoundingClientRect();
+      return a&&b&&(a.right<=b.left||a.left>=b.right||a.bottom<=b.top||a.top>=b.bottom)
+    }),'Production stylesheet: Share and Safety do not overlap at '+width);
+    assert(await page.locator('#pitch .vxHomeHeadline').evaluate(e=>{
+      const a=e.querySelector('small').getBoundingClientRect(),b=e.querySelector('h2').getBoundingClientRect();
+      return a.top<b.bottom&&b.top<a.bottom&&a.right<=b.left
+    }),'Gameweek and My Squad same row at '+width);
+  }
+  console.log('Production stylesheet: compact navigation and distinct pitch safety/share overlays passed.');
   console.log('Compact Reset layout and actual published squad restoration passed.');
   console.log('Chip history navigation, points and read-only squad checks passed.');
   console.log('Gameweek navigation and official fixtures passed.');

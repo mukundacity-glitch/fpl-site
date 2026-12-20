@@ -185,6 +185,15 @@
     </defs>
   </svg>`;
 
+  let refreshTask = null;
+  function setRefreshBusy(busy) {
+    document.querySelectorAll('#pitch .vx-sym-btn.is-refresh').forEach(btn => {
+      btn.disabled = busy;
+      btn.classList.toggle('is-busy', busy);
+      btn.setAttribute('aria-busy', String(busy));
+      btn.dataset.tooltip = busy ? 'Refreshing…' : 'Refresh';
+    });
+  }
   function injectNavSymbols() {
     const nav = document.querySelector('#pitch .vxDashNav');
     if (!nav || nav.querySelector('.vx-nav-sym-group')) return;
@@ -210,40 +219,34 @@
     refBtn.title = 'Refresh Live FPL Data';
     refBtn.setAttribute('aria-label', 'Refresh Live FPL Data');
     refBtn.innerHTML = REFRESH_SYM_SVG;
-    let refreshing = false;
     refBtn.addEventListener('click', async () => {
-      if (refreshing) return;
-      refreshing = true;
-      refBtn.disabled = true;
-      refBtn.classList.add('is-busy');
-      refBtn.dataset.tooltip = 'Refreshing…';
-      try {
-        const res = await fetch('/api/refresh', { method: 'POST', cache: 'no-store' });
+      if (refreshTask) return;
+      setRefreshBusy(true);
+      refreshTask = (async () => {
+        const res = await fetch('/api/refresh', { method: 'POST', cache: 'no-store', signal: AbortSignal.timeout(20000) });
         const data = await res.json().catch(() => ({}));
         if (!res.ok || !data.ok) throw new Error(data.error || 'Refresh failed');
-        if (typeof window.vxDashLoadMatches === 'function') window.vxDashLoadMatches(true);
-        if (typeof window.refreshLive === 'function') window.refreshLive(true);
-        if (typeof window.homeFetch === 'function') window.homeFetch(true);
-        if (typeof window.syncManager === 'function' && window.state?.managerId) {
-          window.syncManager(true, window.state.managerId).catch(() => {});
-        }
-        const stamp = new Date((data.fetched_at || Date.now() / 1000) * 1000);
-        const label = stamp.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
-        refBtn.dataset.tooltip = 'Updated ' + label;
-        refBtn.title = 'Live FPL data refreshed at ' + label;
-        if (typeof window.toast === 'function') window.toast('Live FPL data refreshed · ' + label);
+        // Do not overwrite manual picks or launch a parallel manager sync.
+        const results = await Promise.allSettled([
+          typeof vxDashLoadMatches === 'function' ? vxDashLoadMatches(true) : null,
+          typeof refreshLive === 'function' ? refreshLive(false) : null,
+        ]);
+        if (results.some(r => r.status === 'rejected')) throw new Error('Some data could not be refreshed');
+      })();
+      try {
+        await refreshTask;
+        if (typeof toast === 'function') toast('Official FPL feeds refreshed');
       } catch (_err) {
-        refBtn.dataset.tooltip = 'Retry Refresh';
-        if (typeof window.toast === 'function') window.toast('Live refresh failed — kept last available data');
+        if (typeof toast === 'function') toast('Live refresh failed — kept last available data');
       } finally {
-        refreshing = false;
-        refBtn.disabled = false;
-        refBtn.classList.remove('is-busy');
+        refreshTask = null;
+        setRefreshBusy(false);
       }
     });
 
     group.append(fdrBtn, refBtn);
     nav.appendChild(group);
+    if (refreshTask) setRefreshBusy(true);
   }
 
   /* 4. Button ripple micro-interaction (excludes FDR & nav icon tooltips) */
@@ -289,11 +292,13 @@
       });
     };
 
-    const obs = new MutationObserver(schedule);
     const pitch = document.getElementById('pitch');
     const footer = document.querySelector('.footer');
-    if (pitch) obs.observe(pitch, { childList: true, subtree: true });
-    if (footer) obs.observe(footer, { childList: true, subtree: true });
+    if (pitch) new MutationObserver(() => {
+      if (!pitch.querySelector('.vxDashNav') || pitch.querySelector('.vx-nav-sym-group')) return;
+      schedule();
+    }).observe(pitch, { childList: true, subtree: true });
+    if (footer) new MutationObserver(schedule).observe(footer, { childList: true, subtree: true });
   }
 
   function init() {

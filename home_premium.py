@@ -251,7 +251,7 @@ function vxDashLoadMatches(force=false){
  const nextKnown=[...vxDashFixtureCache.values()].some(entry=>entry.data?.next_gameweek===key&&Date.now()-entry.at<120000);
  if(nextKnown)vxLoadHomeMarket(key,force);
  const suffix=key==='current'?'':'?gw='+key;
- api('/api/home-fixtures'+suffix,{timeout:8000,retries:0,cache:force?'reload':'default'}).then(d=>{
+ return api('/api/home-fixtures'+suffix,{timeout:8000,retries:0,cache:force?'reload':'default'}).then(d=>{
    if(d.source!=='Official FPL'||!Number.isInteger(d.gameweek)||(key!=='current'&&key!==d.gameweek)||
       !Array.isArray(d.fixtures)||!Array.isArray(d.teams)||d.fixtures.some(f=>f.event!==d.gameweek))throw Error('Invalid fixtures');
    vxDashFixtureCache.set(key,{data:d,at:Date.now(),error:false});
@@ -592,7 +592,8 @@ function vxDashCard(p,g,past,bench,cap,vice){
  return '<button type="button" class="pCard" onclick="vxHomeOpenProfile('+Number(p.id)+',this)" aria-label="View player profile: '+esc(p.name||'Unavailable')+'">'+(arm?'<span class="arm">'+arm+'</span>':'')+'<div class="vxHomePortrait">'+imgTag(p,'photo')+'<span class="stat">'+esc(pts)+'</span></div><div class="nm">'+esc(p.name||'Unavailable')+'</div><div class="fix">'+fix+'</div>'+(bench?'<div class="benchLabel">'+esc(p.position)+'</div>':'')+'</button>'
 }
 // Home preview only: no mutation of official squad, planner draft or stored picks.
-const vxDashOptimized=new Set();
+const vxDashOptimized=new Set(),vxDashForecastRetry=new Map();
+let vxDashOptimizePending=false,vxDashOptimizeSequence=0;
 function vxDashProjection(p,g){
  if(!p||p._fallback)return null;
  const value=mpProjected(p,g);
@@ -627,23 +628,53 @@ function vxDashFuture(g){
  const plan=typeof MP!=='undefined'&&MP.key===mpKey()&&MP.loadedGw===state.gw?(MP.weeks||[]).find(w=>+w.gw===g&&w.valid):null,line=currentLineup(),ps=plan?.players||state.squad;
  const star=(plan?.star||(line.starters||[]).map(p=>p.id)).map(Number),bench=(plan?.bench||(line.bench||[]).map(p=>p.id)).map(Number),cap=Number(plan?.cap||capId()),vice=Number(plan?.vice||viceId()),chip=plan?.chip||'';
  const key=JSON.stringify([String(state.managerId||''),Number(state.gw),g,ps.map(p=>+p.id).sort((a,b)=>a-b),star,bench,cap,vice,chip]);
- return {plan,ps,star,bench,cap,vice,chip,key}
+ const fresh=vxDashForecastRetry.get(key);
+ return {plan,ps:fresh&&Date.now()-fresh.at<120000?fresh.ps:ps,star,bench,cap,vice,chip,key}
 }
-function vxDashOptimize(reset=false){
+async function vxDashOptimize(reset=false){
  const g=vxDashSelected();if(g<=Number(state.gw))return;
- const base=vxDashFuture(g);
- if(reset)vxDashOptimized.delete(base.key);
- else{
-  if(!vxDashOptimizeXi(base.ps,g,base.chip)){toast('Complete gameweek projections required to optimize');return}
-  if(vxDashOptimized.size>=76)vxDashOptimized.clear();
-  vxDashOptimized.add(base.key)
+ let base=vxDashFuture(g);
+ if(reset){
+  ++vxDashOptimizeSequence;vxDashOptimizePending=false;
+  vxDashOptimized.delete(base.key);
+  vxDashPaint();
+  toast('Original preview XI restored');
+  document.querySelector('#vxDashOther .vxFutureReset')?.focus({preventScroll:true});
+  return
  }
+ if(vxDashOptimizePending)return;
+ if(!vxDashOptimizeXi(base.ps,g,base.chip)){
+  vxDashOptimizePending=true;const sequence=++vxDashOptimizeSequence;
+  vxDashPaint();
+  try{
+   const data=await api('/api/players?horizon=10',{timeout:15000,retries:0});
+   const by=new Map((data.players||[]).map(p=>[+p.id,p]));
+   const refs=new Set();
+   const updated=base.ps.map(p=>{
+    const candidate=by.get(+p.id),row=candidate?.weeks?.find(w=>+w.gw===g);
+    if(candidate?.forecast_source!=='Vortex FPL Data'||!candidate.source_ref||row?.coverage==='pending'||!Number.isFinite(row?.xpts))return null;
+    refs.add(candidate.source_ref);
+    return {...p,_fallback:false,weeks:[...(p.weeks||[]).filter(w=>+w.gw!==g),row]}
+   });
+   if(sequence!==vxDashOptimizeSequence||vxDashSelected()!==g||vxDashFuture(g).key!==base.key)return;
+   if(refs.size===1&&updated.every(Boolean)&&vxDashOptimizeXi(updated,g,base.chip)){
+    if(vxDashForecastRetry.size>=76)vxDashForecastRetry.clear();
+    vxDashForecastRetry.set(base.key,{ps:updated,at:Date.now()});
+    base=vxDashFuture(g)
+   }
+  }catch(_){/* preserve the previous verified edition */}
+  finally{if(sequence===vxDashOptimizeSequence){vxDashOptimizePending=false;vxDashPaint()}}
+  if(sequence!==vxDashOptimizeSequence||vxDashSelected()!==g||vxDashFuture(g).key!==base.key)return;
+ }
+ if(!vxDashOptimizeXi(base.ps,g,base.chip)){toast('Cannot optimize: verified projections are incomplete for this squad.');return}
+ if(vxDashOptimized.size>=76)vxDashOptimized.clear();
+ vxDashOptimized.add(base.key);
  vxDashPaint();
- document.querySelector('#vxDashOther '+(reset?'.vxFutureReset':'.vxFutureOptimize'))?.focus({preventScroll:true})
+ document.querySelector('#vxDashOther .vxFutureOptimize')?.focus({preventScroll:true})
 }
 function vxDashPitch(ps,star,bench,g,past,cap,vice,note,future=null){
  const by=new Map(ps.map(p=>[+p.id,p])),cards=(ids,b)=>ids.map(id=>by.get(+id)).filter(Boolean).map(p=>vxDashCard(p,g,past,b,cap,vice)).join('');
- const header=future?'<div class="sectionHead pitchHead vxFutureHeading"><h2>STARTING XI</h2><div class="tools vxHomeResetTools"><button type="button" class="iconBtn vxHomeReset vxFutureOptimize" onclick="vxDashOptimize()" '+(future.available?'':'disabled')+' aria-pressed="'+future.optimized+'">Optimize</button><button type="button" class="iconBtn vxHomeReset vxFutureReset" onclick="vxDashOptimize(true)">Reset</button></div></div><div class="tiny vxFutureNote" role="status">'+esc(note)+'</div>':'<div class="sectionHead"><h2>GW'+g+' Squad</h2><span class="tiny">'+esc(note)+'</span></div>';
+ const header=future?'<div class="sectionHead pitchHead vxFutureHeading"><h2>STARTING XI</h2><div class="tools vxHomeResetTools">'+vxHomeToolbar()+'<button type="button" class="iconBtn vxHomeReset vxFutureOptimize" onclick="vxDashOptimize()" '+(vxDashOptimizePending?'disabled aria-busy="true"':'')+' aria-pressed="'+future.optimized+'">'+(vxDashOptimizePending?'Loading…':'Optimize')+'</button><button type="button" class="iconBtn vxHomeReset vxFutureReset" onclick="vxDashOptimize(true)">Reset</button></div></div><div class="tiny vxFutureNote" role="status">'+esc(note)+'</div>':'<div class="sectionHead"><h2>GW'+g+' Squad</h2><span class="tiny">'+esc(note)+'</span></div>';
  const badge=future?'<div class="vxFuturePoints" aria-label="Total projected points" title="'+esc('GW'+g+' projection including captaincy'+(future.chip?' · '+future.chip:'')+'; before transfer hits')+'"><small>TOTAL xPts</small><b>'+esc(mpFmt(future.score))+'</b></div>':'';
  return header+'<div class="pitchWrap">'+badge+'<div class="centreCircle"></div><div class="boxTop"></div><div class="boxBottom"></div><div class="goalTop"></div><div class="goalBottom"></div><div class="pitchRows">'+['GK','DEF','MID','FWD'].map(pos=>'<div class="pitchRow">'+cards(star.filter(id=>by.get(+id)?.position===pos),false)+'</div>').join('')+'</div></div><div class="benchBox"><h3 class="vxHomeBench">Substitutes</h3><div class="benchRow">'+cards(bench,true)+'</div></div>'
 }
@@ -654,9 +685,10 @@ function vxDashPaint(){
  const chips=root.querySelector('.vxHomeChipStrip');if(chips){const focused=chips.contains(document.activeElement)?document.activeElement.dataset.chip:null;chips.outerHTML=vxHomeChipBar(g);if(focused)root.querySelector('.vxHomeChipStrip [data-chip="'+focused+'"]:not(:disabled)')?.focus({preventScroll:true})}
  for(const b of root.querySelectorAll('[data-vx-gw-step]'))b.disabled=+b.dataset.vxGwStep<0?g<=lo:g>=hi;
  const account=squad.querySelector('.vxHomeManager'),accountFocused=!!account?.contains(document.activeElement);
- squad.dataset.vxDashWeek=g===current?'current':'other';
- if(g===current){view._vxHistoryKey=null;if(was==='other'){const tmp=document.createElement('template');tmp.innerHTML=topSummary();summary.innerHTML=tmp.content.querySelector('.scorebar').innerHTML}view.innerHTML=''}
+ squad.dataset.vxDashWeek=g===current?'current':'other';root.toggleAttribute('data-vx-future',g>current);
+ if(g===current){view._vxFutureMarkup=null;view._vxHistoryKey=null;if(was==='other'){const tmp=document.createElement('template');tmp.innerHTML=topSummary();summary.innerHTML=tmp.content.querySelector('.scorebar').innerHTML}view.innerHTML=''}
  else if(g<current){
+  view._vxFutureMarkup=null;
   const mid=String(state.managerId||''),key=mid+':'+g,d=vxDashHistory.get(key),row=String(state.entry?.id||'')===mid?state.history?.current?.find(x=>+x.event===g):null;
   summary.innerHTML=vxDashMetric(d?.live_net,'NET PTS','Published GW net points')+vxDashMetric(row?.total_points,'TOTAL')+vxDashMetric(row?.bank==null?null:money(row.bank),'BANK')+vxDashMetric(row?.overall_rank?'#'+Number(row.overall_rank).toLocaleString():null,'RANK')+vxDashMetric(null,'FT','Historical private balance unavailable');
   if(d){const star=d.players.filter(p=>+p.position<=11).map(p=>p.id),bench=d.players.filter(p=>+p.position>11).map(p=>p.id),ps=d.players.map(p=>({...p,position:({1:'GK',2:'DEF',3:'MID',4:'FWD'})[p.type]||'?',team_short:p.team}));const markup=vxDashPitch(ps,star,bench,g,true,ps.find(p=>p.is_captain)?.id,ps.find(p=>p.is_vice)?.id,(vxHomeChipCode(d.chip)?vxHomeChipCode(d.chip)+' · ':'')+'Published picks · read-only');if(view._vxHistoryKey!==key||view._vxHistoryMarkup!==markup||!view.querySelector('.pitchWrap')){view.innerHTML=markup;view._vxHistoryKey=key;view._vxHistoryMarkup=markup}}
@@ -671,7 +703,8 @@ function vxDashPaint(){
   const score=vxDashTotal(ps,star,bench,cap,chip,g),hits=plan?Math.max(0,Number(plan.hits)||0)*4:0,net=score==null?null:score-hits;
   summary.innerHTML=vxDashMetric(net==null?null:mpFmt(net),hits?'xPTS NET':'xPTS','Projected points including captain'+(hits?' less '+hits+' transfer-hit points':''))+vxDashMetric(null,'TOTAL')+vxDashMetric(money(plan?plan.bank:state.bank),'BANK','Projected bank')+vxDashMetric(null,'RANK')+vxDashMetric(plan?.remainingFt??(g===current+1?vxHomeFt().value:null),'FT','Estimated or saved allowance');
   const note=optimized?'Optimized XI · preview only':(plan?'Saved plan · projected':'Current squad carried forward · projected')+(opt?'':' · incomplete projections');
-  view.innerHTML=ps.length===15?vxDashPitch(ps,star,bench,g,false,cap,vice,note,{score,chip,available:!!opt,optimized}):'<p class="tiny vxDashNotice">Connect a full squad to view projections.</p>'
+  const markup=ps.length===15?vxDashPitch(ps,star,bench,g,false,cap,vice,note,{score,chip,available:!!opt,optimized}):'<p class="tiny vxDashNotice">Connect a full squad to view projections.</p>';
+  if(view._vxFutureMarkup!==markup||!view.querySelector('.pitchWrap')){view.innerHTML=markup;view._vxFutureMarkup=markup}
  }
  vxHomeMountManager(account,squad,view,g!==current,accountFocused);
  vxHomeChipCloseControl(squad,view,g,current);
@@ -827,6 +860,17 @@ body:has(#fixtureinsights.active) .shell{max-width:1600px!important}
 #pitch #vxDashOther .vxFutureHeading h2{color:#47df81!important}
 #pitch #vxDashOther .vxFutureHeading .vxFutureOptimize{background:#087d60;color:#fff;border-color:#49ba92}
 #pitch #vxDashOther .vxFutureHeading .vxFutureOptimize:disabled{opacity:.5;cursor:default}
+#pitch[data-vx-future] .vxHomeActions .vxHomeModes{display:none}
+#pitch #vxDashOther .vxFutureHeading .vxHomeModes{display:flex;flex:none;padding:0;border:0;background:transparent;gap:2px}
+#pitch #vxDashOther .vxFutureHeading .vxHomeModes button{width:24px;min-width:24px;min-height:26px;height:26px;padding:2px}
+#pitch #vxDashOther .vxFutureHeading .vxModeDivider{display:none}
+@media(max-width:520px){
+ #pitch #vxDashOther .vxFutureHeading{flex-wrap:wrap!important;gap:3px}
+ #pitch #vxDashOther .vxFutureHeading .vxHomeIdentity{flex:1 0 100%;min-width:0}
+ #pitch #vxDashOther .vxFutureHeading .vxHomeResetTools{margin-left:auto;flex:0 0 auto}
+}
+
+
 #pitch #vxDashOther .vxFutureNote{min-height:14px;padding:2px 2px 4px;line-height:1.2}
 #pitch #vxDashOther .pitchWrap>.vxFuturePoints{position:absolute;top:5px;right:5px;z-index:7;display:grid!important;gap:2px;align-content:center;text-align:center;box-sizing:border-box;min-width:65px;max-width:80px;min-height:36px;padding:3px 5px;border:1px solid #c7e6c9;border-radius:7px;background:#182c35;color:#fff;box-shadow:0 1px 4px #0004}
 #pitch #vxDashOther .vxFuturePoints small{font-size:8px;font-weight:800;color:#b8ebcf;white-space:nowrap}
