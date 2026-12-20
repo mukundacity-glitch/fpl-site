@@ -521,6 +521,24 @@ function insXp(p,n){return horizonXP(p,n)}
                          "${vxForecastPercent(corr.largest_team_share)}")
     page = _replace_once(page, "Club exposure: ${esc(exp||'diversified')} · CoVar adjustment ${(+corr.adjustment||0).toFixed(2)}.",
                          "Club exposure: ${esc(exp||'—')}.")
+    page = page.replace('<meta name="theme-color" content="#061426">', '<meta name="theme-color" content="#091723">')
+    ui_head = (
+        '<meta name="description" content="FPL VORTEX delivers live Fantasy Premier League squad intelligence, fixture difficulty ratings, projected goals, clean-sheet odds, planner tools, and rival tracking.">'
+        '<meta property="og:type" content="website">'
+        '<meta property="og:site_name" content="FPL VORTEX">'
+        '<meta property="og:title" content="FPL VORTEX — Live Squad Intelligence &amp; FDR">'
+        '<meta property="og:description" content="Plan your Gameweek with VORTEX fixture difficulty ratings, projected goals, clean-sheet probabilities, transfer tools, and live rival tracking.">'
+        '<meta name="twitter:card" content="summary_large_image">'
+        '<meta name="twitter:title" content="FPL VORTEX — Live Squad Intelligence &amp; FDR">'
+        '<meta name="twitter:description" content="Fantasy Premier League fixture difficulty ratings, projected goals, clean-sheet odds, and squad planning tools.">'
+        '<link rel="preconnect" href="https://fonts.googleapis.com">'
+        '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
+        '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">'
+        '<link rel="stylesheet" href="/design-system.css?v=4">'
+        '<script src="/enhancements.js?v=4" defer></script>'
+    )
+    if '</head>' in page and '/design-system.css' not in page:
+        page = page.replace('</head>', ui_head + '</head>', 1)
     return page
 
 
@@ -637,8 +655,36 @@ def app(environ, start_response):
         return err(414, "Request URL too long.")
     if method not in ("GET", "HEAD", "POST"):
         return err(405, "Method not allowed.", [("Allow", "GET, HEAD, POST")])
-    if path in ("/api/player-stats-job", "/api/planner-jobs", "/api/refresh", "/sw.js") or path.startswith(("/api/planner-jobs/", "/api/live-rank/")):
+    if path in ("/api/player-stats-job", "/api/planner-jobs", "/sw.js") or path.startswith(("/api/planner-jobs/", "/api/live-rank/")):
         return err(503, "This endpoint requires a persistent worker or is disabled in hosted mode.")
+    if path == "/api/refresh" and method in ("GET", "HEAD"):
+        return err(503, "This endpoint requires a persistent worker or is disabled in hosted mode.")
+    if path == "/api/refresh" and method == "POST":
+        if method == "POST":
+            if environ.get("HTTP_SEC_FETCH_SITE") in ("cross-site", "same-site"):
+                return err(403, "Cross-origin request rejected.")
+            origin = environ.get("HTTP_ORIGIN")
+            host = environ.get("HTTP_HOST")
+            if origin and origin != "https://" + str(host) and not (environ.get("VERCEL") != "1" and origin == "http://" + str(host)):
+                return err(403, "Cross-origin request rejected.")
+        try:
+            vortex.CACHE.clear()
+            vortex.CACHE_META.clear()
+            vortex._FPL_RETRY_AFTER.clear()
+            async def _refresh_feeds():
+                return await asyncio.gather(vortex.bootstrap(), vortex.fixtures())
+            boot, games = asyncio.run(_refresh_feeds())
+            gw = vortex.current_or_next_gw(boot)
+            return _response(environ, start_response, 200, json.dumps({
+                "ok": True,
+                "refreshed": True,
+                "source": "Official FPL",
+                "gw": gw,
+                "fixtures_count": len(games),
+                "fetched_at": time.time(),
+            }).encode())
+        except Exception as exc:
+            return err(502, f"Live FPL refresh failed: {type(exc).__name__}")
     body = b""
     if method == "POST":
         if path not in _POST:
@@ -664,6 +710,19 @@ def app(environ, start_response):
     if method in ("GET", "HEAD"):
         if path == "/":
             return _response(environ, start_response, 200, _web_html_bytes(), "text/html; charset=utf-8")
+        _ui_dir = Path(__file__).resolve().parent / "ui_upgrade"
+        _ui_map = {
+            "/design-system.css": ("design-system.css", "text/css; charset=utf-8", "no-cache"),
+            "/enhancements.js": ("enhancements.js", "application/javascript; charset=utf-8", "no-cache"),
+            "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json; charset=utf-8", "private, max-age=3600"),
+            "/manifest.json": ("manifest.webmanifest", "application/manifest+json; charset=utf-8", "private, max-age=3600"),
+            "/icons/maskable-icon.svg": ("maskable-icon.svg", "image/svg+xml; charset=utf-8", "private, max-age=86400"),
+        }
+        if path in _ui_map:
+            _fname, _ctype, _cc = _ui_map[path]
+            _fpath = _ui_dir / _fname
+            if _fpath.is_file():
+                return _response(environ, start_response, 200, _fpath.read_bytes(), _ctype, cache_control=_cc)
         if path in ("/1.png", "/logo.png"):
             logo = Path(__file__).with_name("1.png").read_bytes()
             return _response(environ, start_response, 200, logo, "image/png")
@@ -676,7 +735,8 @@ def app(environ, start_response):
             return _response(environ, start_response, 200, vortex.LOGO_ICON_PNG, "image/png")
     if path == "/api/home-fixtures" and method in ("GET", "HEAD"):
         try:
-            raw = parse_qs(query, keep_blank_values=True).get("gw", [])
+            qs = parse_qs(query, keep_blank_values=True)
+            raw = qs.get("gw", [])
             if raw and (len(raw) != 1 or not re.fullmatch(r"[1-9]\d?", raw[0]) or int(raw[0]) > 38):
                 return err(400, "Invalid gameweek.")
             gameweek = int(raw[0]) if raw else None
