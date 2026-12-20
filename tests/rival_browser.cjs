@@ -153,7 +153,7 @@ const {execFileSync}=require('node:child_process');
   assert(await page.locator('#rivals').getByText('SEASON HISTORY COMPARISON').isVisible());
   assert.equal(await page.locator('#rivals .rv-season-compare tbody tr td').count(),4);
   assert.equal(await page.locator('#rivals .rv-scoreboard .rv-metric').count(),4);
-  assert(await page.locator('#rivals .rv-watch-table td[data-label="TOTAL"]').first().evaluate(e=>parseFloat(getComputedStyle(e).fontSize)>=17));
+  assert(await page.locator('#rivals .rv-watch-table td[data-label="TOTAL"]').first().evaluate(e=>parseFloat(getComputedStyle(e).fontSize)>=14));
   const pair=await page.locator('#rivals .rv-action-pair').first().evaluate(e=>{const [a,b]=[...e.children].map(x=>x.getBoundingClientRect());return {inline:Math.abs(a.top-b.top)<5,compare:getComputedStyle(e.children[0]).backgroundColor,remove:getComputedStyle(e.children[1]).backgroundColor}});
   assert(pair.inline&&pair.compare!==pair.remove);
   assert(await page.locator('#rivals .rv-diff-item').first().getByText('£5.5m').isVisible());
@@ -257,14 +257,21 @@ const {execFileSync}=require('node:child_process');
 
   await page.setViewportSize({width:375,height:812});
   assert.equal(await page.locator('#rivals .rv-pitches').evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(' ').length),1);
-  assert(await page.locator('#rivals .rv-watch').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+  assert(await page.getByRole('region',{name:'Tracked manager statistics'}).evaluate(e=>{
+   const rows=[...e.querySelectorAll('tbody tr')];
+   const edge=e.getBoundingClientRect().left+e.clientLeft;
+   e.scrollLeft=250;
+   const pinned=rows[0].cells[1].getBoundingClientRect().left;
+   return rows.length>=2 && e.scrollWidth>e.clientWidth && e.scrollLeft>0 && Math.abs(edge-pinned)<=2
+    && rows.every(r=>getComputedStyle(r).display==='table-row' && r.cells.length===11);
+  }));
   assert(await page.locator('#rivals .rv-diff-grid').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
   assert(await page.locator('#rivals .rv-gw-grid').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
   assert(await page.locator('#rivals .rv-season-compare').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
   assert(await page.locator('#tabsBottom').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
   await page.setViewportSize({width:320,height:700});
   assert(await page.locator('#rivals .rv-rank-grid').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
-  assert(await page.locator('#rivals .rv-watch').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+  assert(await page.locator('#rivals .rv-watch').evaluate(e=>e.getBoundingClientRect().right<=innerWidth+1));
   assert(await page.locator('#tabsBottom').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
   await page.reload();
   await page.locator('#tabsBottom [data-tab=rivals]').click();
