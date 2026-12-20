@@ -1,0 +1,1265 @@
+"""Home-only premium responsive pitch; presentation, not forecast math."""
+import json
+
+from vortex_math_bridge import SOURCE_NAME
+
+
+CHIP_IMAGE_NAMES = ("WC", "BB", "TC", "FH")
+
+
+def home_chip_images():
+    """Stable same-origin URLs for the original VORTEX chip artwork."""
+    return {code: "/assets/chips/" + code + ".png" for code in CHIP_IMAGE_NAMES}
+
+RENDER_PAIRS = [
+  [
+    "let idBar=`<div class=\"idBar\"><input id=\"pitchManager\" class=\"input\" inputmode=\"numeric\" autocomplete=\"off\" value=\"${esc(state.managerId)}\" placeholder=\"Enter your FPL Manager ID\" onkeydown=\"if(event.key==='Enter')syncManagerFromPitch()\"><button class=\"btn primary\" onclick=\"syncManagerFromPitch()\">${state.managerId?'SYNC ID':'CONNECT'}</button></div>`;",
+    "let idBar=`<div class=\"vxHomeManager\"><input id=\"pitchManager\" class=\"input\" inputmode=\"numeric\" enterkeyhint=\"done\" autocomplete=\"off\" aria-label=\"FPL Manager ID\" title=\"Enter an FPL Manager ID and press Done to save\" value=\"${esc(state.managerId)}\" placeholder=\"Manager ID\" onchange=\"vxHomeSaveManager(this)\" onkeydown=\"if(event.key==='Enter'){event.preventDefault();vxHomeSaveManager(this);this.blur()}\">${vxHomeManagerSaved()?'<span class=\"vxManagerSaved\" role=\"img\" aria-label=\"Manager ID saved on this browser\" title=\"Saved on this browser\">✓</span>':''}</div>`;"
+  ],
+  [
+    "let head=`${topSummary()}${idBar}${homePlanBanner()}${chipBar()}`;",
+    "let head=`<div class=\"vxHomeTop\"><div class=\"vxHomeHeadline\"><div><small>FPL VORTEX · MY SQUAD</small><div class=\"vxDashNav\"><button type=\"button\" data-vx-gw-step=\"-1\" aria-label=\"Previous gameweek\" onclick=\"vxDashStep(-1)\">‹</button><h2 id=\"vxDashGw\">Gameweek ${esc(state.gw)}</h2><button type=\"button\" data-vx-gw-step=\"1\" aria-label=\"Next gameweek\" onclick=\"vxDashStep(1)\">›</button></div></div></div><div class=\"vxHomeActions\"><button class=\"btn vxHomeFuture\" onclick=\"showTab('manualplan')\">Plan weeks ›</button></div><div class=\"vxHomeMetrics\">${topSummary()}${vxHomeChipBar(vxDashSelected())}</div></div>${homePlanBanner()}`;"
+  ],
+  [
+    "<h2>MY PITCH</h2><div class=\"tools\"><button class=\"iconBtn loadBtn\" id=\"loadBtn\" onclick=\"loadAndRefresh()\">↻ LOAD</button><button class=\"iconBtn manualBtn\" onclick=\"openManualLineup()\">✎ MANUAL</button><button class=\"iconBtn swapBtn\" onclick=\"showTab('players')\">⇄ PLAYERS</button>${hasUndo?'<button class=\"iconBtn\" onclick=\"undoLastTransfer()\">↺ UNDO</button>':''}${state.managerId?'<button class=\"iconBtn\" onclick=\"resetToOfficialSquad()\">⟲ RESET TO OFFICIAL</button>':''}</div></div>",
+    "<div class=\"vxHomeIdentity\"><h2>STARTING XI</h2>${idBar}${vxHomeToolbar()}</div><div class=\"tools vxHomeResetTools\">${vxHomeLineupTools(hasUndo)}${state.managerId?'<button type=\"button\" class=\"iconBtn vxHomeReset\" onclick=\"resetToOfficialSquad()\">Reset</button>':''}</div></div>"
+  ],
+  [
+    "${head}<div class=\"homeHero\"><section class=\"homeSquad\">${pitchHead}<div class=\"emptyPitch\">",
+    "${head}<div class=\"homeHero\"><section class=\"homeSquad\">${pitchHead}<div class=\"emptyPitch\">"
+  ],
+  [
+    "${head}<div class=\"homeHero\"><section class=\"homeSquad\">${pitchHead}${pitch}<div class=\"benchBox\"><div class=\"benchRow\">${bench}</div></div>",
+    "${head}<div class=\"homeHero\"><section class=\"homeSquad\" data-home-view=\"${vxHomeMode}\">${pitchHead}${pitch}<div class=\"benchBox\"><h3 class=\"vxHomeBench\">Substitutes</h3><div class=\"benchRow\">${bench}</div></div>"
+  ],
+  [
+    "${homeExtras()}`;setTimeout(()=>{vxFitMatrix();homeAfter()},0);return",
+    "${homeExtras()}`;setTimeout(()=>{vxFitMatrix();homeAfter()},0);return"
+  ],
+  [
+    "<details class=\"manualDetails\"><summary>Manual GW${state.gw} XI / bench / captain</summary><button class=\"btn primary\" onclick=\"openManualLineup()\">EDIT 11 STARTERS + 4 BENCH</button></details>",
+    ""
+  ],
+  [
+    "<button class=\"btn primary\" onclick=\"openManualLineup()\">ADD MANUAL XI + BENCH</button></div></section>",
+    "<button class=\"btn primary\" onclick=\"openManualLineup()\">ADD MANUAL XI + BENCH</button></div></section>"
+  ],
+  [
+    "${homeExtras()}`;saveSnapshot();",
+    "${homeExtras()}`;saveSnapshot();"
+  ]
+]
+CARD_PAIRS = [
+  [
+    "let fix=state.liveStarted&&li?`${li.mins}m · BPS ${li.bps}`:`${playerFixture(p)} · ${p.xmins}m`;",
+    "let fix=state.liveStarted&&li?esc(`${li.mins}m · BPS ${li.bps}`):sharedFixtureChip(p,p.weeks?.[0]?.gw,'vxHomeFixture');"
+  ],
+  [
+    "${badgeTag(p)}${imgTag(p,'photo')}<div class=\"nm\">${vxName(p,true)}</div><div class=\"fix\">${esc(fix)}</div><div class=\"stat ${li&&state.liveStarted?'liveStat':''}\">${esc(stat)}</div>",
+    "<div class=\"vxHomePortrait\">${badgeTag(p)}${imgTag(p,'photo')}<span class=\"stat ${li&&state.liveStarted?'liveStat':''}\" title=\"${esc(stat)}\">${esc(li&&state.liveStarted?String(li.pts+(li.pbonus||0)):(+p.next_xpts||0).toFixed(1))}</span></div><div class=\"nm\">${vxName(p)}</div><div class=\"fix\" title=\"${esc(state.liveStarted&&li?'Live match':'Projected minutes: '+p.xmins)}\">${fix}</div>"
+  ]
+]
+JS = r"""
+let vxHomeMode='pitch';
+
+// Count down to official fantasy deadlines, independent of fixture kickoffs.
+let vxDeadlineEvents=[],vxDeadlineFetched=0,vxDeadlineBusy=false;
+function vxDeadlineNext(events,now=Date.now()){
+ return events.map(e=>({id:Number(e.id),at:Date.parse(e.deadline_time)})).filter(e=>Number.isInteger(e.id)&&e.id>=1&&e.id<=38&&Number.isFinite(e.at)&&e.at>now).sort((a,b)=>a.at-b.at)[0]||null
+}
+function vxDeadlineTick(now=Date.now()){
+ const root=document.getElementById('vxDeadline'),label=document.getElementById('vxDeadlineTitle'),clock=document.getElementById('vxDeadlineClock');if(!root||!label||!clock)return;
+ const next=now-vxDeadlineFetched<1800000?vxDeadlineNext(vxDeadlineEvents,now):null;
+ if(!next){label.textContent='FPL DEADLINE';clock.textContent=vxDeadlineFetched?'UNAVAILABLE':'—';root.removeAttribute('title');return}
+ const s=Math.max(0,Math.ceil((next.at-now)/1000)),fmt=n=>String(n).padStart(2,'0');
+ label.textContent='GW '+next.id+' DEADLINE';clock.textContent=fmt(Math.floor(s/3600))+':'+fmt(Math.floor(s/60)%60)+':'+fmt(s%60);
+ root.title='Official fantasy deadline: '+new Date(next.at).toLocaleString();root.dataset.gw=String(next.id)
+}
+async function vxDeadlineRefresh(){
+ if(vxDeadlineBusy)return;vxDeadlineBusy=true;
+ try{const d=await api('/api/fantasy-deadlines',{timeout:15000,retries:0});if(d.source!=='Official FPL'||!Array.isArray(d.events)||!Number.isFinite(+d.fetched_at))throw Error('Deadline unavailable');vxDeadlineEvents=d.events;vxDeadlineFetched=Number(d.fetched_at)*1000}
+ catch(_){}finally{vxDeadlineBusy=false;vxDeadlineTick()}
+}
+setInterval(()=>vxDeadlineTick(),1000);
+setInterval(()=>vxDeadlineRefresh(),120000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){vxDeadlineTick();vxDeadlineRefresh()}});
+setTimeout(vxDeadlineRefresh,0);
+
+let vxManualSaving=false,vxManualCommitting=false;
+function vxManualClose(){if(vxManualSaving)return;closeModal();document.querySelector('#pitch .pitchHead .manualBtn')?.focus({preventScroll:true})}
+async function vxManualSave(){
+ if(vxManualSaving)return;
+ vxManualSaving=true;
+ const buttons=[...document.querySelectorAll('#modal .vxManualTools button,#modal button[onclick="vxManualSave()"],#modal button[onclick="closeModal()"]')];
+ buttons.forEach(b=>b.disabled=true);
+ try{await saveManualLineup()}finally{vxManualSaving=false;vxManualCommitting=false;buttons.forEach(b=>b.disabled=false);if(!document.querySelector('#modal.show'))document.querySelector('#pitch .pitchHead .manualBtn')?.focus({preventScroll:true})}
+}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.querySelector('#modal.show .vxManualHead')){e.preventDefault();vxManualClose()}});
+
+
+// The existing manager sync owns persistence and automatic retries. Only a
+// deliberate, valid input change can replace the saved manager ID.
+function vxReadManager(){
+ let id;
+ try{id=localStorage.getItem('vortex_manager')}catch(_){}
+ if(/^[1-9]\d*$/.test(id||''))return id;
+ return document.cookie.match(/(?:^|;\s*)vortex_manager=([1-9]\d*)(?:;|$)/)?.[1]||'';
+}
+function vxStoreManager(id){
+ try{localStorage.setItem('vortex_manager',String(id))}catch(_){}
+ try{document.cookie='vortex_manager='+id+'; Path=/; Max-Age=31536000; SameSite=Lax'+(location.protocol==='https:'?'; Secure':'')}catch(_){}
+}
+function vxHomeManagerSaved(id=state.managerId){
+ return !!id&&vxReadManager()===String(id)
+}
+function vxHomeSaveManager(input){
+ const raw=input.value.trim(),mid=Number(raw);
+ if(!/^\d+$/.test(raw)||!Number.isSafeInteger(mid)||mid<=0){input.value=String(state.managerId||'');toast('Enter a valid Manager ID');return}
+ const id=String(mid);input.value=id;
+ if(id!==String(state.managerId||'')||(!vxHomeManagerSaved(id)&&!managerSyncPending))void syncManager(false,id);
+}
+function vxHomeMountManager(account,squad,view,other,focused){
+ if(!account)return;
+ let target=squad.querySelector(':scope > .pitchHead .vxHomeIdentity');
+ if(other){
+  let heading=view.querySelector('.sectionHead');
+  if(!heading){heading=document.createElement('div');heading.className='sectionHead pitchHead';heading.innerHTML='<h2>STARTING XI</h2>';view.prepend(heading)}
+  target=heading.querySelector('.vxHomeIdentity');
+  if(!target){const title=heading.querySelector('h2');if(!title)return;target=document.createElement('div');target.className='vxHomeIdentity';title.before(target);target.append(title)}
+ }
+ if(target&&account.parentElement!==target){target.append(account);if(focused){const input=account.querySelector('input');input.focus({preventScroll:true})}}
+ const modes=squad.querySelector('.vxHomeModes');
+ if(target&&modes&&modes.parentElement!==target){target.append(modes)}
+}
+// Current squad controls stay in the Starting XI heading; future previews
+// retain separate Optimize/Reset actions so current picks are not edited.
+function vxHomeLineupTools(hasUndo){
+ const tool=(cls,id,action,icon,label,description)=>'<button type="button" class="iconBtn vxHomeLineupTool '+cls+'"'+(id?' id="'+id+'"':'')+' onclick="'+action+'" aria-label="'+esc(description)+'" title="'+esc(description)+'"><span aria-hidden="true" class="vxHomeToolIcon">'+icon+'</span><span class="vxHomeToolLabel">'+label+'</span></button>';
+ return tool('manualBtn','','openManualLineup()','✎','Edit XI','Manual GW'+state.gw+' XI / bench / captain — edit 11 starters and 4 bench')+tool('swapBtn','','showTab(&quot;players&quot;)','⇄','Players','Players')+(hasUndo?tool('vxHomeUndo','','undoLastTransfer()','↺','Undo','Undo last transfer'):'')
+}
+
+function vxHomeToolbar(){
+ const disabled=state.squad.length?'':' disabled';
+ const control=(mode,label)=>'<button type="button" data-home-mode="'+mode+'" aria-label="'+label+'" title="'+label+' view" aria-pressed="'+String(vxHomeMode===mode)+'" onclick="vxHomeSetMode(&quot;'+mode+'&quot;)"'+disabled+'><span class="vx-mode-icon vx-mode-'+mode+'" aria-hidden="true"></span></button>';
+ return '<div class="vxHomeModes" role="group" aria-label="Squad display">'+control('pitch','Pitch')+'<span class="vxModeDivider" aria-hidden="true"></span>'+control('list','List')+'</div>'
+}
+function vxHomeChipCode(name){
+ const n=String(name||'').toLowerCase();
+ if(n==='wc'||n.includes('wild'))return 'WC';
+ if(n==='bb'||n.includes('bboost')||n.includes('bench'))return 'BB';
+ if(n==='tc'||n.includes('3xc')||n.includes('triple'))return 'TC';
+ if(n==='fh'||n.includes('freehit')||n.includes('free'))return 'FH';
+ return '';
+}
+function vxHomeChipEvent(code,g){
+ const source=state.homeChipHistory,mid=String(state.managerId||''),gw=Number(g);
+ if(!mid||!source||source.manager!==mid||!Array.isArray(source.chips)||!Number.isInteger(gw)||gw<1||gw>38)return null;
+ const sameHalf=e=>Number.isInteger(e)&&e>=1&&e<=gw&&(e<=19)===(gw<=19);
+ const events=source.chips.filter(c=>vxHomeChipCode(c.name||c.chip)===code).map(c=>Number(c.event||c.gw)).filter(sameHalf);
+ if(vxHomeChipCode(source.active)===code&&sameHalf(Number(source.gw)))events.push(Number(source.gw));
+ return Math.max(0,...events);
+}
+function vxHomeChipStatus(code,g){
+ const event=vxHomeChipEvent(code,g);
+ return event===null?'unknown':event?'used':'unused';
+}
+function vxHomeChipCutoff(g){
+ // Keep played chips accessible while reviewing earlier weeks of the same half.
+ const gw=Number(g);
+ return Math.max(gw,Math.min(Number(state.gw)||0,gw<=19?19:38));
+}
+function vxHomeChipTarget(code,g){
+ const event=vxHomeChipEvent(code,vxHomeChipCutoff(g)),[lo,hi]=vxDashBounds();
+ return event&&event>=lo&&event<=hi&&event<=Number(state.gw)?event:0;
+}
+function vxHomeChipJump(code){
+ const event=vxHomeChipTarget(code,vxDashSelected());
+ if(!event)return;
+ vxDashChipView={manager:String(state.managerId||''),gw:event,code};
+ vxDashWeek=event===Number(state.gw)?null:event;
+ vxDashPaint();
+}
+function vxHomeChipClose(){
+ const code=vxDashChipView?.code;
+ vxDashChipView=null;vxDashWeek=null;vxDashPaint();
+ if(code)document.querySelector('#pitch .vxHomeChipStrip [data-chip="'+code+'"]:not(:disabled)')?.focus({preventScroll:true});
+}
+function vxHomeChipCloseControl(squad,view,g,current){
+ squad.querySelectorAll('.vxChipClose').forEach(b=>b.remove());
+ if(!vxDashChipView)return;
+ if(vxDashChipView.manager!==String(state.managerId||'')||vxDashChipView.gw!==g){vxDashChipView=null;return}
+ const pitch=g===current?squad.querySelector(':scope > .pitchWrap'):view.querySelector('.pitchWrap');
+ const target=pitch||(g===current?squad:view);
+ const close=document.createElement('button');
+ close.type='button';close.className='vxChipClose';close.textContent='×';close.title='Return to current gameweek';
+ close.setAttribute('aria-label','Close chip view and return to current gameweek');
+ close.addEventListener('click',vxHomeChipClose);
+ target.prepend(close);
+}
+function vxHomeChipBar(g){
+ const labels={used:'Used',unused:'Unused',unknown:'Unknown'},cutoff=vxHomeChipCutoff(g);
+ return '<div class="chipbar homeChipbar vxHomeChipStrip" role="group" aria-label="Chip history for gameweek '+Number(g)+'">'+['WC','BB','TC','FH'].map(c=>{
+  const status=vxHomeChipStatus(c,cutoff),url=VX_CHIP_IMAGES[c],label=labels[status],event=vxHomeChipTarget(c,g),tip=c+' · '+label+(event?' · View GW'+event:'');
+  return '<button type="button" class="homeChip '+status+'" data-chip="'+c+'" data-chip-status="'+status+'" title="'+tip+'" aria-label="'+tip+'"'+(event?' data-chip-gw="'+event+'" onclick="vxHomeChipJump(this.dataset.chip)"':' disabled')+'><img class="vxHomeChipImage" src="'+url+'" alt="'+c+'" width="1254" height="1254" decoding="async"><small>'+label+'</small></button>'
+ }).join('')+'</div>';
+}
+
+function vxHomeFt(){
+ const f=state.homeFt, mid=String(state.managerId||'');
+ if(f&&f.manager===mid&&f.gw===Number(state.gw)&&Number.isInteger(f.value)&&f.value>=0&&f.value<=5)
+  return {value:f.value,tip:'Estimated opening free transfers for GW'+(f.gw+1)+' from published FPL history; private transfers not visible'};
+ if(mid)return {value:'—',tip:'Free transfers unavailable until public history is synchronized'};
+ const raw=localStorage.getItem(PLANNER_FT_KEY),n=raw===null?null:Number(raw);
+ return Number.isInteger(n)&&n>=0&&n<=5?{value:n,tip:'Saved planner allowance; not an authenticated FPL balance'}:{value:'—',tip:'Set free transfers in the planner'};
+}
+function vxHomeFtCard(){
+ const f=vxHomeFt();
+ return '<div class="miniK" title="'+esc(f.tip)+'"><b>'+esc(f.value)+'</b><span>FT</span></div>';
+}
+function vxHomeSetMode(mode){
+ if(!['pitch','list'].includes(mode))return;
+ const squad=document.querySelector('#pitch .homeSquad[data-home-view]');
+ if(!squad)return;
+ vxHomeMode=mode;squad.dataset.homeView=mode;
+ document.querySelectorAll('#pitch .vxHomeModes [data-home-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.homeMode===mode)));
+ requestAnimationFrame(()=>{vxFitNames();vxFitMatrix()})
+}
+"""
+DASH_JS = r"""
+
+let vxDashChipView=null;
+let vxDashWeek=null;
+const vxDashHistory=new Map(),vxDashPending=new Set();
+const vxDashFixtureCache=new Map(),vxDashFixturePending=new Set();
+const vxHomeMarketCache=new Map(),vxHomeMarketPending=new Set();
+function vxDashSelected(){return vxDashWeek??(Number(state.gw)||1)}
+function vxDashBounds(){return [1,38]}
+function vxDashStep(n){vxDashChipView=null;const [lo,hi]=vxDashBounds(),g=Math.max(lo,Math.min(hi,vxDashSelected()+n));vxDashWeek=g===Number(state.gw)?null:g;vxDashPaint()}
+function vxDashMetric(v,l,tip=''){return '<div class="miniK" title="'+esc(tip)+'"><b>'+esc(v??'—')+'</b><span>'+esc(l)+'</span></div>'}
+function vxDashLoadHistory(g){
+ const mid=String(state.managerId||''),key=mid+':'+g;if(!vxDashCanLoadHistory(mid,g)||vxDashHistory.has(key)||vxDashPending.has(key))return;
+ vxDashPending.add(key);api('/api/rivals/'+mid+'/gw/'+g,{timeout:20000,retries:0}).then(d=>vxDashHistory.set(key,String(d.id)===mid&&Number(d.pick_gw)===g&&d.players?.length===15?d:null)).catch(()=>vxDashHistory.set(key,null)).finally(()=>{vxDashPending.delete(key);if(vxDashSelected()===g&&String(state.managerId)===mid)vxDashPaint()})
+}
+function vxDashCanLoadHistory(mid,g){
+ const start=String(state.entry?.id||'')===mid?Number(state.entry?.started_event)||1:1;
+ return /^[1-9][0-9]{0,7}$/.test(mid)&&g>=start
+}
+function vxDashRetry(){vxDashHistory.delete(String(state.managerId||'')+':'+vxDashSelected());vxDashPaint()}
+function vxDashFixtureKey(){return vxDashWeek??(state.squad.length&&state.gw?Number(state.gw):'current')}
+function vxDashLoadMatches(force=false){
+ const key=vxDashFixtureKey(),hit=vxDashFixtureCache.get(key);
+ if(vxDashFixturePending.has(key)||(!force&&hit&&Date.now()-hit.at<45000))return;
+ vxDashFixturePending.add(key);vxDashDrawMatches();
+ const nextKnown=[...vxDashFixtureCache.values()].some(entry=>entry.data?.next_gameweek===key&&Date.now()-entry.at<120000);
+ if(nextKnown)vxLoadHomeMarket(key,force);
+ const suffix=key==='current'?(force?'?refresh=1':''):('?gw='+key+(force?'&refresh=1':''));
+ api('/api/home-fixtures'+suffix,{timeout:8000,retries:0,cache:force?'reload':'default'}).then(d=>{
+   if(d.source!=='Official FPL'||!Number.isInteger(d.gameweek)||(key!=='current'&&key!==d.gameweek)||
+      !Array.isArray(d.fixtures)||!Array.isArray(d.teams)||d.fixtures.some(f=>f.event!==d.gameweek))throw Error('Invalid fixtures');
+   vxDashFixtureCache.set(key,{data:d,at:Date.now(),error:false});
+ }).catch(()=>vxDashFixtureCache.set(key,{data:hit?.data,at:Date.now(),error:true})).finally(()=>{
+   vxDashFixturePending.delete(key);
+   if(vxDashFixtureKey()===key){
+     const data=vxDashFixtureCache.get(key)?.data;
+     if(data&&data.gameweek===data.next_gameweek)vxLoadHomeMarket(data.gameweek,force&&!nextKnown);
+     vxDashDrawMatches();
+   }
+ });
+}
+function vxDashClub(id,teams,compact=false){
+ const t=teams.find(x=>+x.id===+id),name=t?.name||t?.short_name||'Club '+id,code=Number(t?.code),url=code?'https://resources.premierleague.com/premierleague/badges/t'+code+'.png':'';
+ return '<span class="vxDashClub" title="'+esc(name)+'">'+(url?'<img src="'+esc(url)+'" alt="" loading="lazy" onerror="this.hidden=true">':'')+'<span>'+esc(compact?t?.short_name||name:name)+'</span></span>'
+}
+function vxLoadHomeMarket(g,force=false){
+ const hit=vxHomeMarketCache.get(g);
+ if(vxHomeMarketPending.has(g)||(!force&&hit&&Date.now()-hit.at<120000))return;
+ vxHomeMarketPending.add(g);
+ vxDashDrawMatches();
+ api('/api/home-rotation-fdr?view=market&gw='+g,{timeout:12000,retries:0}).then(result=>{
+   if(result.gameweek!==g||result.source!=='FPL FDR'||!Array.isArray(result.rows)||!Array.isArray(result.matches))throw Error('Invalid market board');
+   vxHomeMarketCache.set(g,{at:Date.now(),data:result});
+ }).catch(()=>vxHomeMarketCache.set(g,{at:Date.now()})).finally(()=>{
+   vxHomeMarketPending.delete(g);
+   if(vxDashFixtureCache.get(vxDashFixtureKey())?.data?.gameweek===g)vxDashDrawMatches()
+ });
+}
+
+const vxDashFdrCache=new Map(),vxDashFdrPending=new Set();
+let vxFdrStart=null,vxFdrCount=10;
+function vxDashFdrLoad(start,count,key,force=false){
+ const hit=vxDashFdrCache.get(key);
+ if(vxDashFdrPending.has(key)||(!force&&hit&&Date.now()-hit.at<120000))return;
+ vxDashFdrPending.add(key);
+ api('/api/home-rotation-fdr?view=insights&gw='+start+'&weeks='+count,{timeout:45000,retries:0}).then(d=>{
+   if(!Array.isArray(d.weeks)||d.weeks.length!==count||d.weeks.some((w,i)=>w!==start+i)||typeof d.html!=='string'||d.source!==VX_ROTATION_SOURCE)throw Error('Invalid canonical rotation table');
+   vxDashFdrCache.set(key,{data:d,at:Date.now()});
+ }).catch(error=>vxDashFdrCache.set(key,{data:null,at:Date.now(),
+   error:error?.httpStatus===503?String(error.message).replace(/^HTTP 503: /,''):'Fixture projections unavailable. Refresh to retry.'})).finally(()=>{
+   vxDashFdrPending.delete(key);vxInsightsFdr()
+ });
+}
+const vxDashFdrSort=new Map();
+const vxDashFdrView=new Map();
+function vxDashSortFdr(root,g,key,toggle=true){
+ const table=root.querySelector('.rolling-grid');if(!table||!table.tBodies.length)return;
+ const prev=vxDashFdrSort.get(g)||{key:'fdr',dir:1};
+ const sort=toggle?{key,dir:prev.key===key?-prev.dir:key.startsWith('fdr')?1:-1}:prev;
+ vxDashFdrSort.set(g,sort);
+ const value=(row,k)=>{const raw=row.getAttribute('data-'+k);return raw==null||raw===''||!Number.isFinite(Number(raw))?null:Number(raw)};
+ const rows=[...table.tBodies[0].rows];
+ rows.sort((a,b)=>{const av=value(a,sort.key),bv=value(b,sort.key);if(av==null||bv==null){if(av!==bv)return av==null?1:-1}else if(av!==bv)return sort.dir*(av-bv);const af=value(a,'fdr'),bf=value(b,'fdr');return (af==null?99:af)-(bf==null?99:bf)||String(a.dataset.name).localeCompare(String(b.dataset.name))||Number(a.dataset.team)-Number(b.dataset.team)});
+ table.tBodies[0].append(...rows);
+ table.querySelectorAll('th[aria-sort]').forEach(th=>th.removeAttribute('aria-sort'));
+ for(const b of table.querySelectorAll('button[data-sort]')){const on=b.dataset.sort===sort.key;b.dataset.direction=on?(sort.dir===1?'asc':'desc'):'';if(on)b.closest('th').setAttribute('aria-sort',sort.dir===1?'ascending':'descending')}
+}
+function vxDashShowFdrGroup(root,g,group){
+ const region=root.querySelector('.vxDashCalendarScroll');
+ if(!region)return;
+ const all=group==='all';
+ region.dataset.layout=all?'all':'focus';
+ region.tabIndex=0;
+ region.scrollLeft=0;
+ for(const cell of region.querySelectorAll('[data-rotation-group]')){
+   cell.hidden=!all&&cell.dataset.rotationGroup!==group&&cell.dataset.rotationGroup!=='summary';
+ }
+ const key=all||group==='summary'?'fdr':'fdr'+group;
+ const sort=vxDashFdrSort.get(g);
+ const active=sort&&region.querySelector('button[data-sort="'+sort.key+'"]')?.closest('th');
+ if(!active||active.hidden||!all&&group!=='summary'&&sort?.key==='fdr')vxDashFdrSort.set(g,{key,dir:1});
+ vxDashSortFdr(root,g,key,false);
+}
+function vxDashDrawFdr(root,first){
+ const start=Math.max(first,vxFdrStart??first),count=Math.min(vxFdrCount,39-start),last=start+count-1;
+ const key=start+':'+count,hit=vxDashFdrCache.get(key),d=hit?.data;
+ const overview=start===last?String(start):start+'–'+last;
+ root.dataset.mode='fdr';
+ const title='<div class="vxDashPanelHead"><h3>Fixture Difficulty · GW '+overview+'</h3><button type="button" class="btn" data-vx-rotation-refresh>Refresh</button></div>';
+ const chooseStart=Array.from({length:39-first},(_,i)=>first+i).map(w=>'<option value="'+w+'" '+(w===start?'selected':'')+'>GW '+w+'</option>').join('');
+ const chooseCount=Array.from({length:Math.min(10,39-start)},(_,i)=>i+1).map(n=>'<option value="'+n+'" '+(n===count?'selected':'')+'>'+n+'</option>').join('');
+ const options=d?d.weeks.map(w=>'<option value="'+w+'">Gameweek '+w+'</option>').join(''):'';
+ const view=d?'<div><label for="vxRotationView">View</label><select id="vxRotationView">'+options+'<option value="summary">Averages only</option><option value="all">Selected range</option></select></div>':'';
+ const controls='<div class="vxDashFdrControls"><div><label for="vxRotationStart">Start gameweek</label><select id="vxRotationStart">'+chooseStart+'</select></div><div><label for="vxRotationCount">Number of weeks</label><select id="vxRotationCount">'+chooseCount+'</select></div>'+view+'</div>';
+ const body=d?'<div class="vxBoardLegend">FDR · Projected goals · Clean-sheet odds</div><div class="vxDashCalendarScroll" style="--vx-board-columns:'+count+'" data-week-count="'+count+'" role="region" tabindex="0" aria-label="Premier League fixture projections">'+d.html+'</div>':'<p class="vxDashNotice" role="status">'+(hit&&!vxDashFdrPending.has(key)?esc(hit.error):'Loading fixture projections…')+'</p>';
+ const markup=title+controls+body;
+ const group=vxDashFdrView.get(key)??(window.matchMedia('(min-width: 1100px)').matches?'all':String(start));
+ if(root._vxMarkup!==markup){
+   const focused=document.activeElement;
+   const selectors=['#vxRotationStart','#vxRotationCount','#vxRotationView','[data-vx-rotation-refresh]'];
+   const focusSelector=root.contains(focused)?selectors.find(x=>focused.matches(x)):null;
+   const scrollTop=root.querySelector('.vxDashCalendarScroll')?.scrollTop??0;
+   root.innerHTML=markup;root._vxMarkup=markup;
+   root.querySelector('[data-vx-rotation-refresh]').addEventListener('click',()=>vxDashFdrLoad(start,count,key,true));
+   root.querySelector('#vxRotationStart').addEventListener('change',e=>{vxFdrStart=Number(e.currentTarget.value);vxInsightsFdr()});
+   root.querySelector('#vxRotationCount').addEventListener('change',e=>{vxFdrCount=Number(e.currentTarget.value);vxInsightsFdr()});
+   const select=root.querySelector('#vxRotationView');
+   if(select){
+     select.value=group;
+     vxDashShowFdrGroup(root,key,select.value);
+     select.addEventListener('change',()=>{vxDashFdrView.set(key,select.value);vxDashFdrSort.delete(key);vxDashShowFdrGroup(root,key,select.value)});
+     root.querySelector('.vxDashCalendarScroll').scrollTop=scrollTop;
+     root.querySelectorAll('button[data-sort]').forEach(b=>b.addEventListener('click',()=>vxDashSortFdr(root,key,b.dataset.sort)));
+   }
+   if(focusSelector)root.querySelector(focusSelector)?.focus({preventScroll:true});
+ }else{
+   const select=root.querySelector('#vxRotationView');
+   if(select&&select.value!==group){
+     vxDashFdrSort.delete(key);
+     select.value=group;
+     vxDashShowFdrGroup(root,key,group);
+   }
+ }
+ vxDashFdrLoad(start,count,key)
+}
+function vxInsightsWeek(){
+ const matrix=state.teamMatrix;
+ const officialNext=vxDashFixtureCache.get(vxDashFixtureKey())?.data?.next_gameweek;
+ const week=Number(HOME.data?.events?.find(e=>e.is_next)?.id??officialNext??(matrix?.source===VX_ROTATION_SOURCE?matrix.gw:null));
+ return Number.isInteger(week)&&week>=1&&week<=38?week:null;
+}
+function vxInsightsFdr(){
+ const root=document.querySelector('#fixtureinsights.active #vxInsightsFdr');
+ if(!root)return;
+ const week=vxInsightsWeek();
+ if(week==null){
+   if(HOME.err){
+     const markup='<div class="vxDashPanelHead"><h3>Rotation Fixture Edge</h3><button type="button" class="btn" onclick="homeFetch(true)">Refresh</button></div><p class="vxDashNotice" role="status">Upcoming gameweek unavailable.</p>';
+     if(root._vxMarkup!==markup){root.innerHTML=markup;root._vxMarkup=markup}
+   }
+   return;
+ }
+ vxDashDrawFdr(root,week)
+}
+function vxInsightsOpen(){
+ if(state.teamMatrix)renderTeamMatrix();
+ homeRender();homeFetch(false)
+}
+window.addEventListener('resize',vxInsightsFdr);
+function vxOpenFixtureBoard(){
+ showTab('fixtureinsights');
+ requestAnimationFrame(()=>document.getElementById('vxInsightsFdr')?.scrollIntoView({block:'start'}))
+}
+function vxInsightPlayer(p,teams,detail){
+ const team=teams.get(p.team),position=({1:'GK',2:'DEF',3:'MID',4:'FWD'})[p.element_type]||'';
+ return '<div class="vxInsightIdentity">'+imgTag(p,'homePortrait')+'<div><b>'+esc(p.web_name)+'</b><span>'+
+   (team?teamBadge(team):'')+esc(position)+(detail?' · '+esc(detail):'')+'</span></div></div>';
+}
+function vxInsightTopMode(key,value){
+ if(key==='scope'&&['gw','season'].includes(value))HOME.insightScope=value;
+ if(key==='metric'&&HOME_STATS.some(m=>m[0]===value))HOME.insightMetric=value;
+ homeRender()
+}
+function vxInsightSelectCard(button){
+ const card=button.dataset.cardView,root=button.closest('#fixtureinsights');
+ if(!root||!['homePrice','homeTop','homeTr'].includes(card))return;
+ root.querySelector('.vxInsightCards').dataset.mobileView=card;
+ for(const control of root.querySelectorAll('[data-card-view]')){
+   control.setAttribute('aria-pressed',String(control.dataset.cardView===card));
+ }
+}
+function vxInsightRanked(rows,maximum,identity,value,secondary=()=>'',empty='No data available.'){
+ if(!rows.length)return '<p class="vxInsightEmpty" role="status">'+esc(empty)+'</p>';
+ return '<ol class="vxInsightRanked">'+rows.map((r,i)=>{
+   const width=Math.max(0,Math.min(100,100*r.value/maximum));
+   return '<li><span class="vxInsightRank">'+(i+1)+'</span>'+identity(r)+
+     '<div class="vxInsightValue"><b>'+esc(value(r))+'</b><span>'+esc(secondary(r))+'</span></div>'+
+     '<div class="vxInsightBar" aria-hidden="true"><i style="width:'+width+'%"></i></div></li>';
+ }).join('')+'</ol>';
+}
+function vxInsightStatCard(target,id,title,columns,rows,teams,detail,values,barKey){
+ const page=vxHomeSlice(id,rows);
+ const scale=rows.reduce((max,row)=>Math.max(max,Math.abs(row[barKey]??0)),1);
+ const body=page.rows.map((row,i)=>{
+   const width=100*Math.abs(row[barKey]??0)/scale;
+   return '<tr><td><div class="vxTransferPlayer"><span class="vxInsightRank">'+(vxHomePages[id]*10+i+1)+'</span>'+
+     vxInsightPlayer(row.p,teams,detail(row))+'</div><div class="vxInsightBar" aria-hidden="true"><i style="width:'+width+'%"></i></div></td>'+
+     values(row)+'</tr>';
+ }).join('');
+ vxHomePut($('#'+target),'<div class="hp vxInsightCard"><div class="vxInsightHead"><h3>'+esc(title)+'</h3></div>'+
+   '<table class="vxInsightStatTable">'+vxHomeHead(id,columns)+'<tbody>'+
+   (body||'<tr><td colspan="'+columns.length+'" class="vxInsightEmpty">No published data.</td></tr>')+
+   '</tbody></table>'+page.foot+'</div>');
+}
+function vxRenderInsightCards(players,teams,events){
+ const week=events.find(e=>e.is_next)?.id??events.find(e=>e.is_current)?.id;
+ const scope=HOME.insightScope||'season',isGW=scope==='gw',stats=HOME.gs?.stats||{};
+ const metric=HOME_STATS.find(row=>row[0]===HOME.insightMetric)??HOME_STATS[0];
+ const [key,,unit,field]=metric;
+ const stat=(p,k)=>mpNum(isGW?stats[p.id]?.[k]:p[k]);
+ const valid=players.filter(p=>!p.removed);
+ const rank=(rows)=>rows.sort((a,b)=>b.value-a.value||String(a.p.web_name).localeCompare(String(b.p.web_name))||a.p.id-b.p.id);
+ const scopeButtons=[['gw',HOME.gwLive?'GW '+HOME.gwLive:'Gameweek'],['season','Season']].map(([id,label])=>
+   '<button type="button" data-vx-focus="scope-'+id+'" aria-pressed="'+(scope===id)+'" onclick="vxInsightTopMode(\'scope\',\''+id+'\')">'+esc(label)+'</button>').join('');
+ const metricButtons=HOME_STATS.map(([id,label])=>
+   '<button type="button" data-vx-focus="metric-'+id+'" aria-pressed="'+(id===key)+'" onclick="vxInsightTopMode(\'metric\',\''+id+'\')">'+esc(label)+'</button>').join('');
+ const topRows=rank(valid.map(p=>({p,value:key==='own'?mpNum(p.selected_by_percent):key==='defcon'?vxDefconValue(p,stats,isGW):stat(p,field)})).filter(row=>row.value!=null&&row.value>0)).slice(0,10);
+ const fmt=r=>key==='own'?r.value.toFixed(1)+'%':vxHomeNum(r.value)+(unit?' '+unit:'');
+ const per90=r=>{const minutes=stat(r.p,'minutes');return key==='points'&&minutes>0?(r.value*90/minutes).toFixed(2)+' / 90':''};
+ const ownership=p=>mpNum(p.selected_by_percent)==null?'':Number(p.selected_by_percent).toFixed(1)+'%';
+ vxHomePut($('#homeTop'),'<div class="hp vxInsightCard"><div class="vxInsightHead"><h3>Top Performers</h3><div class="vxInsightTabs">'+scopeButtons+'</div></div>'+
+   '<div class="vxInsightTabs vxInsightMetricTabs" role="group" aria-label="Performance metric">'+metricButtons+'</div>'+
+   vxInsightRanked(topRows,topRows[0]?.value||1,r=>vxInsightPlayer(r.p,teams,ownership(r.p)),fmt,per90,
+     isGW&&!HOME.gs?'Gameweek stats are loading.':'No published values for this metric.')+
+   '<div class="vxInsightFoot"><button type="button" class="vxInsightLink" onclick="showTab(&quot;players&quot;)">See all player stats</button></div></div>');
+
+ const signedMoney=v=>v==null?'—':v===0?'£0.0m':(v>0?'+':'−')+vxHomeMoney(Math.abs(v));
+ const signClass=v=>v<0?'vxNeg':v>0?'vxPos':'';
+ const prices=valid.map(p=>({p,player:p.web_name,change:mpNum(p.cost_change_event),current:mpNum(p.now_cost)}));
+ vxHomeSortState.priceMoves??={k:'change',dir:-1};
+ vxInsightStatCard('homePrice','priceMoves','Price Changes',[['player','Player'],['current','Price'],['change','Change']],
+   prices,teams,()=>'',r=>'<td>'+vxHomeMoney(r.current)+'</td><td class="'+signClass(r.change)+'"><b>'+signedMoney(r.change)+'</b></td>','change');
+
+ const transfers=valid.map(p=>{const inCount=mpNum(p.transfers_in_event),outCount=mpNum(p.transfers_out_event);
+   return {p,player:p.web_name,in:inCount,out:outCount,net:inCount==null||outCount==null?null:inCount-outCount}});
+ const count=v=>v==null?'—':vxCompact(v),title=week?'GW '+week+' Transfers':'Gameweek Transfers';
+ vxInsightStatCard('homeTr','trans',title,[['player','Player'],['in','In'],['out','Out'],['net','Net']],
+   transfers,teams,r=>vxHomeMoney(mpNum(r.p.now_cost)),
+   r=>'<td><b>'+count(r.in)+'</b></td><td>'+count(r.out)+'</td><td class="'+signClass(r.net)+'">'+
+      (r.net>0?'+':r.net<0?'−':'')+count(r.net==null?null:Math.abs(r.net))+'</td>',
+   vxHomeSortState.trans.k==='player'?'in':vxHomeSortState.trans.k);
+}
+async function vxFetchInsights(force){
+ if(HOME.busy||(!force&&!document.querySelector('#fixtureinsights.active')))return;
+ if(!force&&HOME.data&&HOME.tm&&HOME.gs&&Date.now()-HOME.at<1800000)return;
+ HOME.busy=true;
+ const matrix=ensureTeamMatrix(!!force).then(data=>{
+   HOME.tm=data;renderTeamMatrix();homeRender();
+ }).catch(error=>{HOME.err=error.message});
+ try{
+   const boot=await api('/api/home-bootstrap?compact=1',{timeout:15000,retries:1});
+   if(!Array.isArray(boot.elements)||!Array.isArray(boot.teams)||!Array.isArray(boot.events))throw Error('Official FPL data unavailable.');
+   HOME.data=boot;
+   const event=boot.events.find(e=>e.is_current)??[...boot.events].reverse().find(e=>e.finished);
+   HOME.gwLive=event?.id??0;
+   homeRender();
+   if(HOME.gwLive){
+     const stats=await api('/api/gw-stats?gw='+HOME.gwLive,{timeout:15000,retries:1});
+     if(stats?.stats){HOME.gs=stats;homeRender()}
+   }
+   await matrix;
+   if(HOME.tm&&HOME.gs){HOME.at=Date.now();HOME.err=''}
+ }catch(error){HOME.err=error.message||'Official FPL data unavailable.'}
+ finally{HOME.busy=false;homeRender();void vxFetchHistory(force)}
+}
+
+function vxHomeMarketBoard(g,teams){
+ const board=vxHomeMarketCache.get(g)?.data;
+ if(!board){
+   const status=vxHomeMarketPending.has(g)?'Loading market odds…':'No verified market odds for this gameweek.';
+   return {html:'<p class="vxHomeMarketNote" role="status">'+status+'</p>',edition:'',stampTitle:''};
+ }
+ const code=id=>esc(teams.find(t=>t.id===id)?.short_name??'—');
+ const opponents=new Map();
+ for(const match of board.matches){
+   for(const [id,opp,venue] of [[match.home,match.away,'H'],[match.away,match.home,'A']]){
+     const list=opponents.get(id)??[];
+     list.push(code(opp)+' ('+venue+')');opponents.set(id,list);
+   }
+ }
+ const hasDelta=!!board.comparison_gameweek;
+ const rows=board.rows.map((r,i)=>{
+   const matchup=opponents.get(r.team)??[];
+   const opponent=matchup.length?'vs '+matchup.join(' · '):'—';
+   const deltaClass=r.delta?.startsWith('+')?'above':r.delta?.startsWith('−')?'below':'';
+   return '<tr><td class="vxMarketRank">'+String(i+1).padStart(2,'0')+'</td><th scope="row"><div class="vxMarketClub">'+vxDashClub(r.team,teams,true)+
+     '<span class="vxMarketOpponent" title="'+matchup.join(', ')+'">'+opponent+'</span></div></th>'+
+     '<td class="'+esc(r.goals_band)+'">'+esc(r.goals)+'</td><td class="'+esc(r.cs_band)+'">'+esc(r.cs)+'</td>'+
+     (hasDelta?'<td class="vxMarketDelta '+deltaClass+'">'+esc(r.delta??'—')+'</td>':'')+'</tr>';
+ }).join('');
+ const scores=board.matches.map(m=>'<tr><th scope="row">'+code(m.home)+'</th><td>'+m.score.map(esc).join('–')+'</td><td>'+code(m.away)+'</td></tr>').join('');
+ const stamp=new Date(board.published_at);
+ const editionDate=Number.isNaN(+stamp)?'':stamp.toLocaleDateString(undefined,{month:'short',day:'numeric'});
+ const edition=editionDate?'GW'+g+' · '+editionDate+' edition':'GW'+g+' edition';
+ const html='<div class="vxHomeMarket"><table class="vxMarketTeams" data-comparison="'+hasDelta+'"><caption>'+board.rows.length+' clubs / attack rank</caption><thead><tr>'+
+   '<th scope="col">#</th><th scope="col">Club / opponent</th><th scope="col">Proj.<br>goals</th><th scope="col">CS<br>odds</th>'+
+   (hasDelta?'<th scope="col">GW'+esc(board.comparison_gameweek)+' xG<br>vs market</th>':'')+
+   '</tr></thead><tbody>'+rows+'</tbody></table><table class="vxMarketScores"><caption>Most likely scorelines</caption>'+
+   '<thead><tr><th scope="col">Home</th><th scope="col">Score</th><th scope="col">Away</th></tr></thead><tbody>'+scores+'</tbody></table>'+
+   '</div>';
+ return {html,edition,stampTitle:Number.isNaN(+stamp)?'':stamp.toLocaleString()};
+}
+function vxDashDrawMatches(){
+ const root=document.getElementById('vxDashMatches');if(!root)return;
+ const key=vxDashFixtureKey(),hit=vxDashFixtureCache.get(key),data=hit?.data;
+ const g=data?.gameweek??(key==='current'?null:key),teams=data?.teams??[];
+ const rows=(data?.fixtures??[]).slice().sort((a,b)=>String(a.kickoff_time||'9999').localeCompare(String(b.kickoff_time||'9999')));
+ const next=!!data&&g===data.next_gameweek,current=!!data&&g===data.current_gameweek;
+ const isFuture=!!data&&g>data.current_gameweek;
+ const begun=f=>f.started===true||f.finished===true||f.finished_provisional===true;
+ const groups=current?[
+   ['Results',rows.filter(begun)],
+   ['Still to play',rows.filter(f=>!begun(f))]
+ ]:[['',rows]];
+ let day='',html='',editionLabel='',editionTitle='';
+ if(next){
+   const board=vxHomeMarketBoard(g,teams);
+   html=board.html;
+   editionLabel=isFuture?board.edition:'';
+   editionTitle=board.stampTitle;
+ }
+ else for(const [label,fixtures] of groups){
+  if(!fixtures.length)continue;
+  day='';
+  if(label)html+='<h4 class="vxDashFixtureGroup">'+label+'</h4>';
+  for(const f of fixtures){const k=f.kickoff_time?new Date(f.kickoff_time):null,ok=k&&!Number.isNaN(+k),date=ok?k.toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long'}):'Kickoff to be confirmed';
+  if(day!==date){html+='<div class="vxDashDay">'+esc(date)+'</div>';day=date}
+   const score=begun(f)&&f.team_h_score!=null&&f.team_a_score!=null?f.team_h_score+' – '+f.team_a_score:ok?k.toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'}):'TBC',status=f.finished||f.finished_provisional?'FT':f.started?'LIVE':'';
+   const kickoff=!status&&ok?'<time datetime="'+esc(f.kickoff_time)+'">'+esc(score)+'</time>':esc(score);
+   html+='<div class="vxDashMatch"><div class="vxDashMatchLine">'+vxDashClub(f.team_h,teams)+'<span class="vxDashScore"><b>'+kickoff+'</b>'+(status?' <small>'+status+'</small>':'')+'</span>'+vxDashClub(f.team_a,teams)+'</div></div>';
+  }
+ }
+ const heading=next?'Market odds':g==null?'Premier League Fixtures':'GW '+g+' Fixtures';
+ const editionHtml=(!current&&editionLabel)?'<div class="vxDashEdition" title="'+esc(editionTitle)+'">'+esc(editionLabel)+'</div>':'';
+ const notice=hit?.error&&!vxDashFixturePending.has(key)?'Fixtures unavailable. Refresh to retry.':data?'No published fixtures.':'Loading fixtures…';
+ const stale=data&&(data.stale||hit.error)?'<p class="vxDashNotice" role="status">Last available fixtures · live update delayed</p>':'';
+ const markup='<div class="vxDashPanelHead"><div class="vxDashHeadStack"><h3>'+heading+'</h3>'+editionHtml+'</div><div class="vxDashPanelTools"><button type="button" class="btn" onclick="vxOpenFixtureBoard()" aria-label="Open fixture difficulty ratings">FDR</button><button type="button" class="btn" onclick="vxDashLoadMatches(true)">Refresh</button></div></div><div class="vxDashMatchList">'+stale+(html||'<p class="vxDashNotice" role="status">'+notice+'</p>')+'</div>';
+ if(root._vxMarkup!==markup){root.innerHTML=markup;root._vxMarkup=markup}
+}
+let vxHomeVideoObserver=null;
+function vxObserveHomeVideo(){
+ const node=document.getElementById('homeVideo');
+ vxHomeVideoObserver?.disconnect();
+ if(!node)return;
+ if(typeof IntersectionObserver==='undefined'){homeVideoFetch(false);return}
+ vxHomeVideoObserver=new IntersectionObserver(entries=>{
+   if(entries.some(e=>e.isIntersecting)){vxHomeVideoObserver.disconnect();homeVideoFetch(false)}
+ },{rootMargin:'120px'});
+ vxHomeVideoObserver.observe(node);
+}
+setInterval(()=>{
+ if(document.visibilityState==='visible'&&document.querySelector('#pitch.active'))vxDashLoadMatches()
+},45000);
+function vxHomeOpenProfile(id,trigger){
+ const g=vxDashSelected(),current=Number(state.gw);
+ let player;
+ if(g>current)player=vxDashFuture(g).ps.find(p=>+p.id===+id);
+ else if(g<current){
+  const row=vxDashHistory.get(String(state.managerId||'')+':'+g)?.players?.find(p=>+p.id===+id);
+  if(row){const existing=mpProfilePlayer(id,'home');player=existing?{...existing,name:row.name||existing.name}:{...row,position:({1:'GK',2:'DEF',3:'MID',4:'FWD'})[row.type]||'?',team_short:row.team}}
+ }else player=state.squad.find(p=>+p.id===+id);
+ mpProfile(id,'home',{gw:g,player,trigger})
+}
+function vxDashCard(p,g,past,bench,cap,vice){
+ const arm=+p.id===+cap?'C':+p.id===+vice?'V':'',v=past?p.points:mpProjected(p,g),pts=v==null?'—':past?String(v):Number(v).toFixed(1),fix=past?esc(p.team||'—'):sharedFixtureChip(p,g,'vxHomeFixture');
+ return '<button type="button" class="pCard" onclick="vxHomeOpenProfile('+Number(p.id)+',this)" aria-label="View player profile: '+esc(p.name||'Unavailable')+'">'+(arm?'<span class="arm">'+arm+'</span>':'')+'<div class="vxHomePortrait">'+imgTag(p,'photo')+'<span class="stat">'+esc(pts)+'</span></div><div class="nm">'+esc(p.name||'Unavailable')+'</div><div class="fix">'+fix+'</div>'+(bench?'<div class="benchLabel">'+esc(p.position)+'</div>':'')+'</button>'
+}
+// Home preview only: no mutation of official squad, planner draft or stored picks.
+const vxDashOptimized=new Set();
+function vxDashProjection(p,g){
+ if(!p||p._fallback)return null;
+ const value=mpProjected(p,g);
+ return value!=null&&Number.isFinite(value)?value:null
+}
+function vxDashTotal(ps,star,bench,cap,chip,g){
+ const by=new Map(ps.map(p=>[+p.id,p]));
+ if(!tpLegalXi(star,ps)||bench.length!==4||new Set([...star,...bench].map(Number)).size!==15||[...star,...bench].some(id=>!by.has(+id))||!star.some(id=>+id===+cap))return null;
+ const ids=[...star,cap,...(chip==='TC'?[cap]:[]),...(chip==='BB'?bench:[])];
+ const vals=ids.map(id=>vxDashProjection(by.get(+id),g));
+ return vals.some(v=>v==null)?null:vals.reduce((a,b)=>a+b,0)
+}
+function vxDashOptimizeXi(ps,g,chip=''){
+ const by=new Map(ps.map(p=>[+p.id,p])),values=new Map(ps.map(p=>[+p.id,vxDashProjection(p,g)]));
+ if(ps.length!==15||by.size!==15||[...values.values()].some(v=>v==null))return null;
+ const order=(a,b)=>values.get(+b)-values.get(+a)||+a-+b;
+ const groups=Object.fromEntries(['GK','DEF','MID','FWD'].map(pos=>[pos,ps.filter(p=>p.position===pos).map(p=>+p.id).sort(order)]));
+ if(groups.GK.length!==2||groups.DEF.length!==5||groups.MID.length!==5||groups.FWD.length!==3)return null;
+ let best=null;
+ for(let d=3;d<=5;d++)for(let m=2;m<=5;m++){
+  const f=10-d-m;if(f<1||f>3)continue;
+  const star=[groups.GK[0],...groups.DEF.slice(0,d),...groups.MID.slice(0,m),...groups.FWD.slice(0,f)];
+  const ranked=[...star].sort(order),cap=ranked[0],vice=ranked[1],chosen=new Set(star);
+  const bench=[groups.GK[1],...ps.filter(p=>p.position!=='GK'&&!chosen.has(+p.id)).map(p=>+p.id).sort(order)];
+  const score=vxDashTotal(ps,star,bench,cap,chip,g),xi=star.reduce((sum,id)=>sum+values.get(id),0);
+  if(score==null)continue;
+  if(!best||score>best.score+1e-9||(Math.abs(score-best.score)<=1e-9&&xi>best.xi+1e-9))best={star,bench,cap,vice,score,xi};
+ }
+ return best
+}
+function vxDashFuture(g){
+ const plan=typeof MP!=='undefined'&&MP.key===mpKey()&&MP.loadedGw===state.gw?(MP.weeks||[]).find(w=>+w.gw===g&&w.valid):null,line=currentLineup(),ps=plan?.players||state.squad;
+ const star=(plan?.star||(line.starters||[]).map(p=>p.id)).map(Number),bench=(plan?.bench||(line.bench||[]).map(p=>p.id)).map(Number),cap=Number(plan?.cap||capId()),vice=Number(plan?.vice||viceId()),chip=plan?.chip||'';
+ const key=JSON.stringify([String(state.managerId||''),Number(state.gw),g,ps.map(p=>+p.id).sort((a,b)=>a-b),star,bench,cap,vice,chip]);
+ return {plan,ps,star,bench,cap,vice,chip,key}
+}
+function vxDashOptimize(reset=false){
+ const g=vxDashSelected();if(g<=Number(state.gw))return;
+ const base=vxDashFuture(g);
+ if(reset)vxDashOptimized.delete(base.key);
+ else{
+  if(!vxDashOptimizeXi(base.ps,g,base.chip)){toast('Complete gameweek projections required to optimize');return}
+  if(vxDashOptimized.size>=76)vxDashOptimized.clear();
+  vxDashOptimized.add(base.key)
+ }
+ vxDashPaint();
+ document.querySelector('#vxDashOther '+(reset?'.vxFutureReset':'.vxFutureOptimize'))?.focus({preventScroll:true})
+}
+function vxDashPitch(ps,star,bench,g,past,cap,vice,note,future=null){
+ const by=new Map(ps.map(p=>[+p.id,p])),cards=(ids,b)=>ids.map(id=>by.get(+id)).filter(Boolean).map(p=>vxDashCard(p,g,past,b,cap,vice)).join('');
+ const header=future?'<div class="sectionHead pitchHead vxFutureHeading"><h2>STARTING XI</h2><div class="tools vxHomeResetTools"><button type="button" class="iconBtn vxHomeReset vxFutureOptimize" onclick="vxDashOptimize()" '+(future.available?'':'disabled')+' aria-pressed="'+future.optimized+'">Optimize</button><button type="button" class="iconBtn vxHomeReset vxFutureReset" onclick="vxDashOptimize(true)">Reset</button></div></div><div class="tiny vxFutureNote" role="status">'+esc(note)+'</div>':'<div class="sectionHead"><h2>GW'+g+' Squad</h2><span class="tiny">'+esc(note)+'</span></div>';
+ const badge=future?'<div class="vxFuturePoints" aria-label="Total projected points" title="'+esc('GW'+g+' projection including captaincy'+(future.chip?' · '+future.chip:'')+'; before transfer hits')+'"><small>TOTAL xPts</small><b>'+esc(mpFmt(future.score))+'</b></div>':'';
+ return header+'<div class="pitchWrap">'+badge+'<div class="centreCircle"></div><div class="boxTop"></div><div class="boxBottom"></div><div class="goalTop"></div><div class="goalBottom"></div><div class="pitchRows">'+['GK','DEF','MID','FWD'].map(pos=>'<div class="pitchRow">'+cards(star.filter(id=>by.get(+id)?.position===pos),false)+'</div>').join('')+'</div></div><div class="benchBox"><h3 class="vxHomeBench">Substitutes</h3><div class="benchRow">'+cards(bench,true)+'</div></div>'
+}
+function vxDashPaint(){
+ const root=document.getElementById('pitch'),title=document.getElementById('vxDashGw'),summary=root?.querySelector('.vxHomeTop .scorebar'),squad=root?.querySelector('.homeSquad'),view=document.getElementById('vxDashOther');if(!title||!summary||!squad||!view)return;
+ const current=Number(state.gw)||1,[lo,hi]=vxDashBounds(),g=Math.max(lo,Math.min(hi,vxDashSelected())),was=squad.dataset.vxDashWeek;
+ vxDashWeek=g===current?null:g;title.textContent='Gameweek '+g;
+ const chips=root.querySelector('.vxHomeChipStrip');if(chips){const focused=chips.contains(document.activeElement)?document.activeElement.dataset.chip:null;chips.outerHTML=vxHomeChipBar(g);if(focused)root.querySelector('.vxHomeChipStrip [data-chip="'+focused+'"]:not(:disabled)')?.focus({preventScroll:true})}
+ for(const b of root.querySelectorAll('[data-vx-gw-step]'))b.disabled=+b.dataset.vxGwStep<0?g<=lo:g>=hi;
+ const account=squad.querySelector('.vxHomeManager'),accountFocused=!!account?.contains(document.activeElement);
+ squad.dataset.vxDashWeek=g===current?'current':'other';
+ if(g===current){view._vxHistoryKey=null;if(was==='other'){const tmp=document.createElement('template');tmp.innerHTML=topSummary();summary.innerHTML=tmp.content.querySelector('.scorebar').innerHTML}view.innerHTML=''}
+ else if(g<current){
+  const mid=String(state.managerId||''),key=mid+':'+g,d=vxDashHistory.get(key),row=String(state.entry?.id||'')===mid?state.history?.current?.find(x=>+x.event===g):null;
+  summary.innerHTML=vxDashMetric(d?.live_net,'NET PTS','Published GW net points')+vxDashMetric(row?.total_points,'TOTAL')+vxDashMetric(row?.bank==null?null:money(row.bank),'BANK')+vxDashMetric(row?.overall_rank?'#'+Number(row.overall_rank).toLocaleString():null,'RANK')+vxDashMetric(null,'FT','Historical private balance unavailable');
+  if(d){const star=d.players.filter(p=>+p.position<=11).map(p=>p.id),bench=d.players.filter(p=>+p.position>11).map(p=>p.id),ps=d.players.map(p=>({...p,position:({1:'GK',2:'DEF',3:'MID',4:'FWD'})[p.type]||'?',team_short:p.team}));const markup=vxDashPitch(ps,star,bench,g,true,ps.find(p=>p.is_captain)?.id,ps.find(p=>p.is_vice)?.id,(vxHomeChipCode(d.chip)?vxHomeChipCode(d.chip)+' · ':'')+'Published picks · read-only');if(view._vxHistoryKey!==key||view._vxHistoryMarkup!==markup||!view.querySelector('.pitchWrap')){view.innerHTML=markup;view._vxHistoryKey=key;view._vxHistoryMarkup=markup}}
+  else{
+   const notice=!mid?'Enter your Manager ID to see past squads.':!vxDashCanLoadHistory(mid,g)?'No published squad for this gameweek.':
+     vxDashHistory.has(key)?'Published squad unavailable. <button class="btn" onclick="vxDashRetry()">Retry</button>':'Loading published squad…';
+   view.innerHTML='<p class="tiny vxDashNotice" role="status">'+notice+'</p>';vxDashLoadHistory(g)
+  }
+ }else{
+  view._vxHistoryKey=null;
+  const base=vxDashFuture(g),{plan,ps,chip}=base,opt=vxDashOptimizeXi(ps,g,chip),optimized=!!opt&&vxDashOptimized.has(base.key),{star,bench,cap,vice}=optimized?opt:base;
+  const score=vxDashTotal(ps,star,bench,cap,chip,g),hits=plan?Math.max(0,Number(plan.hits)||0)*4:0,net=score==null?null:score-hits;
+  summary.innerHTML=vxDashMetric(net==null?null:mpFmt(net),hits?'xPTS NET':'xPTS','Projected points including captain'+(hits?' less '+hits+' transfer-hit points':''))+vxDashMetric(null,'TOTAL')+vxDashMetric(money(plan?plan.bank:state.bank),'BANK','Projected bank')+vxDashMetric(null,'RANK')+vxDashMetric(plan?.remainingFt??(g===current+1?vxHomeFt().value:null),'FT','Estimated or saved allowance');
+  const note=optimized?'Optimized XI · preview only':(plan?'Saved plan · projected':'Current squad carried forward · projected')+(opt?'':' · incomplete projections');
+  view.innerHTML=ps.length===15?vxDashPitch(ps,star,bench,g,false,cap,vice,note,{score,chip,available:!!opt,optimized}):'<p class="tiny vxDashNotice">Connect a full squad to view projections.</p>'
+ }
+ vxHomeMountManager(account,squad,view,g!==current,accountFocused);
+ vxHomeChipCloseControl(squad,view,g,current);
+ // Repaint a mounted safety table synchronously, not on the next polling tick.
+ if(typeof vxTrackContext==='function'&&typeof vxTrackPaint==='function'){const ctx=vxTrackContext();if(ctx)vxTrackPaint(ctx)}
+ vxDashDrawMatches();vxDashLoadMatches()
+}
+
+"""
+DASH_CSS = r"""
+
+body:has(#fixtureinsights.active) .shell{max-width:1600px!important}
+#fixtureinsights{--vx-insight-type:clamp(13px,1vw,16px);--vx-insight-accent:var(--vx-accent,#5ddce7);min-width:0;font-family:var(--vx-font,Inter,system-ui,sans-serif);font-size:var(--vx-insight-type);font-variant-numeric:tabular-nums}
+#fixtureinsights #vxInsightsTitle{margin:12px 0 8px;font-size:clamp(20px,2.3vw,28px);line-height:1.2}
+#fixtureinsights .vxInsightCards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0 0 16px;align-items:stretch}
+#fixtureinsights .vxInsightCardPicker{display:none}
+#fixtureinsights .vxInsightCards>section{min-width:0;display:flex}
+#fixtureinsights .vxInsightCards .hp{background:var(--panel);border:1px solid var(--line);border-radius:13px;overflow:hidden;display:flex;flex-direction:column;width:100%;min-width:0;margin:0}
+#fixtureinsights .vxInsightHead,#fixtureinsights .vxInsightCards .hpHead{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:58px;padding:10px 12px;background:var(--panel);border-bottom:1px solid var(--line)}
+#fixtureinsights .vxInsightCards h3{margin:0;color:var(--text);font:800 clamp(16px,1.3vw,20px)/1.22 var(--vx-font,Inter,system-ui,sans-serif);letter-spacing:0;text-transform:none}
+#fixtureinsights .vxInsightCards :is(button,b,small,td,th){font-family:inherit}
+#fixtureinsights .vxInsightTabs{display:flex;gap:4px;align-items:center;min-width:0}
+#fixtureinsights .vxInsightTabs button{border:1px solid var(--line);background:var(--panel);color:var(--text);flex:none;border-radius:999px;padding:5px 8px;min-height:32px;white-space:nowrap;font-size:var(--vx-insight-type);font-weight:750}
+#fixtureinsights .vxInsightTabs button[aria-pressed=true]{background:#087d82;border-color:#087d82;color:#fff}
+#fixtureinsights .vxInsightMetricTabs{overflow-x:auto;padding:6px 10px;border-bottom:1px solid var(--line);scrollbar-width:thin}
+#fixtureinsights .vxInsightRanked{list-style:none;margin:0;padding:0}
+#fixtureinsights .vxInsightRanked li{display:grid;grid-template-columns:1.7em minmax(0,1fr) auto;column-gap:6px;row-gap:4px;align-items:center;min-height:58px;padding:6px 10px;border-bottom:1px solid var(--line)}
+#fixtureinsights .vxInsightRank{color:var(--muted);text-align:center;font-weight:750}
+#fixtureinsights .vxInsightIdentity{display:flex;align-items:center;gap:7px;min-width:0;text-align:left}
+#fixtureinsights .vxInsightIdentity>img{width:34px;height:38px;flex:none;border-radius:9px;background:var(--panel2);object-fit:cover}
+#fixtureinsights .vxInsightIdentity>div{min-width:0}
+#fixtureinsights .vxInsightIdentity b{display:block;overflow-wrap:anywhere;color:var(--vx-insight-accent);font-size:var(--vx-insight-type);line-height:1.2}
+#fixtureinsights .vxInsightIdentity span{display:flex;align-items:center;gap:4px;color:var(--muted);font-size:var(--vx-insight-type);line-height:1.2}
+#fixtureinsights .vxInsightIdentity span img{width:14px;height:14px;object-fit:contain}
+#fixtureinsights .vxInsightValue{text-align:right;white-space:nowrap;color:var(--text);line-height:1.2}
+#fixtureinsights .vxInsightValue span{display:block;color:var(--muted)}
+#fixtureinsights .vxInsightBar{grid-column:2/-1;height:4px;border-radius:99px;background:var(--panel2);overflow:hidden}
+#fixtureinsights .vxInsightBar i{display:block;height:100%;border-radius:inherit;background:#3885f5}
+#fixtureinsights #homePrice .vxInsightBar i{background:#20a57b}
+#fixtureinsights .vxInsightFoot{margin-top:auto;padding:10px 12px}
+#fixtureinsights .vxInsightLink{border:0;background:none;padding:0;min-height:32px;color:var(--vx-insight-accent);font-size:var(--vx-insight-type);font-weight:750;text-align:left}
+#fixtureinsights .vxInsightEmpty{padding:14px 12px;color:var(--muted)}
+#fixtureinsights .vxInsightCards .vxHomeScroll{max-height:none;overflow:visible}
+#fixtureinsights .vxInsightStatTable{width:100%;min-width:0;table-layout:fixed;border-collapse:collapse;font-size:var(--vx-insight-type)}
+#fixtureinsights .vxInsightStatTable :is(th,td){padding:6px 5px;border-bottom:1px solid var(--line);font-size:var(--vx-insight-type);text-align:right;white-space:normal;overflow-wrap:anywhere}
+#fixtureinsights .vxInsightStatTable :is(th,td):first-child{width:53%;text-align:left;padding-left:10px}
+#fixtureinsights .vxInsightStatTable td:first-child .vxInsightBar{margin:4px 0 0 1.8em}
+#fixtureinsights .vxInsightStatTable th button{padding:0;border:0;background:transparent;color:var(--text);font-size:var(--vx-insight-type);font-weight:750;min-height:29px}
+#fixtureinsights .vxTransferPlayer{display:flex;align-items:center;gap:4px}
+#fixtureinsights .vxTransferPlayer>.vxInsightRank{flex:0 0 1.5em}
+#fixtureinsights .vxInsightCards .vxPager{margin-top:auto}
+#fixtureinsights #vxInsightsFdr{display:flex;flex-direction:column;min-width:0;padding:0;overflow:hidden;margin:0 0 12px;scroll-margin-top:86px}
+#fixtureinsights .vxDashPanelHead{gap:8px;padding:9px 12px}
+#fixtureinsights .vxDashPanelHead h3{font-size:clamp(16px,2vw,20px)}
+#fixtureinsights .vxDashPanelHead .btn,#fixtureinsights .vxDashFdrControls select{min-height:44px;font-size:14px}
+#fixtureinsights .vxDashFdrControls{display:flex;align-items:center;gap:10px;padding:6px 12px;background:var(--panel);border-bottom:1px solid var(--line);font-size:14px;font-weight:700}
+#fixtureinsights .vxDashFdrControls select{min-width:0;max-width:100%;padding:5px 28px 5px 8px;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:8px;font-family:inherit}
+#fixtureinsights .vxDashCalendarScroll{min-width:0;overflow-x:auto;overscroll-behavior-x:contain;background:#091827;color:#f3f8ff}
+#fixtureinsights .vxDashCalendarScroll:focus-visible,#fixtureinsights :is(button,select,summary):focus-visible{outline:2px solid #70dbe8;outline-offset:-2px}
+#fixtureinsights .rolling-grid{border-collapse:separate;border-spacing:1px;text-align:center;font:750 16px/1.2 var(--vx-font,system-ui,sans-serif);font-variant-numeric:tabular-nums;counter-reset:club-rank}
+#fixtureinsights .rolling-grid [hidden]{display:none!important}
+#fixtureinsights .rolling-grid thead{position:sticky;top:0;z-index:3;background:#091827}
+#fixtureinsights .rolling-grid th{padding:3px 2px;background:#213d55;color:#f3f8ff}
+#fixtureinsights .rolling-grid th[scope=colgroup]{font-size:14px;padding:6px 4px;background:#19334c}
+#fixtureinsights .rolling-grid th.avg{background:#44371e;color:#fff4d7}
+#fixtureinsights .rolling-grid th button[data-sort]{display:block;width:100%;min-height:40px;padding:3px 2px;color:inherit;background:none;border:0;font:750 13px/1.1 var(--vx-font,system-ui,sans-serif);cursor:pointer}
+#fixtureinsights .rolling-grid button[data-direction=asc]::after{content:' ↑';color:#9cf6ca}
+#fixtureinsights .rolling-grid button[data-direction=desc]::after{content:' ↓';color:#9cf6ca}
+#fixtureinsights .rolling-grid tbody tr{counter-increment:club-rank}
+#fixtureinsights .rolling-grid .team{position:sticky;left:0;z-index:2;padding:5px 6px;text-align:left;background:#172e44;color:#f3f8ff;font-size:14px;white-space:normal}
+#fixtureinsights .rolling-grid tbody tr:nth-child(even) .team{background:#203d54}
+#fixtureinsights .rolling-grid .team img{width:19px;height:19px;object-fit:contain;vertical-align:middle;margin:0 4px 0 2px}
+#fixtureinsights .rolling-grid .rank{color:#bdd4e6;margin-right:3px;font-size:12px}
+#fixtureinsights .rolling-grid .rank::before{content:counter(club-rank,decimal-leading-zero)}
+#fixtureinsights .rolling-grid td{padding:0;vertical-align:middle}
+#fixtureinsights .rolling-grid :is(.avg,.blank){font-weight:800}
+#fixtureinsights .rolling-grid .blank{background:#182e46;color:#c1d1df}
+#fixtureinsights .rolling-grid :is(.fixture,.number){display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:100%;min-height:46px;padding:4px 2px;border:0;border-radius:0;font:800 17px/1.15 var(--vx-font,system-ui,sans-serif);font-variant-numeric:tabular-nums}
+#fixtureinsights .rolling-grid .fixture{flex-direction:column;white-space:nowrap;gap:1px}
+#fixtureinsights .rolling-grid .fixture b{font-size:13px}
+#fixtureinsights .rolling-grid .fixture:focus-visible{outline:3px solid #111827;outline-offset:-3px;box-shadow:inset 0 0 0 5px #fff}
+#fixtureinsights .rolling-grid .fixture+.fixture,#fixtureinsights .rolling-grid .number+.number{margin-top:1px}
+/* Rolling FDR export palette. Apply it to rating values only. */
+:is(#fixtureinsights .rolling-grid,#pitch .vxFdrBands) .green{background:#4bc850;color:#000}
+:is(#fixtureinsights .rolling-grid,#pitch .vxFdrBands) .cyan{background:#66d8e8;color:#000}
+:is(#fixtureinsights .rolling-grid,#pitch .vxFdrBands) .grey{background:#e7e7e7;color:#000}
+:is(#fixtureinsights .rolling-grid,#pitch .vxFdrBands) .red{background:#a92c65;color:#fff}
+:is(#fixtureinsights .rolling-grid,#pitch .vxFdrBands) .unknown{background:#c9d5df;color:#111923}
+#fixtureinsights [data-layout=focus] .rolling-grid{width:100%;table-layout:fixed}
+#fixtureinsights .vxDashCalendarScroll[data-layout=focus]{scrollbar-gutter:auto}
+#fixtureinsights [data-layout=focus] .rolling-grid{min-width:0!important;max-width:100%}
+#fixtureinsights [data-layout=focus] .rolling-grid .team{width:36%;overflow-wrap:anywhere}
+#fixtureinsights [data-layout=all] .rolling-grid{width:max-content;min-width:100%}
+#fixtureinsights [data-layout=all] .rolling-grid .team{min-width:140px;max-width:170px}
+#fixtureinsights [data-layout=all] .rolling-grid :is(.rolling-metric,.avg,th[scope=col]){min-width:54px}
+#fixtureinsights .vxDashFdrControls{flex-wrap:wrap}
+#fixtureinsights .vxDashFdrControls>div{display:flex;align-items:center;flex-wrap:wrap;gap:5px}
+#fixtureinsights .vxBoardLegend{padding:6px 10px;text-align:center;font-size:var(--vx-insight-type);color:var(--muted)}
+#fixtureinsights .vxTenWeekGrid :is(th,td,.team){font-size:var(--vx-insight-type);text-align:center}
+#fixtureinsights [data-layout=all] .vxTenWeekGrid{width:100%;min-width:calc(var(--vx-board-columns,10)*108px + 160px);table-layout:fixed}
+#fixtureinsights [data-layout=all] .vxTenWeekGrid .team{width:138px;min-width:0;max-width:none}
+#fixtureinsights [data-week-count="1"] .vxTenWeekGrid .team{width:31%}
+#fixtureinsights [data-layout=all] .vxTenWeekGrid :is(td,th):not(.team){min-width:0}
+#fixtureinsights [data-layout=focus] .vxTenWeekGrid .team{width:31%}
+#fixtureinsights .vxTenWeekGrid th button[data-sort]{min-height:34px;font-size:var(--vx-insight-type)}
+#fixtureinsights .vxTenWeekGrid .avg b{display:block}
+#fixtureinsights .vxBoardFixture{background:#172e44;padding-top:4px}
+#fixtureinsights .vxBoardFixture+.vxBoardFixture{margin-top:2px}
+#fixtureinsights .vxBoardFixture>b{display:block;padding-bottom:4px}
+#fixtureinsights .vxBoardMetrics{display:grid;grid-template-columns:minmax(0,.86fr) minmax(0,1.17fr) minmax(0,1fr);gap:1px}
+#fixtureinsights .vxBoardMetrics span{display:block;white-space:nowrap;padding:4px 1px;font-weight:800}
+#fixtureinsights .vxBoardBlank{display:block;background:#172e44;padding:10px 0;color:#c0d2e1}
+#fixtureinsights .vxHomeGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:12px;margin:0}
+#fixtureinsights .vxHomeGrid>section{min-width:0}
+#fixtureinsights #homeHistory{grid-column:1/-1}
+#fixtureinsights :is(.vxHomeScroll,.teamTable){max-width:100%;overflow:auto}
+#fixtureinsights .vxInsightsMatrix summary{font-size:15px;font-weight:750;min-height:44px;padding:12px 4px;cursor:pointer}
+@media(max-width:960px){
+ #fixtureinsights .vxInsightCardPicker{display:flex;gap:4px;flex-wrap:wrap;margin:0 0 8px}
+ #fixtureinsights .vxInsightCardPicker button{flex:1;min-width:max-content;min-height:40px}
+ #fixtureinsights .vxInsightCards{grid-template-columns:1fr}
+ #fixtureinsights .vxInsightCards>section{display:none}
+ #fixtureinsights .vxInsightCards[data-mobile-view=homePrice]>#homePrice,
+ #fixtureinsights .vxInsightCards[data-mobile-view=homeTop]>#homeTop,
+ #fixtureinsights .vxInsightCards[data-mobile-view=homeTr]>#homeTr{display:flex}
+ #fixtureinsights #homeTr .vxInsightStatTable :is(th,td):first-child{width:48%}
+}
+.footer #tabsBottom{grid-template-columns:repeat(7,minmax(0,1fr))}
+.footer #tabsBottom .tab[data-tab=fixtureinsights]{--nav-accent:#79eac0}
+@media(max-width:560px){
+ .footer #tabsBottom{grid-template-columns:1fr 1.15fr .8fr 1fr 1fr 1.2fr .85fr;gap:2px}
+ .footer #tabsBottom button.tab{padding-inline:0;white-space:normal}
+ .footer #tabsBottom .tab span{max-width:100%;overflow-wrap:anywhere}
+}
+@media(max-width:380px){.footer #tabsBottom button.tab{font-size:8px!important;letter-spacing:0}}
+@media(max-width:400px){
+ #fixtureinsights .rolling-grid .team img{display:none}
+ #fixtureinsights .rolling-grid .team{font-size:13px}
+ #fixtureinsights .rolling-grid th button[data-sort]{font-size:12px}
+}
+
+#pitch .vxDashNav{display:flex;align-items:center;gap:3px}
+#pitch .vxDashNav button{border:1px solid var(--line);background:var(--panel2);color:var(--text);border-radius:6px;min-width:32px;height:32px;font-size:22px;line-height:1;padding:0;cursor:pointer}
+#pitch .vxDashNav button:disabled{opacity:.35}
+#pitch .vxDashNav button:focus-visible{outline:2px solid var(--vx-accent)}
+#pitch .vxHomeTop .scorebar .miniK b{font-size:clamp(10px,1.4vw,19px)}
+#pitch .homeSquad[data-vx-dash-week=other]>:not(#vxDashOther){display:none!important}
+#pitch #vxDashOther:empty{display:none}
+#mpProfile .mp-profileclose{position:fixed!important;top:max(8px,env(safe-area-inset-top));right:max(8px,env(safe-area-inset-right));width:40px;height:40px;z-index:10005;display:grid;place-items:center;box-shadow:0 2px 12px #0005}
+#mpProfile .mp-profileclose:focus-visible{outline:3px solid #47df81;outline-offset:2px}
+#mpProfile .mp-profhero{padding-right:46px}
+
+#pitch #vxDashOther .vxFutureHeading h2{color:#47df81!important}
+#pitch #vxDashOther .vxFutureHeading .vxFutureOptimize{background:#087d60;color:#fff;border-color:#49ba92}
+#pitch #vxDashOther .vxFutureHeading .vxFutureOptimize:disabled{opacity:.5;cursor:default}
+#pitch #vxDashOther .vxFutureNote{min-height:14px;padding:2px 2px 4px;line-height:1.2}
+#pitch #vxDashOther .pitchWrap>.vxFuturePoints{position:absolute;top:5px;right:5px;z-index:7;display:grid!important;gap:2px;align-content:center;text-align:center;box-sizing:border-box;min-width:65px;max-width:80px;min-height:36px;padding:3px 5px;border:1px solid #c7e6c9;border-radius:7px;background:#182c35;color:#fff;box-shadow:0 1px 4px #0004}
+#pitch #vxDashOther .vxFuturePoints small{font-size:8px;font-weight:800;color:#b8ebcf;white-space:nowrap}
+#pitch #vxDashOther .vxFuturePoints b{font-size:16px;line-height:1;font-variant-numeric:tabular-nums}
+#pitch .homeSquad[data-home-view=list] #vxDashOther .pitchWrap>.vxFuturePoints{position:relative;top:auto;right:auto;margin:0 0 4px auto;width:max-content}
+
+#pitch .homeSquad .vxChipClose{display:grid!important;place-items:center;position:relative;z-index:9;margin:3px 3px 3px auto;box-sizing:border-box;width:36px;height:36px;padding:0;border:1px solid #ffffff99;border-radius:8px;background:#182c35;color:#fff;font:600 25px/1 system-ui;cursor:pointer;box-shadow:0 1px 4px #0004}
+#pitch .homeSquad .pitchWrap>.vxChipClose{position:absolute;top:5px;right:5px;margin:0}
+#pitch .homeSquad[data-home-view=list] .pitchWrap>.vxChipClose{position:relative;top:auto;right:auto;margin:0 0 4px auto}
+#pitch .homeSquad .vxChipClose:focus-visible{outline:2px solid #ffe39b;outline-offset:2px}
+#pitch .vxDashNotice{padding:14px 9px;text-align:center}
+#pitch .homeHero{gap:9px;align-items:stretch!important}
+#pitch .homeSquad .pitchWrap{background:repeating-linear-gradient(180deg,#55ad58 0 12.5%,#469e4e 12.5% 25%)!important;border:3px solid #49b9b3!important}
+#pitch .homeSquad .benchBox{background:#539f62!important;border-color:#49b9b3!important}
+#pitch .homeSquad .pCard .vxHomePortrait .stat{background:#36013a!important;color:#fff!important}
+#pitch .homeSquad[data-home-view=list] .pitchWrap{background:var(--panel)!important}
+#pitch .vxDashMatches{--vx-fixture-type:clamp(14px,1.1vw,16px);margin:0;min-width:0;padding:0;overflow:hidden;align-self:start;display:flex;flex-direction:column}
+#pitch .vxDashPanelHead{display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border-bottom:1px solid var(--line)}
+#pitch .vxDashPanelHead h3{font-size:14px;margin:0;color:var(--text)}
+#pitch .vxDashPanelHead .btn{font-size:11px;min-height:28px;padding:4px 8px}
+#pitch .vxDashMatchList{overflow:visible}
+#pitch .vxDashDay{padding:3px 10px;background:var(--panel2);color:var(--text);text-align:left;font:750 12px/1.25 var(--vx-font,system-ui,sans-serif)}
+#pitch .vxDashFixtureGroup{margin:0;padding:5px 10px;font-size:13px;line-height:1.2}
+#pitch .vxDashMatch{padding:3px 8px;border-bottom:1px solid var(--line)}
+#pitch .vxDashMatch:last-child{border-bottom:0}
+#pitch .vxDashMatchLine{display:grid;grid-template-columns:minmax(0,1fr) minmax(64px,18%) minmax(0,1fr);gap:5px;align-items:center}
+#pitch .vxDashClub{display:flex;align-items:center;gap:5px;min-width:0;font-size:var(--vx-fixture-type);font-weight:750;line-height:1.25}
+#pitch .vxDashClub:first-child{flex-direction:row-reverse;text-align:right}
+#pitch .vxDashClub img{width:21px;height:21px;object-fit:contain;flex:none}
+#pitch .vxDashClub span{overflow-wrap:anywhere}
+#pitch .vxDashScore{display:flex;justify-content:center;align-items:center;gap:3px;background:var(--panel2);border-radius:5px;padding:3px 2px;text-align:center;font-variant-numeric:tabular-nums}
+#pitch .vxDashScore b{font-size:var(--vx-fixture-type);line-height:1.2;white-space:nowrap}
+#pitch .vxDashScore small{color:var(--muted);font-size:10px}
+#pitch .vxDashMatches .vxDashPanelHead h3{font-size:17px}
+#pitch .vxDashMatches .vxDashPanelTools{display:flex;align-items:center;gap:4px}
+#pitch .vxDashMatches .vxDashPanelHead .btn{min-height:40px;font-size:13px}
+#pitch .vxDashMatches .vxDashPanelHead h3{white-space:nowrap}
+#pitch .vxHomeMarket{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,3fr);gap:4px;padding:4px;background:#0b131e;container-type:inline-size}
+#pitch .vxHomeMarket table{width:100%;min-width:0;table-layout:fixed;border-collapse:separate;border-spacing:1px;text-align:center;color:#f3f8ff;font:750 clamp(11px,.95vw,14px)/1.12 var(--vx-font,system-ui,sans-serif);font-variant-numeric:tabular-nums}
+#pitch .vxHomeMarket caption{height:23px;padding:4px 3px;color:#81edf4;background:#111d2b;text-align:left;font-size:clamp(10px,.9vw,13px);line-height:1.15;white-space:nowrap}
+#pitch .vxHomeMarket thead th{height:32px;padding:1px;background:#213c54;color:#eff7ff;font-size:clamp(9px,.82vw,12px);line-height:1.05}
+#pitch .vxHomeMarket tbody :is(th,td){padding:2px 1px;background:#111d2b;white-space:nowrap;font-size:inherit;text-align:center}
+#pitch .vxHomeMarket tbody tr:nth-child(even) :is(th,td){background:#14283b}
+#pitch .vxMarketTeams thead th:nth-child(1){width:8%}
+#pitch .vxMarketTeams thead th:nth-child(2){width:49%}
+#pitch .vxMarketTeams[data-comparison=true] thead th:nth-child(2){width:43%}
+#pitch .vxMarketTeams .vxMarketRank{font-size:.83em;color:#afc3d5}
+#pitch .vxMarketClub{display:flex;flex-wrap:wrap;align-items:center;gap:0 4px;justify-content:flex-start;padding-inline:3px;min-width:0;text-align:left}
+#pitch .vxMarketClub .vxDashClub{flex:none;flex-direction:row;font:inherit;gap:3px}
+#pitch .vxMarketClub .vxDashClub img{width:15px;height:15px}
+#pitch .vxMarketOpponent{white-space:normal;color:#c4d6e8;font-size:.86em}
+#pitch .vxHomeMarket tbody td.green{background:#47df81;color:#091424}
+#pitch .vxHomeMarket tbody td.cyan{background:#61d9f1;color:#091424}
+#pitch .vxHomeMarket tbody td.grey{background:#d8dee9;color:#091424}
+#pitch .vxHomeMarket tbody td.red{background:#da265c;color:#fff}
+#pitch .vxHomeMarket tbody td.unknown{background:#8796a8;color:#091424}
+#pitch .vxHomeMarket tbody td.vxMarketDelta.above{background:#123024;color:#a1f4bc}
+#pitch .vxHomeMarket tbody td.vxMarketDelta.below{background:#351926;color:#ffb0bd}
+#pitch .vxMarketScores tbody td:nth-child(2){color:#ffda87}
+#pitch .vxHomeMarketNote{margin:0;padding:5px 8px;color:var(--muted);font-size:11px;font-weight:650}
+@media(min-width:850px) and (max-height:840px){
+ #pitch .vxHomeMarket tbody :is(th,td){padding-block:0;border-bottom:0}
+ #pitch .vxHomeMarket caption{height:21px}
+ #pitch .vxHomeMarket thead th{height:28px}
+}
+@container(max-width:450px){
+ #pitch .vxMarketClub{display:grid;gap:1px}
+}
+@media(max-width:410px){
+ #pitch .vxMarketClub{gap:2px;padding-inline:1px}
+ #pitch .vxMarketClub .vxDashClub img{width:12px;height:12px}
+ #pitch .vxMarketScores caption{white-space:normal}
+}
+@media(max-width:350px){#pitch .vxMarketClub .vxDashClub img{display:none}}
+#pitch .homeMatrix{height:auto!important;max-height:none!important;margin:10px 0}
+#pitch .homeMatrix #teamMatrix{height:auto!important}
+#pitch .homeMatrix #teamMatrix .teamTable{max-height:580px!important}
+#pitch .vxHomeGrid{gap:9px!important;margin-top:8px}
+#pitch .vxHomeGrid .hpHead{min-height:38px!important;padding:7px 8px!important}
+#pitch .vxHomeGrid .hpHead h3{font-size:13px!important;letter-spacing:0!important;text-transform:none!important;color:var(--text)!important;filter:none!important}
+#pitch .vxHomeGrid .hpChip,#pitch .vxHomeGrid .hpSeg button{font-size:11px!important;padding:4px 6px!important;min-height:26px!important}
+#pitch .vxHomeGrid .vxHomeTable th,#pitch .vxHomeGrid .vxHomeTable td{font-size:12px!important;padding:5px 3px!important}
+#pitch .vxHomeGrid .vxHomeTable th{font-size:10px!important}
+#pitch .vxHomeGrid .vxHomeTable .vxPlayer img{width:31px!important;height:36px!important;flex-basis:31px!important}
+#pitch .vxHomeGrid .vxHomeTable .vxPlayer b{font-size:12px!important}
+#pitch .vxHomeGrid .vxHomeTable .vxPlayer small{font-size:10px!important}
+#pitch .vxHomeGrid .vxHomeTable td>b,#pitch .vxHomeGrid .vxHomeTable .vxClub b{font-size:12px!important}
+#pitch .vxHomeGrid #homeHistory{grid-column:1/-1}
+@media(min-width:850px){#pitch .homeHero{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+@media(min-width:1100px){#pitch .vxHomeGrid{grid-template-columns:repeat(3,minmax(0,1fr))!important}}
+@media(max-width:849px){#pitch .homeHero{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:639px){#pitch .vxDashNav h2{font-size:clamp(15px,3.8vw,20px);white-space:nowrap}#pitch .vxHomeFuture{font-size:10px}}
+
+"""
+CSS = r"""
+/* Home: compact original Vortex styling; existing metrics and fixture bands retained. */
+#pitch .vxHomeTop{background:linear-gradient(135deg,var(--panel),var(--panel2));border:1px solid var(--line);border-radius:14px;padding:5px 8px;margin:3px 0 4px}
+#pitch .vxHomeTop{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"heading action" "metrics metrics";align-items:center;gap:3px 8px}
+#pitch .vxHomeHeadline{grid-area:heading;min-width:0;margin:0}
+#pitch .vxHomeTop .scorebar{grid-area:metrics;min-width:0;grid-template-columns:repeat(5,minmax(0,1fr))}
+#pitch .vxHomeFuture{grid-area:action;justify-self:end}
+@media(min-width:640px){
+ #pitch .vxHomeTop{grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"heading metrics action"}
+ #pitch .vxHomeHeadline h2{white-space:nowrap}
+}
+#pitch .vxHomeHeadline small{display:block;font-size:9px;font-weight:800;letter-spacing:.1em;color:var(--muted)}
+#pitch .vxHomeHeadline h2{margin:1px 0;font-size:clamp(19px,2vw,27px);line-height:1.15;letter-spacing:-.02em}
+#pitch .vxHomeFuture{min-height:34px;white-space:nowrap;font-size:12px;padding:5px 8px}
+#pitch .vxHomeTop .scorebar{margin:0;gap:0;background:var(--panel);border:1px solid var(--line);border-radius:9px;overflow:hidden;min-height:36px}
+#pitch .vxHomeTop .scorebar .miniK{border:0;border-radius:0;background:transparent;padding:4px 2px;min-width:0;box-shadow:none}
+#pitch .vxHomeTop .scorebar .miniK+.miniK{border-left:1px solid var(--line)}
+#pitch .vxHomeTop .scorebar .miniK b{font-size:clamp(11px,1.6vw,20px);line-height:1.2;overflow-wrap:anywhere}
+#pitch .vxHomeTop .scorebar .miniK span{font-size:9px;letter-spacing:0;line-height:1.2}
+#pitch .homeHero{gap:10px;margin:6px 0 9px}
+#pitch .homeSquad{gap:5px;padding:5px;min-width:0;border:1px solid var(--line);border-radius:13px;background:var(--panel)}
+#pitch .homeSquad .pitchHead{display:flex;flex-wrap:nowrap;gap:6px;align-items:center;justify-content:space-between;min-width:0}
+#pitch .homeSquad .pitchHead h2{font-size:clamp(12px,3.4vw,15px)!important;line-height:1.2!important;margin:0;letter-spacing:.35px;white-space:nowrap;flex:1 1 auto}
+#pitch .homeSquad .pitchHead .vxHomeResetTools{flex:0 0 auto;display:flex;align-items:center;gap:4px;margin-left:auto}
+#pitch .homeSquad .pitchHead .vxHomeReset{font-size:11px!important;min-height:32px;padding:4px 11px!important;white-space:nowrap;text-transform:none;line-height:1.15}
+#pitch .homeSquad .pitchHead .vxHomeReset:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+#pitch .homeSquad .pitchHead .vxHomeLineupTool{display:inline-flex;align-items:center;justify-content:center;gap:3px;min-width:30px;min-height:32px;padding:3px 5px!important;font-size:11px!important;line-height:1.1;white-space:nowrap}
+#pitch .homeSquad .pitchHead .vxHomeToolIcon{font-size:14px;line-height:1}
+#modal .vxManualHead{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;background:var(--panel,#081725)}
+#modal .vxManualHead h2{font-size:clamp(12px,3.4vw,17px);margin:0}
+#modal .vxManualTools{display:flex;align-items:center;gap:6px;flex:none}
+#modal .vxManualTools button{display:grid;place-items:center;width:38px;height:38px;padding:0!important;flex:none}
+#modal .vxManualClose{font-size:24px;line-height:1}
+#pitch .homeSquad .pitchHead .vxHomeLineupTool:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+@media(max-width:520px){#pitch .homeSquad .pitchHead{gap:3px}#pitch .homeSquad .pitchHead .vxHomeResetTools{gap:3px}#pitch .homeSquad .pitchHead .vxHomeLineupTool{padding:3px 4px!important}#pitch .homeSquad .pitchHead .vxHomeToolLabel{display:none}#pitch .homeSquad .pitchHead .vxHomeReset{padding:4px 7px!important}}
+@media(min-width:850px) and (max-width:1200px){#pitch .homeSquad .pitchHead .vxHomeToolLabel{display:none}}
+#pitch .vxHomeModes{display:flex;gap:2px;border:1px solid var(--line);background:var(--panel2);border-radius:8px;padding:2px}
+#pitch .vxHomeModes button{border:0;background:transparent;color:var(--text);font:inherit;font-size:11px;font-weight:750;min-height:30px;min-width:44px;padding:3px 6px;border-radius:6px;cursor:pointer}
+#pitch .vxHomeModes button[aria-pressed=true]{background:#087d60;color:#fff}
+#pitch .homeSquad{--vx-home-card-width:clamp(48px,12vw,104px);--vx-home-card-height:clamp(78px,17vw,114px)}
+#pitch .homeSquad .pitchWrap{height:calc(4 * var(--vx-home-card-height) + 34px)!important;min-height:0!important;max-height:none!important;border:2px solid #4d9d8c!important;border-radius:12px!important;background:repeating-linear-gradient(180deg,#207951 0 12.5%,#186748 12.5% 25%)!important;box-shadow:inset 0 0 18px #0c392844!important;overflow:hidden}
+#pitch .homeSquad .pitchRows{position:absolute;inset:8px 4px!important;display:grid!important;grid-template-rows:repeat(4,minmax(0,1fr))!important;gap:3px!important;align-items:center}
+#pitch .homeSquad .pitchRow{display:flex!important;justify-content:space-evenly!important;align-items:center!important;gap:3px!important;padding:0!important;min-width:0}
+#pitch .homeSquad .pitchRows .pCard,#pitch .homeSquad .benchRow .pCard{position:relative;display:flex!important;flex-direction:column!important;align-items:stretch!important;justify-content:flex-end!important;flex:0 1 var(--vx-home-card-width);width:var(--vx-home-card-width);max-width:calc((100% - 12px)/5);height:var(--vx-home-card-height)!important;min-height:0!important;min-width:0;gap:0!important;padding:0!important;border:1px solid #c5f4d960!important;border-radius:7px!important;background:#ffffff12!important;box-shadow:none!important;overflow:hidden}
+#pitch .homeSquad .pCard.risk{border-color:#ffcc66!important}
+#pitch .homeSquad .pCard.out{border-color:#f05b71!important}
+#pitch .homeSquad .pCard .vxHomePortrait{position:relative;min-height:0;flex:1 1 auto;width:100%;overflow:hidden;display:flex;align-items:flex-end;justify-content:center}
+#pitch .homeSquad .pCard .vxHomePortrait .photo{flex:1 1 auto!important;width:100%!important;height:100%!important;max-height:none!important;min-height:0;object-fit:contain!important;object-position:center bottom!important;border-radius:5px 5px 0 0!important;filter:none!important}
+#pitch .homeSquad .pCard .vxHomePortrait .badge{position:absolute!important;top:2px;left:2px;right:auto;width:clamp(11px,3vw,18px)!important;height:clamp(11px,3vw,18px)!important;z-index:2;object-fit:contain}
+#pitch .homeSquad .pCard .vxHomePortrait .stat{position:absolute!important;right:2px;bottom:2px;width:auto!important;height:auto!important;min-width:22px;max-width:100%;padding:2px 4px!important;line-height:1.15!important;border:1px solid #e7d69a99;border-radius:12px!important;background:#172735!important;color:#fff!important;font-size:clamp(10px,1vw,13px)!important;font-variant-numeric:tabular-nums;z-index:3}
+#pitch .homeSquad .pCard .arm{z-index:5;top:2px;right:2px;background:#172735!important;border-color:#f1d99a!important}
+#pitch .homeSquad .pCard .nm{flex:0 0 auto!important;width:100%;height:auto!important;min-height:15px;padding:2px 1px!important;font-size:clamp(9px,1vw,12px)!important;line-height:1.15!important;background:#f5f9f7!important;color:#102b2e!important}
+#pitch .homeSquad .pCard .fix{display:flex!important;flex:0 0 auto!important;justify-content:center;align-items:center;gap:1px;padding:0!important;width:100%;height:auto!important;min-height:14px;font-size:clamp(8px,.9vw,11px)!important;line-height:1.15!important;background:#dceee4!important;color:#122d2a!important;white-space:nowrap;overflow-x:auto;scrollbar-width:none}
+#pitch .homeSquad .pCard .fix>.vxHomeFixture{display:block;flex:1 0 auto;white-space:nowrap;padding:2px 1px;font-size:inherit;font-weight:800;border-radius:0}
+#pitch .homeSquad .benchBox{background:#1b6249!important;border:1px solid #4d9d8c!important;border-radius:10px!important;filter:none!important;padding:5px!important;margin:0!important}
+#pitch .vxHomeBench{margin:0 0 4px;color:#e7f6ee;font-size:11px;text-transform:uppercase;letter-spacing:.07em;text-align:center}
+#pitch .homeSquad .benchRow{display:flex!important;justify-content:space-evenly!important;gap:4px!important;align-items:stretch}
+#pitch .homeSquad .benchRow .pCard{height:calc(var(--vx-home-card-height) + 10px)!important;max-width:calc((100% - 12px)/4)}
+#pitch .homeSquad .benchLabel{order:-1;flex:none;font-size:9px!important;line-height:1.2;padding:1px 0;background:#dceee4!important;color:#193b32!important}
+#pitch .homeSquad .sourceLine{font-size:10px;gap:3px;flex-wrap:wrap}
+#pitch .homeSquad .manualDetails{margin:0}
+#pitch .homeSquad .pitchHead{flex-wrap:wrap}
+#pitch .homeSquad .vxHomeIdentity{display:flex;flex:0 1 auto;align-items:center;gap:6px;min-width:0}
+#pitch .homeSquad .vxHomeIdentity h2{flex:none;white-space:nowrap}
+#pitch .homeSquad .vxHomeManager{display:flex;flex:0 1 auto;min-width:0;position:relative}
+#pitch .homeSquad .vxManagerSaved{position:absolute;top:-4px;right:-4px;display:grid;place-items:center;width:14px;height:14px;border-radius:50%;background:#71e9a0;color:#08231b;font-size:10px;font-weight:850;line-height:1;pointer-events:none}
+#pitch .homeSquad .vxHomeManager:focus-within .vxManagerSaved{display:none}
+#pitch .homeSquad .vxHomeManager #pitchManager{width:clamp(83px,10vw,116px)!important;max-width:100%;min-width:0!important;margin:0!important;min-height:32px!important;padding:4px 6px!important;font-size:13px!important;line-height:1.2;box-sizing:border-box;font-variant-numeric:tabular-nums}
+#pitch .homeSquad .vxHomeManager #pitchManager:focus-visible{outline:2px solid var(--vx-accent,#5ddce7);outline-offset:1px}
+#pitch .homeSquad #vxDashOther .sectionHead{flex-wrap:wrap}
+@media(max-width:350px){#pitch #vxDashOther .vxFutureHeading .vxHomeIdentity{gap:3px}#pitch #vxDashOther .vxFutureHeading .vxHomeManager #pitchManager{width:86px!important;padding-inline:3px!important}#pitch #vxDashOther .vxFutureHeading .vxHomeReset{padding:3px 4px!important;font-size:10px!important;min-width:0!important}#pitch #vxDashOther .vxFutureHeading .vxHomeResetTools{gap:2px!important}}
+@media(max-width:520px){#pitch .homeSquad .vxHomeIdentity{gap:4px}#pitch .homeSquad .vxHomeManager #pitchManager{font-size:16px!important;width:90px!important}}
+#pitch .homeSquad[data-home-view=list] .pitchWrap{height:auto!important;background:var(--panel)!important;padding:4px!important;border:1px solid var(--line)!important}
+#pitch .homeSquad[data-home-view=list] .pitchWrap:before,#pitch .homeSquad[data-home-view=list] .pitchWrap:after,#pitch .homeSquad[data-home-view=list] .pitchWrap>:not(.pitchRows){display:none}
+#pitch .homeSquad[data-home-view=list] .pitchRows{position:relative;inset:auto!important;display:flex!important;flex-direction:column;align-items:stretch;gap:3px}
+#pitch .homeSquad[data-home-view=list] .pitchRow,#pitch .homeSquad[data-home-view=list] .benchRow{display:flex!important;flex-direction:column;align-items:stretch!important;gap:3px!important}
+#pitch .homeSquad[data-home-view=list] .pCard{display:grid!important;grid-template-columns:56px minmax(0,1fr) minmax(52px,.6fr);width:100%!important;max-width:none!important;flex:none!important;height:48px!important;align-items:center!important;gap:5px!important;background:var(--panel2)!important;border-color:var(--line)!important}
+#pitch .homeSquad[data-home-view=list] .pCard .vxHomePortrait{height:46px}
+#pitch .homeSquad[data-home-view=list] .pCard .nm{background:transparent!important;color:var(--text)!important;text-align:left;font-size:12px!important}
+#pitch .homeSquad[data-home-view=list] .pCard .fix{border-radius:5px;margin-right:3px;width:auto}
+#pitch .homeSquad[data-home-view=list] .pCard .benchLabel{position:absolute;top:1px;left:1px;z-index:4}
+#pitch .homeSquad[data-home-view=list] .pCard .arm{left:40px;right:auto}
+#pitch .homeSquad:not([data-home-view=list]) .pitchWrap{border-color:#53ac5d!important;background:linear-gradient(120deg,#08f0ff,#6479ff 68%,#904cff)!important;box-shadow:none!important}
+#pitch .homeSquad:not([data-home-view=list]) .pitchWrap::before{inset:0;border:0;clip-path:polygon(14% 5%,86% 5%,100% 78%,100% 100%,0 100%,0 78%);background:linear-gradient(transparent 79%,#fffd 79% 79.4%,transparent 79.4%),repeating-linear-gradient(#5db867 0 10%,#53ac5d 10% 20%)}
+#pitch .homeSquad:not([data-home-view=list]) .pitchWrap::after,#pitch .homeSquad:not([data-home-view=list]) .centreCircle{display:none}
+#pitch .homeSquad:not([data-home-view=list]) :is(.boxTop,.boxBottom,.goalTop,.goalBottom){border-color:#fffd}
+#pitch .homeSquad:not([data-home-view=list]) .boxTop{top:15%;left:32%;right:32%;height:9%;border:0;border-bottom:2px solid #fffd}
+#pitch .homeSquad:not([data-home-view=list]) .goalTop{top:8%;left:42%;right:42%;height:9%;border:2px solid #fffc;background:repeating-linear-gradient(45deg,#fff6 0 1px,transparent 1px 7px),repeating-linear-gradient(-45deg,#fff6 0 1px,transparent 1px 7px)}
+#pitch .homeSquad:not([data-home-view=list]) .boxBottom{top:79%;bottom:auto;height:18%;left:39%;right:39%;border:2px solid #fffd}
+#pitch .homeSquad:not([data-home-view=list]) .goalBottom{display:none}
+#pitch .homeSquad:not([data-home-view=list]) .pCard:not(.risk,.out){border-color:transparent!important;background:transparent!important}
+#pitch .homeSquad:not([data-home-view=list]) .vxHomePortrait::before{content:'';position:absolute;inset:35% 0 0;border:1px solid #ffffff66;border-radius:7px 7px 0 0;background:#ffffff24}
+#pitch .homeSquad:not([data-home-view=list]) .vxHomePortrait .photo{position:relative}
+#pitch .homeSquad:not([data-home-view=list]) .vxHomePortrait .badge{display:none}
+#pitch .homeSquad:not([data-home-view=list]) .pCard :is(.stat,.arm){background:#37003c!important;color:#fff!important;border-color:#fff!important}
+#pitch .homeSquad .pCard .nm{text-shadow:none!important}
+#pitch .homeSquad:not([data-home-view=list]) .pCard .nm{background:#fff!important;color:#000!important}
+#pitch .homeSquad:not([data-home-view=list]) .benchBox{background:#74b27d!important;border-color:#53ac5d!important;padding:3px!important}
+#pitch .homeSquad:not([data-home-view=list]) :is(.benchLabel,.vxHomeBench){background:none!important;color:#37003c!important}
+@media(min-width:850px){
+ #pitch .homeSquad{--vx-home-card-height:clamp(64px,calc((100dvh - 330px)/5),104px)}
+ #pitch .homeSquad .pitchWrap{height:calc(4 * var(--vx-home-card-height) + 24px)!important}
+ #pitch .homeSquad .benchRow .pCard{height:var(--vx-home-card-height)!important}
+}
+@media(max-width:650px){
+ body:has(#pitch.active) .shell{padding-inline:5px!important}
+ body:has(#pitch.active) .top:not(:has(.vxBrand)){display:flex!important;flex-wrap:nowrap!important;align-items:center!important;gap:5px!important;padding:3px 5px!important;min-height:48px!important;height:auto!important}
+ body:has(#pitch.active) .top:not(:has(.vxBrand)) .brand{min-width:0;flex:1;gap:4px}
+ body:has(#pitch.active) .top:not(:has(.vxBrand)) .brandLogo{width:58px!important;max-height:40px;object-fit:contain}
+ body:has(#pitch.active) .top .wordmark{font-size:12px!important;letter-spacing:0!important;white-space:nowrap}
+ body:has(#pitch.active) .top .brandText small{display:none!important}
+ body:has(#pitch.active) .top .topActions{flex-wrap:nowrap!important;gap:3px!important;flex:none}
+ body:has(#pitch.active) .top .themeSw{padding:2px!important;gap:1px!important}
+ body:has(#pitch.active) .top .themeSw button{width:26px!important;min-width:26px!important;height:28px!important}
+ body:has(#pitch.active) .top .livepill{font-size:8px!important;padding:3px 4px!important}
+ body:has(#pitch.active) .footer #tabsBottom .tab{min-height:44px!important;font-size:clamp(8px,2.25vw,11px)!important;letter-spacing:0;text-transform:none}
+ #pitch .homeSquad{--vx-home-card-width:clamp(50px,17vw,84px);--vx-home-card-height:clamp(76px,22vw,101px);padding:3px}
+ #pitch .homeSquad .pitchRows{inset:5px 2px!important;gap:2px!important}
+ #pitch .homeSquad .pitchWrap{height:calc(4 * var(--vx-home-card-height) + 20px)!important}
+ #pitch .vxHomeTop{padding:6px}
+ #pitch .homeSquad .pCard .nm{font-size:10px!important}
+}
+@media(max-width:350px){body:has(#pitch.active) .top:not(:has(.vxBrand)) .brandLogo{width:42px!important}body:has(#pitch.active) .top .wordmark{font-size:10px!important}#pitch .homeSquad .pCard .nm{font-size:9px!important}}
+"""
+
+TOOLBAR_CSS = r"""
+
+/* Home compact gameweek toolbar and chip summary. */
+#pitch .vxHomeTop{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"heading action" "metrics metrics";column-gap:4px;row-gap:3px;padding-block:4px}
+#pitch .vxHomeHeadline{min-width:0}
+#pitch .vxHomeHeadline small{font-size:8px;line-height:1.15;letter-spacing:.045em}
+#pitch .vxDashNav{gap:3px;white-space:nowrap}
+#pitch .vxDashNav h2{font-size:clamp(14px,2vw,24px);line-height:1.1;margin:0;white-space:nowrap}
+#pitch .vxHomeActions{grid-area:action;display:flex;align-items:center;gap:4px;min-width:0;justify-self:end;white-space:nowrap}
+#pitch .vxHomeActions .vxHomeFuture{min-height:29px;height:29px;font-size:11px;padding:2px 6px;line-height:1.1}
+#pitch .vxHomeActions .vxHomeModes{display:flex;flex:none;align-items:center;gap:3px;padding:0;border:0;border-radius:0;background:transparent}
+#pitch .vxHomeActions .vxHomeModes button{box-sizing:border-box;display:grid;place-items:center;min-width:30px;width:30px;min-height:29px;height:29px;padding:3px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--muted)}
+#pitch .vxHomeActions .vxHomeModes button[aria-pressed=true]{background:#087d60;color:#fff;border-color:#49ba92}
+#pitch .vxHomeActions .vxHomeModes button:disabled{opacity:.5;cursor:default}
+#pitch .vxHomeActions .vxHomeModes button:focus-visible{outline:2px solid var(--vx-accent);outline-offset:1px}
+#pitch .vxModeDivider{display:block;flex:none;width:1px;height:18px;background:#cda751}
+#pitch .vx-mode-icon{display:block;position:relative;box-sizing:border-box;width:21px;height:15px}
+#pitch .vx-mode-pitch{color:white;border:1px solid currentColor;border-radius:2px;background:#16854c;box-shadow:0 0 0 1px #16854c}
+#pitch .vx-mode-pitch:before{content:"";position:absolute;left:50%;top:0;bottom:0;width:1px;background:currentColor}
+#pitch .vx-mode-pitch:after{content:"";position:absolute;width:6px;height:6px;border:1px solid currentColor;border-radius:50%;left:50%;top:50%;transform:translate(-50%,-50%)}
+html[data-theme=light] #pitch .vx-mode-pitch{background:#087d46;box-shadow:0 0 0 1px #087d46}
+#pitch .vx-mode-list:before{content:"";position:absolute;left:6px;right:1px;top:2px;height:2px;border-radius:1px;background:currentColor;box-shadow:0 5px currentColor,0 10px currentColor}
+#pitch .vx-mode-list:after{content:"";position:absolute;left:0;top:2px;width:2px;height:2px;border-radius:50%;background:currentColor;box-shadow:0 5px currentColor,0 10px currentColor}
+#pitch .vxHomeMetrics{grid-area:metrics;display:grid;grid-template-columns:minmax(0,1fr) clamp(100px,32%,240px);gap:5px;align-items:stretch;min-width:0}
+#pitch .vxHomeMetrics .scorebar{grid-area:auto;width:100%;max-width:700px;grid-template-columns:repeat(5,minmax(0,1fr));height:auto;min-height:36px;align-self:stretch}
+#pitch .vxHomeMetrics .scorebar .miniK{padding:3px 2px;min-width:0}
+#pitch .vxHomeMetrics .scorebar .miniK b{font-size:clamp(10px,1.25vw,17px);line-height:1.15}
+#pitch .vxHomeMetrics .scorebar .miniK span{font-size:clamp(7px,.8vw,10px);line-height:1.05;letter-spacing:0}
+#pitch .vxHomeChipStrip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;margin:0;min-width:0;align-self:stretch}
+#pitch .vxHomeChipStrip .homeChip{box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:1px;min-width:0;min-height:36px;margin:0;padding:2px 1px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--text);text-align:center}
+#pitch .vxHomeChipStrip button.homeChip{appearance:none;font:inherit;cursor:pointer}
+#pitch .vxHomeChipStrip button.homeChip:disabled{opacity:1;cursor:default}
+#pitch .vxHomeChipStrip button.homeChip:focus-visible{outline:2px solid #d9ad58;outline-offset:2px}
+#pitch .vxHomeChipStrip .homeChip.used{border-color:#d75668}
+#pitch .vxHomeChipStrip .homeChip.unused{border-color:#36b480}
+#pitch .vxHomeChipStrip .homeChip.unknown{border-color:var(--line)}
+#pitch .vxHomeChipStrip .vxHomeChipImage{display:block;object-fit:contain;width:min(100%,46px);height:clamp(24px,3.5vw,46px);max-width:100%;background:transparent;filter:none;opacity:1;flex:none}
+#pitch .vxHomeChipStrip .homeChip small{white-space:nowrap}
+#pitch .vxHomeChipStrip .homeChip{background:var(--panel);box-shadow:none}
+html[data-theme=light] #pitch .vxHomeChipStrip .homeChip{background:var(--panel)}
+#pitch .vxHomeChipStrip .homeChip small{font-size:clamp(7px,.8vw,10px);font-weight:750;line-height:1.1;margin:0;color:var(--muted)}
+@media(max-width:420px){
+ #pitch .vxHomeTop{padding-inline:4px;column-gap:3px}
+ #pitch .vxDashNav{gap:2px}
+ #pitch .vxDashNav button{min-width:24px;width:24px;height:27px}
+ #pitch .vxDashNav h2{font-size:clamp(12px,3.5vw,15px)}
+ #pitch .vxHomeActions{gap:3px}
+ #pitch .vxHomeActions .vxHomeModes{gap:2px}
+ #pitch .vxHomeActions .vxHomeModes button{min-width:26px;width:26px;height:27px;min-height:27px;padding:2px}
+ #pitch .vxHomeActions .vxHomeFuture{height:27px;min-height:27px;font-size:10px;padding:2px 4px}
+ #pitch .vxHomeMetrics{grid-template-columns:minmax(0,1fr) clamp(100px,35%,140px);gap:3px}
+ #pitch .vxHomeChipStrip{gap:2px}
+ #pitch .vxHomeMetrics .scorebar .miniK b{font-size:clamp(9px,2.5vw,12px)}
+ #pitch .vxHomeChipStrip .homeChip small{font-size:7px;letter-spacing:-.1px}
+}
+"""
+
+def _patch(page, marker, pairs, prefix=""):
+    if page.count(marker) != 1:
+        raise RuntimeError("Home premium anchor changed: " + marker)
+    start = page.index(marker)
+    end = page.index("\n", start)
+    line = page[start:end]
+    for old, new in pairs:
+        if line.count(old) != 1:
+            raise RuntimeError("Home premium markup changed: " + old[:80])
+        line = line.replace(old, new, 1)
+    return page[:start] + prefix + line + page[end:]
+
+def apply(page):
+    # The heading already displays the active gameweek. Remove its duplicate
+    # at the source so initial rendering and incremental KPI refresh agree.
+    duplicate_gw = '<div class="miniK"><b>GW${state.gw}</b><span>GW</span></div>'
+    if page.count(duplicate_gw) != 1:
+        raise RuntimeError("Home gameweek summary anchor changed")
+    page = page.replace(duplicate_gw, "", 1)
+    ft_anchor = """<span>${rank?'RANK':'SQUAD'}</span></div></div>"""
+    if page.count(ft_anchor) != 1:
+        raise RuntimeError("Home FT anchor changed")
+    page = page.replace(ft_anchor, """<span>${rank?'RANK':'SQUAD'}</span></div>${vxHomeFtCard()}</div>""", 1)
+    sync_anchor = "state.history=d.history||state.history;state.homeHit="
+    if page.count(sync_anchor) != 1:
+        raise RuntimeError("Home FT sync anchor changed")
+    page = page.replace(sync_anchor, "state.history=d.history||state.history;state.homeFt=d.public_picks_available?{manager:String(mid),gw:Number(d.gw),value:d.home_next_ft}:null;state.homeChipHistory=Array.isArray(d.history?.chips)?{manager:String(mid),chips:d.history.chips,active:d.active_chip||'',gw:Number(d.gw)}:null;state.homeHit=", 1)
+    home_constants = ("const VX_CHIP_IMAGES=" + json.dumps(home_chip_images()) + ";\n"
+                      "const VX_ROTATION_SOURCE=" + json.dumps(SOURCE_NAME) + ";\n")
+    page = _patch(page, "function renderPitchInner(){", RENDER_PAIRS, home_constants + JS + DASH_JS)
+    page = _patch(page, "function pcard(p,benchIndex=-1){", CARD_PAIRS)
+    # Manual editor: retain its existing validation and save handler.
+    editor_pairs = [
+        ('<div class="sectionHead"><h2>MANUAL GW${state.gw} XI + BENCH</h2><span class="tiny">First 11 start · last 4 bench order</span></div>',
+         '<div class="sectionHead vxManualHead"><div><h2>MANUAL GW${state.gw} XI + BENCH</h2><span class="tiny">First 11 start · last 4 bench order</span></div><div class="vxManualTools"><button type="button" class="btn primary vxManualSave" aria-label="Save manual team" title="Save manual team" onclick="vxManualSave()"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h12l4 4v12a2 2 0 0 1-2 2Z"/><path d="M7 3v6h10V3M7 21v-8h10v8"/></svg></button><button type="button" class="btn vxManualClose" aria-label="Close manual editor" title="Close without saving" onclick="vxManualClose()">×</button></div></div>'),
+        ('onclick="saveManualLineup()">SAVE MANUAL TEAM', 'onclick="vxManualSave()">SAVE MANUAL TEAM'),
+        ("function closeModal(){$('#modal').classList.remove('show')}", "function closeModal(){if(vxManualSaving&&!vxManualCommitting)return;$('#modal').classList.remove('show')}"),
+        ("closeModal();saveSnapshot();await refreshLive(false);toast('Manual XI + bench saved')", "vxManualCommitting=true;closeModal();vxManualCommitting=false;saveSnapshot();await refreshLive(false);toast('Manual XI + bench saved')"),
+    ]
+    for old, new in editor_pairs:
+        if page.count(old) != 1:
+            raise RuntimeError("Manual editor anchor changed: " + old[:80])
+        page = page.replace(old, new, 1)
+    # Explicit Reset must restore official picks, not silently replay a stored plan.
+    reset_pairs = [
+        ("async function syncManager(silent=false,idOverride){", "async function syncManager(silent=false,idOverride,officialOnly=false){"),
+        ("renderPitch();await applyDuePlannerPlan().catch(()=>{});if(ticket!==managerSyncSeq)", "renderPitch();if(!officialOnly)await applyDuePlannerPlan().catch(()=>{});if(ticket!==managerSyncSeq)"),
+        ("so use MANUAL XI + BENCH.');return true}", "so use MANUAL XI + BENCH.');return !officialOnly}"),
+        ("async function resetToOfficialSquad(){if(!state.managerId)return toast('Add your FPL Manager ID in Settings first');toast('Restoring from official FPL picks…');state.preTransferSnapshot=null;localStorage.removeItem('vortex_pre_transfer_snapshot');try{await syncManager(false)}catch(e){alert(e.message)}}",
+         "async function resetToOfficialSquad(){if(!state.managerId)return toast('Add your FPL Manager ID in Settings first');if(managerSyncPending)return toast('FPL sync in progress');const mid=String(state.managerId);toast('Restoring from official FPL picks…');try{const ok=await syncManager(false,mid,true);if(ok&&String(state.managerId)===mid){state.preTransferSnapshot=null;localStorage.removeItem('vortex_pre_transfer_snapshot');saveSnapshot();renderPitch()}else toast('Official lineup unavailable; existing squad retained')}catch(e){alert(e.message)}}"),
+    ]
+    for old, new in reset_pairs:
+        if page.count(old) != 1:
+            raise RuntimeError("Home reset anchor changed: " + old[:80])
+        page = page.replace(old, new, 1)
+    page = _patch(page, "async function syncManager(silent=", [
+        ("try{localStorage.setItem('vortex_manager',String(mid))}catch(_){}", "vxStoreManager(mid);"),
+        ("if(!silent)toast('Syncing FPL ID…');",
+         "if(!silent)toast(vxHomeManagerSaved()?'Manager ID saved. Syncing your squad…':'Browser storage unavailable. Syncing for this visit…');"),
+        ("if(!silent)toast('ID saved. Sync failed; retrying automatically.');",
+         "if(!silent)toast(vxHomeManagerSaved()?'ID saved. Squad sync will retry automatically.':'Squad sync will retry. This browser could not save the ID.');"),
+    ])
+    if page.count("</style></head>") != 1:
+        raise RuntimeError("Home premium style anchor changed")
+
+    import re
+    pattern = r'(</section>)(<section class="card matrixCard homeMatrix">.*?<div id="teamMatrix"></div></section>)(</div>)'
+    matrices = re.findall(pattern, page)
+    page, count = re.subn(pattern, lambda m: m[1] + '<section class="card vxDashMatches" id="vxDashMatches"></section>' + m[3], page)
+    if count != 2:
+        raise RuntimeError("Home matches anchor changed")
+    if matrices[0][1] != matrices[1][1]:
+        raise RuntimeError("Home matrix markup differs between squad states")
+    page, count = re.subn(r'(<section class="homeSquad"[^>]*>)', r'\1<div id="vxDashOther" aria-live="polite"></div>', page)
+    if count != 2:
+        raise RuntimeError("Home alternate squad anchor changed")
+    page = _patch(page, "function homeExtras(){", [(
+        '<div class="vxHomeGrid"><section id="homeProj"></section><section id="homeTop"></section><section id="homeTr"></section><section id="homeHistory"></section><section id="homePrice"></section><section id="homeInjuries"></section></div>',
+        '',
+    )])
+    fixture_page = (
+        '<section id="fixtureinsights" class="page" aria-labelledby="vxInsightsTitle">'
+        '<h2 id="vxInsightsTitle">Fixtures &amp; Insights</h2>'
+        '<section class="card" id="vxInsightsFdr"><p class="vxDashNotice" role="status">Loading fixture projections…</p></section>'
+        '<div class="vxInsightTabs vxInsightCardPicker" role="group" aria-label="Insights cards">'
+        '<button type="button" data-card-view="homePrice" aria-controls="homePrice" aria-pressed="true" onclick="vxInsightSelectCard(this)">Prices</button>'
+        '<button type="button" data-card-view="homeTop" aria-controls="homeTop" aria-pressed="false" onclick="vxInsightSelectCard(this)">Top</button>'
+        '<button type="button" data-card-view="homeTr" aria-controls="homeTr" aria-pressed="false" onclick="vxInsightSelectCard(this)">Transfers</button></div>'
+        '<div class="vxInsightCards" data-mobile-view="homePrice"><section id="homePrice"></section><section id="homeTop"></section>'
+        '<section id="homeTr"></section></div>'
+        '<details class="vxInsightsMatrix"><summary>More insights</summary>'
+        '<div class="vxHomeGrid"><section id="homePriceWatch"></section><section id="homeInjuries"></section><section id="homeHistory"></section></div>'
+        + matrices[0][1] + '</details></section>'
+    )
+    anchors = {
+        "managerId:localStorage.getItem('vortex_manager')||''": "managerId:vxReadManager()",
+        "try{localStorage.setItem('vortex_manager',String(v))}catch(_){}": "vxStoreManager(v);",
+        '<section id="pitch" class="page active"></section>':
+            '<section id="pitch" class="page active"></section>' + fixture_page,
+        "const TABS=[['pitch','Home'],": "const TABS=[['pitch','Home'],['fixtureinsights','Fixtures'],",
+        "const PRIMARY_TABS=['pitch',": "const PRIMARY_TABS=['pitch','fixtureinsights',",
+        "['planner','Optimization']": "['planner','Optimize']",
+        "const VX_NAV_ICONS={": 'const VX_NAV_ICONS={"fixtureinsights":"<rect x=\'3\' y=\'4\' width=\'18\' height=\'16\' rx=\'3\'/><path d=\'M3 9h18M8 13h2m4 0h2m-8 3h2m4 0h2\'/>",',
+        "if(id==='manualplan')mpOpen();": "if(id==='fixtureinsights')vxInsightsOpen();if(id==='manualplan')mpOpen();",
+        "loadSnapshot();renderPitch();let restore=": "loadSnapshot();renderPitch();vxDashLoadMatches();let restore=",
+        "await Promise.allSettled([refreshLive(false),ensureTeamMatrix(),ensurePlayerDb()]);":
+            "await refreshLive(false).catch(()=>{});",
+        "fetch(url,{...fetchOpt,cache:'no-store',signal:c.signal})":
+            "fetch(url,{cache:'no-store',...fetchOpt,signal:c.signal})",
+    }
+    for old, new in anchors.items():
+        if page.count(old) != 1:
+            raise RuntimeError("Fixtures tab anchor changed: " + old)
+        page = page.replace(old, new, 1)
+    refresh = "old.forEach((n,i)=>{let v=vals[i];if(v&&n.innerHTML!==v.innerHTML)n.innerHTML=v.innerHTML});"
+    if page.count(refresh) != 1:
+        raise RuntimeError("Home live refresh anchor changed")
+    page = page.replace(refresh, "if(vxDashSelected()===Number(state.gw)){"+refresh+"}", 1)
+    page = _patch(page, "function homeAfter(){", [(
+        "renderTeamMatrix();homeRender();homeFetch(false);homeVideoFetch(false)",
+        "vxDashPaint();vxObserveHomeVideo()",
+    )])
+    home_fetch = page.index("async function homeFetch(force){")
+    line_end = page.index("\n", home_fetch)
+    page = page[:home_fetch] + "function homeFetch(force){return vxFetchInsights(force)}" + page[line_end:]
+    page = page.replace("function homeRender(){", "function homeRender(){vxInsightsFdr();", 1)
+    start = page.index("let A=$('#homeProj'),B=$('#homeTop')", page.index("function homeRender(){"))
+    end = page.index("  let price=players.map(p=>", start)
+    page = page[:start] + """const d=HOME.data;
+  if(!d){
+    for(const [id,title] of [['homeTop','Top Performers'],['homeTr','Transfers'],['homePrice','Price Changes'],['homeHistory','Stats per Gameweek'],['homeInjuries','Injuries & Suspensions']]){
+      vxHomePut(document.getElementById(id),'<div class="hp"><div class="hpHead"><h3>'+title+'</h3></div><div class="hpEmpty">'+esc(HOME.err||'Loading official FPL data…')+'</div><button class="btn" onclick="homeFetch(true)">Retry</button></div>');
+    }
+    return;
+  }
+  const players=d.elements||[],tmap=new Map((d.teams||[]).map(t=>[t.id,t]));
+  vxRenderInsightCards(players,tmap,d.events||[]);
+""" + page[end:]
+    page = page.replace("vxHomePut(P,vxHomePaged('price','PRICE CHANGES'", "vxHomePut($('#homePriceWatch'),vxHomePaged('price','Price change watch'", 1)
+    page = page.replace("$('#pitch')?.classList.contains('active')&&vxHistoryMetric==='xpts'",
+                        "$('#fixtureinsights')?.classList.contains('active')&&vxHistoryMetric==='xpts'", 1)
+    page = page.replace("$('#pitch')?.classList.contains('active'))void vxForecastRefresh()",
+                        "$('#fixtureinsights')?.classList.contains('active'))void vxForecastRefresh()", 1)
+
+    styles = page.index("</style></head>")
+    css = page[:styles] + CSS + DASH_CSS + TOOLBAR_CSS
+    for selector in (".vxHomeGrid", ".homeMatrix", "#homeHistory", ".vxHomeTable", ".hpCard"):
+        css = css.replace("#pitch " + selector, ":is(#pitch,#fixtureinsights) " + selector)
+    return css + "\n" + page[styles:]

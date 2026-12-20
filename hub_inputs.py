@@ -61,14 +61,3 @@ def planning(boot, fixtures, *, now=None):
             if not (0 <= f[side+"_clean_sheet_probability"] <= 1 and 0 <= f["model_lambda_"+side] <= 40):
                 raise ValueError("Invalid team estimate")
     return payload
-
-
-def team_inputs(boot, fixtures):
-    """Attach comparable inputs separately so incumbent FDR values remain intact."""
-    try:
-        view = planning(boot, fixtures)
-        return dict(status=view["status"], through=max(view["settled"]),
-                    digest=view["receipt"]["forecast_sha256"], fixtures=view["fixtures"])
-    except (OSError, ValueError, KeyError, TypeError) as exc:
-        print("::warning::No verified hub comparison:", type(exc).__name__)
-        return dict(status="unavailable")

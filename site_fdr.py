@@ -4,6 +4,9 @@ from __future__ import annotations
 import json
 import math
 import os
+import time
+from threading import Lock
+from urllib.request import Request, urlopen
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -11,6 +14,52 @@ ROOT = Path(__file__).resolve().parent
 DEFAULT_FEED = ROOT / "data" / "fdr" / "forecasts.json"
 MAX_AGE = timedelta(hours=12)
 SOURCE = "VORTEX canonical FDR"
+FEED_URL = "https://raw.githubusercontent.com/mukundacity-glitch/fpl-site/main/data/fdr/forecasts.json"
+
+class FDRUnavailable(RuntimeError):
+    """A fixture cannot be scored without the fresh canonical model."""
+
+_feed_lock = Lock()
+_last_feed = None
+_retry_at = 0.0
+
+
+def _download_feed(url=FEED_URL):
+    request = Request(url, headers={"Accept": "application/vnd.github.raw+json", "User-Agent": "VORTEX-FDR-site", "Cache-Control": "no-cache"})
+    with urlopen(request, timeout=8) as response:
+        data = response.read(2_000_001)
+    if len(data) > 2_000_000:
+        raise ValueError("Forecast feed exceeds size limit")
+    return json.loads(data)
+
+def _remote_payload():
+    """Share a single refresh and revalidate cached data against each fixture list."""
+    global _last_feed, _retry_at
+    with _feed_lock:
+        now = time.monotonic()
+        if now >= _retry_at:
+            try:
+                payload = _download_feed()
+                # The raw CDN can lag a successful refresh. Read the same file
+                # via Contents only on expiry, never bypass row validation.
+                if isinstance(payload, dict) and payload.get("as_of_utc"):
+                    age = datetime.now(timezone.utc) - instant(payload["as_of_utc"])
+                    if age > MAX_AGE:
+                        payload = _download_feed(
+                            "https://api.github.com/repos/mukundacity-glitch/fpl-site/"
+                            "contents/data/fdr/forecasts.json?ref=main"
+                        )
+            except (OSError, ValueError):
+                _retry_at = now + 20
+                if _last_feed is None:
+                    raise
+            else:
+                _last_feed = payload
+                _retry_at = now + 60
+        if _last_feed is None:
+            raise ValueError("Forecast service cooling down")
+        return _last_feed
+
 
 def instant(value):
     result = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
@@ -29,7 +78,7 @@ def number(value, minimum, maximum):
 def validated_rows(payload, fixtures, teams, now=None):
     """Reject stale/replay data, wrong season, changed fixtures and incomplete pairs."""
     now = now or datetime.now(timezone.utc)
-    if payload.get("execution_mode") != "live" or payload.get("stale") is not False:
+    if not isinstance(payload, dict) or payload.get("execution_mode") != "live" or payload.get("stale") is not False:
         raise ValueError("Not a fresh live export")
     for key in ("as_of_utc", "prediction_as_of_utc", "generated_at_utc"):
         stamp = instant(payload[key])
@@ -67,10 +116,11 @@ def validated_rows(payload, fixtures, teams, now=None):
             if not attack.is_integer() or not defence.is_integer() or abs(overall - (attack + defence) / 2) > 1e-6:
                 invalid.add(fid)
                 continue
-            rows[(fid, tid)] = {"fdr": int(attack), "attack_fdr": int(attack),
+            rows[(fid, tid)] = {"fdr": overall, "attack_fdr": int(attack),
                                "defence_fdr": int(defence), "overall_fdr": overall,
                                "xg": number(r["projected_goals"], 0, 20),
                                "cs_probability": number(r["cs_probability"], 0, 1),
+                               **({"win_probability": number(r["win_probability"], 0, 1)} if r.get("win_probability") is not None else {}),
                                "source": SOURCE}
         except (KeyError, ValueError, TypeError, OverflowError):
             if isinstance(r, dict) and str(r.get("fixture_id", "")).isdigit():
@@ -80,8 +130,9 @@ def validated_rows(payload, fixtures, teams, now=None):
                                              for side in ("team_h", "team_a"))}
 
 def load_rows(fixtures, teams):
-    path = Path(os.environ.get("VORTEX_FDR_FILE", str(DEFAULT_FEED)))
+    path = os.environ.get("VORTEX_FDR_FILE")
     try:
-        return validated_rows(json.loads(path.read_text(encoding="utf-8")), fixtures, teams)
-    except (OSError, ValueError, KeyError, TypeError, OverflowError):
-        return {}
+        payload = json.loads(Path(path).read_text(encoding="utf-8")) if path else _remote_payload()
+        return validated_rows(payload, fixtures, teams)
+    except (OSError, ValueError, KeyError, TypeError, OverflowError) as exc:
+        raise FDRUnavailable("Fresh VORTEX FDR unavailable; no substitute ratings used") from exc

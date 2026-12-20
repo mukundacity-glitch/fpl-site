@@ -1,0 +1,1766 @@
+/* ==========================================================================
+   FPL VORTEX — Unified Design System & Fluid Typography Layer
+   --------------------------------------------------------------------------
+   Preserves ALL approved VORTEX brand colors (from VORTEX_DESIGN.md),
+   routes, and functionality.
+   CRITICAL EXCEPTION: Every FDR element and table (#teamMatrix,
+   #vxInsightsFdr, .vortex-fdr, .fdrStrip, .matrixCell, .rolling-grid, etc.)
+   is strictly EXCLUDED from all typography and layout overrides.
+   ========================================================================== */
+
+:root {
+  /* --- 1. Brand & Semantic Palette (Approved VORTEX Tokens) --- */
+  --ds-bg: #091723;
+  --ds-bg-deep: #06101a;
+  --ds-surface: #102333;
+  --ds-surface-elevated: #142b3e;
+  --ds-surface-hover: #1a354b;
+
+  --ds-cyan: #5ddce7;
+  --ds-cyan-soft: rgba(93, 220, 231, 0.14);
+  --ds-cyan-strong: #3cc8d6;
+
+  --ds-blue: #205fb7;
+  --ds-blue-soft: rgba(32, 95, 183, 0.18);
+
+  --ds-success: #087d60;
+  --ds-confirm: #43df8c;
+  --ds-success-soft: rgba(67, 223, 140, 0.14);
+
+  --ds-danger: #be2340;
+  --ds-danger-soft: rgba(190, 35, 64, 0.16);
+
+  --ds-warning: #f5b942;
+  --ds-warning-soft: rgba(245, 185, 66, 0.14);
+
+  /* High-contrast text (WCAG AA >= 4.5:1 on #091723 and #102333) */
+  --ds-text: #f8fafc;
+  --ds-text-muted: #b4c6d6;
+  --ds-text-subtle: #93abc0;
+
+  --ds-border: #294357;
+  --ds-border-control: #35536a;
+  --ds-border-focus: #5ddce7;
+
+  /* --- 2. Fluid Typography System (rem + clamp, zero inline px) --- */
+  --font-heading: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  --font-body: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+
+  --fs-h1: clamp(1.75rem, 1.35rem + 1.8vw, 2.5rem);      /* 28px -> 40px */
+  --fs-h2: clamp(1.375rem, 1.15rem + 0.9vw, 1.875rem);   /* 22px -> 30px */
+  --fs-h3: clamp(1.1875rem, 1.05rem + 0.5vw, 1.4375rem); /* 19px -> 23px */
+  --fs-sub: clamp(1.0625rem, 1rem + 0.25vw, 1.1875rem);  /* 17px -> 19px */
+  --fs-body: 1rem;                                        /* 16px everywhere */
+  --fs-small: clamp(0.8125rem, 0.78rem + 0.12vw, 0.875rem); /* 13px -> 14px */
+
+  --lh-body: 1.55;
+  --lh-heading: 1.24;
+  --lh-tight: 1.15;
+
+  --fw-regular: 400;
+  --fw-medium: 500;
+  --fw-semibold: 600;
+  --fw-bold: 700;
+  --fw-extrabold: 800;
+
+  /* --- 3. Spacing Scale (4 / 8 / 12 / 16 / 24 / 32 / 48 / 64) --- */
+  --space-1: 0.25rem;  /* 4px */
+  --space-2: 0.5rem;   /* 8px */
+  --space-3: 0.75rem;  /* 12px */
+  --space-4: 1rem;     /* 16px */
+  --space-6: 1.5rem;   /* 24px */
+  --space-8: 2rem;     /* 32px */
+  --space-12: 3rem;    /* 48px */
+  --space-16: 4rem;    /* 64px */
+
+  /* --- 4. Radii --- */
+  --radius-sm: 0.5rem;    /* 8px */
+  --radius-md: 0.625rem;  /* 10px */
+  --radius-lg: 0.875rem;  /* 14px */
+  --radius-xl: 1.25rem;   /* 20px */
+  --radius-full: 9999px;
+
+  /* --- 5. Elevation / Shadows --- */
+  --shadow-sm: 0 2px 6px rgba(3, 9, 21, 0.28);
+  --shadow-md: 0 8px 20px rgba(3, 9, 21, 0.36);
+  --shadow-lg: 0 16px 38px rgba(3, 9, 21, 0.48);
+  --shadow-glow: 0 0 0 1px rgba(93, 220, 231, 0.22), 0 8px 24px rgba(93, 220, 231, 0.12);
+
+  /* --- 6. Z-Index Scale --- */
+  --z-base: 1;
+  --z-sticky: 40;
+  --z-header: 60;
+  --z-bottom-nav: 70;
+  --z-tooltip: 90;
+  --z-modal: 100;
+
+  /* --- 7. Motion --- */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fast: 180ms;
+  --dur-med: 320ms;
+  --dur-chart: 950ms;
+
+  /* --- 8. Safe Areas & Touch --- */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --touch-min: 44px;
+}
+
+/* ==========================================================================
+   FIX 1 & 2: MOON VIEW (LIGHT MODE) — Exact Reference Palette
+   Neutralizes legacy global filter:invert(1) hue-rotate(180deg) so fonts,
+   images, portraits, crests, chip art, and the top-left logo render cleanly
+   with zero negative inversion or invisible text.
+   ========================================================================== */
+html[data-theme="light"] {
+  filter: none !important;
+  background: #f2f5f9 !important;
+  color: #0f172a !important;
+  color-scheme: light !important;
+
+  /* Override legacy CSS vars used throughout vortex_web.py & home_premium.py */
+  --bg: #f2f5f9;
+  --panel: #ffffff;
+  --panel2: #f8fafc;
+  --text: #0f172a;
+  --muted: #64748b;
+  --line: #e2e8f0;
+  --vx-accent: #0891b2;
+  --vx-control: #f1f5f9;
+  --vx-control-edge: #cbd5e1;
+
+  /* Design system tokens */
+  --ds-bg: #f2f5f9;
+  --ds-bg-deep: #e8eef5;
+  --ds-surface: #ffffff;
+  --ds-surface-elevated: #f8fafc;
+  --ds-surface-hover: #f1f5f9;
+
+  --ds-cyan: #0891b2;
+  --ds-cyan-soft: rgba(8, 145, 178, 0.12);
+  --ds-cyan-strong: #0e7490;
+
+  --ds-text: #0f172a;
+  --ds-text-muted: #475569;
+  --ds-text-subtle: #64748b;
+
+  --ds-border: #e2e8f0;
+  --ds-border-control: #cbd5e1;
+  --ds-border-focus: #0891b2;
+
+  --shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.05);
+  --shadow-md: 0 6px 20px rgba(15, 23, 42, 0.08);
+  --shadow-lg: 0 14px 34px rgba(15, 23, 42, 0.12);
+  --shadow-glow: 0 0 0 1px rgba(8, 145, 178, 0.18), 0 6px 18px rgba(8, 145, 178, 0.08);
+}
+
+/* Cancel ALL legacy hue-rotate/invert re-inversions so every image, portrait,
+   crest, pitch, FDR cell, video, modal, and theme switch shows TRUE colors */
+html[data-theme="light"] :is(img, video, .pitchWrap, .ytThumb, .matrixCell, .themeSw, .vortex-fdr, #vxShareDialog, #vxShareDialog img, .pitchWrap img, .ytThumb img) {
+  filter: none !important;
+}
+
+/* Fix 2: Clean transparent lockup + crisp golden lion logo in Moon View */
+html[data-theme="light"] .top .vxBrandLockup {
+  background: transparent !important;
+  border-radius: 0 !important;
+}
+
+html[data-theme="light"] .top .vxBrand .brandLogo {
+  filter: drop-shadow(0 1px 3px rgba(15, 23, 42, 0.28)) !important;
+  background: transparent !important;
+  opacity: 1 !important;
+}
+
+/* Moon View page background, header, cards, text & inputs (buttons preserved) */
+html[data-theme="light"] body {
+  background: #f2f5f9 !important;
+  color: #0f172a !important;
+}
+
+html[data-theme="light"] .shell {
+  background: #f2f5f9 !important;
+}
+
+html[data-theme="light"] header.top {
+  background: rgba(255, 255, 255, 0.94) !important;
+  border-bottom: 1px solid #e2e8f0 !important;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05) !important;
+}
+
+html[data-theme="light"] .themeSw {
+  background: #f1f5f9 !important;
+  border-color: #cbd5e1 !important;
+  color: #0f172a !important;
+}
+
+html[data-theme="light"] .top .vxDeadline {
+  background: #ffffff !important;
+  border-color: #cbd5e1 !important;
+  color: #0f172a !important;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.06) !important;
+}
+
+html[data-theme="light"] .top .vxDeadline small {
+  color: #64748b !important;
+}
+
+html[data-theme="light"] .top .vxDeadline #vxDeadlineClock {
+  color: #0f172a !important;
+}
+
+html[data-theme="light"] :is(.card, #pitch .vxHomeTop, #pitch .homeSquad, #pitch .vxDashMatches, #fixtureinsights .vxInsightCards .hp) {
+  background: #ffffff !important;
+  border-color: #e2e8f0 !important;
+  color: #0f172a !important;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05) !important;
+}
+
+html[data-theme="light"] #pitch .vxHomeTop .scorebar {
+  background: #ffffff !important;
+  border-color: #e2e8f0 !important;
+}
+
+html[data-theme="light"] #pitch .vxHomeTop .scorebar .miniK b {
+  color: #0f172a !important;
+}
+
+html[data-theme="light"] #pitch .vxHomeTop .scorebar .miniK span,
+html[data-theme="light"] :is(.muted, .tiny, .vxHomeMarketNote) {
+  color: #64748b !important;
+}
+
+html[data-theme="light"] #pitch .vxHomeManager #pitchManager,
+html[data-theme="light"] :is(input, select, textarea):not(.fdr):not([class*="fdr" i]) {
+  background: #f8fafc !important;
+  color: #0f172a !important;
+  border-color: #cbd5e1 !important;
+}
+
+/* Moon View fixture panel matching reference screenshot */
+html[data-theme="light"] #pitch .vxDashPanelHead {
+  background: #ffffff !important;
+  border-bottom: 1px solid #e2e8f0 !important;
+}
+
+html[data-theme="light"] #pitch .vxDashDay {
+  background: linear-gradient(90deg, #38bdf8 0%, #818cf8 55%, #a855f7 100%) !important;
+  color: #ffffff !important;
+  text-align: center !important;
+  font-weight: 700 !important;
+  padding: 6px 12px !important;
+  letter-spacing: 0.01em;
+}
+
+html[data-theme="light"] #pitch .vxDashMatch {
+  background: #ffffff !important;
+  border-bottom: 1px solid #eef2f6 !important;
+  padding: 8px 12px !important;
+}
+
+html[data-theme="light"] #pitch .vxDashClub {
+  color: #0f172a !important;
+}
+
+html[data-theme="light"] #pitch .vxDashScore {
+  background: #37003c !important;
+  color: #ffffff !important;
+  border-radius: 6px !important;
+  padding: 4px 8px !important;
+}
+
+html[data-theme="light"] #pitch .vxDashScore b {
+  color: #ffffff !important;
+}
+
+html[data-theme="light"] #pitch .vxDashScore small {
+  color: #e9d5ff !important;
+}
+
+/* Moon View social & video cards remain crisp & readable */
+html[data-theme="light"] .socIc svg,
+html[data-theme="light"] .ytPlay svg {
+  fill: #ffffff !important;
+}
+
+html[data-theme="light"] .socBtn.youtube .socIc {
+  background: linear-gradient(145deg, #ff1e1e, #cc0000) !important;
+}
+
+html[data-theme="light"] .socBtn.discord .socIc {
+  background: linear-gradient(145deg, #5865f2, #4752c4) !important;
+}
+
+html[data-theme="light"] .socBtn.telegram .socIc {
+  background: linear-gradient(145deg, #229ed9, #0088cc) !important;
+}
+
+html[data-theme="light"] .ytPlay {
+  background: linear-gradient(145deg, #ff1e1e, #cc0000) !important;
+}
+
+html[data-theme="light"] .vxHomeChipStrip .homeChip {
+  background: #f8fafc !important;
+  color: #0f172a !important;
+}
+
+html[data-theme="light"] .vxHomeChipStrip .homeChip small {
+  color: #475569 !important;
+}
+
+/* Respect OS preference before explicit user toggle */
+@media (prefers-color-scheme: light) {
+  html:not([data-theme="dark"]):not([data-theme="light"]) {
+    --ds-bg: #f2f5f9;
+    --ds-surface: #ffffff;
+    --ds-surface-elevated: #f8fafc;
+    --ds-text: #0f172a;
+    --ds-text-muted: #475569;
+    --ds-border: #e2e8f0;
+    --ds-border-control: #cbd5e1;
+    --ds-cyan: #0891b2;
+  }
+}
+
+/* ==========================================================================
+   BASE RESET & VIEWPORT SAFETY (Mobile-first, zero horizontal overflow)
+   ========================================================================== */
+
+html {
+  font-size: 100%;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  overflow-x: clip;
+  scroll-behavior: smooth;
+}
+
+body {
+  font-family: var(--font-body);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  color: var(--ds-text);
+  background-color: var(--ds-bg);
+  overflow-x: clip;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-tap-highlight-color: rgba(93, 220, 231, 0.18);
+  padding-bottom: calc(var(--safe-bottom) + 0px);
+}
+
+/* ==========================================================================
+   TASK 1: UNIFIED FLUID TYPOGRAPHY (FDR COMPLETELY EXCLUDED)
+   Every heading level matches across all pages; body text is 1rem (16px).
+   Selector exclusion guards ensure #teamMatrix, #vxInsightsFdr, .vortex-fdr,
+   .fdrStrip, .matrixCell, .rolling-grid, etc. retain their exact originals.
+   ========================================================================== */
+
+/* Headings */
+:is(h1):not(.fdr):not([class*="fdr" i]):not([id*="fdr" i]):not(#teamMatrix *):not(#vxInsightsFdr *):not(.matrix *):not(.matrixCard *):not(.matrixCell *):not(.fdrStrip *):not(.vortex-fdr *):not(.strategyFdr *):not(.rolling-grid *):not(.mp-avg-fdr) {
+  font-family: var(--font-heading);
+  font-size: var(--fs-h1);
+  line-height: var(--lh-tight);
+  font-weight: var(--fw-extrabold);
+  letter-spacing: -0.025em;
+  color: var(--ds-text);
+}
+
+/* Compact header brand tagline stays proportional inside sticky navbar */
+header.top .vxBrandTagline {
+  font-family: var(--font-heading);
+  font-size: clamp(0.8125rem, 0.72rem + 0.55vw, 1.0625rem) !important;
+  line-height: var(--lh-heading) !important;
+  font-weight: var(--fw-extrabold) !important;
+  letter-spacing: 0.08em;
+}
+
+:is(h2):not(.fdr):not([class*="fdr" i]):not([id*="fdr" i]):not(#teamMatrix *):not(#vxInsightsFdr *):not(.matrix *):not(.matrixCard *):not(.matrixCell *):not(.fdrStrip *):not(.vortex-fdr *):not(.strategyFdr *):not(.rolling-grid *):not(.mp-avg-fdr) {
+  font-family: var(--font-heading);
+  font-size: var(--fs-h2);
+  line-height: var(--lh-heading);
+  font-weight: var(--fw-extrabold);
+  letter-spacing: -0.015em;
+}
+
+:is(h3):not(.fdr):not([class*="fdr" i]):not([id*="fdr" i]):not(#teamMatrix *):not(#vxInsightsFdr *):not(.matrix *):not(.matrixCard *):not(.matrixCell *):not(.fdrStrip *):not(.vortex-fdr *):not(.strategyFdr *):not(.rolling-grid *):not(.mp-avg-fdr) {
+  font-family: var(--font-heading);
+  font-size: var(--fs-h3);
+  line-height: var(--lh-heading);
+  font-weight: var(--fw-bold);
+  letter-spacing: -0.01em;
+}
+
+:is(h4):not(.fdr):not([class*="fdr" i]):not([id*="fdr" i]):not(#teamMatrix *):not(#vxInsightsFdr *):not(.matrix *):not(.matrixCard *):not(.matrixCell *):not(.fdrStrip *):not(.vortex-fdr *):not(.strategyFdr *):not(.rolling-grid *):not(.mp-avg-fdr) {
+  font-family: var(--font-heading);
+  font-size: var(--fs-sub);
+  line-height: var(--lh-heading);
+  font-weight: var(--fw-semibold);
+}
+
+/* Body copy, lists, prose tables (excluding dense pitch cards & ALL FDR) */
+:is(p, li, dd, dt, blockquote):not(.fdr):not([class*="fdr" i]):not([id*="fdr" i]):not(#teamMatrix *):not(#vxInsightsFdr *):not(.matrix *):not(.matrixCard *):not(.matrixCell *):not(.fdrStrip *):not(.vortex-fdr *):not(.strategyFdr *):not(.rolling-grid *):not(.pCard *):not(.chipBtn *):not(.mp-avg-fdr) {
+  font-family: var(--font-body);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+}
+
+/* Captions, helper labels, small text (excluding pitch cards & ALL FDR) */
+:is(small, figcaption, .caption, .detailStat span, .plannerStat span, .lvStat span, .mp-kpis small):not(.fdr):not([class*="fdr" i]):not([id*="fdr" i]):not(#teamMatrix *):not(#vxInsightsFdr *):not(.matrix *):not(.matrixCard *):not(.matrixCell *):not(.fdrStrip *):not(.vortex-fdr *):not(.strategyFdr *):not(.rolling-grid *):not(.pCard *):not(.mp-avg-fdr) {
+  font-size: var(--fs-small);
+  line-height: 1.4;
+}
+
+/* Non-FDR buttons & form controls: consistent readable text + prevent iOS zoom */
+:is(input, select, textarea):not(.fdr):not([class*="fdr" i]):not(#teamMatrix *):not(#vxInsightsFdr *):not(.matrix *) {
+  font-family: var(--font-body);
+  font-size: var(--fs-body); /* 16px prevents iOS Safari auto-zoom */
+  line-height: 1.4;
+  min-height: var(--touch-min);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--ds-border-control);
+  transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
+  touch-action: manipulation;
+}
+
+/* Standard buttons (outside dense pitch/FDR/table mini buttons) */
+:is(.btn, button.tab):not(.fdr):not([class*="fdr" i]):not(#teamMatrix *):not(#vxInsightsFdr *):not(.matrix *):not(.matrixCell *):not(.pCard *) {
+  font-family: var(--font-body);
+  font-size: var(--fs-small);
+  font-weight: var(--fw-semibold);
+  line-height: 1.25;
+  min-height: var(--touch-min);
+  border-radius: var(--radius-sm);
+  touch-action: manipulation;
+  position: relative;
+  overflow: hidden;
+  transition: transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+}
+
+/* Tabular numbers for analytics metrics */
+:is(.vxTeamKpis strong, .vxMetricCard strong, .detailStat strong, .mp-kpis strong, .plannerStat strong, .ds-kpi-value, .ds-chart-tooltip) {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Consistent accessible focus states everywhere */
+:is(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--ds-border-focus);
+  outline-offset: 2px;
+}
+
+button:disabled,
+input:disabled,
+select:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* ==========================================================================
+   TASK 2: POLISHED HEADER, CARDS, IMAGES & DEPTH
+   ========================================================================== */
+
+header.top {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-header);
+  padding-top: max(var(--space-2), var(--safe-top));
+  padding-left: max(var(--space-3), var(--safe-left));
+  padding-right: max(var(--space-3), var(--safe-right));
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--ds-border);
+  box-shadow: var(--shadow-sm);
+}
+
+/* Responsive images without layout shift */
+img {
+  max-width: 100%;
+  height: auto;
+}
+
+header.top .brandLogo {
+  aspect-ratio: 3 / 1;
+  object-fit: contain;
+}
+
+/* Soft card depth & hover lift (excluding FDR containers) */
+:is(.card, .panel, .vxMetricCard, .ds-visual-card):not(#teamMatrix):not(#vxInsightsFdr):not(.matrixCard):not([class*="fdr" i]) {
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  transition: transform var(--dur-med) var(--ease-out), box-shadow var(--dur-med) var(--ease-out), border-color var(--dur-med) var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :is(.vxMetricCard, .ds-visual-card):not(#teamMatrix):not(#vxInsightsFdr):not(.matrixCard):not([class*="fdr" i]):hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-md), var(--shadow-glow);
+  }
+}
+
+/* ==========================================================================
+   TASK 3: ANIMATED CHARTS, PROGRESS BARS, RIPPLE & SCROLL REVEAL
+   ========================================================================== */
+
+/* Lightweight injected analytics visual panel */
+.ds-pulse-panel {
+  margin: var(--space-4) auto;
+  padding: var(--space-4);
+  background: linear-gradient(145deg, var(--ds-surface), var(--ds-surface-elevated));
+  border: 1px solid var(--ds-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+  color: var(--ds-text);
+  max-width: 1440px;
+}
+
+.ds-pulse-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+
+.ds-pulse-header h2 {
+  margin: 0;
+  font-size: var(--fs-h3);
+  line-height: var(--lh-heading);
+  color: var(--ds-text);
+}
+
+.ds-pulse-badge {
+  font-size: var(--fs-small);
+  font-weight: var(--fw-semibold);
+  color: var(--ds-cyan);
+  background: var(--ds-cyan-soft);
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-full);
+  border: 1px solid rgba(93, 220, 231, 0.25);
+}
+
+.ds-pulse-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-4);
+}
+
+.ds-visual-card {
+  background: var(--ds-bg-deep);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--radius-lg);
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.ds-visual-title {
+  margin: 0;
+  font-size: var(--fs-small);
+  font-weight: var(--fw-semibold);
+  color: var(--ds-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+/* Animated Progress Bars */
+.ds-bar-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.ds-bar-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-1) var(--space-3);
+  align-items: center;
+}
+
+.ds-bar-label {
+  font-size: var(--fs-small);
+  font-weight: var(--fw-semibold);
+  color: var(--ds-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ds-bar-value {
+  font-size: var(--fs-small);
+  font-weight: var(--fw-bold);
+  color: var(--ds-cyan);
+  font-variant-numeric: tabular-nums;
+}
+
+.ds-bar-track {
+  grid-column: 1 / -1;
+  height: 10px;
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: var(--radius-full);
+  overflow: hidden;
+}
+
+html[data-theme="light"] .ds-bar-track {
+  background: rgba(9, 23, 35, 0.1);
+}
+
+.ds-bar-fill {
+  display: block;
+  height: 100%;
+  width: 0%;
+  border-radius: var(--radius-full);
+  background: linear-gradient(90deg, var(--ds-blue), var(--ds-cyan));
+  transition: width var(--dur-chart) var(--ease-out);
+}
+
+.ds-bar-fill.is-confirm {
+  background: linear-gradient(90deg, var(--ds-success), var(--ds-confirm));
+}
+
+.ds-bar-fill.is-danger {
+  background: linear-gradient(90deg, var(--ds-danger), #f0607c);
+}
+
+.ds-in-view .ds-bar-fill {
+  width: var(--ds-target-width, 0%);
+}
+
+/* Animated SVG Donut Charts */
+.ds-donut-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-around;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.ds-donut {
+  position: relative;
+  width: 112px;
+  height: 112px;
+  display: grid;
+  place-items: center;
+}
+
+.ds-donut svg {
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+
+.ds-donut-bg {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.1);
+  stroke-width: 10;
+}
+
+html[data-theme="light"] .ds-donut-bg {
+  stroke: rgba(9, 23, 35, 0.1);
+}
+
+.ds-donut-arc {
+  fill: none;
+  stroke: var(--ds-cyan);
+  stroke-width: 10;
+  stroke-linecap: round;
+  stroke-dasharray: 264;
+  stroke-dashoffset: 264;
+  transition: stroke-dashoffset 1.05s var(--ease-out);
+}
+
+.ds-donut-arc.is-confirm {
+  stroke: var(--ds-confirm);
+}
+
+.ds-in-view .ds-donut-arc {
+  stroke-dashoffset: var(--ds-target-offset, 264);
+}
+
+.ds-donut-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  pointer-events: none;
+}
+
+.ds-donut-center strong {
+  font-size: var(--fs-sub);
+  font-weight: var(--fw-extrabold);
+  color: var(--ds-text);
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.ds-donut-center span {
+  font-size: 0.75rem;
+  color: var(--ds-text-muted);
+  margin-top: 2px;
+}
+
+/* SVG Fixture Status / Balance Chart */
+.ds-svg-chart {
+  width: 100%;
+  height: auto;
+  display: block;
+  overflow: visible;
+}
+
+.ds-chart-bar {
+  transform-box: fill-box;
+  transform-origin: bottom;
+  transform: scaleY(0);
+  transition: transform var(--dur-chart) var(--ease-out);
+}
+
+.ds-in-view .ds-chart-bar {
+  transform: scaleY(1);
+}
+
+.ds-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  font-size: var(--fs-small);
+  color: var(--ds-text-muted);
+}
+
+.ds-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.ds-legend-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  display: inline-block;
+}
+
+/* Scroll Fade / Slide-Up Reveal */
+.ds-reveal {
+  opacity: 0;
+  transform: translateY(16px);
+  transition: opacity 0.75s var(--ease-out), transform 0.75s var(--ease-out);
+}
+
+.ds-reveal.ds-in-view {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* Button Ripple Micro-Animation */
+.ds-ripple {
+  position: absolute;
+  border-radius: var(--radius-full);
+  background: rgba(93, 220, 231, 0.35);
+  transform: scale(0);
+  animation: ds-ripple-expand 520ms var(--ease-out) forwards;
+  pointer-events: none;
+}
+
+@keyframes ds-ripple-expand {
+  to {
+    transform: scale(3.2);
+    opacity: 0;
+  }
+}
+
+/* Skeleton Shimmer Loader Utility */
+.ds-skeleton {
+  background: linear-gradient(
+    90deg,
+    var(--ds-surface) 25%,
+    var(--ds-surface-elevated) 50%,
+    var(--ds-surface) 75%
+  );
+  background-size: 200% 100%;
+  animation: ds-shimmer 1.4s ease-in-out infinite;
+  border-radius: var(--radius-sm);
+}
+
+@keyframes ds-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+/* Screen-reader-only utility for accessible chart data tables */
+.ds-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Team Crests & Dynamic Fixture Strip */
+.ds-pulse-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.ds-refresh-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-3);
+  min-height: var(--touch-min);
+  min-width: var(--touch-min);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--ds-border-control);
+  background: var(--ds-surface-elevated);
+  color: var(--ds-text);
+  font-family: var(--font-body);
+  font-size: var(--fs-small);
+  font-weight: var(--fw-semibold);
+  cursor: pointer;
+  position: relative;
+  overflow: hidden;
+  touch-action: manipulation;
+  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
+}
+
+.ds-refresh-btn:hover {
+  background: var(--ds-surface-hover);
+  border-color: var(--ds-cyan);
+}
+
+.ds-crest {
+  width: 24px;
+  height: 24px;
+  aspect-ratio: 1 / 1;
+  object-fit: contain;
+  flex-shrink: 0;
+  display: inline-block;
+  vertical-align: middle;
+}
+
+.ds-crest.is-lg {
+  width: 28px;
+  height: 28px;
+}
+
+.ds-crest-fallback {
+  width: 24px;
+  height: 24px;
+  aspect-ratio: 1 / 1;
+  border-radius: var(--radius-full);
+  background: var(--ds-surface-elevated);
+  border: 1px solid var(--ds-border-control);
+  color: var(--ds-cyan);
+  font-size: 0.625rem;
+  font-weight: var(--fw-extrabold);
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.ds-bar-label-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.ds-fixture-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+.ds-fixture-item {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--ds-bg-deep);
+  border: 1px solid var(--ds-border);
+  transition: transform var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+}
+
+.ds-fixture-item:hover {
+  transform: translateY(-1px);
+  border-color: var(--ds-cyan);
+}
+
+.ds-fx-team {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  font-size: var(--fs-small);
+  font-weight: var(--fw-bold);
+  color: var(--ds-text);
+}
+
+.ds-fx-team.is-away {
+  justify-content: flex-end;
+}
+
+.ds-fx-score {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--ds-surface);
+  border: 1px solid var(--ds-border);
+  min-width: 52px;
+  text-align: center;
+}
+
+.ds-fx-score strong {
+  font-size: var(--fs-small);
+  font-weight: var(--fw-extrabold);
+  color: var(--ds-text);
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+.ds-fx-score span {
+  font-size: 0.6875rem;
+  font-weight: var(--fw-semibold);
+  color: var(--ds-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.ds-fx-score.is-live {
+  border-color: var(--ds-confirm);
+  background: var(--ds-success-soft);
+}
+
+.ds-fx-score.is-live span {
+  color: var(--ds-confirm);
+}
+
+.ds-bar-fill.is-secondary {
+  background: linear-gradient(90deg, var(--ds-blue), var(--ds-cyan-strong));
+}
+
+/* ==========================================================================
+   TASK 4: MOBILE-FIRST BREAKPOINTS (480 / 768 / 1024 / 1280px)
+   & SAFE-AREA BOTTOM TAB BAR SUPPORT
+   ========================================================================== */
+
+@media (min-width: 480px) {
+  .ds-pulse-panel {
+    padding: var(--space-6);
+  }
+}
+
+@media (min-width: 768px) {
+  .ds-pulse-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1024px) {
+  .ds-pulse-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1280px) {
+  .ds-pulse-panel {
+    margin-top: var(--space-6);
+    margin-bottom: var(--space-6);
+  }
+}
+
+/* Mobile App-Like Bottom Bar Safe-Area Padding */
+@media (max-width: 767px) {
+  .footer #tabsBottom {
+    padding-bottom: max(var(--space-2), var(--safe-bottom));
+    padding-left: max(var(--space-2), var(--safe-left));
+    padding-right: max(var(--space-2), var(--safe-right));
+    z-index: var(--z-bottom-nav);
+  }
+
+  .footer #tabsBottom .tab {
+    min-height: var(--touch-min);
+    min-width: var(--touch-min);
+    font-size: 0.75rem;
+    touch-action: manipulation;
+  }
+
+  body {
+    padding-bottom: calc(68px + var(--safe-bottom));
+  }
+}
+
+/* ==========================================================================
+   UPGRADE 1: FLOATING DARK-GLASS BOTTOM TAB BAR (Exact match to reference)
+   Home (amber) | Fixtures (cyan) | Plan (mint) | Rival Tracker (red) |
+   Players (violet) | Optimize (gold/magenta) | More ▲ (pink/lavender)
+   ========================================================================== */
+
+.footer {
+  background: transparent !important;
+  border-top: 0 !important;
+  padding: 6px max(10px, var(--safe-left)) max(10px, var(--safe-bottom)) max(10px, var(--safe-right)) !important;
+  pointer-events: none;
+}
+
+.footer #tabsBottom {
+  pointer-events: auto;
+  display: grid !important;
+  grid-template-columns: repeat(7, minmax(0, 1fr)) !important;
+  gap: 0 !important;
+  max-width: 980px;
+  margin: 0 auto !important;
+  padding: 0 !important;
+  border-radius: 16px !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  background: linear-gradient(180deg, rgba(42, 47, 56, 0.94) 0%, rgba(21, 25, 31, 0.97) 100%) !important;
+  backdrop-filter: blur(18px) saturate(135%);
+  -webkit-backdrop-filter: blur(18px) saturate(135%);
+  box-shadow:
+    0 14px 36px rgba(0, 0, 0, 0.58),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.35) !important;
+  overflow: hidden;
+}
+
+html[data-theme="light"] .footer #tabsBottom {
+  border-color: rgba(15, 31, 46, 0.16) !important;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(235, 243, 249, 0.98) 100%) !important;
+  box-shadow: 0 12px 28px rgba(9, 23, 35, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.9) !important;
+}
+
+.footer #tabsBottom .tab,
+.footer #tabsBottom #moreBtn {
+  position: relative !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 5px !important;
+  min-width: 0 !important;
+  min-height: 70px !important;
+  padding: 10px 4px 12px !important;
+  margin: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: rgba(230, 236, 245, 0.78) !important;
+  font-family: var(--font-heading) !important;
+  font-size: clamp(0.625rem, 1.1vw, 0.8125rem) !important;
+  font-weight: 500 !important;
+  line-height: 1.15 !important;
+  letter-spacing: 0.01em !important;
+  text-transform: none !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  transition: background 220ms var(--ease-out), color 220ms var(--ease-out), transform 180ms var(--ease-out) !important;
+}
+
+html[data-theme="light"] .footer #tabsBottom .tab,
+html[data-theme="light"] .footer #tabsBottom #moreBtn {
+  color: #364e63 !important;
+}
+
+/* Crisp vertical divider between tabs (matching reference image) */
+.footer #tabsBottom > .tab:not(:first-child)::before,
+.footer #tabsBottom > #moreBtn::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 22%;
+  bottom: 22%;
+  width: 1px;
+  background: linear-gradient(180deg, transparent, rgba(255, 255, 255, 0.14), transparent);
+  pointer-events: none;
+}
+
+html[data-theme="light"] .footer #tabsBottom > .tab:not(:first-child)::before,
+html[data-theme="light"] .footer #tabsBottom > #moreBtn::before {
+  background: linear-gradient(180deg, transparent, rgba(15, 31, 46, 0.14), transparent);
+}
+
+/* Per-tab neon accent variables */
+.footer #tabsBottom .tab[data-tab="pitch"] { --dock-color: #f6b85b; --dock-glow: rgba(246, 184, 91, 0.42); --dock-wash: rgba(246, 184, 91, 0.16); }
+.footer #tabsBottom .tab[data-tab="fixtureinsights"] { --dock-color: #4dd8ff; --dock-glow: rgba(77, 216, 255, 0.42); --dock-wash: rgba(77, 216, 255, 0.15); }
+.footer #tabsBottom .tab[data-tab="manualplan"] { --dock-color: #52f0b5; --dock-glow: rgba(82, 240, 181, 0.40); --dock-wash: rgba(82, 240, 181, 0.15); }
+.footer #tabsBottom .tab[data-tab="rivals"] { --dock-color: #ff625c; --dock-glow: rgba(255, 98, 92, 0.42); --dock-wash: rgba(255, 98, 92, 0.16); }
+.footer #tabsBottom .tab[data-tab="players"] { --dock-color: #a970ff; --dock-glow: rgba(169, 112, 255, 0.44); --dock-wash: rgba(169, 112, 255, 0.16); }
+.footer #tabsBottom .tab[data-tab="planner"] { --dock-color: #ffb84d; --dock-glow: rgba(255, 112, 194, 0.42); --dock-wash: rgba(255, 168, 77, 0.16); }
+.footer #tabsBottom #moreBtn { --dock-color: #eb9eff; --dock-glow: rgba(235, 158, 255, 0.40); --dock-wash: rgba(235, 158, 255, 0.14); }
+
+/* Dock SVG icon sizing & soft neon glow */
+.footer #tabsBottom .vx-dock-icon {
+  width: 30px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  filter: drop-shadow(0 0 8px var(--dock-glow, rgba(93, 220, 231, 0.3)));
+  transition: transform 220ms var(--ease-out), filter 220ms var(--ease-out);
+}
+
+.footer #tabsBottom .vx-dock-icon svg {
+  width: 30px;
+  height: 30px;
+  display: block;
+}
+
+.footer #tabsBottom .vx-dock-label {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: inherit;
+  line-height: 1.1;
+}
+
+/* Active tab: warm vertical gradient wash + glowing bottom indicator bar */
+.footer #tabsBottom .tab.active,
+.footer #tabsBottom #moreBtn.active {
+  color: #ffffff !important;
+  font-weight: 600 !important;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.04) 0%, var(--dock-wash, rgba(246, 184, 91, 0.16)) 100%) !important;
+}
+
+html[data-theme="light"] .footer #tabsBottom .tab.active,
+html[data-theme="light"] .footer #tabsBottom #moreBtn.active {
+  color: #091723 !important;
+}
+
+.footer #tabsBottom .tab.active::after,
+.footer #tabsBottom #moreBtn.active::after {
+  content: '';
+  position: absolute;
+  left: 16%;
+  right: 16%;
+  bottom: 0;
+  height: 3px;
+  border-radius: 999px 999px 0 0;
+  background: var(--dock-color, #f6b85b);
+  box-shadow: 0 0 14px var(--dock-color, #f6b85b), 0 -2px 10px var(--dock-glow, rgba(246, 184, 91, 0.55));
+}
+
+.footer #tabsBottom .tab:hover,
+.footer #tabsBottom #moreBtn:hover {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.02), var(--dock-wash, rgba(255, 255, 255, 0.06))) !important;
+  color: #ffffff !important;
+}
+
+.footer #tabsBottom .tab:hover .vx-dock-icon,
+.footer #tabsBottom #moreBtn:hover .vx-dock-icon,
+.footer #tabsBottom .tab.active .vx-dock-icon {
+  transform: translateY(-2px) scale(1.06);
+  filter: drop-shadow(0 0 12px var(--dock-glow, rgba(93, 220, 231, 0.55)));
+}
+
+/* Hide legacy auto-generated text-only icon spans inside dock */
+.footer #tabsBottom .tab > svg:not(.vx-dock-svg) {
+  display: none !important;
+}
+
+@media (max-width: 640px) {
+  .footer {
+    padding-inline: 6px !important;
+  }
+  .footer #tabsBottom .tab,
+  .footer #tabsBottom #moreBtn {
+    min-height: 60px !important;
+    padding: 7px 2px 9px !important;
+    gap: 3px !important;
+    font-size: clamp(0.5625rem, 2.3vw, 0.6875rem) !important;
+  }
+  .footer #tabsBottom .vx-dock-icon,
+  .footer #tabsBottom .vx-dock-icon svg {
+    width: 24px;
+    height: 24px;
+  }
+}
+
+/* Ensure page content clears the floating dock cleanly */
+body {
+  padding-bottom: calc(92px + var(--safe-bottom)) !important;
+}
+
+/* ==========================================================================
+   UPGRADE 3: HOME SOCCER PITCH ASPECT RATIO (True proportional field,
+   fits whole Home page cleanly on desktop & mobile without stretching)
+   ========================================================================== */
+
+#pitch .homeSquad {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  --vx-home-card-width: clamp(50px, 11vw, 96px);
+  --vx-home-card-height: clamp(68px, 13.5vw, 102px);
+}
+
+#pitch .homeSquad:not([data-home-view="list"]) .pitchWrap {
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto !important;
+  aspect-ratio: 4 / 3.4;
+  height: auto !important;
+  min-height: clamp(320px, 52vh, 490px) !important;
+  max-height: 540px !important;
+  border-radius: 14px !important;
+  border: 2px solid rgba(93, 220, 231, 0.55) !important;
+  background:
+    radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.06), transparent 62%),
+    repeating-linear-gradient(180deg, #1f7d52 0 12.5%, #176944 12.5% 25%) !important;
+  box-shadow: inset 0 0 28px rgba(5, 28, 19, 0.55), 0 8px 24px rgba(0, 0, 0, 0.3) !important;
+  position: relative;
+  overflow: hidden;
+}
+
+#pitch .homeSquad:not([data-home-view="list"]) .pitchRows {
+  position: absolute !important;
+  inset: 8px 10px !important;
+  display: grid !important;
+  grid-template-rows: repeat(4, minmax(0, 1fr)) !important;
+  gap: 4px !important;
+  align-items: center !important;
+}
+
+#pitch .homeSquad:not([data-home-view="list"]) .pitchRow {
+  display: flex !important;
+  justify-content: space-evenly !important;
+  align-items: center !important;
+  gap: 4px !important;
+}
+
+#pitch .homeSquad:not([data-home-view="list"]) .benchBox {
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto !important;
+  border-radius: 12px !important;
+  padding: 6px 10px 8px !important;
+}
+
+@media (max-width: 640px) {
+  #pitch .homeSquad {
+    --vx-home-card-width: clamp(46px, 16vw, 72px);
+    --vx-home-card-height: clamp(66px, 18.5vw, 88px);
+  }
+  #pitch .homeSquad:not([data-home-view="list"]) .pitchWrap {
+    aspect-ratio: 3 / 3.55;
+    min-height: 310px !important;
+    max-height: 430px !important;
+  }
+}
+
+/* ==========================================================================
+   UPGRADE 4: SYMBOLIC COLORFUL FDR & REFRESH BUTTONS BESIDE ‹ GAMEWEEK X ›
+   (with smooth glowing hover tooltips displaying each button's name)
+   ========================================================================== */
+
+#pitch .vxDashNav {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  flex-wrap: nowrap !important;
+}
+
+.vx-nav-sym-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 6px;
+}
+
+.vx-sym-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  min-height: 34px;
+  padding: 0;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: linear-gradient(145deg, rgba(24, 42, 58, 0.92), rgba(12, 24, 36, 0.96));
+  cursor: pointer;
+  overflow: visible !important;
+  touch-action: manipulation;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  transition: transform 180ms var(--ease-out), box-shadow 200ms var(--ease-out), border-color 200ms var(--ease-out);
+}
+
+.vx-sym-btn svg {
+  width: 20px;
+  height: 20px;
+  display: block;
+}
+
+.vx-sym-btn.is-fdr {
+  border-color: rgba(77, 216, 255, 0.45);
+  box-shadow: 0 0 12px rgba(77, 216, 255, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.vx-sym-btn.is-fdr:hover {
+  transform: translateY(-2px) scale(1.06);
+  border-color: #4dd8ff;
+  box-shadow: 0 0 18px rgba(77, 216, 255, 0.55);
+}
+
+.vx-sym-btn.is-refresh {
+  border-color: rgba(67, 223, 140, 0.45);
+  box-shadow: 0 0 12px rgba(67, 223, 140, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.vx-sym-btn.is-refresh:hover {
+  transform: translateY(-2px) scale(1.06);
+  border-color: #43df8c;
+  box-shadow: 0 0 18px rgba(67, 223, 140, 0.55);
+}
+
+.vx-sym-btn.is-spinning svg {
+  animation: vx-spin 650ms var(--ease-out);
+}
+
+@keyframes vx-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* Hover / focus floating label tooltip */
+.vx-sym-btn::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 7px);
+  transform: translateX(-50%) translateY(-4px);
+  padding: 4px 9px;
+  border-radius: 7px;
+  background: rgba(9, 23, 35, 0.96);
+  border: 1px solid rgba(93, 220, 231, 0.45);
+  color: #f8fafc;
+  font-family: var(--font-heading);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  z-index: var(--z-tooltip);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+  transition: opacity 160ms var(--ease-out), transform 160ms var(--ease-out);
+}
+
+.vx-sym-btn:hover::after,
+.vx-sym-btn:focus-visible::after {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+/* Hide duplicated text FDR/Refresh tools inside the fixtures card header on Home */
+#pitch .vxDashPanelHead .vxDashPanelTools {
+  display: none !important;
+}
+
+/* ==========================================================================
+   UPGRADE 5: ALL-CAPS COLORFUL PREMIUM HEADINGS & SUBHEADINGS
+   (Strictly excludes all FDR ratings, matrix cells & strips)
+   ========================================================================== */
+
+:is(h1, .vxBrandTagline):not(#teamMatrix *):not(#vxInsightsFdr *):not(.matrix *):not(.vortex-fdr *):not(.fdrStrip *):not([class*="fdr" i]) {
+  text-transform: uppercase !important;
+  letter-spacing: 0.07em !important;
+  background: linear-gradient(90deg, #5ddce7 0%, #8be9ff 48%, #43df8c 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+:is(h2, #vxDashGw, .sectionHead h2, .card > h2):not(#teamMatrix *):not(#vxInsightsFdr *):not(.matrix *):not(.vortex-fdr *):not(.fdrStrip *):not([class*="fdr" i]) {
+  text-transform: uppercase !important;
+  letter-spacing: 0.05em !important;
+  background: linear-gradient(90deg, #ffe294 0%, #f6b85b 45%, #5ddce7 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+:is(h3, .vxDashPanelHead h3, .vxHomeBench):not(#teamMatrix *):not(#vxInsightsFdr *):not(.matrix *):not(.vortex-fdr *):not(.fdrStrip *):not([class*="fdr" i]) {
+  text-transform: uppercase !important;
+  letter-spacing: 0.055em !important;
+  background: linear-gradient(90deg, #5ddce7 0%, #73e8b5 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+:is(h4, .vxDashFixtureGroup, .vxHomeHeadline small):not(#teamMatrix *):not(#vxInsightsFdr *):not(.matrix *):not(.vortex-fdr *):not(.fdrStrip *):not([class*="fdr" i]) {
+  text-transform: uppercase !important;
+  letter-spacing: 0.075em !important;
+  background: linear-gradient(90deg, #98dcff 0%, #c69bff 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+html[data-theme="light"] :is(h1, .vxBrandTagline):not(#teamMatrix *):not(#vxInsightsFdr *):not(.matrix *):not(.vortex-fdr *):not(.fdrStrip *):not([class*="fdr" i]) {
+  background: linear-gradient(90deg, #065d70 0%, #0b7c8c 55%, #076c52 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+html[data-theme="light"] :is(h2, #vxDashGw, .sectionHead h2, .card > h2):not(#teamMatrix *):not(#vxInsightsFdr *):not(.matrix *):not(.vortex-fdr *):not(.fdrStrip *):not([class*="fdr" i]) {
+  background: linear-gradient(90deg, #9c5900 0%, #b46909 45%, #066376 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+html[data-theme="light"] :is(h3, .vxDashPanelHead h3, .vxHomeBench):not(#teamMatrix *):not(#vxInsightsFdr *):not(.matrix *):not(.vortex-fdr *):not(.fdrStrip *):not([class*="fdr" i]) {
+  background: linear-gradient(90deg, #075f73 0%, #086f52 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+html[data-theme="light"] :is(h4, .vxDashFixtureGroup, .vxHomeHeadline small):not(#teamMatrix *):not(#vxInsightsFdr *):not(.matrix *):not(.vortex-fdr *):not(.fdrStrip *):not([class*="fdr" i]) {
+  background: linear-gradient(90deg, #1b5691 0%, #5b3396 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+/* ==========================================================================
+   FIX 3: VIEW-TOGGLE TOOLBAR PLACEMENT (after Manager ID above pitch)
+   ========================================================================== */
+#pitch .homeSquad .pitchHead .vxHomeIdentity {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  gap: 6px !important;
+  min-width: 0;
+}
+
+#pitch .homeSquad .pitchHead .vxHomeModes {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 3px !important;
+  padding: 2px !important;
+  border: 1px solid var(--ds-border-control) !important;
+  border-radius: 8px !important;
+  background: var(--ds-surface-elevated) !important;
+  flex: 0 0 auto;
+}
+
+#pitch .homeSquad .pitchHead .vxHomeModes button {
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  min-width: 30px;
+  width: 30px;
+  min-height: 28px;
+  height: 28px;
+  padding: 3px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ds-text-muted);
+  cursor: pointer;
+}
+
+#pitch .homeSquad .pitchHead .vxHomeModes button[aria-pressed="true"] {
+  background: #087d60;
+  color: #ffffff;
+}
+
+#pitch .homeSquad .pitchHead .vxModeDivider {
+  display: block;
+  width: 1px;
+  height: 16px;
+  background: var(--ds-border-control);
+}
+
+/* ==========================================================================
+   FIX 4: ZERO OVERLAP BETWEEN TOTAL xPts AND SHARE BUTTON ON GW17+
+   ========================================================================== */
+#pitch #vxDashOther .pitchWrap {
+  position: relative !important;
+}
+
+#pitch #vxDashOther .pitchWrap > .vxPitchShare,
+#pitch .homeSquad .pitchWrap > .vxPitchShare {
+  position: absolute !important;
+  top: 8px !important;
+  left: 8px !important;
+  right: auto !important;
+  z-index: 9 !important;
+  width: 36px !important;
+  height: 36px !important;
+  margin: 0 !important;
+}
+
+#pitch #vxDashOther .pitchWrap > .vxFuturePoints {
+  position: absolute !important;
+  top: 8px !important;
+  right: 8px !important;
+  left: auto !important;
+  z-index: 9 !important;
+  min-width: 78px !important;
+  max-width: none !important;
+  min-height: 38px !important;
+  padding: 4px 10px !important;
+  border: 1px solid rgba(199, 230, 201, 0.78) !important;
+  border-radius: 8px !important;
+  background: rgba(16, 36, 52, 0.94) !important;
+  color: #ffffff !important;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.28) !important;
+  white-space: nowrap !important;
+}
+
+#pitch #vxDashOther .pitchWrap > .vxFuturePoints small {
+  font-size: 9px !important;
+  letter-spacing: 0.04em !important;
+  color: #9ff7c8 !important;
+}
+
+#pitch #vxDashOther .pitchWrap > .vxFuturePoints b {
+  font-size: 16px !important;
+  color: #ffffff !important;
+}
+
+#pitch .homeSquad:not([data-home-view="list"]) #vxDashOther .pitchRows {
+  inset: 50px 10px 8px !important;
+}
+
+#pitch .homeSquad[data-home-view="list"] #vxDashOther .pitchWrap > .vxPitchShare,
+#pitch .homeSquad[data-home-view="list"] #vxDashOther .pitchWrap > .vxFuturePoints {
+  position: relative !important;
+  top: auto !important;
+  left: auto !important;
+  right: auto !important;
+  display: inline-flex !important;
+  vertical-align: middle !important;
+  margin: 0 8px 6px 0 !important;
+}
+
+/* ==========================================================================
+   FIX 5: CONTINUOUS REFRESH SPINNER WHILE FETCHING LIVE FPL DATA
+   ========================================================================== */
+.vx-sym-btn.is-busy svg {
+  animation: vx-spin 700ms linear infinite !important;
+}
+
+/* ==========================================================================
+   FIX 6: MARKET ODDS ALTERNATING ROW CONTRAST, HEIGHT & TOP EDITION LABEL
+   ========================================================================== */
+#pitch .vxDashMatches {
+  display: flex !important;
+  flex-direction: column !important;
+  align-self: stretch !important;
+  height: 100% !important;
+}
+
+#pitch .vxDashHeadStack {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+#pitch .vxDashEdition {
+  font-family: var(--font-body);
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--ds-text-muted);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+html[data-theme="light"] #pitch .vxDashEdition {
+  color: #64748b !important;
+}
+
+#pitch .vxDashMatchList {
+  flex: 1 1 auto !important;
+  display: flex !important;
+  flex-direction: column !important;
+  min-height: 0;
+}
+
+#pitch .vxHomeMarket {
+  flex: 1 1 auto !important;
+  display: grid !important;
+  grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr) !important;
+  gap: 8px !important;
+  padding: 10px !important;
+  background: #0b1623 !important;
+  align-items: stretch !important;
+}
+
+#pitch .vxHomeMarket table {
+  width: 100% !important;
+  height: 100% !important;
+  border-collapse: separate !important;
+  border-spacing: 0 2px !important;
+  color: #f1f5f9 !important;
+  font-size: clamp(0.72rem, 0.88vw, 0.84rem) !important;
+  line-height: 1.25 !important;
+}
+
+#pitch .vxHomeMarket caption {
+  height: auto !important;
+  padding: 6px 8px !important;
+  background: #132537 !important;
+  color: #5ddce7 !important;
+  font-size: 0.75rem !important;
+  font-weight: 700 !important;
+  border-radius: 6px 6px 0 0;
+}
+
+#pitch .vxHomeMarket thead th {
+  height: auto !important;
+  padding: 6px 4px !important;
+  background: #1e3a52 !important;
+  color: #f8fafc !important;
+  font-size: 0.72rem !important;
+  font-weight: 700 !important;
+}
+
+#pitch .vxHomeMarket tbody tr:nth-child(odd) :is(th, td) {
+  background: #102030 !important;
+  color: #f1f5f9 !important;
+}
+
+#pitch .vxHomeMarket tbody tr:nth-child(even) :is(th, td) {
+  background: #183047 !important;
+  color: #f8fafc !important;
+}
+
+#pitch .vxHomeMarket tbody :is(th, td) {
+  padding: 6px 4px !important;
+  vertical-align: middle !important;
+}
+
+#pitch .vxHomeMarket tbody td.vxMarketRank {
+  color: #cbd5e1 !important;
+  font-weight: 700 !important;
+}
+
+#pitch .vxMarketClub .vxDashClub {
+  color: inherit !important;
+}
+
+#pitch .vxMarketOpponent {
+  color: #a8bfd4 !important;
+  font-size: 0.78em !important;
+}
+
+#pitch .vxMarketScores tbody td:nth-child(2) {
+  color: #ffe08a !important;
+  font-weight: 800 !important;
+}
+
+/* Preserve canonical FDR metric band colors inside Market Odds */
+#pitch .vxHomeMarket tbody td.green { background: #47df81 !important; color: #091424 !important; font-weight: 800; }
+#pitch .vxHomeMarket tbody td.cyan { background: #61d9f1 !important; color: #091424 !important; font-weight: 800; }
+#pitch .vxHomeMarket tbody td.grey { background: #e2e8f0 !important; color: #091424 !important; font-weight: 800; }
+#pitch .vxHomeMarket tbody td.red { background: #d92662 !important; color: #ffffff !important; font-weight: 800; }
+#pitch .vxHomeMarket tbody td.unknown { background: #94a3b8 !important; color: #091424 !important; font-weight: 700; }
+
+/* Moon View (light mode) Market Odds: crisp alternating contrast, ZERO invisible rows */
+html[data-theme="light"] #pitch .vxHomeMarket {
+  background: #f8fafc !important;
+}
+
+html[data-theme="light"] #pitch .vxHomeMarket table {
+  color: #0f172a !important;
+}
+
+html[data-theme="light"] #pitch .vxHomeMarket caption {
+  background: #e2e8f0 !important;
+  color: #0f172a !important;
+}
+
+html[data-theme="light"] #pitch .vxHomeMarket thead th {
+  background: linear-gradient(90deg, #0ea5e9 0%, #6366f1 100%) !important;
+  color: #ffffff !important;
+}
+
+html[data-theme="light"] #pitch .vxHomeMarket tbody tr:nth-child(odd) :is(th, td) {
+  background: #ffffff !important;
+  color: #0f172a !important;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+html[data-theme="light"] #pitch .vxHomeMarket tbody tr:nth-child(even) :is(th, td) {
+  background: #f1f5f9 !important;
+  color: #0f172a !important;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+html[data-theme="light"] #pitch .vxHomeMarket tbody td.vxMarketRank {
+  color: #475569 !important;
+}
+
+html[data-theme="light"] #pitch .vxMarketClub .vxDashClub {
+  color: #0f172a !important;
+}
+
+html[data-theme="light"] #pitch .vxMarketOpponent {
+  color: #64748b !important;
+}
+
+html[data-theme="light"] #pitch .vxMarketScores tbody td:nth-child(2) {
+  background: #37003c !important;
+  color: #ffffff !important;
+  border-radius: 4px;
+}
+
+/* ==========================================================================
+   ACCESSIBILITY: RESPECT prefers-reduced-motion
+   ========================================================================== */
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  .ds-reveal {
+    opacity: 1;
+    transform: none;
+  }
+
+  .ds-bar-fill {
+    width: var(--ds-target-width, 0%);
+  }
+
+  .ds-donut-arc {
+    stroke-dashoffset: var(--ds-target-offset, 264);
+  }
+
+  .ds-chart-bar {
+    transform: scaleY(1);
+  }
+}

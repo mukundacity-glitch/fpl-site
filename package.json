@@ -4,6 +4,10 @@
   "description": "",
   "main": "index.js",
   "scripts": {
+    "dev": "python3 run_vortex.py",
+    "start": "python3 run_vortex.py",
+    "build": "python3 -m py_compile run_vortex.py vortex_web.py site_competitions.py site_fdr.py hub_inputs.py fpl_fdr/render.py && python3 -c \"import run_vortex\"",
+    "lint": "python3 -m py_compile run_vortex.py vortex_web.py site_competitions.py site_fdr.py hub_inputs.py fpl_fdr/render.py && python3 -c \"import run_vortex\"",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "keywords": [],

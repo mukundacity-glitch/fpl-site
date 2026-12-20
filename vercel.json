@@ -1,0 +1,12 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "python",
+  "functions": {
+    "vortex_web.py": {
+      "maxDuration": 300,
+      "excludeFiles": "{fpl_fdr/tests/**,wc_fh/**,tests/**,scripts/**,.github/**,.codex/**,.cursor/**}",
+      "includeFiles": "assets/chips/*.png"
+    }
+  },
+  "fluid": true
+}
