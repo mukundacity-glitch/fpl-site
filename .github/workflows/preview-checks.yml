@@ -38,6 +38,21 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: mukundacity-glitch/MY-FPL-DATA
+          ref: 8f41a94074d2eefc5ba7ccd84d2ee0dfaa0ea62a
+          path: canonical-engine
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /vortex_math/
+            /pyproject.toml
+      - name: Install exact Vortex Math package
+        run: python3 -m pip install ./canonical-engine
       - name: Run offline regression tests
         run: python3 -m unittest discover -s tests -v
       - name: Parse hosted browser JavaScript
