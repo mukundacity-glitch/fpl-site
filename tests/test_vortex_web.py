@@ -618,6 +618,26 @@ const api=async()=>{throw Error('feed unavailable')};
                 self.assertEqual(self.request(path)["status"], 503)
         self.assertEqual(self.request("/api/planner-jobs", method="POST")["status"], 503)
 
+    def test_refresh_only_updates_official_feeds_and_preserves_unrelated_cache(self):
+        import vortex_web
+        original = (time.time(), {"keep": True})
+        cache = {"entry/123/": original, "bootstrap-static/": (0, {}), "fixtures/": (0, [])}
+        meta = {"entry/123/": original[0]}
+        async def bootstrap():
+            meta["bootstrap-static/"] = time.time()
+            return {"events": [{"id": 17, "is_current": True}]}
+        async def fixtures():
+            meta["fixtures/"] = time.time()
+            return []
+        with patch.object(vortex_web.vortex, "CACHE", cache), patch.object(vortex_web.vortex, "CACHE_META", meta), patch.object(vortex_web.vortex, "_FPL_RETRY_AFTER", {}), patch.object(vortex_web.vortex, "bootstrap", bootstrap), patch.object(vortex_web.vortex, "fixtures", fixtures):
+            result = self.request("/api/refresh", method="POST")
+            self.assertEqual(result["status"], 200)
+            self.assertEqual(cache["entry/123/"], original)
+            self.assertEqual(self.request("/api/refresh", method="POST", authenticated=False)["status"], 401)
+            self.assertEqual(self.request("/api/refresh", method="POST", origin="https://other.example")["status"], 403)
+            with patch.object(vortex_web.vortex, "bootstrap", AsyncMock(return_value={"events": []})):
+                self.assertEqual(self.request("/api/refresh", method="POST")["status"], 502)
+
     def test_planner_post_calls_original_engine(self):
         from unittest.mock import AsyncMock
         with patch("vortex_web.vortex.planner_paths", new_callable=AsyncMock) as planner:

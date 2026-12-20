@@ -1233,6 +1233,24 @@ const {execFileSync}=require('node:child_process');
   assert.equal(await page.evaluate(()=>state.viceId),official.players[5].id);
   assert.equal(await page.evaluate(()=>window.resetPlannerCalls),0);
   assert.equal(await page.evaluate(()=>localStorage.getItem('vortex_pre_transfer_snapshot')),null);
+  // The production stylesheet used to override the safety-aware corner logic.
+  // Load the real layer (not the mock 404) and inspect its actual geometry.
+  await page.addStyleTag({path:'ui_upgrade/design-system.css'});
+  await page.addScriptTag({path:'ui_upgrade/enhancements.js'});
+  await page.evaluate(()=>{vxDashWeek=null;vxDashPaint();const c=vxTrackContext();if(c)vxTrackPaint(c)});
+  for(const width of [320,375,768,1440]){
+    await page.setViewportSize({width,height:900});
+    await page.locator('#pitch.active .homeSquad > .pitchWrap > .vxPitchShare').waitFor({state:'visible'});
+    assert(await page.locator('#pitch.active .homeSquad > .pitchWrap').evaluate(p=>{
+      const a=p.querySelector('.vxPitchShare')?.getBoundingClientRect(),b=p.querySelector('.vxLiveTracker')?.getBoundingClientRect();
+      return a&&b&&(a.right<=b.left||a.left>=b.right||a.bottom<=b.top||a.top>=b.bottom)
+    }),'Production stylesheet: Share and Safety do not overlap at '+width);
+    assert(await page.locator('#pitch .vxHomeHeadline').evaluate(e=>{
+      const a=e.querySelector('small').getBoundingClientRect(),b=e.querySelector('h2').getBoundingClientRect();
+      return a.top<b.bottom&&b.top<a.bottom&&a.right<=b.left
+    }),'Gameweek and My Squad same row at '+width);
+  }
+  console.log('Production stylesheet: compact navigation and distinct pitch safety/share overlays passed.');
   console.log('Compact Reset layout and actual published squad restoration passed.');
   console.log('Chip history navigation, points and read-only squad checks passed.');
   console.log('Gameweek navigation and official fixtures passed.');

@@ -533,9 +533,9 @@ function insXp(p,n){return horizonXP(p,n)}
         '<meta name="twitter:description" content="Fantasy Premier League fixture difficulty ratings, projected goals, clean-sheet odds, and squad planning tools.">'
         '<link rel="preconnect" href="https://fonts.googleapis.com">'
         '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
-        '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">'
-        '<link rel="stylesheet" href="/design-system.css?v=4">'
-        '<script src="/enhancements.js?v=4" defer></script>'
+        '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" media="print" onload="this.media=&quot;all&quot;">'
+        '<link rel="stylesheet" href="/design-system.css?v=5">'
+        '<script src="/enhancements.js?v=5" defer></script>'
     )
     if '</head>' in page and '/design-system.css' not in page:
         page = page.replace('</head>', ui_head + '</head>', 1)
@@ -668,12 +668,19 @@ def app(environ, start_response):
             if origin and origin != "https://" + str(host) and not (environ.get("VERCEL") != "1" and origin == "http://" + str(host)):
                 return err(403, "Cross-origin request rejected.")
         try:
-            vortex.CACHE.clear()
-            vortex.CACHE_META.clear()
-            vortex._FPL_RETRY_AFTER.clear()
+            # Refresh only the two official feeds; retain last-known data and
+            # avoid invalidating unrelated manager, history and forecast caches.
+            started = time.time()
+            for key in ("bootstrap-static/", "fixtures/"):
+                cached = vortex.CACHE.get(key)
+                if cached:
+                    vortex.CACHE[key] = (0.0, cached[1])
+                vortex._FPL_RETRY_AFTER.pop(key, None)
             async def _refresh_feeds():
                 return await asyncio.gather(vortex.bootstrap(), vortex.fixtures())
             boot, games = asyncio.run(_refresh_feeds())
+            if any(vortex.CACHE_META.get(key, 0) < started for key in ("bootstrap-static/", "fixtures/")):
+                return err(502, "Official data could not be refreshed; last verified data retained.")
             gw = vortex.current_or_next_gw(boot)
             return _response(environ, start_response, 200, json.dumps({
                 "ok": True,
@@ -712,8 +719,8 @@ def app(environ, start_response):
             return _response(environ, start_response, 200, _web_html_bytes(), "text/html; charset=utf-8")
         _ui_dir = Path(__file__).resolve().parent / "ui_upgrade"
         _ui_map = {
-            "/design-system.css": ("design-system.css", "text/css; charset=utf-8", "no-cache"),
-            "/enhancements.js": ("enhancements.js", "application/javascript; charset=utf-8", "no-cache"),
+            "/design-system.css": ("design-system.css", "text/css; charset=utf-8", "private, max-age=300"),
+            "/enhancements.js": ("enhancements.js", "application/javascript; charset=utf-8", "private, max-age=300"),
             "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json; charset=utf-8", "private, max-age=3600"),
             "/manifest.json": ("manifest.webmanifest", "application/manifest+json; charset=utf-8", "private, max-age=3600"),
             "/icons/maskable-icon.svg": ("maskable-icon.svg", "image/svg+xml; charset=utf-8", "private, max-age=86400"),

@@ -1764,3 +1764,32 @@ html[data-theme="light"] #pitch .vxMarketScores tbody td:nth-child(2) {
     transform: scaleY(1);
   }
 }
+
+/* Compact Home controls and safety-aware pitch overlays. */
+#pitch .vxHomeHeadline > div{display:flex;align-items:center;gap:5px;min-width:0;flex-wrap:nowrap}
+#pitch .vxHomeHeadline small{white-space:nowrap;font-size:8px;line-height:1.05}
+#pitch .vxDashNav{gap:3px!important}
+#pitch .vxDashNav h2{font-size:clamp(12px,1.5vw,18px)!important;line-height:1.05;margin:0}
+#pitch .vxDashNav > [data-vx-gw-step]{width:24px;min-width:24px;height:26px;font-size:18px}
+#pitch .vx-nav-sym-group{gap:3px;margin-left:2px}
+#pitch .vx-nav-sym-group .vx-sym-btn{width:26px;height:26px;min-width:26px;min-height:26px;border-radius:6px}
+#pitch .vx-nav-sym-group .vx-sym-btn svg{width:16px;height:16px}
+#pitch .vxHomeTop{padding-block:3px;row-gap:2px}
+#pitch[data-vx-future] .vxHomeActions .vxHomeModes{display:none!important}
+#pitch #vxDashOther .vxFutureHeading .vxHomeResetTools{gap:4px;flex-wrap:nowrap}
+#pitch #vxDashOther .vxFutureHeading .vxHomeModes{flex:none;padding:0!important;border:0!important;background:transparent!important}
+#pitch #vxDashOther .vxFutureHeading .vxHomeModes button{width:27px;min-width:27px;min-height:27px;height:27px}
+#pitch .homeSquad:not([data-home-view=list]) .pitchWrap > .vxPitchShare{left:auto!important;right:5px!important;top:5px!important;width:36px!important;height:36px!important;min-width:36px!important;min-height:36px!important;padding:6px!important;border-radius:7px!important}
+#pitch .homeSquad:not([data-home-view=list]) .pitchWrap > .vxPitchShare svg{width:17px!important;height:17px!important}
+#pitch .homeSquad:not([data-home-view=list]) .pitchWrap:has(>.vxFuturePoints) > .vxPitchShare{left:50%!important;right:auto!important;transform:translateX(-50%);top:5px!important}
+#pitch .homeSquad:not([data-home-view=list]) .pitchWrap:has(>.vxChipClose):not(:has(>.vxFuturePoints)) > .vxPitchShare{top:45px!important}
+@media(max-width:560px){
+ #pitch .vxHomeHeadline > div{gap:3px}
+ #pitch .vxHomeHeadline small{font-size:7px;letter-spacing:0}
+ #pitch .vxDashNav h2{font-size:12px!important}
+ #pitch .vxDashNav > [data-vx-gw-step]{width:20px;min-width:20px;height:23px;font-size:16px}
+ #pitch .vxHomeTop{grid-template-columns:minmax(0,1fr);grid-template-areas:"heading" "action" "metrics"}
+ #pitch .vxHomeActions{justify-self:end}
+ #pitch #vxDashOther .vxFutureHeading .vxHomeResetTools{gap:2px}
+ #pitch #vxDashOther .vxFutureHeading .vxHomeModes button{width:24px;min-width:24px;height:25px;min-height:25px}
+}
