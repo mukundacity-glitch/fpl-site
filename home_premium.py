@@ -524,15 +524,37 @@ function vxHomeMarketBoard(g,teams){
      (hasDelta?'<td class="vxMarketDelta '+deltaClass+'">'+esc(r.delta??'—')+'</td>':'')+'</tr>';
  }).join('');
  const modeled=board.market_status==='unavailable';
- const scores=board.matches.map(m=>'<tr><th scope="row">'+code(m.home)+'</th><td>'+(modeled?m.projected_score:m.score).map(esc).join('–')+'</td><td>'+code(m.away)+'</td></tr>').join('');
- const stamp=new Date(board.published_at);
- const edition=stamp.toLocaleDateString(undefined,{month:'short',day:'numeric'});
+ const bands=new Map(board.rows.map(r=>[r.team,r.goals_band]));
+ const scoreValue=(id,value)=>'<span class="vxMarketGoal '+esc(bands.get(id)||'unknown')+'">'+esc(value)+'</span>';
+ const scores=board.matches.map(m=>{const values=modeled?m.projected_score:m.score;return '<tr><th scope="row">'+vxDashClub(m.home,teams,true)+'</th><td class="vxMarketScorePair">'+scoreValue(m.home,values[0])+'<span>–</span>'+scoreValue(m.away,values[1])+'</td><td>'+vxDashClub(m.away,teams,true)+'</td></tr>'}).join('');
+
  return '<div class="vxHomeMarket"><table class="vxMarketTeams" data-comparison="'+hasDelta+'"><caption>'+board.rows.length+' clubs / attack rank</caption><thead><tr>'+
-   '<th scope="col">#</th><th scope="col">Club / opponent</th><th scope="col">Proj.<br>goals</th><th scope="col">CS<br>'+(modeled?'prob.':'odds')+'</th>'+
-   (hasDelta?'<th scope="col">GW'+esc(board.comparison_gameweek)+' xG<br>vs market</th>':'')+
+   '<th scope="col">#</th><th scope="col">Club / opponent</th><th scope="col">GOALS</th><th scope="col">CS '+(modeled?'prob.':'odds')+'</th>'+
+   (hasDelta?'<th scope="col">GW'+esc(board.comparison_gameweek)+' Δ xG</th>':'')+
    '</tr></thead><tbody>'+rows+'</tbody></table><table class="vxMarketScores"><caption>'+ (modeled?'Projected goals (xG)':'Most likely scorelines') +'</caption>'+
    '<thead><tr><th scope="col">Home</th><th scope="col">Score</th><th scope="col">Away</th></tr></thead><tbody>'+scores+'</tbody></table>'+
-   '</div><p class="vxHomeMarketNote" title="'+esc(stamp.toLocaleString())+'">GW'+g+' · '+esc(edition)+' edition'+(modeled?' · Vortex FPL Data · bookmaker quotes unavailable':'')+'</p>';
+   '</div>';
+}
+// Keep the disclosure with the pitch, and measure only its existing squad geometry.
+let vxHomeMarketObserver=null;
+function vxAlignHomeMarket(){
+ const panel=document.getElementById('vxDashMatches'),squad=document.querySelector('#pitch .homeSquad');
+ if(!panel||!squad)return;
+ const bench=[...squad.querySelectorAll('.benchBox')].find(e=>e.getClientRects().length);
+ const pitch=[...squad.querySelectorAll('.pitchWrap')].find(e=>e.getClientRects().length);
+ const end=bench||pitch;
+ const align=panel.classList.contains('vxMarketActive')&&innerWidth>=850&&squad.dataset.homeView!=='list';
+ if(align){const bottom=end?end.getBoundingClientRect().bottom:(document.querySelector('.footer')?.getBoundingClientRect().top??innerHeight)-2;const h=Math.floor(bottom-panel.getBoundingClientRect().top);if(h>120)panel.style.setProperty('--vx-home-market-height',h+'px');else panel.style.removeProperty('--vx-home-market-height')}
+ else panel.style.removeProperty('--vx-home-market-height');
+}
+function vxHomeMarketFooter(board,g){
+ const squad=document.querySelector('#pitch .homeSquad');if(!squad)return;
+ let note=squad.querySelector(':scope > .vxHomeMarketEdition');
+ if(!board){note?.remove();return}
+ if(!note){note=document.createElement('p');note.className='vxHomeMarketNote vxHomeMarketEdition';squad.append(note)}
+ const stamp=new Date(board.published_at);
+ note.title=stamp.toLocaleString();
+ note.textContent='GW'+g+' · '+stamp.toLocaleDateString(undefined,{month:'short',day:'numeric'})+' edition'+(board.market_status==='unavailable'?' · Vortex FPL Data · bookmaker quotes unavailable':'');
 }
 function vxDashDrawMatches(){
  const root=document.getElementById('vxDashMatches');if(!root)return;
@@ -563,7 +585,18 @@ function vxDashDrawMatches(){
  const stale=data&&(data.stale||hit.error)?'<p class="vxDashNotice" role="status">Last available fixtures · live update delayed</p>':'';
  const markup='<div class="vxDashPanelHead"><h3>'+heading+'</h3><div class="vxDashPanelTools"><button type="button" class="btn" onclick="vxOpenFixtureBoard()" aria-label="Open fixture difficulty ratings">FDR</button><button type="button" class="btn" onclick="vxDashLoadMatches(true)">Refresh</button></div></div><div class="vxDashMatchList">'+stale+(html||'<p class="vxDashNotice" role="status">'+notice+'</p>')+'</div>';
  if(root._vxMarkup!==markup){root.innerHTML=markup;root._vxMarkup=markup}
+ const board=next?vxHomeMarketCache.get(g)?.data:null;
+ root.classList.toggle('vxMarketActive',!!board);
+ vxHomeMarketFooter(board,g);
+ const squad=document.querySelector('#pitch .homeSquad');
+ vxHomeMarketObserver?.disconnect();
+ if(squad&&board&&typeof ResizeObserver!=='undefined'){
+   vxHomeMarketObserver=new ResizeObserver(vxAlignHomeMarket);
+   for(const el of squad.querySelectorAll('.pitchWrap,.benchBox'))if(el.getClientRects().length)vxHomeMarketObserver.observe(el);
+ }
+ vxAlignHomeMarket();
 }
+window.addEventListener('resize',vxAlignHomeMarket);
 let vxHomeVideoObserver=null;
 function vxObserveHomeVideo(){
  const node=document.getElementById('homeVideo');
@@ -852,7 +885,7 @@ body:has(#fixtureinsights.active) .shell{max-width:1600px!important}
 #pitch .vxDashNav button:disabled{opacity:.35}
 #pitch .vxDashNav button:focus-visible{outline:2px solid var(--vx-accent)}
 #pitch .vxHomeTop .scorebar .miniK b{font-size:clamp(10px,1.4vw,19px)}
-#pitch .homeSquad[data-vx-dash-week=other]>:not(#vxDashOther){display:none!important}
+#pitch .homeSquad[data-vx-dash-week=other]>:not(#vxDashOther):not(.vxHomeMarketEdition){display:none!important}
 #pitch #vxDashOther:empty{display:none}
 #mpProfile .mp-profileclose{position:fixed!important;top:max(8px,env(safe-area-inset-top));right:max(8px,env(safe-area-inset-right));width:40px;height:40px;z-index:10005;display:grid;place-items:center;box-shadow:0 2px 12px #0005}
 #mpProfile .mp-profileclose:focus-visible{outline:3px solid #47df81;outline-offset:2px}

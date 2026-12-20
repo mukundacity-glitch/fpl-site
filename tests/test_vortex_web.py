@@ -351,7 +351,7 @@ init().then(()=>{assert.deepEqual(calls,['fixtures','manager','catalog']);assert
         from vortex_web import web_html
         page = web_html()
         for marker in ('id="homePrice"', 'vxHomeSortState', 'matrix-avg',
-                       'vxRefreshPitchValues', 'LATEST VORTEX VIDEOS',
+                       'vxRefreshPitchValues', 'homeVideoPanel',
                        'Price Changes', 'Top Performers'):
             self.assertIn(marker, page)
         self.assertNotIn("setInterval(()=>refreshLive(false),15000)", page)

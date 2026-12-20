@@ -99,3 +99,6 @@ The authenticated GET /api/hub/metrics endpoint reads the shared planning editio
 checks the current roster, season, deadline and fixture identities. It returns HTTP 503
 if verification fails. Existing V5 calculations and canonical FDR remain independent.
 Verify the protected preview after deployment before recording live availability.
+
+## December 20, 2026 — Home market presentation
+PR #77 deployed the GW17 verified team-projection fallback and relocated Share to the header. The next Home-only change places market provenance below the complete squad, uses the official club crests and the existing team goals bands in each prediction, and aligns the market panel to the squad without changing pitch or forecast rows. The market panel scrolls internally only when needed on desktop; narrow screens retain natural document flow. The redundant video heading is removed while the channel link and five thumbnails remain. No data workflows or forecast math changed. Release gate: browser and regression checks, then verify the merged deployment and stable alias.
