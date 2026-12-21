@@ -1,11 +1,10 @@
 /* ==========================================================================
-   FPL VORTEX — Clean Progressive Enhancements
-   1. Restyles #tabsBottom to exact glowing 7-tab dock order & SVG icons:
-      Home | Fixtures | Plan | Rival Tracker | Players | Optimize | More ▲
-   2. Places colorful glowing symbolic FDR & Refresh buttons (with hover name
-      tooltips) right after ‹ Gameweek X › inside #pitch .vxDashNav
-   3. Subtle button ripple, lazy images, theme fallback, and SW update.
-   - Zero unwanted summary panels injected at top of page.
+   FPL VORTEX — Core Workspace Shell & Progressive Enhancements
+   1. Desktop Sidebar Rail (fplcore-inspired workspace navigation, collapsible)
+      mirroring all native tabs and secondary tools with zero duplicate logic.
+   2. Contextual Workspace Header Title & Clean Mobile Bottom Dock (< 1024px).
+   3. Symbolic FDR & Live Refresh controls inside #pitch .vxDashNav.
+   4. Keyboard shortcuts (1-6), subtle micro-interactions, lazy images, SW.
    - Zero changes to FDR ratings, matrix cells, or math formulas.
    ========================================================================== */
 
@@ -13,115 +12,204 @@
   const prefersReducedMotion = window.matchMedia &&
     window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  /* 1. OS Theme fallback when no explicit preference exists */
+  /* 1. OS Theme & Sidebar Collapse State */
   try {
     const saved = localStorage.getItem('vortex_theme');
     if (!saved && window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
       document.documentElement.setAttribute('data-theme', 'light');
     }
+    if (localStorage.getItem('vortex_sidebar_collapsed') === '1') {
+      document.documentElement.setAttribute('data-sidebar-collapsed', 'true');
+    }
   } catch (_err) {}
 
-  /* 2. Exact glowing SVG icons matching the reference dock image */
-  const DOCK_ORDER = ['pitch', 'fixtureinsights', 'manualplan', 'rivals', 'players', 'planner', '__more__'];
+  /* 2. Navigation Taxonomy & Clean Icons */
+  const PRIMARY_ORDER = ['pitch', 'fixtureinsights', 'manualplan', 'rivals', 'players', 'planner'];
+  const DOCK_ORDER = [...PRIMARY_ORDER, '__more__'];
 
-  const DOCK_LABELS = {
+  const NAV_LABELS = {
     pitch: 'Home',
     fixtureinsights: 'Fixtures',
     manualplan: 'Plan',
     rivals: 'Rival Tracker',
+    minileague: 'Mini-Leagues',
     players: 'Players',
     planner: 'Optimize',
-    __more__: 'More ▴',
+    ownership: 'Ownership',
+    press: 'Press',
+    prices: 'Prices',
+    injuries: 'Injuries',
+    solver: 'Solver',
+    chips: 'Chips',
+    insights: 'Insights',
+    settings: 'Settings',
+    __more__: 'More',
   };
 
-  const DOCK_SVGS = {
-    pitch: `<svg class="vx-dock-svg" viewBox="0 0 36 36" fill="none" aria-hidden="true">
-      <defs>
-        <linearGradient id="dockHome" x1="6" y1="5" x2="30" y2="32" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stop-color="#ffe7a0"/><stop offset="55%" stop-color="#f6b85b"/><stop offset="100%" stop-color="#d88227"/>
-        </linearGradient>
-      </defs>
-      <path d="M5 17.2L18 6.5L31 17.2" stroke="url(#dockHome)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
-      <path d="M9 15.8V28.5C9 29.6 9.9 30.5 11 30.5H25C26.1 30.5 27 29.6 27 28.5V15.8L18 8.3L9 15.8Z" fill="url(#dockHome)" fill-opacity="0.22" stroke="url(#dockHome)" stroke-width="2" stroke-linejoin="round"/>
-      <path d="M18 16.5L19.6 20.4L23.5 22L19.6 23.6L18 27.5L16.4 23.6L12.5 22L16.4 20.4L18 16.5Z" fill="#fff0bd"/>
-    </svg>`,
-    fixtureinsights: `<svg class="vx-dock-svg" viewBox="0 0 36 36" fill="none" aria-hidden="true">
-      <defs>
-        <linearGradient id="dockFix" x1="4" y1="6" x2="32" y2="30" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stop-color="#8cf0ff"/><stop offset="100%" stop-color="#1ca7ec"/>
-        </linearGradient>
-      </defs>
-      <rect x="6" y="8" width="20" height="17" rx="3" fill="url(#dockFix)" fill-opacity="0.16" stroke="url(#dockFix)" stroke-width="2"/>
-      <path d="M6 13.5H26M11 6V10M21 6V10" stroke="url(#dockFix)" stroke-width="2" stroke-linecap="round"/>
-      <path d="M10.5 17.5L13.5 20.5M13.5 17.5L10.5 20.5M17.5 18L20 20.5M20 18L17.5 20.5" stroke="#baf5ff" stroke-width="1.6" stroke-linecap="round"/>
-      <ellipse cx="24" cy="25.5" rx="7" ry="4" fill="#0d2233" stroke="url(#dockFix)" stroke-width="1.9"/>
-      <path d="M17 25.5V28.2C17 29.8 20.1 31 24 31C27.9 31 31 29.8 31 28.2V25.5" stroke="url(#dockFix)" stroke-width="1.9"/>
-    </svg>`,
-    manualplan: `<svg class="vx-dock-svg" viewBox="0 0 36 36" fill="none" aria-hidden="true">
-      <defs>
-        <linearGradient id="dockPlan" x1="8" y1="5" x2="28" y2="32" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stop-color="#a2ffd9"/><stop offset="100%" stop-color="#22c993"/>
-        </linearGradient>
-      </defs>
-      <rect x="8.5" y="7.5" width="19" height="23.5" rx="3.2" fill="url(#dockPlan)" fill-opacity="0.14" stroke="url(#dockPlan)" stroke-width="2"/>
-      <rect x="13.5" y="5" width="9" height="4.5" rx="1.6" fill="#0d2233" stroke="url(#dockPlan)" stroke-width="1.8"/>
-      <path d="M13 14.5L16.5 18M16.5 14.5L13 18" stroke="#c8ffea" stroke-width="1.8" stroke-linecap="round"/>
-      <circle cx="22.5" cy="16.2" r="2.1" stroke="#a2ffd9" stroke-width="1.7"/>
-      <path d="M14 25.5C15.5 21.5 20 21.5 22.5 20.5" stroke="#c8ffea" stroke-width="1.8" stroke-linecap="round"/>
-      <path d="M20.5 19.3L23.1 20.3L22 22.8" stroke="#c8ffea" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-      <path d="M20 26L23.5 29M23.5 26L20 29" stroke="#a2ffd9" stroke-width="1.6" stroke-linecap="round"/>
-    </svg>`,
-    rivals: `<svg class="vx-dock-svg" viewBox="0 0 36 36" fill="none" aria-hidden="true">
-      <defs>
-        <linearGradient id="dockRiv" x1="5" y1="6" x2="31" y2="30" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stop-color="#ff9b95"/><stop offset="100%" stop-color="#ea433f"/>
-        </linearGradient>
-      </defs>
-      <circle cx="16.5" cy="17.5" r="10.5" fill="url(#dockRiv)" fill-opacity="0.12" stroke="url(#dockRiv)" stroke-width="1.9"/>
-      <circle cx="16.5" cy="17.5" r="6.3" stroke="url(#dockRiv)" stroke-width="1.5" stroke-opacity="0.85"/>
-      <circle cx="16.5" cy="17.5" r="2.3" fill="#ff9b95"/>
-      <path d="M16.5 4.8V30.2M3.8 17.5H29.2M16.5 17.5L23.8 10.2" stroke="url(#dockRiv)" stroke-width="1.5" stroke-linecap="round"/>
-      <path d="M25.5 18L30.8 20.2V24.6C30.8 28 28.4 30.2 25.5 31.3C22.6 30.2 20.2 28 20.2 24.6V20.2L25.5 18Z" fill="#2a1114" stroke="url(#dockRiv)" stroke-width="2" stroke-linejoin="round"/>
-      <path d="M25.5 21V28" stroke="#ffb3af" stroke-width="1.5" stroke-linecap="round"/>
-    </svg>`,
-    players: `<svg class="vx-dock-svg" viewBox="0 0 36 36" fill="none" aria-hidden="true">
-      <defs>
-        <linearGradient id="dockPl" x1="5" y1="6" x2="31" y2="31" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stop-color="#d2b2ff"/><stop offset="100%" stop-color="#7c4dff"/>
-        </linearGradient>
-      </defs>
-      <path d="M13 7.5L18 10.5L23 7.5L29.5 12L26.5 18L23.5 16.5V29.5H12.5V16.5L9.5 18L6.5 12L13 7.5Z" fill="url(#dockPl)" fill-opacity="0.24" stroke="url(#dockPl)" stroke-width="2" stroke-linejoin="round"/>
-      <circle cx="18" cy="17" r="2.7" stroke="#ecdfff" stroke-width="1.6"/>
-      <path d="M14.2 24.5C14.8 22.1 16.3 21 18 21C19.7 21 21.2 22.1 21.8 24.5" stroke="#ecdfff" stroke-width="1.6" stroke-linecap="round"/>
-      <path d="M28.5 7L29.3 9.2L31.5 10L29.3 10.8L28.5 13L27.7 10.8L25.5 10L27.7 9.2L28.5 7Z" fill="#e6ccff"/>
-    </svg>`,
-    planner: `<svg class="vx-dock-svg" viewBox="0 0 36 36" fill="none" aria-hidden="true">
-      <defs>
-        <linearGradient id="dockOptBolt" x1="10" y1="4" x2="22" y2="28" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stop-color="#fff09d"/><stop offset="55%" stop-color="#ffb84d"/><stop offset="100%" stop-color="#f26a2e"/>
-        </linearGradient>
-        <linearGradient id="dockOptGear" x1="18" y1="16" x2="31" y2="30" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stop-color="#ff99d6"/><stop offset="100%" stop-color="#d9468f"/>
-        </linearGradient>
-      </defs>
-      <path d="M18.5 4.8L8.5 19H16L13.5 31.2L24.5 15.8H16.8L18.5 4.8Z" fill="url(#dockOptBolt)" fill-opacity="0.3" stroke="url(#dockOptBolt)" stroke-width="2" stroke-linejoin="round"/>
-      <circle cx="24" cy="24" r="4.8" fill="#231223" stroke="url(#dockOptGear)" stroke-width="2.2"/>
-      <circle cx="24" cy="24" r="1.9" fill="#ffbbe3"/>
-      <path d="M24 17.5V19M24 29V30.5M17.5 24H19M29 24H30.5M19.4 19.4L20.5 20.5M27.5 27.5L28.6 28.6M28.6 19.4L27.5 20.5M20.5 27.5L19.4 28.6" stroke="url(#dockOptGear)" stroke-width="1.8" stroke-linecap="round"/>
-      <path d="M27.5 7.5L28.3 9.7L30.5 10.5L28.3 11.3L27.5 13.5L26.7 11.3L24.5 10.5L26.7 9.7L27.5 7.5Z" fill="#ffe699"/>
-    </svg>`,
-    __more__: `<svg class="vx-dock-svg" viewBox="0 0 36 36" fill="none" aria-hidden="true">
-      <defs>
-        <linearGradient id="dockMore" x1="6" y1="14" x2="30" y2="22" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stop-color="#f2b8ff"/><stop offset="100%" stop-color="#c084fc"/>
-        </linearGradient>
-      </defs>
-      <circle cx="10" cy="18" r="3" fill="url(#dockMore)"/>
-      <circle cx="18" cy="18" r="3" fill="url(#dockMore)"/>
-      <circle cx="26" cy="18" r="3" fill="url(#dockMore)"/>
-    </svg>`,
+  const PAGE_TITLES = {
+    pitch: 'Squad & Matchday',
+    fixtureinsights: 'Fixtures & Insights',
+    manualplan: 'Gameweek Planner',
+    rivals: 'Rival Tracker',
+    minileague: 'Mini-League Intelligence',
+    players: 'Players Explorer',
+    planner: 'Squad Optimizer',
+    ownership: 'Ownership & EO',
+    press: 'Press & Team News',
+    prices: 'Price Changes',
+    injuries: 'Injury Monitor',
+    solver: 'Transfer Solver',
+    chips: 'Chip Strategy Lab',
+    insights: 'Season Insights',
+    settings: 'Workspace Settings',
   };
 
+  /* Crisp geometric icons (stroke-based for sidebar & mobile dock) */
+  const ICONS = {
+    pitch: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M12 4v16"/><circle cx="12" cy="12" r="2.75"/><path d="M3 9h2.5v6H3M21 9h-2.5v6H21"/></svg>`,
+    fixtureinsights: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="16" rx="2.5"/><path d="M3.5 9.5h17M8 3v3M16 3v3M8 14h3M13 14h3M8 17.5h2.5M13 17.5h3"/></svg>`,
+    manualplan: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1.2"/><path d="M8.5 13h7M8.5 17h4.5"/></svg>`,
+    rivals: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/></svg>`,
+    minileague: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>`,
+    players: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>`,
+    planner: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 10-12h-7l0-8Z"/></svg>`,
+    ownership: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/></svg>`,
+    press: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"/><path d="M10 6h8M10 10h8M10 14h5"/></svg>`,
+    prices: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"/><path d="M17 7h4v4"/></svg>`,
+    injuries: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M12 9v6M9 12h6"/></svg>`,
+    solver: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v3M12 18v3M4.2 6.2l2.1 2.1M17.7 15.7l2.1 2.1M3 12h3M18 12h3M4.2 17.8l2.1-2.1M17.7 8.3l2.1-2.1"/><circle cx="12" cy="12" r="3.5"/></svg>`,
+    chips: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3"/><path d="M9 9h6v6H9zM9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/></svg>`,
+    insights: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><rect x="7" y="12" width="3" height="6" rx="0.8"/><rect x="12" y="8" width="3" height="10" rx="0.8"/><rect x="17" y="5" width="3" height="13" rx="0.8"/></svg>`,
+    settings: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>`,
+    __more__: `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="6" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="18" cy="12" r="2"/></svg>`,
+  };
+
+  function getActiveTabId() {
+    return document.querySelector('main > .page.active')?.id || 'pitch';
+  }
+
+  function activateTab(tabId) {
+    if (typeof window.showTab === 'function') {
+      window.showTab(tabId);
+    } else {
+      const btn = document.querySelector(`.footer [data-tab="${tabId}"]`);
+      if (btn) btn.click();
+    }
+    syncWorkspaceState();
+  }
+
+  /* 3. Desktop Left Sidebar Navigation (fplcore.com workspace rail) */
+  function buildDesktopSidebar() {
+    if (document.getElementById('vxSidebar')) return;
+
+    const sidebar = document.createElement('aside');
+    sidebar.id = 'vxSidebar';
+    sidebar.className = 'vx-sidebar';
+    sidebar.setAttribute('aria-label', 'Workspace navigation');
+
+    const brand = document.createElement('div');
+    brand.className = 'vx-sb-head';
+    brand.innerHTML = `
+      <a href="#pitch" class="vx-sb-brand" aria-label="FPL VORTEX Home">
+        <img src="/logo-icon.png" alt="FPL VORTEX" class="vx-sb-icon" width="32" height="32">
+        <span class="vx-sb-wordmark">FPL VORTEX</span>
+      </a>
+      <button type="button" class="vx-sb-collapse" id="vxSidebarToggle" title="Toggle sidebar" aria-label="Collapse sidebar">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+      </button>
+    `;
+
+    const nav = document.createElement('nav');
+    nav.className = 'vx-sb-nav';
+
+    const makeGroup = (labelText, ids, withShortcut) => {
+      const group = document.createElement('div');
+      group.className = 'vx-sb-group';
+      const label = document.createElement('div');
+      label.className = 'vx-sb-group-label';
+      label.textContent = labelText;
+      group.appendChild(label);
+
+      ids.forEach((id, idx) => {
+        if (!document.getElementById(id)) return;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'vx-sb-item';
+        btn.dataset.vxTab = id;
+        btn.title = NAV_LABELS[id] || id;
+        btn.innerHTML = `
+          <span class="vx-sb-item-icon">${ICONS[id] || ICONS.insights}</span>
+          <span class="vx-sb-item-label">${NAV_LABELS[id] || id}</span>
+          ${withShortcut && idx < 6 ? `<kbd class="vx-sb-kbd">${idx + 1}</kbd>` : ''}
+        `;
+        btn.addEventListener('click', () => activateTab(id));
+        group.appendChild(btn);
+      });
+      return group;
+    };
+
+    const primaryIds = PRIMARY_ORDER;
+    const secondaryIds = ['minileague', 'ownership', 'prices', 'injuries', 'press', 'solver', 'chips', 'insights', 'settings'];
+
+    nav.appendChild(makeGroup('Workspace', primaryIds, true));
+    nav.appendChild(makeGroup('Analytics & Tools', secondaryIds, false));
+
+    const foot = document.createElement('div');
+    foot.className = 'vx-sb-foot';
+    foot.innerHTML = `<span class="vx-sb-hint">Press 1–6 to switch views</span>`;
+
+    sidebar.append(brand, nav, foot);
+    document.body.prepend(sidebar);
+
+    sidebar.querySelector('.vx-sb-brand')?.addEventListener('click', (e) => {
+      e.preventDefault();
+      activateTab('pitch');
+    });
+
+    const toggle = document.getElementById('vxSidebarToggle');
+    toggle?.addEventListener('click', () => {
+      const collapsed = document.documentElement.getAttribute('data-sidebar-collapsed') === 'true';
+      if (collapsed) {
+        document.documentElement.removeAttribute('data-sidebar-collapsed');
+        try { localStorage.setItem('vortex_sidebar_collapsed', '0'); } catch (_e) {}
+      } else {
+        document.documentElement.setAttribute('data-sidebar-collapsed', 'true');
+        try { localStorage.setItem('vortex_sidebar_collapsed', '1'); } catch (_e) {}
+      }
+      toggle.setAttribute('aria-label', collapsed ? 'Collapse sidebar' : 'Expand sidebar');
+    });
+  }
+
+  /* 4. Contextual Header Context & Clean Top Bar */
+  function syncWorkspaceState() {
+    const activeId = getActiveTabId();
+
+    // Update desktop sidebar active item
+    document.querySelectorAll('.vx-sb-item[data-vx-tab]').forEach((btn) => {
+      const on = btn.dataset.vxTab === activeId;
+      btn.classList.toggle('is-active', on);
+      if (on) btn.setAttribute('aria-current', 'page');
+      else btn.removeAttribute('aria-current');
+    });
+
+    // Inject / update clean contextual title inside header.top
+    const header = document.querySelector('header.top');
+    if (header) {
+      let ctx = document.getElementById('vxWorkspaceTitle');
+      if (!ctx) {
+        ctx = document.createElement('div');
+        ctx.id = 'vxWorkspaceTitle';
+        ctx.className = 'vx-workspace-title';
+        const actions = header.querySelector('.topActions');
+        if (actions) header.insertBefore(ctx, actions);
+        else header.appendChild(ctx);
+      }
+      const nextTitle = PAGE_TITLES[activeId] || NAV_LABELS[activeId] || 'FPL VORTEX';
+      if (ctx.textContent !== nextTitle) ctx.textContent = nextTitle;
+    }
+  }
+
+  /* 5. Mobile Bottom Dock (< 1024px) */
   function upgradeBottomDock() {
     const bar = document.getElementById('tabsBottom');
     if (!bar) return;
@@ -155,18 +243,18 @@
         btn.dataset.vxDock = key;
         const iconWrap = document.createElement('span');
         iconWrap.className = 'vx-dock-icon';
-        iconWrap.innerHTML = DOCK_SVGS[key] || '';
+        iconWrap.innerHTML = ICONS[key] || '';
         const labelSpan = document.createElement('span');
         labelSpan.className = 'vx-dock-label';
-        labelSpan.textContent = DOCK_LABELS[key] || btn.textContent.trim();
+        labelSpan.textContent = NAV_LABELS[key] || btn.textContent.trim();
         btn.replaceChildren(iconWrap, labelSpan);
-        btn.setAttribute('aria-label', DOCK_LABELS[key].replace(/\s*▴$/, ''));
+        btn.setAttribute('aria-label', NAV_LABELS[key] || key);
       }
       if (changedOrder) bar.appendChild(btn);
     });
   }
 
-  /* 3. Symbolic colorful FDR & Refresh buttons right after ‹ Gameweek X › */
+  /* 6. Symbolic FDR & Refresh buttons right after ‹ Gameweek X › */
   const FDR_SYM_SVG = `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
     <rect x="3" y="3" width="8" height="8" rx="2" fill="#43df8c"/>
     <rect x="13" y="3" width="8" height="8" rx="2" fill="#4dd8ff"/>
@@ -175,8 +263,8 @@
   </svg>`;
 
   const REFRESH_SYM_SVG = `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-    <path d="M20 11A8 8 0 1 0 17.6 17" stroke="url(#vxRefGrad)" stroke-width="2.4" stroke-linecap="round"/>
-    <path d="M20 5V11H14" stroke="url(#vxRefGrad)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M20 11A8 8 0 1 0 17.6 17" stroke="url(#vxRefGrad)" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M20 5V11H14" stroke="url(#vxRefGrad)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
     <defs>
       <linearGradient id="vxRefGrad" x1="4" y1="4" x2="20" y2="20" gradientUnits="userSpaceOnUse">
         <stop offset="0%" stop-color="#4dd8ff"/>
@@ -246,13 +334,29 @@
     nav.appendChild(group);
   }
 
-  /* 4. Button ripple micro-interaction (excludes FDR & nav icon tooltips) */
+  /* 7. Keyboard Navigation (1-6 quick view switch when not typing) */
+  function attachKeyboardShortcuts() {
+    document.addEventListener('keydown', (e) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.target?.isContentEditable) return;
+      const num = Number(e.key);
+      if (num >= 1 && num <= PRIMARY_ORDER.length) {
+        const target = PRIMARY_ORDER[num - 1];
+        if (target && document.getElementById(target)) {
+          activateTab(target);
+        }
+      }
+    });
+  }
+
+  /* 8. Subtle Button Ripple Micro-interaction */
   function attachRipple() {
     if (prefersReducedMotion) return;
     document.addEventListener('pointerdown', (e) => {
       const target = e.target.closest('button, .btn');
       if (!target || target.disabled) return;
-      if (target.closest('#teamMatrix, #vxInsightsFdr, .matrixCell, .vortex-fdr, .fdrStrip, .rolling-grid, .vx-sym-btn')) return;
+      if (target.closest('#teamMatrix, #vxInsightsFdr, .matrixCell, .vortex-fdr, .fdrStrip, .rolling-grid, .vx-sym-btn, .vx-sb-item')) return;
 
       const rect = target.getBoundingClientRect();
       const size = Math.max(rect.width, rect.height, 44);
@@ -267,7 +371,7 @@
     }, { passive: true });
   }
 
-  /* 5. Lazy-load non-hero images */
+  /* 9. Lazy-load non-hero images */
   function optimizeImages() {
     document.querySelectorAll('img').forEach((img, index) => {
       if (index > 0 && !img.hasAttribute('loading')) img.setAttribute('loading', 'lazy');
@@ -275,7 +379,7 @@
     });
   }
 
-  /* 6. Keep enhancements alive across SPA re-renders of Home & bottom dock */
+  /* 10. Keep enhancements alive across SPA re-renders */
   function observeUI() {
     if (!('MutationObserver' in window)) return;
     let rafPending = false;
@@ -286,17 +390,18 @@
         rafPending = false;
         upgradeBottomDock();
         injectNavSymbols();
+        syncWorkspaceState();
       });
     };
 
     const obs = new MutationObserver(schedule);
-    const pitch = document.getElementById('pitch');
+    const main = document.querySelector('main.shell');
     const footer = document.querySelector('.footer');
-    if (pitch) obs.observe(pitch, { childList: true, subtree: true });
+    if (main) obs.observe(main, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
     if (footer) obs.observe(footer, { childList: true, subtree: true });
   }
 
-  /* 7. Register updated Service Worker (v3) */
+  /* 11. Service Worker */
   function registerServiceWorker() {
     if (!('serviceWorker' in navigator)) return;
     window.addEventListener('load', () => {
@@ -308,8 +413,11 @@
 
   function init() {
     document.getElementById('ds-pulse-panel')?.remove();
+    buildDesktopSidebar();
     upgradeBottomDock();
     injectNavSymbols();
+    syncWorkspaceState();
+    attachKeyboardShortcuts();
     attachRipple();
     optimizeImages();
     observeUI();

@@ -5,7 +5,7 @@
    - Never caches POST requests or non-200 responses
    ========================================================================== */
 
-const CACHE_NAME = 'fpl-vortex-static-v4';
+const CACHE_NAME = 'fpl-vortex-static-v5';
 const STATIC_ASSETS = [
   '/manifest.webmanifest',
   '/logo-icon.png',
