@@ -62,10 +62,7 @@ SHARE_CSS = r"""
 .vxShareButton svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8}
 .vxShareButton:focus-visible{outline:2px solid #61d9f1;outline-offset:2px}
 .vxShareCorner{position:absolute;right:5px;top:5px;margin:0}
-#pitch .homeSquad .pitchWrap{position:relative}
-#pitch .homeSquad .pitchWrap>.vxPitchShare{display:inline-flex!important;position:absolute;top:5px;left:5px;right:auto;margin:0;box-sizing:border-box;width:36px;height:36px;z-index:8;background:#182c35;border-color:#ffffff99;color:#fff;box-shadow:0 1px 4px #0004}
-#pitch .homeSquad[data-home-view=list] .pitchWrap>.vxPitchShare{position:relative;top:auto;left:auto;margin:0 0 4px 0}
-#pitch .homeSquad .pitchWrap>.vxPitchShare:focus-visible{outline:2px solid #ffe39b;outline-offset:2px}
+#pitch .vxHomeActions .vxPitchShare{display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:5px!important;width:auto!important;min-width:34px!important;height:32px!important;padding:0 10px!important;margin:0!important;flex:0 0 auto!important;flex-shrink:0!important;font-size:12px!important;font-weight:700!important;letter-spacing:.03em!important;white-space:nowrap!important}
 #pitch .homeMatrix .vxMatrixHeading{position:relative;padding-inline:32px!important}
 #pitch .homeMatrix .vxMatrixHeading .vxShareButton{position:absolute;right:0;top:0}
 #vxShareDialog{border:1px solid #39768b;border-radius:16px;max-width:min(92vw,540px);width:540px;max-height:90dvh;overflow:auto;padding:18px;background:#102434;color:#e9f8ff;font-family:Arial,"Liberation Sans",sans-serif;box-shadow:0 12px 44px #0008;z-index:10020}
@@ -78,7 +75,7 @@ SHARE_CSS = r"""
 #vxShareDialog .vxShareActions button:disabled{opacity:.4;cursor:default}
 #vxShareDialog .vxShareActions .vxShareDownload{background:#087c59}
 #vxShareDialog img{display:block;width:auto;max-width:100%;max-height:44dvh;object-fit:contain;margin:auto;border-radius:6px}
-html[data-theme=light] #vxShareDialog{filter:hue-rotate(180deg) invert(1)}
+html[data-theme=light] #vxShareDialog{filter:none!important}
 html[data-theme=light] #vxShareDialog img{filter:none}
 """
 SHARE_JS = r"""

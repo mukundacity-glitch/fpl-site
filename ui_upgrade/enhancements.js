@@ -12,12 +12,27 @@
   const prefersReducedMotion = window.matchMedia &&
     window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  /* 1. OS Theme & Sidebar Collapse State */
-  try {
-    const saved = localStorage.getItem('vortex_theme');
-    if (!saved && window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
-      document.documentElement.setAttribute('data-theme', 'light');
+  /* 1. OS Theme (auto-switching unless explicitly saved) & Sidebar Collapse */
+  const colorSchemeMedia = window.matchMedia ? window.matchMedia('(prefers-color-scheme: light)') : null;
+  function syncOsTheme() {
+    try {
+      const saved = localStorage.getItem('vortex_theme');
+      if (saved === 'light' || saved === 'dark') return;
+      const next = colorSchemeMedia && colorSchemeMedia.matches ? 'light' : 'dark';
+      if (typeof window.setTheme === 'function') window.setTheme(next, false);
+      else document.documentElement.setAttribute('data-theme', next);
+    } catch (_err) {}
+  }
+  syncOsTheme();
+  if (colorSchemeMedia) {
+    const onSchemeChange = () => syncOsTheme();
+    if (typeof colorSchemeMedia.addEventListener === 'function') {
+      colorSchemeMedia.addEventListener('change', onSchemeChange);
+    } else if (typeof colorSchemeMedia.addListener === 'function') {
+      colorSchemeMedia.addListener(onSchemeChange);
     }
+  }
+  try {
     if (localStorage.getItem('vortex_sidebar_collapsed') === '1') {
       document.documentElement.setAttribute('data-sidebar-collapsed', 'true');
     }
@@ -379,6 +394,36 @@
     });
   }
 
+  /* 9b. Ensure Home Share button sits inside .vxHomeActions ahead of Plan Week */
+  function ensureHomeSharePlacement() {
+    const pitch = document.getElementById('pitch');
+    if (!pitch) return;
+    const actions = pitch.querySelector('.vxHomeTop .vxHomeActions');
+    const share = pitch.querySelector('.vxPitchShare');
+    if (!actions || !share) return;
+    const future = actions.querySelector('.vxHomeFuture');
+    if (share.parentElement !== actions || (future && share.nextElementSibling !== future)) {
+      actions.insertBefore(share, future || actions.firstChild);
+    }
+  }
+
+  /* 9c. Purposeful metric & rank delta transitions */
+  function attachMetricMotion() {
+    if (prefersReducedMotion || !('MutationObserver' in window)) return;
+    const main = document.querySelector('main.shell');
+    if (!main) return;
+    const mObs = new MutationObserver((mutations) => {
+      for (const m of mutations) {
+        const el = (m.target.nodeType === 3 ? m.target.parentElement : m.target)
+          ?.closest('.miniK b, .vxTrackNet b, .vxTrackSafety, .rv-rank-up, .rv-rank-down');
+        if (!el || el.classList.contains('vx-metric-pop')) continue;
+        el.classList.add('vx-metric-pop');
+        el.addEventListener('animationend', () => el.classList.remove('vx-metric-pop'), { once: true });
+      }
+    });
+    mObs.observe(main, { characterData: true, childList: true, subtree: true });
+  }
+
   /* 10. Keep enhancements alive across SPA re-renders */
   function observeUI() {
     if (!('MutationObserver' in window)) return;
@@ -390,6 +435,7 @@
         rafPending = false;
         upgradeBottomDock();
         injectNavSymbols();
+        ensureHomeSharePlacement();
         syncWorkspaceState();
       });
     };
@@ -416,9 +462,11 @@
     buildDesktopSidebar();
     upgradeBottomDock();
     injectNavSymbols();
+    ensureHomeSharePlacement();
     syncWorkspaceState();
     attachKeyboardShortcuts();
     attachRipple();
+    attachMetricMotion();
     optimizeImages();
     observeUI();
     registerServiceWorker();

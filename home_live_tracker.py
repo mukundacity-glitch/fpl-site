@@ -511,14 +511,11 @@ async def completed_safety(mid,gw, *, summary_only=False):
 
 
 CSS = r"""
-#pitch .homeSquad .pitchWrap>.vxLiveTracker{display:grid!important;position:absolute;top:5px;left:5px;z-index:8;width:78px;box-sizing:border-box;border:1px solid #b8c4c9;border-radius:4px;background:#fff;color:#000;text-align:center;font-variant-numeric:tabular-nums;line-height:1.05;pointer-events:none;overflow:hidden}
-/* Only the two corner overlays move; pitch rows and cards keep their approved geometry. */
-#pitch .homeSquad:not([data-home-view=list]) .pitchWrap:has(>.vxLiveTracker)>.vxPitchShare{left:auto;right:5px;top:5px}
-#pitch .homeSquad:not([data-home-view=list]) .pitchWrap:has(>.vxLiveTracker):is(:has(>.vxChipClose),:has(>.vxFuturePoints))>.vxPitchShare{top:45px}
-#pitch .homeSquad .vxLiveTracker .vxTrackNet{display:grid;gap:1px;padding:4px 2px;background:#fff;color:#000}
+#pitch .homeSquad .pitchWrap>.vxLiveTracker{display:grid!important;position:absolute;top:6px;left:6px;z-index:8;width:82px;min-width:0;max-width:calc(100% - 12px);box-sizing:border-box;border:1px solid #b8c4c9;border-radius:6px;background:#fff;color:#000;text-align:center;font-variant-numeric:tabular-nums;line-height:1.05;pointer-events:none;overflow:hidden}
+#pitch .homeSquad .vxLiveTracker .vxTrackNet{display:grid;gap:1px;padding:4px 3px;background:#fff;color:#000;min-width:0}
 #pitch .homeSquad .vxLiveTracker .vxTrackNet b{font-size:20px;font-weight:900;color:#000}
 #pitch .homeSquad .vxLiveTracker .vxTrackNet small{font-size:9px;font-weight:800;white-space:nowrap;color:#000}
-#pitch .homeSquad .vxLiveTracker .vxTrackSafety{border-top:1px solid #b8c4c9;padding:5px 2px;background:#eef1f3;color:#000;font-size:12px;font-weight:850;white-space:nowrap}
+#pitch .homeSquad .vxLiveTracker .vxTrackSafety{border-top:1px solid #b8c4c9;padding:5px 4px;background:#eef1f3;color:#000;font-size:12px;font-weight:850;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 #pitch .homeSquad .vxLiveTracker button.vxTrackSafety{pointer-events:auto;cursor:pointer;display:block;width:100%;min-width:0;min-height:24px;border:0;border-top:1px solid #b8c4c9;border-radius:0;margin:0;box-sizing:border-box}
 #pitch .homeSquad .vxLiveTracker button.vxTrackSafety:focus-visible{outline:2px solid #17253d;outline-offset:-3px}
 .vxSafetyCalc{width:min(420px,calc(100vw - 24px));max-height:85vh;overflow:auto;background:#102333;color:#fff;border:1px solid #7bb4ac;border-radius:12px;padding:14px;font:inherit;box-sizing:border-box}

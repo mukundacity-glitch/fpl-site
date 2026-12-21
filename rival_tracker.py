@@ -955,8 +955,8 @@ html[data-theme=light] .rv-history-dialog img,
 html[data-theme=light] .rv-history-dialog .rv-pitch{filter:none!important}
 html[data-theme=light] .rv-playing-dialog,
 html[data-theme=light] .rv-history-dialog{color:#142c3e;background:#f4f8fc;border-color:#b6cddd;--panel:#fff;--panel2:#e8f0f7;--text:#142c3e;--muted:#435d70;--line:#c6d7e4;--cyan:#12618d}
-html[data-theme=light] #rivals img{filter:hue-rotate(180deg) invert(1)}
-html[data-theme=light] #rivals .rv-pitch img{filter:none}
+html[data-theme=light] #rivals img{filter:none!important}
+html[data-theme=light] #rivals .rv-pitch img{filter:none!important}
 
 
 .rv-history-dialog .ml-team-transfer{display:grid;grid-template-columns:minmax(0,1fr) auto auto minmax(0,1fr) auto;gap:5px;align-items:center;padding:4px;border-bottom:1px solid var(--line);font-weight:800}
@@ -967,19 +967,31 @@ html[data-theme=light] #rivals .rv-pitch img{filter:none}
 .rv-history-dialog .ml-team-transfers .rv-identity-text{overflow-wrap:anywhere}
 
 
-/* Responsive watchlist: intrinsic columns on desktop; cards when narrow. */
-#rivals .rv-watch-table{table-layout:auto}
-#rivals .rv-watch-table thead th{width:auto!important}
-#rivals .rv-watch-table td:not(.rv-watch-identity){text-align:center}
-#rivals .rv-watch-table td small{display:block;line-height:1.2}
-#rivals .rv-watch-table .rv-gw-badge{display:inline-block;background:#b9233e;color:white;border-radius:5px;padding:3px 6px;font-size:15px;font-weight:900;white-space:nowrap}
+/* Compact single-line 6-track CSS Grid watchlist (40px rows). */
+#rivals .rv-watch{overflow-x:auto;-webkit-overflow-scrolling:touch}
+#rivals .rv-watch-table{display:block;width:100%;min-width:600px;border-collapse:collapse}
+#rivals .rv-watch-table thead,#rivals .rv-watch-table tbody{display:block;width:100%}
+#rivals .rv-watch-table thead tr,#rivals .rv-watch-table tbody tr{display:grid!important;grid-template-columns:minmax(140px,1.4fr) repeat(5,minmax(56px,auto));align-items:center;gap:8px;height:40px!important;min-height:40px!important;max-height:40px!important;padding:0 10px;border-bottom:1px solid var(--line)}
+#rivals .rv-watch-table tbody tr{cursor:pointer;transition:background-color 180ms cubic-bezier(0.2,0.8,0.2,1)}
+#rivals .rv-watch-table tbody tr.rv-row-selected{background:rgba(56,189,248,0.12)}
+#rivals .rv-watch-table thead th,#rivals .rv-watch-table tbody td{display:flex;align-items:center;min-width:0;height:100%;padding:0!important;border:0!important;background:transparent!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#rivals .rv-watch-table thead th:not(:first-child),#rivals .rv-watch-table tbody td:not(.rv-watch-identity){justify-content:flex-end;text-align:right;font-variant-numeric:tabular-nums}
+#rivals .rv-watch-table td.rv-watch-identity{gap:6px;justify-content:space-between}
+#rivals .rv-watch-name{display:flex;align-items:center;gap:6px;min-width:0;flex:1 1 auto;overflow:hidden}
+#rivals .rv-watch-name a{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;color:inherit;text-decoration:none}
+#rivals .rv-watch-name a:hover{text-decoration:underline}
+#rivals .rv-watch-idx{font-size:11px;font-weight:600;color:var(--rv-muted);flex-shrink:0}
+#rivals .rv-you-tag{font-size:10px;font-weight:700;padding:1px 6px;border-radius:4px;background:rgba(52,211,153,0.16);color:#34D399;flex-shrink:0}
+#rivals .rv-inline-actions{display:inline-flex;align-items:center;gap:4px;flex-shrink:0}
+#rivals .rv-inline-actions .btn{min-height:24px!important;height:24px!important;padding:0 7px!important;font-size:11px!important;line-height:1!important}
+#rivals .rv-inline-actions .rv-remove-btn{width:24px!important;min-width:24px!important;padding:0!important}
+#rivals .rv-chip-list{display:inline-flex;align-items:center;gap:3px;min-width:0}
+#rivals .rv-chip-mini{border:1px solid rgba(148,163,184,0.28);border-radius:4px;padding:1px 5px;font-size:11px;font-weight:700;line-height:1.2;background:rgba(148,163,184,0.1);color:inherit;cursor:pointer}
+#rivals .rv-chip-mini.rv-chip-active{border-color:#34D399;color:#34D399;background:rgba(52,211,153,0.14)}
+#rivals .rv-cap-cell{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
 #rivals .rv-rank-up{color:var(--rv-mint)}
 #rivals .rv-rank-down{color:var(--red)}
-#rivals .rv-season-link{color:#38bdf8!important;font-weight:900}
-#rivals .rv-watch-table td[data-label="TEAM VALUE"] strong{color:var(--rv-gold)}
-#rivals .rv-watch-table td[data-label="LIVE RANK"] strong{white-space:normal}
-@media(max-width:1200px){#rivals .rv-watch-table,#rivals .rv-watch-table tbody{display:block;width:100%}#rivals .rv-watch-table thead{display:none}#rivals .rv-watch-table tr{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:5px 0;border-bottom:1px solid var(--line)}#rivals .rv-watch-table td{display:block;min-width:0!important;width:auto!important;max-width:100%;background:var(--panel2);border:0;border-radius:5px;text-align:left!important}#rivals .rv-watch-table td:before{content:attr(data-label);display:block;font-size:11px;color:var(--rv-muted);font-weight:900}#rivals .rv-watch-table td.rv-watch-identity{grid-column:span 3}#rivals .rv-watch-table td[data-label="TEAM VALUE"],#rivals .rv-watch-table td[data-label="FPL HISTORY"],#rivals .rv-watch-table td.rv-watch-action{grid-column:span 2}}
-@media(max-width:600px){#rivals .rv-watch-table tr{grid-template-columns:repeat(2,minmax(0,1fr))}#rivals .rv-watch-table td.rv-watch-identity{grid-column:span 1}#rivals .rv-watch-table td[data-label="TEAM VALUE"],#rivals .rv-watch-table td[data-label="FPL HISTORY"],#rivals .rv-watch-table td.rv-watch-action{grid-column:1/-1}}
+#rivals .rv-season-link{color:#38bdf8!important;font-weight:700}
 
 '''
 
@@ -1233,22 +1245,43 @@ function rvRankCell(d,err){
  const e=d?.rank_estimate;
  return '<strong>'+rvNum(d?.official_rank)+' '+rvRankChangeCell(d?.rank_change,false)+'</strong><small>GW: '+rvNum(d?.gw_rank)+'</small><small>'+(err||d&&!d.fresh?'CACHED · ':'')+'Published'+(d?.rank_gw?' GW '+d.rank_gw:'')+'</small>'+(e&&!err&&d.fresh?'<small title="Sample estimate, not exact global rank. '+rvNum(e.sample_n)+' managers">Est. '+rvNum(e.estimated_rank)+'</small>':'')
 }
+function rvChipsCell(id,d){
+ const codes={bboost:'BB',freehit:'FH','3xc':'TC',wildcard:'WC',manager:'AM'};
+ const chips=Array.isArray(d?.chips)?d.chips:[];
+ const active=d?.chip;
+ if(!chips.length&&!active)return '—';
+ const seen=new Set();
+ const list=[];
+ if(active)list.push({name:active,gw:d.pick_gw,active:true});
+ for(const c of chips){if(c?.name&&!seen.has(c.name+':'+c.gw)){seen.add(c.name+':'+c.gw);list.push({name:c.name,gw:c.gw,active:c.name===active&&Number(c.gw)===Number(d?.pick_gw)})}}
+ return '<span class="rv-chip-list">'+list.slice(0,3).map(c=>'<button type="button" class="rv-chip-mini '+(c.active?'rv-chip-active':'')+'" onclick="event.stopPropagation();rvChipOpen('+Number(id)+','+Number(c.gw)+')" title="'+esc(rvChipName(c.name))+' · GW '+rvNum(c.gw)+'">'+esc(codes[c.name]||c.name.slice(0,2).toUpperCase())+'</button>').join('')+(list.length>3?'<span class="rv-chip-mini">+'+(list.length-3)+'</span>':'')+'</span>';
+}
+function rvCaptainCell(d){
+ const cap=(d?.players||[]).find(p=>p.is_captain);
+ if(!cap)return '—';
+ const pts=cap.contribution!=null?' <b>'+rvNum(cap.contribution)+'</b>':'';
+ return '<span class="rv-cap-cell" title="'+esc(cap.name)+(cap.contribution!=null?' · '+rvNum(cap.contribution)+' pts':'')+'">'+esc(cap.name)+pts+'</span>';
+}
 function rvDraw(){
  const root=$('#rivals');if(!root?.classList.contains('active'))return;
  const input=$('#rvId'),typed=input?.value||'',focused=input===document.activeElement;
  const own=rvOwn(),a=RV.data.get(own),b=RV.data.get(RV.selected);
  const records=[...(own?[own]:[]),...RV.ids].map(id=>({id,d:RV.data.get(id),err:RV.errors.get(id),own:id===own}));
  records.sort((x,y)=>(y.d?.live_total??-1)-(x.d?.live_total??-1));
- const nextMarkup=document.createElement('template');nextMarkup.innerHTML='<div class="rv-panel"><h2>TEAM RIVAL</h2><div class="rv-sub">Official FPL public data · '+RV.ids.length+'/10 rivals · '+(RV.busy?'Refreshing…':RV.updated?'Last refresh attempt '+new Date(RV.updated).toLocaleTimeString():'Ready')+'</div><div class="rv-controls"><input class="input" id="rvId" aria-label="Rival FPL manager ID" inputmode="numeric" placeholder="Enter FPL manager ID" onkeydown="if(event.key===\'Enter\')rvAdd()"><button class="btn" onclick="rvAdd()">ADD MANAGER</button><button class="btn" onclick="rvRefresh()" '+(RV.busy?'disabled':'')+'>REFRESH</button></div><div class="rv-watch"><table class="rv-watch-table"><thead><tr><th>#</th><th>MANAGER / TEAM</th><th>TOTAL</th><th class="rv-live-col">LIVE GW</th><th class="rv-playing-col">IN PLAY</th><th>LIVE RANK</th><th>CHANGE</th><th>FT*</th><th>TEAM VALUE</th><th>FPL HISTORY</th><th>ACTION</th></tr></thead><tbody>'+records.map((r,i)=>{
+ const nextMarkup=document.createElement('template');nextMarkup.innerHTML='<div class="rv-panel"><h2>TEAM RIVAL</h2><div class="rv-sub">Official FPL public data · '+RV.ids.length+'/10 rivals · '+(RV.busy?'Refreshing…':RV.updated?'Last refresh attempt '+new Date(RV.updated).toLocaleTimeString():'Ready')+'</div><div class="rv-controls"><input class="input" id="rvId" aria-label="Rival FPL manager ID" inputmode="numeric" placeholder="Enter FPL manager ID" onkeydown="if(event.key===\'Enter\')rvAdd()"><button class="btn" onclick="rvAdd()">ADD MANAGER</button><button class="btn" onclick="rvRefresh()" '+(RV.busy?'disabled':'')+'>REFRESH</button></div><div class="rv-watch"><table class="rv-watch-table"><thead><tr><th>MANAGER</th><th>GW</th><th>TOTAL</th><th>RANK Δ</th><th>CHIPS</th><th>CAPTAIN</th></tr></thead><tbody>'+records.map((r,i)=>{
  const d=r.d,flag=d?.flag&&/^[A-Z]{3}$/.test(d.flag)?'<img class="rv-flag" alt="'+esc(d.region||'')+'" src="https://fantasy.premierleague.com/img/flags/'+d.flag+'.svg" onerror="this.hidden=true">':'';
- return '<tr data-rv-manager="'+r.id+'"><td data-label="#">'+(i+1)+'</td><td class="rv-watch-identity" data-label="MANAGER">'+flag+'<a target="_blank" rel="noopener noreferrer" href="https://fantasy.premierleague.com/entry/'+r.id+(Number.isInteger(d?.pick_gw)&&d.pick_gw>=1&&d.pick_gw<=38?'/event/'+d.pick_gw:'')+'" title="Open official FPL team">'+esc(d?.manager||'ID '+r.id)+'</a>'+(r.own?' · You':'')+'<br><small>'+esc(d?.region||'')+'</small><br><b>'+esc(d?.team||'—')+'</b></td><td data-label="TOTAL">'+rvNum(d?.live_total)+(d?.total_published?'<small>Published</small>':'')+'</td><td class="rv-live-col" data-label="LIVE GW"><span class="rv-gw-badge">GW '+rvNum(d?.pick_gw)+'</span><small>'+rvNum(d?.live_gross)+' − '+rvNum(d?.hits)+'</small><strong>'+rvNum(d?.live_net)+'</strong></td><td class="rv-playing-col" data-label="IN PLAY">'+rvPlayingButton(r.id,d,r.err)+'</td><td data-label="LIVE RANK">'+rvRankCell(d,r.err)+'</td><td data-label="CHANGE">'+rvRankChangeCell(d?.rank_change)+'</td><td data-label="FREE TRANSFERS*">'+rvNum(d?.next_ft)+'<small>GW '+rvNum(d?.ft_gw)+'</small></td><td data-label="TEAM VALUE"><strong>'+rvMoney(d?.value)+'</strong><small>'+rvMoney(d?.squad_value)+' + '+rvMoney(d?.bank)+' bank</small></td><td data-label="FPL HISTORY"><a class="rv-season-link" href="https://fantasy.premierleague.com/entry/'+r.id+'/history" target="_blank" rel="noopener noreferrer">'+rvNum(d?.season_count)+' seasons</a><small>Last '+rvNum(d?.season_avg_n)+' avg.: '+rvNum(d?.season_avg)+'</small></td><td class="rv-watch-action" data-label="ACTION">'+(r.own?'Home':'<div class="rv-action-pair"><button class="btn rv-compare-btn '+(RV.selected===r.id?'rv-selected':'')+'" onclick="rvSelect(\''+r.id+'\')">'+(RV.selected===r.id?'SELECTED':'COMPARE')+'</button><button class="btn rv-remove-btn" aria-label="Remove manager '+r.id+'" onclick="rvRemove(\''+r.id+'\')">×</button></div>')+'</td></tr>'
- }).join('')+'</tbody></table></div>'+records.filter(r=>r.err).map(r=>'<p class="rv-error">'+esc(r.id+': '+r.err)+'</p>').join('')+'<p class="rv-sub">*FT = next-GW opening allowance from published history. Actual private remaining balance is unavailable. Ranks are published by FPL; estimates are labeled.</p></div>'+rvVs(a,b)+rvCompare(a,b)+rvTransferCompare(a,b)+rvHistory(b)+rvSeasonCompare(a,b)+(b?rvMarketSection(b):'')+rvRankPanels(a);
+ const teamNote=d?.team?' · '+d.team:'';
+ const gwTitle=d?'GW '+rvNum(d.pick_gw)+': '+rvNum(d.live_gross)+' − '+rvNum(d.hits)+' hits · Live Rank '+rvNum(d.official_rank):'';
+ const inPlay=d?.in_play?.count>0?' <small title="In play" style="color:#34D399;font-size:10px">('+d.in_play.count+')</small>':'';
+ return '<tr data-rv-manager="'+r.id+'" class="'+(RV.selected===r.id?'rv-row-selected':'')+'" onclick="if(!event.target.closest(\'a,button\'))'+(!r.own?'rvSelect(\''+r.id+'\')':'void 0')+'"><td class="rv-watch-identity" data-label="MANAGER"><span class="rv-watch-name"><span class="rv-watch-idx">'+(i+1)+'</span>'+flag+'<a target="_blank" rel="noopener noreferrer" href="https://fantasy.premierleague.com/entry/'+r.id+(Number.isInteger(d?.pick_gw)&&d.pick_gw>=1&&d.pick_gw<=38?'/event/'+d.pick_gw:'')+'" title="'+esc((d?.manager||'ID '+r.id)+teamNote)+'">'+esc(d?.manager||'ID '+r.id)+'</a></span>'+(r.own?'<span class="rv-you-tag">YOU</span>':'<span class="rv-inline-actions"><button type="button" class="btn rv-compare-btn '+(RV.selected===r.id?'rv-selected':'')+'" onclick="rvSelect(\''+r.id+'\')">'+(RV.selected===r.id?'ACTIVE':'VS')+'</button><button type="button" class="btn rv-remove-btn" aria-label="Remove manager '+r.id+'" onclick="rvRemove(\''+r.id+'\')">×</button></span>')+'</td><td class="rv-live-col" data-label="GW" title="'+esc(gwTitle)+'"><strong>'+rvNum(d?.live_net)+'</strong>'+inPlay+'</td><td data-label="TOTAL"><strong>'+rvNum(d?.live_total)+'</strong></td><td data-label="RANK Δ" title="Rank: '+esc(rvNum(d?.official_rank))+'">'+rvRankChangeCell(d?.rank_change)+'</td><td data-label="CHIPS">'+rvChipsCell(r.id,d)+'</td><td data-label="CAPTAIN">'+rvCaptainCell(d)+'</td></tr>'
+ }).join('')+'</tbody></table></div>'+records.filter(r=>r.err).map(r=>'<p class="rv-error">'+esc(r.id+': '+r.err)+'</p>').join('')+'<p class="rv-sub">*Select any rival row to open head-to-head comparison, transfer tracking, and rank intelligence.</p></div>'+rvVs(a,b)+rvCompare(a,b)+rvTransferCompare(a,b)+rvHistory(b)+rvSeasonCompare(a,b)+(b?rvMarketSection(b):'')+rvRankPanels(a);
  // Preserve each unchanged watchlist cell across refreshes.
  const oldRows=new Map([...root.querySelectorAll('.rv-watch-table tbody tr')].map(tr=>[tr.dataset.rvManager,tr]));
  for(const tr of nextMarkup.content.querySelectorAll('.rv-watch-table tbody tr')){
    const old=oldRows.get(tr.dataset.rvManager);
    if(old&&old.cells.length===tr.cells.length){
      [...tr.cells].forEach((cell,i)=>{if(old.cells[i].innerHTML!==cell.innerHTML)old.cells[i].innerHTML=cell.innerHTML});
+     old.className=tr.className;
      tr.replaceWith(old);
    }
  }

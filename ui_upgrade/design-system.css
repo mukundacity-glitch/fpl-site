@@ -1,108 +1,106 @@
 /* ==========================================================================
-   FPL VORTEX — Core Workspace Design System (v5)
+   FPL VORTEX — Adaptive Workspace Design System (v6)
    --------------------------------------------------------------------------
-   fplcore.com-inspired data-dense workspace shell:
-   - Collapsible Left Sidebar Rail on Desktop (>= 1024px)
-   - Compact Bottom Tab Dock on Mobile/Tablet (< 1024px)
-   - Plus Jakarta Sans UI typography + JetBrains Mono tabular analytics
-   - Single-elevation obsidian/slate cards with hairline borders
-   - Tactical pitch markings & glass player cards
+   - Adaptive Dark / Light Theme (prefers-color-scheme + manual toggle)
+   - Precision 4px/8px grid, uppercase gradient headings & subheadings
+   - Tabular numerals (tabular-nums) & unified 44px / 40px single-line rows
+   - Share button flex slot before Plan Week above chip strip (zero collision)
+   - Compact 6-track CSS Grid for Rivals watchlist
+   - 7:5 desktop / 4:5 mobile tactical pitch aspect ratio
+   - 180ms-240ms cubic-bezier(0.2, 0.8, 0.2, 1) data & chart motion
    - 100% preservation of canonical FDR scales (#teamMatrix, #vxInsightsFdr,
-     .vortex-fdr, .fdrStrip, .matrixCell, .rolling-grid) and Plan Reset colors
+     .vortex-fdr, .fdrStrip, .matrixCell, .rolling-grid) & Plan Reset colors
    ========================================================================== */
 
 :root {
-  /* --- 1. Brand & Semantic Palette (VORTEX Core Tokens) --- */
-  --ds-bg: #08111b;
-  --ds-bg-deep: #050b13;
-  --ds-sidebar: #0a1420;
-  --ds-surface: #0f1b29;
-  --ds-surface-elevated: #152536;
-  --ds-surface-hover: #1b2f44;
+  /* --- 1. Dark Mode Tokens (Default / Auto-Dark) --- */
+  --ds-bg: #0B0F17;
+  --ds-bg-deep: #070A10;
+  --ds-sidebar: #0E1420;
+  --ds-surface: #121826;
+  --ds-surface-elevated: #192234;
+  --ds-surface-hover: #192234;
+  --ds-header-bg: rgba(11, 15, 23, 0.88);
+  --ds-dock-bg: rgba(18, 24, 38, 0.94);
 
-  --ds-cyan: #5ddce7;
-  --ds-cyan-soft: rgba(93, 220, 231, 0.13);
-  --ds-cyan-strong: #3cc8d6;
+  --ds-border: rgba(148, 163, 184, 0.16);
+  --ds-border-control: rgba(148, 163, 184, 0.24);
+  --ds-border-focus: #38BDF8;
 
-  --ds-blue: #205fb7;
+  --ds-text: #F1F5F9;
+  --ds-text-muted: #94A3B8;
+  --ds-text-subtle: #64748B;
+
+  /* Colorful Adaptive Accents (Dark) */
+  --ds-cyan: #38BDF8;
+  --ds-cyan-soft: rgba(56, 189, 248, 0.14);
+  --ds-cyan-strong: #0EA5E9;
+  --ds-violet: #A78BFA;
+  --ds-violet-soft: rgba(167, 139, 250, 0.14);
+  --ds-mint: #34D399;
+  --ds-mint-soft: rgba(52, 211, 153, 0.14);
+  --ds-heading-gradient: linear-gradient(92deg, #38BDF8 0%, #A78BFA 52%, #34D399 100%);
+
+  --ds-blue: #205FB7;
   --ds-blue-soft: rgba(32, 95, 183, 0.18);
-
-  --ds-success: #087d60;
-  --ds-confirm: #43df8c;
-  --ds-success-soft: rgba(67, 223, 140, 0.14);
-
-  --ds-danger: #be2340;
-  --ds-danger-soft: rgba(190, 35, 64, 0.16);
-
-  --ds-warning: #f5b942;
-  --ds-warning-soft: rgba(245, 185, 66, 0.14);
-
-  /* High-contrast text (WCAG AA >= 4.5:1) */
-  --ds-text: #f8fafc;
-  --ds-text-muted: #9fb4c8;
-  --ds-text-subtle: #7f97ae;
-
-  --ds-border: #1e3247;
-  --ds-border-control: #2a435c;
-  --ds-border-focus: #5ddce7;
+  --ds-success: #087D60;
+  --ds-confirm: #43DF8C;
+  --ds-success-soft: rgba(52, 211, 153, 0.16);
+  --ds-danger: #BE2340;
+  --ds-danger-soft: rgba(190, 35, 64, 0.18);
+  --ds-warning: #F5B942;
+  --ds-warning-soft: rgba(245, 185, 66, 0.16);
 
   /* --- 2. Legacy Var Sync --- */
-  --bg: #08111b;
-  --panel: #0f1b29;
-  --panel2: #152536;
-  --line: #1e3247;
-  --text: #f8fafc;
-  --muted: #9fb4c8;
-  --vx-surface: #08111b;
-  --vx-control: #152536;
-  --vx-control-edge: #2a435c;
-  --vx-accent: #5ddce7;
+  --bg: #0B0F17;
+  --panel: #121826;
+  --panel2: #192234;
+  --line: rgba(148, 163, 184, 0.16);
+  --text: #F1F5F9;
+  --muted: #94A3B8;
+  --vx-surface: #0B0F17;
+  --vx-control: #192234;
+  --vx-control-edge: rgba(148, 163, 184, 0.24);
+  --vx-accent: #38BDF8;
+  --cyan: #38BDF8;
+  --green: #34D399;
+  --red: #F43F5E;
 
-  /* --- 3. Typography System (2 + 1 Font Rule) --- */
+  /* --- 3. Typography & 4px/8px Grid Scale --- */
   --font-heading: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
   --font-body: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --vx-font: var(--font-body);
 
-  --fs-h1: clamp(1.375rem, 1.15rem + 0.9vw, 1.75rem);
-  --fs-h2: clamp(1.125rem, 1rem + 0.45vw, 1.375rem);
-  --fs-h3: clamp(0.95rem, 0.9rem + 0.25vw, 1.125rem);
-  --fs-sub: clamp(0.875rem, 0.84rem + 0.15vw, 0.95rem);
-  --fs-body: 0.9375rem;
-  --fs-small: 0.8125rem;
-  --fs-xs: 0.75rem;
+  --fs-h1: 1.125rem;    /* 18px */
+  --fs-h2: 1.125rem;    /* 18px */
+  --fs-h3: 0.875rem;    /* 14px */
+  --fs-sub: 0.8125rem;  /* 13px */
+  --fs-body: 0.8125rem; /* 13px */
+  --fs-meta: 0.75rem;   /* 12px */
+  --fs-micro: 0.6875rem;/* 11px */
 
-  --lh-body: 1.5;
+  --lh-body: 1.35;
   --lh-heading: 1.25;
-  --lh-tight: 1.18;
 
-  --fw-regular: 400;
-  --fw-medium: 500;
-  --fw-semibold: 600;
-  --fw-bold: 700;
-  --fw-extrabold: 800;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
 
-  /* --- 4. Spacing, Radii & Sidebar Geometry --- */
-  --space-1: 0.25rem;
-  --space-2: 0.5rem;
-  --space-3: 0.75rem;
-  --space-4: 1rem;
-  --space-5: 1.25rem;
-  --space-6: 1.5rem;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
 
-  --radius-sm: 0.5rem;
-  --radius-md: 0.625rem;
-  --radius-lg: 0.875rem;
-  --radius-xl: 1.125rem;
+  --vx-sidebar-w: 228px;
 
-  --vx-sidebar-w: 232px;
+  --shadow-sm: 0 1px 2px rgba(2, 6, 14, 0.28);
+  --shadow-md: 0 6px 18px rgba(2, 6, 14, 0.36);
+  --shadow-lg: 0 14px 32px rgba(2, 6, 14, 0.48);
 
-  /* --- 5. Elevation --- */
-  --shadow-sm: 0 1px 3px rgba(2, 6, 14, 0.28);
-  --shadow-md: 0 6px 20px rgba(2, 6, 14, 0.36);
-  --shadow-lg: 0 14px 36px rgba(2, 6, 14, 0.48);
-
-  /* --- 6. Z-Index & Motion --- */
   --z-base: 1;
   --z-sticky: 40;
   --z-header: 60;
@@ -111,15 +109,16 @@
   --z-tooltip: 90;
   --z-modal: 100;
 
-  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --dur-fast: 160ms;
-  --dur-med: 240ms;
+  /* Purposeful Motion Timing */
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dur-fast: 180ms;
+  --dur-med: 220ms;
+  --dur-chart: 240ms;
 
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-left: env(safe-area-inset-left, 0px);
-  --touch-min: 40px;
 }
 
 html[data-sidebar-collapsed="true"] {
@@ -127,50 +126,114 @@ html[data-sidebar-collapsed="true"] {
 }
 
 /* ==========================================================================
-   LIGHT MODE (MOON VIEW) — Complete Surface/Text/Border Pairing
+   ADAPTIVE LIGHT MODE (Auto prefers-color-scheme: light OR manual toggle)
    ========================================================================== */
-html[data-theme="light"] {
-  filter: none !important;
-  background: #f4f7fb !important;
-  color: #0f172a !important;
-  color-scheme: light !important;
+@media (prefers-color-scheme: light) {
+  html:not([data-theme="dark"]) {
+    filter: none !important;
+    background: #F4F6FA !important;
+    color: #0F172A !important;
+    color-scheme: light !important;
 
-  --bg: #f4f7fb;
-  --panel: #ffffff;
-  --panel2: #f8fafc;
-  --text: #0f172a;
-  --muted: #475569;
-  --line: #e2e8f0;
-  --vx-surface: #f4f7fb;
-  --vx-accent: #0891b2;
-  --vx-control: #f1f5f9;
-  --vx-control-edge: #cbd5e1;
+    --ds-bg: #F4F6FA;
+    --ds-bg-deep: #E8ECF4;
+    --ds-sidebar: #FFFFFF;
+    --ds-surface: #FFFFFF;
+    --ds-surface-elevated: #EEF2F7;
+    --ds-surface-hover: #EEF2F7;
+    --ds-header-bg: rgba(255, 255, 255, 0.92);
+    --ds-dock-bg: rgba(255, 255, 255, 0.95);
 
-  --ds-bg: #f4f7fb;
-  --ds-bg-deep: #edf2f7;
-  --ds-sidebar: #ffffff;
-  --ds-surface: #ffffff;
-  --ds-surface-elevated: #f8fafc;
-  --ds-surface-hover: #f1f5f9;
+    --ds-border: rgba(15, 23, 42, 0.12);
+    --ds-border-control: rgba(15, 23, 42, 0.18);
+    --ds-border-focus: #0284C7;
 
-  --ds-cyan: #0891b2;
-  --ds-cyan-soft: rgba(8, 145, 178, 0.1);
-  --ds-cyan-strong: #0e7490;
+    --ds-text: #0F172A;
+    --ds-text-muted: #475569;
+    --ds-text-subtle: #64748B;
 
-  --ds-text: #0f172a;
-  --ds-text-muted: #475569;
-  --ds-text-subtle: #64748b;
+    --ds-cyan: #0284C7;
+    --ds-cyan-soft: rgba(2, 132, 199, 0.10);
+    --ds-cyan-strong: #0369A1;
+    --ds-violet: #6D28D9;
+    --ds-violet-soft: rgba(109, 40, 217, 0.10);
+    --ds-mint: #059669;
+    --ds-mint-soft: rgba(5, 150, 105, 0.12);
+    --ds-heading-gradient: linear-gradient(92deg, #0284C7 0%, #6D28D9 52%, #059669 100%);
 
-  --ds-border: #e2e8f0;
-  --ds-border-control: #cbd5e1;
-  --ds-border-focus: #0891b2;
+    --bg: #F4F6FA;
+    --panel: #FFFFFF;
+    --panel2: #EEF2F7;
+    --line: rgba(15, 23, 42, 0.12);
+    --text: #0F172A;
+    --muted: #475569;
+    --vx-surface: #F4F6FA;
+    --vx-control: #EEF2F7;
+    --vx-control-edge: rgba(15, 23, 42, 0.18);
+    --vx-accent: #0284C7;
+    --cyan: #0284C7;
+    --green: #059669;
+    --red: #E11D48;
 
-  --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.05);
-  --shadow-md: 0 6px 18px rgba(15, 23, 42, 0.08);
-  --shadow-lg: 0 14px 34px rgba(15, 23, 42, 0.12);
+    --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06);
+    --shadow-md: 0 6px 18px rgba(15, 23, 42, 0.08);
+    --shadow-lg: 0 14px 32px rgba(15, 23, 42, 0.12);
+  }
 }
 
-html[data-theme="light"] :is(img, video, .pitchWrap, .ytThumb, .matrixCell, .themeSw, .vortex-fdr, #vxShareDialog, #vxShareDialog img, .pitchWrap img, .ytThumb img) {
+html[data-theme="light"] {
+  filter: none !important;
+  background: #F4F6FA !important;
+  color: #0F172A !important;
+  color-scheme: light !important;
+
+  --ds-bg: #F4F6FA;
+  --ds-bg-deep: #E8ECF4;
+  --ds-sidebar: #FFFFFF;
+  --ds-surface: #FFFFFF;
+  --ds-surface-elevated: #EEF2F7;
+  --ds-surface-hover: #EEF2F7;
+  --ds-header-bg: rgba(255, 255, 255, 0.92);
+  --ds-dock-bg: rgba(255, 255, 255, 0.95);
+
+  --ds-border: rgba(15, 23, 42, 0.12);
+  --ds-border-control: rgba(15, 23, 42, 0.18);
+  --ds-border-focus: #0284C7;
+
+  --ds-text: #0F172A;
+  --ds-text-muted: #475569;
+  --ds-text-subtle: #64748B;
+
+  --ds-cyan: #0284C7;
+  --ds-cyan-soft: rgba(2, 132, 199, 0.10);
+  --ds-cyan-strong: #0369A1;
+  --ds-violet: #6D28D9;
+  --ds-violet-soft: rgba(109, 40, 217, 0.10);
+  --ds-mint: #059669;
+  --ds-mint-soft: rgba(5, 150, 105, 0.12);
+  --ds-heading-gradient: linear-gradient(92deg, #0284C7 0%, #6D28D9 52%, #059669 100%);
+
+  --bg: #F4F6FA;
+  --panel: #FFFFFF;
+  --panel2: #EEF2F7;
+  --line: rgba(15, 23, 42, 0.12);
+  --text: #0F172A;
+  --muted: #475569;
+  --vx-surface: #F4F6FA;
+  --vx-control: #EEF2F7;
+  --vx-control-edge: rgba(15, 23, 42, 0.18);
+  --vx-accent: #0284C7;
+  --cyan: #0284C7;
+  --green: #059669;
+  --red: #E11D48;
+
+  --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06);
+  --shadow-md: 0 6px 18px rgba(15, 23, 42, 0.08);
+  --shadow-lg: 0 14px 32px rgba(15, 23, 42, 0.12);
+}
+
+/* Neutralize legacy invert(1) light-mode hacks across all tabs */
+html[data-theme="light"] :is(img, video, .pitchWrap, .ytThumb, .matrixCell, .themeSw, .vortex-fdr, #vxShareDialog, #vxShareDialog img, .pitchWrap img, .ytThumb img, #rivals .rv-pitch, #rivals .rv-pitch img, .rv-history-dialog .rv-pitch, #manualplan .mp-pitch, #manualplan .mp-pitch img, .vxKitPortrait) {
   filter: none !important;
 }
 
@@ -180,103 +243,45 @@ html[data-theme="light"] .shell {
   color: var(--ds-text) !important;
 }
 
-html[data-theme="light"] header.top {
-  background: rgba(255, 255, 255, 0.92) !important;
-  border-bottom: 1px solid var(--ds-border) !important;
-  box-shadow: none !important;
-}
-
 html[data-theme="light"] .themeSw {
-  background: #f1f5f9 !important;
-  border-color: #cbd5e1 !important;
-  color: #0f172a !important;
+  background: var(--ds-surface-elevated) !important;
+  border-color: var(--ds-border-control) !important;
+  color: var(--ds-text) !important;
 }
 
 html[data-theme="light"] .top .vxDeadline small {
-  color: #64748b !important;
+  color: var(--ds-text-muted) !important;
 }
 
 html[data-theme="light"] .top .vxDeadline #vxDeadlineClock {
-  color: #0f172a !important;
-}
-
-html[data-theme="light"] :is(.card, #pitch .vxHomeTop, #pitch .homeSquad, #pitch .vxDashMatches, #fixtureinsights .vxInsightCards .hp, #manualplan .mp-main, #manualplan .mp-market, #manualplan .mp-grid > .mp-fixturepanel, #players .vx-panel, #planner .tp90Landing, #planner .tp90Control, #planner .tp90Paths, #planner .tp90Market, #planner .tp90Draft, #rivals .rv-panel, #minileague .ml-panel) {
-  background: #ffffff !important;
-  border-color: #e2e8f0 !important;
-  color: #0f172a !important;
-  box-shadow: var(--shadow-sm) !important;
-}
-
-html[data-theme="light"] #pitch .vxHomeTop .scorebar {
-  background: #f8fafc !important;
-  border-color: #e2e8f0 !important;
-}
-
-html[data-theme="light"] #pitch .vxHomeTop .scorebar .miniK b {
-  color: #0f172a !important;
+  color: var(--ds-cyan) !important;
 }
 
 html[data-theme="light"] :is(.muted, .tiny, .vxHomeMarketNote) {
-  color: #64748b !important;
+  color: var(--ds-text-muted) !important;
 }
 
 html[data-theme="light"] :is(input, select, textarea):not(.fdr):not([class*="fdr" i]) {
-  background: #ffffff !important;
-  color: #0f172a !important;
-  border-color: #cbd5e1 !important;
-}
-
-html[data-theme="light"] #pitch .vxDashPanelHead {
-  background: #ffffff !important;
-  border-bottom: 1px solid #e2e8f0 !important;
-}
-
-html[data-theme="light"] #pitch .vxDashDay {
-  background: #f1f5f9 !important;
-  color: #334155 !important;
-  border-bottom: 1px solid #e2e8f0;
-  text-align: left !important;
-  font-weight: 700 !important;
-  padding: 6px 12px !important;
-}
-
-html[data-theme="light"] #pitch .vxDashMatch {
-  background: #ffffff !important;
-  border-bottom: 1px solid #f1f5f9 !important;
-  padding: 8px 12px !important;
-}
-
-html[data-theme="light"] #pitch .vxDashClub {
-  color: #0f172a !important;
-}
-
-html[data-theme="light"] #pitch .vxDashScore {
-  background: #1e293b !important;
-  color: #ffffff !important;
-  border-radius: 6px !important;
-  padding: 4px 8px !important;
-}
-
-html[data-theme="light"] #pitch .vxDashScore b {
-  color: #ffffff !important;
-}
-
-html[data-theme="light"] #pitch .vxDashScore small {
-  color: #cbd5e1 !important;
-}
-
-html[data-theme="light"] .vxHomeChipStrip .homeChip {
-  background: #f8fafc !important;
-  color: #0f172a !important;
-}
-
-html[data-theme="light"] .vxHomeChipStrip .homeChip small {
-  color: #475569 !important;
+  background: var(--ds-surface) !important;
+  color: var(--ds-text) !important;
+  border-color: var(--ds-border-control) !important;
 }
 
 html[data-theme="light"] .socIc svg,
 html[data-theme="light"] .ytPlay svg {
   fill: #ffffff !important;
+}
+
+html[data-theme="light"] #rivals .btn {
+  background: var(--ds-surface-elevated) !important;
+  border-color: var(--ds-border-control) !important;
+  color: var(--ds-text) !important;
+}
+
+html[data-theme="light"] #rivals .btn.primary {
+  background: var(--ds-cyan) !important;
+  border-color: var(--ds-cyan) !important;
+  color: #ffffff !important;
 }
 
 /* ==========================================================================
@@ -288,75 +293,100 @@ html {
   text-size-adjust: 100%;
   overflow-x: clip;
   scroll-behavior: smooth;
+  background-color: var(--ds-bg);
+  color: var(--ds-text);
 }
 
 body {
   font-family: var(--font-body);
   font-size: var(--fs-body);
+  font-weight: 500;
   line-height: var(--lh-body);
   color: var(--ds-text);
   background-color: var(--ds-bg);
   overflow-x: clip;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  -webkit-tap-highlight-color: rgba(93, 220, 231, 0.16);
-  transition: padding-left var(--dur-med) var(--ease-out);
+  -webkit-tap-highlight-color: var(--ds-cyan-soft);
+  transition: padding-left var(--dur-med) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
 }
 
 /* ==========================================================================
-   CLEAN TITLE-CASE TYPOGRAPHY (FDR COMPLETELY EXCLUDED)
-   Overrides legacy rainbow-gradient / all-caps headings for scannability.
+   UPPERCASE COLORFUL ACCENT HEADINGS & SUBHEADINGS (FDR STRICTLY EXCLUDED)
    ========================================================================== */
-:is(h1, h2, h3, h4, .vxDashPanelHead h3, .sectionHead h2, .card > h2, .card > h3, .vxHomeBench, .vxDashFixtureGroup, .vxBrandTagline):not(#teamMatrix *):not(#vxInsightsFdr *):not(.matrix *):not(.vortex-fdr *):not(.fdrStrip *):not([class*="fdr" i]) {
+:is(h1, h2, #vxDashGw, .sectionHead h2, .card > h2, #fixtureinsights #vxInsightsTitle, .vx-workspace-title, #rivals h2, #manualplan .mp-head h2, #minileague h2):not(#teamMatrix *):not(#vxInsightsFdr *):not(.matrix *):not(.vortex-fdr *):not(.fdrStrip *):not([class*="fdr" i]) {
   font-family: var(--font-heading);
-  text-transform: none !important;
-  letter-spacing: -0.015em !important;
+  font-size: var(--fs-h2) !important;
+  font-weight: 700 !important;
+  line-height: var(--lh-heading) !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.08em !important;
+  background: var(--ds-heading-gradient) !important;
+  -webkit-background-clip: text !important;
+  background-clip: text !important;
+  -webkit-text-fill-color: transparent !important;
+  color: var(--ds-cyan) !important;
+  margin-bottom: 6px;
+}
+
+:is(h3, .vxDashPanelHead h3, .card > h3, .hpHead h3, #rivals h3, #minileague h3, #manualplan .mp-head h3, .tp90PanelHead h3):not(#teamMatrix *):not(#vxInsightsFdr *):not(.matrix *):not(.vortex-fdr *):not(.fdrStrip *):not([class*="fdr" i]) {
+  font-family: var(--font-heading);
+  font-size: var(--fs-h3) !important;
+  font-weight: 600 !important;
+  line-height: var(--lh-heading) !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.06em !important;
   background: none !important;
   -webkit-background-clip: initial !important;
   background-clip: initial !important;
   -webkit-text-fill-color: currentColor !important;
-  color: var(--ds-text) !important;
-  text-wrap: balance;
-}
-
-:is(h1):not(#teamMatrix *):not(#vxInsightsFdr *):not(.matrix *):not(.vortex-fdr *):not(.fdrStrip *):not([class*="fdr" i]) {
-  font-size: var(--fs-h1);
-  line-height: var(--lh-tight);
-  font-weight: var(--fw-bold);
-}
-
-:is(h2, #vxDashGw, .sectionHead h2, .card > h2):not(#teamMatrix *):not(#vxInsightsFdr *):not(.matrix *):not(.vortex-fdr *):not(.fdrStrip *):not([class*="fdr" i]) {
-  font-size: var(--fs-h2);
-  line-height: var(--lh-heading);
-  font-weight: var(--fw-bold);
-}
-
-:is(h3, .vxDashPanelHead h3, .card > h3):not(#teamMatrix *):not(#vxInsightsFdr *):not(.matrix *):not(.vortex-fdr *):not(.fdrStrip *):not([class*="fdr" i]) {
-  font-size: var(--fs-h3);
-  line-height: var(--lh-heading);
-  font-weight: var(--fw-semibold);
-}
-
-:is(h4, .vxDashFixtureGroup):not(#teamMatrix *):not(#vxInsightsFdr *):not(.matrix *):not(.vortex-fdr *):not(.fdrStrip *):not([class*="fdr" i]) {
-  font-size: var(--fs-sub);
-  line-height: var(--lh-heading);
-  font-weight: var(--fw-semibold);
-}
-
-/* Muted eyebrow / kickers stay crisp */
-#pitch .vxHomeHeadline small {
-  font-family: var(--font-body);
-  font-size: 0.72rem !important;
-  font-weight: 600 !important;
-  letter-spacing: 0.04em !important;
   color: var(--ds-cyan) !important;
+  margin-bottom: 6px;
+}
+
+:is(h4, .vxDashFixtureGroup, .vxHomeBench, #rivals h3.rv-subheading):not(#teamMatrix *):not(#vxInsightsFdr *):not(.matrix *):not(.vortex-fdr *):not(.fdrStrip *):not([class*="fdr" i]) {
+  font-family: var(--font-heading);
+  font-size: var(--fs-sub) !important;
+  font-weight: 600 !important;
+  line-height: var(--lh-heading) !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.06em !important;
+  background: none !important;
+  -webkit-background-clip: initial !important;
+  background-clip: initial !important;
+  -webkit-text-fill-color: currentColor !important;
+  color: var(--ds-violet) !important;
+  margin-bottom: 4px;
+}
+
+#pitch .vxHomeHeadline small {
+  font-family: var(--font-heading);
+  font-size: var(--fs-micro) !important;
+  font-weight: 600 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.06em !important;
+  color: var(--ds-mint) !important;
   background: none !important;
   -webkit-text-fill-color: currentColor !important;
+  margin-bottom: 2px;
 }
 
-/* Tabular Mono Numerals for all analytical numbers */
-:is(.miniK b, .vxForecastPoints, .vxFuturePoints b, .vxDashScore b, .vxMarketRank, .vxMarketScores td, .scorebar b, .detailStat strong, .mp-kpis strong, .plannerStat strong, .rv-vs-grid strong, .ml-kpi strong, #vxDeadlineClock, table td, .pCard .pts, .pCard .vxHomePts):not(#teamMatrix *):not(#vxInsightsFdr *) {
+/* Body & Micro Meta Typography */
+:is(p, td, th, li, .vx-panel, .rv-sub, .ml-sub):not(#teamMatrix *):not(#vxInsightsFdr *):not(.matrix *):not(.vortex-fdr *):not(.fdrStrip *):not([class*="fdr" i]) {
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+}
+
+/* Tabular Numerals for all analytical numbers */
+:is(.miniK b, .vxForecastPoints, .vxFuturePoints b, .vxDashScore b, .vxMarketRank, .vxMarketScores td, .scorebar b, .detailStat strong, .mp-kpis strong, .plannerStat strong, .rv-vs-grid strong, .ml-kpi strong, #vxDeadlineClock, table td, .pCard .pts, .pCard .vxHomePts, .vxTrackSafety, .vxTrackNet b, .rv-chip-mini, .rv-watch-table td):not(#teamMatrix *):not(#vxInsightsFdr *) {
   font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Micro Meta (Chips, Deltas, Badges) */
+:is(.rv-chip-mini, .homeChip small, .vxTrackChip, .badge, .pill, .miniK span, .vx-sb-kbd):not(#teamMatrix *):not(#vxInsightsFdr *) {
+  font-size: var(--fs-micro) !important;
+  font-weight: 600 !important;
   font-variant-numeric: tabular-nums;
 }
 
@@ -369,8 +399,8 @@ body {
 /* Inputs & Selects */
 :is(input, select, textarea):not(.fdr):not([class*="fdr" i]):not(#teamMatrix *):not(#vxInsightsFdr *):not(.matrix *) {
   font-family: var(--font-body);
-  font-size: 0.9375rem;
-  min-height: 40px;
+  font-size: var(--fs-body);
+  min-height: 36px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--ds-border-control);
   background: var(--ds-bg-deep);
@@ -386,12 +416,12 @@ body {
 /* Buttons */
 :is(.btn, button.tab):not(.fdr):not([class*="fdr" i]):not(#teamMatrix *):not(#vxInsightsFdr *):not(.matrix *):not(.matrixCell *):not(.pCard *) {
   font-family: var(--font-body);
-  font-weight: var(--fw-semibold);
+  font-weight: 600;
   border-radius: var(--radius-sm);
   touch-action: manipulation;
   position: relative;
   overflow: hidden;
-  transition: transform var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+  transition: transform var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
 }
 
 /* ==========================================================================
@@ -414,7 +444,6 @@ body {
     padding: 0 24px 32px !important;
   }
 
-  /* Hide redundant mobile dock & legacy header brand on desktop */
   .footer {
     display: none !important;
   }
@@ -436,7 +465,7 @@ body {
     flex-direction: column;
     background: var(--ds-sidebar);
     border-right: 1px solid var(--ds-border);
-    transition: width var(--dur-med) var(--ease-out);
+    transition: width var(--dur-med) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
     user-select: none;
   }
 
@@ -470,12 +499,17 @@ body {
 
   .vx-sb-wordmark {
     font-family: var(--font-heading);
-    font-size: 0.9375rem;
+    font-size: 0.875rem;
     font-weight: 800;
-    letter-spacing: 0.03em;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    background: var(--ds-heading-gradient);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
   }
 
   .vx-sb-collapse {
@@ -531,21 +565,21 @@ body {
     padding: 12px 10px;
     display: flex;
     flex-direction: column;
-    gap: 18px;
+    gap: 16px;
     scrollbar-width: thin;
   }
 
   .vx-sb-group {
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: 4px;
   }
 
   .vx-sb-group-label {
     padding: 0 10px 4px;
     font-size: 0.6875rem;
     font-weight: 700;
-    letter-spacing: 0.06em;
+    letter-spacing: 0.08em;
     text-transform: uppercase;
     color: var(--ds-text-subtle);
   }
@@ -556,14 +590,14 @@ body {
     align-items: center;
     gap: 10px;
     width: 100%;
-    min-height: 38px;
-    padding: 7px 10px;
+    min-height: 36px;
+    padding: 6px 10px;
     border: 1px solid transparent;
     border-radius: 8px;
     background: transparent;
     color: var(--ds-text-muted);
     font-family: var(--font-body);
-    font-size: 0.875rem;
+    font-size: 0.8125rem;
     font-weight: 500;
     text-align: left;
     white-space: nowrap;
@@ -583,15 +617,9 @@ body {
 
   .vx-sb-item.is-active {
     background: var(--ds-cyan-soft);
-    border-color: rgba(93, 220, 231, 0.28);
+    border-color: var(--ds-border-control);
     color: var(--ds-text);
     font-weight: 600;
-  }
-
-  html[data-theme="light"] .vx-sb-item.is-active {
-    background: rgba(8, 145, 178, 0.09);
-    border-color: rgba(8, 145, 178, 0.26);
-    color: #0e7490;
   }
 
   .vx-sb-item.is-active::before {
@@ -631,8 +659,6 @@ body {
 
   .vx-sb-kbd {
     font-family: var(--font-mono);
-    font-size: 0.6875rem;
-    font-weight: 600;
     color: var(--ds-text-subtle);
     padding: 1px 5px;
     border-radius: 4px;
@@ -664,7 +690,7 @@ header.top {
   gap: 16px !important;
   padding: 0 4px !important;
   margin-bottom: 12px;
-  background: rgba(8, 17, 27, 0.88) !important;
+  background: var(--ds-header-bg) !important;
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   border-bottom: 1px solid var(--ds-border) !important;
@@ -678,14 +704,10 @@ header.top {
 @media (min-width: 1024px) {
   .vx-workspace-title {
     display: block;
-    font-family: var(--font-heading);
-    font-size: 1.0625rem;
-    font-weight: 700;
-    letter-spacing: -0.015em;
-    color: var(--ds-text);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    margin: 0 !important;
   }
 }
 
@@ -704,7 +726,6 @@ header.top .topActions {
   flex-shrink: 0;
 }
 
-/* Clean unboxed Deadline display (Zero-Pill discipline) */
 header.top .vxDeadline {
   display: flex !important;
   align-items: baseline !important;
@@ -716,27 +737,27 @@ header.top .vxDeadline {
 }
 
 header.top .vxDeadline small {
-  font-size: 0.72rem !important;
+  font-size: var(--fs-meta) !important;
   font-weight: 600 !important;
+  text-transform: uppercase;
   color: var(--ds-text-muted) !important;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.06em;
   white-space: nowrap;
 }
 
 header.top .vxDeadline #vxDeadlineClock {
   font-family: var(--font-mono);
-  font-size: 0.8125rem !important;
+  font-size: var(--fs-body) !important;
   font-weight: 600 !important;
   color: var(--ds-cyan) !important;
   white-space: nowrap;
 }
 
-/* Clean subtle connection indicator (no garish pill capsule) */
 header.top #liveBadge {
   background: transparent !important;
   border: 0 !important;
   padding: 0 !important;
-  font-size: 0.75rem !important;
+  font-size: var(--fs-meta) !important;
   font-weight: 600 !important;
   color: var(--ds-text-muted) !important;
   white-space: nowrap;
@@ -749,9 +770,7 @@ header.top #liveBadge {
   }
   header.top .vxBrandTagline,
   header.top .mp-top-title,
-  header.top #liveBadge {
-    display: none !important;
-  }
+  header.top #liveBadge,
   header.top .vxDeadline small {
     display: none !important;
   }
@@ -780,11 +799,77 @@ header.top #liveBadge {
 }
 
 /* ==========================================================================
-   HOME WORKSPACE: TOP KPI STRIP & 2-COLUMN SPLIT GRID
+   HOME WORKSPACE: TOP TOOLBAR, SHARE PLACEMENT, SAFETY TRUNCATION
    ========================================================================== */
 #pitch .vxHomeTop {
-  padding: 12px 16px !important;
+  padding: 10px 14px !important;
   margin-bottom: 12px !important;
+  row-gap: 8px !important;
+  column-gap: 12px !important;
+}
+
+#pitch .vxHomeActions {
+  display: flex !important;
+  align-items: center !important;
+  justify-self: end !important;
+  gap: 8px !important;
+  flex-shrink: 0 !important;
+  white-space: nowrap !important;
+}
+
+#pitch .vxHomeActions .vxPitchShare {
+  order: -1 !important;
+  flex-shrink: 0 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 6px !important;
+  height: 32px !important;
+  min-height: 32px !important;
+  padding: 0 10px !important;
+  border-radius: var(--radius-md) !important;
+  border: 1px solid var(--ds-border-control) !important;
+  background: var(--ds-surface-elevated) !important;
+  color: var(--ds-cyan) !important;
+  font-size: var(--fs-meta) !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.04em !important;
+  text-transform: uppercase !important;
+  white-space: nowrap !important;
+  cursor: pointer !important;
+}
+
+#pitch .vxHomeActions .vxPitchShare:hover {
+  border-color: var(--ds-cyan) !important;
+  background: var(--ds-cyan-soft) !important;
+}
+
+#pitch .vxHomeActions .vxHomeFuture {
+  flex-shrink: 0 !important;
+  height: 32px !important;
+  min-height: 32px !important;
+  padding: 0 10px !important;
+  font-size: var(--fs-meta) !important;
+  font-weight: 600 !important;
+  border-radius: var(--radius-md) !important;
+  white-space: nowrap !important;
+}
+
+#pitch .vxHomeActions .vxHomeModes {
+  flex-shrink: 0 !important;
+}
+
+@media (max-width: 440px) {
+  #pitch .vxHomeActions {
+    gap: 6px !important;
+  }
+  #pitch .vxHomeActions .vxPitchShare {
+    width: 32px !important;
+    padding: 0 !important;
+  }
+  #pitch .vxHomeActions .vxPitchShare .vxShareText {
+    display: none !important;
+  }
 }
 
 #pitch .vxHomeTop .scorebar {
@@ -797,7 +882,7 @@ header.top #liveBadge {
 #pitch .vxHomeTop .scorebar .miniK {
   background: transparent !important;
   border: 0 !important;
-  padding: 8px 6px !important;
+  padding: 6px !important;
 }
 
 #pitch .vxHomeTop .scorebar .miniK + .miniK {
@@ -805,16 +890,42 @@ header.top #liveBadge {
 }
 
 #pitch .vxHomeTop .scorebar .miniK b {
-  font-size: clamp(0.875rem, 1.3vw, 1.25rem) !important;
+  font-size: clamp(0.875rem, 1.25vw, 1.125rem) !important;
   font-weight: 700 !important;
   color: var(--ds-text) !important;
 }
 
 #pitch .vxHomeTop .scorebar .miniK span {
-  font-size: 0.6875rem !important;
+  font-size: var(--fs-micro) !important;
   font-weight: 600 !important;
   color: var(--ds-text-muted) !important;
+  text-transform: uppercase;
   letter-spacing: 0.04em !important;
+}
+
+#pitch .vxHomeChipStrip .homeChip {
+  background: var(--ds-surface-elevated) !important;
+  border-color: var(--ds-border-control) !important;
+  color: var(--ds-text) !important;
+}
+
+#pitch .vxHomeChipStrip .homeChip small {
+  color: var(--ds-text-muted) !important;
+}
+
+/* Safety Points overlay — non-colliding flex truncation */
+#pitch .homeSquad .vxLiveTracker {
+  min-width: 0 !important;
+  max-width: calc(100% - 16px) !important;
+  overflow: hidden !important;
+}
+
+#pitch .homeSquad .vxTrackSafety {
+  min-width: 0 !important;
+  max-width: 100% !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
 }
 
 @media (min-width: 1100px) {
@@ -827,36 +938,61 @@ header.top #liveBadge {
 }
 
 #pitch .homeSquad {
-  padding: 14px !important;
+  padding: 12px !important;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  --vx-home-card-width: clamp(50px, 10.5vw, 94px);
-  --vx-home-card-height: clamp(68px, 13vw, 102px);
+  gap: 8px;
 }
 
 /* ==========================================================================
-   TACTICAL PITCH & PLAYER CARDS (fplcore-style field geometry)
+   TACTICAL PITCH ASPECT RATIO (7:5 DESKTOP, 4:5 MOBILE — ZERO CLIPPING)
    ========================================================================== */
-#pitch .homeSquad:not([data-home-view="list"]) .pitchWrap {
-  width: 100%;
+#pitch .homeSquad:not([data-home-view="list"]) .pitchWrap,
+#planner .pitchWrap {
+  width: 100% !important;
   max-width: 820px;
   margin: 0 auto !important;
-  aspect-ratio: 4 / 3.35;
+  aspect-ratio: 7 / 5 !important;
   height: auto !important;
-  min-height: clamp(330px, 50vh, 500px) !important;
-  max-height: 550px !important;
-  border-radius: 14px !important;
-  border: 1px solid rgba(93, 220, 231, 0.36) !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  border-radius: var(--radius-lg) !important;
+  border: 1px solid rgba(56, 189, 248, 0.32) !important;
   background:
-    radial-gradient(ellipse at 50% 45%, rgba(67, 223, 140, 0.08), transparent 65%),
-    repeating-linear-gradient(180deg, #165e40 0 12.5%, #124f35 12.5% 25%) !important;
-  box-shadow: inset 0 0 36px rgba(4, 18, 12, 0.55) !important;
+    radial-gradient(ellipse at 50% 45%, rgba(52, 211, 153, 0.10), transparent 65%),
+    repeating-linear-gradient(180deg, #165E40 0 12.5%, #124F35 12.5% 25%) !important;
+  box-shadow: inset 0 0 32px rgba(4, 18, 12, 0.52) !important;
   position: relative;
   overflow: hidden;
 }
 
-/* Crisp CSS Pitch Markings (Halfway Line, Center Circle, Penalty Box) */
+#manualplan .mp-field,
+#rivals .rv-pitch {
+  width: 100% !important;
+  aspect-ratio: 7 / 5 !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: space-evenly !important;
+  overflow: hidden !important;
+}
+
+@media (max-width: 639px) {
+  #pitch .homeSquad:not([data-home-view="list"]) .pitchWrap,
+  #planner .pitchWrap,
+  #manualplan .mp-field,
+  #rivals .rv-pitch {
+    aspect-ratio: 4 / 5 !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+  }
+}
+
+/* Crisp CSS Pitch Markings */
 #pitch .homeSquad:not([data-home-view="list"]) .pitchWrap::before {
   content: '';
   position: absolute;
@@ -864,7 +1000,7 @@ header.top #liveBadge {
   right: 4%;
   top: 50%;
   height: 1px;
-  background: rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.16);
   pointer-events: none;
   z-index: 0;
 }
@@ -874,11 +1010,11 @@ header.top #liveBadge {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 96px;
-  height: 96px;
+  width: 88px;
+  height: 88px;
   transform: translate(-50%, -50%);
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.16);
   pointer-events: none;
   z-index: 0;
 }
@@ -886,11 +1022,15 @@ header.top #liveBadge {
 #pitch .homeSquad:not([data-home-view="list"]) .pitchRows {
   z-index: 1;
   position: absolute !important;
-  inset: 10px 10px !important;
+  inset: 8px 8px !important;
   display: grid !important;
   grid-template-rows: repeat(4, minmax(0, 1fr)) !important;
   gap: 6px !important;
-  align-items: center !important;
+  align-items: stretch !important;
+}
+
+#pitch .homeSquad:not([data-home-view="list"]) #vxDashOther .pitchRows {
+  inset: 44px 8px 8px !important;
 }
 
 #pitch .homeSquad:not([data-home-view="list"]) .pitchRow {
@@ -898,6 +1038,16 @@ header.top #liveBadge {
   justify-content: space-evenly !important;
   align-items: center !important;
   gap: 6px !important;
+  height: 100% !important;
+  min-height: 0 !important;
+}
+
+#pitch .homeSquad:not([data-home-view="list"]) .pitchRows .pCard {
+  height: 100% !important;
+  max-height: 100% !important;
+  min-height: 0 !important;
+  width: clamp(50px, 14.5%, 94px) !important;
+  flex: 0 1 clamp(50px, 14.5%, 94px) !important;
 }
 
 #pitch .homeSquad .pCard {
@@ -909,36 +1059,28 @@ header.top #liveBadge {
 }
 
 #pitch .homeSquad .pCard .vxHomePortrait .stat {
-  background: #0f1b29 !important;
-  border-top: 1px solid rgba(255, 255, 255, 0.12);
-  color: #f8fafc !important;
+  background: #0F172A !important;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  color: #F8FAFC !important;
 }
 
 #pitch .homeSquad:not([data-home-view="list"]) .benchBox {
   width: 100%;
   max-width: 820px;
   margin: 0 auto !important;
-  border-radius: 12px !important;
-  padding: 8px 12px 10px !important;
+  border-radius: var(--radius-lg) !important;
+  padding: 8px 12px !important;
   background: var(--ds-bg-deep) !important;
   border: 1px solid var(--ds-border) !important;
 }
 
 html[data-theme="light"] #pitch .homeSquad:not([data-home-view="list"]) .benchBox {
-  background: #eef4f1 !important;
-  border-color: #cbd5e1 !important;
+  background: #EBF4EF !important;
+  border-color: var(--ds-border-control) !important;
 }
 
-@media (max-width: 640px) {
-  #pitch .homeSquad {
-    --vx-home-card-width: clamp(46px, 16vw, 72px);
-    --vx-home-card-height: clamp(66px, 18.5vw, 88px);
-  }
-  #pitch .homeSquad:not([data-home-view="list"]) .pitchWrap {
-    aspect-ratio: 3 / 3.55;
-    min-height: 310px !important;
-    max-height: 430px !important;
-  }
+#pitch .homeSquad .benchRow .pCard {
+  height: clamp(68px, 12vw, 94px) !important;
 }
 
 /* View-Toggle Toolbar above Pitch */
@@ -950,34 +1092,37 @@ html[data-theme="light"] #pitch .homeSquad:not([data-home-view="list"]) .benchBo
   min-width: 0;
 }
 
-#pitch .homeSquad .pitchHead .vxHomeModes {
+#pitch .homeSquad .pitchHead .vxHomeModes,
+#pitch .vxHomeActions .vxHomeModes {
   display: inline-flex !important;
   align-items: center !important;
-  gap: 3px !important;
+  gap: 4px !important;
   padding: 3px !important;
   border: 1px solid var(--ds-border-control) !important;
-  border-radius: 8px !important;
+  border-radius: var(--radius-md) !important;
   background: var(--ds-bg-deep) !important;
   flex: 0 0 auto;
 }
 
-#pitch .homeSquad .pitchHead .vxHomeModes button {
+#pitch .homeSquad .pitchHead .vxHomeModes button,
+#pitch .vxHomeActions .vxHomeModes button {
   box-sizing: border-box;
   display: grid;
   place-items: center;
-  min-width: 30px;
-  width: 30px;
-  min-height: 28px;
-  height: 28px;
-  padding: 3px;
+  min-width: 28px;
+  width: 28px;
+  min-height: 26px;
+  height: 26px;
+  padding: 2px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--ds-text-muted);
   cursor: pointer;
 }
 
-#pitch .homeSquad .pitchHead .vxHomeModes button[aria-pressed="true"] {
+#pitch .homeSquad .pitchHead .vxHomeModes button[aria-pressed="true"],
+#pitch .vxHomeActions .vxHomeModes button[aria-pressed="true"] {
   background: var(--ds-success);
   color: #ffffff;
 }
@@ -989,21 +1134,9 @@ html[data-theme="light"] #pitch .homeSquad:not([data-home-view="list"]) .benchBo
   background: var(--ds-border-control);
 }
 
-/* GW17+ Future Points & Share Button zero-overlap */
+/* GW17+ Future Points inside pitch top-right */
 #pitch #vxDashOther .pitchWrap {
   position: relative !important;
-}
-
-#pitch #vxDashOther .pitchWrap > .vxPitchShare,
-#pitch .homeSquad .pitchWrap > .vxPitchShare {
-  position: absolute !important;
-  top: 8px !important;
-  left: 8px !important;
-  right: auto !important;
-  z-index: 9 !important;
-  width: 36px !important;
-  height: 36px !important;
-  margin: 0 !important;
 }
 
 #pitch #vxDashOther .pitchWrap > .vxFuturePoints {
@@ -1013,32 +1146,26 @@ html[data-theme="light"] #pitch .homeSquad:not([data-home-view="list"]) .benchBo
   left: auto !important;
   z-index: 9 !important;
   min-width: 78px !important;
-  max-width: none !important;
-  min-height: 38px !important;
+  min-height: 34px !important;
   padding: 4px 10px !important;
-  border: 1px solid rgba(93, 220, 231, 0.45) !important;
-  border-radius: 8px !important;
-  background: rgba(8, 17, 27, 0.92) !important;
-  color: #ffffff !important;
+  border: 1px solid rgba(56, 189, 248, 0.42) !important;
+  border-radius: var(--radius-md) !important;
+  background: rgba(11, 15, 23, 0.90) !important;
+  color: #F1F5F9 !important;
   white-space: nowrap !important;
 }
 
 #pitch #vxDashOther .pitchWrap > .vxFuturePoints small {
   font-size: 9px !important;
-  letter-spacing: 0.04em !important;
-  color: #9ff7c8 !important;
+  letter-spacing: 0.05em !important;
+  color: var(--ds-mint) !important;
 }
 
 #pitch #vxDashOther .pitchWrap > .vxFuturePoints b {
-  font-size: 16px !important;
-  color: #ffffff !important;
+  font-size: 15px !important;
+  color: #F1F5F9 !important;
 }
 
-#pitch .homeSquad:not([data-home-view="list"]) #vxDashOther .pitchRows {
-  inset: 50px 10px 8px !important;
-}
-
-#pitch .homeSquad[data-home-view="list"] #vxDashOther .pitchWrap > .vxPitchShare,
 #pitch .homeSquad[data-home-view="list"] #vxDashOther .pitchWrap > .vxFuturePoints {
   position: relative !important;
   top: auto !important;
@@ -1055,7 +1182,7 @@ html[data-theme="light"] #pitch .homeSquad:not([data-home-view="list"]) .benchBo
 #pitch .vxDashNav {
   display: flex !important;
   align-items: center !important;
-  gap: 6px !important;
+  gap: 8px !important;
   flex-wrap: nowrap !important;
 }
 
@@ -1071,12 +1198,12 @@ html[data-theme="light"] #pitch .homeSquad:not([data-home-view="list"]) .benchBo
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 34px;
-  height: 34px;
-  min-width: 34px;
-  min-height: 34px;
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  min-height: 32px;
   padding: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   border: 1px solid var(--ds-border-control);
   background: var(--ds-surface-elevated);
   cursor: pointer;
@@ -1086,8 +1213,8 @@ html[data-theme="light"] #pitch .homeSquad:not([data-home-view="list"]) .benchBo
 }
 
 .vx-sym-btn svg {
-  width: 18px;
-  height: 18px;
+  width: 17px;
+  height: 17px;
   display: block;
 }
 
@@ -1098,7 +1225,7 @@ html[data-theme="light"] #pitch .homeSquad:not([data-home-view="list"]) .benchBo
 
 .vx-sym-btn.is-refresh:hover {
   transform: translateY(-1px);
-  border-color: var(--ds-confirm);
+  border-color: var(--ds-mint);
 }
 
 .vx-sym-btn.is-busy svg {
@@ -1117,12 +1244,12 @@ html[data-theme="light"] #pitch .homeSquad:not([data-home-view="list"]) .benchBo
   top: calc(100% + 7px);
   transform: translateX(-50%) translateY(-4px);
   padding: 4px 8px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: var(--ds-surface-elevated);
   border: 1px solid var(--ds-border-control);
   color: var(--ds-text);
   font-family: var(--font-body);
-  font-size: 0.72rem;
+  font-size: var(--fs-micro);
   font-weight: 600;
   white-space: nowrap;
   opacity: 0;
@@ -1167,7 +1294,7 @@ html[data-theme="light"] #pitch .homeSquad:not([data-home-view="list"]) .benchBo
 
 #pitch .vxDashEdition {
   font-family: var(--font-body);
-  font-size: 0.75rem;
+  font-size: var(--fs-meta);
   font-weight: 500;
   color: var(--ds-text-muted);
   line-height: 1.25;
@@ -1178,26 +1305,43 @@ html[data-theme="light"] #pitch .homeSquad:not([data-home-view="list"]) .benchBo
   padding: 6px 14px !important;
   background: var(--ds-bg-deep) !important;
   color: var(--ds-text-muted) !important;
-  font-size: 0.75rem !important;
+  font-size: var(--fs-meta) !important;
   font-weight: 600 !important;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
   border-bottom: 1px solid var(--ds-border);
+  text-align: left !important;
 }
 
 #pitch .vxDashMatch {
-  padding: 9px 14px !important;
+  min-height: 44px;
+  padding: 8px 14px !important;
   border-bottom: 1px solid var(--ds-border) !important;
   transition: background var(--dur-fast) var(--ease-out);
 }
 
 #pitch .vxDashMatch:hover {
-  background: var(--ds-surface-elevated);
+  background: var(--ds-surface-hover) !important;
+}
+
+#pitch .vxDashClub {
+  color: var(--ds-text) !important;
 }
 
 #pitch .vxDashScore {
   background: var(--ds-surface-elevated) !important;
   border: 1px solid var(--ds-border) !important;
-  border-radius: 6px !important;
+  border-radius: var(--radius-sm) !important;
   padding: 4px 8px !important;
+  color: var(--ds-text) !important;
+}
+
+#pitch .vxDashScore b {
+  color: var(--ds-text) !important;
+}
+
+#pitch .vxDashScore small {
+  color: var(--ds-text-muted) !important;
 }
 
 #pitch .vxDashMatchList {
@@ -1222,9 +1366,9 @@ html[data-theme="light"] #pitch .homeSquad:not([data-home-view="list"]) .benchBo
   height: 100% !important;
   border-collapse: separate !important;
   border-spacing: 0 2px !important;
-  color: #f1f5f9 !important;
-  font-size: clamp(0.72rem, 0.88vw, 0.82rem) !important;
-  line-height: 1.25 !important;
+  color: var(--ds-text) !important;
+  font-size: var(--fs-body) !important;
+  line-height: var(--lh-body) !important;
 }
 
 #pitch .vxHomeMarket caption {
@@ -1232,37 +1376,39 @@ html[data-theme="light"] #pitch .homeSquad:not([data-home-view="list"]) .benchBo
   padding: 6px 8px !important;
   background: var(--ds-surface-elevated) !important;
   color: var(--ds-cyan) !important;
-  font-size: 0.75rem !important;
-  font-weight: 700 !important;
+  font-size: var(--fs-meta) !important;
+  font-weight: 600 !important;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
   border-radius: 6px 6px 0 0;
 }
 
 #pitch .vxHomeMarket thead th {
-  height: auto !important;
-  padding: 6px 4px !important;
-  background: #182c40 !important;
-  color: #f8fafc !important;
-  font-size: 0.72rem !important;
+  height: 36px !important;
+  padding: 0 6px !important;
+  background: var(--ds-surface-elevated) !important;
+  color: var(--ds-text-muted) !important;
+  font-size: var(--fs-micro) !important;
   font-weight: 700 !important;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
 }
 
-#pitch .vxHomeMarket tbody tr:nth-child(odd) :is(th, td) {
-  background: #0f1d2c !important;
-  color: #f1f5f9 !important;
-}
-
-#pitch .vxHomeMarket tbody tr:nth-child(even) :is(th, td) {
-  background: #142538 !important;
-  color: #f8fafc !important;
-}
-
-#pitch .vxHomeMarket tbody :is(th, td) {
-  padding: 6px 4px !important;
+#pitch .vxHomeMarket tbody tr :is(th, td) {
+  height: 44px;
+  background: var(--ds-surface) !important;
+  color: var(--ds-text) !important;
+  border-bottom: 1px solid var(--ds-border);
+  padding: 0 6px !important;
   vertical-align: middle !important;
 }
 
+#pitch .vxHomeMarket tbody tr:hover :is(th, td) {
+  background: var(--ds-surface-hover) !important;
+}
+
 #pitch .vxHomeMarket tbody td.vxMarketRank {
-  color: #9fb4c8 !important;
+  color: var(--ds-text-muted) !important;
   font-weight: 700 !important;
 }
 
@@ -1271,12 +1417,12 @@ html[data-theme="light"] #pitch .homeSquad:not([data-home-view="list"]) .benchBo
 }
 
 #pitch .vxMarketOpponent {
-  color: #9fb4c8 !important;
-  font-size: 0.78em !important;
+  color: var(--ds-text-muted) !important;
+  font-size: var(--fs-micro) !important;
 }
 
 #pitch .vxMarketScores tbody td:nth-child(2) {
-  color: #ffe08a !important;
+  color: var(--ds-violet) !important;
   font-weight: 700 !important;
 }
 
@@ -1287,86 +1433,268 @@ html[data-theme="light"] #pitch .homeSquad:not([data-home-view="list"]) .benchBo
 #pitch .vxHomeMarket tbody td.red { background: #d92662 !important; color: #ffffff !important; font-weight: 800; }
 #pitch .vxHomeMarket tbody td.unknown { background: #94a3b8 !important; color: #091424 !important; font-weight: 700; }
 
-html[data-theme="light"] #pitch .vxHomeMarket {
-  background: #f8fafc !important;
-}
-
-html[data-theme="light"] #pitch .vxHomeMarket table {
-  color: #0f172a !important;
-}
-
-html[data-theme="light"] #pitch .vxHomeMarket caption {
-  background: #e2e8f0 !important;
-  color: #0f172a !important;
-}
-
-html[data-theme="light"] #pitch .vxHomeMarket thead th {
-  background: #1e293b !important;
-  color: #ffffff !important;
-}
-
-html[data-theme="light"] #pitch .vxHomeMarket tbody tr:nth-child(odd) :is(th, td) {
-  background: #ffffff !important;
-  color: #0f172a !important;
-  border-bottom: 1px solid #e2e8f0;
-}
-
-html[data-theme="light"] #pitch .vxHomeMarket tbody tr:nth-child(even) :is(th, td) {
-  background: #f1f5f9 !important;
-  color: #0f172a !important;
-  border-bottom: 1px solid #e2e8f0;
-}
-
-html[data-theme="light"] #pitch .vxHomeMarket tbody td.vxMarketRank {
-  color: #475569 !important;
-}
-
-html[data-theme="light"] #pitch .vxMarketClub .vxDashClub {
-  color: #0f172a !important;
-}
-
-html[data-theme="light"] #pitch .vxMarketOpponent {
-  color: #64748b !important;
-}
-
-html[data-theme="light"] #pitch .vxMarketScores tbody td:nth-child(2) {
-  background: #37003c !important;
-  color: #ffffff !important;
-  border-radius: 4px;
-}
-
 /* ==========================================================================
-   HIGH-DENSITY DATA TABLES ACROSS ALL WORKSPACE PAGES
+   STANDARDIZED 44PX TABLE & LIST ROWS (SINGLE-LINE TRUNCATED)
    ========================================================================== */
-:is(#players, #rivals, #minileague, #manualplan, #ownership, #prices, #injuries) table:not(#teamMatrix *):not(.rolling-grid) {
+:is(#players, #minileague, #manualplan, #ownership, #prices, #injuries, #pitch .vxHomeTable, #fixtureinsights .vxInsightStatTable) table:not(#teamMatrix *):not(.rolling-grid) {
   border-collapse: separate;
   border-spacing: 0;
 }
 
-:is(#players, #rivals, #minileague, #manualplan, #ownership, #prices, #injuries) thead th:not(#teamMatrix *):not(.rolling-grid *) {
+:is(#players, #minileague, #manualplan, #ownership, #prices, #injuries, #pitch .vxHomeTable, #fixtureinsights .vxInsightStatTable) thead th:not(#teamMatrix *):not(.rolling-grid *) {
+  height: 36px;
   background: var(--ds-surface-elevated);
   color: var(--ds-text-muted);
-  font-size: 0.75rem;
+  font-size: var(--fs-micro);
   font-weight: 700;
-  padding: 9px 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 0 10px;
   border-bottom: 1px solid var(--ds-border);
+  white-space: nowrap;
   position: sticky;
   top: 0;
   z-index: 3;
 }
 
-:is(#players, #rivals, #minileague, #manualplan, #ownership, #prices, #injuries) tbody tr:not(#teamMatrix *):not(.rolling-grid *):hover td {
+:is(#players, #minileague, #manualplan, #ownership, #prices, #injuries, #pitch .vxHomeTable, #fixtureinsights .vxInsightStatTable) tbody tr:not(#teamMatrix *):not(.rolling-grid *) {
+  height: 44px;
+  min-height: 44px;
+}
+
+:is(#players, #minileague, #manualplan, #ownership, #prices, #injuries, #pitch .vxHomeTable, #fixtureinsights .vxInsightStatTable) tbody tr:not(#teamMatrix *):not(.rolling-grid *):hover td {
   background: var(--ds-surface-hover);
 }
 
-:is(#players, #rivals, #minileague, #manualplan, #ownership, #prices, #injuries) tbody td:not(#teamMatrix *):not(.rolling-grid *) {
-  padding: 8px 10px;
+:is(#players, #minileague, #manualplan, #ownership, #prices, #injuries, #pitch .vxHomeTable, #fixtureinsights .vxInsightStatTable) tbody td:not(#teamMatrix *):not(.rolling-grid *) {
+  height: 44px;
+  padding: 0 10px;
   border-bottom: 1px solid var(--ds-border);
+  font-size: var(--fs-body);
+  font-weight: 500;
+  line-height: var(--lh-body);
+  vertical-align: middle;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ==========================================================================
+   RIVALS TAB: COMPACT 40PX SINGLE-LINE 6-TRACK CSS GRID
+   ========================================================================== */
+#rivals .rv-scroll {
+  border: 1px solid var(--ds-border) !important;
+  border-radius: var(--radius-md) !important;
+  background: var(--ds-surface) !important;
+}
+
+#rivals .rv-watch-table {
+  display: block !important;
+  width: 100% !important;
+  overflow-x: auto !important;
+}
+
+#rivals .rv-watch-table thead,
+#rivals .rv-watch-table tbody {
+  display: block !important;
+  width: 100% !important;
+  min-width: 560px;
+}
+
+#rivals .rv-watch-table tr {
+  display: grid !important;
+  grid-template-columns: minmax(140px, 1.4fr) repeat(5, minmax(56px, auto)) !important;
+  align-items: center !important;
+  column-gap: 8px !important;
+  padding: 0 12px !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  border-bottom: 1px solid var(--ds-border) !important;
+}
+
+#rivals .rv-watch-table thead tr {
+  height: 36px !important;
+  min-height: 36px !important;
+  max-height: 36px !important;
+  background: var(--ds-surface-elevated) !important;
+}
+
+#rivals .rv-watch-table tbody tr {
+  height: 40px !important;
+  min-height: 40px !important;
+  max-height: 40px !important;
+  background: var(--ds-surface) !important;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+#rivals .rv-watch-table tbody tr:hover {
+  background: var(--ds-surface-hover) !important;
+}
+
+#rivals .rv-watch-table tbody tr.rv-active {
+  background: var(--ds-cyan-soft) !important;
+  box-shadow: inset 3px 0 0 var(--ds-cyan) !important;
+}
+
+#rivals .rv-watch-table th,
+#rivals .rv-watch-table td {
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  min-width: 0 !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  line-height: 1.25 !important;
+}
+
+#rivals .rv-watch-table th {
+  font-size: var(--fs-micro) !important;
+  font-weight: 700 !important;
+  color: var(--ds-text-muted) !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.06em !important;
+}
+
+#rivals .rv-watch-table td {
+  font-size: var(--fs-body) !important;
+  font-weight: 500 !important;
+  color: var(--ds-text) !important;
+}
+
+#rivals .rv-watch-table :is(th, td):is(:nth-child(2), :nth-child(3), :nth-child(4)) {
+  text-align: right !important;
+  justify-self: end !important;
+}
+
+#rivals .rv-watch-table :is(th, td):is(:nth-child(5), :nth-child(6)) {
+  text-align: center !important;
+  justify-self: center !important;
+}
+
+#rivals .rv-watch-mgr {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  min-width: 0 !important;
+}
+
+#rivals .rv-watch-name {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  font-weight: 600 !important;
+}
+
+#rivals .rv-compare-btn {
+  flex: 0 0 auto !important;
+  height: 24px !important;
+  min-height: 24px !important;
+  padding: 0 8px !important;
+  font-size: var(--fs-micro) !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.05em !important;
+  border-radius: var(--radius-sm) !important;
+}
+
+#rivals .rv-remove-btn {
+  flex: 0 0 auto !important;
+  width: 22px !important;
+  height: 22px !important;
+  min-height: 22px !important;
+  padding: 0 !important;
+  border-radius: var(--radius-sm) !important;
+  display: inline-grid !important;
+  place-items: center !important;
+}
+
+#rivals .rv-chip-mini {
+  display: inline-block;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--ds-violet-soft);
+  color: var(--ds-violet);
+  text-transform: uppercase;
+}
+
+#rivals .rv-cap-cell {
+  max-width: 96px;
+  font-weight: 600 !important;
+  color: var(--ds-cyan) !important;
+}
+
+/* ==========================================================================
+   DATA & MOTION: CHARTS, BARS, RANK DELTAS, METRICS, TAB TRANSITIONS
+   ========================================================================== */
+.page.active {
+  animation: vx-tab-enter var(--dur-med) var(--ease-out) both;
+}
+
+@keyframes vx-tab-enter {
+  from {
+    opacity: 0.4;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.vxInsightBar i,
+.pgBar i,
+.tpBar i,
+.mp-transferbar i {
+  transform-origin: left center;
+  animation: vx-bar-x var(--dur-chart) var(--ease-out) both;
+  transition: width var(--dur-chart) var(--ease-out);
+}
+
+@keyframes vx-bar-x {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+.mp-chart i,
+.vxForecastTrack i {
+  transform-origin: bottom center;
+  animation: vx-bar-y var(--dur-chart) var(--ease-out) both;
+  transition: height var(--dur-chart) var(--ease-out);
+}
+
+@keyframes vx-bar-y {
+  from { transform: scaleY(0); }
+  to { transform: scaleY(1); }
+}
+
+.vxForecastChart svg path,
+.vxForecastChart svg rect,
+svg.vx-chart path,
+svg.vx-chart rect {
+  transition: d var(--dur-chart) var(--ease-out), stroke-dashoffset var(--dur-chart) var(--ease-out), transform var(--dur-chart) var(--ease-out), height var(--dur-chart) var(--ease-out);
+}
+
+.rv-rank-up,
+.rv-rank-down,
+.rv-positive,
+.rv-negative {
+  display: inline-block;
+  transition: color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
+}
+
+.vx-metric-pop {
+  animation: vx-metric-pulse var(--dur-med) var(--ease-out);
+}
+
+@keyframes vx-metric-pulse {
+  0% { transform: scale(0.96); opacity: 0.72; }
+  60% { transform: scale(1.03); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
 }
 
 /* ==========================================================================
    MOBILE & TABLET BOTTOM NAVIGATION DOCK (< 1024px ONLY)
-   Strict 15% mobile sticky cap: compact <= 60px bar with crisp stroke icons.
    ========================================================================== */
 @media (max-width: 1023px) {
   body {
@@ -1389,19 +1717,13 @@ html[data-theme="light"] #pitch .vxMarketScores tbody td:nth-child(2) {
     max-width: 720px;
     margin: 0 auto !important;
     padding: 0 !important;
-    border-radius: 14px !important;
+    border-radius: var(--radius-xl) !important;
     border: 1px solid var(--ds-border-control) !important;
-    background: rgba(10, 20, 32, 0.94) !important;
+    background: var(--ds-dock-bg) !important;
     backdrop-filter: blur(16px);
     -webkit-backdrop-filter: blur(16px);
     box-shadow: var(--shadow-lg) !important;
     overflow: hidden;
-  }
-
-  html[data-theme="light"] .footer #tabsBottom {
-    border-color: #cbd5e1 !important;
-    background: rgba(255, 255, 255, 0.95) !important;
-    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14) !important;
   }
 
   .footer #tabsBottom .tab,
@@ -1422,7 +1744,7 @@ html[data-theme="light"] #pitch .vxMarketScores tbody td:nth-child(2) {
     box-shadow: none !important;
     color: var(--ds-text-muted) !important;
     font-family: var(--font-body) !important;
-    font-size: clamp(0.625rem, 2.2vw, 0.75rem) !important;
+    font-size: var(--fs-micro) !important;
     font-weight: 500 !important;
     line-height: 1.1 !important;
     white-space: nowrap !important;
