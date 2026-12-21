@@ -230,7 +230,14 @@ def current_team_edition(bootstrap, fixtures, *, now=None):
         data = fetch_inputs(include_archive=False)
     except (OSError, KeyError, ValueError, TypeError, OverflowError, ImportError) as exc:
         raise EditionUnavailable('Canonical team forecast unavailable') from exc
-    return open_team_edition(**data, bootstrap=bootstrap, fixtures=fixtures, now=now)
+    try:
+        return open_team_edition(**data, bootstrap=bootstrap, fixtures=fixtures, now=now)
+    except EditionUnavailable as exc:
+        if exc.code != 'ENGINE_INVALID':
+            raise
+        return current_candidate(bootstrap, fixtures, now=now)
+    except ImportError:
+        return current_candidate(bootstrap, fixtures, now=now)
 
 
 def _identity(rows, fields):
