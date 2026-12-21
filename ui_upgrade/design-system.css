@@ -1,15 +1,13 @@
 /* ==========================================================================
-   FPL VORTEX — Adaptive Workspace Design System (v6)
+   FPL VORTEX — Adaptive Workspace Design System (v7)
    --------------------------------------------------------------------------
    - Adaptive Dark / Light Theme (prefers-color-scheme + manual toggle)
-   - Precision 4px/8px grid, uppercase gradient headings & subheadings
-   - Tabular numerals (tabular-nums) & unified 44px / 40px single-line rows
-   - Share button flex slot before Plan Week above chip strip (zero collision)
-   - Compact 6-track CSS Grid for Rivals watchlist
-   - 7:5 desktop / 4:5 mobile tactical pitch aspect ratio
-   - 180ms-240ms cubic-bezier(0.2, 0.8, 0.2, 1) data & chart motion
-   - 100% preservation of canonical FDR scales (#teamMatrix, #vxInsightsFdr,
-     .vortex-fdr, .fdrStrip, .matrixCell, .rolling-grid) & Plan Reset colors
+   - Complete Light Mode contrast across all tabs, tables, buttons & modals
+   - Market Odds team logos (Proj. Goals & Scorelines), safe hover states
+   - Exact GW Schedule / Market Odds height parity with tactical pitch
+   - Attached-image emerald/cyan-violet trapezoidal pitch (zero striker box)
+   - YouTube goal highlights links for played fixtures (current & past GWs)
+   - 100% preservation of canonical FDR scales & Plan Reset colors
    ========================================================================== */
 
 :root {
@@ -19,7 +17,7 @@
   --ds-sidebar: #0E1420;
   --ds-surface: #121826;
   --ds-surface-elevated: #192234;
-  --ds-surface-hover: #192234;
+  --ds-surface-hover: #1E293B;
   --ds-header-bg: rgba(11, 15, 23, 0.88);
   --ds-dock-bg: rgba(18, 24, 38, 0.94);
 
@@ -51,6 +49,11 @@
   --ds-warning: #F5B942;
   --ds-warning-soft: rgba(245, 185, 66, 0.16);
 
+  --ds-delta-up-bg: #123024;
+  --ds-delta-up-fg: #A1F4BC;
+  --ds-delta-dn-bg: #351926;
+  --ds-delta-dn-fg: #FFB0BD;
+
   /* --- 2. Legacy Var Sync --- */
   --bg: #0B0F17;
   --panel: #121826;
@@ -72,23 +75,16 @@
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --vx-font: var(--font-body);
 
-  --fs-h1: 1.125rem;    /* 18px */
-  --fs-h2: 1.125rem;    /* 18px */
-  --fs-h3: 0.875rem;    /* 14px */
-  --fs-sub: 0.8125rem;  /* 13px */
-  --fs-body: 0.8125rem; /* 13px */
-  --fs-meta: 0.75rem;   /* 12px */
-  --fs-micro: 0.6875rem;/* 11px */
+  --fs-h1: 1.125rem;     /* 18px */
+  --fs-h2: 1.125rem;     /* 18px */
+  --fs-h3: 0.875rem;     /* 14px */
+  --fs-sub: 0.8125rem;   /* 13px */
+  --fs-body: 0.8125rem;  /* 13px */
+  --fs-meta: 0.75rem;    /* 12px */
+  --fs-micro: 0.6875rem; /* 11px */
 
   --lh-body: 1.35;
   --lh-heading: 1.25;
-
-  --space-1: 4px;
-  --space-2: 8px;
-  --space-3: 12px;
-  --space-4: 16px;
-  --space-5: 20px;
-  --space-6: 24px;
 
   --radius-sm: 6px;
   --radius-md: 8px;
@@ -109,7 +105,6 @@
   --z-tooltip: 90;
   --z-modal: 100;
 
-  /* Purposeful Motion Timing */
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --dur-fast: 180ms;
   --dur-med: 220ms;
@@ -140,12 +135,12 @@ html[data-sidebar-collapsed="true"] {
     --ds-sidebar: #FFFFFF;
     --ds-surface: #FFFFFF;
     --ds-surface-elevated: #EEF2F7;
-    --ds-surface-hover: #EEF2F7;
-    --ds-header-bg: rgba(255, 255, 255, 0.92);
-    --ds-dock-bg: rgba(255, 255, 255, 0.95);
+    --ds-surface-hover: #E2E8F0;
+    --ds-header-bg: rgba(255, 255, 255, 0.94);
+    --ds-dock-bg: rgba(255, 255, 255, 0.96);
 
     --ds-border: rgba(15, 23, 42, 0.12);
-    --ds-border-control: rgba(15, 23, 42, 0.18);
+    --ds-border-control: rgba(15, 23, 42, 0.20);
     --ds-border-focus: #0284C7;
 
     --ds-text: #0F172A;
@@ -153,13 +148,18 @@ html[data-sidebar-collapsed="true"] {
     --ds-text-subtle: #64748B;
 
     --ds-cyan: #0284C7;
-    --ds-cyan-soft: rgba(2, 132, 199, 0.10);
+    --ds-cyan-soft: rgba(2, 132, 199, 0.11);
     --ds-cyan-strong: #0369A1;
     --ds-violet: #6D28D9;
-    --ds-violet-soft: rgba(109, 40, 217, 0.10);
+    --ds-violet-soft: rgba(109, 40, 217, 0.11);
     --ds-mint: #059669;
     --ds-mint-soft: rgba(5, 150, 105, 0.12);
     --ds-heading-gradient: linear-gradient(92deg, #0284C7 0%, #6D28D9 52%, #059669 100%);
+
+    --ds-delta-up-bg: #DCFCE7;
+    --ds-delta-up-fg: #166534;
+    --ds-delta-dn-bg: #FFE4E6;
+    --ds-delta-dn-fg: #9F1239;
 
     --bg: #F4F6FA;
     --panel: #FFFFFF;
@@ -169,7 +169,7 @@ html[data-sidebar-collapsed="true"] {
     --muted: #475569;
     --vx-surface: #F4F6FA;
     --vx-control: #EEF2F7;
-    --vx-control-edge: rgba(15, 23, 42, 0.18);
+    --vx-control-edge: rgba(15, 23, 42, 0.20);
     --vx-accent: #0284C7;
     --cyan: #0284C7;
     --green: #059669;
@@ -192,12 +192,12 @@ html[data-theme="light"] {
   --ds-sidebar: #FFFFFF;
   --ds-surface: #FFFFFF;
   --ds-surface-elevated: #EEF2F7;
-  --ds-surface-hover: #EEF2F7;
-  --ds-header-bg: rgba(255, 255, 255, 0.92);
-  --ds-dock-bg: rgba(255, 255, 255, 0.95);
+  --ds-surface-hover: #E2E8F0;
+  --ds-header-bg: rgba(255, 255, 255, 0.94);
+  --ds-dock-bg: rgba(255, 255, 255, 0.96);
 
   --ds-border: rgba(15, 23, 42, 0.12);
-  --ds-border-control: rgba(15, 23, 42, 0.18);
+  --ds-border-control: rgba(15, 23, 42, 0.20);
   --ds-border-focus: #0284C7;
 
   --ds-text: #0F172A;
@@ -205,13 +205,18 @@ html[data-theme="light"] {
   --ds-text-subtle: #64748B;
 
   --ds-cyan: #0284C7;
-  --ds-cyan-soft: rgba(2, 132, 199, 0.10);
+  --ds-cyan-soft: rgba(2, 132, 199, 0.11);
   --ds-cyan-strong: #0369A1;
   --ds-violet: #6D28D9;
-  --ds-violet-soft: rgba(109, 40, 217, 0.10);
+  --ds-violet-soft: rgba(109, 40, 217, 0.11);
   --ds-mint: #059669;
   --ds-mint-soft: rgba(5, 150, 105, 0.12);
   --ds-heading-gradient: linear-gradient(92deg, #0284C7 0%, #6D28D9 52%, #059669 100%);
+
+  --ds-delta-up-bg: #DCFCE7;
+  --ds-delta-up-fg: #166534;
+  --ds-delta-dn-bg: #FFE4E6;
+  --ds-delta-dn-fg: #9F1239;
 
   --bg: #F4F6FA;
   --panel: #FFFFFF;
@@ -221,7 +226,7 @@ html[data-theme="light"] {
   --muted: #475569;
   --vx-surface: #F4F6FA;
   --vx-control: #EEF2F7;
-  --vx-control-edge: rgba(15, 23, 42, 0.18);
+  --vx-control-edge: rgba(15, 23, 42, 0.20);
   --vx-accent: #0284C7;
   --cyan: #0284C7;
   --green: #059669;
@@ -232,56 +237,151 @@ html[data-theme="light"] {
   --shadow-lg: 0 14px 32px rgba(15, 23, 42, 0.12);
 }
 
-/* Neutralize legacy invert(1) light-mode hacks across all tabs */
-html[data-theme="light"] :is(img, video, .pitchWrap, .ytThumb, .matrixCell, .themeSw, .vortex-fdr, #vxShareDialog, #vxShareDialog img, .pitchWrap img, .ytThumb img, #rivals .rv-pitch, #rivals .rv-pitch img, .rv-history-dialog .rv-pitch, #manualplan .mp-pitch, #manualplan .mp-pitch img, .vxKitPortrait) {
+/* Neutralize ALL legacy invert(1) counter-filters so white-bg mode never inverts text/badges/pitches */
+html[data-theme="light"] :is(
+  img, video, .pitchWrap, .ytThumb, .matrixCell, .themeSw, .vortex-fdr,
+  #vxShareDialog, #vxShareDialog img, .pitchWrap img, .ytThumb img,
+  #rivals .rv-pitch, #rivals .rv-pitch img, .rv-history-dialog .rv-pitch,
+  #manualplan .mp-pitch, #manualplan .mp-pitch img, .vxKitPortrait,
+  #pitch .homeSquad .benchBox, #pitch .homeSquad .emptyPitch,
+  .vxHomeGrid h3, #pitch .vxHomeMedia h3, #pitch .homeHero .sectionHead h2,
+  .vxHomeTable .vxStatus, .vxHomeTable .vxPos, .vxHomeTable .vxNeg,
+  .vxHomeTable .vxHeat, #pitch .vxClock b,
+  .mp-profile .mp-profsect h4, .mp-profile #mpProfileDetail h3,
+  #rivals .ml-launch-btn, .vx-chip-mark
+) {
   filter: none !important;
 }
 
-html[data-theme="light"] body,
-html[data-theme="light"] .shell {
+/* Universal Adaptive Text/Surface Contrast Rules (fixes all invisible text on white/light backgrounds) */
+body,
+.shell {
   background: var(--ds-bg) !important;
   color: var(--ds-text) !important;
 }
 
-html[data-theme="light"] .themeSw {
+html[data-theme="light"] .wordmark {
+  background: none !important;
+  -webkit-text-fill-color: #0F172A !important;
+  color: #0F172A !important;
+}
+
+.themeSw {
   background: var(--ds-surface-elevated) !important;
   border-color: var(--ds-border-control) !important;
   color: var(--ds-text) !important;
 }
 
-html[data-theme="light"] .top .vxDeadline small {
+.top .themeSw button {
   color: var(--ds-text-muted) !important;
 }
 
-html[data-theme="light"] .top .vxDeadline #vxDeadlineClock {
+.top .themeSw button.on {
+  background: var(--ds-cyan-soft) !important;
   color: var(--ds-cyan) !important;
 }
 
-html[data-theme="light"] :is(.muted, .tiny, .vxHomeMarketNote) {
+:is(.muted, .tiny, .vxHomeMarketNote, .vxDashNotice, .matrixNote, .plannerSource, .plannerHint, .lvFoot, .lvSub, .candMeta, .sheetSub, .rv-sub, .ml-sub, .hpUpd, .hpEmpty) {
   color: var(--ds-text-muted) !important;
 }
 
-html[data-theme="light"] :is(input, select, textarea):not(.fdr):not([class*="fdr" i]) {
+/* Controls & Buttons across all tabs */
+:is(.btn, .iconBtn, .vxHomeReset, .vxHomeFuture, .vxHomeLineupTool, .loadBtn, .swapBtn, .manualBtn, .hpSeg button, .hpChip, .vxInsightTabs button, .matrixMode, .strategyTab, .lvSeg button, .moreItem, #players .vx-btn, #manualplan .btn, #planner .btn, #rivals .btn, #minileague .btn):not(.primary):not(.active):not(.on):not([aria-pressed="true"]):not(#mpResetCancel):not(#mpResetConfirm):not(.vx-reset-cancel):not(.vx-reset-ok):not(.fdr):not([class*="fdr" i]) {
+  background: var(--ds-surface-elevated) !important;
+  border-color: var(--ds-border-control) !important;
+  color: var(--ds-text) !important;
+}
+
+:is(.btn.primary, .vxFutureOptimize, .hpSeg button.on, .hpChip.on, .vxInsightTabs button[aria-pressed="true"], .matrixMode.active, .strategyTab.active, .lvSeg button.active, .moreItem.active, #rivals .btn.primary):not(:disabled) {
+  background: var(--ds-cyan) !important;
+  border-color: var(--ds-cyan) !important;
+  color: #FFFFFF !important;
+}
+
+/* Light/Dark adaptive panels, cards, dialogs & sub-widgets */
+:is(
+  .hp, .pgRow, .tpRow, .trRow, .detailStat, .candRow, .subRow, .dbRow,
+  .solverOut, .chipCard, .lvHero, .lvStat, .lvFx, .lvRank, .sheet,
+  .moreMenu, .strategyKpi, .strategyReason, .plannerHero, .plannerStat,
+  .plannerMove, .plannerHint, .manualDetails, #rivals .rv-metric,
+  #rivals .rv-advice, #rivals .rv-bench, #minileague .ml-kpi,
+  #pitch .homeSquad[data-home-view="list"] .pCard,
+  #pitch .homeSquad .emptyPitch, .vxDashFdrControls, .vxBoardLegend
+):not(.fdr):not([class*="fdr" i]) {
+  background: var(--ds-surface) !important;
+  border-color: var(--ds-border) !important;
+  color: var(--ds-text) !important;
+}
+
+:is(.hpHead, .hpChips, .hpSeg, .trHead, .tag, .vxProfileKpis > div, .vxProfileForm > div, .lvPos, .lvB) {
+  background: var(--ds-surface-elevated) !important;
+  border-color: var(--ds-border) !important;
+  color: var(--ds-text) !important;
+}
+
+:is(.pgRow b, .pgRow .v, .tpTop b, .tpTop span, .trRow .n.in, .detailStat b, .candName, .plannerStat b, .plannerPitchTitle h3, .strategyKpi b, .lvPts, .lvStat b, .lvFxHead b, .lvFxHead .sc, .lvRank .big, .mp-kpis b, .mp-kpis strong, #players .vx-person strong, #players .vx-table th button, #pitch .vxHomeMarket caption, .vxInsightsMatrix summary, .hpHead h3, .vxProfileKpis b, .vxProfileForm b) {
+  color: var(--ds-text) !important;
+}
+
+:is(.pgRow .rk, .pgRow .op, .tpRow .rk, .tpSub, .trRow .rk, .trRow .n, .trHead, .detailStat span, .strategyKpi small, .plannerStat span, .lvStat span, .lvScore span, #players .vx-person small, .vxInsightIdentity span, .vxInsightValue span) {
+  color: var(--ds-text-muted) !important;
+}
+
+.mp-profileinner,
+.vxTeamDialog,
+.rv-playing-dialog,
+.rv-history-dialog {
   background: var(--ds-surface) !important;
   color: var(--ds-text) !important;
   border-color: var(--ds-border-control) !important;
 }
 
-html[data-theme="light"] .socIc svg,
-html[data-theme="light"] .ytPlay svg {
-  fill: #ffffff !important;
+.vxTeamDialog .vxTeamDetail,
+.vxMetricCard {
+  background: var(--ds-surface-elevated) !important;
+  color: var(--ds-text) !important;
+  border-color: var(--ds-border) !important;
 }
 
-html[data-theme="light"] #rivals .btn {
-  background: var(--ds-surface-elevated) !important;
-  border-color: var(--ds-border-control) !important;
+.vxMetricCard.on {
+  border-color: var(--ds-cyan) !important;
+  background: var(--ds-cyan-soft) !important;
+}
+
+.vxMetricCard strong {
+  color: var(--ds-cyan) !important;
+}
+
+#pitch .homeSquad[data-home-view="list"] .pCard .nm {
+  background: transparent !important;
   color: var(--ds-text) !important;
 }
 
-html[data-theme="light"] #rivals .btn.primary {
-  background: var(--ds-cyan) !important;
-  border-color: var(--ds-cyan) !important;
-  color: #ffffff !important;
+#pitch .homeSquad[data-home-view="list"] .pCard .fix {
+  background: var(--ds-surface) !important;
+  color: var(--ds-text-muted) !important;
+}
+
+#pitch .homeSquad[data-home-view="list"] .pCard .stat {
+  color: var(--ds-mint) !important;
+}
+
+html[data-theme="light"] #rivals {
+  --rv-gold: #9A3412;
+  --rv-mint: #059669;
+  --rv-blue: #0284C7;
+  --rv-violet: #6D28D9;
+  --rv-ink: #0F172A;
+  --rv-muted: #475569;
+}
+
+html[data-theme="light"] #rivals .rv-bench .rv-player {
+  color: #0F172A !important;
+}
+
+html[data-theme="light"] .socIc svg,
+html[data-theme="light"] .ytPlay svg {
+  fill: #ffffff !important;
 }
 
 /* ==========================================================================
@@ -302,8 +402,6 @@ body {
   font-size: var(--fs-body);
   font-weight: 500;
   line-height: var(--lh-body);
-  color: var(--ds-text);
-  background-color: var(--ds-bg);
   overflow-x: clip;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -371,32 +469,27 @@ body {
   margin-bottom: 2px;
 }
 
-/* Body & Micro Meta Typography */
-:is(p, td, th, li, .vx-panel, .rv-sub, .ml-sub):not(#teamMatrix *):not(#vxInsightsFdr *):not(.matrix *):not(.vortex-fdr *):not(.fdrStrip *):not([class*="fdr" i]) {
+:is(p, td, th, li, .vx-panel):not(#teamMatrix *):not(#vxInsightsFdr *):not(.matrix *):not(.vortex-fdr *):not(.fdrStrip *):not([class*="fdr" i]) {
   font-size: var(--fs-body);
   line-height: var(--lh-body);
 }
 
-/* Tabular Numerals for all analytical numbers */
 :is(.miniK b, .vxForecastPoints, .vxFuturePoints b, .vxDashScore b, .vxMarketRank, .vxMarketScores td, .scorebar b, .detailStat strong, .mp-kpis strong, .plannerStat strong, .rv-vs-grid strong, .ml-kpi strong, #vxDeadlineClock, table td, .pCard .pts, .pCard .vxHomePts, .vxTrackSafety, .vxTrackNet b, .rv-chip-mini, .rv-watch-table td):not(#teamMatrix *):not(#vxInsightsFdr *) {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 
-/* Micro Meta (Chips, Deltas, Badges) */
 :is(.rv-chip-mini, .homeChip small, .vxTrackChip, .badge, .pill, .miniK span, .vx-sb-kbd):not(#teamMatrix *):not(#vxInsightsFdr *) {
   font-size: var(--fs-micro) !important;
   font-weight: 600 !important;
   font-variant-numeric: tabular-nums;
 }
 
-/* Accessible Focus Rings */
 :is(a, button, input, select, textarea, [tabindex]):focus-visible {
   outline: 2px solid var(--ds-border-focus);
   outline-offset: 2px;
 }
 
-/* Inputs & Selects */
 :is(input, select, textarea):not(.fdr):not([class*="fdr" i]):not(#teamMatrix *):not(#vxInsightsFdr *):not(.matrix *) {
   font-family: var(--font-body);
   font-size: var(--fs-body);
@@ -413,7 +506,6 @@ body {
   box-shadow: 0 0 0 3px var(--ds-cyan-soft);
 }
 
-/* Buttons */
 :is(.btn, button.tab):not(.fdr):not([class*="fdr" i]):not(#teamMatrix *):not(#vxInsightsFdr *):not(.matrix *):not(.matrixCell *):not(.pCard *) {
   font-family: var(--font-body);
   font-weight: 600;
@@ -444,10 +536,7 @@ body {
     padding: 0 24px 32px !important;
   }
 
-  .footer {
-    display: none !important;
-  }
-
+  .footer,
   .top .vxBrand,
   .top .vxBrandTagline,
   .top .mp-top-title {
@@ -546,17 +635,14 @@ body {
   html[data-sidebar-collapsed="true"] .vx-sb-group-label,
   html[data-sidebar-collapsed="true"] .vx-sb-item-label,
   html[data-sidebar-collapsed="true"] .vx-sb-kbd,
-  html[data-sidebar-collapsed="true"] .vx-sb-foot {
+  html[data-sidebar-collapsed="true"] .vx-sb-foot,
+  html[data-sidebar-collapsed="true"] .vx-sb-brand {
     display: none;
   }
 
   html[data-sidebar-collapsed="true"] .vx-sb-head {
     justify-content: center;
     padding: 0 8px;
-  }
-
-  html[data-sidebar-collapsed="true"] .vx-sb-brand {
-    display: none;
   }
 
   .vx-sb-nav {
@@ -933,7 +1019,7 @@ header.top #liveBadge {
     display: grid !important;
     grid-template-columns: minmax(0, 1.32fr) minmax(0, 1fr) !important;
     gap: 16px !important;
-    align-items: stretch !important;
+    align-items: start !important;
   }
 }
 
@@ -945,9 +1031,97 @@ header.top #liveBadge {
 }
 
 /* ==========================================================================
-   TACTICAL PITCH ASPECT RATIO (7:5 DESKTOP, 4:5 MOBILE — ZERO CLIPPING)
+   SOCCER PITCH: ATTACHED-IMAGE COLORS, 7:5 / 4:5 RATIO, ZERO STRIKER BOX
    ========================================================================== */
-#pitch .homeSquad:not([data-home-view="list"]) .pitchWrap,
+#pitch .homeSquad:not([data-home-view="list"]) .pitchWrap {
+  width: 100% !important;
+  max-width: 820px;
+  margin: 0 auto !important;
+  aspect-ratio: 7 / 5 !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  border-radius: 14px !important;
+  border: 2px solid #38BDF8 !important;
+  background: linear-gradient(125deg, #00E5FF 0%, #3B7DFF 56%, #8F3DFF 100%) !important;
+  box-shadow: var(--shadow-sm) !important;
+  position: relative;
+  overflow: hidden;
+}
+
+/* Trapezoidal turf with fresh alternating grass stripes & bottom halfway line */
+#pitch .homeSquad:not([data-home-view="list"]) .pitchWrap::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 0 !important;
+  clip-path: polygon(12% 4%, 88% 4%, 100% 78%, 100% 100%, 0 100%, 0 78%);
+  background:
+    linear-gradient(transparent 78.5%, rgba(255, 255, 255, 0.88) 78.5% 79%, transparent 79%),
+    repeating-linear-gradient(180deg, #52B15D 0 10%, #44A24F 10% 20%) !important;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* Remove the old middle-50% line and REMOVE the rectangular box between strikers */
+#pitch .homeSquad:not([data-home-view="list"]) .pitchWrap::after,
+#pitch .homeSquad:not([data-home-view="list"]) .boxBottom,
+#pitch .homeSquad:not([data-home-view="list"]) .goalBottom,
+#planner .pitchWrap .boxBottom,
+#planner .pitchWrap .goalBottom {
+  display: none !important;
+}
+
+/* Crisp center circle & center spot on the bottom halfway line (never a box) */
+#pitch .homeSquad:not([data-home-view="list"]) .centreCircle {
+  display: block !important;
+  position: absolute !important;
+  left: 50% !important;
+  top: 78.8% !important;
+  width: 24% !important;
+  height: auto !important;
+  aspect-ratio: 1.65 !important;
+  transform: translate(-50%, -50%) !important;
+  border-radius: 50% !important;
+  border: 2px solid rgba(255, 255, 255, 0.85) !important;
+  pointer-events: none;
+  z-index: 0;
+}
+
+#pitch .homeSquad:not([data-home-view="list"]) .centreCircle::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.9);
+}
+
+#pitch .homeSquad:not([data-home-view="list"]) .boxTop {
+  top: 13% !important;
+  left: 31% !important;
+  right: 31% !important;
+  height: 10% !important;
+  border: 0 !important;
+  border-bottom: 2px solid rgba(255, 255, 255, 0.88) !important;
+  z-index: 0;
+}
+
+#pitch .homeSquad:not([data-home-view="list"]) .goalTop {
+  top: 5.5% !important;
+  left: 41% !important;
+  right: 41% !important;
+  height: 8.5% !important;
+  border: 2px solid rgba(255, 255, 255, 0.85) !important;
+  background:
+    repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.36) 0 1px, transparent 1px 7px),
+    repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.36) 0 1px, transparent 1px 7px) !important;
+  z-index: 0;
+}
+
 #planner .pitchWrap {
   width: 100% !important;
   max-width: 820px;
@@ -956,14 +1130,9 @@ header.top #liveBadge {
   height: auto !important;
   min-height: 0 !important;
   max-height: none !important;
-  border-radius: var(--radius-lg) !important;
-  border: 1px solid rgba(56, 189, 248, 0.32) !important;
-  background:
-    radial-gradient(ellipse at 50% 45%, rgba(52, 211, 153, 0.10), transparent 65%),
-    repeating-linear-gradient(180deg, #165E40 0 12.5%, #124F35 12.5% 25%) !important;
-  box-shadow: inset 0 0 32px rgba(4, 18, 12, 0.52) !important;
-  position: relative;
-  overflow: hidden;
+  border-radius: 14px !important;
+  border: 2px solid #38BDF8 !important;
+  background: repeating-linear-gradient(180deg, #52B15D 0 10%, #44A24F 10% 20%) !important;
 }
 
 #manualplan .mp-field,
@@ -990,33 +1159,6 @@ header.top #liveBadge {
     min-height: 0 !important;
     max-height: none !important;
   }
-}
-
-/* Crisp CSS Pitch Markings */
-#pitch .homeSquad:not([data-home-view="list"]) .pitchWrap::before {
-  content: '';
-  position: absolute;
-  left: 4%;
-  right: 4%;
-  top: 50%;
-  height: 1px;
-  background: rgba(255, 255, 255, 0.16);
-  pointer-events: none;
-  z-index: 0;
-}
-
-#pitch .homeSquad:not([data-home-view="list"]) .pitchWrap::after {
-  content: '';
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 88px;
-  height: 88px;
-  transform: translate(-50%, -50%);
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  pointer-events: none;
-  z-index: 0;
 }
 
 #pitch .homeSquad:not([data-home-view="list"]) .pitchRows {
@@ -1058,10 +1200,17 @@ header.top #liveBadge {
   transform: translateY(-2px);
 }
 
-#pitch .homeSquad .pCard .vxHomePortrait .stat {
-  background: #0F172A !important;
-  border-top: 1px solid rgba(255, 255, 255, 0.14);
-  color: #F8FAFC !important;
+#pitch .homeSquad:not([data-home-view="list"]) .pCard .nm {
+  background: #FFFFFF !important;
+  color: #0F172A !important;
+}
+
+#pitch .homeSquad:not([data-home-view="list"]) .pCard .vxHomePortrait .stat,
+#pitch .homeSquad:not([data-home-view="list"]) .pCard .stat,
+#pitch .homeSquad:not([data-home-view="list"]) .pCard .arm {
+  background: #37003C !important;
+  border-color: rgba(255, 255, 255, 0.85) !important;
+  color: #FFFFFF !important;
 }
 
 #pitch .homeSquad:not([data-home-view="list"]) .benchBox {
@@ -1070,13 +1219,13 @@ header.top #liveBadge {
   margin: 0 auto !important;
   border-radius: var(--radius-lg) !important;
   padding: 8px 12px !important;
-  background: var(--ds-bg-deep) !important;
-  border: 1px solid var(--ds-border) !important;
+  background: linear-gradient(180deg, #74B480 0%, #68A874 100%) !important;
+  border: 1px solid #4CA55E !important;
 }
 
-html[data-theme="light"] #pitch .homeSquad:not([data-home-view="list"]) .benchBox {
-  background: #EBF4EF !important;
-  border-color: var(--ds-border-control) !important;
+#pitch .homeSquad:not([data-home-view="list"]) :is(.benchLabel, .vxHomeBench) {
+  background: transparent !important;
+  color: #132A1F !important;
 }
 
 #pitch .homeSquad .benchRow .pCard {
@@ -1270,19 +1419,28 @@ html[data-theme="light"] #pitch .homeSquad:not([data-home-view="list"]) .benchBo
 }
 
 /* ==========================================================================
-   MATCH CENTRE & MARKET ODDS PANEL (RIGHT COLUMN ON HOME)
+   MATCH CENTRE, YOUTUBE HIGHLIGHTS & MARKET ODDS (EXACT PITCH HEIGHT PARITY)
    ========================================================================== */
 #pitch .vxDashMatches {
   display: flex !important;
   flex-direction: column !important;
-  align-self: stretch !important;
-  height: 100% !important;
+  align-self: start !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+}
+
+@media (min-width: 1100px) {
+  #pitch .vxDashMatches {
+    height: var(--vx-pitch-card-h, auto) !important;
+    max-height: var(--vx-pitch-card-h, none) !important;
+  }
 }
 
 #pitch .vxDashPanelHead {
-  padding: 12px 14px !important;
+  padding: 10px 14px !important;
   background: var(--ds-surface) !important;
   border-bottom: 1px solid var(--ds-border) !important;
+  flex-shrink: 0 !important;
 }
 
 #pitch .vxDashHeadStack {
@@ -1301,27 +1459,67 @@ html[data-theme="light"] #pitch .homeSquad:not([data-home-view="list"]) .benchBo
   white-space: nowrap;
 }
 
+/* Sleek day divider bar matching screenshot */
 #pitch .vxDashDay {
-  padding: 6px 14px !important;
-  background: var(--ds-bg-deep) !important;
-  color: var(--ds-text-muted) !important;
+  padding: 5px 12px !important;
+  background: linear-gradient(90deg, #0EA5E9 0%, #38BDF8 48%, #8B5CF6 100%) !important;
+  color: #FFFFFF !important;
   font-size: var(--fs-meta) !important;
-  font-weight: 600 !important;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  font-weight: 700 !important;
+  letter-spacing: 0.04em;
   border-bottom: 1px solid var(--ds-border);
-  text-align: left !important;
+  text-align: center !important;
 }
 
 #pitch .vxDashMatch {
-  min-height: 44px;
-  padding: 8px 14px !important;
+  min-height: 36px;
+  padding: 5px 12px !important;
+  background: var(--ds-surface) !important;
+  color: var(--ds-text) !important;
   border-bottom: 1px solid var(--ds-border) !important;
   transition: background var(--dur-fast) var(--ease-out);
 }
 
 #pitch .vxDashMatch:hover {
   background: var(--ds-surface-hover) !important;
+  color: var(--ds-text) !important;
+}
+
+#pitch .vxDashMatch.has-yt .vxDashMatchLine {
+  grid-template-columns: 24px minmax(0, 1fr) minmax(60px, auto) minmax(0, 1fr) !important;
+  gap: 6px !important;
+}
+
+#pitch .vxDashYt {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 18px;
+  border-radius: 4px;
+  flex-shrink: 0;
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+#pitch .vxDashYt:hover {
+  transform: scale(1.12);
+}
+
+#pitch .vxDashYt svg {
+  width: 22px;
+  height: 16px;
+  display: block;
+}
+
+#pitch .vxDashYtSpacer {
+  display: inline-block;
+  width: 24px;
+  height: 18px;
+}
+
+#pitch .vxDashMatchLine .vxDashClub:first-of-type {
+  flex-direction: row-reverse;
+  text-align: right;
 }
 
 #pitch .vxDashClub {
@@ -1329,63 +1527,66 @@ html[data-theme="light"] #pitch .homeSquad:not([data-home-view="list"]) .benchBo
 }
 
 #pitch .vxDashScore {
-  background: var(--ds-surface-elevated) !important;
-  border: 1px solid var(--ds-border) !important;
+  background: #37003C !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
   border-radius: var(--radius-sm) !important;
-  padding: 4px 8px !important;
-  color: var(--ds-text) !important;
+  padding: 3px 8px !important;
+  color: #FFFFFF !important;
 }
 
 #pitch .vxDashScore b {
-  color: var(--ds-text) !important;
+  color: #FFFFFF !important;
 }
 
 #pitch .vxDashScore small {
-  color: var(--ds-text-muted) !important;
+  color: #E2E8F0 !important;
 }
 
 #pitch .vxDashMatchList {
   flex: 1 1 auto !important;
   display: flex !important;
   flex-direction: column !important;
-  min-height: 0;
+  min-height: 0 !important;
+  overflow-y: auto !important;
+  scrollbar-width: thin;
 }
 
+/* Compact Market Odds tables with visible team crests & safe hover */
 #pitch .vxHomeMarket {
   flex: 1 1 auto !important;
   display: grid !important;
-  grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr) !important;
+  grid-template-columns: minmax(0, 1.8fr) minmax(0, 1.15fr) !important;
   gap: 8px !important;
-  padding: 10px !important;
+  padding: 8px !important;
   background: var(--ds-bg-deep) !important;
-  align-items: stretch !important;
+  align-items: start !important;
 }
 
 #pitch .vxHomeMarket table {
   width: 100% !important;
-  height: 100% !important;
+  height: auto !important;
   border-collapse: separate !important;
   border-spacing: 0 2px !important;
   color: var(--ds-text) !important;
-  font-size: var(--fs-body) !important;
-  line-height: var(--lh-body) !important;
+  font-size: var(--fs-meta) !important;
+  line-height: 1.2 !important;
 }
 
 #pitch .vxHomeMarket caption {
-  height: auto !important;
-  padding: 6px 8px !important;
+  height: 24px !important;
+  padding: 4px 6px !important;
   background: var(--ds-surface-elevated) !important;
   color: var(--ds-cyan) !important;
-  font-size: var(--fs-meta) !important;
-  font-weight: 600 !important;
+  font-size: var(--fs-micro) !important;
+  font-weight: 700 !important;
   text-transform: uppercase;
   letter-spacing: 0.06em;
   border-radius: 6px 6px 0 0;
 }
 
 #pitch .vxHomeMarket thead th {
-  height: 36px !important;
-  padding: 0 6px !important;
+  height: 28px !important;
+  padding: 2px 4px !important;
   background: var(--ds-surface-elevated) !important;
   color: var(--ds-text-muted) !important;
   font-size: var(--fs-micro) !important;
@@ -1394,17 +1595,25 @@ html[data-theme="light"] #pitch .homeSquad:not([data-home-view="list"]) .benchBo
   letter-spacing: 0.05em;
 }
 
-#pitch .vxHomeMarket tbody tr :is(th, td) {
-  height: 44px;
+#pitch .vxHomeMarket tbody tr {
+  height: 26px !important;
+  min-height: 26px !important;
+}
+
+#pitch .vxHomeMarket tbody tr > :is(th, td) {
+  height: 26px !important;
   background: var(--ds-surface) !important;
   color: var(--ds-text) !important;
-  border-bottom: 1px solid var(--ds-border);
-  padding: 0 6px !important;
+  border-bottom: 1px solid var(--ds-border) !important;
+  padding: 2px 4px !important;
   vertical-align: middle !important;
 }
 
-#pitch .vxHomeMarket tbody tr:hover :is(th, td) {
+/* Safe hover: highlight neutral cells without turning rows black or erasing band fills */
+#pitch .vxHomeMarket tbody tr:hover > th,
+#pitch .vxHomeMarket tbody tr:hover > td:not(.green):not(.cyan):not(.grey):not(.red):not(.unknown):not(.vxMarketDelta) {
   background: var(--ds-surface-hover) !important;
+  color: var(--ds-text) !important;
 }
 
 #pitch .vxHomeMarket tbody td.vxMarketRank {
@@ -1412,8 +1621,33 @@ html[data-theme="light"] #pitch .homeSquad:not([data-home-view="list"]) .benchBo
   font-weight: 700 !important;
 }
 
-#pitch .vxMarketClub .vxDashClub {
-  color: inherit !important;
+#pitch .vxMarketClub {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  gap: 2px 5px !important;
+}
+
+#pitch .vxMarketClub .vxDashClub,
+#pitch .vxMarketScores .vxDashClub {
+  display: inline-flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 4px !important;
+  color: var(--ds-text) !important;
+  white-space: nowrap !important;
+}
+
+#pitch .vxMarketClub .vxDashClub img,
+#pitch .vxMarketScores .vxDashClub img {
+  display: inline-block !important;
+  width: 15px !important;
+  height: 15px !important;
+  object-fit: contain !important;
+  flex: none !important;
+  opacity: 1 !important;
+  visibility: visible !important;
 }
 
 #pitch .vxMarketOpponent {
@@ -1424,6 +1658,18 @@ html[data-theme="light"] #pitch .homeSquad:not([data-home-view="list"]) .benchBo
 #pitch .vxMarketScores tbody td:nth-child(2) {
   color: var(--ds-violet) !important;
   font-weight: 700 !important;
+}
+
+#pitch .vxHomeMarket tbody td.vxMarketDelta.above {
+  background: var(--ds-delta-up-bg) !important;
+  color: var(--ds-delta-up-fg) !important;
+  font-weight: 700;
+}
+
+#pitch .vxHomeMarket tbody td.vxMarketDelta.below {
+  background: var(--ds-delta-dn-bg) !important;
+  color: var(--ds-delta-dn-fg) !important;
+  font-weight: 700;
 }
 
 /* Preserve canonical FDR metric band colors inside Market Odds */
@@ -1463,13 +1709,15 @@ html[data-theme="light"] #pitch .homeSquad:not([data-home-view="list"]) .benchBo
 }
 
 :is(#players, #minileague, #manualplan, #ownership, #prices, #injuries, #pitch .vxHomeTable, #fixtureinsights .vxInsightStatTable) tbody tr:not(#teamMatrix *):not(.rolling-grid *):hover td {
-  background: var(--ds-surface-hover);
+  background: var(--ds-surface-hover) !important;
+  color: var(--ds-text) !important;
 }
 
 :is(#players, #minileague, #manualplan, #ownership, #prices, #injuries, #pitch .vxHomeTable, #fixtureinsights .vxInsightStatTable) tbody td:not(#teamMatrix *):not(.rolling-grid *) {
   height: 44px;
   padding: 0 10px;
   border-bottom: 1px solid var(--ds-border);
+  color: var(--ds-text);
   font-size: var(--fs-body);
   font-weight: 500;
   line-height: var(--lh-body);

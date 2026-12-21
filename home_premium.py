@@ -268,7 +268,7 @@ function vxDashLoadMatches(force=false){
 }
 function vxDashClub(id,teams,compact=false){
  const t=teams.find(x=>+x.id===+id),name=t?.name||t?.short_name||'Club '+id,code=Number(t?.code),url=code?'https://resources.premierleague.com/premierleague/badges/t'+code+'.png':'';
- return '<span class="vxDashClub" title="'+esc(name)+'">'+(url?'<img src="'+esc(url)+'" alt="" loading="lazy" onerror="this.hidden=true">':'')+'<span>'+esc(compact?t?.short_name||name:name)+'</span></span>'
+ return '<span class="vxDashClub" title="'+esc(name)+'">'+(url?'<img src="'+esc(url)+'" alt="" decoding="async" onerror="this.hidden=true">':'')+'<span>'+esc(compact?t?.short_name||name:name)+'</span></span>'
 }
 function vxLoadHomeMarket(g,force=false){
  const hit=vxHomeMarketCache.get(g);
@@ -525,7 +525,7 @@ function vxHomeMarketBoard(g,teams){
      '<td class="'+esc(r.goals_band)+'">'+esc(r.goals)+'</td><td class="'+esc(r.cs_band)+'">'+esc(r.cs)+'</td>'+
      (hasDelta?'<td class="vxMarketDelta '+deltaClass+'">'+esc(r.delta??'—')+'</td>':'')+'</tr>';
  }).join('');
- const scores=board.matches.map(m=>'<tr><th scope="row">'+code(m.home)+'</th><td>'+m.score.map(esc).join('–')+'</td><td>'+code(m.away)+'</td></tr>').join('');
+ const scores=board.matches.map(m=>'<tr><th scope="row">'+vxDashClub(m.home,teams,true)+'</th><td>'+m.score.map(esc).join('–')+'</td><td>'+vxDashClub(m.away,teams,true)+'</td></tr>').join('');
  const stamp=new Date(board.published_at);
  const editionDate=Number.isNaN(+stamp)?'':stamp.toLocaleDateString(undefined,{month:'short',day:'numeric'});
  const edition=editionDate?'GW'+g+' · '+editionDate+' edition':'GW'+g+' edition';
@@ -537,12 +537,20 @@ function vxHomeMarketBoard(g,teams){
    '</div>';
  return {html,edition,stampTitle:Number.isNaN(+stamp)?'':stamp.toLocaleString()};
 }
+const VX_YT_HIGHLIGHT_SVG='<svg viewBox="0 0 24 18" aria-hidden="true"><rect width="24" height="17" y=".5" rx="4.2" fill="#FF0033"/><path d="M9.7 5.1 16.3 9l-6.6 3.9V5.1z" fill="#fff"/></svg>';
+function vxDashYoutubeHighlight(f,teams,g){
+ const h=teams.find(x=>+x.id===+f.team_h)?.name||'Home',a=teams.find(x=>+x.id===+f.team_a)?.name||'Away';
+ const q=encodeURIComponent(h+' vs '+a+' GW'+g+' highlights Premier League goals');
+ const label='Watch '+h+' vs '+a+' goal highlights on YouTube';
+ return '<a class="vxDashYt" href="https://www.youtube.com/results?search_query='+q+'" target="_blank" rel="noopener noreferrer" aria-label="'+esc(label)+'" title="'+esc(label)+'">'+VX_YT_HIGHLIGHT_SVG+'</a>';
+}
 function vxDashDrawMatches(){
  const root=document.getElementById('vxDashMatches');if(!root)return;
  const key=vxDashFixtureKey(),hit=vxDashFixtureCache.get(key),data=hit?.data;
  const g=data?.gameweek??(key==='current'?null:key),teams=data?.teams??[];
  const rows=(data?.fixtures??[]).slice().sort((a,b)=>String(a.kickoff_time||'9999').localeCompare(String(b.kickoff_time||'9999')));
  const next=!!data&&g===data.next_gameweek,current=!!data&&g===data.current_gameweek;
+ const isPast=!!data&&Number.isInteger(g)&&Number.isInteger(data.current_gameweek)&&g<data.current_gameweek;
  const isFuture=!!data&&g>data.current_gameweek;
  const begun=f=>f.started===true||f.finished===true||f.finished_provisional===true;
  const groups=current?[
@@ -564,7 +572,10 @@ function vxDashDrawMatches(){
   if(day!==date){html+='<div class="vxDashDay">'+esc(date)+'</div>';day=date}
    const score=begun(f)&&f.team_h_score!=null&&f.team_a_score!=null?f.team_h_score+' – '+f.team_a_score:ok?k.toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'}):'TBC',status=f.finished||f.finished_provisional?'FT':f.started?'LIVE':'';
    const kickoff=!status&&ok?'<time datetime="'+esc(f.kickoff_time)+'">'+esc(score)+'</time>':esc(score);
-   html+='<div class="vxDashMatch"><div class="vxDashMatchLine">'+vxDashClub(f.team_h,teams)+'<span class="vxDashScore"><b>'+kickoff+'</b>'+(status?' <small>'+status+'</small>':'')+'</span>'+vxDashClub(f.team_a,teams)+'</div></div>';
+   const hasScore=f.team_h_score!=null&&f.team_a_score!=null;
+   const showYt=(current&&begun(f))||(isPast&&(begun(f)||hasScore));
+   const ytCell=showYt?vxDashYoutubeHighlight(f,teams,g):(current?'<span class="vxDashYtSpacer" aria-hidden="true"></span>':'');
+   html+='<div class="vxDashMatch'+(ytCell?' has-yt':'')+'"><div class="vxDashMatchLine">'+ytCell+vxDashClub(f.team_h,teams)+'<span class="vxDashScore"><b>'+kickoff+'</b>'+(status?' <small>'+status+'</small>':'')+'</span>'+vxDashClub(f.team_a,teams)+'</div></div>';
   }
  }
  const heading=next?'Market odds':g==null?'Premier League Fixtures':'GW '+g+' Fixtures';

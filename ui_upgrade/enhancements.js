@@ -424,8 +424,30 @@
     mObs.observe(main, { characterData: true, childList: true, subtree: true });
   }
 
+  /* 9d. Exact height parity between soccer pitch card and GW schedule / Market Odds on desktop */
+  let pitchResizeObs = null;
+  let pitchObservedNode = null;
+  function syncPitchScheduleHeight() {
+    const hero = document.querySelector('#pitch .homeHero');
+    const squad = hero?.querySelector('.homeSquad');
+    if (!hero || !squad) return;
+    if (window.innerWidth >= 1100) {
+      const h = Math.round(squad.getBoundingClientRect().height);
+      if (h > 100) hero.style.setProperty('--vx-pitch-card-h', `${h}px`);
+      if ('ResizeObserver' in window && pitchObservedNode !== squad) {
+        pitchResizeObs?.disconnect();
+        pitchObservedNode = squad;
+        pitchResizeObs = new ResizeObserver(() => syncPitchScheduleHeight());
+        pitchResizeObs.observe(squad);
+      }
+    } else {
+      hero.style.removeProperty('--vx-pitch-card-h');
+    }
+  }
+
   /* 10. Keep enhancements alive across SPA re-renders */
   function observeUI() {
+    window.addEventListener('resize', syncPitchScheduleHeight, { passive: true });
     if (!('MutationObserver' in window)) return;
     let rafPending = false;
     const schedule = () => {
@@ -437,6 +459,7 @@
         injectNavSymbols();
         ensureHomeSharePlacement();
         syncWorkspaceState();
+        syncPitchScheduleHeight();
       });
     };
 
@@ -464,6 +487,7 @@
     injectNavSymbols();
     ensureHomeSharePlacement();
     syncWorkspaceState();
+    syncPitchScheduleHeight();
     attachKeyboardShortcuts();
     attachRipple();
     attachMetricMotion();
