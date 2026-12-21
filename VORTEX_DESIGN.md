@@ -99,3 +99,11 @@ The authenticated GET /api/hub/metrics endpoint reads the shared planning editio
 checks the current roster, season, deadline and fixture identities. It returns HTTP 503
 if verification fails. Existing V5 calculations and canonical FDR remain independent.
 Verify the protected preview after deployment before recording live availability.
+
+## 2026-12-20 — UI/UX upgrade v7 (CSS + one small JS addition)
+Scope: presentation only. `ui_upgrade/design-system.css` gains a marked "UI/UX UPGRADE v7" block; `ui_upgrade/enhancements.js` gains `addSkipLink()`; asset query strings bumped `?v=6` → `?v=7` in `vortex_web.py`. No change to models, FDR, data, storage keys, IDs or handlers.
+- Desktop (>=1100px): the bottom dock becomes a 232px left navigation rail using the same buttons and handlers; the More menu opens inline beneath it. Below 1100px the existing floating bottom dock is unchanged. Light theme supported via `--ds-*` tokens.
+- Chip tiles: no label clipping; "Unknown" chips are dimmed with the state kept in `title`/`aria-label`.
+- Added a keyboard "Skip to content" link; content max-width 1480px; pointer-only card hover.
+- Deliberately NOT changed: Home heading colours (set by an existing `!important` rule from PR #77), pitch art, FDR/xG/CS scales, badges, photos.
+- Verified locally with an offline data layer (FPL API unreachable from the build sandbox): no page-wide overflow at 320/390/768/1024/1100/1440/1920px, no JS errors, tab switching, dark/light, skip link. Filled-data states were not visually verified. Not deployed; Vercel quota status unchanged.

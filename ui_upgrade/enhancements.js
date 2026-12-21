@@ -301,7 +301,23 @@
     if (footer) new MutationObserver(schedule).observe(footer, { childList: true, subtree: true });
   }
 
+  /* Skip link: first Tab stop jumps past the navigation to the page content */
+  function addSkipLink() {
+    if (document.querySelector('.vxSkip')) return;
+    const main = document.querySelector('main.shell');
+    if (!main) return;
+    if (!main.id) main.id = 'main-content';
+    main.setAttribute('tabindex', '-1');
+    const a = document.createElement('a');
+    a.className = 'vxSkip';
+    a.href = '#' + main.id;
+    a.textContent = 'Skip to content';
+    a.addEventListener('click', () => main.focus({ preventScroll: false }));
+    document.body.prepend(a);
+  }
+
   function init() {
+    addSkipLink();
     document.getElementById('ds-pulse-panel')?.remove();
     upgradeBottomDock();
     injectNavSymbols();

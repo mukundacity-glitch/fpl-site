@@ -1827,3 +1827,169 @@ html[data-theme="light"] #pitch .vxMarketScores tbody td:nth-child(2) {
  #pitch .vxHomeMetrics .scorebar .miniK{min-height:34px;padding:3px 1px!important;gap:2px}
  #pitch .vxHomeActions .vxHomeShare{width:26px;height:26px;min-width:26px;min-height:26px;flex-basis:26px}
 }
+
+/* ==========================================================================
+   UI/UX UPGRADE v7 — desktop side rail, tidy chips, skip link, card polish
+   CSS-only. Uses approved --ds-* tokens. FDR, xG/CS scales, injury marks,
+   badges, pitch art and player photos are untouched.
+   ========================================================================== */
+
+/* 1. Content width: stop ultra-wide stretch, keep gutters even */
+main.shell {
+  max-width: 1480px;
+  margin-inline: auto;
+}
+
+/* 2. Chip tiles: no overflow, unknown chips recede, labels never clip */
+.homeChip {
+  min-width: 0;
+  overflow: hidden;
+}
+.homeChip small {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.625rem;
+  line-height: 1.2;
+}
+.homeChip.unknown {
+  opacity: 0.5;
+  filter: saturate(0.55);
+}
+.homeChip.unknown small {
+  display: none; /* state stays in title + aria-label */
+}
+
+/* 3. Cards: consistent lift on hover for pointer devices only */
+@media (hover: hover) {
+  #pitch .card {
+    transition: border-color 160ms ease, box-shadow 160ms ease;
+  }
+  #pitch .card:hover {
+    border-color: var(--ds-border-control);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.22);
+  }
+}
+
+/* 4. Skip link (inserted by enhancements.js) */
+.vxSkip {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 200;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: var(--ds-cyan);
+  color: #06101a;
+  font-weight: 700;
+  transform: translateY(-160%);
+  transition: transform 160ms ease;
+}
+.vxSkip:focus {
+  transform: translateY(0);
+  outline: 2px solid var(--ds-text);
+  outline-offset: 2px;
+}
+
+/* 5. Desktop: bottom dock becomes a left navigation rail (>=1100px).
+      Same buttons, same handlers; the More menu opens inline under the list. */
+@media (min-width: 1100px) {
+  :root { --vx-rail: 232px; }
+
+  body {
+    padding-left: var(--vx-rail) !important;
+    padding-bottom: var(--space-6) !important;
+  }
+
+  .footer {
+    position: fixed !important;
+    inset: 0 auto 0 0 !important;
+    width: var(--vx-rail) !important;
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    padding: var(--space-4) var(--space-3) !important;
+    background: var(--ds-bg-deep) !important;
+    border-right: 1px solid var(--ds-border) !important;
+    overflow-y: auto;
+    pointer-events: auto;
+    z-index: var(--z-bottom-nav);
+  }
+
+  .footer #tabsBottom {
+    order: 1;
+    display: flex !important;
+    flex-direction: column;
+    gap: var(--space-1) !important;
+    width: 100%;
+    max-width: none;
+    margin: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    overflow: visible;
+  }
+
+  .footer #tabsBottom .tab,
+  .footer #tabsBottom #moreBtn {
+    display: flex !important;
+    width: 100%;
+    margin: 0 !important;
+    flex-direction: row !important;
+    justify-content: flex-start !important;
+    align-items: center;
+    gap: var(--space-3) !important;
+    min-height: var(--touch-min) !important;
+    padding: var(--space-2) var(--space-3) !important;
+    border-radius: 10px !important;
+    font-size: 0.9375rem !important;
+    text-align: left;
+  }
+
+  .footer #tabsBottom > .tab::before,
+  .footer #tabsBottom > #moreBtn::before {
+    display: none !important;
+  }
+
+  .footer #tabsBottom .tab.active,
+  .footer #tabsBottom #moreBtn.active {
+    background: var(--ds-cyan-soft) !important;
+    box-shadow: inset 3px 0 0 var(--ds-cyan) !important;
+  }
+  .footer #tabsBottom .tab.active::after,
+  .footer #tabsBottom #moreBtn.active::after {
+    display: none !important;
+  }
+
+  .footer .moreMenu {
+    order: 2;
+    grid-template-columns: 1fr;
+    max-width: none;
+    margin: var(--space-2) 0 0;
+    padding-top: var(--space-2);
+    border-top: 1px solid var(--ds-border);
+  }
+  .footer .moreMenu .moreItem {
+    justify-content: flex-start;
+    text-align: left;
+    min-height: var(--touch-min);
+  }
+
+  html[data-theme="light"] .footer #tabsBottom,
+  html[data-theme="light"] .footer #tabsBottom .tab,
+  html[data-theme="light"] .footer #tabsBottom #moreBtn {
+    background: transparent !important;
+    box-shadow: none !important;
+    border: 0 !important;
+  }
+  html[data-theme="light"] .footer #tabsBottom .tab.active,
+  html[data-theme="light"] .footer #tabsBottom #moreBtn.active {
+    background: var(--ds-cyan-soft) !important;
+    box-shadow: inset 3px 0 0 var(--ds-cyan) !important;
+  }
+}
