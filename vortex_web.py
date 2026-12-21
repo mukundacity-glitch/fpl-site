@@ -55,13 +55,55 @@ def _yt_feed_five(xml, cid):
 vortex._yt_feed_latest = _yt_feed_five
 
 
-_slots = threading.BoundedSemaphore(2)
-_home_fixture_slot = threading.BoundedSemaphore(1)
-# Historical safety lookups must not occupy both interactive request slots.
-_safety_slots = threading.BoundedSemaphore(1)
+_slots = threading.BoundedSemaphore(8)
+_home_fixture_slot = threading.BoundedSemaphore(4)
+# Historical safety lookups must not occupy interactive analytical request slots.
+_safety_slots = threading.BoundedSemaphore(2)
 _history_lock = threading.Lock()
 _history_cache = None
 _history_cached_at = 0.0
+_api_cache_lock = threading.Lock()
+_api_cache = {}
+_CACHEABLE_TTL = {
+    "/api/players": 300.0,
+    "/api/player-stats": 300.0,
+    "/api/team-matrix": 300.0,
+    "/api/plan-fixture-matrix": 300.0,
+    "/api/home-bootstrap": 180.0,
+    "/api/catalog": 300.0,
+    "/api/rivals-market": 120.0,
+    "/api/fantasy-deadlines": 300.0,
+    "/api/home-competition-fdr": 300.0,
+    "/api/home-rotation-fdr": 180.0,
+    "/api/gw-stats": 30.0,
+    "/api/home-fixtures": 25.0,
+}
+
+
+def clear_api_cache():
+    with _api_cache_lock:
+        _api_cache.clear()
+
+
+def _feed_stamp():
+    return (
+        int(vortex.CACHE_META.get("bootstrap-static/", 0)),
+        int(vortex.CACHE_META.get("fixtures/", 0)),
+    )
+
+
+def _send_precompressed(environ, start_response, code, raw_body, gz_body, content_type, extra=(), cache_control="no-store"):
+    headers = [("Content-Type", content_type), ("Cache-Control", cache_control),
+               ("X-Content-Type-Options", "nosniff"), ("X-Frame-Options", "DENY"),
+               ("Referrer-Policy", "no-referrer")]
+    body = raw_body
+    if gz_body is not None and "gzip" in environ.get("HTTP_ACCEPT_ENCODING", "").lower() and ("json" in content_type or "text/" in content_type):
+        body = gz_body
+        headers.extend([("Content-Encoding", "gzip"), ("Vary", "Accept-Encoding")])
+    headers.append(("Content-Length", str(len(body))))
+    start_response(f"{code} {HTTPStatus(code).phrase}", headers + list(extra))
+    return [b"" if environ.get("REQUEST_METHOD") == "HEAD" else body]
+
 _MAX_BODY = 128 * 1024
 _POST = {"/api/squad", "/api/optimize", "/api/transfers", "/api/planner-paths",
          "/api/chips", "/api/chip-strategy", "/api/chip-strategy-recalc", "/api/chip-candidates"}
@@ -548,8 +590,8 @@ function insXp(p,n){return horizonXP(p,n)}
         '<link rel="preconnect" href="https://fonts.googleapis.com">'
         '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
         '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">'
-        '<link rel="stylesheet" href="/design-system.css?v=7">'
-        '<script src="/enhancements.js?v=7" defer></script>'
+        '<link rel="stylesheet" href="/design-system.css?v=10">'
+        '<script src="/enhancements.js?v=10" defer></script>'
     )
     if '</head>' in page and '/design-system.css' not in page:
         page = page.replace('</head>', ui_head + '</head>', 1)
@@ -685,6 +727,7 @@ def app(environ, start_response):
             vortex.CACHE_META.clear()
             vortex._FPL_RETRY_AFTER.clear()
             vmb.clear_published_cache()
+            clear_api_cache()
             async def _refresh_feeds():
                 return await asyncio.gather(vortex.bootstrap(), vortex.fixtures())
             boot, games = asyncio.run(_refresh_feeds())
@@ -748,6 +791,16 @@ def app(environ, start_response):
             return _response(environ, start_response, 200, image.read_bytes(), "image/png", cache_control="private, max-age=86400")
         if path == "/logo-icon.png":
             return _response(environ, start_response, 200, vortex.LOGO_ICON_PNG, "image/png")
+    _cache_ttl = _CACHEABLE_TTL.get(path) if method in ("GET", "HEAD") else None
+    _cache_key = None
+    if _cache_ttl is not None and "refresh=1" not in query:
+        _cache_key = (path, query)
+        with _api_cache_lock:
+            _hit = _api_cache.get(_cache_key)
+        if _hit is not None:
+            _c_at, _c_stamp, _c_raw, _c_gz, _c_type, _c_cc = _hit
+            if (time.monotonic() - _c_at) < _cache_ttl and _c_stamp == _feed_stamp():
+                return _send_precompressed(environ, start_response, 200, _c_raw, _c_gz, _c_type, cache_control=_c_cc)
     if path == "/api/home-fixtures" and method in ("GET", "HEAD"):
         try:
             qs = parse_qs(query, keep_blank_values=True)
@@ -756,6 +809,7 @@ def app(environ, start_response):
                     vortex.CACHE.pop(ck, None)
                     vortex.CACHE_META.pop(ck, None)
                     vortex._FPL_RETRY_AFTER.pop(ck, None)
+                clear_api_cache()
             raw = qs.get("gw", [])
             if raw and (len(raw) != 1 or not re.fullmatch(r"[1-9]\d?", raw[0]) or int(raw[0]) > 38):
                 return err(400, "Invalid gameweek.")
@@ -766,13 +820,28 @@ def app(environ, start_response):
                 data = asyncio.run(home_fixture_feed(gameweek))
             finally:
                 _home_fixture_slot.release()
-            return _response(environ, start_response, 200, json.dumps(data, separators=(",", ":")).encode(),
-                             cache_control="no-store" if data["stale"] else "private, max-age=15")
+            raw_bytes = json.dumps(data, separators=(",", ":")).encode()
+            cc = "no-store" if data["stale"] else "private, max-age=15"
+            gz_bytes = gzip.compress(raw_bytes, compresslevel=3) if len(raw_bytes) > 4096 else None
+            if _cache_key is not None and not data.get("stale"):
+                with _api_cache_lock:
+                    if len(_api_cache) > 96:
+                        _api_cache.pop(next(iter(_api_cache)), None)
+                    _api_cache[_cache_key] = (time.monotonic(), _feed_stamp(), raw_bytes, gz_bytes, "application/json; charset=utf-8", cc)
+            return _send_precompressed(environ, start_response, 200, raw_bytes, gz_bytes, "application/json; charset=utf-8", cache_control=cc)
         except (OSError, RuntimeError, ValueError, KeyError, TypeError):
             return err(502, "Official fixtures temporarily unavailable.")
     slots = _safety_slots if path.startswith("/api/home-safety/") and method == "GET" else _slots
     if not slots.acquire(timeout=5):
         return err(429, "Hosted preview is busy. Retry shortly.", [("Retry-After", "5")])
+    def _cached_ok(body_bytes, content_type="application/json; charset=utf-8", cache_control="private, max-age=30"):
+        gz_bytes = gzip.compress(body_bytes, compresslevel=3) if len(body_bytes) > 4096 and ("json" in content_type or "text/" in content_type) else None
+        if _cache_key is not None:
+            with _api_cache_lock:
+                if len(_api_cache) > 96:
+                    _api_cache.pop(next(iter(_api_cache)), None)
+                _api_cache[_cache_key] = (time.monotonic(), _feed_stamp(), body_bytes, gz_bytes, content_type, cache_control)
+        return _send_precompressed(environ, start_response, 200, body_bytes, gz_bytes, content_type, cache_control=cache_control)
     try:
         # Isolated authenticated migration probe. It cannot activate any existing
         # forecast page or select the former models as a fallback.
@@ -827,7 +896,7 @@ def app(environ, start_response):
                 if market:
                     return err(503, "No verified market odds for this gameweek.")
                 return err(502, "Fresh canonical rotation FDR unavailable.")
-            return _response(environ, start_response, 200, json.dumps(result, ensure_ascii=False).encode())
+            return _cached_ok(json.dumps(result, ensure_ascii=False, separators=(",", ":")).encode())
         if path == "/api/fantasy-deadlines" and method in ("GET", "HEAD"):
             try:
                 boot = asyncio.run(vortex.bootstrap())
@@ -836,7 +905,7 @@ def app(environ, start_response):
                           for e in boot.get("events", []) if e.get("deadline_time")]
                 if not stamp or time.time() - stamp > 1800 or not events:
                     return err(502, "Fresh official FPL deadline unavailable.")
-                return _response(environ, start_response, 200, json.dumps({"events": events, "source": "Official FPL", "fetched_at": stamp}).encode())
+                return _cached_ok(json.dumps({"events": events, "source": "Official FPL", "fetched_at": stamp}, separators=(",", ":")).encode())
             except Exception:
                 return err(502, "Official FPL deadline unavailable.")
         if path == "/api/home-competition-fdr" and method in ("GET", "HEAD"):
@@ -847,13 +916,13 @@ def app(environ, start_response):
                 result = asyncio.run(site_competitions.home_calendar(start))
             except Exception:
                 return err(502, "Fresh canonical all-competitions FDR unavailable.")
-            return _response(environ, start_response, 200, json.dumps(result, ensure_ascii=False).encode())
+            return _cached_ok(json.dumps(result, ensure_ascii=False, separators=(",", ":")).encode())
         if path == "/api/plan-fixture-matrix" and method in ("GET", "HEAD"):
             try:
                 result = asyncio.run(vortex.team_matrix(38, plan_season=True))
             except Exception:
                 return err(502, "Fresh canonical VORTEX fixture difficulty unavailable.")
-            return _response(environ, start_response, 200, json.dumps(result, ensure_ascii=False).encode())
+            return _cached_ok(json.dumps(result, ensure_ascii=False, separators=(",", ":")).encode())
         if path.startswith("/api/mini-leagues/") and method == "GET":
             parts = path.removeprefix("/api/mini-leagues/").split("/")
             if not parts or not rival_tracker.valid_id(parts[0]):
@@ -875,7 +944,7 @@ def app(environ, start_response):
                 result = asyncio.run(rival_tracker.market_snapshot())
             except Exception:
                 return err(502, "Official FPL transfer market temporarily unavailable.")
-            return _response(environ, start_response, 200, json.dumps(result, ensure_ascii=False).encode())
+            return _cached_ok(json.dumps(result, ensure_ascii=False, separators=(",", ":")).encode())
         if path.startswith("/api/home-safety/") and method == "GET":
             parts=path.removeprefix("/api/home-safety/").split("/")
             if len(parts)!=2 or not rival_tracker.valid_id(parts[0]) or not parts[1].isdigit() or not 1<=int(parts[1])<=38:
@@ -962,9 +1031,9 @@ def app(environ, start_response):
                     "teams": boot.get("teams", []),
                     "events": boot.get("events", []),
                 }
-            return _response(environ, start_response, 200,
-                             json.dumps({**boot, "_vortex_source": meta}, ensure_ascii=False,
-                                        separators=(",", ":")).encode())
+            return _cached_ok(
+                json.dumps({**boot, "_vortex_source": meta}, ensure_ascii=False, separators=(",", ":")).encode()
+            )
         if path == "/api/home-history" and method != "POST":
             with _history_lock:
                 now = time.monotonic()
@@ -999,6 +1068,8 @@ def app(environ, start_response):
             data = json.loads(response_body)
             data["home_next_ft"] = home_next_ft(data)
             response_body = json.dumps(data, ensure_ascii=False).encode()
+        if method in ("GET", "HEAD") and request.code == 200 and _cache_key is not None:
+            return _cached_ok(response_body, request.content_type)
         return _response(environ, start_response, request.code, response_body, request.content_type)
     except Exception:
         return err(500, "Hosted request failed.")

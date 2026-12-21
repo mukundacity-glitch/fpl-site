@@ -480,8 +480,578 @@
     });
   }
 
+  /* 12. Background Data Prefetch & Compact Table Views (Ownership, Prices, Injuries, Press) */
+  function _vxState() {
+    try {
+      if (typeof state !== 'undefined' && state) return state;
+    } catch (_e) {}
+    return window.state || null;
+  }
+
+  function _vxStatsObj() {
+    try {
+      if (typeof vxStats !== 'undefined' && vxStats) return vxStats;
+    } catch (_e) {}
+    return window.vxStats || null;
+  }
+
+  let prefetchStarted = false;
+  function scheduleBackgroundPrefetch() {
+    if (prefetchStarted) return;
+    prefetchStarted = true;
+    const run = async () => {
+      try {
+        const st = _vxState();
+        if (st && (!st.playerDb || !st.playerDb.length)) {
+          if (typeof window.ensurePlayerDb === 'function') {
+            const db = await window.ensurePlayerDb().catch(() => null);
+            if (Array.isArray(db) && db.length) window._vxCompactDb = db;
+          }
+        }
+        const vs = _vxStatsObj();
+        if (vs && (!vs.rows || !vs.rows.length)) {
+          fetch('/api/player-stats').then(r => r.ok ? r.json() : null).then(d => {
+            if (d && Array.isArray(d.players) && d.players.length) {
+              if (!vs.rows.length) {
+                vs.rows = d.players;
+                vs.meta = d;
+                vs.updated = Date.now();
+              }
+              if (!window._vxCompactDb || !window._vxCompactDb.length) window._vxCompactDb = d.players;
+              if (st && (!st.playerDb || !st.playerDb.length)) st.playerDb = d.players;
+              if (document.querySelector('#players.active') && typeof window.drawPlayerDb === 'function') {
+                window.drawPlayerDb();
+              }
+            }
+          }).catch(() => {});
+        }
+        if (typeof window.homeFetch === 'function') {
+          window.homeFetch(false);
+        }
+        if (typeof window.vxInsightsWeek === 'function' && typeof window.vxDashFdrLoad === 'function') {
+          const wk = window.vxInsightsWeek();
+          if (wk != null) window.vxDashFdrLoad(wk, 10, `${wk}:10`, false);
+        }
+      } catch (_e) {}
+    };
+    if ('requestIdleCallback' in window) {
+      window.requestIdleCallback(() => run(), { timeout: 900 });
+    } else {
+      setTimeout(run, 250);
+    }
+  }
+
+  function vxEsc(s) {
+    return typeof window.esc === 'function' ? window.esc(s) : String(s ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+  }
+
+  function vxMoney(t) {
+    return typeof window.money === 'function' ? window.money(t) : ('£' + ((+t || 0) / 10).toFixed(1) + 'm');
+  }
+
+  function vxVerdictCode(p) {
+    if (!p || !p.verdict) return 'START';
+    if (typeof p.verdict === 'object') return String(p.verdict.code || 'START');
+    return String(p.verdict);
+  }
+
+  function vxVerdictReason(p) {
+    if (p && p.verdict && typeof p.verdict === 'object' && p.verdict.reason) return String(p.verdict.reason);
+    return String(p?.news || 'No official FPL note');
+  }
+
+  function vxSigClass(code) {
+    const c = String(code || '').toUpperCase();
+    if (c.includes('RISE') || c === 'START') return c === 'START' ? 'sig-start' : 'sig-rise';
+    if (c.includes('FALL') || c === 'AVOID') return c === 'AVOID' ? 'sig-avoid' : 'sig-fall';
+    if (c.includes('DOUBT')) return 'sig-doubt';
+    if (c.includes('RISK') || c.includes('WATCH')) return 'sig-watch';
+    return 'sig-stable';
+  }
+
+  function vxCrestImg(p) {
+    const urls = typeof window.badgeUrlsFor === 'function' ? window.badgeUrlsFor(p) : (p.badge_urls || []);
+    const src = urls[0] || `/api/jersey/${encodeURIComponent(p.team_short || 'ARS')}.svg`;
+    return `<img class="vx-mini-crest" src="${vxEsc(src)}" alt="${vxEsc(p.team_short || '')}" loading="lazy">`;
+  }
+
+  function vxMiniPlayerCell(p) {
+    const code = String(p.code || '').replace(/[^0-9]/g, '');
+    const pic = code ? `https://resources.premierleague.com/premierleague25/photos/players/110x140/${code}.png` : '/silhouette.svg';
+    return `<div class="vx-cell-player" role="button" tabindex="0" onclick="if(typeof mpProfile==='function')mpProfile(${Number(p.id)},'player')">
+      <img class="vx-mini-pic" src="${vxEsc(pic)}" onerror="this.onerror=null;this.src='/silhouette.svg'" alt="" loading="lazy">
+      ${vxCrestImg(p)}
+      <b>${vxEsc(p.name || p.web_name || '')}</b>
+    </div>`;
+  }
+
+  function vxTeamList(db) {
+    const set = new Set();
+    (db || []).forEach(p => { if (p.team_short) set.add(p.team_short); });
+    return [...set].sort();
+  }
+
+  async function vxEnsureDb(root) {
+    const st = _vxState();
+    if (st?.playerDb?.length) return st.playerDb;
+    if (window._vxCompactDb?.length) {
+      if (st && !st.playerDb?.length) st.playerDb = window._vxCompactDb;
+      return window._vxCompactDb;
+    }
+    const vs = _vxStatsObj();
+    if (vs?.rows?.length) {
+      window._vxCompactDb = vs.rows;
+      if (st && !st.playerDb?.length) st.playerDb = vs.rows;
+      return vs.rows;
+    }
+    if (root) root.innerHTML = `<div class="vx-compact-panel"><p class="tiny">Loading official Premier League data…</p></div>`;
+    let db = null;
+    if (typeof window.ensurePlayerDb === 'function') {
+      db = await window.ensurePlayerDb().catch(() => null);
+    }
+    if (!Array.isArray(db) || !db.length) {
+      const res = await fetch('/api/players?horizon=6');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const json = await res.json();
+      db = json.players || [];
+    }
+    if (db.length) {
+      window._vxCompactDb = db;
+      if (st) st.playerDb = db;
+    }
+    return db;
+  }
+
+  function installCompactRenderers() {
+    const compact = {
+      own: { pos: 'ALL', q: '', squadOnly: false, sort: 'own', dir: -1, page: 0, size: 50 },
+      price: { scope: 'all', pos: 'ALL', sig: 'ALL', q: '', sort: 'abs', dir: -1, page: 0, size: 50 },
+      inj: { scope: 'all', filt: 'FLAGGED', q: '', page: 0, size: 50 },
+      press: { scope: 'all', team: 'ALL', q: '', activeTeam: null, activeName: null, page: 0, size: 40 },
+    };
+
+    /* --- 1. Ownership & EO --- */
+    window.renderOwnership = async function () {
+      const root = document.getElementById('ownership');
+      if (!root) return;
+      let db;
+      try { db = await vxEnsureDb(root); } catch (e) {
+        root.innerHTML = `<div class="vx-compact-panel"><p class="offline">${vxEsc(e.message)}</p><button class="btn" onclick="renderOwnership()">↻ Retry</button></div>`;
+        return;
+      }
+      const st = compact.own;
+      const appState = _vxState();
+      const squadIds = new Set((appState?.squad || []).map(p => +p.id));
+      const q = st.q.trim().toLowerCase();
+      const eoFn = typeof window.ownershipEoEstimate === 'function' ? window.ownershipEoEstimate : (p => (+p.selected_by_percent || 0));
+      const trFn = typeof window.ownershipTrendPct === 'function' ? window.ownershipTrendPct : (() => 0);
+
+      let rows = db.filter(p =>
+        (st.pos === 'ALL' || p.position === st.pos) &&
+        (!st.squadOnly || squadIds.has(+p.id)) &&
+        (!q || (p.name || '').toLowerCase().includes(q) || (p.team_short || '').toLowerCase().includes(q))
+      ).map(p => ({
+        p,
+        own: +p.selected_by_percent || 0,
+        eo: eoFn(p),
+        trend: trFn(p),
+        price: +p.price_tenths || 0,
+        xpts: +p.next_xpts || 0,
+      }));
+
+      rows.sort((a, b) => st.dir * ((a[st.sort] ?? 0) - (b[st.sort] ?? 0)));
+      const pages = Math.max(1, Math.ceil(rows.length / st.size));
+      st.page = Math.min(st.page, pages - 1);
+      const shown = rows.slice(st.page * st.size, (st.page + 1) * st.size);
+
+      const thSort = (k, label) => `<th class="num"><button type="button" class="vx-sort-hdr ${st.sort === k ? 'is-on' : ''}" data-vx-own-sort="${k}">${label}${st.sort === k ? (st.dir < 0 ? ' ↓' : ' ↑') : ''}</button></th>`;
+
+      root.innerHTML = `<div class="vx-compact-panel">
+        <div class="vx-compact-top">
+          <h2>Ownership &amp; EO — GW${vxEsc(appState?.gw || '')}</h2>
+          <span class="tiny">${rows.length} players</span>
+        </div>
+        <div class="vx-compact-bar">
+          <div class="vx-compact-segs">
+            ${['ALL', 'GK', 'DEF', 'MID', 'FWD'].map(pos => `<button type="button" class="${st.pos === pos ? 'is-on' : ''}" data-vx-own-pos="${pos}">${pos}</button>`).join('')}
+          </div>
+          <input id="vxOwnSearch" class="vx-compact-search" placeholder="⌕ Search player or club" value="${vxEsc(st.q)}">
+          ${squadIds.size ? `<button type="button" class="btn ${st.squadOnly ? 'primary' : ''}" data-vx-own-squad="1">${st.squadOnly ? '✓ My Squad' : 'My Squad'}</button>` : ''}
+        </div>
+        <div class="vx-compact-wrap">
+          <table class="vx-compact-tbl">
+            <thead><tr>
+              <th>#</th><th>Player</th><th>Pos</th><th>Club</th>
+              ${thSort('price', 'Price')}${thSort('own', 'Own %')}${thSort('eo', 'EO est.')}${thSort('trend', 'Trend')}${thSort('xpts', 'xPts')}
+            </tr></thead>
+            <tbody>${shown.map((r, idx) => {
+              const rank = st.page * st.size + idx + 1;
+              const tCls = r.trend > 0 ? 'vx-num-pos' : r.trend < 0 ? 'vx-num-neg' : '';
+              return `<tr>
+                <td class="num">${rank}</td>
+                <td>${vxMiniPlayerCell(r.p)}</td>
+                <td><span class="vx-pill-tag pos-${vxEsc(r.p.position)}">${vxEsc(r.p.position)}</span></td>
+                <td>${vxEsc(r.p.team_short)}</td>
+                <td class="num">${vxMoney(r.price)}</td>
+                <td class="num"><b>${r.own.toFixed(1)}%</b></td>
+                <td class="num">${r.eo.toFixed(1)}%</td>
+                <td class="num ${tCls}">${r.trend >= 0 ? '+' : ''}${r.trend.toFixed(1)}%</td>
+                <td class="num"><b>${r.xpts.toFixed(1)}</b></td>
+              </tr>`;
+            }).join('') || `<tr><td colspan="9" class="tiny">No players match your filters.</td></tr>`}</tbody>
+          </table>
+        </div>
+        <div class="vx-compact-foot">
+          <span>Official FPL API ownership &amp; trend; EO est. is ownership weighted by projected captaincy likelihood.</span>
+          <div class="vx-compact-pager">
+            <button type="button" data-vx-own-pg="-1" ${st.page === 0 ? 'disabled' : ''}>‹ Prev</button>
+            <span>Page ${st.page + 1} / ${pages}</span>
+            <button type="button" data-vx-own-pg="1" ${st.page >= pages - 1 ? 'disabled' : ''}>Next ›</button>
+          </div>
+        </div>
+      </div>`;
+
+      root.querySelectorAll('[data-vx-own-pos]').forEach(b => b.addEventListener('click', () => { st.pos = b.dataset.vxOwnPos; st.page = 0; window.renderOwnership(); }));
+      root.querySelectorAll('[data-vx-own-sort]').forEach(b => b.addEventListener('click', () => { const k = b.dataset.vxOwnSort; st.dir = st.sort === k ? -st.dir : -1; st.sort = k; st.page = 0; window.renderOwnership(); }));
+      root.querySelectorAll('[data-vx-own-pg]').forEach(b => b.addEventListener('click', () => { st.page += Number(b.dataset.vxOwnPg); window.renderOwnership(); }));
+      root.querySelector('[data-vx-own-squad]')?.addEventListener('click', () => { st.squadOnly = !st.squadOnly; st.page = 0; window.renderOwnership(); });
+      const inp = root.querySelector('#vxOwnSearch');
+      inp?.addEventListener('input', () => {
+        const pos = inp.selectionStart;
+        st.q = inp.value; st.page = 0;
+        window.renderOwnership().then(() => { const n = document.getElementById('vxOwnSearch'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } });
+      });
+    };
+
+    /* --- 2. Price Watch --- */
+    window.renderPrices = async function () {
+      const root = document.getElementById('prices');
+      if (!root) return;
+      let db;
+      try { db = await vxEnsureDb(root); } catch (e) {
+        root.innerHTML = `<div class="vx-compact-panel"><p class="offline">${vxEsc(e.message)}</p><button class="btn" onclick="renderPrices()">↻ Retry</button></div>`;
+        return;
+      }
+      const st = compact.price;
+      const appState = _vxState();
+      const squadIds = new Set((appState?.squad || []).map(p => +p.id));
+      const useSquad = st.scope === 'squad' && squadIds.size > 0;
+      const pool = useSquad ? appState.squad : db;
+      const q = st.q.trim().toLowerCase();
+
+      let rows = pool.filter(p => {
+        const lbl = String(p.price_pressure?.label || 'STABLE').toUpperCase();
+        return (st.pos === 'ALL' || p.position === st.pos) &&
+          (st.sig === 'ALL' || (st.sig === 'RISE' && lbl.includes('RISE')) || (st.sig === 'FALL' && lbl.includes('FALL'))) &&
+          (!q || (p.name || '').toLowerCase().includes(q) || (p.team_short || '').toLowerCase().includes(q));
+      }).map(p => {
+        const pp = p.price_pressure || {};
+        const net = Number(pp.net ?? ((+p.transfers_in_event || 0) - (+p.transfers_out_event || 0)));
+        const score = Number(pp.score ?? 0);
+        return { p, net, score, abs: Math.abs(net), own: +p.selected_by_percent || 0, price: +p.price_tenths || 0, label: pp.label || 'STABLE' };
+      });
+
+      rows.sort((a, b) => st.dir * ((a[st.sort] ?? 0) - (b[st.sort] ?? 0)));
+      const pages = Math.max(1, Math.ceil(rows.length / st.size));
+      st.page = Math.min(st.page, pages - 1);
+      const shown = rows.slice(st.page * st.size, (st.page + 1) * st.size);
+
+      root.innerHTML = `<div class="vx-compact-panel">
+        <div class="vx-compact-top">
+          <h2>Price Watch</h2>
+          <span class="tiny">Live FPL transfer pressure · ${rows.length} players</span>
+        </div>
+        <div class="vx-compact-bar">
+          <div class="vx-compact-segs">
+            <button type="button" class="${!useSquad ? 'is-on' : ''}" data-vx-pr-scope="all">All PL</button>
+            ${squadIds.size ? `<button type="button" class="${useSquad ? 'is-on' : ''}" data-vx-pr-scope="squad">My Squad</button>` : ''}
+          </div>
+          <div class="vx-compact-segs">
+            ${['ALL', 'RISE', 'FALL'].map(s => `<button type="button" class="${st.sig === s ? 'is-on' : ''}" data-vx-pr-sig="${s}">${s === 'ALL' ? 'All Signals' : s === 'RISE' ? 'Risers' : 'Fallers'}</button>`).join('')}
+          </div>
+          <select class="vx-compact-select" data-vx-pr-pos="1">
+            ${[['ALL', 'Pos: All'], ['GK', 'GK'], ['DEF', 'DEF'], ['MID', 'MID'], ['FWD', 'FWD']].map(([v, l]) => `<option value="${v}" ${st.pos === v ? 'selected' : ''}>${l}</option>`).join('')}
+          </select>
+          <input id="vxPriceSearch" class="vx-compact-search" placeholder="⌕ Search player or club" value="${vxEsc(st.q)}">
+        </div>
+        <div class="vx-compact-wrap">
+          <table class="vx-compact-tbl">
+            <thead><tr>
+              <th>Player</th><th>Pos</th><th>Club</th>
+              <th class="num"><button type="button" class="vx-sort-hdr ${st.sort === 'price' ? 'is-on' : ''}" data-vx-pr-sort="price">Price</button></th>
+              <th class="num"><button type="button" class="vx-sort-hdr ${st.sort === 'own' ? 'is-on' : ''}" data-vx-pr-sort="own">Own %</button></th>
+              <th class="num"><button type="button" class="vx-sort-hdr ${st.sort === 'net' ? 'is-on' : ''}" data-vx-pr-sort="net">Net GW</button></th>
+              <th class="num"><button type="button" class="vx-sort-hdr ${st.sort === 'score' ? 'is-on' : ''}" data-vx-pr-sort="score">Velocity</button></th>
+              <th>Signal</th>
+            </tr></thead>
+            <tbody>${shown.map(r => {
+              const cls = r.net > 0 ? 'vx-num-pos' : r.net < 0 ? 'vx-num-neg' : '';
+              return `<tr>
+                <td>${vxMiniPlayerCell(r.p)}</td>
+                <td><span class="vx-pill-tag pos-${vxEsc(r.p.position)}">${vxEsc(r.p.position)}</span></td>
+                <td>${vxEsc(r.p.team_short)}</td>
+                <td class="num">${vxMoney(r.price)}</td>
+                <td class="num">${r.own.toFixed(1)}%</td>
+                <td class="num ${cls}">${r.net >= 0 ? '+' : ''}${Math.round(r.net).toLocaleString()}</td>
+                <td class="num ${cls}">${r.score >= 0 ? '+' : ''}${r.score.toFixed(1)}</td>
+                <td><span class="vx-pill-tag ${vxSigClass(r.label)}">${vxEsc(r.label)}</span></td>
+              </tr>`;
+            }).join('') || `<tr><td colspan="8" class="tiny">No players match your filters.</td></tr>`}</tbody>
+          </table>
+        </div>
+        <div class="vx-compact-foot">
+          <span>VORTEX pressure measures transfer velocity relative to ownership; official price thresholds are hidden.</span>
+          <div class="vx-compact-pager">
+            <button type="button" data-vx-pr-pg="-1" ${st.page === 0 ? 'disabled' : ''}>‹ Prev</button>
+            <span>Page ${st.page + 1} / ${pages}</span>
+            <button type="button" data-vx-pr-pg="1" ${st.page >= pages - 1 ? 'disabled' : ''}>Next ›</button>
+          </div>
+        </div>
+      </div>`;
+
+      root.querySelectorAll('[data-vx-pr-scope]').forEach(b => b.addEventListener('click', () => { st.scope = b.dataset.vxPrScope; st.page = 0; window.renderPrices(); }));
+      root.querySelectorAll('[data-vx-pr-sig]').forEach(b => b.addEventListener('click', () => { st.sig = b.dataset.vxPrSig; st.page = 0; window.renderPrices(); }));
+      root.querySelectorAll('[data-vx-pr-sort]').forEach(b => b.addEventListener('click', () => { const k = b.dataset.vxPrSort; st.dir = st.sort === k ? -st.dir : -1; st.sort = k; st.page = 0; window.renderPrices(); }));
+      root.querySelectorAll('[data-vx-pr-pg]').forEach(b => b.addEventListener('click', () => { st.page += Number(b.dataset.vxPrPg); window.renderPrices(); }));
+      root.querySelector('[data-vx-pr-pos]')?.addEventListener('change', e => { st.pos = e.target.value; st.page = 0; window.renderPrices(); });
+      const inp = root.querySelector('#vxPriceSearch');
+      inp?.addEventListener('input', () => {
+        const pos = inp.selectionStart;
+        st.q = inp.value; st.page = 0;
+        window.renderPrices().then(() => { const n = document.getElementById('vxPriceSearch'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } });
+      });
+    };
+
+    /* --- 3. Injuries & Flags --- */
+    window.renderInjuries = async function () {
+      const root = document.getElementById('injuries');
+      if (!root) return;
+      let db;
+      try { db = await vxEnsureDb(root); } catch (e) {
+        root.innerHTML = `<div class="vx-compact-panel"><p class="offline">${vxEsc(e.message)}</p><button class="btn" onclick="renderInjuries()">↻ Retry</button></div>`;
+        return;
+      }
+      const st = compact.inj;
+      const appState = _vxState();
+      const squadIds = new Set((appState?.squad || []).map(p => +p.id));
+      const useSquad = st.scope === 'squad' && squadIds.size > 0;
+      const pool = useSquad ? appState.squad : db;
+      const q = st.q.trim().toLowerCase();
+
+      let rows = pool.filter(p => {
+        const code = vxVerdictCode(p);
+        const isFlagged = p.status !== 'a' || Boolean(p.news) || (p.chance != null && +p.chance < 100);
+        if (st.filt === 'FLAGGED' && !isFlagged) return false;
+        if (st.filt === 'AVOID' && code !== 'AVOID') return false;
+        if (st.filt === 'DOUBT' && code !== 'DOUBT') return false;
+        if (st.filt === 'MINUTES' && code !== 'MINUTES RISK') return false;
+        return !q || (p.name || '').toLowerCase().includes(q) || (p.team_short || '').toLowerCase().includes(q) || (p.news || '').toLowerCase().includes(q);
+      }).sort((a, b) => (+b.selected_by_percent || 0) - (+a.selected_by_percent || 0));
+
+      const pages = Math.max(1, Math.ceil(rows.length / st.size));
+      st.page = Math.min(st.page, pages - 1);
+      const shown = rows.slice(st.page * st.size, (st.page + 1) * st.size);
+
+      root.innerHTML = `<div class="vx-compact-panel">
+        <div class="vx-compact-top">
+          <h2>Injury &amp; Availability Monitor</h2>
+          <span class="tiny">${rows.length} flagged players</span>
+        </div>
+        <div class="vx-compact-bar">
+          <div class="vx-compact-segs">
+            <button type="button" class="${!useSquad ? 'is-on' : ''}" data-vx-inj-scope="all">All PL</button>
+            ${squadIds.size ? `<button type="button" class="${useSquad ? 'is-on' : ''}" data-vx-inj-scope="squad">My Squad</button>` : ''}
+          </div>
+          <div class="vx-compact-segs">
+            ${[['FLAGGED', 'Flagged'], ['AVOID', 'Unavailable'], ['DOUBT', 'Doubtful'], ['MINUTES', 'Mins Risk']].map(([k, l]) => `<button type="button" class="${st.filt === k ? 'is-on' : ''}" data-vx-inj-filt="${k}">${l}</button>`).join('')}
+          </div>
+          <input id="vxInjSearch" class="vx-compact-search" placeholder="⌕ Search player, club or news" value="${vxEsc(st.q)}">
+        </div>
+        <div class="vx-compact-wrap">
+          <table class="vx-compact-tbl">
+            <thead><tr>
+              <th>Player</th><th>Pos</th><th>Club</th>
+              <th class="num">Own %</th><th class="num">Chance</th><th class="num">xMins</th>
+              <th>Verdict</th><th>Official FPL News</th>
+            </tr></thead>
+            <tbody>${shown.map(p => {
+              const code = vxVerdictCode(p);
+              const reason = vxVerdictReason(p);
+              const xm = p.xmins != null && Number.isFinite(+p.xmins) ? Math.round(+p.xmins) : '—';
+              const chance = p.chance != null && p.chance !== '' ? `${Math.round(+p.chance)}%` : (p.status === 'a' ? '100%' : '—');
+              const newsText = p.news || (p.status !== 'a' ? 'Flagged by status' : '—');
+              return `<tr>
+                <td>${vxMiniPlayerCell(p)}</td>
+                <td><span class="vx-pill-tag pos-${vxEsc(p.position)}">${vxEsc(p.position)}</span></td>
+                <td>${vxEsc(p.team_short)}</td>
+                <td class="num">${(+p.selected_by_percent || 0).toFixed(1)}%</td>
+                <td class="num">${vxEsc(chance)}</td>
+                <td class="num">${xm}</td>
+                <td><span class="vx-pill-tag ${vxSigClass(code)}" title="${vxEsc(reason)}">${vxEsc(code)}</span></td>
+                <td class="vx-news-cell" title="${vxEsc(newsText)}">${vxEsc(newsText)}</td>
+              </tr>`;
+            }).join('') || `<tr><td colspan="8" class="tiny">No flagged players match your filter.</td></tr>`}</tbody>
+          </table>
+        </div>
+        <div class="vx-compact-foot">
+          <span>Sorted by FPL ownership. Click any player for full fixture breakdown.</span>
+          <div class="vx-compact-pager">
+            <button type="button" data-vx-inj-pg="-1" ${st.page === 0 ? 'disabled' : ''}>‹ Prev</button>
+            <span>Page ${st.page + 1} / ${pages}</span>
+            <button type="button" data-vx-inj-pg="1" ${st.page >= pages - 1 ? 'disabled' : ''}>Next ›</button>
+          </div>
+        </div>
+      </div>`;
+
+      root.querySelectorAll('[data-vx-inj-scope]').forEach(b => b.addEventListener('click', () => { st.scope = b.dataset.vxInjScope; st.page = 0; window.renderInjuries(); }));
+      root.querySelectorAll('[data-vx-inj-filt]').forEach(b => b.addEventListener('click', () => { st.filt = b.dataset.vxInjFilt; st.page = 0; window.renderInjuries(); }));
+      root.querySelectorAll('[data-vx-inj-pg]').forEach(b => b.addEventListener('click', () => { st.page += Number(b.dataset.vxInjPg); window.renderInjuries(); }));
+      const inp = root.querySelector('#vxInjSearch');
+      inp?.addEventListener('input', () => {
+        const pos = inp.selectionStart;
+        st.q = inp.value; st.page = 0;
+        window.renderInjuries().then(() => { const n = document.getElementById('vxInjSearch'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } });
+      });
+    };
+
+    /* --- 4. Press Room & Team News --- */
+    window.loadPress = async function (short, name) {
+      const box = document.getElementById('pressHeadlines');
+      if (!box) return;
+      compact.press.activeTeam = short;
+      compact.press.activeName = name;
+      box.innerHTML = `<div class="vx-press-wire"><h3>${vxEsc(name || short)} Press Wire</h3><p class="tiny">Fetching latest club headlines…</p></div>`;
+      try {
+        const d = await window.api(`/api/press?team=${encodeURIComponent(name || short)}&limit=7`);
+        const items = d.items || [];
+        box.innerHTML = `<div class="vx-press-wire">
+          <h3>${vxEsc(name || short)} Press Wire</h3>
+          ${items.map(x => `<div class="vx-press-item">
+            <a target="_blank" rel="noopener noreferrer" href="${vxEsc(x.link)}">${vxEsc(x.title)}</a>
+            <small>${vxEsc(x.source || 'Press')} · ${vxEsc(x.pubDate || '')}</small>
+          </div>`).join('') || '<p class="tiny">No recent headlines returned for this club.</p>'}
+          <p class="tiny" style="margin-top:8px">Headlines are media context only; availability verdicts use Official FPL status &amp; VORTEX xMins.</p>
+        </div>`;
+      } catch (e) {
+        box.innerHTML = `<div class="vx-press-wire"><h3>${vxEsc(name || short)} Press Wire</h3><p class="offline">${vxEsc(e.message)}</p></div>`;
+      }
+    };
+
+    window.renderPress = async function () {
+      const root = document.getElementById('press');
+      if (!root) return;
+      let db;
+      try { db = await vxEnsureDb(root); } catch (e) {
+        root.innerHTML = `<div class="vx-compact-panel"><p class="offline">${vxEsc(e.message)}</p><button class="btn" onclick="renderPress()">↻ Retry</button></div>`;
+        return;
+      }
+      const st = compact.press;
+      const appState = _vxState();
+      const squadIds = new Set((appState?.squad || []).map(p => +p.id));
+      const useSquad = st.scope === 'squad' && squadIds.size > 0;
+      const pool = useSquad ? appState.squad : db;
+      const teams = vxTeamList(db);
+      const q = st.q.trim().toLowerCase();
+
+      let rows = pool.filter(p =>
+        (st.team === 'ALL' || p.team_short === st.team) &&
+        (!q || (p.name || '').toLowerCase().includes(q) || (p.news || '').toLowerCase().includes(q) || (p.team_short || '').toLowerCase().includes(q))
+      ).sort((a, b) => {
+        const af = a.status !== 'a' || a.news ? 1 : 0;
+        const bf = b.status !== 'a' || b.news ? 1 : 0;
+        if (bf !== af) return bf - af;
+        return (+b.selected_by_percent || 0) - (+a.selected_by_percent || 0);
+      });
+
+      const pages = Math.max(1, Math.ceil(rows.length / st.size));
+      st.page = Math.min(st.page, pages - 1);
+      const shown = rows.slice(st.page * st.size, (st.page + 1) * st.size);
+
+      root.innerHTML = `<div class="vx-compact-panel">
+        <div class="vx-compact-top">
+          <h2>Press Room &amp; Team News</h2>
+          <span class="tiny">Official FPL status + club headlines</span>
+        </div>
+        <div class="vx-compact-bar">
+          <div class="vx-compact-segs">
+            <button type="button" class="${!useSquad ? 'is-on' : ''}" data-vx-pr-scope="all">All PL</button>
+            ${squadIds.size ? `<button type="button" class="${useSquad ? 'is-on' : ''}" data-vx-pr-scope="squad">My Squad</button>` : ''}
+          </div>
+          <select class="vx-compact-select" data-vx-pr-team="1">
+            <option value="ALL">Club: All</option>
+            ${teams.map(t => `<option value="${vxEsc(t)}" ${st.team === t ? 'selected' : ''}>${vxEsc(t)}</option>`).join('')}
+          </select>
+          <input id="vxPressSearch" class="vx-compact-search" placeholder="⌕ Search player or status" value="${vxEsc(st.q)}">
+        </div>
+        <div class="vx-press-grid">
+          <div>
+            <div class="vx-compact-wrap">
+              <table class="vx-compact-tbl">
+                <thead><tr>
+                  <th>Player</th><th>Club</th><th class="num">xMins</th><th>Verdict</th><th>Update</th><th></th>
+                </tr></thead>
+                <tbody>${shown.map(p => {
+                  const code = vxVerdictCode(p);
+                  const xm = p.xmins != null && Number.isFinite(+p.xmins) ? Math.round(+p.xmins) : '—';
+                  const fullTeam = (appState?.catalog?.teams || []).find(t => +t.id === +p.team_id || t.short_name === p.team_short)?.name || p.team || p.team_short;
+                  return `<tr>
+                    <td>${vxMiniPlayerCell(p)}</td>
+                    <td>${vxEsc(p.team_short)}</td>
+                    <td class="num">${xm}</td>
+                    <td><span class="vx-pill-tag ${vxSigClass(code)}" title="${vxEsc(vxVerdictReason(p))}">${vxEsc(code)}</span></td>
+                    <td class="vx-news-cell" title="${vxEsc(p.news || 'No official update')}">${vxEsc(p.news || '—')}</td>
+                    <td><button type="button" class="btn" style="min-height:26px;padding:0 8px;font-size:11px" data-vx-press-btn="1" data-short="${vxEsc(p.team_short)}" data-team="${vxEsc(fullTeam)}">Press</button></td>
+                  </tr>`;
+                }).join('') || `<tr><td colspan="6" class="tiny">No players match your filter.</td></tr>`}</tbody>
+              </table>
+            </div>
+            <div class="vx-compact-foot">
+              <span>${rows.length} players · Flagged updates shown first</span>
+              <div class="vx-compact-pager">
+                <button type="button" data-vx-ps-pg="-1" ${st.page === 0 ? 'disabled' : ''}>‹ Prev</button>
+                <span>Page ${st.page + 1} / ${pages}</span>
+                <button type="button" data-vx-ps-pg="1" ${st.page >= pages - 1 ? 'disabled' : ''}>Next ›</button>
+              </div>
+            </div>
+          </div>
+          <div id="pressHeadlines">
+            <div class="vx-press-wire">
+              <h3>Club Press Wire</h3>
+              <p class="tiny">Select any club's <b>Press</b> button or pick a team above to load recent media headlines.</p>
+            </div>
+          </div>
+        </div>
+      </div>`;
+
+      root.querySelectorAll('[data-vx-pr-scope]').forEach(b => b.addEventListener('click', () => { st.scope = b.dataset.vxPrScope; st.page = 0; window.renderPress(); }));
+      root.querySelector('[data-vx-pr-team]')?.addEventListener('change', e => {
+        st.team = e.target.value; st.page = 0;
+        window.renderPress().then(() => {
+          if (st.team !== 'ALL') {
+            const curState = _vxState();
+            const fullTeam = (curState?.catalog?.teams || []).find(t => t.short_name === st.team)?.name || st.team;
+            window.loadPress(st.team, fullTeam);
+          }
+        });
+      });
+      root.querySelectorAll('[data-vx-ps-pg]').forEach(b => b.addEventListener('click', () => { st.page += Number(b.dataset.vxPsPg); window.renderPress(); }));
+      root.querySelectorAll('[data-vx-press-btn]').forEach(b => b.addEventListener('click', () => window.loadPress(b.dataset.short, b.dataset.team)));
+      const inp = root.querySelector('#vxPressSearch');
+      inp?.addEventListener('input', () => {
+        const pos = inp.selectionStart;
+        st.q = inp.value; st.page = 0;
+        window.renderPress().then(() => { const n = document.getElementById('vxPressSearch'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } });
+      });
+      if (st.activeTeam) {
+        window.loadPress(st.activeTeam, st.activeName || st.activeTeam);
+      }
+    };
+  }
+
+  /* 13. Live Data Bootstrap */
   function init() {
     document.getElementById('ds-pulse-panel')?.remove();
+    installCompactRenderers();
     buildDesktopSidebar();
     upgradeBottomDock();
     injectNavSymbols();
@@ -493,6 +1063,7 @@
     attachMetricMotion();
     optimizeImages();
     observeUI();
+    scheduleBackgroundPrefetch();
     registerServiceWorker();
   }
 
@@ -502,3 +1073,4 @@
     init();
   }
 })();
+

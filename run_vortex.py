@@ -48,8 +48,8 @@ _HEAD_INJECT = (
     '<link rel="preconnect" href="https://fonts.googleapis.com">'
     '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
     '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">'
-    '<link rel="stylesheet" href="/design-system.css?v=7">'
-    '<script src="/enhancements.js?v=7" defer></script>'
+    '<link rel="stylesheet" href="/design-system.css?v=10">'
+    '<script src="/enhancements.js?v=10" defer></script>'
 )
 
 
@@ -161,6 +161,7 @@ def _handle_live_refresh(environ, start_response):
         vortex.CACHE_META.clear()
         vortex._FPL_RETRY_AFTER.clear()
         vmb.clear_published_cache()
+        vortex_web.clear_api_cache()
 
         async def _fetch():
             return await asyncio.gather(vortex.bootstrap(), vortex.fixtures())
@@ -272,9 +273,70 @@ def wrapped_app(environ, start_response):
     return vortex_web.app(environ, iframe_safe_start_response)
 
 
+def _warm_cache_entry(path: str, query: str = ""):
+    env = {
+        "REQUEST_METHOD": "GET",
+        "PATH_INFO": path,
+        "QUERY_STRING": query,
+        "HTTP_ACCEPT_ENCODING": "gzip",
+        "HTTP_AUTHORIZATION": _LOCAL_PREVIEW_AUTH or ("Basic " + b64encode(("vortex:" + os.environ.get("VORTEX_PREVIEW_PASSWORD", "")).encode()).decode()),
+        "SERVER_NAME": "127.0.0.1",
+        "SERVER_PORT": os.environ.get("PORT", "3000"),
+        "wsgi.url_scheme": "http",
+    }
+    try:
+        for _ in vortex_web.app(env, lambda _status, _headers, _exc=None: None):
+            pass
+    except Exception:
+        pass
+
+
+def _background_prewarm():
+    time.sleep(0.35)
+    gws = []
+    try:
+        import FPL_VORTEX_9_1_0 as vortex
+        boot = asyncio.run(vortex.bootstrap())
+        gw = vortex.current_or_next_gw(boot)
+        if isinstance(gw, int) and 1 <= gw <= 38:
+            gws.append(gw)
+        for ev in (boot.get("events") or []):
+            if ev.get("is_next") and isinstance(ev.get("id"), int) and ev["id"] not in gws:
+                gws.append(ev["id"])
+    except Exception:
+        pass
+    endpoints = [
+        ("/api/catalog", ""),
+        ("/api/home-bootstrap", "compact=1"),
+        ("/api/home-fixtures", ""),
+        ("/api/team-matrix", ""),
+        ("/api/rivals-market", ""),
+        ("/api/players", "horizon=6"),
+        ("/api/player-stats", ""),
+        ("/api/plan-fixture-matrix", ""),
+    ]
+    for target_gw in gws:
+        endpoints.extend([
+            ("/api/home-rotation-fdr", f"gw={target_gw}&view=insights&weeks=10"),
+            ("/api/home-rotation-fdr", f"gw={target_gw}&view=market"),
+            ("/api/home-rotation-fdr", f"gw={target_gw}&view=home"),
+        ])
+    for ep_path, ep_query in endpoints:
+        _warm_cache_entry(ep_path, ep_query)
+    try:
+        import FPL_VORTEX_9_1_0 as vortex
+        res = asyncio.run(vortex.player_stats_database())
+        if isinstance(res, dict) and res.get("players"):
+            with vortex._player_job_lock:
+                vortex._player_job.update(status="complete", result=res, updated=time.time(), error=None)
+    except Exception:
+        pass
+
+
 def main():
     port = int(os.environ.get("PORT", "3000"))
     host = "0.0.0.0"
+    threading.Thread(target=_background_prewarm, name="vortex-prewarm", daemon=True).start()
     with make_server(host, port, wrapped_app, server_class=ThreadingWSGIServer, handler_class=QuietHandler) as httpd:
         print(f"FPL VORTEX (vercel-python-preview) running at: http://{host}:{port}", flush=True)
         httpd.serve_forever()
@@ -282,3 +344,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+

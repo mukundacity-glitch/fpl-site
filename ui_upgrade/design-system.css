@@ -419,10 +419,10 @@ body {
   line-height: var(--lh-heading) !important;
   text-transform: uppercase !important;
   letter-spacing: 0.08em !important;
-  background: var(--ds-heading-gradient) !important;
-  -webkit-background-clip: text !important;
-  background-clip: text !important;
-  -webkit-text-fill-color: transparent !important;
+  background: none !important;
+  -webkit-background-clip: initial !important;
+  background-clip: initial !important;
+  -webkit-text-fill-color: currentColor !important;
   color: var(--ds-cyan) !important;
   margin-bottom: 6px;
 }
@@ -595,10 +595,7 @@ body {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    background: var(--ds-heading-gradient);
-    -webkit-background-clip: text;
-    background-clip: text;
-    -webkit-text-fill-color: transparent;
+    color: var(--ds-cyan);
   }
 
   .vx-sb-collapse {
@@ -764,13 +761,15 @@ body {
 /* ==========================================================================
    CLEAN SINGLE-ROW TOP HEADER
    ========================================================================== */
-header.top {
+header.top,
+body header.top:has(.vxBrand) {
   position: sticky;
   top: 0;
   z-index: var(--z-header);
   height: 56px !important;
   min-height: 56px;
   display: flex !important;
+  grid-template-columns: none !important;
   align-items: center !important;
   justify-content: space-between !important;
   gap: 16px !important;
@@ -790,6 +789,9 @@ header.top {
 @media (min-width: 1024px) {
   .vx-workspace-title {
     display: block;
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: none;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -888,19 +890,49 @@ header.top #liveBadge {
    HOME WORKSPACE: TOP TOOLBAR, SHARE PLACEMENT, SAFETY TRUNCATION
    ========================================================================== */
 #pitch .vxHomeTop {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) auto !important;
+  grid-template-areas:
+    "headline actions"
+    "metrics metrics" !important;
+  align-items: center !important;
   padding: 10px 14px !important;
   margin-bottom: 12px !important;
   row-gap: 8px !important;
   column-gap: 12px !important;
 }
 
+#pitch .vxHomeHeadline {
+  grid-area: headline !important;
+  min-width: 0 !important;
+}
+
+#pitch .vxHomeMetrics {
+  grid-area: metrics !important;
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+  width: 100% !important;
+  min-width: 0 !important;
+}
+
 #pitch .vxHomeActions {
+  grid-area: actions !important;
   display: flex !important;
   align-items: center !important;
   justify-self: end !important;
   gap: 8px !important;
   flex-shrink: 0 !important;
   white-space: nowrap !important;
+}
+
+@media (min-width: 900px) {
+  #pitch .vxHomeTop {
+    grid-template-columns: auto minmax(0, 1fr) auto !important;
+    grid-template-areas: "headline metrics actions" !important;
+  }
 }
 
 #pitch .vxHomeActions .vxPitchShare {
@@ -945,16 +977,81 @@ header.top #liveBadge {
   flex-shrink: 0 !important;
 }
 
-@media (max-width: 440px) {
+@media (max-width: 640px) {
+  #pitch .vxHomeTop {
+    padding: 8px 10px !important;
+    column-gap: 6px !important;
+    row-gap: 6px !important;
+  }
+  #pitch .vxDashNav {
+    gap: 4px !important;
+  }
+  #pitch #vxDashGw {
+    font-size: 14px !important;
+    letter-spacing: 0.03em !important;
+  }
+  #pitch .vx-nav-sym-group {
+    gap: 4px !important;
+    margin-left: 2px !important;
+  }
+  #pitch .vx-sym-btn {
+    width: 26px !important;
+    height: 26px !important;
+    min-width: 26px !important;
+    min-height: 26px !important;
+  }
+  #pitch .vx-sym-btn svg {
+    width: 14px !important;
+    height: 14px !important;
+  }
   #pitch .vxHomeActions {
-    gap: 6px !important;
+    gap: 4px !important;
   }
   #pitch .vxHomeActions .vxPitchShare {
-    width: 32px !important;
+    width: 28px !important;
+    height: 28px !important;
+    min-height: 28px !important;
     padding: 0 !important;
+  }
+  #pitch .vxHomeActions .vxHomeFuture {
+    height: 28px !important;
+    min-height: 28px !important;
+    padding: 0 7px !important;
+    font-size: 11px !important;
   }
   #pitch .vxHomeActions .vxPitchShare .vxShareText {
     display: none !important;
+  }
+  #pitch .vxHomeMetrics {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 6px !important;
+  }
+  #pitch .vxHomeTop .scorebar {
+    width: 100% !important;
+  }
+  #pitch .vxHomeTop .scorebar .miniK {
+    padding: 4px 1px !important;
+  }
+  #pitch .vxHomeTop .scorebar .miniK b {
+    font-size: 12px !important;
+  }
+  #pitch .vxHomeTop .scorebar .miniK span {
+    font-size: 8px !important;
+    letter-spacing: 0 !important;
+    white-space: nowrap !important;
+  }
+  #pitch .vxHomeChipStrip {
+    width: 100% !important;
+    display: grid !important;
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    gap: 4px !important;
+  }
+  #pitch .vxHomeChipStrip .homeChip small {
+    font-size: 8.5px !important;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
   }
 }
 
@@ -1736,9 +1833,28 @@ header.top #liveBadge {
   background: var(--ds-surface) !important;
 }
 
+#rivals .rv-panel {
+  padding: 16px !important;
+  margin: 10px 0 !important;
+}
+
+#rivals h2 {
+  font-size: var(--fs-h2) !important;
+  margin: 0 0 4px !important;
+}
+
+#rivals .ml-launch-btn {
+  min-height: 36px !important;
+  height: 36px !important;
+  padding: 0 14px !important;
+  font-size: var(--fs-body) !important;
+  border-radius: var(--radius-sm) !important;
+}
+
 #rivals .rv-watch-table {
   display: block !important;
   width: 100% !important;
+  min-width: 0 !important;
   overflow-x: auto !important;
 }
 
@@ -1746,14 +1862,14 @@ header.top #liveBadge {
 #rivals .rv-watch-table tbody {
   display: block !important;
   width: 100% !important;
-  min-width: 560px;
+  min-width: 600px !important;
 }
 
 #rivals .rv-watch-table tr {
   display: grid !important;
-  grid-template-columns: minmax(140px, 1.4fr) repeat(5, minmax(56px, auto)) !important;
+  grid-template-columns: minmax(180px, 2.2fr) 64px 78px 92px 104px 132px !important;
   align-items: center !important;
-  column-gap: 8px !important;
+  column-gap: 10px !important;
   padding: 0 12px !important;
   white-space: nowrap !important;
   overflow: hidden !important;
@@ -1786,6 +1902,11 @@ header.top #liveBadge {
 
 #rivals .rv-watch-table th,
 #rivals .rv-watch-table td {
+  display: flex !important;
+  align-items: center !important;
+  justify-self: stretch !important;
+  width: 100% !important;
+  height: 100% !important;
   padding: 0 !important;
   border: 0 !important;
   background: transparent !important;
@@ -1810,20 +1931,26 @@ header.top #liveBadge {
   color: var(--ds-text) !important;
 }
 
+#rivals .rv-watch-table :is(th, td):first-child {
+  justify-content: flex-start !important;
+  text-align: left !important;
+}
+
 #rivals .rv-watch-table :is(th, td):is(:nth-child(2), :nth-child(3), :nth-child(4)) {
+  justify-content: flex-end !important;
   text-align: right !important;
-  justify-self: end !important;
 }
 
 #rivals .rv-watch-table :is(th, td):is(:nth-child(5), :nth-child(6)) {
+  justify-content: center !important;
   text-align: center !important;
-  justify-self: center !important;
 }
 
 #rivals .rv-watch-mgr {
   display: flex !important;
   align-items: center !important;
   gap: 6px !important;
+  width: 100% !important;
   min-width: 0 !important;
 }
 
@@ -1867,9 +1994,741 @@ header.top #liveBadge {
 }
 
 #rivals .rv-cap-cell {
-  max-width: 96px;
+  max-width: 128px;
   font-weight: 600 !important;
   color: var(--ds-cyan) !important;
+}
+
+/* ==========================================================================
+   COMPACT WORKSPACE POLISH: SHARE, PLAYERS, FIXTURES, CHIPS, ANALYTICS TABLES
+   ========================================================================== */
+.vxShareButton:not(.vxPitchShare) {
+  background: var(--ds-surface-elevated) !important;
+  color: var(--ds-cyan) !important;
+  border: 1px solid var(--ds-border-control) !important;
+  border-radius: var(--radius-sm) !important;
+  width: 30px !important;
+  height: 30px !important;
+  flex: 0 0 30px !important;
+  transition: border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out);
+}
+
+.vxShareButton:not(.vxPitchShare):hover {
+  border-color: var(--ds-cyan) !important;
+  background: var(--ds-cyan-soft) !important;
+}
+
+/* Players Explorer: compact toolbar, zero glowing green dot, 42px single-line rows */
+#players .vx-mark {
+  display: none !important;
+}
+
+#players .vx-heading {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 10px !important;
+  margin-bottom: 10px !important;
+}
+
+#players .vx-heading h2 {
+  margin: 0 !important;
+}
+
+#players .vx-subtitle,
+#players .vx-forecast-head {
+  font-size: var(--fs-meta) !important;
+  color: var(--ds-text-muted) !important;
+}
+
+#players .vx-coverage {
+  margin-bottom: 10px !important;
+}
+
+#players .vx-toolbar {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 8px !important;
+  margin-bottom: 10px !important;
+}
+
+#players .vx-tabs {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 6px !important;
+}
+
+#players .vx-tools {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  gap: 6px !important;
+}
+
+#players .vx-btn,
+#players .vx-seg button {
+  min-height: 32px !important;
+  height: 32px !important;
+  padding: 0 10px !important;
+  border-radius: var(--radius-sm) !important;
+  font-size: var(--fs-meta) !important;
+  font-weight: 600 !important;
+}
+
+#players .vx-seg {
+  display: inline-flex !important;
+  gap: 2px !important;
+  padding: 2px !important;
+  border-radius: var(--radius-md) !important;
+  background: var(--ds-bg-deep) !important;
+  border: 1px solid var(--ds-border-control) !important;
+}
+
+#players .vx-seg .vx-btn {
+  min-height: 26px !important;
+  height: 26px !important;
+  border: 0 !important;
+  border-radius: var(--radius-sm) !important;
+}
+
+#players #vxSearch {
+  min-width: 170px;
+  max-width: 220px;
+  height: 32px !important;
+  min-height: 32px !important;
+  padding: 0 10px !important;
+}
+
+#players .vx-tools select {
+  height: 32px !important;
+  min-height: 32px !important;
+  padding: 0 8px !important;
+  font-size: var(--fs-meta) !important;
+}
+
+#players .vx-table tbody tr {
+  height: 42px !important;
+  min-height: 42px !important;
+}
+
+#players .vx-table tbody td {
+  height: 42px !important;
+  padding: 0 8px !important;
+  vertical-align: middle !important;
+}
+
+#players .vx-table th:first-child,
+#players .vx-table td.vx-player {
+  min-width: 248px !important;
+  width: 248px !important;
+}
+
+#players .vx-table td.vx-player {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+  overflow: visible !important;
+}
+
+#players .vx-person {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  min-width: 155px !important;
+  flex: 1 1 auto !important;
+  padding: 2px 0 !important;
+  text-align: left !important;
+}
+
+#players .vx-person span {
+  min-width: 0 !important;
+  overflow: hidden !important;
+}
+
+#players .vx-person strong,
+#players .vx-person small {
+  display: block !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+
+#players .vx-photo {
+  width: 28px !important;
+  height: 32px !important;
+  object-fit: cover !important;
+  border-radius: 6px !important;
+  flex: none !important;
+}
+
+#players .vx-row-insights {
+  position: relative !important;
+  flex: 0 0 auto !important;
+  margin: 0 !important;
+}
+
+#players .vx-row-insights summary {
+  list-style: none !important;
+  cursor: pointer !important;
+  padding: 2px 7px !important;
+  border-radius: var(--radius-sm) !important;
+  border: 1px solid var(--ds-border-control) !important;
+  background: var(--ds-surface-elevated) !important;
+  color: var(--ds-cyan) !important;
+  font-size: var(--fs-micro) !important;
+  font-weight: 600 !important;
+  white-space: nowrap !important;
+}
+
+#players .vx-row-insights[open] .vx-player-insights {
+  position: absolute !important;
+  left: 0 !important;
+  top: calc(100% + 4px) !important;
+  z-index: 25 !important;
+  min-width: 260px !important;
+  padding: 10px !important;
+  border-radius: var(--radius-md) !important;
+  border: 1px solid var(--ds-border-control) !important;
+  background: var(--ds-surface-elevated) !important;
+  box-shadow: var(--shadow-lg) !important;
+  white-space: normal !important;
+}
+
+/* Fixtures & Insights: zero duplicate heading, compact single-bar controls, crisp cards */
+@media (min-width: 1024px) {
+  #fixtureinsights #vxInsightsTitle {
+    display: none !important;
+  }
+}
+
+#fixtureinsights #vxInsightsFdr {
+  border-radius: var(--radius-lg) !important;
+  border: 1px solid var(--ds-border) !important;
+  background: var(--ds-surface) !important;
+  margin-bottom: 12px !important;
+}
+
+#fixtureinsights .vxDashPanelHead {
+  padding: 8px 12px !important;
+  min-height: 44px !important;
+  background: var(--ds-surface) !important;
+  border-bottom: 1px solid var(--ds-border) !important;
+}
+
+#fixtureinsights .vxDashPanelHead h3 {
+  font-size: var(--fs-h3) !important;
+  margin: 0 !important;
+}
+
+#fixtureinsights .vxDashFdrControls {
+  padding: 6px 12px !important;
+  gap: 8px !important;
+  background: var(--ds-surface) !important;
+  border-bottom: 1px solid var(--ds-border) !important;
+}
+
+#fixtureinsights .vxDashPanelHead .btn,
+#fixtureinsights .vxDashFdrControls select {
+  min-height: 32px !important;
+  height: 32px !important;
+  font-size: var(--fs-meta) !important;
+  padding: 0 10px !important;
+  border-radius: var(--radius-sm) !important;
+}
+
+#fixtureinsights .vxDashFdrControls select {
+  padding-right: 24px !important;
+  background: var(--ds-bg-deep) !important;
+  border: 1px solid var(--ds-border-control) !important;
+  color: var(--ds-text) !important;
+}
+
+#fixtureinsights .rolling-grid :is(.fixture, .number) {
+  min-height: 36px !important;
+  padding: 3px 2px !important;
+  font-size: 13px !important;
+  line-height: 1.12 !important;
+}
+
+#fixtureinsights .rolling-grid .fixture b {
+  font-size: 11px !important;
+}
+
+#fixtureinsights .rolling-grid .team {
+  padding: 4px 8px !important;
+  font-size: var(--fs-body) !important;
+}
+
+#fixtureinsights .vxInsightHead,
+#fixtureinsights .vxInsightCards .hpHead {
+  min-height: 44px !important;
+  padding: 8px 12px !important;
+  background: var(--ds-surface) !important;
+  border-bottom: 1px solid var(--ds-border) !important;
+}
+
+#fixtureinsights .vxInsightTabs {
+  flex-wrap: wrap !important;
+  gap: 4px !important;
+}
+
+#fixtureinsights .vxInsightTabs button {
+  border-radius: var(--radius-sm) !important;
+  padding: 4px 8px !important;
+  min-height: 28px !important;
+  height: 28px !important;
+  font-size: var(--fs-meta) !important;
+  font-weight: 600 !important;
+}
+
+#fixtureinsights .vxInsightMetricTabs {
+  padding: 6px 10px !important;
+}
+
+#fixtureinsights .vxInsightRanked li {
+  min-height: 44px !important;
+  padding: 6px 10px !important;
+  row-gap: 3px !important;
+}
+
+#fixtureinsights .vxInsightIdentity > img {
+  width: 28px !important;
+  height: 32px !important;
+  border-radius: 6px !important;
+}
+
+#fixtureinsights .vxInsightIdentity b,
+#fixtureinsights .vxInsightIdentity span,
+#fixtureinsights .vxInsightValue {
+  font-size: var(--fs-meta) !important;
+}
+
+/* Chips Tab: compact chip summary tiles & clean strategy controls */
+#chips .chipbar.homeChipbar {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 8px !important;
+  margin-bottom: 10px !important;
+}
+
+#chips .homeChip {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 8px !important;
+  min-height: 44px !important;
+  padding: 6px 10px !important;
+  border-radius: var(--radius-md) !important;
+  background: var(--ds-surface-elevated) !important;
+  border: 1px solid var(--ds-border-control) !important;
+  color: var(--ds-text) !important;
+}
+
+#chips .homeChip b {
+  color: var(--ds-text) !important;
+  font-size: var(--fs-body) !important;
+  font-weight: 700 !important;
+}
+
+#chips .homeChip.used {
+  border-left: 3px solid var(--ds-danger) !important;
+  background: var(--ds-surface-elevated) !important;
+}
+
+#chips .homeChip.available {
+  border-left: 3px solid var(--ds-mint) !important;
+}
+
+#chips .homeChip span {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: baseline !important;
+  gap: 6px !important;
+}
+
+#chips .homeChip small {
+  font-size: var(--fs-micro) !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.04em !important;
+}
+
+#chips .homeChip.used small {
+  color: var(--ds-danger) !important;
+}
+
+#chips .homeChip.available small {
+  color: var(--ds-mint) !important;
+}
+
+#chips .strategyTabs {
+  display: inline-flex !important;
+  flex-wrap: wrap !important;
+  gap: 6px !important;
+  margin-bottom: 10px !important;
+}
+
+#chips .strategyTab {
+  min-height: 34px !important;
+  padding: 0 14px !important;
+  border-radius: var(--radius-sm) !important;
+  font-size: var(--fs-body) !important;
+  font-weight: 600 !important;
+  white-space: nowrap !important;
+}
+
+/* Rivals: fix rank intelligence dark header bar contrast in Light/Dark modes */
+#rivals table:not(.rv-watch-table) thead th {
+  background: var(--ds-surface-elevated) !important;
+  color: var(--ds-text-muted) !important;
+  border-bottom: 1px solid var(--ds-border) !important;
+}
+
+#chips .strategyControls {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: flex-end !important;
+  gap: 10px !important;
+  margin-bottom: 8px !important;
+}
+
+#chips .strategyControls label {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 4px !important;
+  min-width: 140px !important;
+  flex: 1 1 150px !important;
+  font-size: var(--fs-meta) !important;
+  color: var(--ds-text-muted) !important;
+}
+
+#chips .strategyWide {
+  width: auto !important;
+  min-width: 210px !important;
+  min-height: 36px !important;
+  height: 36px !important;
+  padding: 0 16px !important;
+  flex: 0 0 auto !important;
+  border-radius: var(--radius-sm) !important;
+}
+
+@media (max-width: 640px) {
+  #chips .chipbar.homeChipbar {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+  #chips .strategyWide {
+    width: 100% !important;
+  }
+}
+
+/* Unified Compact Analytics System (#ownership, #prices, #injuries, #press) */
+.vx-compact-panel {
+  background: var(--ds-surface);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--radius-lg);
+  padding: 14px 16px;
+  margin: 10px 0;
+  box-shadow: var(--shadow-sm);
+}
+
+.vx-compact-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.vx-compact-top h2 {
+  margin: 0 !important;
+}
+
+.vx-compact-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.vx-compact-segs {
+  display: inline-flex;
+  gap: 3px;
+  padding: 2px;
+  border-radius: var(--radius-md);
+  background: var(--ds-bg-deep);
+  border: 1px solid var(--ds-border-control);
+}
+
+.vx-compact-segs button {
+  min-height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ds-text-muted);
+  font-size: var(--fs-meta);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.vx-compact-segs button.is-on {
+  background: var(--ds-cyan);
+  color: #ffffff;
+}
+
+.vx-compact-search {
+  min-width: 180px;
+  max-width: 240px;
+  height: 32px !important;
+  min-height: 32px !important;
+  padding: 0 10px !important;
+}
+
+.vx-compact-select {
+  height: 32px !important;
+  min-height: 32px !important;
+  padding: 0 8px !important;
+  font-size: var(--fs-meta) !important;
+}
+
+.vx-compact-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--ds-border);
+  border-radius: var(--radius-md);
+  background: var(--ds-surface);
+}
+
+.vx-compact-tbl {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.vx-compact-tbl thead th {
+  height: 34px;
+  padding: 0 10px;
+  background: var(--ds-surface-elevated);
+  color: var(--ds-text-muted);
+  font-size: var(--fs-micro);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  border-bottom: 1px solid var(--ds-border);
+  white-space: nowrap;
+  text-align: left;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+
+.vx-compact-tbl thead th.num,
+.vx-compact-tbl tbody td.num {
+  text-align: right;
+  font-family: var(--font-mono);
+}
+
+.vx-compact-tbl thead th button.vx-sort-hdr {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-transform: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+}
+
+.vx-compact-tbl thead th button.vx-sort-hdr.is-on {
+  color: var(--ds-cyan);
+}
+
+.vx-compact-tbl tbody tr {
+  height: 38px !important;
+  min-height: 38px !important;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+.vx-compact-tbl tbody tr:hover td {
+  background: var(--ds-surface-hover) !important;
+}
+
+.vx-compact-tbl tbody td {
+  height: 38px !important;
+  padding: 0 10px !important;
+  border-bottom: 1px solid var(--ds-border);
+  color: var(--ds-text);
+  font-size: var(--fs-body);
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.vx-compact-tbl tbody td.vx-news-cell {
+  max-width: 300px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--ds-text-muted);
+  font-size: var(--fs-meta);
+}
+
+.vx-cell-player {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 170px;
+  cursor: pointer;
+}
+
+.vx-cell-player .vx-mini-pic {
+  width: 24px;
+  height: 28px;
+  border-radius: 5px;
+  object-fit: cover;
+  flex: none;
+  background: var(--ds-surface-elevated);
+}
+
+.vx-cell-player .vx-mini-crest {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+  flex: none;
+}
+
+.vx-cell-player b {
+  font-weight: 600;
+  color: var(--ds-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vx-pill-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 5px;
+  font-size: var(--fs-micro);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.vx-pill-tag.pos-GK { background: rgba(245, 185, 66, 0.16); color: var(--ds-warning); }
+.vx-pill-tag.pos-DEF { background: var(--ds-cyan-soft); color: var(--ds-cyan); }
+.vx-pill-tag.pos-MID { background: var(--ds-mint-soft); color: var(--ds-mint); }
+.vx-pill-tag.pos-FWD { background: var(--ds-violet-soft); color: var(--ds-violet); }
+
+.vx-pill-tag.sig-rise,
+.vx-pill-tag.sig-start { background: var(--ds-delta-up-bg); color: var(--ds-delta-up-fg); }
+.vx-pill-tag.sig-fall,
+.vx-pill-tag.sig-avoid { background: var(--ds-delta-dn-bg); color: var(--ds-delta-dn-fg); }
+.vx-pill-tag.sig-doubt,
+.vx-pill-tag.sig-risk,
+.vx-pill-tag.sig-watch { background: var(--ds-warning-soft); color: var(--ds-warning); }
+.vx-pill-tag.sig-stable { background: var(--ds-surface-elevated); color: var(--ds-text-muted); border: 1px solid var(--ds-border); }
+
+.vx-num-pos { color: var(--ds-mint); font-weight: 600; }
+.vx-num-neg { color: var(--red); font-weight: 600; }
+
+.vx-compact-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 10px;
+  font-size: var(--fs-meta);
+  color: var(--ds-text-muted);
+}
+
+.vx-compact-pager {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.vx-compact-pager button {
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--ds-border-control);
+  background: var(--ds-surface-elevated);
+  color: var(--ds-text);
+  font-size: var(--fs-meta);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.vx-compact-pager button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.vx-press-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(280px, 0.85fr);
+  gap: 12px;
+  align-items: start;
+}
+
+.vx-press-grid .vx-compact-tbl tbody td.vx-news-cell {
+  max-width: 175px;
+}
+
+@media (max-width: 960px) {
+  .vx-press-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.vx-press-wire {
+  background: var(--ds-surface);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--radius-lg);
+  padding: 14px;
+  box-shadow: var(--shadow-sm);
+}
+
+.vx-press-wire h3 {
+  margin: 0 0 8px !important;
+}
+
+.vx-press-item {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--ds-border);
+}
+
+.vx-press-item:last-child {
+  border-bottom: 0;
+}
+
+.vx-press-item a {
+  display: block;
+  color: var(--ds-text);
+  font-weight: 600;
+  font-size: var(--fs-body);
+  text-decoration: none;
+  line-height: 1.35;
+}
+
+.vx-press-item a:hover {
+  color: var(--ds-cyan);
+  text-decoration: underline;
+}
+
+.vx-press-item small {
+  display: block;
+  margin-top: 2px;
+  color: var(--ds-text-muted);
+  font-size: var(--fs-micro);
 }
 
 /* ==========================================================================
