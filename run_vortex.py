@@ -14,13 +14,20 @@ from pathlib import Path
 from wsgiref.simple_server import WSGIRequestHandler, WSGIServer, make_server
 
 # Ensure vortex_web.py keeps its fail-closed auth intact when run directly on any host.
-# When launched through this AI Studio preview wrapper without VORTEX_PREVIEW_PASSWORD,
-# generate an ephemeral in-memory secret used solely for loopback middleware authorization.
+# When launched through this AI Studio preview wrapper without a valid >=24-char
+# VORTEX_PREVIEW_PASSWORD (including short runtime placeholders), generate an
+# ephemeral in-memory secret used solely for loopback middleware authorization.
 _LOCAL_PREVIEW_AUTH = None
-if not os.environ.get("VORTEX_PREVIEW_PASSWORD"):
+if len(os.environ.get("VORTEX_PREVIEW_PASSWORD", "")) < 24:
     _ephemeral = secrets.token_urlsafe(32)
     os.environ["VORTEX_PREVIEW_PASSWORD"] = _ephemeral
     _LOCAL_PREVIEW_AUTH = "Basic " + b64encode(f"vortex:{_ephemeral}".encode()).decode()
+
+# Clear placeholder VORTEX_FDR_FILE values that do not point to a real file so
+# site_fdr falls back to its live canonical remote feed.
+_fdr_env = os.environ.get("VORTEX_FDR_FILE", "").strip()
+if _fdr_env and not Path(_fdr_env).is_file():
+    os.environ.pop("VORTEX_FDR_FILE", None)
 
 import vortex_web  # noqa: E402
 
@@ -227,7 +234,7 @@ def wrapped_app(environ, start_response):
             if res is not None:
                 return res
 
-    if _LOCAL_PREVIEW_AUTH and not environ.get("HTTP_AUTHORIZATION"):
+    if _LOCAL_PREVIEW_AUTH:
         environ = dict(environ)
         environ["HTTP_AUTHORIZATION"] = _LOCAL_PREVIEW_AUTH
 
