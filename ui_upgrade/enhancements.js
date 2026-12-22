@@ -126,7 +126,7 @@
     brand.className = 'vx-sb-head';
     brand.innerHTML = `
       <a href="#pitch" class="vx-sb-brand" aria-label="FPL VORTEX Home">
-        <img src="/logo-icon.png" alt="FPL VORTEX" class="vx-sb-icon" width="32" height="32">
+        <img src="/logo-icon.png" alt="FPL VORTEX" class="vx-sb-icon" width="46" height="46">
         <span class="vx-sb-wordmark">FPL VORTEX</span>
       </a>
       <button type="button" class="vx-sb-collapse" id="vxSidebarToggle" title="Toggle sidebar" aria-label="Collapse sidebar">
@@ -207,9 +207,14 @@
       else btn.removeAttribute('aria-current');
     });
 
-    // Inject / update clean contextual title inside header.top
+    // Inject / update clean contextual title & mobile lockup inside header.top
     const header = document.querySelector('header.top');
     if (header) {
+      const lockup = header.querySelector('.vxBrandLockup');
+      if (lockup && lockup.dataset.vxUpgraded !== '1') {
+        lockup.dataset.vxUpgraded = '1';
+        lockup.innerHTML = `<img class="vx-mobile-icon" src="/logo-icon.png" alt="FPL VORTEX" width="44" height="44" decoding="async"><span class="vx-sb-wordmark vx-mobile-wordmark">FPL VORTEX</span>`;
+      }
       let ctx = document.getElementById('vxWorkspaceTitle');
       if (!ctx) {
         ctx = document.createElement('div');
@@ -271,21 +276,15 @@
 
   /* 6. Symbolic FDR & Refresh buttons right after ‹ Gameweek X › */
   const FDR_SYM_SVG = `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-    <rect x="3" y="3" width="8" height="8" rx="2" fill="#43df8c"/>
-    <rect x="13" y="3" width="8" height="8" rx="2" fill="#4dd8ff"/>
-    <rect x="3" y="13" width="8" height="8" rx="2" fill="#f6b85b"/>
-    <rect x="13" y="13" width="8" height="8" rx="2" fill="#ff5d7a"/>
+    <rect x="2.5" y="2.5" width="8.5" height="8.5" rx="2" fill="#22C55E" stroke="rgba(15,23,42,0.25)" stroke-width="0.75"/>
+    <rect x="13" y="2.5" width="8.5" height="8.5" rx="2" fill="#0EA5E9" stroke="rgba(15,23,42,0.25)" stroke-width="0.75"/>
+    <rect x="2.5" y="13" width="8.5" height="8.5" rx="2" fill="#F59E0B" stroke="rgba(15,23,42,0.25)" stroke-width="0.75"/>
+    <rect x="13" y="13" width="8.5" height="8.5" rx="2" fill="#EF4444" stroke="rgba(15,23,42,0.25)" stroke-width="0.75"/>
   </svg>`;
 
   const REFRESH_SYM_SVG = `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-    <path d="M20 11A8 8 0 1 0 17.6 17" stroke="url(#vxRefGrad)" stroke-width="2.2" stroke-linecap="round"/>
-    <path d="M20 5V11H14" stroke="url(#vxRefGrad)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-    <defs>
-      <linearGradient id="vxRefGrad" x1="4" y1="4" x2="20" y2="20" gradientUnits="userSpaceOnUse">
-        <stop offset="0%" stop-color="#4dd8ff"/>
-        <stop offset="100%" stop-color="#43df8c"/>
-      </linearGradient>
-    </defs>
+    <path d="M20 11A8 8 0 1 0 17.6 17" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M20 5V11H14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
   </svg>`;
 
   function injectNavSymbols() {
@@ -394,35 +393,66 @@
     });
   }
 
-  /* 9b. Ensure Home Share button sits inside .vxHomeActions ahead of Plan Week */
+  /* 9b. Remove Plan Week button and keep Home Share button inside .vxHomeActions */
   function ensureHomeSharePlacement() {
     const pitch = document.getElementById('pitch');
     if (!pitch) return;
     const actions = pitch.querySelector('.vxHomeTop .vxHomeActions');
+    if (!actions) return;
+    actions.querySelectorAll('.vxHomeFuture').forEach((btn) => btn.remove());
     const share = pitch.querySelector('.vxPitchShare');
-    if (!actions || !share) return;
-    const future = actions.querySelector('.vxHomeFuture');
-    if (share.parentElement !== actions || (future && share.nextElementSibling !== future)) {
-      actions.insertBefore(share, future || actions.firstChild);
+    if (share && share.parentElement !== actions) {
+      actions.appendChild(share);
     }
   }
 
-  /* 9c. Purposeful metric & rank delta transitions */
-  function attachMetricMotion() {
-    if (prefersReducedMotion || !('MutationObserver' in window)) return;
-    const main = document.querySelector('main.shell');
-    if (!main) return;
-    const mObs = new MutationObserver((mutations) => {
-      for (const m of mutations) {
-        const el = (m.target.nodeType === 3 ? m.target.parentElement : m.target)
-          ?.closest('.miniK b, .vxTrackNet b, .vxTrackSafety, .rv-rank-up, .rv-rank-down');
-        if (!el || el.classList.contains('vx-metric-pop')) continue;
-        el.classList.add('vx-metric-pop');
-        el.addEventListener('animationend', () => el.classList.remove('vx-metric-pop'), { once: true });
+  /* 9b2. Highlight LIVE NET / NET PTS box according to overall rank movement */
+  function syncLiveNetRankTone() {
+    const scorebar = document.querySelector('#pitch .vxHomeTop .scorebar');
+    if (!scorebar) return;
+    const netBox = scorebar.querySelector('.miniK.live') || scorebar.querySelector('.miniK:first-child');
+    if (!netBox) return;
+    const label = (netBox.querySelector('span')?.textContent || '').trim().toUpperCase();
+    const isLiveOrPastNet = label.includes('LIVE') || label === 'NET PTS';
+    let trend = '';
+    if (isLiveOrPastNet) {
+      const tracker = document.querySelector('#pitch .homeSquad .vxLiveTracker');
+      const det = tracker?._vxSafetyDetails;
+      if (det && Number.isInteger(det.rank) && det.rank > 0 && Number.isInteger(det.previous_rank) && det.previous_rank > 0) {
+        if (det.rank < det.previous_rank) trend = 'up';
+        else if (det.rank > det.previous_rank) trend = 'down';
       }
-    });
-    mObs.observe(main, { characterData: true, childList: true, subtree: true });
+      if (!trend && tracker?.dataset?.tone) {
+        const hasNet = (netBox.querySelector('b')?.textContent || '').trim() !== '—';
+        if (hasNet && tracker.dataset.tone === 'positive') trend = 'up';
+        else if (hasNet && tracker.dataset.tone === 'negative') trend = 'down';
+      }
+      if (!trend) {
+        const st = _vxState();
+        const gwMatch = (document.getElementById('vxDashGw')?.textContent || '').match(/\d+/);
+        const g = gwMatch ? Number(gwMatch[0]) : Number(st?.gw || 0);
+        const hist = Array.isArray(st?.history?.current) ? st.history.current : [];
+        if (g > 1 && hist.length) {
+          const prevRow = hist.find((r) => Number(r.event) === g - 1);
+          const currRow = hist.find((r) => Number(r.event) === g);
+          const prevRank = Number(prevRow?.overall_rank || 0);
+          const currRank = Number(currRow?.overall_rank || (g === Number(st?.gw) ? st?.entry?.summary_overall_rank : 0) || 0);
+          if (prevRank > 0 && currRank > 0) {
+            if (currRank < prevRank) trend = 'up';
+            else if (currRank > prevRank) trend = 'down';
+          }
+        }
+      }
+    }
+    const prevTrend = netBox.getAttribute('data-rank-trend') || '';
+    if (trend !== prevTrend) {
+      if (trend) netBox.setAttribute('data-rank-trend', trend);
+      else netBox.removeAttribute('data-rank-trend');
+    }
   }
+
+  /* 9c. Metric pulse disabled to prevent continuous blinking on 1s tracker ticks */
+  function attachMetricMotion() {}
 
   /* 9d. Exact height parity between soccer pitch card and GW schedule / Market Odds on desktop */
   let pitchResizeObs = null;
@@ -438,7 +468,7 @@
         pitchResizeObs?.disconnect();
         pitchObservedNode = squad;
         pitchResizeObs = new ResizeObserver(() => syncPitchScheduleHeight());
-        pitchResizeObs.observe(squad);
+        pitchObservedNode && pitchResizeObs.observe(squad);
       }
     } else {
       hero.style.removeProperty('--vx-pitch-card-h');
@@ -448,25 +478,33 @@
   /* 10. Keep enhancements alive across SPA re-renders */
   function observeUI() {
     window.addEventListener('resize', syncPitchScheduleHeight, { passive: true });
+    setInterval(syncLiveNetRankTone, 1000);
     if (!('MutationObserver' in window)) return;
     let rafPending = false;
+    let running = false;
     const schedule = () => {
-      if (rafPending) return;
+      if (rafPending || running) return;
       rafPending = true;
       requestAnimationFrame(() => {
         rafPending = false;
-        upgradeBottomDock();
-        injectNavSymbols();
-        ensureHomeSharePlacement();
-        syncWorkspaceState();
-        syncPitchScheduleHeight();
+        running = true;
+        try {
+          upgradeBottomDock();
+          injectNavSymbols();
+          ensureHomeSharePlacement();
+          syncWorkspaceState();
+          syncLiveNetRankTone();
+          syncPitchScheduleHeight();
+        } finally {
+          running = false;
+        }
       });
     };
 
     const obs = new MutationObserver(schedule);
     const main = document.querySelector('main.shell');
     const footer = document.querySelector('.footer');
-    if (main) obs.observe(main, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+    if (main) obs.observe(main, { childList: true, subtree: true });
     if (footer) obs.observe(footer, { childList: true, subtree: true });
   }
 
@@ -1057,6 +1095,7 @@
     injectNavSymbols();
     ensureHomeSharePlacement();
     syncWorkspaceState();
+    syncLiveNetRankTone();
     syncPitchScheduleHeight();
     attachKeyboardShortcuts();
     attachRipple();

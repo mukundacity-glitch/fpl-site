@@ -562,9 +562,9 @@ body {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: 4px;
     height: 56px;
-    padding: 0 12px 0 14px;
+    padding: 0 8px;
     border-bottom: 1px solid var(--ds-border);
     flex-shrink: 0;
   }
@@ -572,36 +572,45 @@ body {
   .vx-sb-brand {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 7px;
     min-width: 0;
+    height: 100%;
     text-decoration: none;
     color: var(--ds-text);
   }
 
   .vx-sb-icon {
-    width: 28px;
-    height: 28px;
-    border-radius: 7px;
+    width: 46px !important;
+    height: 46px !important;
+    min-width: 46px;
+    border-radius: 10px;
     object-fit: contain;
     flex-shrink: 0;
+    filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.35));
   }
 
   .vx-sb-wordmark {
     font-family: var(--font-heading);
-    font-size: 0.875rem;
-    font-weight: 800;
-    letter-spacing: 0.08em;
+    font-size: 0.95rem;
+    font-weight: 900;
+    letter-spacing: 0.045em;
     text-transform: uppercase;
+    line-height: 1.05;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    color: var(--ds-cyan);
+    background: linear-gradient(100deg, #FBBF24 0%, #FDE68A 26%, #38BDF8 64%, #34D399 100%) !important;
+    -webkit-background-clip: text !important;
+    background-clip: text !important;
+    -webkit-text-fill-color: transparent !important;
+    color: #38BDF8;
+    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.4));
   }
 
   .vx-sb-collapse {
-    width: 32px;
-    height: 32px;
-    min-width: 32px;
+    width: 26px;
+    height: 26px;
+    min-width: 26px;
     display: grid;
     place-items: center;
     border-radius: 7px;
@@ -762,7 +771,8 @@ body {
    CLEAN SINGLE-ROW TOP HEADER
    ========================================================================== */
 header.top,
-body header.top:has(.vxBrand) {
+body header.top:has(.vxBrand),
+body:has(#pitch.active) header.top:has(.vxBrand) {
   position: sticky;
   top: 0;
   z-index: var(--z-header);
@@ -772,7 +782,7 @@ body header.top:has(.vxBrand) {
   grid-template-columns: none !important;
   align-items: center !important;
   justify-content: space-between !important;
-  gap: 16px !important;
+  gap: 12px !important;
   padding: 0 4px !important;
   margin-bottom: 12px;
   background: var(--ds-header-bg) !important;
@@ -799,9 +809,55 @@ body header.top:has(.vxBrand) {
   }
 }
 
+header.top .vxBrand {
+  height: 100% !important;
+  width: auto !important;
+  flex-shrink: 0 !important;
+}
+
+header.top .vxBrand .vxBrandLockup,
+html[data-theme="light"] header.top .vxBrand .vxBrandLockup {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 8px !important;
+  height: 100% !important;
+  width: auto !important;
+  background: transparent !important;
+  border-radius: 0 !important;
+}
+
+header.top .vx-mobile-icon {
+  width: 46px !important;
+  height: 46px !important;
+  min-width: 46px !important;
+  border-radius: 10px !important;
+  object-fit: contain !important;
+  display: block !important;
+  flex-shrink: 0 !important;
+  filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.35));
+}
+
+header.top .vx-mobile-wordmark {
+  font-family: var(--font-heading);
+  font-size: 1rem !important;
+  font-weight: 900 !important;
+  letter-spacing: 0.06em !important;
+  text-transform: uppercase !important;
+  line-height: 1.05 !important;
+  white-space: nowrap !important;
+  background: linear-gradient(100deg, #FBBF24 0%, #FDE68A 26%, #38BDF8 64%, #34D399 100%) !important;
+  -webkit-background-clip: text !important;
+  background-clip: text !important;
+  -webkit-text-fill-color: transparent !important;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.4));
+}
+
 header.top .brandLogo {
-  height: 30px;
-  width: auto;
+  height: 46px !important;
+  max-height: 46px !important;
+  width: auto !important;
+  max-width: none !important;
   aspect-ratio: 3 / 1;
   object-fit: contain;
 }
@@ -896,10 +952,10 @@ header.top #liveBadge {
     "headline actions"
     "metrics metrics" !important;
   align-items: center !important;
-  padding: 10px 14px !important;
-  margin-bottom: 12px !important;
-  row-gap: 8px !important;
-  column-gap: 12px !important;
+  padding: 6px 12px !important;
+  margin-bottom: 10px !important;
+  row-gap: 6px !important;
+  column-gap: 10px !important;
 }
 
 #pitch .vxHomeHeadline {
@@ -907,12 +963,31 @@ header.top #liveBadge {
   min-width: 0 !important;
 }
 
+#pitch .vxHomeHeadline small {
+  line-height: 1.05 !important;
+  margin-bottom: 1px !important;
+}
+
+#pitch #vxDashGw {
+  margin-bottom: 0 !important;
+  line-height: 1.08 !important;
+  letter-spacing: 0.04em !important;
+  white-space: nowrap !important;
+}
+
+#pitch .vxDashNav button {
+  min-width: 26px !important;
+  width: 26px !important;
+  height: 28px !important;
+  min-height: 28px !important;
+}
+
 #pitch .vxHomeMetrics {
   grid-area: metrics !important;
   display: flex !important;
-  flex-wrap: wrap !important;
+  flex-wrap: nowrap !important;
   align-items: center !important;
-  justify-content: space-between !important;
+  justify-content: flex-end !important;
   gap: 8px !important;
   width: 100% !important;
   min-width: 0 !important;
@@ -923,15 +998,27 @@ header.top #liveBadge {
   display: flex !important;
   align-items: center !important;
   justify-self: end !important;
-  gap: 8px !important;
+  gap: 6px !important;
   flex-shrink: 0 !important;
   white-space: nowrap !important;
 }
 
-@media (min-width: 900px) {
+#pitch .vxHomeActions .vxHomeFuture,
+#pitch .vxHomeFuture {
+  display: none !important;
+}
+
+@media (min-width: 980px) {
   #pitch .vxHomeTop {
     grid-template-columns: auto minmax(0, 1fr) auto !important;
     grid-template-areas: "headline metrics actions" !important;
+    padding: 5px 12px !important;
+    column-gap: 10px !important;
+    row-gap: 0 !important;
+  }
+  #pitch .vxHomeMetrics {
+    justify-content: center !important;
+    gap: 8px !important;
   }
 }
 
@@ -941,10 +1028,12 @@ header.top #liveBadge {
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
-  gap: 6px !important;
-  height: 32px !important;
-  min-height: 32px !important;
-  padding: 0 10px !important;
+  gap: 4px !important;
+  width: 30px !important;
+  min-width: 30px !important;
+  height: 30px !important;
+  min-height: 30px !important;
+  padding: 0 !important;
   border-radius: var(--radius-md) !important;
   border: 1px solid var(--ds-border-control) !important;
   background: var(--ds-surface-elevated) !important;
@@ -962,24 +1051,127 @@ header.top #liveBadge {
   background: var(--ds-cyan-soft) !important;
 }
 
-#pitch .vxHomeActions .vxHomeFuture {
-  flex-shrink: 0 !important;
-  height: 32px !important;
-  min-height: 32px !important;
-  padding: 0 10px !important;
-  font-size: var(--fs-meta) !important;
-  font-weight: 600 !important;
-  border-radius: var(--radius-md) !important;
-  white-space: nowrap !important;
-}
-
 #pitch .vxHomeActions .vxHomeModes {
   flex-shrink: 0 !important;
 }
 
+#pitch .vxHomeTop .scorebar {
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  align-items: stretch !important;
+  width: auto !important;
+  max-width: none !important;
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  height: auto !important;
+  background: var(--ds-bg-deep) !important;
+  border: 1px solid var(--ds-border) !important;
+  border-radius: var(--radius-md) !important;
+  overflow: hidden;
+}
+
+#pitch .vxHomeTop .scorebar .miniK {
+  flex: 1 0 auto !important;
+  width: auto !important;
+  min-width: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: center !important;
+  align-items: center !important;
+  background: transparent !important;
+  border: 0 !important;
+  padding: 3px 7px !important;
+}
+
+#pitch .vxHomeTop .scorebar .miniK + .miniK {
+  border-left: 1px solid var(--ds-border) !important;
+}
+
+#pitch .vxHomeTop .scorebar .miniK b {
+  font-size: clamp(0.875rem, 1.25vw, 1.125rem) !important;
+  font-weight: 700 !important;
+  line-height: 1.1 !important;
+  color: var(--ds-text) !important;
+  white-space: nowrap !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+}
+
+#pitch .vxHomeTop .scorebar .miniK span {
+  font-size: var(--fs-micro) !important;
+  font-weight: 600 !important;
+  line-height: 1.05 !important;
+  margin-top: 1px !important;
+  color: var(--ds-text-muted) !important;
+  text-transform: uppercase;
+  letter-spacing: 0.03em !important;
+  white-space: nowrap !important;
+}
+
+/* LIVE NET / NET PTS Rank Movement Fill & Contrast (All Caps) */
+#pitch .vxHomeTop .scorebar .miniK[data-rank-trend="up"],
+#pitch .vxHomeTop .scorebar .miniK[data-rank-trend="down"] {
+  text-transform: uppercase !important;
+}
+
+#pitch .vxHomeTop .scorebar .miniK[data-rank-trend="up"] {
+  background: #42E878 !important;
+  color: #000000 !important;
+}
+
+#pitch .vxHomeTop .scorebar .miniK[data-rank-trend="up"] :is(b, span, small) {
+  color: #000000 !important;
+  text-transform: uppercase !important;
+}
+
+#pitch .vxHomeTop .scorebar .miniK[data-rank-trend="down"] {
+  background: #D00032 !important;
+  color: #FFFFFF !important;
+}
+
+#pitch .vxHomeTop .scorebar .miniK[data-rank-trend="down"] :is(b, span, small) {
+  color: #FFFFFF !important;
+  text-transform: uppercase !important;
+}
+
+#pitch .vxHomeChipStrip {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(44px, auto)) !important;
+  gap: 4px !important;
+  flex: 0 0 auto !important;
+  width: auto !important;
+  max-width: none !important;
+  margin: 0 !important;
+  align-self: center !important;
+}
+
+#pitch .vxHomeChipStrip .homeChip {
+  background: var(--ds-surface-elevated) !important;
+  border-color: var(--ds-border-control) !important;
+  color: var(--ds-text) !important;
+  min-height: 0 !important;
+  height: 41px !important;
+  padding: 2px 5px !important;
+  gap: 1px !important;
+  border-radius: var(--radius-sm) !important;
+}
+
+#pitch .vxHomeChipStrip .vxHomeChipImage {
+  width: 22px !important;
+  height: 22px !important;
+  max-width: 22px !important;
+  max-height: 22px !important;
+}
+
+#pitch .vxHomeChipStrip .homeChip small {
+  color: var(--ds-text-muted) !important;
+  line-height: 1.05 !important;
+}
+
 @media (max-width: 640px) {
   #pitch .vxHomeTop {
-    padding: 8px 10px !important;
+    padding: 6px 10px !important;
     column-gap: 6px !important;
     row-gap: 6px !important;
   }
@@ -1009,15 +1201,10 @@ header.top #liveBadge {
   }
   #pitch .vxHomeActions .vxPitchShare {
     width: 28px !important;
+    min-width: 28px !important;
     height: 28px !important;
     min-height: 28px !important;
     padding: 0 !important;
-  }
-  #pitch .vxHomeActions .vxHomeFuture {
-    height: 28px !important;
-    min-height: 28px !important;
-    padding: 0 7px !important;
-    font-size: 11px !important;
   }
   #pitch .vxHomeActions .vxPitchShare .vxShareText {
     display: none !important;
@@ -1031,7 +1218,7 @@ header.top #liveBadge {
     width: 100% !important;
   }
   #pitch .vxHomeTop .scorebar .miniK {
-    padding: 4px 1px !important;
+    padding: 4px 2px !important;
   }
   #pitch .vxHomeTop .scorebar .miniK b {
     font-size: 12px !important;
@@ -1047,53 +1234,16 @@ header.top #liveBadge {
     grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
     gap: 4px !important;
   }
+  #pitch .vxHomeChipStrip .homeChip {
+    height: 38px !important;
+    padding: 2px 3px !important;
+  }
   #pitch .vxHomeChipStrip .homeChip small {
     font-size: 8.5px !important;
     overflow: hidden;
     text-overflow: ellipsis;
     max-width: 100%;
   }
-}
-
-#pitch .vxHomeTop .scorebar {
-  background: var(--ds-bg-deep) !important;
-  border: 1px solid var(--ds-border) !important;
-  border-radius: var(--radius-md) !important;
-  overflow: hidden;
-}
-
-#pitch .vxHomeTop .scorebar .miniK {
-  background: transparent !important;
-  border: 0 !important;
-  padding: 6px !important;
-}
-
-#pitch .vxHomeTop .scorebar .miniK + .miniK {
-  border-left: 1px solid var(--ds-border) !important;
-}
-
-#pitch .vxHomeTop .scorebar .miniK b {
-  font-size: clamp(0.875rem, 1.25vw, 1.125rem) !important;
-  font-weight: 700 !important;
-  color: var(--ds-text) !important;
-}
-
-#pitch .vxHomeTop .scorebar .miniK span {
-  font-size: var(--fs-micro) !important;
-  font-weight: 600 !important;
-  color: var(--ds-text-muted) !important;
-  text-transform: uppercase;
-  letter-spacing: 0.04em !important;
-}
-
-#pitch .vxHomeChipStrip .homeChip {
-  background: var(--ds-surface-elevated) !important;
-  border-color: var(--ds-border-control) !important;
-  color: var(--ds-text) !important;
-}
-
-#pitch .vxHomeChipStrip .homeChip small {
-  color: var(--ds-text-muted) !important;
 }
 
 /* Safety Points overlay — non-colliding flex truncation */
@@ -1428,50 +1578,51 @@ header.top #liveBadge {
 #pitch .vxDashNav {
   display: flex !important;
   align-items: center !important;
-  gap: 8px !important;
+  gap: 5px !important;
   flex-wrap: nowrap !important;
 }
 
 .vx-nav-sym-group {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  margin-left: 4px;
+  gap: 4px;
+  margin-left: 2px;
 }
 
-.vx-sym-btn {
+#pitch .vxDashNav .vx-sym-btn {
   position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
-  min-width: 32px;
-  min-height: 32px;
-  padding: 0;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--ds-border-control);
-  background: var(--ds-surface-elevated);
+  width: 28px !important;
+  height: 28px !important;
+  min-width: 28px !important;
+  min-height: 28px !important;
+  padding: 0 !important;
+  border-radius: var(--radius-md) !important;
+  border: 1px solid var(--ds-border-control) !important;
+  background: var(--ds-surface-elevated) !important;
+  color: var(--ds-cyan) !important;
   cursor: pointer;
   overflow: visible !important;
   touch-action: manipulation;
   transition: transform var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out);
 }
 
-.vx-sym-btn svg {
+#pitch .vxDashNav .vx-sym-btn svg {
   width: 17px;
   height: 17px;
   display: block;
 }
 
-.vx-sym-btn.is-fdr:hover {
+#pitch .vxDashNav .vx-sym-btn.is-fdr:hover {
   transform: translateY(-1px);
-  border-color: var(--ds-cyan);
+  border-color: var(--ds-cyan) !important;
 }
 
-.vx-sym-btn.is-refresh:hover {
+#pitch .vxDashNav .vx-sym-btn.is-refresh:hover {
   transform: translateY(-1px);
-  border-color: var(--ds-mint);
+  border-color: var(--ds-mint) !important;
 }
 
 .vx-sym-btn.is-busy svg {
@@ -2735,18 +2886,7 @@ header.top #liveBadge {
    DATA & MOTION: CHARTS, BARS, RANK DELTAS, METRICS, TAB TRANSITIONS
    ========================================================================== */
 .page.active {
-  animation: vx-tab-enter var(--dur-med) var(--ease-out) both;
-}
-
-@keyframes vx-tab-enter {
-  from {
-    opacity: 0.4;
-    transform: translateY(4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+  animation: none !important;
 }
 
 .vxInsightBar i,
@@ -2791,13 +2931,7 @@ svg.vx-chart rect {
 }
 
 .vx-metric-pop {
-  animation: vx-metric-pulse var(--dur-med) var(--ease-out);
-}
-
-@keyframes vx-metric-pulse {
-  0% { transform: scale(0.96); opacity: 0.72; }
-  60% { transform: scale(1.03); opacity: 1; }
-  100% { transform: scale(1); opacity: 1; }
+  animation: none !important;
 }
 
 /* ==========================================================================
@@ -2932,5 +3066,207 @@ svg.vx-chart rect {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+/* ==========================================================================
+   WHITE / LIGHT BACKGROUND HIGH-CONTRAST ADJUSTMENTS
+   (Brand wordmark, Logo shadow, LIVE NET Rank Trend, FDR/Refresh/Toolbar Btns)
+   ========================================================================== */
+html[data-theme="light"] .vx-sb-wordmark,
+html[data-theme="light"] header.top .vx-mobile-wordmark {
+  background: linear-gradient(100deg, #B45309 0%, #D97706 28%, #0284C7 66%, #059669 100%) !important;
+  -webkit-background-clip: text !important;
+  background-clip: text !important;
+  -webkit-text-fill-color: transparent !important;
+  filter: drop-shadow(0 1px 0 rgba(15, 23, 42, 0.08)) !important;
+}
+
+html[data-theme="light"] .vx-sb-icon,
+html[data-theme="light"] header.top .vx-mobile-icon {
+  filter: drop-shadow(0 1px 3px rgba(15, 23, 42, 0.24)) !important;
+}
+
+html[data-theme="light"] #pitch .vxHomeTop {
+  background: #FFFFFF !important;
+  border: 1px solid rgba(15, 23, 42, 0.18) !important;
+}
+
+html[data-theme="light"] #pitch .vxHomeTop .scorebar {
+  background: #FFFFFF !important;
+  border: 1px solid rgba(15, 23, 42, 0.24) !important;
+}
+
+html[data-theme="light"] #pitch .vxHomeTop .scorebar .miniK + .miniK {
+  border-left: 1px solid rgba(15, 23, 42, 0.18) !important;
+}
+
+html[data-theme="light"] #pitch .vxHomeTop .scorebar .miniK[data-rank-trend="up"] {
+  background: #22C55E !important;
+  color: #000000 !important;
+}
+
+html[data-theme="light"] #pitch .vxHomeTop .scorebar .miniK[data-rank-trend="up"] :is(b, span, small) {
+  color: #000000 !important;
+}
+
+html[data-theme="light"] #pitch .vxHomeTop .scorebar .miniK[data-rank-trend="down"] {
+  background: #DC2626 !important;
+  color: #FFFFFF !important;
+}
+
+html[data-theme="light"] #pitch .vxHomeTop .scorebar .miniK[data-rank-trend="down"] :is(b, span, small) {
+  color: #FFFFFF !important;
+}
+
+html[data-theme="light"] #pitch .vxDashNav button,
+html[data-theme="light"] #pitch .vxDashNav .vx-sym-btn,
+html[data-theme="light"] #pitch .vxHomeActions .vxPitchShare,
+html[data-theme="light"] .vxShareButton:not(.vxPitchShare) {
+  background: #FFFFFF !important;
+  border: 1px solid rgba(15, 23, 42, 0.30) !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08) !important;
+}
+
+html[data-theme="light"] #pitch .vxDashNav button {
+  color: #0F172A !important;
+}
+
+html[data-theme="light"] #pitch .vxDashNav .vx-sym-btn.is-refresh,
+html[data-theme="light"] #pitch .vxHomeActions .vxPitchShare,
+html[data-theme="light"] .vxShareButton:not(.vxPitchShare) {
+  color: #0369A1 !important;
+}
+
+html[data-theme="light"] #pitch .vxDashNav button:hover:not(:disabled),
+html[data-theme="light"] #pitch .vxDashNav .vx-sym-btn:hover:not(:disabled),
+html[data-theme="light"] #pitch .vxHomeActions .vxPitchShare:hover,
+html[data-theme="light"] .vxShareButton:not(.vxPitchShare):hover {
+  background: #E0F2FE !important;
+  border-color: #0284C7 !important;
+}
+
+html[data-theme="light"] #pitch .vxHomeActions .vxHomeModes {
+  background: #E2E8F0 !important;
+  border: 1px solid rgba(15, 23, 42, 0.24) !important;
+}
+
+html[data-theme="light"] #pitch .vxHomeActions .vxHomeModes button {
+  color: #334155 !important;
+}
+
+html[data-theme="light"] #pitch .vxHomeActions .vxHomeModes button[aria-pressed="true"] {
+  background: #059669 !important;
+  color: #FFFFFF !important;
+}
+
+html[data-theme="light"] #pitch .vxHomeChipStrip .homeChip {
+  background: #FFFFFF !important;
+  border-color: rgba(15, 23, 42, 0.24) !important;
+}
+
+html[data-theme="light"] #pitch .homeSquad .vxHomeManager input {
+  background: #FFFFFF !important;
+  border-color: rgba(15, 23, 42, 0.28) !important;
+  color: #0F172A !important;
+}
+
+@media (prefers-color-scheme: light) {
+  html:not([data-theme="dark"]) .vx-sb-wordmark,
+  html:not([data-theme="dark"]) header.top .vx-mobile-wordmark {
+    background: linear-gradient(100deg, #B45309 0%, #D97706 28%, #0284C7 66%, #059669 100%) !important;
+    -webkit-background-clip: text !important;
+    background-clip: text !important;
+    -webkit-text-fill-color: transparent !important;
+    filter: drop-shadow(0 1px 0 rgba(15, 23, 42, 0.08)) !important;
+  }
+
+  html:not([data-theme="dark"]) .vx-sb-icon,
+  html:not([data-theme="dark"]) header.top .vx-mobile-icon {
+    filter: drop-shadow(0 1px 3px rgba(15, 23, 42, 0.24)) !important;
+  }
+
+  html:not([data-theme="dark"]) #pitch .vxHomeTop {
+    background: #FFFFFF !important;
+    border: 1px solid rgba(15, 23, 42, 0.18) !important;
+  }
+
+  html:not([data-theme="dark"]) #pitch .vxHomeTop .scorebar {
+    background: #FFFFFF !important;
+    border: 1px solid rgba(15, 23, 42, 0.24) !important;
+  }
+
+  html:not([data-theme="dark"]) #pitch .vxHomeTop .scorebar .miniK + .miniK {
+    border-left: 1px solid rgba(15, 23, 42, 0.18) !important;
+  }
+
+  html:not([data-theme="dark"]) #pitch .vxHomeTop .scorebar .miniK[data-rank-trend="up"] {
+    background: #22C55E !important;
+    color: #000000 !important;
+  }
+
+  html:not([data-theme="dark"]) #pitch .vxHomeTop .scorebar .miniK[data-rank-trend="up"] :is(b, span, small) {
+    color: #000000 !important;
+  }
+
+  html:not([data-theme="dark"]) #pitch .vxHomeTop .scorebar .miniK[data-rank-trend="down"] {
+    background: #DC2626 !important;
+    color: #FFFFFF !important;
+  }
+
+  html:not([data-theme="dark"]) #pitch .vxHomeTop .scorebar .miniK[data-rank-trend="down"] :is(b, span, small) {
+    color: #FFFFFF !important;
+  }
+
+  html:not([data-theme="dark"]) #pitch .vxDashNav button,
+  html:not([data-theme="dark"]) #pitch .vxDashNav .vx-sym-btn,
+  html:not([data-theme="dark"]) #pitch .vxHomeActions .vxPitchShare,
+  html:not([data-theme="dark"]) .vxShareButton:not(.vxPitchShare) {
+    background: #FFFFFF !important;
+    border: 1px solid rgba(15, 23, 42, 0.30) !important;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08) !important;
+  }
+
+  html:not([data-theme="dark"]) #pitch .vxDashNav button {
+    color: #0F172A !important;
+  }
+
+  html:not([data-theme="dark"]) #pitch .vxDashNav .vx-sym-btn.is-refresh,
+  html:not([data-theme="dark"]) #pitch .vxHomeActions .vxPitchShare,
+  html:not([data-theme="dark"]) .vxShareButton:not(.vxPitchShare) {
+    color: #0369A1 !important;
+  }
+
+  html:not([data-theme="dark"]) #pitch .vxDashNav button:hover:not(:disabled),
+  html:not([data-theme="dark"]) #pitch .vxDashNav .vx-sym-btn:hover:not(:disabled),
+  html:not([data-theme="dark"]) #pitch .vxHomeActions .vxPitchShare:hover,
+  html:not([data-theme="dark"]) .vxShareButton:not(.vxPitchShare):hover {
+    background: #E0F2FE !important;
+    border-color: #0284C7 !important;
+  }
+
+  html:not([data-theme="dark"]) #pitch .vxHomeActions .vxHomeModes {
+    background: #E2E8F0 !important;
+    border: 1px solid rgba(15, 23, 42, 0.24) !important;
+  }
+
+  html:not([data-theme="dark"]) #pitch .vxHomeActions .vxHomeModes button {
+    color: #334155 !important;
+  }
+
+  html:not([data-theme="dark"]) #pitch .vxHomeActions .vxHomeModes button[aria-pressed="true"] {
+    background: #059669 !important;
+    color: #FFFFFF !important;
+  }
+
+  html:not([data-theme="dark"]) #pitch .vxHomeChipStrip .homeChip {
+    background: #FFFFFF !important;
+    border-color: rgba(15, 23, 42, 0.24) !important;
+  }
+
+  html:not([data-theme="dark"]) #pitch .homeSquad .vxHomeManager input {
+    background: #FFFFFF !important;
+    border-color: rgba(15, 23, 42, 0.28) !important;
+    color: #0F172A !important;
   }
 }

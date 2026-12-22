@@ -155,11 +155,18 @@ function attach(){
    if(!node.querySelector('table,canvas,svg,.pitchWrap,.mp-field,.pCard,.mp-chart,.vxProfileKpis,.mp-transferbar,.dbRow,.homeVideoGrid,.vxForecastChart,.mp-statrow,.mp-pointsummary,.vxProfileFixtureTable,.mp-proftabs,.vxHomeTable,.lvRow')&&!node.matches('.homeSquad,.homeMatrix,.tpPitch,.mp-pitch'))continue;
    const home=node.matches('#pitch .homeSquad');
    const pitch=home?(node.dataset.vxDashWeek==='other'?node.querySelector('#vxDashOther .pitchWrap'):node.querySelector(':scope > .pitchWrap')):null;
+   const homeActions=home?node.closest('#pitch')?.querySelector('.vxHomeTop .vxHomeActions'):null;
+   const homeMount=homeActions||pitch;
    const existing=targets.get(node);
    if(existing?.isConnected){
      if(!home)continue;
-     if(pitch){
-       if(existing.parentElement!==pitch){existing.classList.remove('vxShareCorner');existing.classList.add('vxPitchShare');pitch.prepend(existing)}
+     if(homeMount&&pitch){
+       if(existing.parentElement!==homeMount){
+         existing.classList.remove('vxShareCorner');
+         existing.classList.add('vxPitchShare');
+         if(homeActions&&homeMount===homeActions)homeActions.append(existing);
+         else homeMount.prepend(existing);
+       }
        continue;
      }
      if(node.dataset.vxDashWeek==='other'||existing.classList.contains('vxPitchShare'))existing.remove();
@@ -169,7 +176,11 @@ function attach(){
    const head=home?(node.dataset.vxDashWeek==='other'?node.querySelector('#vxDashOther .sectionHead'):node.querySelector(':scope > .pitchHead')):node.querySelector('.sectionHead,.hpHead,.mp-sectionbar,.tp90Head,h4,h3');
    const button=document.createElement('button');button.type='button';button.className='vxShareButton';button.innerHTML=icon;button.title='Share as PNG';button.setAttribute('aria-label','Share '+titleOf(node)+' as PNG');
    button.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();openShare(node,button)});
-   if(home&&pitch){button.classList.add('vxPitchShare');pitch.prepend(button)}
+   if(home&&homeMount&&pitch){
+     button.classList.add('vxPitchShare');
+     if(homeActions&&homeMount===homeActions)homeActions.append(button);
+     else homeMount.prepend(button);
+   }
    else if(head&&!head.matches('h3,h4'))head.append(button);else{node.classList.add('vxShareAnchor');button.classList.add('vxShareCorner');node.append(button)}
    targets.set(node,button);
  }
