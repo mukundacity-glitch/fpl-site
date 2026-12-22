@@ -6120,11 +6120,21 @@ html[data-theme="light"] .vx-act-chip {
   }
 }
 
-/* Right Action Stack (SWAP / TRANSFER / PROFILE / COMPARE) */
+/* Right Action Stack (SWAP / TRANSFER / PROFILE / COMPARE; or PROFILE / COMPARE on Home) */
 .vx-act-buttons {
   display: flex;
   flex-direction: column;
   gap: 7px;
+}
+
+.vx-act-buttons.is-two {
+  justify-content: center;
+  gap: 9px;
+}
+
+.vx-act-buttons.is-two .vx-act-btn {
+  min-height: 44px;
+  font-size: 13px;
 }
 
 .vx-act-btn {
@@ -8547,5 +8557,624 @@ html[data-theme="light"] .vx-prof-tbl th {
     transition: none !important;
   }
 }
+
+/* ==========================================================================
+   VORTEX FDR LIGHT-MODE PRESERVATION & PLAN TAB PLAYERS-FORMAT MARKET
+   ========================================================================== */
+.vx-umodal-card .vortex-fdr,
+#manualplan .vx-mp-panel .vortex-fdr,
+.vx-cmp-fxchip.vfdrUnknown {
+  filter: none !important;
+}
+
+.vx-cmp-fxchip.vfdrUnknown {
+  background: #8796a8 !important;
+  color: #0b1015 !important;
+}
+
+#manualplan .mp-market.vx-mp-upgraded {
+  padding: 0 !important;
+  background: transparent !important;
+  border: 0 !important;
+  overflow: visible !important;
+}
+
+#manualplan .vx-mp-panel {
+  border-radius: 14px;
+  border: 1px solid var(--ds-border);
+  background: var(--ds-surface);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  font-size: 13px;
+}
+
+#manualplan .vx-mp-headrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px 6px;
+}
+
+#manualplan .vx-mp-headrow h2 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+#manualplan .vx-mp-headrow .vx-subtitle {
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--ds-text-muted);
+}
+
+#manualplan .vx-mp-sortbadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.34);
+  color: #38BDF8;
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+html[data-theme="light"] #manualplan .vx-mp-sortbadge {
+  background: #E0F2FE;
+  border-color: #7DD3FC;
+  color: #0369A1;
+}
+
+@media (prefers-color-scheme: light) {
+  html:not([data-theme="dark"]) #manualplan .vx-mp-sortbadge {
+    background: #E0F2FE;
+    border-color: #7DD3FC;
+    color: #0369A1;
+  }
+}
+
+/* Toolbar & Controls matching #players */
+#manualplan .vx-mp-panel .vx-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 6px 12px 10px;
+  border-bottom: 1px solid var(--ds-border);
+}
+
+#manualplan .vx-mp-panel .vx-tabs {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  gap: 5px;
+  padding-bottom: 3px;
+}
+
+#manualplan .vx-mp-panel .vx-tabs .vx-btn {
+  flex: 0 0 auto;
+}
+
+#manualplan .vx-mp-panel .vx-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+#manualplan .vx-mp-panel .vx-btn {
+  min-height: 32px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--ds-border-control);
+  background: var(--ds-surface-elevated);
+  color: var(--ds-text);
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#manualplan .vx-mp-panel .vx-btn.primary {
+  background: #0284C7;
+  border-color: #0284C7;
+  color: #FFFFFF;
+}
+
+#manualplan .vx-mp-panel .vx-seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--ds-bg-deep);
+  border: 1px solid var(--ds-border-control);
+}
+
+#manualplan .vx-mp-panel .vx-seg .vx-btn {
+  min-height: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ds-text-muted);
+}
+
+#manualplan .vx-mp-panel .vx-seg .vx-btn.primary {
+  background: #0284C7;
+  color: #FFFFFF;
+}
+
+#manualplan .vx-mp-searchbox {
+  position: relative;
+  flex: 1 1 190px;
+  min-width: 165px;
+  display: flex;
+  align-items: center;
+}
+
+#manualplan .vx-mp-searchinput {
+  width: 100%;
+  height: 32px;
+  min-height: 32px;
+  padding: 0 28px 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--ds-border-control);
+  background: var(--ds-bg-deep);
+  color: var(--ds-text);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+#manualplan .vx-mp-searchinput:focus {
+  outline: none;
+  border-color: #38BDF8;
+}
+
+#manualplan .vx-mp-clearsearch {
+  position: absolute;
+  right: 5px;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 6px;
+  background: rgba(148, 163, 184, 0.2);
+  color: var(--ds-text);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+
+#manualplan .vx-mp-panel .vx-tools select {
+  height: 32px;
+  min-height: 32px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid var(--ds-border-control);
+  background: var(--ds-bg-deep);
+  color: var(--ds-text);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+#manualplan .vx-mp-panel .vx-extra {
+  padding-top: 4px;
+  gap: 10px;
+}
+
+#manualplan .vx-mp-panel .vx-extra label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--ds-text-muted);
+}
+
+#manualplan .vx-mp-panel .vx-extra input[type="number"] {
+  width: 68px;
+  height: 28px;
+  padding: 0 6px;
+  border-radius: 7px;
+  border: 1px solid var(--ds-border-control);
+  background: var(--ds-bg-deep);
+  color: var(--ds-text);
+  font-size: 12px;
+}
+
+#manualplan .vx-mp-budgetbar {
+  justify-content: space-between;
+  padding-top: 2px;
+}
+
+/* Quick squad replacement bar when adding without a pre-selected OUT player */
+#manualplan .vx-mp-quickout {
+  margin: 4px 12px 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(16, 185, 129, 0.38);
+  background: rgba(16, 185, 129, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+#manualplan .vx-mp-quickhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+#manualplan .vx-mp-quickhead small {
+  display: block;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #34D399;
+}
+
+html[data-theme="light"] #manualplan .vx-mp-quickhead small {
+  color: #059669;
+}
+
+#manualplan .vx-mp-quickhead strong {
+  font-size: 13.5px;
+}
+
+#manualplan .vx-mp-quicklabel {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ds-text-muted);
+}
+
+#manualplan .vx-mp-quicklist {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  gap: 6px;
+}
+
+#manualplan .vx-mp-quickbtn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 7px 9px;
+  border-radius: 9px;
+  border: 1px solid var(--ds-border-control);
+  background: var(--ds-surface-elevated);
+  color: var(--ds-text);
+  cursor: pointer;
+  text-align: left;
+  font-size: 12px;
+}
+
+#manualplan .vx-mp-quickbtn:not(:disabled):hover {
+  border-color: #10B981;
+}
+
+#manualplan .vx-mp-quickbtn.is-warn {
+  opacity: 0.72;
+}
+
+#manualplan .vx-mp-qname b {
+  display: block;
+  font-size: 12.5px;
+}
+
+#manualplan .vx-mp-qname small {
+  font-size: 10.5px;
+  color: var(--ds-text-muted);
+}
+
+#manualplan .vx-mp-qbank {
+  font-family: var(--font-mono, monospace);
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+#manualplan .vx-mp-qbank.is-ok {
+  color: #34D399;
+}
+
+#manualplan .vx-mp-qbank.is-neg {
+  color: #FB7185;
+}
+
+/* Directly scrollable Players-style table inside Plan Market */
+#manualplan .vx-mp-scroll {
+  display: block;
+  overflow: auto !important;
+  max-height: clamp(340px, 64dvh, 760px) !important;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+@media (max-width: 850px) {
+  #manualplan .mp-replace-mode .vx-mp-panel {
+    height: 100%;
+    border-radius: 0;
+  }
+  #manualplan .mp-replace-mode .vx-mp-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none !important;
+  }
+}
+
+#manualplan .vx-mp-table {
+  display: table !important;
+  width: max-content !important;
+  min-width: 100% !important;
+  border-collapse: separate !important;
+  border-spacing: 0 !important;
+  table-layout: auto !important;
+}
+
+#manualplan .vx-mp-table thead th {
+  position: sticky !important;
+  top: 0;
+  z-index: 5;
+  height: auto !important;
+  min-height: 40px;
+  padding: 6px 8px !important;
+  background: var(--ds-surface-elevated) !important;
+  border-bottom: 1px solid var(--ds-border) !important;
+  font-size: 11.5px !important;
+  text-align: center !important;
+  white-space: nowrap !important;
+  text-transform: none !important;
+  letter-spacing: 0 !important;
+}
+
+#manualplan .vx-mp-table thead th .vx-sort {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 750;
+  cursor: pointer;
+  padding: 0;
+}
+
+#manualplan .vx-mp-table thead th .vx-sort small {
+  font-size: 9.5px;
+  font-weight: 600;
+  color: var(--ds-text-muted);
+}
+
+#manualplan .vx-mp-table tbody tr.vx-mp-row {
+  height: 44px !important;
+  min-height: 44px !important;
+}
+
+#manualplan .vx-mp-table tbody tr.vx-mp-row td {
+  height: 44px !important;
+  padding: 4px 8px !important;
+  border-bottom: 1px solid var(--ds-border) !important;
+  background: var(--ds-surface) !important;
+  font-size: 12.5px !important;
+  text-align: center !important;
+  white-space: nowrap !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+}
+
+#manualplan .vx-mp-table tbody tr.vx-mp-row:hover td {
+  background: var(--ds-surface-hover) !important;
+}
+
+#manualplan .vx-mp-table th.vx-sorted,
+#manualplan .vx-mp-table td.vx-sorted {
+  background: color-mix(in srgb, var(--ds-cyan, #38BDF8) 10%, var(--ds-surface)) !important;
+  color: var(--ds-cyan, #38BDF8) !important;
+}
+
+html[data-theme="light"] #manualplan .vx-mp-table th.vx-sorted,
+html[data-theme="light"] #manualplan .vx-mp-table td.vx-sorted {
+  background: rgba(2, 132, 199, 0.08) !important;
+  color: #0369A1 !important;
+}
+
+#manualplan .vx-mp-table th:first-child,
+#manualplan .vx-mp-table td.vx-mp-player {
+  position: sticky !important;
+  left: 0;
+  z-index: 3;
+  width: 244px !important;
+  min-width: 244px !important;
+  max-width: 244px !important;
+  text-align: left !important;
+  box-shadow: 2px 0 0 var(--ds-border);
+}
+
+#manualplan .vx-mp-table th:first-child {
+  z-index: 6;
+  background: var(--ds-surface-elevated) !important;
+}
+
+#manualplan .vx-mp-table tbody tr.mp-owned-row td.vx-mp-player {
+  box-shadow: inset 3px 0 0 #10B981, 2px 0 0 var(--ds-border);
+}
+
+#manualplan .vx-mp-cellwrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+}
+
+#manualplan .vx-mp-pickmain {
+  display: flex !important;
+  align-items: center !important;
+  gap: 7px !important;
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  padding: 2px 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  color: inherit !important;
+  text-align: left !important;
+  cursor: pointer;
+}
+
+#manualplan .vx-mp-pickmain .vx-photo {
+  width: 28px !important;
+  height: 32px !important;
+  object-fit: cover;
+  object-position: top center;
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+
+#manualplan .vx-mp-pickmain span {
+  min-width: 0;
+  overflow: hidden;
+  display: block;
+}
+
+#manualplan .vx-mp-pickmain strong {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 750;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#manualplan .vx-mp-pickmain small {
+  display: block;
+  font-size: 10.5px;
+  color: var(--ds-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#manualplan .vx-mp-cellwrap .mp-infobtn {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 6px;
+  border: 1px solid var(--ds-border-control);
+  background: var(--ds-surface-elevated);
+  color: #38BDF8;
+  font-size: 13px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+html[data-theme="light"] #manualplan .vx-mp-cellwrap .mp-infobtn {
+  color: #0284C7;
+}
+
+#manualplan .vx-mp-addbtn {
+  min-height: 26px !important;
+  height: 26px !important;
+  padding: 0 8px !important;
+  border-radius: 7px !important;
+  border: 1px solid rgba(16, 185, 129, 0.45) !important;
+  background: rgba(16, 185, 129, 0.16) !important;
+  color: #34D399 !important;
+  font-size: 11px !important;
+  font-weight: 800 !important;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+#manualplan .vx-mp-addbtn:hover {
+  background: #10B981 !important;
+  border-color: #10B981 !important;
+  color: #FFFFFF !important;
+}
+
+html[data-theme="light"] #manualplan .vx-mp-addbtn {
+  background: #ECFDF5 !important;
+  border-color: #10B981 !important;
+  color: #047857 !important;
+}
+
+#manualplan .vx-mp-ownedtag {
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(148, 163, 184, 0.18);
+  color: var(--ds-text-muted);
+  font-size: 10px;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+#manualplan .vx-mp-totxp {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: 7px;
+  background: rgba(56, 189, 248, 0.14);
+  font-family: var(--font-mono, monospace);
+  font-weight: 850;
+}
+
+html[data-theme="light"] #manualplan .vx-mp-totxp {
+  background: #E0F2FE;
+  color: #0369A1;
+}
+
+#manualplan .vx-mp-fxstrip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+#manualplan .vx-mp-fxstrip .mp-fx {
+  min-width: 44px;
+  text-align: center;
+  font-size: 10px;
+  padding: 3px 4px;
+  border-radius: 5px;
+}
+
+#manualplan .vx-mp-loadmore {
+  padding: 10px 12px;
+  text-align: center;
+  border-top: 1px solid var(--ds-border);
+}
+
+@media (max-width: 650px) {
+  #manualplan .vx-mp-table th:first-child,
+  #manualplan .vx-mp-table td.vx-mp-player {
+    width: 194px !important;
+    min-width: 194px !important;
+    max-width: 194px !important;
+  }
+  #manualplan .vx-mp-pickmain .vx-photo {
+    width: 24px !important;
+    height: 28px !important;
+  }
+  #manualplan .vx-mp-pickmain strong {
+    font-size: 11.5px;
+  }
+  #manualplan .vx-mp-addbtn {
+    padding: 0 6px !important;
+    font-size: 10.5px !important;
+  }
+}
+
 
 
