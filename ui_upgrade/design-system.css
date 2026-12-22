@@ -5469,3 +5469,43 @@ html[data-theme="light"] #manualplan .mp-pitch .mp-bench {
   color: #FFFFFF !important;
 }
 
+/* ==========================================================================
+   SHARED COMMUNITY STRIP — TWO-ROW DATA & IMAGE NOTE (DARK + WHITE CONTRAST)
+   ========================================================================== */
+#vxCommunityStrip {
+  margin-bottom: 4px !important;
+}
+
+.vx-soc-note {
+  margin: 0 0 8px;
+  padding: 4px 10px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  text-align: center;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.vx-soc-note p {
+  margin: 0 !important;
+  padding: 0 !important;
+  font-family: var(--font-body) !important;
+  font-size: clamp(10.5px, 0.8vw, 11.5px) !important;
+  font-weight: 500 !important;
+  font-style: italic !important;
+  line-height: 1.4 !important;
+  letter-spacing: 0.01em !important;
+  color: #94A3B8 !important;
+  overflow-wrap: anywhere;
+}
+
+@media (prefers-color-scheme: light) {
+  html:not([data-theme="dark"]) .vx-soc-note p {
+    color: #475569 !important;
+  }
+}
+
+html[data-theme="light"] .vx-soc-note p {
+  color: #475569 !important;
+}

@@ -189,7 +189,7 @@ def apply(page):
     anchor = '</main>\n<nav class="footer">'
     if page.count(anchor) != 1:
         raise RuntimeError("Shared community insertion changed")
-    page = page.replace(anchor, '<nav id="vxCommunityStrip" aria-label="VORTEX COMMUNITY"></nav>'+anchor, 1)
+    page = page.replace(anchor, '<nav id="vxCommunityStrip" aria-label="VORTEX COMMUNITY"></nav><div class="vx-soc-note" role="note"><p>FPL VORTEX | Independent, data-driven Fantasy Premier League analytics. Official FPL data and independent VORTEX mathematical projections.</p><p>Forecasts are estimates, not guarantees. Not affiliated with or endorsed by the Premier League. Third-party imagery and trademarks belong to their respective rights holders.</p></div>'+anchor, 1)
     # Presentation-only cleanup after all existing page templates are applied.
     notes = {
         "Actual official FPL statistics. AVG = earlier played gameweeks; — = no appearance or missing data.": "",
