@@ -5509,3 +5509,192 @@ html[data-theme="light"] #manualplan .mp-pitch .mp-bench {
 html[data-theme="light"] .vx-soc-note p {
   color: #475569 !important;
 }
+
+/* ==========================================================================
+   TOP PERFORMERS — PREMIUM METRIC TAB CAROUSEL (LEFT / RIGHT ARROWS)
+   ========================================================================== */
+#fixtureinsights #homeTop .vxMetricCarousel {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 4px;
+  height: 32px;
+  min-height: 32px;
+  max-height: 32px;
+  border-bottom: 1px solid var(--ds-border);
+  background: var(--ds-surface);
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+#fixtureinsights #homeTop .vxMetricCarousel::before,
+#fixtureinsights #homeTop .vxMetricCarousel::after {
+  content: '';
+  position: absolute;
+  top: 1px;
+  bottom: 1px;
+  width: 22px;
+  pointer-events: none;
+  z-index: 2;
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+
+#fixtureinsights #homeTop .vxMetricCarousel::before {
+  left: 28px;
+  background: linear-gradient(90deg, var(--ds-surface) 0%, transparent 100%);
+}
+
+#fixtureinsights #homeTop .vxMetricCarousel::after {
+  right: 28px;
+  background: linear-gradient(270deg, var(--ds-surface) 0%, transparent 100%);
+}
+
+#fixtureinsights #homeTop .vxMetricCarousel[data-can-left="1"]::before,
+#fixtureinsights #homeTop .vxMetricCarousel[data-can-right="1"]::after {
+  opacity: 1;
+}
+
+#fixtureinsights #homeTop .vxMetricCarousel .vxInsightMetricTabs {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  height: 30px !important;
+  min-height: 30px !important;
+  max-height: 30px !important;
+  padding: 0 2px !important;
+  margin: 0 !important;
+  border: 0 !important;
+  border-bottom: 0 !important;
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  gap: 4px !important;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  scrollbar-width: none !important;
+  -webkit-overflow-scrolling: touch;
+  scroll-behavior: smooth;
+  box-sizing: border-box !important;
+}
+
+#fixtureinsights #homeTop .vxMetricCarousel .vxInsightMetricTabs::-webkit-scrollbar {
+  display: none !important;
+}
+
+#fixtureinsights #homeTop .vxMetricCarousel .vxInsightMetricTabs button {
+  flex: 0 0 auto !important;
+  white-space: nowrap !important;
+  height: 22px !important;
+  min-height: 22px !important;
+  padding: 0 8px !important;
+  border-radius: 999px !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.015em !important;
+  line-height: 1 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out) !important;
+}
+
+#fixtureinsights #homeTop .vxMetricCarousel .vxInsightMetricTabs button:not([aria-pressed="true"]):hover {
+  background: #DC2626 !important;
+  border-color: #DC2626 !important;
+  color: #FFFFFF !important;
+}
+
+#fixtureinsights #homeTop .vxMetricArrow {
+  flex: 0 0 22px;
+  width: 22px;
+  height: 22px;
+  min-width: 22px;
+  min-height: 22px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--ds-border-control);
+  background: var(--ds-surface-elevated);
+  color: var(--ds-text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 3;
+  box-shadow: var(--shadow-sm);
+  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
+}
+
+#fixtureinsights #homeTop .vxMetricArrow svg {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.35;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  display: block;
+}
+
+#fixtureinsights #homeTop .vxMetricArrow:not(:disabled):hover {
+  background: #DC2626 !important;
+  border-color: #DC2626 !important;
+  color: #FFFFFF !important;
+  transform: scale(1.06);
+}
+
+#fixtureinsights #homeTop .vxMetricArrow:not(:disabled):active {
+  transform: scale(0.94);
+}
+
+#fixtureinsights #homeTop .vxMetricArrow:disabled,
+#fixtureinsights #homeTop .vxMetricArrow[aria-disabled="true"] {
+  opacity: 0.28;
+  cursor: default;
+  box-shadow: none;
+}
+
+#fixtureinsights #homeTop .vxMetricArrow:focus-visible {
+  outline: 2px solid var(--ds-border-focus);
+  outline-offset: 1px;
+}
+
+@media (max-width: 960px) {
+  #fixtureinsights #homeTop .vxMetricCarousel {
+    height: 36px;
+    min-height: 36px;
+    max-height: 36px;
+    padding: 0 5px;
+    gap: 5px;
+  }
+
+  #fixtureinsights #homeTop .vxMetricCarousel .vxInsightMetricTabs {
+    height: 34px !important;
+    min-height: 34px !important;
+    max-height: 34px !important;
+  }
+
+  #fixtureinsights #homeTop .vxMetricCarousel .vxInsightMetricTabs button {
+    height: 26px !important;
+    min-height: 26px !important;
+    padding: 0 9px !important;
+    font-size: 11.5px !important;
+  }
+
+  #fixtureinsights #homeTop .vxMetricArrow {
+    flex: 0 0 26px;
+    width: 26px;
+    height: 26px;
+    min-width: 26px;
+    min-height: 26px;
+  }
+
+  #fixtureinsights #homeTop .vxMetricCarousel::before {
+    left: 34px;
+  }
+
+  #fixtureinsights #homeTop .vxMetricCarousel::after {
+    right: 34px;
+  }
+}
+

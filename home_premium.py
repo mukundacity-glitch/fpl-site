@@ -571,10 +571,66 @@ function vxInsightPlayer(p,teams,detail){
  return '<div class="vxInsightIdentity">'+imgTag(p,'homePortrait')+'<div><b>'+esc(p.web_name)+'</b><span>'+
    (team?teamBadge(team):'')+esc(position)+(detail?' · '+esc(detail):'')+'</span></div></div>';
 }
+function vxMetricSyncArrows(track){
+ if(!track||!track.clientWidth)return;
+ const wrap=track.closest('.vxMetricCarousel');
+ if(!wrap)return;
+ const maxScroll=Math.max(0,track.scrollWidth-track.clientWidth);
+ const canLeft=track.scrollLeft>2;
+ const canRight=track.scrollLeft<maxScroll-2;
+ wrap.dataset.canLeft=canLeft?'1':'0';
+ wrap.dataset.canRight=canRight?'1':'0';
+ const prev=wrap.querySelector('.vxMetricArrow-prev'),next=wrap.querySelector('.vxMetricArrow-next');
+ if(prev){prev.disabled=!canLeft;prev.setAttribute('aria-disabled',String(!canLeft))}
+ if(next){next.disabled=!canRight;next.setAttribute('aria-disabled',String(!canRight))}
+}
+function vxMetricScroll(btn,dir){
+ const track=btn?.closest('.vxMetricCarousel')?.querySelector('.vxInsightMetricTabs');
+ if(!track)return;
+ const step=Math.max(120,Math.round(track.clientWidth*0.72));
+ const target=Math.max(0,Math.min(track.scrollWidth-track.clientWidth,track.scrollLeft+dir*step));
+ HOME.metricScrollLeft=target;
+ track.scrollTo({left:target,behavior:'smooth'});
+ setTimeout(()=>vxMetricSyncArrows(track),180);
+ setTimeout(()=>vxMetricSyncArrows(track),380);
+}
+function vxMetricRestore(){
+ const track=document.querySelector('#fixtureinsights #homeTop .vxInsightMetricTabs');
+ if(!track)return;
+ if(!track.dataset.vxScrollBound){
+  track.dataset.vxScrollBound='1';
+  track.addEventListener('scroll',()=>{HOME.metricScrollLeft=track.scrollLeft;vxMetricSyncArrows(track)},{passive:true});
+  if(typeof ResizeObserver!=='undefined'){
+   const ro=new ResizeObserver(()=>vxMetricSyncArrows(track));
+   ro.observe(track);
+  }
+ }
+ if(Number.isFinite(HOME.metricScrollLeft)){
+  track.scrollLeft=Math.max(0,Math.min(track.scrollWidth-track.clientWidth,HOME.metricScrollLeft));
+ }
+ const active=track.querySelector('button[aria-pressed="true"]');
+ if(active){
+  const tRect=track.getBoundingClientRect(),aRect=active.getBoundingClientRect();
+  if(aRect.left<tRect.left+6)track.scrollLeft-=tRect.left+6-aRect.left;
+  else if(aRect.right>tRect.right-6)track.scrollLeft+=aRect.right-(tRect.right-6);
+  HOME.metricScrollLeft=track.scrollLeft;
+ }
+ vxMetricSyncArrows(track);
+ if(!window.__vxMetricResizeBound){
+  window.__vxMetricResizeBound=true;
+  window.addEventListener('resize',()=>{
+   const el=document.querySelector('#fixtureinsights #homeTop .vxInsightMetricTabs');
+   if(el)vxMetricSyncArrows(el);
+  },{passive:true});
+ }
+}
 function vxInsightTopMode(key,value){
+ const prevTrack=document.querySelector('#fixtureinsights #homeTop .vxInsightMetricTabs');
+ if(prevTrack)HOME.metricScrollLeft=prevTrack.scrollLeft;
  if(key==='scope'&&['gw','season'].includes(value))HOME.insightScope=value;
  if(key==='metric'&&HOME_STATS.some(m=>m[0]===value))HOME.insightMetric=value;
- homeRender()
+ homeRender();
+ requestAnimationFrame(vxMetricRestore);
 }
 function vxInsightSelectCard(button){
  const card=button.dataset.cardView,root=button.closest('#fixtureinsights');
@@ -625,10 +681,15 @@ function vxRenderInsightCards(players,teams,events){
  const per90=r=>{const minutes=stat(r.p,'minutes');return key==='points'&&minutes>0?(r.value*90/minutes).toFixed(2)+' / 90':''};
  const ownership=p=>mpNum(p.selected_by_percent)==null?'':Number(p.selected_by_percent).toFixed(1)+'%';
  vxHomePut($('#homeTop'),'<div class="hp vxInsightCard"><div class="vxInsightHead"><h3>Top Performers</h3><div class="vxInsightTabs">'+scopeButtons+'</div></div>'+
+   '<div class="vxMetricCarousel" data-can-left="0" data-can-right="1">'+
+   '<button type="button" class="vxMetricArrow vxMetricArrow-prev" aria-label="Scroll metrics left" title="Previous stats" onclick="vxMetricScroll(this,-1)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>'+
    '<div class="vxInsightTabs vxInsightMetricTabs" role="group" aria-label="Performance metric">'+metricButtons+'</div>'+
+   '<button type="button" class="vxMetricArrow vxMetricArrow-next" aria-label="Scroll metrics right" title="More stats" onclick="vxMetricScroll(this,1)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>'+
+   '</div>'+
    vxInsightRanked(topRows,topRows[0]?.value||1,r=>vxInsightPlayer(r.p,teams,ownership(r.p)),fmt,per90,
      isGW&&!HOME.gs?'Gameweek stats are loading.':'No published values for this metric.')+
    '<div class="vxInsightFoot"><button type="button" class="vxInsightLink" onclick="showTab(&quot;players&quot;)">See all player stats</button></div></div>');
+ requestAnimationFrame(vxMetricRestore);
 
  const priceRows=valid.map(p=>{
    const q=vxOfficialPrice(p);
