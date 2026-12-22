@@ -1,19 +1,29 @@
-"""Plan-only hosted pitch action and transfer summary improvements."""
+"""Plan-only workspace: 4K layout, 3 named drafts + comparison, Home Manager ID auto-sync, Save + Save Next Week, and 5-GW FDR table."""
 
 
 def apply(page):
-    old="if(!MP.subId)return mpProfile(id,'plan');"
-    if page.count(old)!=1:
+    old = "if(!MP.subId)return mpProfile(id,'plan');"
+    if page.count(old) != 1:
         raise RuntimeError("Plan pitch click anchor changed")
-    page=page.replace(old,"if(!MP.subId)return mpPlayer(id,true);",1)
+    page = page.replace(old, "if(!MP.subId)return mpPlayer(id,true);", 1)
+
     def once(old, new):
         nonlocal page
         if page.count(old) != 1:
             raise RuntimeError("Plan range integration anchor changed: " + old[:80])
         page = page.replace(old, new, 1)
-    # Clean the hosted Plan controls and state; retain existing xPts data.
-    once("tab:'players',detail:true,subId:0", "tab:'players',subId:0")
-    once('<div class="mp-controls"><button class="btn" onclick="MP.detail=!MP.detail;renderManualPlan()">' + "$" + "{MP.detail?'Hide':'Show'} 10-GW xPts columns</button></div>", "")
+
+    # Extend MP state cleanly for Team filter, Draft Store, Rename & Compare modals.
+    once(
+        "tab:'players',detail:true,subId:0",
+        "tab:'players',team:'ALL',subId:0,store:null,activeDraftId:'d1',renamingId:'',lastSavedAt:0,syncing:false",
+    )
+    once(
+        '<div class="mp-controls"><button class="btn" onclick="MP.detail=!MP.detail;renderManualPlan()">'
+        + "$"
+        + "{MP.detail?'Hide':'Show'} 10-GW xPts columns</button></div>",
+        "",
+    )
     once(":'Tap a player on the pitch to replace, swap or assign captaincy.'", ":''")
     once(":'Tap a player to substitute, transfer or select captain.'", ":''")
     once("#manualplan .mp-fixturepanel .matrixSwipe{margin:3px 6px;font-size:10px}", "")
@@ -22,90 +32,172 @@ def apply(page):
     once("${bench===0?'GK':'B'+bench}", "${p.position==='GK'?'GKP':p.position}")
     once(".mp-xp,.mp-arm{", ".mp-arm{")
     once("${mpFixture(p,w.i)}</button>`}", "${mpCardForecasts(p,w)}</button>`}")
-    once("function mpBuy(id){let out=MP.out,w=MP.weeks[MP.wi];if(!out)return;let p=MP.data.candidates.find(x=>x.id===id);if(!p)return;if(mpChange(d=>{let s=mpStep(d);s.actions.push({out,in:id});if(s.xi)s.xi=s.xi.map(x=>x===out?id:x);if(s.bench)s.bench=s.bench.map(x=>x===out?id:x);if(s.cap===out)s.cap=id;if(s.vice===out)s.vice=id})){MP.out=0;MP.pos='ALL';MP.page=0;MP.withinBudget=false;renderManualPlan();document.querySelector('#manualplan .mp-pitch')?.scrollIntoView({block:'nearest',behavior:'smooth'});toast('Transfer added to local draft')}}", "function mpBuy(id){let out=MP.out,w=MP.weeks[MP.wi];if(!out)return;let p=MP.data.candidates.find(x=>x.id===id);if(!p)return;let prev={out:MP.out,pos:MP.pos,page:MP.page,withinBudget:MP.withinBudget};MP.out=0;MP.pos='ALL';MP.page=0;MP.withinBudget=false;if(mpChange(d=>{let s=mpStep(d);(s.actions||(s.actions=[])).push({out,in:id});if(s.switches)mpRemapSwitches(s,x=>x===out?id:x);if(s.xi)s.xi=s.xi.map(x=>x===out?id:x);if(s.bench)s.bench=s.bench.map(x=>x===out?id:x);if(s.cap===out)s.cap=id;if(s.vice===out)s.vice=id})){document.querySelector('#manualplan .mp-pitch')?.scrollIntoView({block:'nearest',behavior:'smooth'});toast('Transfer added to local draft')}else{Object.assign(MP,prev);renderManualPlan()}}")
-    once("if(w.vice===out)s.vice=inp})){closeModal()}", "if(w.vice===out)s.vice=inp;mpRecordSwitch(s,out,inp)})){closeModal()}")
-    once("${w.n}/${w.ft}</b><small>Transfers</small>", "${w.remainingFt}</b><small title=\"${w.ft} starting FT · ${w.n} moves · ${w.nextFt} next GW\">Free transfers left</small>")
-    once("Build your next ten.</h2><p>Manual squad planning · Your decisions, your route.</p>", "Build your next ten.</h2><p>Manual squad planning · Your decisions, your route.</p>${mpPlanIds()}")
-    # The global brand remains unchanged on other pages. The Plan-only heading
-    # sits between the brand and theme controls; remove the redundant Plan card.
-    once('<div class="row topActions">', '<h2 class="mp-top-title">Gameweek Planner</h2><div class="row topActions">')
-    start = page.index('<header class="mp-head">', page.index("function renderManualPlan(){"))
-    end = page.index('</header>', start) + len('</header>')
-    page = page[:start] + "$" + "{mpPlanIds()}" + page[end:]
-    once('<div class="mp-controls"><b>GW' + "$" + '{w.gw}</b><div>', '<div class="mp-controls mp-week-controls"><b>GW' + "$" + '{w.gw}</b>' + "$" + '{mpPlanActions()}<div class="mp-chip-controls">')
-    start = page.index('<div class="mp-strip">', page.index("function renderManualPlan(){"))
-    end = page.index('<div class="mp-source">', start)
-    page = page[:start] + "${mpOutlook()}" + page[end:]
-    # Preserve the reset replay transaction; replace only its browser-native prompt.
-    once("if(!confirm(later?'Clear this week and every later edit?':'Reset the entire manual plan to your Home squad?'))return;", "return mpResetDialog(later);}\nfunction mpApplyReset(later=false){")
-    once("MP.out=0;MP.subId=0;MP.pos='ALL';mpChange(d=>{if(later){let gw=MP.weeks[MP.wi].gw;Object.keys(d.steps).filter(k=>+k>=gw).forEach(k=>delete d.steps[k])}else d.steps={}})", "MP.out=0;MP.subId=0;MP.pos='ALL';return mpChange(d=>{if(later){let gw=MP.weeks[MP.wi].gw;Object.keys(d.steps).filter(k=>+k>=gw).forEach(k=>delete d.steps[k])}else d.steps={}})")
+    once(
+        "function mpBuy(id){let out=MP.out,w=MP.weeks[MP.wi];if(!out)return;let p=MP.data.candidates.find(x=>x.id===id);if(!p)return;if(mpChange(d=>{let s=mpStep(d);s.actions.push({out,in:id});if(s.xi)s.xi=s.xi.map(x=>x===out?id:x);if(s.bench)s.bench=s.bench.map(x=>x===out?id:x);if(s.cap===out)s.cap=id;if(s.vice===out)s.vice=id})){MP.out=0;MP.pos='ALL';MP.page=0;MP.withinBudget=false;renderManualPlan();document.querySelector('#manualplan .mp-pitch')?.scrollIntoView({block:'nearest',behavior:'smooth'});toast('Transfer added to local draft')}}",
+        "function mpBuy(id){let out=MP.out,w=MP.weeks[MP.wi];if(!out)return;let p=MP.data.candidates.find(x=>x.id===id);if(!p)return;let prev={out:MP.out,pos:MP.pos,team:MP.team,page:MP.page,withinBudget:MP.withinBudget};MP.out=0;MP.pos='ALL';MP.team='ALL';MP.page=0;MP.withinBudget=false;if(mpChange(d=>{let s=mpStep(d);(s.actions||(s.actions=[])).push({out,in:id});if(s.switches)mpRemapSwitches(s,x=>x===out?id:x);if(s.xi)s.xi=s.xi.map(x=>x===out?id:x);if(s.bench)s.bench=s.bench.map(x=>x===out?id:x);if(s.cap===out)s.cap=id;if(s.vice===out)s.vice=id})){document.querySelector('#manualplan .mp-pitch')?.scrollIntoView({block:'nearest',behavior:'smooth'});toast('Transfer added to '+(mpActiveDraftName()||'draft'))}else{Object.assign(MP,prev);renderManualPlan()}}",
+    )
+    once(
+        "if(w.vice===out)s.vice=inp})){closeModal()}",
+        "if(w.vice===out)s.vice=inp;mpRecordSwitch(s,out,inp)})){closeModal()}",
+    )
+    once(
+        "${w.n}/${w.ft}</b><small>Transfers</small>",
+        "${w.n}/${w.ft}</b><small title=\"${w.ft} available FT · ${w.n} transfers · ${w.nextFt} next GW\">TRANSFERS</small>",
+    )
+    once(
+        "<small>Hit cost</small>",
+        "<small>COSTS</small>",
+    )
+    once(
+        "<small>Bank</small>",
+        "<small>BANK</small>",
+    )
+    once(
+        "<small>Net xPts</small>",
+        "<small>GW xP</small>",
+    )
 
-    # Retain the original candidate filter, pagination and replay entry points.
-    # Replace only the Plan market renderer and its table header.
+    # Remove redundant Team ID input; mount the new top Plan workspace bar (Drafts + Compare + Actions).
+    start = page.index('<header class="mp-head">', page.index("function renderManualPlan(){"))
+    end = page.index("</header>", start) + len("</header>")
+    page = page[:start] + "${mpTopWorkspaceBar(w,src)}" + page[end:]
+
+    # Replace left week controls bar with clean < Gameweek X > + Chips + Grid/List toggle.
+    once(
+        '<div class="mp-controls"><b>GW' + "$" + "{w.gw}</b><div>",
+        '<div class="mp-controls mp-week-controls"><div class="mp-gw-nav"><button type="button" class="mp-nav-btn" aria-label="Previous gameweek" onclick="mpWeek(Math.max(0,MP.wi-1))" '
+        + "${MP.wi===0?'disabled':''}"
+        + '>‹</button><b>Gameweek '
+        + "$"
+        + '{w.gw}</b><button type="button" class="mp-nav-btn" aria-label="Next gameweek" onclick="mpWeek(Math.min(MP.weeks.length-1,MP.wi+1))" '
+        + "${MP.wi>=MP.weeks.length-1?'disabled':''}"
+        + '>›</button></div><div class="mp-chip-controls">',
+    )
+    once(
+        '''${['WC','FH','BB','TC'].map(c=>{let unavailable=(locked[c]||[]).some(g=>(g<=19)===(w.gw<=19))||Object.entries(other).some(([g,s])=>+g!==w.gw&&(+g<=19)===(w.gw<=19)&&s.chip===c);return `<button class="btn ${w.chip===c?'primary':''}" ${unavailable?'disabled':''} onclick="mpChip('${c}')" title="${CHIP_NAMES[c]}">${c}</button>`}).join('')}</div><button class="btn" onclick="MP.pitchList=!MP.pitchList;renderManualPlan()" title="Toggle squad list">${MP.pitchList?'▦':'☰'}</button></div>''',
+        '''${['WC','FH','BB','TC'].map(c=>{let unavailable=(locked[c]||[]).some(g=>(g<=19)===(w.gw<=19))||Object.entries(other).some(([g,s])=>+g!==w.gw&&(+g<=19)===(w.gw<=19)&&s.chip===c);return `<button class="btn mp-chip-btn ${w.chip===c?'primary':''}" ${unavailable?'disabled':''} onclick="mpChip('${c}')" title="${CHIP_NAMES[c]}">${c}</button>`}).join('')}</div><div class="mp-view-seg" role="group" aria-label="Squad view"><button type="button" class="btn ${!MP.pitchList?'primary':''}" onclick="MP.pitchList=false;renderManualPlan()" aria-pressed="${!MP.pitchList}" title="Pitch view">▦ Pitch</button><button type="button" class="btn ${MP.pitchList?'primary':''}" onclick="MP.pitchList=true;renderManualPlan()" aria-pressed="${MP.pitchList}" title="List view">☰ List</button></div></div>''',
+    )
+
+    # Replace strip + source bar with crisp 4K GW strip & status ribbon.
+    start = page.index('<div class="mp-strip">', page.index("function renderManualPlan(){"))
+    end = page.index('<div class="mp-grid">', start)
+    page = page[:start] + "${mpOutlook()}" + page[end:]
+
+    # Clean pitch brand header (VORTEX only, no third-party logos).
+    once(
+        '<div class="mp-pitchbrand"><img src="/logo-icon.png" alt=""> VORTEX <span>GW${w.gw}</span></div>',
+        '<div class="mp-pitchbrand"><span class="mp-brand-pill"><img src="/logo-icon.png" alt="VORTEX"> <span>FPL VORTEX</span></span><span class="mp-brand-pill mp-brand-gw">GW${w.gw} · ${esc(mpActiveDraftName())}</span></div>',
+    )
+
+    # Preserve reset replay transaction with in-app confirmation dialog.
+    once(
+        "if(!confirm(later?'Clear this week and every later edit?':'Reset the entire manual plan to your Home squad?'))return;",
+        "return mpResetDialog(later);}\nfunction mpApplyReset(later=false){",
+    )
+    once(
+        "MP.out=0;MP.subId=0;MP.pos='ALL';mpChange(d=>{if(later){let gw=MP.weeks[MP.wi].gw;Object.keys(d.steps).filter(k=>+k>=gw).forEach(k=>delete d.steps[k])}else d.steps={}})",
+        "MP.out=0;MP.subId=0;MP.pos='ALL';MP.team='ALL';return mpChange(d=>{if(later){let gw=MP.weeks[MP.wi].gw;Object.keys(d.steps).filter(k=>+k>=gw).forEach(k=>delete d.steps[k])}else d.steps={}})",
+    )
+
+    # Upgrade right-hand market panel controls (Tabs, Search + Reset, Pos pills + Teams dropdown + Within Budget, Sliders).
+    mkt_start = page.index('<div class="mp-controls">${[[\'players\',\'Players\']', page.index("function renderManualPlan(){"))
+    mkt_end = page.index('<div class="mp-tablewrap">', mkt_start)
+    new_mkt_controls = (
+        '<div class="mp-controls mp-market-tabs">${[[\'players\',\'Players\'],[\'market\',\'Price Changes\'],[\'injuries\',\'Injuries\']].map(([k,l])=>`<button type="button" class="mp-tabbtn ${MP.tab===k?\'primary\':\'\'}" onclick="MP.tab=\'${k}\';MP.page=0;renderManualPlan()">${l}</button>`).join(\'\')}</div>'
+        '<div class="mp-controls mp-search-row"><input class="input mp-search" placeholder="Search players..." value="${esc(MP.q)}" oninput="mpFilter(\'q\',this.value)"><button type="button" class="btn mp-reset-btn" onclick="mpResetMarketFilters()">↻ Reset</button></div>'
+        '<div class="mp-controls mp-filter-bar"><div class="mp-pos-seg">${[\'ALL\',\'GK\',\'DEF\',\'MID\',\'FWD\'].map(p=>`<button type="button" class="btn ${MP.pos===p?\'primary\':\'\'}" ${out&&p!==out.position?\'disabled\':\'\'} onclick="MP.pos=\'${p}\';MP.page=0;renderManualPlan()">${p===\'ALL\'?\'All\':p}</button>`).join(\'\')}</div>${mpTeamSelect()}<label class="mp-budgettoggle ${out?\'is-active\':\'\'}" title="Filter to players affordable with bank + sale value"><input type="checkbox" ${MP.withinBudget?\'checked\':\'\'} ${!out?\'disabled\':\'\'} onchange="mpFilter(\'withinBudget\',this.checked)"> Within budget</label></div>'
+        '<div class="mp-filters"><label><span>Max Ownership: <b class="mp-filter-val">${MP.maxOwn}%</b></span><input type="range" min="0" max="100" value="${MP.maxOwn}" oninput="this.previousElementSibling.querySelector(\'b\').textContent=this.value+\'%\';mpFilter(\'maxOwn\',+this.value)"></label><label><span>Max Price: <b class="mp-filter-val">${money(MP.maxPrice)}</b></span><input type="range" min="40" max="165" value="${Math.min(165,MP.maxPrice)}" oninput="this.previousElementSibling.querySelector(\'b\').textContent=money(+this.value);mpFilter(\'maxPrice\',+this.value>=165?200:+this.value)"></label></div>'
+        '<p class="mp-notice">${out?`<span>Pick replacement for <b>${esc(out.name)}</b> (${esc(out.position)}) · Budget <b class="${mpAvailable(w,out)<0?\'mp-danger\':\'mp-positive\'}">${money(mpAvailable(w,out))}</b></span>`:MP.tab===\'market\'?\'Live VORTEX price-change watch ranked by transfer velocity.\':MP.tab===\'injuries\'?\'Flagged, doubtful, injured and suspended FPL players.\':\'\'}</p>'
+    )
+    page = page[:mkt_start] + new_mkt_controls + page[mkt_end:]
+
+    # Extend mpDrawMarket with Teams filter + Price Changes & Injuries filtering while keeping existing base filter chain.
     start = page.index("function mpDrawMarket(){")
     end = page.index("function renderManualPlan(){", start)
     old_market = page[start:end]
     marker = ";let val=p=>"
     if old_market.count(marker) != 1:
         raise RuntimeError("Plan candidate filter anchor changed")
-    page = page[:start] + old_market.split(marker)[0] + ";mpRenderMarketRows(root,w,out,owned,arr)}\n" + page[end:]
+    filter_head = old_market.split(marker)[0]
+    filter_head = filter_head.replace(
+        "if(MP.tab==='injuries')arr=arr.filter(p=>p.status&&p.status!=='a');",
+        "if(MP.team!=='ALL')arr=arr.filter(p=>+p.team_id===+MP.team);if(MP.tab==='injuries')arr=arr.filter(p=>(p.status&&p.status!=='a')||(p.chance!=null&&+p.chance<100)||!!(p.news&&p.news.trim()));",
+    )
+    page = page[:start] + filter_head + ";mpRenderMarketRows(root,w,out,owned,arr)}\n" + page[end:]
+
     start = page.index("function mpSort(k){")
     end = page.index("\n", start)
     page = page[:start] + "function mpSort(k){mpMarketSort(k)}" + page[end:]
+
     start = page.index('<div class="mp-tablewrap"><table class="mp-table"><thead>', page.index("function renderManualPlan(){"))
     end = page.index('<tbody id="mpRows">', start)
-    page = page[:start] + '<div class="mp-tablewrap mp-market-wrap"><div class="mp-sectionbar mp-market-sharehead"><span>Player table</span></div><table class="mp-table"><thead id="mpMarketHead">' + "$" + '{mpMarketHeader(w,out)}</thead>' + page[end:]
-    # The transfer summary stays with the pitch; a single fixture matrix spans both columns.
-    once("$" + "{mpTransferSummary(w)}" + "$" + "{mpFixturePanel(w)}", "$" + "{mpTransferSummary(w)}")
-    once('onclick="mpPage(1)">Next ›</button></div></section></div></div>', 'onclick="mpPage(1)">Next ›</button></div></section>' + "$" + '{mpFixturePanel(w)}</div></div>')
-    # Extend the exact Home mode-tab styling to the Plan fixture header only.
+    page = (
+        page[:start]
+        + '<div class="mp-tablewrap mp-market-wrap"><table class="mp-table"><thead id="mpMarketHead">'
+        + "${mpMarketHeader(w,out)}</thead>"
+        + page[end:]
+    )
+
+    # Transfer summary stays with pitch; full-width 5-game FDR panel spans bottom of workspace.
+    once("${mpTransferSummary(w)}${mpFixturePanel(w)}", "${mpTransferSummary(w)}")
+    once(
+        'onclick="mpPage(1)">Next ›</button></div></section></div></div>',
+        'onclick="mpPage(1)">Next ›</button></div></section>${mpFixturePanel(w)}</div></div>',
+    )
+
+    # Extend Home mode-tab styling to the Plan fixture header only.
     import re
-    page = re.sub(r'(?m)^(#pitch \.homeMatrix \.matrixModes[^{}]*|#pitch \.homeMatrix \.vxMatrixTab-[a-z]+)(\{)', lambda m: m.group(1)+','+m.group(1).replace('#pitch .homeMatrix','#manualplan .mp-fixturepanel')+m.group(2), page)
+    page = re.sub(
+        r"(?m)^(#pitch \.homeMatrix \.matrixModes[^{}]*|#pitch \.homeMatrix \.vxMatrixTab-[a-z]+)(\{)",
+        lambda m: m.group(1) + "," + m.group(1).replace("#pitch .homeMatrix", "#manualplan .mp-fixturepanel") + m.group(2),
+        page,
+    )
     start = page.index("function mpFixturePanel(w){")
     end = page.index("function mpStat(", start)
     page = page[:start] + page[end:]
-    # Wrap the original pitch button with sibling quick actions, never nest buttons.
-    page=page.replace("</style></head>",CSS+"\n"+FIXTURE_CSS+"\n"+MARKET_CSS+"\n"+ACTION_CSS+"\n</style></head>",1)
-    return page.replace("</script></body></html>",JS+"\n"+FIXTURE_JS+"\n"+MARKET_JS+"\n"+ACTION_JS+"\n</script></body></html>",1)
+
+    page = page.replace("</style></head>", CSS + "\n" + FIXTURE_CSS + "\n" + MARKET_CSS + "\n" + ACTION_CSS + "\n</style></head>", 1)
+    return page.replace("</script></body></html>", JS + "\n" + FIXTURE_JS + "\n" + MARKET_JS + "\n" + ACTION_JS + "\n</script></body></html>", 1)
 
 
-CSS=r'''
-#manualplan .mp-pitchslot{position:relative;display:flex;justify-content:center;width:clamp(53px,17%,110px);min-width:0}
+CSS = r'''
+#manualplan .mp-pitchslot{position:relative;display:flex;justify-content:center;width:clamp(58px,17.5%,114px);min-width:0}
 #manualplan .mp-pitchslot>.mp-person{width:100%;max-width:none}
-#manualplan .mp-quick{position:absolute;top:24%;z-index:6;border:1px solid #fff9;border-radius:50%;width:30px;height:30px;display:grid;place-items:center;font-size:22px;line-height:1;font-weight:950;padding:0;cursor:pointer;opacity:0;pointer-events:none;transition:opacity .12s}
-#manualplan .mp-quick-out{left:0;background:#ad243c;color:white}
-#manualplan .mp-quick-switch{right:0;background:#ffcf56;color:#142031}
+#manualplan .mp-quick{position:absolute;top:22%;z-index:6;border:1px solid #fff9;border-radius:50%;width:28px;height:28px;display:grid;place-items:center;font-size:19px;line-height:1;font-weight:900;padding:0;cursor:pointer;opacity:0;pointer-events:none;transition:opacity .12s,transform .12s}
+#manualplan .mp-quick-out{left:0;background:#e11d48;color:#fff}
+#manualplan .mp-quick-switch{right:0;background:#fbbf24;color:#0f172a}
 #manualplan .mp-pitchslot:hover .mp-quick,#manualplan .mp-pitchslot:focus-within .mp-quick{opacity:1;pointer-events:auto}
+#manualplan .mp-quick:hover{transform:scale(1.08)}
 #manualplan .mp-quick:focus-visible{outline:2px solid #fff;outline-offset:2px}
 @media(hover:none){#manualplan .mp-quick{display:none}}
-@media(max-width:850px){#manualplan .mp-pitchslot{width:18%;max-width:110px}}
-@media(min-width:1800px){#manualplan .mp-pitchslot{width:18%;max-width:130px}}
-#mpPopover.mp-pitch-pop{width:min(1160px,calc(100vw - 16px))!important;max-width:calc(100vw - 16px);max-height:calc(100dvh - 16px);overflow-y:auto;overscroll-behavior:contain;padding:clamp(12px,2vw,34px);border-radius:18px;font-size:clamp(18px,2.1vw,32px)}
+@media(max-width:850px){#manualplan .mp-pitchslot{width:18.5%;max-width:110px}}
+@media(min-width:1800px){#manualplan .mp-pitchslot{width:18.5%;max-width:132px}}
+#mpPopover.mp-pitch-pop{width:min(1160px,calc(100vw - 16px))!important;max-width:calc(100vw - 16px);max-height:calc(100dvh - 16px);overflow-y:auto;overscroll-behavior:contain;padding:clamp(12px,2vw,30px);border-radius:18px;font-size:clamp(17px,1.9vw,28px)}
 #mpPopover.mp-pitch-pop .mp-pophead{gap:12px;flex-wrap:wrap;padding-bottom:14px}
-#mpPopover.mp-pitch-pop .mp-pophead b{font-size:clamp(24px,3vw,48px)!important;min-width:0;overflow-wrap:anywhere}
-#mpPopover.mp-pitch-pop .mp-pophead small{font-size:clamp(17px,2vw,32px)!important;white-space:normal}
-#mpPopover.mp-pitch-pop .mp-pophead .mp-mini{width:clamp(56px,7vw,120px);height:clamp(66px,8vw,136px);object-fit:contain}
-#mpPopover.mp-pitch-pop .mp-close{font-size:clamp(30px,3vw,52px);min-width:44px}
-#mpPopover.mp-pitch-pop .mp-popstats{font-size:clamp(18px,2vw,32px)!important;padding:16px 0;gap:5px}
-#mpPopover.mp-pitch-pop .mp-popstats b{font-size:clamp(24px,3vw,48px)!important}
+#mpPopover.mp-pitch-pop .mp-pophead b{font-size:clamp(22px,2.8vw,42px)!important;min-width:0;overflow-wrap:anywhere}
+#mpPopover.mp-pitch-pop .mp-pophead small{font-size:clamp(15px,1.8vw,28px)!important;white-space:normal}
+#mpPopover.mp-pitch-pop .mp-pophead .mp-mini{width:clamp(54px,6.5vw,108px);height:clamp(62px,7.5vw,122px);object-fit:contain}
+#mpPopover.mp-pitch-pop .mp-close{font-size:clamp(28px,2.8vw,46px);min-width:44px}
+#mpPopover.mp-pitch-pop .mp-popstats{font-size:clamp(16px,1.8vw,28px)!important;padding:14px 0;gap:5px}
+#mpPopover.mp-pitch-pop .mp-popstats b{font-size:clamp(22px,2.8vw,42px)!important}
 #mpPopover.mp-pitch-pop .mp-eight{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:8px 0}
-#mpPopover.mp-pitch-pop .mp-eight>div{min-width:0;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px;text-align:center}
-#mpPopover.mp-pitch-pop .mp-eight strong{display:block;font-size:clamp(16px,1.8vw,27px);margin-bottom:4px}
-#mpPopover.mp-pitch-pop .mp-eight .mp-fx{display:inline-block;font-size:clamp(15px,1.7vw,26px)!important;white-space:normal;padding:5px;max-width:100%}
+#mpPopover.mp-pitch-pop .mp-eight>div{min-width:0;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:7px;text-align:center}
+#mpPopover.mp-pitch-pop .mp-eight strong{display:block;font-size:clamp(14px,1.5vw,22px);margin-bottom:4px}
+#mpPopover.mp-pitch-pop .mp-eight .mp-fx{display:inline-block;font-size:clamp(13px,1.5vw,22px)!important;white-space:normal;padding:5px;max-width:100%}
 #mpPopover.mp-pitch-pop .mp-popactions{gap:8px;padding:10px 0;flex-wrap:wrap}
-#mpPopover.mp-pitch-pop .mp-popactions button{font-size:clamp(24px,3vw,48px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:70px}
-#mpPopover.mp-pitch-pop .mp-popactions button small{font-size:clamp(16px,1.8vw,28px)!important}
+#mpPopover.mp-pitch-pop .mp-popactions button{font-size:clamp(22px,2.6vw,40px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:70px}
+#mpPopover.mp-pitch-pop .mp-popactions button small{font-size:clamp(14px,1.5vw,22px)!important}
 #mpPopover.mp-pitch-pop .mp-action-icon{height:1.25em;min-width:1.3em;display:grid;place-content:center;line-height:.52}
-#mpPopover.mp-pitch-pop .mp-transfer-icon span:first-child{color:#47e0a3}
-#mpPopover.mp-pitch-pop .mp-transfer-icon span:last-child{color:#ff5870}
-#mpPopover.mp-pitch-pop .mp-switch-icon{color:#ffcf56}
+#mpPopover.mp-pitch-pop .mp-transfer-icon span:first-child{color:#34d399}
+#mpPopover.mp-pitch-pop .mp-transfer-icon span:last-child{color:#fb7185}
+#mpPopover.mp-pitch-pop .mp-switch-icon{color:#fbbf24}
 #mpPopover.mp-pitch-pop .mp-transfer-badge,#mpPopover.mp-pitch-pop .mp-switch-badge{padding:5px 10px;border-radius:6px;font-weight:900}
-#mpPopover.mp-pitch-pop .mp-transfer-badge{background:#008f52;color:#fff}
-#mpPopover.mp-pitch-pop .mp-switch-badge{background:#ffcf56;color:#17202b}
-#mpPopover.mp-pitch-pop .mp-poplink{font-size:clamp(18px,2.2vw,34px)!important;padding:12px 5px}
+#mpPopover.mp-pitch-pop .mp-transfer-badge{background:#059669;color:#fff}
+#mpPopover.mp-pitch-pop .mp-switch-badge{background:#fbbf24;color:#0f172a}
+#mpPopover.mp-pitch-pop .mp-poplink{font-size:clamp(16px,1.8vw,26px)!important;padding:10px 5px}
 #manualplan .mp-transfer-summary{height:auto!important;max-height:none!important;overflow:visible!important}
 #manualplan .mp-transfer-pills{display:flex;flex-wrap:wrap;gap:8px;padding:5px 0;align-items:flex-start}
-#manualplan .mp-transfer-summary .mp-transfer-row{display:flex;flex-wrap:nowrap;align-items:center;justify-content:flex-start;gap:7px;border:1px solid var(--line);background:var(--panel2);border-radius:18px;min-height:48px;padding:8px 10px;max-width:100%;width:max-content;height:auto;box-sizing:border-box}
+#manualplan .mp-transfer-summary .mp-transfer-row{display:flex;flex-wrap:nowrap;align-items:center;justify-content:flex-start;gap:7px;border:1px solid var(--line);background:var(--panel2);border-radius:12px;min-height:42px;padding:6px 10px;max-width:100%;width:max-content;height:auto;box-sizing:border-box}
 #manualplan .mp-transfer-row .mp-transfer-out,#manualplan .mp-transfer-row .mp-transfer-in{display:inline-flex;align-items:baseline;gap:4px;white-space:nowrap;flex:0 0 auto}
 #manualplan .mp-transfer-row .mp-transfer-price{display:inline;flex:none}
 #manualplan .mp-transfer-row>span[aria-hidden],#manualplan .mp-transfer-row .mp-transfer-reset{flex:none}
@@ -113,14 +205,14 @@ CSS=r'''
 #manualplan .mp-transfer-row.mp-transfer-narrow{width:100%;flex-wrap:wrap;gap:4px 7px}
 #manualplan .mp-transfer-row.mp-transfer-narrow .mp-transfer-out,#manualplan .mp-transfer-row.mp-transfer-narrow .mp-transfer-in{max-width:100%;white-space:normal;flex-wrap:wrap;overflow-wrap:anywhere}
 #manualplan .mp-transfer-row.mp-transfer-narrow .mp-transfer-reset{margin-left:auto}
-#manualplan .mp-transfer-row .mp-transfer-out{color:#ff6577;font-weight:850}
-#manualplan .mp-transfer-row .mp-transfer-in{color:#43e4a0;font-weight:850}
+#manualplan .mp-transfer-row .mp-transfer-out{color:#fb7185;font-weight:800}
+#manualplan .mp-transfer-row .mp-transfer-in{color:#34d399;font-weight:800}
 #manualplan .mp-transfer-row .mp-transfer-price{color:var(--muted);font-weight:700;white-space:nowrap}
-#manualplan .mp-transfer-row .mp-transfer-reset{background:none;border:0;color:var(--muted);font-size:24px;font-weight:800;min-width:32px;min-height:32px;cursor:pointer}
+#manualplan .mp-transfer-row .mp-transfer-reset{background:none;border:0;color:var(--muted);font-size:20px;font-weight:800;min-width:28px;min-height:28px;cursor:pointer}
 @media(max-width:600px){#mpPopover.mp-pitch-pop .mp-eight{grid-template-columns:repeat(2,minmax(0,1fr))}#mpPopover.mp-pitch-pop .mp-popactions button{min-width:58px}#manualplan .mp-transfer-summary .mp-transfer-row{border-radius:9px;gap:5px}}
 '''
 
-JS=r'''
+JS = r'''
 // Reuse original Plan pitch, imagery and swap/transfer logic.
 const mpOriginalCard=mpCard,mpOriginalPlayer=mpPlayer;
 mpCard=function(p,w,bench=-1){
@@ -151,7 +243,6 @@ mpPlayer=function(id,pitch=false){
    if(transfer){transfer.classList.remove('mp-danger');transfer.innerHTML='<span class="mp-action-icon mp-transfer-icon" aria-hidden="true"><span>←</span><span>→</span></span><small class="mp-transfer-badge">TRANSFER</small>';actions.insertBefore(transfer,swap||null)}
    if(swap)swap.innerHTML='<span class="mp-action-icon mp-switch-icon" aria-hidden="true">⟳</span><small class="mp-switch-badge">SWITCH</small>'
  }
- // Center enlarged popup and keep it within the visible viewport.
  box.style.left=Math.max(8,(innerWidth-box.offsetWidth)/2)+'px';
  box.style.top=Math.max(8,(innerHeight-box.offsetHeight)/2)+'px';
  box.querySelector('.mp-close')?.focus({preventScroll:true});
@@ -170,8 +261,6 @@ function mpUndoTransfer(outId){
  if(!chain)return;
  const ids=new Set(w.moves.filter((m,i)=>chain.indices.includes(i)).map(m=>m.in_id));
  const removed=new Set(chain.indices);
- // Re-map references to the original player; replay validates every future GW.
- // A conflicting later transfer is rejected transactionally rather than deleted.
  if(mpChange(d=>{
     const s=d.steps[w.gw];if(!s)throw Error('Transfer no longer exists');
     s.actions=(s.actions||[]).filter((_,i)=>!removed.has(i));
@@ -189,15 +278,13 @@ function mpUndoTransfer(outId){
       if(step.sales)for(const id of ids)delete step.sales[id]
     }
  })){
-   MP.out=0;MP.subId=0;MP.pos='ALL';MP.page=0;MP.withinBudget=false;renderManualPlan();toast('Transfer reset')
+   MP.out=0;MP.subId=0;MP.pos='ALL';MP.team='ALL';MP.page=0;MP.withinBudget=false;renderManualPlan();toast('Transfer reset')
  }
 }
 function mpFitTransferRows(){
  const root=document.querySelector('#manualplan.active .mp-transfer-pills');if(!root)return;
  for(const row of root.querySelectorAll('.mp-transfer-row')){
    row.classList.remove('mp-transfer-narrow');
-   // Keep every transfer atomic. Fall back to two lines only when its full
-   // content physically cannot fit, rather than overlap or shrink fonts.
    if(row.scrollWidth>row.clientWidth+1)row.classList.add('mp-transfer-narrow')
  }
 }
@@ -241,116 +328,83 @@ document.addEventListener('click',e=>{
 '''
 
 
-# Plan-only half-page club fixture matrix; retain the canonical palette.
-FIXTURE_CSS=r'''
-
-html[data-theme=light] #manualplan .mp-pitch{filter:hue-rotate(180deg) invert(1)}
-html[data-theme=light] #manualplan .mp-pitch img{filter:none}
-#manualplan .mp-pitch .mp-pitchbrand{padding-right:48px}
-#manualplan .mp-pitch .mp-name .vxOneName{white-space:normal;overflow-wrap:anywhere;overflow:visible;font-size:clamp(9px,13cqi,15px)}
-#manualplan .mp-field .mp-line:first-child{position:relative}
-#manualplan .mp-field .mp-line:first-child:before{content:'';position:absolute;inset:8% 42% 55%;border:2px solid #fffc;background:repeating-linear-gradient(45deg,#fff6 0 1px,transparent 1px 7px),repeating-linear-gradient(-45deg,#fff6 0 1px,transparent 1px 7px)}
-#manualplan .mp-field .mp-line:first-child:after{content:'';position:absolute;inset:44% 17% auto;border-top:2px solid #fffd;z-index:-1}
-#manualplan .mp-pitch{background:linear-gradient(120deg,#08f0ff,#6479ff 68%,#904cff)}
-#manualplan .mp-field{gap:clamp(9px,1.3vw,24px);padding:4px 2px 12px;border:0;background:none}
-#manualplan .mp-field:before{inset:0 -4px -4px;clip-path:polygon(14% 5%,86% 5%,100% 78%,100% 100%,0 100%,0 78%);border:0;background:linear-gradient(transparent 79%,#fffd 79% 79.4%,transparent 79.4%),repeating-linear-gradient(#5db867 0 10%,#53ac5d 10% 20%)}
-#manualplan .mp-field:after{top:79%;width:22%;aspect-ratio:1.65;border-color:#fffd}
-#manualplan .mp-pitch .mp-bench{background:#439b4f;margin:0 -4px -4px;padding:9px 0;border-radius:0;box-shadow:inset 0 90px #ffffff36}
-#manualplan .mp-pitch .mp-slot{color:#37003c;font-size:12px;font-weight:850}
+FIXTURE_CSS = r'''
+#manualplan .mp-horizon-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:2px 0 8px;padding:8px 12px;border-radius:12px;background:var(--panel);border:1px solid var(--line)}
+#manualplan .mp-horizon{display:flex;align-items:center;gap:12px;flex-wrap:wrap;color:var(--muted);font-size:13px;font-weight:600}
+#manualplan .mp-horizon b{color:var(--text);font-weight:800}
+#manualplan .mp-horizon strong{font-size:17px;color:var(--green,#10b981);font-weight:800}
+#manualplan .mp-source-pill{font-size:12px;color:var(--muted);font-weight:600}
+#manualplan .mp-shell .mp-strip{display:flex;gap:8px;padding:4px 2px 10px;scrollbar-width:thin;overflow-x:auto}
+#manualplan .mp-shell .mp-strip button{flex:1 0 112px;min-width:108px;padding:10px 10px 9px;gap:5px;text-align:center;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--text);font-variant-numeric:tabular-nums;cursor:pointer;transition:transform .12s,border-color .15s,box-shadow .15s}
+#manualplan .mp-shell .mp-strip button:hover{transform:translateY(-1px);border-color:var(--cyan,#38bdf8)}
+#manualplan .mp-shell .mp-strip .mp-strip-top{display:flex;align-items:center;justify-content:center;gap:5px;font-size:13px;font-weight:800}
+#manualplan .mp-shell .mp-strip .mp-strip-sub{display:flex;align-items:center;justify-content:center;gap:5px;font-size:13px;font-weight:700;color:var(--muted)}
+#manualplan .mp-shell .mp-strip .mp-strip-xp{color:var(--green,#10b981);font-weight:850}
+#manualplan .mp-shell .mp-strip .mp-strip-chip{padding:1px 5px;border-radius:5px;font-size:10px;font-weight:900;background:#10b98126;color:#10b981;border:1px solid #10b98166}
+#manualplan .mp-shell .mp-strip .mp-strip-dot{width:7px;height:7px;border-radius:50%;background:#10b981;display:inline-block}
+#manualplan .mp-shell .mp-strip .mp-strip-dot.has-hit{background:#ef4444}
+#manualplan .mp-shell .mp-strip .mp-strip-dot.has-move{background:#38bdf8}
+#manualplan .mp-shell .mp-strip button.on{border:2px solid #10b981;box-shadow:0 0 0 1px #10b98144,0 6px 18px #10b98122;background:linear-gradient(180deg,color-mix(in srgb,#10b981 14%,var(--panel)),var(--panel))}
+#manualplan .mp-shell .mp-strip button.on .mp-strip-top{color:#10b981}
+#manualplan .mp-meter{display:block;height:3px;border-radius:4px;background:var(--line);overflow:hidden}
+#manualplan .mp-meter i{display:block;height:100%;background:#10b981;border-radius:inherit}
 #manualplan .mp-person{container-type:inline-size}
-#manualplan .mp-pitch .mp-portrait{height:clamp(43px,74cqi,100px)}
-#manualplan .mp-portrait:before{content:'';position:absolute;inset:35% 0 0;border:1px solid #ffffff66;border-radius:7px 7px 0 0;background:#ffffff24}
-#manualplan .mp-portrait .mp-photo{position:relative;object-position:bottom;filter:none}
-#manualplan .mp-pitch .mp-portrait .badge{display:none}
-#manualplan .mp-portrait .mp-arm,#manualplan .mp-portrait .mp-card-xpts{position:absolute;z-index:2;left:auto;right:0;background:#37003c;color:white;border-radius:99px;font-weight:800;font-size:clamp(10px,14cqi,16px);line-height:1.2;padding:1px 4px}
-#manualplan .mp-portrait .mp-arm{top:0;bottom:auto;border:2px solid white}
-#manualplan .mp-portrait .mp-card-xpts{bottom:2px;top:auto}
-#manualplan .mp-pitch .mp-person .mp-name{background:white;color:black;min-height:1.65em;padding:2px 1px;border-radius:6px 6px 0 0;font-weight:750}
+#manualplan .mp-person .mp-name{white-space:normal;overflow-wrap:anywhere;line-height:1.14;display:grid;place-items:center;min-height:1.7em;font-size:clamp(11px,13.5cqi,14px);font-weight:800;border-radius:6px 6px 0 0}
 #manualplan .mp-cardweek{display:flex;overflow:hidden;border-radius:0 0 6px 6px;border-top:1px solid #0002}
-#manualplan .mp-cardweek .mp-fx{flex:1;min-width:0;border-radius:0;padding:3px 0;line-height:1.15;font-size:clamp(10px,14cqi,16px);font-weight:750;background:#e7e7e7;color:black}
-#manualplan .mp-cardweek .easy{background:#09fc7a}
-#manualplan .mp-cardweek .hard{background:#ff1651;color:white}
-#manualplan .mp-cardweek.multi .mp-fx{font-size:clamp(8px,10cqi,12px);white-space:normal}
-@container(max-width:85px){#manualplan .mp-cardweek.multi .mp-fx span{display:block}}
-#manualplan .mp-plan-ids{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:10px 14px;margin-bottom:5px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
-#manualplan .mp-plan-ids label{display:grid;gap:3px;min-width:0;flex:0 1 auto;color:var(--text);font-size:15px}
-#manualplan .mp-plan-ids .mp-id-title{font-size:18px;font-weight:850;line-height:1.2;color:var(--vx-accent,#5ddce7)}
-#manualplan .mp-plan-ids .mp-id-help{font-size:13px;line-height:1.35;color:var(--muted)}
-#manualplan .mp-plan-ids #mpTeamId{flex:1 1 220px;max-width:360px;min-width:0;width:100%;font-size:16px;font-weight:750;min-height:44px;padding:8px 12px;border:1px solid var(--vx-control-edge,#35536a);border-radius:9px;box-sizing:border-box;font-variant-numeric:tabular-nums}
-#manualplan .mp-plan-ids #mpTeamId:focus-visible{outline:2px solid var(--vx-accent,#5ddce7);outline-offset:2px}
-@media(max-width:480px){#manualplan .mp-plan-ids{gap:8px;padding:10px}#manualplan .mp-plan-ids label{flex:1 0 100%}#manualplan .mp-plan-ids #mpTeamId{max-width:none}}
-
-#manualplan .mp-instruction:empty,#manualplan .mp-notice:empty{display:none}
-#manualplan .mp-grid>.mp-fixturepanel{grid-column:1/-1;min-width:0;width:100%;margin:0;background:var(--panel);border:1px solid var(--line);border-radius:9px;box-sizing:border-box;overflow:hidden}
-#manualplan .mp-fixturepanel .mp-sectionbar{justify-content:flex-start;flex-wrap:wrap;gap:8px;padding:5px 8px}
-#manualplan .mp-fixturepanel .mp-sectionbar h3{flex:none;white-space:nowrap}
+#manualplan .mp-cardweek .mp-fx{flex:1;min-width:0;border-radius:0;padding:3px 2px;line-height:1.15;font-size:clamp(10px,12.5cqi,13px);font-weight:800;background:#e2e8f0;color:#0f172a}
+#manualplan .mp-cardweek .easy{background:#10b981;color:#fff}
+#manualplan .mp-cardweek .neutral{background:#e2e8f0;color:#0f172a}
+#manualplan .mp-cardweek .hard{background:#e11d48;color:#fff}
+#manualplan .mp-cardweek.multi .mp-fx{font-size:clamp(8.5px,10cqi,11px);white-space:normal}
+#manualplan .mp-grid>.mp-fixturepanel{grid-column:1/-1;min-width:0;width:100%;margin:0;background:var(--panel);border:1px solid var(--line);border-radius:14px;box-sizing:border-box;overflow:hidden}
+#manualplan .mp-fixturepanel .mp-sectionbar{display:flex;align-items:center;justify-content:flex-start;flex-wrap:wrap;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line)}
+#manualplan .mp-fixturepanel .mp-sectionbar h3{flex:none;white-space:nowrap;margin:0;font-size:16px;font-weight:800}
+#manualplan .mp-fixturepanel .mp-fx-sub{font-size:12px;color:var(--muted);font-weight:600}
 #manualplan .mp-fixturepanel .matrixModes{margin:0!important;flex:0 1 auto}
 #manualplan .mp-fixturepanel .mp-sectionbar>.vxShareButton{margin-left:auto}
-#manualplan .mp-range label{color:#fff!important;background:#b82038;padding:2px 7px;border-radius:5px;font-weight:850}
-#manualplan .mp-range label select{background:var(--panel2);color:var(--text)}
-#manualplan .mp-range{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:6px 9px}
-#manualplan .mp-range label{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--muted)}
-#manualplan .mp-range select{width:auto;min-height:40px;font-size:13px}
-@media(max-width:600px){
- #manualplan .mp-shell .mp-plan-ids{display:grid;grid-template-columns:1fr 40%;padding:6px 10px;gap:6px}
- #manualplan .mp-shell .mp-plan-ids .mp-id-title{font-size:14px}
- #manualplan .mp-shell .mp-plan-ids .mp-id-help{font-size:11px}
- body:has(#manualplan.active) .top .brand{min-width:0;flex:1 1 0;gap:5px}
- body:has(#manualplan.active) .top .brandLogo{width:38px;height:38px;object-fit:contain}
- body:has(#manualplan.active) .top .brandText small{display:none}
- body:has(#manualplan.active) .top .wordmark{font-size:13px}
-}
-#manualplan .mp-horizon{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:6px 0 9px;color:var(--muted);font-size:12px}
-#manualplan .mp-horizon b{color:var(--text)}
-#manualplan .mp-horizon strong{font-size:17px;color:var(--cyan)}
-#manualplan .mp-shell .mp-strip{gap:7px;padding:3px;scrollbar-width:thin}
-#manualplan .mp-shell .mp-strip button{flex:1 0 92px;min-width:0;padding:9px;gap:5px;text-align:left;border-radius:12px;font-variant-numeric:tabular-nums}
-#manualplan .mp-shell .mp-strip strong{font-size:20px;line-height:1.1}
-#manualplan .mp-shell .mp-strip .on{background:linear-gradient(135deg,#154c60,#102333);color:white}
-#manualplan .mp-strip .on small{color:#dbfaff}
-#manualplan .mp-meter{height:3px;border-radius:4px;background:var(--line)}
-#manualplan .mp-meter i{display:block;height:100%;background:var(--cyan);border-radius:inherit}
-#manualplan .mp-person .mp-name{white-space:normal;overflow-wrap:anywhere;line-height:1.12;display:grid;place-items:center;min-height:2.4em;font-size:clamp(10px,14cqi,14px)}
-#manualplan .mp-source{color:var(--muted);font-size:12px;padding:7px 3px 12px}
-
-#manualplan .mp-range-status{padding:0 9px 7px;color:var(--muted);font-size:11px}
-#manualplan .mp-fixturewrap{width:100%;max-width:100%;max-height:none!important;overflow-x:auto!important;overflow-y:visible!important;touch-action:auto;padding:0 4px 5px;box-sizing:border-box}
-#manualplan .mp-fixturewrap table{width:100%!important;min-width:calc(114px + var(--mp-fx-weeks,1)*47px)!important;max-width:none;table-layout:fixed!important;border-spacing:0 1px!important}
-#manualplan .mp-fixturewrap col.mp-fx-name{width:66px}
-#manualplan .mp-fixturewrap col.mp-fx-avg{width:48px}
-#manualplan .mp-fixturewrap th,#manualplan .mp-fixturewrap td{box-sizing:border-box;position:static!important;white-space:normal;min-width:0!important;max-width:none!important;overflow-wrap:anywhere}
-#manualplan .mp-fixturewrap th:first-child,#manualplan .mp-fixturewrap td:first-child{width:66px;min-width:0!important;box-shadow:none}
-#manualplan .mp-fixturewrap .matrixCell{box-sizing:border-box;min-width:0!important;max-width:100%;min-height:29px!important;padding:2px 1px!important;gap:0!important;white-space:nowrap!important;overflow:visible!important;display:flex;flex-direction:column;justify-content:center;align-items:center}
-#manualplan .mp-fixturewrap .matrixCell b{font-size:12px!important;line-height:1.05!important}
-#manualplan .mp-fixturewrap .matrixCell small{font-size:10px!important;line-height:1.1!important;white-space:nowrap!important}
-#manualplan .mp-fixturewrap th,#manualplan .mp-fixturewrap td{padding:1px 2px!important}
-#manualplan .mp-fixturewrap .mp-clubname{font-size:11px;font-weight:800;overflow-wrap:anywhere}
-#manualplan .mp-fixturewrap th button{display:inline-flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:3px;min-height:28px;min-width:24px;padding:2px;white-space:normal;line-height:1.2;font-weight:inherit}
+#manualplan .mp-range{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:8px 14px;border-bottom:1px solid var(--line)}
+#manualplan .mp-range label{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:750;color:var(--text)!important;background:var(--panel2);border:1px solid var(--line);padding:4px 8px;border-radius:8px}
+#manualplan .mp-range select{width:auto;min-height:32px;font-size:13px;font-weight:700;padding:2px 6px}
+#manualplan .mp-range-status{padding:6px 14px;color:var(--muted);font-size:12px}
+#manualplan .mp-fixturewrap{width:100%;max-width:100%;max-height:none!important;overflow-x:auto!important;overflow-y:visible!important;touch-action:auto;padding:4px 8px 8px;box-sizing:border-box}
+#manualplan .mp-fixturewrap table{width:100%!important;min-width:calc(140px + var(--mp-fx-weeks,5)*90px)!important;max-width:none;table-layout:fixed!important;border-spacing:0 2px!important}
+#manualplan .mp-fixturewrap col.mp-fx-name{width:104px}
+#manualplan .mp-fixturewrap col.mp-fx-avg{width:68px}
+#manualplan .mp-fixturewrap th,#manualplan .mp-fixturewrap td{box-sizing:border-box;position:static!important;white-space:normal;min-width:0!important;max-width:none!important;overflow-wrap:anywhere;padding:2px 3px!important}
+#manualplan .mp-fixturewrap th:first-child,#manualplan .mp-fixturewrap td:first-child{width:104px;min-width:104px!important;text-align:left;box-shadow:none}
+#manualplan .mp-fixturewrap .matrixCell{box-sizing:border-box;min-width:0!important;max-width:100%;min-height:34px!important;padding:3px 4px!important;gap:1px!important;white-space:nowrap!important;overflow:visible!important;display:flex;flex-direction:column;justify-content:center;align-items:center;border-radius:6px!important}
+#manualplan .mp-fixturewrap .matrixCell b{font-size:13px!important;line-height:1.1!important;font-weight:850!important}
+#manualplan .mp-fixturewrap .matrixCell small{font-size:10px!important;line-height:1.1!important;white-space:nowrap!important;font-weight:750!important}
+#manualplan .mp-fixturewrap .mp-clubname{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:800}
+#manualplan .mp-fixturewrap .mp-clubname img{width:18px;height:18px;object-fit:contain;flex:none}
+#manualplan .mp-fixturewrap th button{display:inline-flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px;min-height:28px;min-width:24px;padding:2px 4px;white-space:normal;line-height:1.2;font-weight:800;font-size:12px}
 #manualplan .mp-fixturewrap th button:focus-visible,#manualplan .mp-range select:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
 #manualplan .mp-fixturewrap th[aria-sort=ascending],#manualplan .mp-fixturewrap th[aria-sort=descending]{color:var(--cyan)}
-#manualplan .mp-fixturewrap .mp-fx-average{font-size:14px;font-weight:800;font-variant-numeric:tabular-nums}
-#manualplan .mp-fixturewrap th button{scroll-margin-block:80px 12px}
-#manualplan .mp-fixturewrap .matrixCell small{white-space:nowrap!important;word-break:normal!important;overflow-wrap:normal!important}
-@media(max-width:850px){#manualplan .mp-fixturepanel .mp-sectionbar{gap:5px}#manualplan .mp-fixturepanel .matrixModes .matrixMode{font-size:10px}}
-@media(min-width:851px){#manualplan .mp-market .mp-tablewrap{max-height:var(--mp-market-height,70vh);overflow:auto}}
-@media(max-width:850px){#manualplan .mp-market .mp-tablewrap{max-height:65dvh}}
+#manualplan .mp-fixturewrap .mp-fx-average{font-size:14px;font-weight:850;font-variant-numeric:tabular-nums}
+@media(max-width:850px){#manualplan .mp-fixturepanel .mp-sectionbar{gap:6px}#manualplan .mp-fixturepanel .matrixModes .matrixMode{font-size:11px}#manualplan .mp-market .mp-tablewrap{max-height:65dvh}}
+@media(min-width:851px){#manualplan .mp-market .mp-tablewrap{max-height:var(--mp-market-height,72vh);overflow:auto}}
 '''
 
-FIXTURE_JS=r'''
-// The fixture range is a read-only view of the existing canonical matrix.
-// The ten-GW projection and transfer replay engines are deliberately untouched.
+FIXTURE_JS = r'''
 const mpFxView={scope:"all",key:null,from:0,to:0,mode:'FDR',sort:null,dir:'easy',data:null,pending:false,error:'',observer:null};
 
 function mpOutlook(){
  const weeks=MP.weeks, total=weeks.some(w=>w.net==null)?null:weeks.reduce((sum,w)=>sum+w.net,0);
  const hits=weeks.reduce((sum,w)=>sum+4*w.hits,0);
+ const totalMoves=weeks.reduce((sum,w)=>sum+(w.n||0),0);
  const peak=Math.max(1,...weeks.map(w=>w.net||0));
- return `<div class="mp-horizon"><b>GW${weeks[0].gw}–${weeks.at(-1).gw}</b>
- <span><strong>${mpFmt(total)}</strong> net xPts</span><span>${hits?'−'+hits+' pts in hits':'No hits'}</span></div>
- <div class="mp-strip">${weeks.map((x,i)=>`<button class="${i===MP.wi?'on':''}" aria-pressed="${i===MP.wi}" onclick="mpWeek(${i})">
- <b>GW${x.gw}${x.chip?' · '+x.chip:''}</b><strong>${mpFmt(x.net)}</strong>
- <span class="mp-meter" aria-hidden="true"><i style="width:${100*Math.max(0,x.net||0)/peak}%"></i></span>
- <small>${x.valid?x.remainingFt+' FT left'+(x.hits?' · −'+4*x.hits:''):'Over budget'}</small></button>`).join('')}</div>`
+ const src=MP.data?.model?.source||{};
+ return `<div class="mp-horizon-bar"><div class="mp-horizon"><b>GW${weeks[0].gw}–${weeks.at(-1).gw} Outlook</b>
+ <span><strong>${mpFmt(total)}</strong> net xP</span><span>${totalMoves} move${totalMoves===1?'':'s'}</span><span>${hits?'−'+hits+' pts hits':'0 hit pts'}</span></div>
+ <div class="mp-source-pill">${esc(src.fdr_source||'VORTEX canonical FDR')} · ${weeks.length} GWs synced</div></div>
+ <div class="mp-strip">${weeks.map((x,i)=>{
+   const dotCls=x.hits?'has-hit':x.n?'has-move':'';
+   return `<button type="button" class="${i===MP.wi?'on':''}" aria-pressed="${i===MP.wi}" onclick="mpWeek(${i})">
+   <span class="mp-strip-top"><b>GW ${x.gw}</b><span class="mp-strip-dot ${dotCls}" aria-hidden="true"></span>${x.chip?'<span class="mp-strip-chip">'+esc(x.chip)+'</span>':''}</span>
+   <span class="mp-strip-sub"><span>${x.remainingFt} FT</span><span aria-hidden="true">|</span><span class="mp-strip-xp">${mpFmt(x.net)} xP</span></span>
+   <span class="mp-meter" aria-hidden="true"><i style="width:${100*Math.max(0,x.net||0)/peak}%"></i></span>
+   </button>`;
+ }).join('')}</div>`
 }
 function mpCompactVenue(markup){return markup.replaceAll(' (H)','[H]').replaceAll(' (A)','[A]')}
 function mpCardForecasts(p,w){
@@ -358,7 +412,7 @@ function mpCardForecasts(p,w){
  const chips=fixtures.map(f=>{
    const rating=mpNum(f.fdr);
    const tone=rating==null?'':rating<3?'easy':rating>3?'hard':'neutral';
-   return '<span class="mp-fx '+tone+'">'+esc(f.opp_short)+' <span>('+(f.home?'H':'A')+')</span></span>'
+   return '<span class="mp-fx '+tone+'" title="GW'+w.gw+' · FDR '+(rating==null?'—':rating.toFixed(1))+'">'+esc(f.opp_short)+' <span>('+(f.home?'H':'A')+')</span></span>'
  }).join('');
  return '<div class="mp-cardforecasts"><div class="mp-cardweek'+(fixtures.length>1?' multi':'')+'" title="GW'+w.gw+'">'+
    (chips||'<span class="mp-fx blank">'+(week?'Blank':'—')+'</span>')+'</div></div>'
@@ -370,25 +424,13 @@ function mpRefreshPitchForecasts(){
    if(p)el.outerHTML=mpCardForecasts(p,w)
  }
 }
-function mpPlanIds(){
- return '<div class="mp-plan-ids"><label for="mpTeamId"><span class="mp-id-title">Team ID</span><span class="mp-id-help" id="mpTeamHelp">Your FPL manager ID · saved automatically on this browser</span></label><input id="mpTeamId" class="input" inputmode="numeric" autocomplete="off" aria-describedby="mpTeamHelp" value="'+esc(state.managerId||'')+'" placeholder="Enter your FPL manager ID" onchange="mpSavePlanId(this.value)" onkeydown="if(event.key===\'Enter\')this.blur()"></div>'
-}
-async function mpSavePlanId(raw){
- const id=String(raw).trim();
- if(!RV_VALID(id))return toast('Enter a valid FPL manager ID');
- if(id===String(state.managerId))return;
- if(managerSyncPending)return toast('Current team sync is active. Re-enter the ID after it finishes.');
- const ok=await syncManager(true,id);
- if(!document.querySelector('#manualplan.active'))return;
- MP.data=null;MP.weeks=[];MP.wi=0;MP.out=0;MP.subId=0;MP.key='';
- if(ok)mpOpen();else{MP.error='Team ID saved; public squad sync unavailable. Use Home to retry.';renderManualPlan()}
-}
 
+// Default to Next 5 Games (first .. first + 4), adjustable via FROM / THROUGH.
 function mpFxStart(){return Math.max(1,Math.min(38,Number(MP.data?.gw)||Number(MP.weeks[0]?.gw)||1))}
 function mpFxReset(){
  const first=mpFxStart(),key=String(first);
  if(mpFxView.key===key)return;
- Object.assign(mpFxView,{key,from:first,to:Math.min(38,first+9),sort:null,dir:'easy',data:null,pending:false,error:''})
+ Object.assign(mpFxView,{key,from:first,to:Math.min(38,first+4),sort:null,dir:'easy',data:null,pending:false,error:''})
 }
 function mpFxTeam(id,gws){
  const full=mpFxView.data?.teams?.find(t=>+t.id===+id);
@@ -396,8 +438,6 @@ function mpFxTeam(id,gws){
  return {weeks:gws.map(g=>(full||shared)?.weeks?.find(x=>+x.gw===g)||null)}
 }
 function mpFxAvg(t){
- // Canonical Home modeAvg weights every fixture equally; a blank GW contributes none.
- // Do not show a misleading partial average when a selected GW is unavailable.
  if(t.weeks.some(w=>!w))return null;
  const valid=t.weeks.flatMap(w=>w.fixtures||[]);
  if(!valid.length||valid.some(f=>mpNum(f.fdr)===null||+f.fdr<1||+f.fdr>5))return null;
@@ -445,13 +485,14 @@ function mpFxSort(key){
 }
 function mpFxHeader(key,label,w){
  const active=mpFxView.sort===key,dir=mpFxView.dir,asc=(dir==='easy')===(mpFxView.mode==='FDR'),aria=active?(asc?'ascending':'descending'):'none';
- return '<th scope="col" aria-sort="'+aria+'" class="'+(key===w.gw?'mp-current':'')+'"><button type="button" data-mp-fx-key="'+key+'" onclick="mpFxSort('+(key==='avg'?"'avg'":key)+')" aria-label="Sort '+label+' '+(mpFxView.mode==='FDR'?'fixture difficulty':mpFxView.mode==='XG'?'projected goals':'clean sheet probability')+' '+(active&&dir==='easy'?'reverse order':'best first')+'">'+label+' <span aria-hidden="true">'+(active?(asc?'↑':'↓'):'↕')+'</span></button></th>'
+ return '<th scope="col" aria-sort="'+aria+'" class="'+(key===w.gw?'mp-current':'')+'"><button type="button" data-mp-fx-key="'+key+'" onclick="mpFxSort('+(key==='avg'?"'avg'":key)+')">'+label+' <span aria-hidden="true">'+(active?(asc?'↑':'↓'):'↕')+'</span></button></th>'
 }
 function mpFixturePanel(w){
  mpFxReset();
  const first=mpFxStart(),gws=Array.from({length:mpFxView.to-mpFxView.from+1},(_,i)=>mpFxView.from+i),mode=mpFxView.mode;
  const clubs=mpFxView.data?.teams||state.teamMatrix?.teams||state.catalog?.teams||[];
  const squad=new Set(w.players.map(p=>+p.team_id));
+ const badgeMap=new Map((MP.data?.candidates||[]).map(p=>[+p.team_id,p.badge_urls||[]]));
  const scopes=[['all','All clubs'],['squad','My squad'],['other','Outside squad']];
  const filter='<select aria-label="Filter clubs" class="input" data-mp-fx-key="scope" onchange="mpFxView.scope=this.value;mpFxRedraw(this.dataset.mpFxKey)">'+scopes.map(([value,label])=>'<option value="'+value+'" '+(mpFxView.scope===value?'selected':'')+'>'+label+'</option>').join('')+'</select>';
  let rows=clubs.filter(c=>mpFxView.scope==='all'||squad.has(+c.id)===(mpFxView.scope==='squad')).map((club,index)=>({club,index,team:mpFxTeam(club.id,gws)}));
@@ -459,12 +500,14 @@ function mpFixturePanel(w){
  else if(mode!=='FDR')rows.sort((a,b)=>mpFxCompare(a,b,'avg','easy'));
  const opts=(selected)=>Array.from({length:39-first},(_,i)=>first+i).map(g=>'<option value="'+g+'" '+(g===selected?'selected':'')+'>GW'+g+'</option>').join('');
  const modes='<div class="matrixModes" role="group" aria-label="Fixture metric">'+[['FDR','FDR'],['XG','Projected Goals'],['CS','Clean Sheet %']].map(([m,label])=>'<button type="button" class="matrixMode vxMatrixTab-'+m.toLowerCase()+(mode===m?' active':'')+'" data-mp-fx-key="mode:'+m+'" aria-pressed="'+(mode===m)+'" onclick="mpFxSetMode(\''+m+'\')">'+label+'</button>').join('')+'</div>';
- const table='<div class="mp-tablewrap mp-fixturewrap teamTable" tabindex="0" aria-label="Fixture table" style="--mp-fx-weeks:'+gws.length+'"><table class="mp-table" aria-label="Club fixtures GW'+gws[0]+' to GW'+gws.at(-1)+'"><colgroup><col class="mp-fx-name">'+gws.map(()=>'<col>').join('')+'<col class="mp-fx-avg"></colgroup><thead><tr><th scope="col">TEAM</th>'+gws.map(g=>mpFxHeader(g,'GW'+g,w)).join('')+mpFxHeader('avg','AVG',w)+'</tr></thead><tbody>'+rows.map(({club,team})=>{
+ const table='<div class="mp-tablewrap mp-fixturewrap teamTable" tabindex="0" aria-label="Fixture difficulty table" style="--mp-fx-weeks:'+gws.length+'"><table class="mp-table" aria-label="Club fixtures GW'+gws[0]+' to GW'+gws.at(-1)+'"><colgroup><col class="mp-fx-name">'+gws.map(()=>'<col>').join('')+'<col class="mp-fx-avg"></colgroup><thead><tr><th scope="col">CLUB</th>'+gws.map(g=>mpFxHeader(g,'GW'+g,w)).join('')+mpFxHeader('avg','AVG',w)+'</tr></thead><tbody>'+rows.map(({club,team})=>{
    const avg=mpFxModeAvg(team,mode);
-   return '<tr data-mp-fx-team="'+club.id+'"><td><span class="mp-clubname" title="'+esc(club.name||club.short_name||'')+'">'+esc(club.short_name||club.name||'—')+'</span></td>'+team.weeks.map(week=>'<td>'+(week?mpCompactVenue(matrixCell(week,mode)):'<div class="matrixCell blank" title="Canonical fixture data unavailable">—</div>')+'</td>').join('')+'<td class="mp-fx-average">'+(avg===null?'—':avgText(team,mode))+'</td></tr>'
+   const badgeUrl=(badgeMap.get(+club.id)||[])[0]||'';
+   const badgeImg=badgeUrl?'<img src="'+esc(badgeUrl)+'" alt="" width="18" height="18" loading="lazy">':'';
+   return '<tr data-mp-fx-team="'+club.id+'"><td><span class="mp-clubname" title="'+esc(club.name||club.short_name||'')+'">'+badgeImg+'<span>'+esc(club.short_name||club.name||'—')+'</span></span></td>'+team.weeks.map(week=>'<td>'+(week?mpCompactVenue(matrixCell(week,mode)):'<div class="matrixCell blank" title="Canonical fixture data unavailable">—</div>')+'</td>').join('')+'<td class="mp-fx-average">'+(avg===null?'—':avgText(team,mode))+'</td></tr>'
  }).join('')+'</tbody></table></div>';
- const status=mpFxView.pending?'Loading season fixtures…':mpFxView.error?esc(mpFxView.error)+' <button type="button" class="btn" onclick="mpFxEnsure(true)">Retry fixtures</button>':mpFxView.data?'':'Using loaded Home fixtures until season data is available.';
- return '<section class="mp-fixturepanel"><div class="mp-sectionbar"><h3>Fixture Table</h3>'+modes+'</div><div class="mp-range"><label>FROM <select class="input" data-mp-fx-key="from" onchange="mpFxSetRange(\'from\',this.value)">'+opts(mpFxView.from)+'</select></label><label>THROUGH <select class="input" data-mp-fx-key="to" onchange="mpFxSetRange(\'to\',this.value)">'+opts(mpFxView.to)+'</select></label>'+filter+'</div>'+(status?'<div class="mp-range-status" role="status">'+status+'</div>':'')+table+'</section>'
+ const status=mpFxView.pending?'Loading season fixtures…':mpFxView.error?esc(mpFxView.error)+' <button type="button" class="btn" onclick="mpFxEnsure(true)">Retry fixtures</button>':'';
+ return '<section class="mp-fixturepanel"><div class="mp-sectionbar"><h3>Fixture Table · Next '+gws.length+' Games</h3><span class="mp-fx-sub">GW'+gws[0]+'–GW'+gws.at(-1)+'</span>'+modes+'</div><div class="mp-range"><label>FROM <select class="input" data-mp-fx-key="from" onchange="mpFxSetRange(\'from\',this.value)">'+opts(mpFxView.from)+'</select></label><label>THROUGH <select class="input" data-mp-fx-key="to" onchange="mpFxSetRange(\'to\',this.value)">'+opts(mpFxView.to)+'</select></label>'+filter+'</div>'+(status?'<div class="mp-range-status" role="status">'+status+'</div>':'')+table+'</section>'
 }
 function mpFxRedraw(focusKey){
  const old=document.querySelector('#manualplan .mp-fixturepanel'),w=MP.weeks[MP.wi];if(!old||!w)return;
@@ -486,19 +529,18 @@ async function mpFxEnsure(force=false){
  finally{if(mpFxView.key===key){mpFxView.pending=false;mpFxRedraw();mpRefreshPitchForecasts();mpDrawMarket()}}
 }
 function mpAlignMarket(){
- const market=document.querySelector('#manualplan.active .mp-market'),pitch=document.querySelector('#manualplan.active .mp-pitch'),wrap=market?.querySelector('.mp-tablewrap'),footer=wrap?.nextElementSibling;
+ const market=document.querySelector('#manualplan.active .mp-market'),mainCol=document.querySelector('#manualplan.active .mp-main'),wrap=market?.querySelector('.mp-tablewrap'),footer=wrap?.nextElementSibling;
  if(!wrap)return;
- if(innerWidth<=850||!pitch||!footer){market.style.removeProperty('--mp-market-height');return}
- const available=pitch.getBoundingClientRect().bottom-wrap.getBoundingClientRect().top-footer.getBoundingClientRect().height-2;
- // Preserve row height, photos and fonts; use vertical scrolling when necessary.
- market.style.setProperty('--mp-market-height',Math.max(76,Math.floor(available))+'px')
+ if(innerWidth<=850||!mainCol||!footer){market.style.removeProperty('--mp-market-height');return}
+ const available=mainCol.getBoundingClientRect().bottom-wrap.getBoundingClientRect().top-footer.getBoundingClientRect().height-8;
+ market.style.setProperty('--mp-market-height',Math.max(380,Math.floor(available))+'px')
 }
 const mpRenderBeforeRange=renderManualPlan;
 renderManualPlan=function(){
  mpRenderBeforeRange();mpAlignMarket();
- const pitch=document.querySelector('#manualplan.active .mp-pitch');
+ const mainCol=document.querySelector('#manualplan.active .mp-main');
  if(mpFxView.observer)mpFxView.observer.disconnect();
- if(pitch&&typeof ResizeObserver!=='undefined'){mpFxView.observer=new ResizeObserver(mpAlignMarket);mpFxView.observer.observe(pitch)}
+ if(mainCol&&typeof ResizeObserver!=='undefined'){mpFxView.observer=new ResizeObserver(mpAlignMarket);mpFxView.observer.observe(mainCol)}
  mpFxEnsure()
 };
 const mpLoadBeforeRange=mpLoad;
@@ -507,83 +549,102 @@ window.addEventListener('resize',()=>{if(document.querySelector('#manualplan.act
 '''
 
 
-# Plan market only. Reuse shared fixture, image, badge, number and pressure styles.
-MARKET_CSS=r'''
-#manualplan .mp-fixturepanel .mp-sectionbar{padding:5px 8px}
-#manualplan .mp-fixturepanel .mp-range{padding:2px 8px 4px}
-#manualplan .mp-fixturepanel .mp-range-status{padding-bottom:4px}
-#manualplan .mp-market-wrap{overflow:auto}
-#manualplan .mp-market-sharehead{display:flex;align-items:center;justify-content:space-between;padding:2px 4px;min-height:31px;font-size:10px;color:var(--muted)}
-#manualplan .mp-market-wrap th button{scroll-margin-block:80px 12px}
+MARKET_CSS = r'''
+#manualplan .mp-market-wrap{overflow:auto;scrollbar-width:thin}
 #manualplan .mp-market-wrap table{border-spacing:0;width:100%;min-width:100%;table-layout:auto}
-#manualplan .mp-market-wrap th,#manualplan .mp-market-wrap td{padding:2px 3px;vertical-align:middle}
-#manualplan .mp-market-wrap th{font-size:10px}
-#manualplan .mp-market-wrap th button{padding:3px 1px;display:block;margin:auto;min-height:24px;font-weight:800;white-space:nowrap}
-#manualplan .mp-market-wrap th button small{display:block;font-size:9px;color:var(--muted);font-weight:600}
+#manualplan .mp-market-wrap th,#manualplan .mp-market-wrap td{padding:7px 8px;vertical-align:middle}
+#manualplan .mp-market-wrap th{font-size:12px;font-weight:750;letter-spacing:.03em;text-transform:none}
+#manualplan .mp-market-wrap th button{padding:3px 2px;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-height:26px;font-weight:750;white-space:nowrap}
+#manualplan .mp-market-wrap th button small{display:block;font-size:10px;color:var(--muted);font-weight:600}
 #manualplan .mp-market-wrap th[aria-sort=ascending] button,#manualplan .mp-market-wrap th[aria-sort=descending] button{color:var(--cyan)}
 #manualplan .mp-market-wrap th button:focus-visible{outline:2px solid var(--cyan);outline-offset:-2px}
-#manualplan .mp-market-wrap td:first-child{min-width:115px;max-width:180px}
-#manualplan .mp-market-wrap .mp-rowname{width:100%;min-width:0;gap:4px;text-align:left}
-#manualplan .mp-market-wrap .mp-rowname>span{min-width:0}
-#manualplan .mp-market-wrap .mp-rowname b{display:block;white-space:normal;overflow-wrap:anywhere;font-size:12px}
-#manualplan .mp-market-wrap .mp-rowname small{display:flex;align-items:center;flex-wrap:wrap;gap:2px;white-space:normal}
-#manualplan .mp-market-wrap .mp-rowname .badge{width:14px;height:14px;object-fit:contain;flex:none}
-#manualplan .mp-market-wrap .mp-mini{flex:none}
-#manualplan .mp-market-wrap .mp-gwcell{min-width:47px;padding:2px}
-#manualplan .mp-market-wrap .matrixCell{min-width:0!important;min-height:24px!important;max-width:100%;padding:2px 1px!important;gap:0!important;white-space:nowrap;display:flex;flex-direction:column;justify-content:center;align-items:center}
-#manualplan .mp-market-wrap .matrixCell b{font-size:11px!important;line-height:1.05}
-#manualplan .mp-market-wrap .matrixCell small{font-size:9px!important;line-height:1.1}
-#manualplan .mp-market-wrap .mp-inline-xpts{display:block;color:var(--text);font-size:12px;font-weight:800;line-height:1.2;padding-top:2px;font-variant-numeric:tabular-nums}
-#manualplan .mp-market-wrap .mp-avg-fdr{font-weight:800;font-size:12px;padding:3px 1px;border-radius:3px}
-#manualplan .mp-market-wrap .mp-injury{color:#ff7b88;margin-right:2px}
-#manualplan .mp-market-wrap .mp-price-fixture{display:block;margin-top:2px}
-#manualplan .mp-market-wrap .mp-price-fixture .mp-fx{padding:1px 3px;font-size:10px}
-#manualplan .mp-market-wrap .mp-price-in,#manualplan .mp-market-wrap .mp-price-out,#manualplan .mp-market-wrap .mp-price-move{font-size:11px;font-variant-numeric:tabular-nums}
-#manualplan .mp-market-wrap .mp-price-in{color:var(--text);font-weight:900}
-#manualplan .mp-market-wrap .mp-price-out{color:var(--muted)}
-#manualplan .mp-market-wrap .mp-price-move{font-weight:700;color:var(--muted)}
-#manualplan .mp-market-wrap .mp-price-move.rise{color:#30f2a2}
-#manualplan .mp-market-wrap .mp-price-move.fall{color:#ff7b88}
-#manualplan .mp-market-wrap .mp-price-move small{display:block;white-space:normal;font-size:9px;font-weight:600}
-#manualplan .mp-market-wrap .mp-price-note{font-size:10px;color:var(--muted)}
+#manualplan .mp-market-wrap td:first-child{min-width:155px;max-width:210px}
+#manualplan .mp-market-wrap .mp-rowname{width:100%;min-width:0;gap:8px;text-align:left;align-items:center}
+#manualplan .mp-market-wrap .mp-rowname>span{min-width:0;flex:1}
+#manualplan .mp-market-wrap .mp-rowname b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px;font-weight:800;line-height:1.25}
+#manualplan .mp-market-wrap .mp-rowname small{display:flex;align-items:center;flex-wrap:wrap;gap:4px;white-space:nowrap;font-size:11.5px;color:var(--muted)}
+#manualplan .mp-market-wrap .mp-rowname .badge{width:15px;height:15px;object-fit:contain;flex:none}
+#manualplan .mp-market-wrap .mp-mini{width:34px;height:38px;border-radius:8px;object-fit:contain;flex:none;background:var(--panel2)}
+#manualplan .mp-market-fxstrip{display:inline-flex;align-items:center;gap:3px;flex-wrap:nowrap}
+#manualplan .mp-market-fxpill{display:inline-flex;align-items:center;justify-content:center;min-width:34px;height:22px;padding:0 5px;border-radius:5px;font-size:11px;font-weight:800;line-height:1;letter-spacing:.01em;white-space:nowrap}
+#manualplan .mp-market-xp{font-size:15px;font-weight:850;font-variant-numeric:tabular-nums;color:var(--text)}
+#manualplan .mp-market-pts{font-size:14px;font-weight:750;font-variant-numeric:tabular-nums;color:var(--muted)}
+#manualplan .mp-market-price{font-size:14px;font-weight:750;font-variant-numeric:tabular-nums}
+#manualplan .mp-market-own{font-size:13.5px;font-weight:650;font-variant-numeric:tabular-nums;color:var(--muted)}
+#manualplan .mp-injury-pill{display:inline-flex;align-items:center;padding:1px 6px;border-radius:5px;font-size:10px;font-weight:800;background:#e11d4822;color:#fb7185;border:1px solid #e11d4855}
+#manualplan .mp-injury-pill.doubt{background:#f59e0b22;color:#f59e0b;border-color:#f59e0b55}
+#manualplan .mp-injury-news{max-width:210px;white-space:normal!important;line-height:1.3;font-size:12.5px;color:var(--text)}
+#manualplan .mp-price-fixture{display:inline-block;margin-top:2px}
+#manualplan .mp-price-fixture .mp-fx{padding:1px 5px;font-size:10.5px;border-radius:4px}
+#manualplan .mp-price-in,#manualplan .mp-market-wrap .mp-price-out{font-size:13px;font-variant-numeric:tabular-nums;font-weight:700}
+#manualplan .mp-pressure-cell{min-width:130px;text-align:left!important}
+#manualplan .mp-pressure-top{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:12px;font-weight:800;margin-bottom:4px}
+#manualplan .mp-pressure-bar{width:100%;height:7px;border-radius:999px;background:var(--line);overflow:hidden}
+#manualplan .mp-pressure-bar i{display:block;height:100%;border-radius:999px}
+#manualplan .mp-pressure-top.rise{color:#10b981}
+#manualplan .mp-pressure-top.fall{color:#ef4444}
+#manualplan .mp-pressure-bar.rise i{background:linear-gradient(90deg,#10b981,#34d399)}
+#manualplan .mp-pressure-bar.fall i{background:linear-gradient(90deg,#ef4444,#fb7185)}
+#manualplan .mp-pressure-bar.flat i{background:var(--muted)}
+#manualplan .mp-cost-delta{display:inline-block;margin-left:4px;padding:1px 5px;border-radius:4px;font-size:10.5px;font-weight:800}
+#manualplan .mp-cost-delta.rise{background:#10b98126;color:#10b981}
+#manualplan .mp-cost-delta.fall{background:#ef444426;color:#ef4444}
 '''
 
-MARKET_JS=r'''
-// Only presentation and sorting of already-computed values. No new forecast engine.
+MARKET_JS = r'''
 const mpMarketView={key:null,dir:-1,tab:null};
-function mpMarketGws(w){return MP.weeks.slice(w.i,w.i+8).map(x=>x.gw)}
+function mpMarketGws(w){return MP.weeks.slice(w.i,w.i+3).map(x=>x.gw)}
+function mpMarket5Gws(w){return MP.weeks.slice(w.i,w.i+5).map(x=>x.gw)}
 function mpMarketWeek(p,gw){
  const canonical=mpFxTeam(p.team_id,[gw]).weeks[0];
  return canonical||sharedFixtureWeek(p,gw)||null
 }
 function mpMarketXp(p,gw){return mpProjected(p,gw)}
+function mpMarket5Total(p,w){
+ const gws=mpMarket5Gws(w);
+ const vals=gws.map(g=>mpMarketXp(p,g));
+ return vals.every(v=>v!=null)?vals.reduce((a,b)=>a+b,0):null;
+}
 function mpMarketAverages(p,gws){
  const fdr=mpFxAvg({weeks:gws.map(g=>mpMarketWeek(p,g))});
  const weeks=gws.map(g=>p.weeks?.find(x=>+x.gw===+g));
- // Use the existing total helper on the displayed projection slice.
  const total=weeks.every(Boolean)?mpTotal({...p,weeks}):null;
  return {fdr,xp:total==null||!gws.length?null:total/gws.length}
 }
+function mpTeamSelect(){
+ const map=new Map();
+ for(const p of (MP.data?.candidates||[])){
+   if(p.team_id&&!map.has(+p.team_id))map.set(+p.team_id,{id:+p.team_id,short:p.team_short||p.team||String(p.team_id),name:p.team||p.team_short||String(p.team_id)});
+ }
+ const teams=[...map.values()].sort((a,b)=>a.name.localeCompare(b.name));
+ return '<select class="input mp-team-select" aria-label="Filter by club" onchange="MP.team=this.value;MP.page=0;mpDrawMarket()"><option value="ALL" '+(MP.team==='ALL'?'selected':'')+'>All Teams</option>'+teams.map(t=>'<option value="'+t.id+'" '+(String(MP.team)===String(t.id)?'selected':'')+'>'+esc(t.name)+' ('+esc(t.short)+')</option>').join('')+'</select>'
+}
+function mpResetMarketFilters(){
+ const out=MP.weeks[MP.wi]?.players.find(p=>p.id===MP.out);
+ MP.q='';MP.pos=out?out.position:'ALL';MP.team='ALL';MP.maxPrice=200;MP.maxOwn=100;MP.withinBudget=false;MP.page=0;
+ renderManualPlan();
+}
 function mpMarketDefault(w){
- if(MP.tab==='market')return 'in';
- if(MP.tab==='injuries')return 'name';
+ if(MP.tab==='market')return 'pressure';
+ if(MP.tab==='injuries')return 'gw:'+w.gw;
  return 'gw:'+w.gw
 }
 function mpMarketKeys(w){
- return MP.tab==='market'?['name','price','in','out','change']:
- MP.tab==='injuries'?['name','price','own','news',...mpMarketGws(w).map(g=>'gw:'+g),'avg']:
- ['name','price','own',...mpMarketGws(w).map(g=>'gw:'+g),'avg']
+ if(MP.tab==='market')return ['name','price','in','out','pressure','gw:'+w.gw];
+ if(MP.tab==='injuries')return ['name','news','price','own','gw:'+w.gw];
+ return ['name','price','own','gw:'+w.gw,'pts','five']
 }
 function mpMarketEnsureSort(w){
- if(mpMarketView.gw!==w.gw||mpMarketView.tab!==MP.tab||!mpMarketKeys(w).includes(mpMarketView.key)){
-   mpMarketView.gw=w.gw;mpMarketView.tab=MP.tab;mpMarketView.key=mpMarketDefault(w);mpMarketView.dir=MP.tab==='injuries'?1:-1
+ const valid=mpMarketKeys(w);
+ if(mpMarketView.gw!==w.gw||mpMarketView.tab!==MP.tab||!valid.includes(mpMarketView.key)){
+   mpMarketView.gw=w.gw;mpMarketView.tab=MP.tab;mpMarketView.key=mpMarketDefault(w);mpMarketView.dir=-1
  }
 }
 function mpMarketSort(key){
  const w=MP.weeks[MP.wi];if(!w||!mpMarketKeys(w).includes(key))return;
  mpMarketEnsureSort(w);
  if(mpMarketView.key===key)mpMarketView.dir*=-1;
- else {mpMarketView.key=key;mpMarketView.dir=key==='name'||key==='price'||key==='news'?1:-1}
+ else {mpMarketView.key=key;mpMarketView.dir=key==='name'||key==='news'?1:-1}
  MP.page=0;mpDrawMarket();
  document.querySelector('#mpMarketHead [data-mp-sort="'+key+'"]')?.focus({preventScroll:true})
 }
@@ -593,111 +654,477 @@ function mpMarketTh(key,label,sub=''){
 }
 function mpMarketHeader(w,out){
  mpMarketEnsureSort(w);
- const player=mpMarketTh('price','Player / £','Price');
- if(MP.tab==='market')return '<tr>'+player+mpMarketTh('in','IN')+mpMarketTh('out','OUT')+mpMarketTh('change','PRICE Δ','Actual GW')+'</tr>';
- return '<tr>'+player+mpMarketTh('own','OWN%')+(MP.tab==='injuries'?mpMarketTh('news','NEWS'):'')+
- mpMarketGws(w).map(g=>mpMarketTh('gw:'+g,'GW'+g,'FDR / xPts')).join('')+mpMarketTh('avg','AVG','FDR / xPts')+'</tr>'
+ const gws=mpMarketGws(w),fxSub=gws.length?'GW '+gws[0]+'–'+gws.at(-1):'';
+ if(MP.tab==='market'){
+   return '<tr>'+mpMarketTh('name','Name')+mpMarketTh('price','Price')+mpMarketTh('in','IN')+mpMarketTh('out','OUT')+mpMarketTh('pressure','Price Pressure')+mpMarketTh('gw:'+w.gw,'xP','GW '+w.gw)+'</tr>';
+ }
+ if(MP.tab==='injuries'){
+   return '<tr>'+mpMarketTh('name','Name')+mpMarketTh('news','Status / News')+'<th>Fixtures<small>'+esc(fxSub)+'</small></th>'+mpMarketTh('own','Own%')+mpMarketTh('gw:'+w.gw,'xP','GW '+w.gw)+'</tr>';
+ }
+ return '<tr>'+mpMarketTh('name','Name')+'<th>Fixtures<small>'+esc(fxSub)+'</small></th>'+mpMarketTh('price','Price')+mpMarketTh('own','Own%')+mpMarketTh('gw:'+w.gw,'xP','GW '+w.gw)+mpMarketTh('pts','Pts')+mpMarketTh('five','5GW','xP')+'</tr>';
 }
 function mpMarketValue(p,w,key){
  if(key.startsWith('gw:'))return mpMarketXp(p,+key.slice(3));
- if(key==='avg')return mpMarketAverages(p,mpMarketGws(w)).xp;
+ if(key==='five')return mpMarket5Total(p,w);
+ if(key==='pts')return mpNum(p.total_points);
  if(key==='price')return mpNum(p.price_tenths);
  if(key==='own')return mpNum(p.selected_by_percent);
  if(key==='in')return mpNum(p.transfers_in_event);
  if(key==='out')return mpNum(p.transfers_out_event);
- if(key==='change')return mpNum(p.price_pressure?.cost_change_event);
+ if(key==='pressure'){
+   const s=mpNum(p.price_pressure?.score);
+   if(s!=null)return Math.abs(s);
+   const net=(mpNum(p.transfers_in_event)||0)-(mpNum(p.transfers_out_event)||0);
+   return Math.abs(net);
+ }
  if(key==='news')return String(p.news||p.status||'');
  return String(p.name||'')
 }
+function mpMarketFixtureStrip(p,w){
+ const gws=mpMarketGws(w);
+ return '<div class="mp-market-fxstrip">'+gws.map(gw=>{
+   const week=mpMarketWeek(p,gw),fs=week?.fixtures||[];
+   if(!fs.length)return '<span class="mp-market-fxpill blank">—</span>';
+   return fs.map(f=>{
+     const r=vortexMetricRound(f.fdr,1);
+     const label=f.home?String(f.opp_short||'').toUpperCase():String(f.opp_short||'').toLowerCase();
+     return '<span class="mp-market-fxpill vortex-fdr '+fdrClassVal(r)+'" title="GW'+gw+' · '+esc(f.opp_short)+' ('+(f.home?'H':'A')+') · FDR '+(r==null?'—':r.toFixed(1))+'">'+esc(label)+'</span>';
+   }).join('');
+ }).join('')+'</div>';
+}
 function mpMarketIdentity(p,w,out){
- const flag=p.status&&p.status!=='a'?'<span class="mp-injury" title="'+esc(p.news||'Flagged by official FPL status')+'" aria-label="Flagged player">⚠ </span>':'';
+ const isFlag=p.status&&p.status!=='a';
+ const badgeUrl=(p.badge_urls||[])[0]||'';
+ const badgeImg=badgeUrl?'<img class="badge" src="'+esc(badgeUrl)+'" alt="" loading="lazy">':'';
+ const flagBadge=isFlag?'<span class="mp-injury-pill '+(p.chance!=null&&+p.chance>=50?'doubt':'')+'" title="'+esc(p.news||'Flagged')+'">'+(p.chance!=null&&+p.chance<100?esc(p.chance)+'%':p.status==='i'?'INJ':p.status==='s'?'SUSP':'FLAG')+'</span>':'';
  const select=out?'':' onclick="event.stopPropagation();mpProfile('+p.id+',\'plan\')"';
  const fixture=MP.tab==='market'?'<span class="mp-price-fixture">'+sharedFixtureChip(p,w.gw)+'</span>':'';
- return '<td><button type="button" class="mp-rowname mp-profilelink"'+select+'>'+imgTag(p,'mp-mini')+'<span><b>'+flag+esc(p.name)+'</b><small>'+badgeTag(p)+' '+esc(p.position)+' · '+money(p.price_tenths)+'</small>'+fixture+'</span></button>'+
+ return '<td><button type="button" class="mp-rowname mp-profilelink"'+select+'>'+imgTag(p,'mp-mini')+'<span><b>'+esc(p.name)+'</b><small>'+badgeImg+esc(p.team_short)+' · '+esc(p.position)+(flagBadge?' '+flagBadge:'')+'</small>'+fixture+'</span></button>'+
  (out?'<button type="button" class="mp-infobtn" aria-label="View '+esc(p.name)+' profile" onclick="event.stopPropagation();mpProfile('+p.id+')">ⓘ</button>':'')+'</td>'
 }
-function mpMarketCell(p,gw){
- const week=mpMarketWeek(p,gw);
- return '<td class="mp-gwcell">'+(week?mpCompactVenue(matrixCell(week,'FDR')):'<div class="matrixCell blank">—</div>')+
- '<b class="mp-inline-xpts">'+mpFmt(mpMarketXp(p,gw))+'</b></td>'
-}
-function mpMarketAvgCell(p,gws){
- const a=mpMarketAverages(p,gws);
- return '<td class="mp-gwcell"><div class="mp-avg-fdr vortex-fdr '+fdrClassVal(a.fdr)+'">'+(a.fdr==null?'—':a.fdr.toFixed(1))+'</div><b class="mp-inline-xpts">'+mpFmt(a.xp)+'</b></td>'
-}
-function mpPriceCells(p){
- const ins=mpNum(p.transfers_in_event),outs=mpNum(p.transfers_out_event),delta=mpNum(p.price_pressure?.cost_change_event),label=p.price_pressure?.label;
- const cl=delta==null||delta===0?'':delta>0?'rise':'fall';
- const change=delta==null?'—':(delta>0?'+':delta<0?'−':'')+'£'+Math.abs(delta).toFixed(1)+'m';
- return '<td class="mp-price-in">'+(ins==null?'—':homeK(ins))+'</td><td class="mp-price-out">'+(outs==null?'—':homeK(outs))+'</td><td class="mp-price-move '+cl+'">'+change+(label?'<small title="Existing VORTEX transfer-pressure estimate, not a guaranteed price prediction">'+esc(label)+'</small>':'')+'</td>'
+function mpPriceCells(p,w){
+ const ins=mpNum(p.transfers_in_event),outs=mpNum(p.transfers_out_event);
+ const pp=p.price_pressure||{};
+ const rawScore=mpNum(pp.score);
+ const score=rawScore!=null?rawScore:((ins!=null&&outs!=null)?Math.max(-150,Math.min(150,100*(ins-outs)/Math.max(2200,Math.max(0.1,mpNum(p.selected_by_percent)||0.1)*1250))):0);
+ const delta=mpNum(pp.cost_change_event);
+ const tone=score>=10?'rise':score<=-10?'fall':'flat';
+ const pct=Math.min(100,Math.round(Math.abs(score)));
+ const label=pp.label||(score>=90?'HOT RISE':score>=40?'RISE WATCH':score<=-90?'HOT FALL':score<=-40?'FALL WATCH':'STABLE');
+ const dBadge=delta!=null&&delta!==0?'<span class="mp-cost-delta '+(delta>0?'rise':'fall')+'">'+(delta>0?'+':'−')+'£'+Math.abs(delta).toFixed(1)+'m</span>':'';
+ return '<td class="mp-market-price">'+money(p.price_tenths)+dBadge+'</td>'+
+ '<td class="mp-price-in">'+(ins==null?'—':homeK(ins))+'</td>'+
+ '<td class="mp-price-out">'+(outs==null?'—':homeK(outs))+'</td>'+
+ '<td class="mp-pressure-cell"><div class="mp-pressure-top '+tone+'"><span>'+esc(label)+'</span><span>'+(score>=0?'+':'')+score.toFixed(0)+'%</span></div><div class="mp-pressure-bar '+tone+'"><i style="width:'+pct+'%"></i></div></td>'+
+ '<td class="mp-market-xp">'+mpFmt(mpMarketXp(p,w.gw))+'</td>'
 }
 function mpRenderMarketRows(root,w,out,owned,arr){
- mpMarketEnsureSort(w);const gws=mpMarketGws(w),key=mpMarketView.key,dir=mpMarketView.dir;
+ mpMarketEnsureSort(w);const key=mpMarketView.key,dir=mpMarketView.dir;
  const vals=new Map(arr.map(p=>[p.id,mpMarketValue(p,w,key)]));
  arr.sort((a,b)=>{const x=vals.get(a.id),y=vals.get(b.id);if(x==null)return y==null?0:1;if(y==null)return -1;return dir*(typeof x==='string'?x.localeCompare(y):x-y)});
- const pages=Math.max(1,Math.ceil(arr.length/40));MP.page=Math.min(MP.page,pages-1);
+ const pageSize=40,pages=Math.max(1,Math.ceil(arr.length/pageSize));MP.page=Math.min(MP.page,pages-1);
  const head=$('#mpMarketHead');if(head)head.innerHTML=mpMarketHeader(w,out);
- const ncols=MP.tab==='market'?4:3+gws.length+(MP.tab==='injuries'?1:0);
- root.innerHTML=arr.slice(MP.page*40,MP.page*40+40).map(p=>{
-   const row='<tr data-mp-market-id="'+p.id+'" '+(out?'data-mp-buy="'+p.id+'"':'')+' class="'+(out&&p.price_tenths>mpAvailable(w,out)?'mp-overprice':'')+'">'+mpMarketIdentity(p,w,out);
-   if(MP.tab==='market')return row+mpPriceCells(p)+'</tr>';
-   return row+'<td>'+esc(p.selected_by_percent??'—')+'%</td>'+(MP.tab==='injuries'?'<td>'+esc(p.news||p.status||'—')+'</td>':'')+gws.map(g=>mpMarketCell(p,g)).join('')+mpMarketAvgCell(p,gws)+'</tr>'
- }).join('')||'<tr><td colspan="'+ncols+'">No matching players. Change your filters.</td></tr>';
- $('#mpCount').textContent=arr.length+' players · '+(MP.page+1)+'/'+pages+(MP.tab==='players'?' · GW headers sort by xPts':MP.tab==='market'?' · Actual price Δ; outlook is an estimate':'');
+ const ncols=MP.tab==='market'?6:MP.tab==='injuries'?5:7;
+ root.innerHTML=arr.slice(MP.page*pageSize,MP.page*pageSize+pageSize).map(p=>{
+   const row='<tr data-mp-market-id="'+p.id+'" '+(out?'data-mp-buy="'+p.id+'"':'')+' class="'+(out&&p.price_tenths>mpAvailable(w,out)?'mp-overprice':'')+(owned.has(p.id)?' mp-owned-row':'')+'">'+mpMarketIdentity(p,w,out);
+   if(MP.tab==='market')return row+mpPriceCells(p,w)+'</tr>';
+   if(MP.tab==='injuries')return row+'<td class="mp-injury-news">'+esc(p.news||p.status||'Flagged')+'</td><td>'+mpMarketFixtureStrip(p,w)+'</td><td class="mp-market-own">'+esc(p.selected_by_percent??'—')+'%</td><td class="mp-market-xp">'+mpFmt(mpMarketXp(p,w.gw))+'</td></tr>';
+   return row+'<td>'+mpMarketFixtureStrip(p,w)+'</td><td class="mp-market-price">'+money(p.price_tenths)+'</td><td class="mp-market-own">'+esc(p.selected_by_percent??'—')+'%</td><td class="mp-market-xp">'+mpFmt(mpMarketXp(p,w.gw))+'</td><td class="mp-market-pts">'+(mpNum(p.total_points)??'—')+'</td><td class="mp-market-pts">'+mpFmt(mpMarket5Total(p,w))+'</td></tr>';
+ }).join('')||'<tr><td colspan="'+ncols+'">No matching players. Reset filters or broaden your search.</td></tr>';
+ $('#mpCount').textContent=arr.length+' players · Page '+(MP.page+1)+' of '+pages;
  $('#mpPrev').disabled=MP.page===0;$('#mpNext').disabled=MP.page>=pages-1
 }
 '''
 
 
-# Compact Plan actions and the in-app confirmation. No shared navigation or
-# replay engine changes.
-ACTION_CSS=r'''
-.mp-top-title{display:none}
-body:has(#manualplan.active) .mp-top-title{display:block;flex:1 1 auto;min-width:0;margin:0;text-align:center;font-size:clamp(17px,2.3vw,31px);font-weight:950;font-style:italic;line-height:1.15;letter-spacing:.025em;color:var(--cyan,#49d6ee);text-shadow:0 2px 12px #23c6dd35}
-#manualplan .mp-week-controls{gap:5px;position:relative;padding:5px 8px}
-#manualplan .mp-week-controls>b{flex:none;font-size:15px;white-space:nowrap}
-#manualplan .mp-week-controls .mp-plan-actions,#manualplan .mp-week-controls .mp-chip-controls{display:flex;align-items:center;flex-wrap:wrap;gap:4px;min-width:0}
-#manualplan .mp-week-controls .mp-chip-controls{margin-left:auto}
-#manualplan .mp-week-controls .mp-plan-actions .btn,#manualplan .mp-week-controls .mp-more summary{display:inline-flex;justify-content:center;align-items:center;gap:3px;min-height:36px;padding:5px 7px;font-size:13px;font-weight:800;white-space:nowrap}
-#manualplan .mp-plan-actions .mp-history{background:#195eb9!important;color:white!important;border:1px solid #69a9ff!important;border-radius:7px}
-#manualplan .mp-plan-actions .mp-history:disabled{opacity:.45;cursor:not-allowed}
-#manualplan .mp-plan-actions .mp-history svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round}
+ACTION_CSS = r'''
+#manualplan .mp-topbar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:10px 14px;margin-bottom:10px;border-radius:14px;background:var(--panel);border:1px solid var(--line)}
+#manualplan .mp-topbar-left{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0}
+#manualplan .mp-topbar-right{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+#manualplan .mp-crumb{display:inline-flex;align-items:center;gap:6px;font-size:15px;font-weight:800;color:var(--text)}
+#manualplan .mp-crumb .mp-home-back{min-height:34px;padding:5px 10px;font-size:13px;font-weight:750}
+#manualplan .mp-mgr-pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:750;background:var(--panel2);border:1px solid var(--line);color:var(--muted)}
+#manualplan .mp-mgr-pill b{color:var(--text)}
+#manualplan .mp-draft-tabs{display:inline-flex;align-items:center;flex-wrap:wrap;gap:5px;padding:3px;border-radius:10px;background:var(--panel2);border:1px solid var(--line)}
+#manualplan .mp-draft-pill{display:inline-flex;align-items:center;gap:3px;border-radius:8px;padding:2px;transition:background .15s}
+#manualplan .mp-draft-pill.active{background:var(--panel);box-shadow:0 1px 4px #0002;border:1px solid #38bdf866}
+#manualplan .mp-draft-btn{background:transparent;border:0;color:var(--muted);font-size:13px;font-weight:750;padding:5px 9px;border-radius:6px;cursor:pointer;white-space:nowrap}
+#manualplan .mp-draft-pill.active .mp-draft-btn{color:var(--text);font-weight:850}
+#manualplan .mp-draft-edit{background:transparent;border:0;color:var(--muted);font-size:12px;padding:4px 5px;border-radius:5px;cursor:pointer;line-height:1}
+#manualplan .mp-draft-edit:hover{color:var(--cyan)}
+#manualplan .mp-draft-rename-form{display:inline-flex;align-items:center;gap:4px;padding:2px 4px}
+#manualplan .mp-draft-rename-input{width:130px;min-height:28px;padding:2px 7px;font-size:13px;font-weight:750;border-radius:6px;border:1px solid var(--cyan);background:var(--panel);color:var(--text)}
+#manualplan .mp-saved-tag{font-size:11.5px;color:#10b981;font-weight:750;padding:0 4px;white-space:nowrap}
+#manualplan .mp-save-next{background:#0284c7!important;color:#fff!important;border:1px solid #38bdf8!important}
+#manualplan .mp-compare-btn{font-weight:800!important}
+#manualplan .mp-week-controls{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line)}
+#manualplan .mp-gw-nav{display:inline-flex;align-items:center;gap:8px}
+#manualplan .mp-gw-nav b{font-size:17px;font-weight:850;color:var(--text);white-space:nowrap}
+#manualplan .mp-nav-btn{width:30px;height:30px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font-size:18px;font-weight:800;line-height:1;display:grid;place-items:center;cursor:pointer}
+#manualplan .mp-nav-btn:disabled{opacity:.35;cursor:not-allowed}
+#manualplan .mp-chip-controls{display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap}
+#manualplan .mp-chip-btn{min-height:32px;padding:4px 10px;font-size:12.5px;font-weight:800}
+#manualplan .mp-view-seg{display:inline-flex;align-items:center;gap:3px;padding:3px;border-radius:9px;background:var(--panel2);border:1px solid var(--line)}
+#manualplan .mp-view-seg .btn{min-height:28px;padding:4px 9px;font-size:12.5px;border:0}
+#manualplan .mp-plan-actions .mp-history{background:#1d4ed8!important;color:#fff!important;border:1px solid #60a5fa!important;border-radius:8px}
+#manualplan .mp-plan-actions .mp-history:disabled{opacity:.4;cursor:not-allowed}
+#manualplan .mp-plan-actions .mp-history svg{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round}
 #manualplan .mp-main{overflow:visible}
-#manualplan .mp-plan-actions .mp-more{position:relative}
-#manualplan .mp-plan-actions .mp-more summary{cursor:pointer;border:1px solid var(--line);border-radius:6px;min-width:34px;font-size:22px;line-height:1;list-style:none}
-#manualplan .mp-plan-actions .mp-more summary::-webkit-details-marker{display:none}
-#manualplan .mp-plan-actions .mp-more .mp-action-menu{position:absolute;z-index:39;top:calc(100% + 4px);right:0;left:auto;min-width:180px;width:max-content;max-width:calc(100vw - 24px);padding:7px;gap:5px;display:grid;box-shadow:0 8px 26px #0007}
-#manualplan .mp-plan-actions .mp-more:not([open]) .mp-action-menu{display:none}
-#manualplan .mp-action-menu label{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:4px;font-size:13px}
+#manualplan .mp-more{position:relative}
+#manualplan .mp-more summary{cursor:pointer;border:1px solid var(--line);border-radius:8px;min-width:34px;min-height:34px;display:inline-grid;place-items:center;font-size:20px;line-height:1;list-style:none}
+#manualplan .mp-more summary::-webkit-details-marker{display:none}
+#manualplan .mp-more .mp-action-menu{position:absolute;z-index:45;top:calc(100% + 6px);right:0;left:auto;min-width:210px;width:max-content;max-width:calc(100vw - 24px);padding:8px;gap:6px;display:grid;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 30px #0006}
+#manualplan .mp-more:not([open]) .mp-action-menu{display:none}
+#manualplan .mp-action-menu label{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 6px;font-size:13px;font-weight:700}
 #manualplan .mp-action-menu .btn{width:100%;justify-content:flex-start}
-#manualplan .mp-plan-actions button:focus-visible,#manualplan .mp-more summary:focus-visible{outline:2px solid #79c9ff;outline-offset:2px}
-#manualplan .mp-plan-ids{margin-top:0;margin-bottom:4px}
-#mpResetDialog{width:min(420px,calc(100vw - 32px));max-width:calc(100vw - 32px);box-sizing:border-box;background:var(--panel,#102434);color:var(--text,#e6f3fa);border:1px solid var(--line,#45697a);border-radius:13px;padding:18px;box-shadow:0 14px 45px #0009;font-family:inherit}
-#mpResetDialog::backdrop{background:#050c17b0}
+#mpResetDialog,#mpCompareDialog{width:min(440px,calc(100vw - 24px));max-width:calc(100vw - 24px);box-sizing:border-box;background:var(--panel,#0f172a);color:var(--text,#f1f5f9);border:1px solid var(--line,#334155);border-radius:16px;padding:20px;box-shadow:0 18px 50px #000a;font-family:inherit}
+#mpCompareDialog{width:min(1120px,calc(100vw - 24px));max-height:90dvh;overflow:auto;padding:20px 22px}
+#mpResetDialog::backdrop,#mpCompareDialog::backdrop{background:#020617b8;backdrop-filter:blur(4px)}
 #mpResetDialog h3{font-size:19px;margin:0 0 8px}
 #mpResetDialog p{font-size:14px;line-height:1.45;margin:0 0 18px}
 #mpResetDialog .mp-dialog-actions{display:flex;justify-content:flex-end;gap:10px}
-#mpResetDialog button{min-height:42px;min-width:94px;padding:8px 16px;font-weight:900;border:0;border-radius:8px;cursor:pointer}
-#mpResetDialog .mp-reset-cancel{background:var(--vx-danger,#be2340)!important;color:#fff!important;border:1px solid #e05a72}
-#mpResetDialog .mp-reset-ok{background:var(--vx-confirm,#43df8c)!important;color:#000!important;border:1px solid var(--vx-confirm,#43df8c)}
-#mpResetDialog button:focus-visible{outline:2px solid #72caff;outline-offset:3px}
-html[data-theme=light] #mpResetDialog{filter:none}
-@media(max-width:700px){body:has(#manualplan.active) .mp-top-title{flex:1 1 120px;font-size:17px}#manualplan .mp-week-controls .mp-chip-controls{margin-left:0}}
-@media(max-width:420px){body:has(#manualplan.active) .top{row-gap:4px}body:has(#manualplan.active) .mp-top-title{order:1;flex:1 0 100%;font-size:18px}#manualplan .mp-week-controls .mp-plan-actions .btn{font-size:12px}}
+#mpResetDialog button{min-height:40px;min-width:92px;padding:8px 16px;font-weight:800;border:0;border-radius:8px;cursor:pointer}
+#mpResetDialog .mp-reset-cancel{background:#be123c!important;color:#fff!important}
+#mpResetDialog .mp-reset-ok{background:#10b981!important;color:#fff!important}
+.mp-cmp-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:12px;border-bottom:1px solid var(--line);margin-bottom:14px}
+.mp-cmp-head h3{margin:0;font-size:21px;font-weight:850}
+.mp-cmp-sub{font-size:13px;color:var(--muted)}
+.mp-cmp-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.mp-cmp-card{padding:14px;border-radius:14px;border:1px solid var(--line);background:var(--panel2);display:grid;gap:8px;align-content:start}
+.mp-cmp-card.is-best{border-color:#10b981;box-shadow:0 0 0 1px #10b98144}
+.mp-cmp-card.is-active{border-color:#38bdf8}
+.mp-cmp-cardhead{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.mp-cmp-cardhead strong{font-size:16px;font-weight:850}
+.mp-cmp-badges{display:flex;gap:4px;flex-wrap:wrap}
+.mp-cmp-badge{padding:2px 7px;border-radius:999px;font-size:10.5px;font-weight:850;text-transform:uppercase}
+.mp-cmp-badge.best{background:#10b98126;color:#10b981;border:1px solid #10b98166}
+.mp-cmp-badge.active{background:#0ea5e926;color:#38bdf8;border:1px solid #0ea5e966}
+.mp-cmp-big{font-size:28px;font-weight:900;font-variant-numeric:tabular-nums;line-height:1.1}
+.mp-cmp-delta{font-size:13px;font-weight:750}
+.mp-cmp-delta.up{color:#10b981}.mp-cmp-delta.dn{color:#ef4444}
+.mp-cmp-meta{display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:12.5px;color:var(--muted)}
+.mp-cmp-meta b{color:var(--text)}
+.mp-cmp-diff{padding-top:8px;border-top:1px solid var(--line);font-size:12px;display:grid;gap:4px}
+.mp-cmp-diff .out{color:#fb7185;font-weight:700}.mp-cmp-diff .in{color:#34d399;font-weight:700}
+.mp-cmp-tablewrap{overflow:auto;border:1px solid var(--line);border-radius:12px}
+.mp-cmp-table{width:100%;border-collapse:collapse;font-size:13px}
+.mp-cmp-table th,.mp-cmp-table td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.mp-cmp-table th{background:var(--panel2);font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);position:sticky;top:0}
+.mp-cmp-cell-xp{font-size:15px;font-weight:850;font-variant-numeric:tabular-nums}
+.mp-cmp-cell-sub{font-size:11.5px;color:var(--muted);margin-top:2px}
+@media(max-width:850px){.mp-cmp-cards{grid-template-columns:1fr}}
 '''
 
-ACTION_JS=r'''
-function mpPlanActions(){
+ACTION_JS = r'''
+// Multi-draft store (3 named drafts: Draft 1, Draft 2, Draft 3) synced to active MP.key for Home compatibility.
+function mpStoreKey(){
+ return 'vortex_manual_drafts_v2:'+String(state.managerId||'manual')+':'+state.squad.map(p=>p.id).sort((a,b)=>a-b).join('-');
+}
+function mpDefaultDraftObj(id,name,baseDraft){
+ return {id,name,gw:MP.data.gw,steps:baseDraft?.steps||{},ft:baseDraft?.ft??plannerWallet().ft,bank:state.bank,savedAt:baseDraft?.savedAt||0};
+}
+function mpEnsureStore(forceReload=false){
+ const sk=mpStoreKey();
+ if(!forceReload&&MP.store&&MP.storeKey===sk)return MP.store;
+ let raw=storageJson(sk,null);
+ const legacy=storageJson(mpKey(),null);
+ const defaults={d1:'Draft 1',d2:'Draft 2',d3:'Draft 3'};
+ if(!raw||!raw.drafts){
+   const d1Base=legacy&&legacy.gw===MP.data.gw?legacy:null;
+   raw={
+     activeId:'d1',
+     drafts:{
+       d1:mpDefaultDraftObj('d1',defaults.d1,d1Base),
+       d2:mpDefaultDraftObj('d2',defaults.d2,null),
+       d3:mpDefaultDraftObj('d3',defaults.d3,null),
+     }
+   };
+ }else{
+   for(const [id,label] of Object.entries(defaults)){
+     const cur=raw.drafts[id];
+     if(!cur||cur.gw!==MP.data.gw){
+       raw.drafts[id]=mpDefaultDraftObj(id,cur?.name||label,null);
+     }else{
+       raw.drafts[id]={...cur,id,name:cur.name||label,bank:state.bank};
+     }
+   }
+   if(!raw.drafts[raw.activeId])raw.activeId='d1';
+ }
+ MP.store=raw;MP.storeKey=sk;MP.activeDraftId=raw.activeId;
+ try{localStorage.setItem(sk,JSON.stringify(raw))}catch(_){}
+ return raw;
+}
+function mpActiveDraftName(){
+ return MP.store?.drafts?.[MP.activeDraftId]?.name||'Draft 1';
+}
+
+mpSave=function(){
+ try{
+   if(MP.data){
+     const store=mpEnsureStore();
+     const id=MP.activeDraftId||store.activeId||'d1';
+     const prevName=store.drafts[id]?.name||('Draft '+id.slice(1));
+     MP.lastSavedAt=Date.now();
+     store.activeId=id;
+     store.drafts[id]={...tpClone(MP.draft),id,name:prevName,gw:MP.data.gw,bank:state.bank,savedAt:MP.lastSavedAt};
+     localStorage.setItem(MP.storeKey,JSON.stringify(store));
+   }
+   localStorage.setItem(MP.key,JSON.stringify(MP.draft));
+   return true;
+ }catch(e){toast('Draft could not be saved: browser storage full');return false}
+};
+
+mpRestoreDraft=function(saved){
+ const store=mpEnsureStore();
+ const id=store.activeId||'d1';
+ MP.activeDraftId=id;
+ const chosen=store.drafts[id];
+ MP.lastSavedAt=chosen?.savedAt||0;
+ if(chosen&&chosen.gw===MP.data.gw)return {...tpClone(chosen),bank:state.bank};
+ if(saved?.gw===MP.data.gw)return {...saved,bank:state.bank};
+ return mpEmpty();
+};
+
+function mpSelectDraft(id){
+ if(MP.loading||!MP.data)return;
+ const store=mpEnsureStore();
+ if(!store.drafts[id]||id===MP.activeDraftId)return;
+ mpSave();
+ MP.activeDraftId=id;
+ store.activeId=id;
+ const next=tpClone(store.drafts[id]);
+ try{
+   const weeks=mpRecalc(next);
+   MP.draft=next;MP.weeks=weeks;MP.undo=[];MP.redo=[];MP.out=0;MP.subId=0;MP.pos='ALL';MP.team='ALL';MP.page=0;
+   MP.lastSavedAt=next.savedAt||0;
+   MP.wi=Math.min(MP.wi,MP.weeks.length-1);
+   mpSave();
+   renderManualPlan();
+   toast('Switched to '+(next.name||id));
+ }catch(e){
+   const reset=mpDefaultDraftObj(id,store.drafts[id].name,null);
+   MP.draft=reset;MP.weeks=mpRecalc(reset);MP.undo=[];MP.redo=[];MP.out=0;MP.subId=0;
+   mpSave();renderManualPlan();
+ }
+}
+function mpStartRename(id){
+ MP.renamingId=id;renderManualPlan();
+ requestAnimationFrame(()=>{
+   const inp=document.querySelector('#manualplan .mp-draft-rename-input');
+   if(inp){inp.focus();inp.select()}
+ });
+}
+function mpCommitRename(id,raw){
+ const store=mpEnsureStore();
+ const clean=String(raw||'').trim().slice(0,24);
+ MP.renamingId='';
+ if(clean&&store.drafts[id]){
+   store.drafts[id].name=clean;
+   if(id===MP.activeDraftId)MP.draft.name=clean;
+   try{localStorage.setItem(MP.storeKey,JSON.stringify(store))}catch(_){}
+   toast('Renamed to "'+clean+'"');
+ }
+ renderManualPlan();
+}
+function mpCancelRename(){MP.renamingId='';renderManualPlan()}
+
+function mpDraftSummary(id){
+ const store=mpEnsureStore(),d=store.drafts[id];
+ if(!d)return null;
+ let weeks=null,err='';
+ try{weeks=mpRecalc(d)}catch(e){err=e.message}
+ if(!weeks)return {id,name:d.name,err,totalNet:null};
+ const totalNet=weeks.every(w=>w.net!=null)?weeks.reduce((s,w)=>s+w.net,0):null;
+ const hits=weeks.reduce((s,w)=>s+4*(w.hits||0),0);
+ const moves=weeks.reduce((s,w)=>s+(w.n||0),0);
+ const chips=weeks.filter(w=>w.chip).map(w=>w.chip+' (GW'+w.gw+')');
+ const startIds=new Set((MP.data.paths[0]?.weeks?.[0]?.all_players||[]).map(p=>p.id));
+ const endPlayers=weeks.at(-1)?.players||[];
+ const endIds=new Set(endPlayers.map(p=>p.id));
+ const baseBy=Object.fromEntries((MP.data.paths[0]?.weeks?.[0]?.all_players||[]).map(p=>[p.id,p]));
+ const outNames=[...startIds].filter(x=>!endIds.has(x)).map(x=>baseBy[x]?.name||('#'+x));
+ const inNames=endPlayers.filter(p=>!startIds.has(p.id)).map(p=>p.name);
+ return {
+   id,name:d.name,weeks,totalNet,hits,moves,chips,
+   endBank:weeks.at(-1)?.bank??0,endFt:weeks.at(-1)?.nextFt??1,
+   valid:weeks.every(w=>w.valid),outNames,inNames,savedAt:d.savedAt||0
+ };
+}
+
+function mpOpenCompare(){
+ if(!MP.data||!MP.weeks.length)return toast('Load your squad plan before comparing drafts');
+ mpSave();
+ let dialog=document.querySelector('#mpCompareDialog');
+ if(!dialog){
+   dialog=document.createElement('dialog');dialog.id='mpCompareDialog';dialog.setAttribute('aria-labelledby','mpCompareTitle');
+   document.body.append(dialog);
+ }
+ const ids=['d1','d2','d3'];
+ const summaries=ids.map(mpDraftSummary).filter(Boolean);
+ const baseWeeks=mpRecalc(mpEmpty());
+ const holdTotal=baseWeeks.every(w=>w.net!=null)?baseWeeks.reduce((s,w)=>s+w.net,0):null;
+ const bestNet=Math.max(...summaries.map(s=>s.totalNet??-Infinity));
+ const gws=MP.weeks.map(w=>w.gw);
+ dialog.innerHTML=`<div class="mp-cmp-head"><div><h3 id="mpCompareTitle">Compare Drafts (GW${gws[0]}–GW${gws.at(-1)})</h3><div class="mp-cmp-sub">Side-by-side VORTEX horizon forecast · Hold baseline: ${mpFmt(holdTotal)} xP</div></div><button type="button" class="btn" onclick="document.getElementById('mpCompareDialog')?.close()">✕ Close</button></div>
+ <div class="mp-cmp-cards">${summaries.map(s=>{
+   const isBest=s.totalNet!=null&&s.totalNet===bestNet&&summaries.some(x=>x.totalNet!==s.totalNet);
+   const isActive=s.id===MP.activeDraftId;
+   const delta=s.totalNet!=null&&holdTotal!=null?s.totalNet-holdTotal:null;
+   return `<div class="mp-cmp-card ${isBest?'is-best':''} ${isActive?'is-active':''}">
+     <div class="mp-cmp-cardhead"><strong>${esc(s.name)}</strong><div class="mp-cmp-badges">${isBest?'<span class="mp-cmp-badge best">Best xP</span>':''}${isActive?'<span class="mp-cmp-badge active">Active</span>':''}</div></div>
+     <div class="mp-cmp-big">${mpFmt(s.totalNet)} <small style="font-size:14px;font-weight:700;color:var(--muted)">xP</small></div>
+     <div class="mp-cmp-delta ${delta==null?'':delta>=0?'up':'dn'}">${delta==null?'—':(delta>=0?'+':'')+delta.toFixed(1)+' xP vs Hold'}</div>
+     <div class="mp-cmp-meta"><div>Moves: <b>${s.moves}</b></div><div>Hits: <b>${s.hits?'-'+s.hits+' pts':'0 pts'}</b></div><div>End Bank: <b>${money(s.endBank)}</b></div><div>End FT: <b>${s.endFt} FT</b></div></div>
+     <div style="font-size:12px;color:var(--muted)">Chips: <b style="color:var(--text)">${s.chips.length?esc(s.chips.join(', ')):'None'}</b></div>
+     <div class="mp-cmp-diff">
+       <div class="out">OUT: ${s.outNames.length?esc(s.outNames.join(', ')):'No changes vs Home'}</div>
+       <div class="in">IN: ${s.inNames.length?esc(s.inNames.join(', ')):'Current squad'}</div>
+     </div>
+     ${isActive?'<span class="btn primary" style="text-align:center;opacity:.85">Currently Loaded</span>':'<button type="button" class="btn primary" onclick="document.getElementById(\'mpCompareDialog\')?.close();mpSelectDraft(\''+s.id+'\')">Load '+esc(s.name)+'</button>'}
+   </div>`;
+ }).join('')}</div>
+ <div class="mp-cmp-tablewrap"><table class="mp-cmp-table"><thead><tr><th>GW</th>${summaries.map(s=>'<th>'+esc(s.name)+'</th>').join('')}</tr></thead><tbody>
+ ${gws.map((gw,idx)=>`<tr><td><b>GW ${gw}</b></td>${summaries.map(s=>{
+   const wk=s.weeks?.[idx];
+   if(!wk)return '<td>—</td>';
+   const cap=wk.players.find(p=>p.id===wk.cap)?.name||'—';
+   const moves=wk.moves.length?wk.moves.map(m=>esc(m.out)+' → '+esc(m.in)).join('; '):'Roll';
+   return `<td><div class="mp-cmp-cell-xp">${mpFmt(wk.net)} xP ${wk.chip?'<span class="mp-cmp-badge best">'+esc(wk.chip)+'</span>':''}</div><div class="mp-cmp-cell-sub">C: ${esc(cap)} · ${money(wk.bank)} · ${wk.remainingFt} FT${wk.hits?' · −'+4*wk.hits+' hit':''}</div><div class="mp-cmp-cell-sub">${moves}</div></td>`;
+ }).join('')}</tr>`).join('')}
+ </tbody></table></div>`;
+ dialog.showModal();
+}
+
+mpConfirmSave=function(){
+ if(MP.subId)return toast('Finish or cancel the substitution first');
+ if(MP.out)return toast('Choose a replacement or cancel the pending removal first');
+ if(MP.weeks.some(w=>!w.valid))return toast('Draft saved locally — fix negative bank before deadline');
+ if(mpSave()){
+   renderManualPlan();
+   toast('Saved "'+mpActiveDraftName()+'" on this device');
+ }
+};
+
+function mpSaveNextWeek(){
+ if(MP.subId)return toast('Finish or cancel the substitution first');
+ if(MP.out)return toast('Choose a replacement or cancel the pending removal first');
+ if(!MP.weeks.length)return;
+ const w=MP.weeks[MP.wi];
+ if(!w.valid)return toast('Fix negative bank in GW'+w.gw+' before saving next week');
+ if(!mpSave())return;
+ // If targeting a future GW beyond Home's active GW, also store upcoming planner snapshot cleanly.
+ try{
+   if(+w.gw>+state.gw){
+     const baseWeek=MP.weeks[MP.wi-1]||MP.weeks[0];
+     const plan={
+       manager_id:String(state.managerId||''),
+       current_gw:+state.gw,
+       target_gw:+w.gw,
+       baseline_gw:+baseWeek.gw,
+       baseline_ids:(baseWeek.players||[]).map(p=>p.id),
+       final_ids:(w.players||[]).map(p=>p.id),
+       bank_start:+baseWeek.bank||0,
+       bank_end:Math.max(0,Math.round(+w.bank||0)),
+       next_bank_tenths:w.chip==='FH'?(+baseWeek.bank||0):Math.max(0,Math.round(+w.bank||0)),
+       ft_start:+w.ft||1,
+       move_count:+w.n||0,
+       ft_used:+w.n||0,
+       ft_remaining:+w.remainingFt||0,
+       ft_next:+w.nextFt||1,
+       chip:w.chip||'',
+       next_ids:w.chip==='FH'?(baseWeek.players||[]).map(p=>p.id):(w.players||[]).map(p=>p.id),
+       transfers:(w.moves||[]).map(m=>({out:m.out,in:m.in,out_id:m.out_id,in_id:m.in_id})),
+       starter_ids:[...(w.star||[])],
+       bench_ids:[...(w.bench||[])],
+       captain_id:+w.cap||0,
+       vice_id:+w.vice||0,
+       saved_at:Date.now()
+     };
+     localStorage.setItem(PLANNER_PLAN_KEY,JSON.stringify(plan));
+   }
+ }catch(_){}
+ if(MP.wi<MP.weeks.length-1){
+   mpWeek(MP.wi+1);
+   toast('Saved GW'+w.gw+' · Advanced to GW'+MP.weeks[MP.wi].gw);
+ }else{
+   renderManualPlan();
+   toast('Saved "'+mpActiveDraftName()+'" through GW'+w.gw);
+ }
+}
+
+function mpTopWorkspaceBar(w,src){
+ const store=mpEnsureStore();
+ const drafts=['d1','d2','d3'].map(id=>store.drafts[id]);
  const icon=(redo=false)=>'<svg aria-hidden="true" viewBox="0 0 24 24">'+(redo?'<path d="M15 3l6 6-6 6M21 9H9a5 5 0 0 0 0 10"/>':'<path d="M9 3L3 9l6 6M3 9h12a5 5 0 0 1 0 10"/>')+'</svg>';
  const busy=MP.loading?' disabled':'';
- return '<div class="mp-plan-actions"><button type="button" class="btn mp-history" aria-label="Undo" title="Undo last edit" onclick="mpHistory()"'+(!MP.undo.length||MP.loading?' disabled':'')+'>'+icon()+'<span>Undo</span></button><button type="button" class="btn mp-history" aria-label="Redo" title="Redo last edit" onclick="mpHistory(true)"'+(!MP.redo.length||MP.loading?' disabled':'')+'>'+icon(true)+'<span>Redo</span></button><button type="button" class="btn primary" onclick="mpConfirmSave()"'+busy+'>✓ Save</button><details class="mp-more"><summary aria-label="Plan actions" title="Plan actions">⋯</summary><div class="mp-action-menu"><button type="button" class="btn" onclick="mpPlanRefresh()"'+busy+'>'+(MP.loading?'Refreshing…':'Refresh data')+'</button><button type="button" class="btn" onclick="mpReset()"'+busy+'>Reset plan</button><button type="button" class="btn" onclick="mpReset(true)"'+busy+'>Clear this and later</button><label>Initial FT <select class="input" aria-label="Initial free transfers" onchange="mpSetInitialFt(this.value)"'+busy+'>'+[0,1,2,3,4,5].map(n=>'<option value="'+n+'" '+(n===MP.draft.ft?'selected':'')+'>'+n+'</option>').join('')+'</select></label></div></details></div>'
+ const teamName=state.entry?.name||'';
+ const mgrBadge=state.managerId?'<span class="mp-mgr-pill" title="Auto-synced from Home Manager ID">ID <b>#'+esc(state.managerId)+'</b>'+(teamName?' · '+esc(teamName):'')+'</span>':'';
+ const savedTime=MP.lastSavedAt?'<span class="mp-saved-tag">Saved '+new Date(MP.lastSavedAt).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})+'</span>':'';
+ const draftPills='<div class="mp-draft-tabs" role="tablist" aria-label="Squad drafts">'+drafts.map(d=>{
+   const active=d.id===MP.activeDraftId;
+   if(MP.renamingId===d.id){
+     return '<form class="mp-draft-rename-form" onsubmit="event.preventDefault();mpCommitRename(\''+d.id+'\',this.querySelector(\'input\').value)"><input class="mp-draft-rename-input" value="'+esc(d.name)+'" maxlength="24" onkeydown="if(event.key===\'Escape\'){event.preventDefault();mpCancelRename()}" onblur="mpCommitRename(\''+d.id+'\',this.value)"></form>';
+   }
+   return '<div class="mp-draft-pill '+(active?'active':'')+'"><button type="button" role="tab" aria-selected="'+active+'" class="mp-draft-btn" onclick="mpSelectDraft(\''+d.id+'\')" ondblclick="mpStartRename(\''+d.id+'\')">'+esc(d.name)+'</button><button type="button" class="mp-draft-edit" aria-label="Rename '+esc(d.name)+'" title="Rename draft" onclick="mpStartRename(\''+d.id+'\')">✎</button></div>';
+ }).join('')+'</div>';
+ return '<header class="mp-topbar"><div class="mp-topbar-left"><div class="mp-crumb"><button type="button" class="btn mp-home-back" onclick="showTab(\'pitch\')">← Home</button><span>Team Planner</span></div>'+draftPills+'<button type="button" class="btn mp-compare-btn" onclick="mpOpenCompare()"'+busy+'>⇄ Compare Drafts</button>'+mgrBadge+'</div><div class="mp-topbar-right mp-plan-actions">'+savedTime+'<button type="button" class="btn mp-history" aria-label="Undo" title="Undo last edit" onclick="mpHistory()"'+(!MP.undo.length||MP.loading?' disabled':'')+'>'+icon()+'<span>Undo</span></button><button type="button" class="btn mp-history" aria-label="Redo" title="Redo last edit" onclick="mpHistory(true)"'+(!MP.redo.length||MP.loading?' disabled':'')+'>'+icon(true)+'<span>Redo</span></button><button type="button" class="btn primary" onclick="mpConfirmSave()"'+busy+'>✓ Save</button><button type="button" class="btn mp-save-next" onclick="mpSaveNextWeek()"'+busy+' title="Save GW'+w.gw+' and advance to next gameweek">Save Next Week →</button><details class="mp-more"><summary aria-label="Plan settings" title="Plan settings">⋯</summary><div class="mp-action-menu"><button type="button" class="btn" onclick="mpPlanRefresh()"'+busy+'>'+(MP.loading?'Refreshing…':'Refresh VORTEX data')+'</button><button type="button" class="btn" onclick="mpReset()"'+busy+'>Reset '+esc(mpActiveDraftName())+'</button><button type="button" class="btn" onclick="mpReset(true)"'+busy+'>Clear GW'+w.gw+' &amp; later</button><label>Initial FT <select class="input" aria-label="Initial free transfers" onchange="mpSetInitialFt(this.value)"'+busy+'>'+[0,1,2,3,4,5].map(n=>'<option value="'+n+'" '+(n===MP.draft.ft?'selected':'')+'>'+n+'</option>').join('')+'</select></label></div></details></div></header>';
 }
+
+// Auto-sync saved Home Manager ID when opening Plan; never prompt user to re-enter ID on Plan.
+async function mpAutoSyncAndLoad(){
+ const mid=state.managerId||vxReadManager()||'';
+ if(mid&&!state.managerId)state.managerId=mid;
+ if(mid&&(state.squad.length!==15||String(state.entry?.id||'')!==String(mid))){
+   if(MP.syncing)return;
+   MP.syncing=true;MP.error='';
+   renderManualPlan();
+   try{
+     await syncManager(true,mid);
+   }finally{
+     MP.syncing=false;
+   }
+ }
+ if(!MP.data&&!MP.loading&&state.squad.length===15)await mpLoad();
+ else renderManualPlan();
+}
+
+mpOpen=function(){
+ const mid=state.managerId||vxReadManager()||'';
+ if(mid&&!state.managerId)state.managerId=mid;
+ if(MP.key!==mpKey()||MP.loadedGw!==state.gw||MP.draft?.bank!==state.bank){
+   MP.data=null;MP.weeks=[];MP.wi=0;MP.error='';MP.out=0;MP.subId=0;MP.store=null;
+ }
+ if(!state.teamMatrix)ensureTeamMatrix().then(()=>{if(document.querySelector('#manualplan.active'))renderManualPlan()}).catch(()=>{});
+ if(mid&&(state.squad.length!==15||String(state.entry?.id||'')!==String(mid))){
+   void mpAutoSyncAndLoad();
+   return;
+ }
+ renderManualPlan();
+ if(!MP.data&&!MP.loading&&state.squad.length===15)mpLoad();
+};
+
+const mpRenderBeforeIntroSync=renderManualPlan;
+renderManualPlan=function(){
+ mpRenderBeforeIntroSync();
+ const intro=document.querySelector('#manualplan .mp-intro');
+ if(intro){
+   const mid=state.managerId||vxReadManager()||'';
+   if(MP.syncing||managerSyncPending){
+     const p=intro.querySelector('#mpProgress');
+     if(p)p.textContent='Auto-syncing your FPL squad for Manager ID #'+mid+'…';
+   }else if(!mid&&state.squad.length!==15){
+     const p=intro.querySelector('#mpProgress');
+     if(p)p.textContent='Enter your FPL Manager ID on the Home tab to auto-load your team across all pages.';
+   }
+ }
+};
+
 function mpCloseActionMenu(){const menu=document.querySelector('#manualplan .mp-more[open]');if(menu)menu.open=false}
 async function mpPlanRefresh(){
  if(MP.loading)return;
  mpCloseActionMenu();
- if(state.squad.length!==15)return toast('Load your Home squad before refreshing');
- toast('Refreshing Plan forecasts…');
+ if(state.squad.length!==15)return toast('Connect your squad on Home before refreshing');
+ toast('Refreshing VORTEX Plan forecasts…');
  await mpLoad();
  if(!MP.error&&MP.data)toast('Plan forecasts refreshed');
  else if(MP.error)toast(MP.error);
@@ -716,17 +1143,17 @@ function mpResetDialog(later=false){
    dialog=document.createElement('dialog');dialog.id='mpResetDialog';dialog.setAttribute('aria-labelledby','mpResetTitle');dialog.setAttribute('aria-describedby','mpResetMessage');
    document.body.append(dialog)
  }
- dialog.innerHTML='<form method="dialog"><h3 id="mpResetTitle">'+(later?'Clear this and later':'Reset Plan')+'</h3><p id="mpResetMessage">'+(later?'Clear all edits for this gameweek and later gameweeks?':'Reset all Plan edits to your Home squad?')+'</p><div class="mp-dialog-actions"><button type="submit" value="cancel" class="mp-reset-cancel" autofocus>Cancel</button><button type="submit" value="ok" class="mp-reset-ok">OK</button></div></form>';
+ dialog.innerHTML='<form method="dialog"><h3 id="mpResetTitle">'+(later?'Clear GW'+MP.weeks[MP.wi].gw+' & Later':'Reset '+esc(mpActiveDraftName()))+'</h3><p id="mpResetMessage">'+(later?'Clear all edits in '+esc(mpActiveDraftName())+' for GW'+MP.weeks[MP.wi].gw+' and later gameweeks?':'Reset '+esc(mpActiveDraftName())+' back to your Home squad?')+'</p><div class="mp-dialog-actions"><button type="submit" value="cancel" class="mp-reset-cancel" autofocus>Cancel</button><button type="submit" value="ok" class="mp-reset-ok">Reset</button></div></form>';
  dialog.returnValue='cancel';
  dialog.querySelector('form').onsubmit=event=>{
    event.preventDefault();
    const confirmed=event.submitter?.value==='ok';
    dialog.close(confirmed?'ok':'cancel');
-   if(confirmed&&mpApplyReset(later))toast(later?'Later Plan edits cleared':'Plan reset')
+   if(confirmed&&mpApplyReset(later))toast(later?'Later edits cleared':'Draft reset')
  };
  dialog.onclose=()=>{document.querySelector('#manualplan .mp-more summary')?.focus({preventScroll:true})};
  dialog.showModal()
 }
 document.addEventListener('click',e=>{const menu=document.querySelector('#manualplan .mp-more[open]');if(menu&&!menu.contains(e.target))menu.open=false});
-document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;const d=document.querySelector('#mpResetDialog[open]');if(d){e.preventDefault();e.stopImmediatePropagation();d.close('cancel');return}const menu=document.querySelector('#manualplan .mp-more[open]');if(menu){e.preventDefault();e.stopImmediatePropagation();menu.open=false;menu.querySelector('summary')?.focus()}},true);
+document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;const c=document.querySelector('#mpCompareDialog[open]');if(c){e.preventDefault();e.stopImmediatePropagation();c.close();return}const d=document.querySelector('#mpResetDialog[open]');if(d){e.preventDefault();e.stopImmediatePropagation();d.close('cancel');return}const menu=document.querySelector('#manualplan .mp-more[open]');if(menu){e.preventDefault();e.stopImmediatePropagation();menu.open=false;menu.querySelector('summary')?.focus()}},true);
 '''

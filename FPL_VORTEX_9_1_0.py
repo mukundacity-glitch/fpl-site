@@ -749,7 +749,7 @@ def _planner_player_view(p: dict) -> dict:
     for w in p.get("weeks", []):
         fixtures=[{"opp_short": f.get("opp_short"), "home": bool(f.get("home")), "fdr": f.get("fdr"), "xpts": f.get("xpts"), "source": f.get("source")} for f in w.get("fixtures", [])]
         weeks.append({"gw": w.get("gw"), "xpts": None if w.get("xpts") is None else round(float(w["xpts"]), 2), "fixtures": fixtures})
-    return {k:p.get(k) for k in ("id","name","first_name","second_name","team_id","team","team_short","position","element_type","price_tenths","price","xmins","xmins_confidence","next_xpts","horizon_xpts","status","chance","news","selected_by_percent","form","code","photo","has_temporary_code","photo_urls","badge_urls","forecast_source","transfers_in_event","transfers_out_event","original_haul","original_confidence") } | {"weeks":weeks}
+    return {k:p.get(k) for k in ("id","name","first_name","second_name","team_id","team","team_short","position","element_type","price_tenths","price","xmins","xmins_confidence","next_xpts","horizon_xpts","status","chance","news","news_added","selected_by_percent","form","total_points","points_per_game","price_pressure","code","photo","has_temporary_code","photo_urls","badge_urls","forecast_source","transfers_in_event","transfers_out_event","original_haul","original_confidence") } | {"weeks":weeks}
 
 
 def _planner_valid_xi(players: list[dict]) -> bool:

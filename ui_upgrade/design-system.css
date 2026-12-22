@@ -4394,3 +4394,444 @@ html[data-theme="light"] #pitch .homeSquad .vxHomeManager input {
     color: #0F172A !important;
   }
 }
+
+/* ==========================================================================
+   PLAN TAB (#manualplan ONLY) — 4K CLEAN BIG-FONT DARK & LIGHT WORKSPACE
+   ========================================================================== */
+#manualplan .mp-shell {
+  font-family: var(--font-body);
+  max-width: 1640px;
+  margin: 0 auto;
+  padding-bottom: 16px;
+}
+
+/* Top Workspace Header + 3 Drafts + Compare + Actions */
+#manualplan .mp-topbar {
+  background: var(--ds-surface) !important;
+  border: 1px solid var(--ds-border) !important;
+  border-radius: 14px !important;
+  box-shadow: var(--shadow-sm);
+}
+
+#manualplan .mp-draft-tabs {
+  background: var(--ds-bg-deep) !important;
+  border: 1px solid var(--ds-border) !important;
+}
+
+#manualplan .mp-draft-pill.active {
+  background: var(--ds-surface-elevated) !important;
+  border: 1px solid #10B981 !important;
+}
+
+#manualplan .mp-draft-pill.active .mp-draft-btn {
+  color: var(--ds-text) !important;
+}
+
+#manualplan .mp-compare-btn {
+  background: var(--ds-surface-elevated) !important;
+  border: 1px solid var(--ds-border-control) !important;
+  color: var(--ds-cyan) !important;
+}
+
+#manualplan .mp-topbar .btn.primary {
+  background: #2563EB !important;
+  border-color: #3B82F6 !important;
+  color: #FFFFFF !important;
+}
+
+#manualplan .mp-topbar .mp-save-next {
+  background: #059669 !important;
+  border-color: #10B981 !important;
+  color: #FFFFFF !important;
+}
+
+/* Horizon Bar & GW Strip */
+#manualplan .mp-horizon-bar {
+  background: var(--ds-surface) !important;
+  border: 1px solid var(--ds-border) !important;
+}
+
+#manualplan .mp-shell .mp-strip button {
+  background: var(--ds-surface) !important;
+  border: 1px solid var(--ds-border) !important;
+  color: var(--ds-text) !important;
+  border-radius: 12px !important;
+}
+
+#manualplan .mp-shell .mp-strip button.on {
+  border: 2px solid #10B981 !important;
+  background: linear-gradient(180deg, rgba(16, 185, 129, 0.16), var(--ds-surface)) !important;
+  box-shadow: 0 4px 16px rgba(16, 185, 129, 0.18) !important;
+}
+
+html[data-theme="light"] #manualplan .mp-shell .mp-strip button.on {
+  background: linear-gradient(180deg, #ECFDF5, #FFFFFF) !important;
+}
+
+/* Main 2-Column Workspace Grid */
+#manualplan .mp-grid {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr) !important;
+  gap: 14px !important;
+  align-items: start !important;
+}
+
+@media (max-width: 1020px) {
+  #manualplan .mp-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+
+#manualplan .mp-main,
+#manualplan .mp-market,
+#manualplan .mp-grid > .mp-fixturepanel {
+  background: var(--ds-surface) !important;
+  border: 1px solid var(--ds-border) !important;
+  border-radius: 16px !important;
+  box-shadow: var(--shadow-sm) !important;
+}
+
+/* Left Column: Week Nav, Chips & KPI Strip */
+#manualplan .mp-week-controls {
+  background: var(--ds-surface) !important;
+  border-bottom: 1px solid var(--ds-border) !important;
+}
+
+#manualplan .mp-chip-btn {
+  background: var(--ds-surface-elevated) !important;
+  border: 1px solid var(--ds-border-control) !important;
+  color: var(--ds-text-muted) !important;
+  border-radius: 8px !important;
+}
+
+#manualplan .mp-chip-btn.primary {
+  background: #10B981 !important;
+  border-color: #10B981 !important;
+  color: #FFFFFF !important;
+}
+
+#manualplan .mp-view-seg .btn.primary {
+  background: #0284C7 !important;
+  color: #FFFFFF !important;
+}
+
+#manualplan .mp-kpis {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  padding: 12px 10px !important;
+  background: var(--ds-surface) !important;
+  border-bottom: 1px solid var(--ds-border) !important;
+}
+
+#manualplan .mp-kpis > div {
+  border-right: 1px solid var(--ds-border) !important;
+  padding: 2px 6px !important;
+}
+
+#manualplan .mp-kpis > div:last-child {
+  border-right: 0 !important;
+}
+
+#manualplan .mp-kpis b {
+  font-family: var(--font-mono) !important;
+  font-size: clamp(18px, 1.8vw, 24px) !important;
+  font-weight: 850 !important;
+  line-height: 1.15 !important;
+  margin-bottom: 3px;
+}
+
+#manualplan .mp-kpis small {
+  font-size: 11px !important;
+  font-weight: 750 !important;
+  letter-spacing: 0.06em !important;
+  text-transform: uppercase !important;
+  color: var(--ds-text-muted) !important;
+}
+
+/* 4K Stadium Pitch (Dark Floodlit & Light Daylight — NO hue-rotate/invert) */
+#manualplan .mp-pitch {
+  filter: none !important;
+  margin: 10px !important;
+  padding: 10px 10px 0 !important;
+  border-radius: 14px !important;
+  overflow: hidden !important;
+  background:
+    radial-gradient(ellipse 90% 45% at 50% 0%, rgba(16, 185, 129, 0.25), transparent 65%),
+    linear-gradient(180deg, #071923 0%, #0E3F31 28%, #12613F 100%) !important;
+  border: 1px solid rgba(52, 211, 153, 0.28) !important;
+}
+
+html[data-theme="light"] #manualplan .mp-pitch {
+  background:
+    radial-gradient(ellipse 90% 45% at 50% 0%, rgba(56, 189, 248, 0.18), transparent 65%),
+    linear-gradient(180deg, #0F293A 0%, #165B40 28%, #1E7D4D 100%) !important;
+  border: 1px solid rgba(16, 185, 129, 0.35) !important;
+}
+
+#manualplan .mp-pitchbrand {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  padding: 2px 4px 8px !important;
+}
+
+#manualplan .mp-brand-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #F8FAFC;
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+}
+
+#manualplan .mp-brand-pill img {
+  width: 18px !important;
+  height: 18px !important;
+  object-fit: contain;
+}
+
+#manualplan .mp-field {
+  background: none !important;
+  padding: 6px 4px 14px !important;
+  gap: 10px !important;
+}
+
+#manualplan .mp-field::before {
+  inset: 0 -6px 0 !important;
+  clip-path: polygon(8% 0%, 92% 0%, 100% 82%, 100% 100%, 0% 100%, 0% 82%) !important;
+  background:
+    linear-gradient(transparent 79%, rgba(255, 255, 255, 0.65) 79% 79.6%, transparent 79.6%),
+    repeating-linear-gradient(180deg, #278852 0 11%, #207947 11% 22%) !important;
+  border-radius: 10px 10px 0 0;
+}
+
+html[data-theme="light"] #manualplan .mp-field::before {
+  background:
+    linear-gradient(transparent 79%, rgba(255, 255, 255, 0.75) 79% 79.6%, transparent 79.6%),
+    repeating-linear-gradient(180deg, #2EA05F 0 11%, #268F53 11% 22%) !important;
+}
+
+#manualplan .mp-pitch .mp-portrait {
+  height: clamp(54px, 76cqi, 94px) !important;
+}
+
+#manualplan .mp-portrait::before {
+  display: none !important;
+}
+
+#manualplan .mp-portrait .mp-arm {
+  background: #0F172A !important;
+  color: #F8FAFC !important;
+  border: 2px solid #F8FAFC !important;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  left: 2px !important;
+  right: auto !important;
+  top: 2px !important;
+  font-size: 11px !important;
+  padding: 0 !important;
+}
+
+#manualplan .mp-portrait .mp-card-xpts {
+  background: rgba(15, 23, 42, 0.88) !important;
+  color: #F8FAFC !important;
+  border: 1px solid rgba(255, 255, 255, 0.25) !important;
+  border-radius: 6px !important;
+  font-family: var(--font-mono) !important;
+  font-size: clamp(11px, 13cqi, 13.5px) !important;
+  font-weight: 850 !important;
+  padding: 2px 5px !important;
+  right: 2px !important;
+  bottom: 3px !important;
+}
+
+#manualplan .mp-pitch .mp-person .mp-name {
+  background: #FFFFFF !important;
+  color: #0F172A !important;
+  font-size: clamp(11px, 13cqi, 13.5px) !important;
+  font-weight: 800 !important;
+  padding: 3px 4px !important;
+  border-radius: 6px 6px 0 0 !important;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22);
+}
+
+#manualplan .mp-pitch .mp-bench {
+  background: rgba(12, 42, 31, 0.90) !important;
+  border-top: 1px solid rgba(255, 255, 255, 0.18) !important;
+  margin: 0 -10px 0 !important;
+  padding: 12px 8px 10px !important;
+  box-shadow: none !important;
+}
+
+html[data-theme="light"] #manualplan .mp-pitch .mp-bench {
+  background: rgba(18, 66, 46, 0.92) !important;
+}
+
+#manualplan .mp-pitch .mp-slot {
+  color: #CBD5E1 !important;
+  font-size: 11px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.04em;
+  margin-bottom: 2px;
+  display: block;
+}
+
+/* Right Column: Market Tabs, Filters & Big-Font Rows (override 44px truncation) */
+#manualplan .mp-market {
+  display: flex !important;
+  flex-direction: column !important;
+}
+
+#manualplan .mp-market-tabs {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 0 !important;
+  padding: 0 !important;
+  border-bottom: 1px solid var(--ds-border) !important;
+}
+
+#manualplan .mp-market-tabs .mp-tabbtn {
+  background: transparent !important;
+  border: 0 !important;
+  border-bottom: 2px solid transparent !important;
+  border-radius: 0 !important;
+  color: var(--ds-text-muted) !important;
+  font-size: 14px !important;
+  font-weight: 750 !important;
+  padding: 12px 8px !important;
+  cursor: pointer;
+}
+
+#manualplan .mp-market-tabs .mp-tabbtn.primary {
+  color: var(--ds-text) !important;
+  border-bottom-color: #10B981 !important;
+  background: rgba(16, 185, 129, 0.08) !important;
+}
+
+#manualplan .mp-search-row {
+  padding: 10px 12px 6px !important;
+  gap: 8px !important;
+}
+
+#manualplan .mp-search-row .mp-search {
+  min-height: 38px !important;
+  font-size: 14px !important;
+  padding: 6px 12px !important;
+  border-radius: 10px !important;
+  background: var(--ds-bg-deep) !important;
+  border: 1px solid var(--ds-border-control) !important;
+  color: var(--ds-text) !important;
+}
+
+#manualplan .mp-filter-bar {
+  padding: 4px 12px 8px !important;
+  gap: 8px !important;
+}
+
+#manualplan .mp-pos-seg {
+  display: inline-flex;
+  background: var(--ds-bg-deep);
+  border: 1px solid var(--ds-border);
+  border-radius: 9px;
+  padding: 2px;
+  gap: 2px;
+}
+
+#manualplan .mp-pos-seg .btn {
+  min-height: 30px !important;
+  padding: 4px 10px !important;
+  font-size: 12.5px !important;
+  border: 0 !important;
+  border-radius: 7px !important;
+  background: transparent !important;
+  color: var(--ds-text-muted) !important;
+}
+
+#manualplan .mp-pos-seg .btn.primary {
+  background: #0284C7 !important;
+  color: #FFFFFF !important;
+}
+
+#manualplan .mp-team-select {
+  min-height: 34px !important;
+  font-size: 13px !important;
+  font-weight: 700 !important;
+  padding: 4px 8px !important;
+  min-width: 120px !important;
+  width: auto !important;
+  max-width: 190px;
+}
+
+#manualplan .mp-filters {
+  padding: 6px 12px 10px !important;
+  gap: 12px !important;
+  border-bottom: 1px solid var(--ds-border);
+}
+
+#manualplan .mp-filters label {
+  display: grid !important;
+  gap: 4px !important;
+  font-size: 12.5px !important;
+  color: var(--ds-text-muted) !important;
+}
+
+#manualplan .mp-filters .mp-filter-val {
+  color: var(--ds-text) !important;
+  font-family: var(--font-mono);
+  font-weight: 800;
+}
+
+#manualplan .mp-market-wrap thead th {
+  height: auto !important;
+  padding: 8px 8px !important;
+  background: var(--ds-surface-elevated) !important;
+  font-size: 12px !important;
+  color: var(--ds-text-muted) !important;
+}
+
+#manualplan .mp-market-wrap tbody tr {
+  height: auto !important;
+  min-height: 52px !important;
+}
+
+#manualplan .mp-market-wrap tbody td {
+  height: auto !important;
+  padding: 8px 8px !important;
+  font-size: 14px !important;
+  overflow: visible !important;
+  text-overflow: initial !important;
+}
+
+#manualplan .mp-market-wrap tbody tr.mp-owned-row td:first-child {
+  box-shadow: inset 3px 0 0 #10B981;
+}
+
+/* Bottom 5-GW FDR Table: crisp big cells without tiny squeeze */
+#manualplan .mp-fixturewrap table {
+  border-collapse: separate !important;
+  border-spacing: 0 3px !important;
+}
+
+#manualplan .mp-fixturewrap thead th {
+  height: 34px !important;
+  padding: 4px 6px !important;
+  background: var(--ds-surface-elevated) !important;
+}
+
+#manualplan .mp-fixturewrap tbody tr {
+  height: 38px !important;
+  min-height: 38px !important;
+}
+
+#manualplan .mp-fixturewrap tbody td {
+  height: 38px !important;
+  padding: 2px 4px !important;
+}
+
