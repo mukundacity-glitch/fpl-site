@@ -1371,6 +1371,9 @@
     function getPortraitCandidates(p) {
       const urls = [];
       const push = (u) => { if (u && !urls.includes(u)) urls.push(u); };
+      if (typeof window.portraitUrls === 'function') {
+        try { (window.portraitUrls(p) || []).forEach(push); } catch (_e) {}
+      }
       if (typeof window.photoUrlsFor === 'function') {
         try { (window.photoUrlsFor(p) || []).forEach(push); } catch (_e) {}
       }
@@ -1386,31 +1389,52 @@
       return urls;
     }
 
-    function getBadgeUrl(pOrTeam) {
-      if (!pOrTeam) return '/api/jersey/ARS.svg';
+    function getBadgeCandidates(pOrTeam) {
+      const urls = [];
+      const push = (u) => { if (u && !urls.includes(u)) urls.push(u); };
+      if (!pOrTeam) return ['/api/jersey/ARS.svg'];
       if (typeof pOrTeam === 'object') {
         if (typeof window.badgeUrlsFor === 'function') {
-          try {
-            const list = window.badgeUrlsFor(pOrTeam);
-            if (Array.isArray(list) && list.length) return list[0];
-          } catch (_e) {}
+          try { (window.badgeUrlsFor(pOrTeam) || []).forEach(push); } catch (_e) {}
         }
-        if (Array.isArray(pOrTeam.badge_urls) && pOrTeam.badge_urls.length) return pOrTeam.badge_urls[0];
-        if (pOrTeam.team_code) return `/crest/${pOrTeam.team_code}.png`;
-        if (pOrTeam.team_short) return `/api/jersey/${encodeURIComponent(pOrTeam.team_short)}.svg`;
+        if (Array.isArray(pOrTeam.badge_urls)) pOrTeam.badge_urls.forEach(push);
+        if (pOrTeam.team_code) {
+          push(`https://resources.premierleague.com/premierleague/badges/100/t${pOrTeam.team_code}.png`);
+          push(`/crest/${pOrTeam.team_code}.png`);
+        }
+        if (pOrTeam.team_short) push(`/api/jersey/${encodeURIComponent(pOrTeam.team_short)}.svg`);
+      } else {
+        const short = String(pOrTeam);
+        const st = _vxState();
+        const hm = _getHOME();
+        const t = (st?.catalog?.teams || hm?.data?.teams || []).find(x => x.short_name === short || +x.id === +short);
+        if (Array.isArray(t?.badge_urls)) t.badge_urls.forEach(push);
+        if (t?.code) {
+          push(`https://resources.premierleague.com/premierleague/badges/100/t${t.code}.png`);
+          push(`/crest/${t.code}.png`);
+        }
+        push(`/api/jersey/${encodeURIComponent(t?.short_name || short)}.svg`);
       }
-      const short = String(pOrTeam);
-      const st = _vxState();
-      const hm = _getHOME();
-      const t = (st?.catalog?.teams || hm?.data?.teams || []).find(x => x.short_name === short || +x.id === +short);
-      if (t?.code) return `https://resources.premierleague.com/premierleague/badges/70/t${t.code}.png`;
-      return `/api/jersey/${encodeURIComponent(short)}.svg`;
+      return urls.length ? urls : ['/api/jersey/ARS.svg'];
+    }
+
+    function getBadgeUrl(pOrTeam) {
+      return getBadgeCandidates(pOrTeam)[0];
+    }
+
+    function fdrRoundedVal(fdr) {
+      if (typeof window.vortexMetricRound === 'function') {
+        const r = window.vortexMetricRound(fdr, 1);
+        return r === null || r === undefined ? null : r;
+      }
+      const v = nVal(fdr);
+      return v === null ? null : Math.round(v * 10) / 10;
     }
 
     function fdrToneClass(fdr) {
-      if (typeof window.fdrClassVal === 'function') return `vortex-fdr ${window.fdrClassVal(fdr)}`;
-      const v = nVal(fdr);
-      if (v === null) return 'vx-fx-neutral';
+      const v = fdrRoundedVal(fdr);
+      if (typeof window.fdrClassVal === 'function') return `vortex-fdr ${window.fdrClassVal(v)}`;
+      if (v === null) return 'vortex-fdr vfdrUnknown';
       if (v <= 2.6) return 'vortex-fdr vfdrGreen';
       if (v <= 3.5) return 'vortex-fdr vfdrCyan';
       if (v <= 4.0) return 'vortex-fdr vfdrGrey';
@@ -1550,7 +1574,7 @@
       const hasPlanner = Boolean(st?.planner?.players?.some(x => +x.id === pid));
 
       if (ctx === 'plan' && !hasPlan) ctx = hasHome ? 'home' : ctx;
-      else if (ctx === 'home' && !hasHome) ctx = hasPlan ? 'plan' : ctx;
+      else if (ctx === 'home' && !hasHome) ctx = 'home';
       else if (ctx === 'optimization' && !hasOpt) ctx = hasPlan ? 'plan' : hasHome ? 'home' : ctx;
       else if (ctx === 'chip' && !hasChip) ctx = hasPlan ? 'plan' : hasHome ? 'home' : ctx;
       else if ((ctx === 'player' || ctx === 'rival') && hasHome && getActiveTabId() === 'players') ctx = 'home';
@@ -1729,12 +1753,14 @@
         const curTxt = p.price_tenths != null ? (p.price_tenths / 10).toFixed(1) : '—';
         const sellTxt = caps.sellPrice != null ? (caps.sellPrice / 10).toFixed(1) : curTxt;
 
+        const isHomeMode = caps.mode === 'home' || ctx === 'home';
+
         const swapDisabledTip = caps.inSquad
           ? 'No legal formation swap available with bench'
           : 'Available when inspecting a player in your Plan or Squad XI/Bench';
         const transferDisabledTip = 'Transfer replacement works for players inside your active squad';
 
-        const swapTargetsHtml = swapOpen ? `
+        const swapTargetsHtml = (!isHomeMode && swapOpen) ? `
           <div class="vx-act-swappanel">
             <div class="vx-act-swappanel-head">
               <span>${caps.isStarter ? 'Swap starter with eligible bench player' : 'Bring into starting XI (legal formations only)'}</span>
@@ -1813,15 +1839,17 @@
                 </div>
               </div>
 
-              <div class="vx-act-buttons">
-                <button type="button" class="vx-act-btn vx-act-btn--swap" data-vx-act="swap" ${caps.canSwap ? '' : `disabled title="${vxEsc(swapDisabledTip)}"`}>
-                  <svg viewBox="0 0 24 24"><path d="M17 1l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 23l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
-                  <span>SWAP</span>
-                </button>
-                <button type="button" class="vx-act-btn vx-act-btn--transfer" data-vx-act="transfer" ${caps.canTransfer ? '' : `disabled title="${vxEsc(transferDisabledTip)}"`}>
-                  <svg viewBox="0 0 24 24"><path d="M7 16V4M7 4L3 8M7 4l4 4M17 8v12M17 20l4-4M17 20l-4-4"/></svg>
-                  <span>TRANSFER</span>
-                </button>
+              <div class="vx-act-buttons ${isHomeMode ? 'is-two' : ''}">
+                ${isHomeMode ? '' : `
+                  <button type="button" class="vx-act-btn vx-act-btn--swap" data-vx-act="swap" ${caps.canSwap ? '' : `disabled title="${vxEsc(swapDisabledTip)}"`}>
+                    <svg viewBox="0 0 24 24"><path d="M17 1l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 23l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+                    <span>SWAP</span>
+                  </button>
+                  <button type="button" class="vx-act-btn vx-act-btn--transfer" data-vx-act="transfer" ${caps.canTransfer ? '' : `disabled title="${vxEsc(transferDisabledTip)}"`}>
+                    <svg viewBox="0 0 24 24"><path d="M7 16V4M7 4L3 8M7 4l4 4M17 8v12M17 20l4-4M17 20l-4-4"/></svg>
+                    <span>TRANSFER</span>
+                  </button>
+                `}
                 <button type="button" class="vx-act-btn vx-act-btn--profile" data-vx-act="profile">
                   <svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
                   <span>PROFILE</span>
@@ -2249,7 +2277,7 @@
       ctx.closePath();
     }
 
-    function loadCanvasImage(url) {
+    function loadCanvasImage(url, timeoutMs = 2600) {
       return new Promise((resolve) => {
         if (!url) return resolve(null);
         const proxied = /^https?:\/\/resources\.premierleague\.com\//i.test(url)
@@ -2257,29 +2285,63 @@
           : url;
         const img = new Image();
         img.crossOrigin = 'anonymous';
-        const timer = setTimeout(() => resolve(null), 4500);
-        img.onload = () => { clearTimeout(timer); resolve(img); };
-        img.onerror = () => { clearTimeout(timer); resolve(null); };
+        let settled = false;
+        const done = (val) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          resolve(val);
+        };
+        const timer = setTimeout(() => done(null), timeoutMs);
+        img.onload = () => {
+          const ok = (img.naturalWidth || img.width || 0) > 0;
+          done(ok ? img : null);
+        };
+        img.onerror = () => done(null);
         img.src = proxied;
       });
     }
 
-    async function loadFirstCanvasImage(urls) {
+    async function loadFirstCanvasImage(urls, timeoutMs = 2600) {
       for (const u of urls) {
         if (!u || u === '/silhouette.svg') continue;
-        const img = await loadCanvasImage(u);
+        const img = await loadCanvasImage(u, timeoutMs);
         if (img) return img;
       }
-      return loadCanvasImage('/silhouette.svg');
+      return loadCanvasImage('/silhouette.svg', 3000);
     }
 
-    function fdrCanvasColors(fdr, isLight) {
-      const v = nVal(fdr);
-      if (v === null) return isLight ? { bg: '#E2E8F0', fg: '#334155' } : { bg: '#334155', fg: '#E2E8F0' };
-      if (v <= 2.3) return { bg: '#059669', fg: '#FFFFFF' };
-      if (v <= 2.95) return { bg: '#0891B2', fg: '#FFFFFF' };
-      if (v <= 3.65) return isLight ? { bg: '#CBD5E1', fg: '#0F172A' } : { bg: '#475569', fg: '#F8FAFC' };
-      return { bg: '#DC2626', fg: '#FFFFFF' };
+    async function loadFirstBadgeImage(urls) {
+      for (const u of urls) {
+        if (!u) continue;
+        const img = await loadCanvasImage(u, 2200);
+        if (img) return img;
+      }
+      return null;
+    }
+
+    function drawImageCover(ctx, img, dx, dy, dw, dh) {
+      if (!img) return;
+      const iw = img.naturalWidth || img.width || 0;
+      const ih = img.naturalHeight || img.height || 0;
+      if (!iw || !ih) return;
+      try {
+        const scale = Math.max(dw / iw, dh / ih);
+        const sw = dw / scale;
+        const sh = dh / scale;
+        const sx = Math.max(0, (iw - sw) / 2);
+        const sy = Math.max(0, (ih - sh) * 0.15);
+        ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
+      } catch (_e) {}
+    }
+
+    function fdrCanvasColors(fdr) {
+      const v = fdrRoundedVal(fdr);
+      if (v === null) return { bg: '#8796a8', fg: '#0b1015' };
+      if (v <= 2.6) return { bg: '#47df81', fg: '#000000' };
+      if (v <= 3.5) return { bg: '#61d9f1', fg: '#000000' };
+      if (v <= 4.0) return { bg: '#d8dee9', fg: '#000000' };
+      return { bg: '#da265c', fg: '#ffffff' };
     }
 
     async function renderComparePosterBlob(activeEntries, pos, opts) {
@@ -2294,16 +2356,18 @@
       const statRowH = n <= 2 ? 64 : 74;
       const statsBlockH = specs.length * statRowH + 22;
       const fxHeaderH = 44;
-      const fxRowH = 48;
-      const fxBlockH = fxHeaderH + n * fxRowH + 20;
+      const fxRowH = 54;
+      const fxBlockH = fxHeaderH + n * fxRowH + 18;
       const footerH = 62;
       const H = headerH + heroH + statsBlockH + fxBlockH + footerH + 24;
 
-      const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+      const themeAttr = document.documentElement.getAttribute('data-theme');
+      const isLight = themeAttr === 'light' || (!themeAttr && Boolean(colorSchemeMedia && colorSchemeMedia.matches));
       const canvas = document.createElement('canvas');
       canvas.width = W;
       canvas.height = H;
       const ctx = canvas.getContext('2d');
+      if (!ctx) return null;
 
       const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
       if (isLight) {
@@ -2324,10 +2388,10 @@
       const trackBg = isLight ? '#E2E8F0' : 'rgba(148, 163, 184, 0.18)';
 
       const [logoImg, ...assets] = await Promise.all([
-        loadCanvasImage('/logo.png'),
+        loadCanvasImage('/logo.png', 7000),
         ...activeEntries.map(async e => ({
-          pic: await loadFirstCanvasImage(getPortraitCandidates(e.player)),
-          badge: await loadCanvasImage(getBadgeUrl(e.player)),
+          pic: await loadFirstCanvasImage(getPortraitCandidates(e.player), 2400),
+          badge: await loadFirstBadgeImage(getBadgeCandidates(e.player)),
         })),
       ]);
 
@@ -2386,7 +2450,7 @@
           ctx.save();
           roundRectPath(ctx, x + colW / 2 - picW / 2, heroY + 16, picW, picH, 12);
           ctx.clip();
-          ctx.drawImage(a.pic, x + colW / 2 - picW / 2, heroY + 16, picW, picH);
+          drawImageCover(ctx, a.pic, x + colW / 2 - picW / 2, heroY + 16, picW, picH);
           ctx.restore();
         }
 
@@ -2400,8 +2464,8 @@
         const subTxt = `${p.team_short || ''} · ${p.position || pos}`;
         ctx.font = '700 16px "Plus Jakarta Sans", Inter, system-ui, sans-serif';
         const txtW = ctx.measureText(subTxt).width;
-        if (a?.badge) {
-          ctx.drawImage(a.badge, x + colW / 2 - txtW / 2 - 14, heroY + 168, 18, 18);
+        if (a?.badge && (a.badge.naturalWidth || a.badge.width) > 0) {
+          try { ctx.drawImage(a.badge, x + colW / 2 - txtW / 2 - 14, heroY + 168, 18, 18); } catch (_e) {}
         }
         ctx.fillStyle = muted;
         ctx.fillText(subTxt, x + colW / 2 + (a?.badge ? 10 : 0), heroY + 183);
@@ -2530,19 +2594,19 @@
 
         ctx.fillStyle = accent;
         ctx.beginPath();
-        ctx.arc(padX + 22, fy + 20, 5, 0, Math.PI * 2);
+        ctx.arc(padX + 22, fy + 24, 5, 0, Math.PI * 2);
         ctx.fill();
 
         if (a?.pic) {
           ctx.save();
-          roundRectPath(ctx, padX + 34, fy + 4, 28, 32, 6);
+          roundRectPath(ctx, padX + 34, fy + 8, 28, 32, 6);
           ctx.clip();
-          ctx.drawImage(a.pic, padX + 34, fy + 4, 28, 32);
+          drawImageCover(ctx, a.pic, padX + 34, fy + 8, 28, 32);
           ctx.restore();
         }
         ctx.fillStyle = fg;
         ctx.font = '800 16px "Plus Jakarta Sans", Inter, system-ui, sans-serif';
-        ctx.fillText(String(p.web_name || p.name).slice(0, 14), padX + 70, fy + 26);
+        ctx.fillText(String(p.web_name || p.name).slice(0, 14), padX + 70, fy + 30);
 
         const chipsStart = padX + 220;
         const xpColW = 92;
@@ -2552,14 +2616,18 @@
         for (let fi = 0; fi < 5; fi++) {
           const fx = fxList[fi];
           const cx = chipsStart + fi * (chipW + chipGap);
-          const col = fdrCanvasColors(fx?.fdr, isLight);
-          roundRectPath(ctx, cx, fy + 5, chipW, 32, 7);
+          const col = fdrCanvasColors(fx?.fdr);
+          roundRectPath(ctx, cx, fy + 5, chipW, 38, 7);
           ctx.fillStyle = col.bg;
           ctx.fill();
           ctx.fillStyle = col.fg;
           ctx.font = '800 13px "Plus Jakarta Sans", Inter, system-ui, sans-serif';
           ctx.textAlign = 'center';
-          ctx.fillText(fx ? fx.oppShortLabel : '—', cx + chipW / 2, fy + 26);
+          ctx.fillText(fx ? fx.oppShortLabel : '—', cx + chipW / 2, fy + 22, chipW - 8);
+          if (fx) {
+            ctx.font = '700 10.5px "JetBrains Mono", monospace';
+            ctx.fillText(fx.xpts !== null ? `${fx.xpts.toFixed(1)}xP` : `GW${fx.gw}`, cx + chipW / 2, fy + 37, chipW - 8);
+          }
         }
 
         const xpVal = entry.agg.total_xp5;
@@ -2567,7 +2635,7 @@
         ctx.fillStyle = isXpBest ? winFg : fg;
         ctx.font = '800 17px "JetBrains Mono", monospace';
         ctx.textAlign = 'right';
-        ctx.fillText(xpVal !== null ? `${xpVal.toFixed(1)} xP` : '—', W - padX - 18, fy + 26);
+        ctx.fillText(xpVal !== null ? `${xpVal.toFixed(1)} xP` : '—', W - padX - 18, fy + 30);
         ctx.textAlign = 'left';
         fy += fxRowH;
       }
@@ -2578,15 +2646,41 @@
       ctx.font = '700 18px "Plus Jakarta Sans", Inter, system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText('FPL VORTEX · Live Official Premier League Intelligence', W / 2 + (logoImg ? 18 : 0), footY + 7);
-      if (logoImg) {
+      if (logoImg && (logoImg.naturalWidth || logoImg.width) > 0) {
         const lh = 26;
-        const lw = Math.round((logoImg.width / Math.max(1, logoImg.height)) * lh);
+        const lw = Math.round(((logoImg.naturalWidth || logoImg.width) / Math.max(1, logoImg.naturalHeight || logoImg.height)) * lh);
         const textW = ctx.measureText('FPL VORTEX · Live Official Premier League Intelligence').width;
-        ctx.drawImage(logoImg, W / 2 - textW / 2 - lw + 6, footY - 12, Math.min(90, lw), lh);
+        try { ctx.drawImage(logoImg, W / 2 - textW / 2 - lw + 6, footY - 12, Math.min(90, lw), lh); } catch (_e) {}
       }
       ctx.textAlign = 'left';
 
-      return new Promise(resolve => canvas.toBlob(b => resolve({ blob: b, width: W, height: H }), 'image/png'));
+      return new Promise((resolve) => {
+        const fallbackFromDataUrl = () => {
+          try {
+            const dataUrl = canvas.toDataURL('image/png');
+            const parts = dataUrl.split(',');
+            if (parts.length < 2) return resolve(null);
+            const bin = atob(parts[1]);
+            const bytes = new Uint8Array(bin.length);
+            for (let k = 0; k < bin.length; k++) bytes[k] = bin.charCodeAt(k);
+            resolve({ blob: new Blob([bytes], { type: 'image/png' }), width: W, height: H });
+          } catch (_e) {
+            resolve(null);
+          }
+        };
+        if (typeof canvas.toBlob === 'function') {
+          try {
+            canvas.toBlob((b) => {
+              if (b && b.size > 0) resolve({ blob: b, width: W, height: H });
+              else fallbackFromDataUrl();
+            }, 'image/png');
+          } catch (_e) {
+            fallbackFromDataUrl();
+          }
+        } else {
+          fallbackFromDataUrl();
+        }
+      });
     }
 
     function openUnifiedCompareModal(id, context = 'auto', seedPlayer = null) {
@@ -2842,7 +2936,8 @@
             a.remove();
             if (typeof window.toast === 'function') window.toast('Snapshot PNG downloaded — ready to share');
           });
-        } catch (_err) {
+        } catch (err) {
+          console.warn('Compare snapshot failed:', err);
           if (typeof window.toast === 'function') window.toast('Snapshot unavailable right now');
         } finally {
           if (camBtn) camBtn.disabled = false;
@@ -3829,11 +3924,888 @@
     });
   }
 
+  /* 15. Plan Tab Market -> Players Format & Default Sort by Max Total xPts */
+  function installPlanMarketPlayersUpgrade() {
+    if (window.__vxPlanMarketPlayersInstalled) return;
+    window.__vxPlanMarketPlayersInstalled = true;
+
+    const getMP = () => { try { return typeof MP !== 'undefined' ? MP : window.MP || null; } catch (_e) { return null; } };
+    const getSt = () => _vxState();
+    const getVs = () => _vxStatsObj();
+
+    const ui = {
+      subTab: 'Overview',
+      mode: 'total',
+      scope: 'all',
+      sortKey: 'total_xpts',
+      sortDir: -1,
+      filtersOpen: false,
+      minMins: '',
+      availOnly: false,
+      limit: 40,
+      quickPickId: 0,
+      statsPromise: null,
+    };
+
+    const num = (v) => {
+      if (v === null || v === undefined || v === '') return null;
+      const n = Number(v);
+      return Number.isFinite(n) ? n : null;
+    };
+
+    function buildStatsIndex() {
+      const st = getSt();
+      const vs = getVs();
+      const map = new Map();
+      const ingest = (arr) => {
+        if (!Array.isArray(arr)) return;
+        for (const r of arr) {
+          if (!r || !r.id) continue;
+          const prev = map.get(+r.id);
+          map.set(+r.id, prev ? { ...prev, ...r } : { ...r });
+        }
+      };
+      try {
+        if (typeof HOME !== 'undefined' && HOME?.data?.elements) ingest(HOME.data.elements);
+      } catch (_e) {}
+      ingest(st?.catalog?.players);
+      ingest(st?.playerDb);
+      ingest(window._vxCompactDb);
+      ingest(vs?.rows);
+      return map;
+    }
+
+    function ensureFullStats() {
+      const vs = getVs();
+      if (vs?.rows?.length && vs.rows.some(r => r.goals_scored != null || r.expected_goal_involvements != null)) {
+        return;
+      }
+      if (ui.statsPromise) return;
+      ui.statsPromise = fetch('/api/player-stats')
+        .then(r => (r.ok ? r.json() : null))
+        .then(d => {
+          const rows = Array.isArray(d?.players) ? d.players : [];
+          if (rows.length && vs) {
+            vs.rows = rows;
+            vs.meta = d;
+            vs.updated = Date.now();
+          }
+          if (rows.length) {
+            window._vxCompactDb = rows;
+            const st = getSt();
+            if (st && (!st.playerDb || !st.playerDb.length)) st.playerDb = rows;
+            if (document.querySelector('#manualplan.active')) renderUpgradedMarket();
+          }
+        })
+        .catch(() => {})
+        .finally(() => { ui.statsPromise = null; });
+    }
+
+    function getTotalXpts(p) {
+      if (typeof window.mpTotal === 'function') {
+        const t = window.mpTotal(p);
+        if (t !== null && Number.isFinite(t)) return t;
+      }
+      const weeks = Array.isArray(p?.weeks) ? p.weeks : [];
+      let sum = 0;
+      let count = 0;
+      for (const wk of weeks) {
+        const v = num(wk?.xpts);
+        if (v !== null) {
+          sum += v;
+          count += 1;
+        }
+      }
+      if (count > 0) return sum;
+      return num(p?.total_xpts);
+    }
+
+    function getNextGwXpts(p, w) {
+      if (typeof window.mpMarketXp === 'function') {
+        const x = window.mpMarketXp(p, w.gw);
+        if (x !== null && Number.isFinite(x)) return x;
+      }
+      const wk = (p?.weeks || []).find(x => +x.gw === +w.gw);
+      const v = num(wk?.xpts ?? p?.next_xpts ?? p?.ep_next);
+      return v;
+    }
+
+    function getRate(p, key) {
+      const v = num(p?.[key]);
+      if (v === null) return null;
+      if (ui.mode !== 'per90') return v;
+      const mins = num(p?.minutes);
+      if (!mins || mins <= 0) return null;
+      return (v * 90) / mins;
+    }
+
+    function getPricePressureScore(p) {
+      const pp = p?.price_pressure || {};
+      const raw = num(pp.score);
+      if (raw !== null) return raw;
+      const ins = num(p?.transfers_in_event);
+      const outs = num(p?.transfers_out_event);
+      if (ins === null || outs === null) return 0;
+      const own = Math.max(0.1, num(p?.selected_by_percent) || 0.1);
+      return Math.max(-150, Math.min(150, (100 * (ins - outs)) / Math.max(2200, own * 1250)));
+    }
+
+    function getFdrBadgeClass(fdr) {
+      const r = typeof window.vortexMetricRound === 'function' ? window.vortexMetricRound(fdr, 1) : (num(fdr) !== null ? Math.round(num(fdr) * 10) / 10 : null);
+      if (typeof window.fdrClassVal === 'function') return `vortex-fdr ${window.fdrClassVal(r)}`;
+      if (r === null) return 'vortex-fdr vfdrUnknown';
+      if (r <= 2.6) return 'vortex-fdr vfdrGreen';
+      if (r <= 3.5) return 'vortex-fdr vfdrCyan';
+      if (r <= 4.0) return 'vortex-fdr vfdrGrey';
+      return 'vortex-fdr vfdrRed';
+    }
+
+    function renderFixturesStrip(p, w) {
+      const mp = getMP();
+      const gws = (mp?.weeks || []).slice(w.i, w.i + 4).map(x => x.gw);
+      if (!gws.length) return '<div class="vx-mp-fxstrip"><span class="mp-fx blank">—</span></div>';
+      const st = getSt();
+      return `<div class="vx-mp-fxstrip">${gws.map(gw => {
+        let week = null;
+        if (typeof window.mpMarketWeek === 'function') {
+          try { week = window.mpMarketWeek(p, gw); } catch (_e) {}
+        }
+        if (!week && typeof window.sharedFixtureWeek === 'function') {
+          try { week = window.sharedFixtureWeek(p, gw); } catch (_e) {}
+        }
+        if (!week) {
+          week = st?.teamMatrix?.teams?.find(t => +t.id === +p.team_id)?.weeks?.find(x => +x.gw === +gw)
+            || (p?.weeks || []).find(x => +x.gw === +gw)
+            || null;
+        }
+        const fs = week?.fixtures || [];
+        if (!fs.length) return `<span class="mp-fx blank" title="GW${vxEsc(gw)} Blank">—</span>`;
+        return fs.map(f => {
+          const r = typeof window.vortexMetricRound === 'function' ? window.vortexMetricRound(f.fdr, 1) : (num(f.fdr) !== null ? Math.round(num(f.fdr) * 10) / 10 : null);
+          const lbl = `${String(f.opp_short || '').toUpperCase()} (${f.home ? 'H' : 'A'})`;
+          return `<span class="mp-fx ${getFdrBadgeClass(f.fdr)}" title="GW${vxEsc(gw)} · FDR ${r !== null ? r.toFixed(1) : '—'}">${vxEsc(lbl)}</span>`;
+        }).join('');
+      }).join('')}</div>`;
+    }
+
+    function portraitMarkup(p) {
+      if (typeof window.imgTag === 'function') {
+        try { return window.imgTag(p, 'vx-photo'); } catch (_e) {}
+      }
+      const code = String(p?.code || '').replace(/[^0-9]/g, '');
+      const src = code ? `https://resources.premierleague.com/premierleague25/photos/players/110x140/${code}.png` : '/silhouette.svg';
+      return `<img class="vx-photo" src="${vxEsc(src)}" alt="${vxEsc(p?.name || '')}" loading="lazy">`;
+    }
+
+    function buildColumnDefs(w, mp) {
+      const rateTag = ui.mode === 'per90' ? '/90' : '';
+      const horizonCount = (mp?.weeks || []).length || 10;
+      const baseCols = {
+        total_xpts: {
+          label: 'Total xPts',
+          sub: `${horizonCount} GW`,
+          val: p => getTotalXpts(p),
+          fmt: (p, v) => v !== null ? `<span class="vx-mp-totxp">${v.toFixed(1)}</span>` : '—',
+        },
+        next_xp: {
+          label: 'xPts',
+          sub: `GW${w.gw}`,
+          val: p => getNextGwXpts(p, w),
+          fmt: (_p, v) => v !== null ? `<b>${v.toFixed(1)}</b>` : '—',
+        },
+        price: {
+          label: 'Price',
+          sub: '£m',
+          val: p => num(p.price_tenths),
+          fmt: (_p, v) => v !== null ? vxEsc(vxMoney(v)) : '—',
+        },
+        own: {
+          label: 'Own %',
+          sub: '',
+          val: p => num(p.selected_by_percent),
+          fmt: (_p, v) => v !== null ? `${v.toFixed(1)}%` : '—',
+        },
+        xmins: {
+          label: 'xMins',
+          sub: `GW${w.gw}`,
+          val: p => num(p.original_xmins ?? p.xmins),
+          fmt: (_p, v) => v !== null ? String(Math.round(v)) : '—',
+        },
+        pts: {
+          label: 'Pts',
+          sub: rateTag || 'season',
+          val: p => getRate(p, 'total_points'),
+          fmt: (_p, v) => v !== null ? (ui.mode === 'per90' ? v.toFixed(2) : String(Math.round(v))) : '—',
+        },
+        form: {
+          label: 'Form',
+          sub: '',
+          val: p => num(p.form),
+          fmt: (_p, v) => v !== null ? v.toFixed(1) : '—',
+        },
+        goals: {
+          label: 'Goals',
+          sub: rateTag,
+          val: p => getRate(p, 'goals_scored'),
+          fmt: (_p, v) => v !== null ? (ui.mode === 'per90' ? v.toFixed(2) : String(Math.round(v))) : '—',
+        },
+        assists: {
+          label: 'Assists',
+          sub: rateTag,
+          val: p => getRate(p, 'assists'),
+          fmt: (_p, v) => v !== null ? (ui.mode === 'per90' ? v.toFixed(2) : String(Math.round(v))) : '—',
+        },
+        xg: {
+          label: 'xG',
+          sub: rateTag,
+          val: p => getRate(p, 'expected_goals'),
+          fmt: (_p, v) => v !== null ? v.toFixed(2) : '—',
+        },
+        xa: {
+          label: 'xA',
+          sub: rateTag,
+          val: p => getRate(p, 'expected_assists'),
+          fmt: (_p, v) => v !== null ? v.toFixed(2) : '—',
+        },
+        xgi: {
+          label: 'xGI',
+          sub: rateTag,
+          val: p => getRate(p, 'expected_goal_involvements'),
+          fmt: (_p, v) => v !== null ? v.toFixed(2) : '—',
+        },
+        cs: {
+          label: 'CS',
+          sub: rateTag,
+          val: p => getRate(p, 'clean_sheets'),
+          fmt: (_p, v) => v !== null ? (ui.mode === 'per90' ? v.toFixed(2) : String(Math.round(v))) : '—',
+        },
+        gc: {
+          label: 'GC',
+          sub: rateTag,
+          val: p => getRate(p, 'goals_conceded'),
+          fmt: (_p, v) => v !== null ? (ui.mode === 'per90' ? v.toFixed(2) : String(Math.round(v))) : '—',
+        },
+        xgc: {
+          label: 'xGC',
+          sub: rateTag,
+          val: p => getRate(p, 'expected_goals_conceded'),
+          fmt: (_p, v) => v !== null ? v.toFixed(2) : '—',
+        },
+        dc: {
+          label: 'DC',
+          sub: rateTag,
+          val: p => (p.position === 'GK' ? null : getRate(p, 'dc_actions') ?? getRate(p, 'defensive_contribution')),
+          fmt: (_p, v) => v !== null ? (ui.mode === 'per90' ? v.toFixed(2) : String(Math.round(v))) : '—',
+        },
+        saves: {
+          label: 'Saves',
+          sub: rateTag,
+          val: p => (p.position === 'GK' ? getRate(p, 'saves') : null),
+          fmt: (_p, v) => v !== null ? (ui.mode === 'per90' ? v.toFixed(2) : String(Math.round(v))) : '—',
+        },
+        bonus: {
+          label: 'Bonus',
+          sub: rateTag,
+          val: p => getRate(p, 'bonus'),
+          fmt: (_p, v) => v !== null ? (ui.mode === 'per90' ? v.toFixed(2) : String(Math.round(v))) : '—',
+        },
+        mins: {
+          label: 'Mins',
+          sub: '',
+          val: p => num(p.minutes),
+          fmt: (_p, v) => v !== null ? String(Math.round(v)) : '—',
+        },
+        value: {
+          label: 'xP / £m',
+          sub: `${horizonCount} GW`,
+          val: p => {
+            const t = getTotalXpts(p);
+            const pr = num(p.price_tenths);
+            return t !== null && pr && pr > 0 ? t / (pr / 10) : null;
+          },
+          fmt: (_p, v) => v !== null ? v.toFixed(2) : '—',
+        },
+        ppm: {
+          label: 'PPG',
+          sub: '',
+          val: p => num(p.points_per_game),
+          fmt: (_p, v) => v !== null ? v.toFixed(1) : '—',
+        },
+        in_tr: {
+          label: 'IN',
+          sub: `GW${w.gw}`,
+          val: p => num(p.transfers_in_event),
+          fmt: (_p, v) => v !== null ? v.toLocaleString() : '—',
+        },
+        out_tr: {
+          label: 'OUT',
+          sub: `GW${w.gw}`,
+          val: p => num(p.transfers_out_event),
+          fmt: (_p, v) => v !== null ? v.toLocaleString() : '—',
+        },
+        pressure: {
+          label: 'Price Pressure',
+          sub: 'Velocity',
+          val: p => Math.abs(getPricePressureScore(p)),
+          fmt: (p) => {
+            const score = getPricePressureScore(p);
+            const pp = p.price_pressure || {};
+            const tone = score >= 10 ? 'rise' : score <= -10 ? 'fall' : 'flat';
+            const pct = Math.min(100, Math.round(Math.abs(score)));
+            const lbl = pp.label || (score >= 90 ? 'HOT RISE' : score >= 40 ? 'RISE WATCH' : score <= -90 ? 'HOT FALL' : score <= -40 ? 'FALL WATCH' : 'STABLE');
+            return `<div class="mp-pressure-cell"><div class="mp-pressure-top ${tone}"><span>${vxEsc(lbl)}</span><span>${score >= 0 ? '+' : ''}${score.toFixed(0)}%</span></div><div class="mp-pressure-bar ${tone}"><i style="width:${pct}%"></i></div></div>`;
+          },
+        },
+        chance: {
+          label: 'Chance',
+          sub: '',
+          val: p => num(p.chance) ?? (p.status === 'a' ? 100 : 0),
+          fmt: (p, v) => {
+            if (p.chance != null) return `${Math.round(+p.chance)}%`;
+            return p.status === 'a' ? '100%' : vxEsc(String(p.status || '—').toUpperCase());
+          },
+        },
+        news: {
+          label: 'Status / News',
+          sub: '',
+          val: p => String(p.news || p.status || ''),
+          fmt: (p) => `<div class="mp-injury-news">${vxEsc(p.news || p.status || 'Flagged')}</div>`,
+        },
+      };
+
+      const viewMap = {
+        Overview: ['total_xpts', 'next_xp', 'price', 'own', 'xmins', 'pts', 'form', 'goals', 'assists', 'xgi', 'cs', 'bonus'],
+        Attack: ['total_xpts', 'next_xp', 'price', 'goals', 'xg', 'assists', 'xa', 'xgi', 'pts', 'form', 'own'],
+        Defence: ['total_xpts', 'next_xp', 'price', 'cs', 'gc', 'xgc', 'dc', 'bonus', 'pts', 'own'],
+        Goalkeeping: ['total_xpts', 'next_xp', 'price', 'saves', 'cs', 'gc', 'xgc', 'bonus', 'pts', 'own'],
+        Value: ['total_xpts', 'value', 'price', 'own', 'next_xp', 'ppm', 'form', 'pts', 'mins'],
+      };
+
+      let cols;
+      if (mp.tab === 'market') {
+        cols = ['total_xpts', 'price', 'in_tr', 'out_tr', 'pressure', 'next_xp', 'own'];
+      } else if (mp.tab === 'injuries') {
+        cols = ['total_xpts', 'chance', 'xmins', 'next_xp', 'price', 'own', 'news'];
+      } else {
+        cols = viewMap[ui.subTab] || viewMap.Overview;
+      }
+      return { baseCols, cols };
+    }
+
+    function renderUpgradedMarket() {
+      const mp = getMP();
+      const marketEl = document.querySelector('#manualplan #mpMarket');
+      const w = mp?.weeks?.[mp?.wi];
+      if (!marketEl || !mp?.data?.candidates || !w) return;
+
+      ensureFullStats();
+
+      // Snapshot focus & scroll position before replacing DOM
+      const activeEl = document.activeElement;
+      const hadSearchFocus = activeEl && activeEl.id === 'vxMpSearch';
+      const selStart = hadSearchFocus ? activeEl.selectionStart : null;
+      const selEnd = hadSearchFocus ? activeEl.selectionEnd : null;
+      const prevScroll = marketEl.querySelector('.vx-mp-scroll');
+      const prevScrollTop = prevScroll ? prevScroll.scrollTop : 0;
+      const prevScrollLeft = prevScroll ? prevScroll.scrollLeft : 0;
+
+      marketEl.classList.add('vx-mp-upgraded');
+      const out = w.players.find(p => +p.id === +mp.out) || null;
+      marketEl.classList.toggle('mp-replace-mode', Boolean(out));
+
+      const owned = new Set(w.players.map(p => +p.id));
+      const sold = new Set((w.moves || []).map(m => +m.out_id));
+      const clubs = new Map();
+      for (const pl of w.players) {
+        if (+pl.id !== +mp.out) clubs.set(+pl.team_id, (clubs.get(+pl.team_id) || 0) + 1);
+      }
+
+      const statsIdx = buildStatsIndex();
+      const enriched = mp.data.candidates.map(c => {
+        const s = statsIdx.get(+c.id);
+        return s ? { ...s, ...c, weeks: c.weeks?.length ? c.weeks : s.weeks } : c;
+      });
+
+      const teamsMap = new Map();
+      for (const p of enriched) {
+        if (p.team_id && !teamsMap.has(+p.team_id)) {
+          teamsMap.set(+p.team_id, {
+            id: +p.team_id,
+            short: p.team_short || String(p.team_id),
+            name: p.team || p.team_short || String(p.team_id),
+          });
+        }
+      }
+      const teamsList = [...teamsMap.values()].sort((a, b) => a.name.localeCompare(b.name));
+
+      const activePos = out ? out.position : (mp.pos || 'ALL');
+      const q = String(mp.q || '').trim().toLowerCase();
+      const minMinsVal = num(ui.minMins);
+      const availBudget = out ? (typeof window.mpAvailable === 'function' ? window.mpAvailable(w, out) : (w.bank + (out.selling_price_tenths ?? out.price_tenths ?? 0))) : null;
+
+      let filtered = enriched.filter(p => {
+        if (q && ![p.name, p.web_name, p.first_name, p.second_name, p.team_short, p.team].join(' ').toLowerCase().includes(q)) return false;
+        if (activePos !== 'ALL' && p.position !== activePos) return false;
+        if (mp.team && mp.team !== 'ALL' && String(p.team_id) !== String(mp.team)) return false;
+        if (ui.scope === 'squad' && !owned.has(+p.id)) return false;
+        if (ui.scope === 'other' && owned.has(+p.id)) return false;
+        if (p.price_tenths != null && mp.maxPrice != null && +p.price_tenths > +mp.maxPrice) return false;
+        if (mp.maxOwn != null && +mp.maxOwn < 100 && (num(p.selected_by_percent) ?? 101) > +mp.maxOwn) return false;
+        if (minMinsVal !== null && minMinsVal > 0 && (num(p.minutes) ?? 0) < minMinsVal) return false;
+        if (ui.availOnly && p.status && p.status !== 'a') return false;
+        if (mp.tab === 'injuries' && (!p.status || p.status === 'a') && !p.news) return false;
+        if (out) {
+          if (owned.has(+p.id) || sold.has(+p.id)) return false;
+          if ((clubs.get(+p.team_id) || 0) >= 3) return false;
+          if (mp.withinBudget && availBudget !== null && p.price_tenths > availBudget) return false;
+        }
+        return true;
+      });
+
+      const { baseCols, cols } = buildColumnDefs(w, mp);
+      if (!baseCols[ui.sortKey]) {
+        ui.sortKey = 'total_xpts';
+        ui.sortDir = -1;
+      }
+      const sortDef = baseCols[ui.sortKey] || baseCols.total_xpts;
+      const sortValMap = new Map();
+      for (const p of filtered) {
+        sortValMap.set(+p.id, sortDef.val(p));
+      }
+
+      filtered.sort((a, b) => {
+        if (ui.sortKey === 'name') {
+          return ui.sortDir * String(a.name || '').localeCompare(String(b.name || ''));
+        }
+        const av = sortValMap.get(+a.id);
+        const bv = sortValMap.get(+b.id);
+        if (av === null || av === undefined) return (bv === null || bv === undefined) ? ((getTotalXpts(b) ?? -1) - (getTotalXpts(a) ?? -1)) : 1;
+        if (bv === null || bv === undefined) return -1;
+        if (typeof av === 'string' && typeof bv === 'string') return ui.sortDir * av.localeCompare(bv);
+        const diff = Number(av) - Number(bv);
+        if (Math.abs(diff) > 1e-9) return ui.sortDir * diff;
+        return (getTotalXpts(b) ?? -1) - (getTotalXpts(a) ?? -1);
+      });
+
+      const shown = filtered.slice(0, ui.limit);
+      const sortLabelText = ui.sortKey === 'name' ? 'Player' : (sortDef.label || 'Total xPts');
+      const quickPickPlayer = !out && ui.quickPickId ? enriched.find(x => +x.id === +ui.quickPickId) : null;
+
+      let quickOutHtml = '';
+      if (quickPickPlayer) {
+        const samePosSquad = w.players.filter(sp => sp.position === quickPickPlayer.position);
+        quickOutHtml = `
+          <div class="vx-mp-quickout">
+            <div class="vx-mp-quickhead">
+              <div>
+                <small>ADD TO GW${vxEsc(w.gw)} SQUAD</small>
+                <strong>Bring in ${vxEsc(quickPickPlayer.name)} (${vxEsc(vxMoney(quickPickPlayer.price_tenths))})</strong>
+              </div>
+              <button type="button" class="vx-btn" id="vxMpQuickClose" aria-label="Cancel add">✕</button>
+            </div>
+            <div class="vx-mp-quicklabel">Select the ${vxEsc(quickPickPlayer.position)} to replace:</div>
+            <div class="vx-mp-quicklist">
+              ${samePosSquad.map(sp => {
+                const avail = w.bank + Number(sp.selling_price_tenths ?? sp.price_tenths ?? 0);
+                const newBank = avail - Number(quickPickPlayer.price_tenths ?? 0);
+                const clubConflict = +sp.team_id !== +quickPickPlayer.team_id && (clubs.get(+quickPickPlayer.team_id) || 0) >= 3;
+                const alreadySold = sold.has(+quickPickPlayer.id);
+                const disabled = clubConflict || alreadySold;
+                const bankTxt = clubConflict ? '3/club limit' : alreadySold ? 'Sold this GW' : `${newBank >= 0 ? 'Bank ' : 'Over '}${vxMoney(newBank)}`;
+                return `<button type="button" class="vx-mp-quickbtn ${newBank < 0 || disabled ? 'is-warn' : ''}" data-vx-mp-quickout="${+sp.id}" ${disabled ? 'disabled' : ''}>
+                  <div class="vx-mp-qname">
+                    <b>${vxEsc(sp.name)}</b>
+                    <small>${vxEsc(sp.team_short)} · Sell ${vxEsc(vxMoney(sp.selling_price_tenths ?? sp.price_tenths))}</small>
+                  </div>
+                  <span class="vx-mp-qbank ${newBank >= 0 && !disabled ? 'is-ok' : 'is-neg'}">${vxEsc(bankTxt)}</span>
+                </button>`;
+              }).join('')}
+            </div>
+          </div>`;
+      }
+
+      const thHtml = (key, label, sub = '') => {
+        const active = ui.sortKey === key;
+        const arrow = active ? (ui.sortDir < 0 ? ' ↓' : ' ↑') : '';
+        return `<th scope="col" class="${active ? 'vx-sorted' : ''}" aria-sort="${active ? (ui.sortDir < 0 ? 'descending' : 'ascending') : 'none'}">
+          <button type="button" class="vx-sort" data-vx-mp-sort="${vxEsc(key)}">${vxEsc(label)}${arrow}${sub ? `<small>${vxEsc(sub)}</small>` : ''}</button>
+        </th>`;
+      };
+
+      const fxSub = (() => {
+        const gws = (mp.weeks || []).slice(w.i, w.i + 4).map(x => x.gw);
+        return gws.length ? `GW${gws[0]}–${gws.at(-1)}` : '';
+      })();
+
+      const rowsHtml = shown.map(p => {
+        const isOwned = owned.has(+p.id);
+        const overPrice = out && availBudget !== null && p.price_tenths > availBudget;
+        const canBuyHere = out && !isOwned && !sold.has(+p.id) && (clubs.get(+p.team_id) || 0) < 3;
+        const flagIcon = p.status && p.status !== 'a' ? `<span class="vx-flag" title="${vxEsc(p.news || 'Flagged')}">⚠ </span>` : '';
+        const actionRight = isOwned
+          ? `<span class="vx-mp-ownedtag">Owned</span>`
+          : out
+            ? `<button type="button" class="vx-mp-addbtn" data-vx-mp-buy="${+p.id}" ${canBuyHere ? '' : 'disabled'}>IN</button>`
+            : `<button type="button" class="vx-mp-addbtn" data-vx-mp-quickadd="${+p.id}">+ Add</button>`;
+
+        return `<tr class="vx-mp-row ${isOwned ? 'mp-owned-row' : ''} ${overPrice ? 'mp-overprice' : ''}" data-vx-mp-row="${+p.id}">
+          <td class="vx-mp-player">
+            <div class="vx-mp-cellwrap">
+              <button type="button" class="vx-mp-pickmain" data-vx-mp-pick="${+p.id}">
+                ${portraitMarkup(p)}
+                <span>
+                  <strong>${flagIcon}${vxEsc(p.name)}</strong>
+                  <small>${vxEsc(p.team_short || '')} · ${vxEsc(p.position)} · ${vxEsc(vxMoney(p.price_tenths))}</small>
+                </span>
+              </button>
+              <button type="button" class="mp-infobtn" data-vx-mp-info="${+p.id}" aria-label="View ${vxEsc(p.name)} profile" title="Player details">ⓘ</button>
+              ${actionRight}
+            </div>
+          </td>
+          ${cols.map(ck => {
+            const def = baseCols[ck];
+            const val = def ? def.val(p) : null;
+            const cell = def ? def.fmt(p, val) : '—';
+            const cls = ui.sortKey === ck ? 'vx-sorted' : '';
+            if (ck === 'total_xpts') {
+              return `<td class="${cls}">${cell}</td><td>${renderFixturesStrip(p, w)}</td>`;
+            }
+            return `<td class="${cls}">${cell}</td>`;
+          }).join('')}
+        </tr>`;
+      }).join('') || `<tr><td colspan="${cols.length + 2}" class="tiny" style="padding:18px;text-align:center">No matching players. Try resetting filters.</td></tr>`;
+
+      const headCellsHtml = cols.map(ck => {
+        const def = baseCols[ck];
+        const th = thHtml(ck, def.label, def.sub);
+        if (ck === 'total_xpts') {
+          return `${th}<th>Next Fixtures${fxSub ? `<small style="display:block;font-size:9.5px;font-weight:600;color:var(--ds-text-muted)">${vxEsc(fxSub)}</small>` : ''}</th>`;
+        }
+        return th;
+      }).join('');
+
+      marketEl.innerHTML = `
+        <div class="vx-mp-panel">
+          <div class="vx-mp-headrow">
+            <div>
+              <h2>${out ? `Replace ${vxEsc(out.name)}` : 'Player Market'}</h2>
+              <div class="vx-subtitle">Players-format intelligence · GW${vxEsc(w.gw)} horizon</div>
+            </div>
+            <span class="vx-mp-sortbadge">Sorted: ${vxEsc(sortLabelText)} ${ui.sortDir < 0 ? '↓' : '↑'}</span>
+          </div>
+
+          ${out ? `
+            <div class="mp-replace-head">
+              <div>
+                <small>SELECT ${vxEsc(out.position)} IN</small>
+                <h3>Max ${vxEsc(vxMoney(availBudget))} available</h3>
+              </div>
+              <button type="button" class="vx-btn" id="vxMpCancelOut">✕ Cancel</button>
+            </div>
+          ` : ''}
+
+          ${quickOutHtml}
+
+          <div class="vx-toolbar">
+            <div class="vx-tabs">
+              ${[['players', 'Players'], ['market', 'Price Changes'], ['injuries', 'Injuries']].map(([k, lbl]) => `
+                <button type="button" class="vx-btn ${mp.tab === k ? 'primary' : ''}" data-vx-mp-tab="${k}">${lbl}</button>
+              `).join('')}
+              ${mp.tab === 'players' ? ['Overview', 'Attack', 'Defence', 'Goalkeeping', 'Value'].map(stName => `
+                <button type="button" class="vx-btn ${ui.subTab === stName ? 'primary' : ''}" data-vx-mp-subtab="${stName}">${stName}</button>
+              `).join('') : ''}
+            </div>
+
+            <div class="vx-tools">
+              <div class="vx-mp-searchbox">
+                <input id="vxMpSearch" class="vx-mp-searchinput" type="search" placeholder="⌕ Search player or club" value="${vxEsc(mp.q || '')}">
+                ${mp.q ? `<button type="button" class="vx-mp-clearsearch" id="vxMpClearQ" aria-label="Clear search">×</button>` : ''}
+              </div>
+
+              <div class="vx-seg">
+                ${['ALL', 'GK', 'DEF', 'MID', 'FWD'].map(posKey => `
+                  <button type="button" class="vx-btn ${activePos === posKey ? 'primary' : ''}" data-vx-mp-pos="${posKey}" ${out && posKey !== out.position ? 'disabled' : ''}>${posKey}</button>
+                `).join('')}
+              </div>
+
+              <select id="vxMpTeam" aria-label="Filter by club">
+                <option value="ALL" ${mp.team === 'ALL' ? 'selected' : ''}>All Teams</option>
+                ${teamsList.map(t => `<option value="${t.id}" ${String(mp.team) === String(t.id) ? 'selected' : ''}>${vxEsc(t.name)} (${vxEsc(t.short)})</option>`).join('')}
+              </select>
+
+              <select id="vxMpScope" aria-label="Squad scope">
+                <option value="all" ${ui.scope === 'all' ? 'selected' : ''}>All Players</option>
+                <option value="other" ${ui.scope === 'other' ? 'selected' : ''}>Not in Squad</option>
+                <option value="squad" ${ui.scope === 'squad' ? 'selected' : ''}>My Squad</option>
+              </select>
+
+              ${mp.tab === 'players' ? `
+                <div class="vx-seg">
+                  <button type="button" class="vx-btn ${ui.mode === 'total' ? 'primary' : ''}" data-vx-mp-mode="total">Totals</button>
+                  <button type="button" class="vx-btn ${ui.mode === 'per90' ? 'primary' : ''}" data-vx-mp-mode="per90">Per 90</button>
+                </div>
+              ` : ''}
+
+              <button type="button" class="vx-btn ${ui.filtersOpen ? 'primary' : ''}" id="vxMpToggleFilters">☷ Filters</button>
+              <button type="button" class="vx-btn" id="vxMpReset">Reset</button>
+            </div>
+
+            ${ui.filtersOpen ? `
+              <div class="vx-tools vx-extra">
+                <label>Min mins <input type="number" id="vxMpMinMins" min="0" step="90" value="${vxEsc(ui.minMins)}"></label>
+                <label>Max price (£m) <input type="number" id="vxMpMaxPrice" min="3.5" max="20" step="0.1" value="${mp.maxPrice != null ? (mp.maxPrice / 10).toFixed(1) : '20.0'}"></label>
+                <label>Max own (%) <input type="number" id="vxMpMaxOwn" min="0" max="100" step="1" value="${vxEsc(mp.maxOwn ?? 100)}"></label>
+                <label><input type="checkbox" id="vxMpAvailOnly" ${ui.availOnly ? 'checked' : ''}> Available only</label>
+              </div>
+            ` : ''}
+
+            <div class="vx-tools vx-mp-budgetbar">
+              <span class="tiny">
+                ${out
+                  ? `Budget: <b class="${availBudget < 0 ? 'mp-danger' : 'mp-positive'}">${vxEsc(vxMoney(availBudget))}</b>`
+                  : `Bank: <b class="${w.bank < 0 ? 'mp-danger' : 'mp-positive'}">${vxEsc(vxMoney(w.bank))}</b> · ${filtered.length} candidates`}
+              </span>
+              ${out ? `
+                <label class="mp-budgettoggle"><input type="checkbox" id="vxMpWithinBudget" ${mp.withinBudget ? 'checked' : ''}> Within budget</label>
+              ` : `<span class="tiny">Showing ${shown.length} of ${filtered.length}</span>`}
+            </div>
+          </div>
+
+          <div class="vx-mp-scroll" tabindex="0" aria-label="Plan transfer market table">
+            <table class="vx-mp-table">
+              <thead>
+                <tr>
+                  ${thHtml('name', 'Player')}
+                  ${headCellsHtml}
+                </tr>
+              </thead>
+              <tbody>${rowsHtml}</tbody>
+            </table>
+          </div>
+
+          ${filtered.length > shown.length || ui.limit > 40 ? `
+            <div class="vx-mp-loadmore">
+              ${filtered.length > shown.length ? `<button type="button" class="vx-btn primary" id="vxMpMore">Show 40 more (${filtered.length - shown.length} left)</button>` : ''}
+              ${ui.limit > 40 ? `<button type="button" class="vx-btn" id="vxMpCollapse" style="margin-left:6px">Top 40</button>` : ''}
+            </div>
+          ` : ''}
+        </div>
+      `;
+
+      // Restore search focus & scroll position smoothly
+      const nextSearch = marketEl.querySelector('#vxMpSearch');
+      if (hadSearchFocus && nextSearch) {
+        nextSearch.focus({ preventScroll: true });
+        if (selStart !== null && selEnd !== null) {
+          try { nextSearch.setSelectionRange(selStart, selEnd); } catch (_e) {}
+        }
+      }
+      const nextScroll = marketEl.querySelector('.vx-mp-scroll');
+      if (nextScroll) {
+        nextScroll.scrollTop = prevScrollTop;
+        nextScroll.scrollLeft = prevScrollLeft;
+      }
+
+      // Bind Market Controls
+      marketEl.querySelector('#vxMpCancelOut')?.addEventListener('click', () => {
+        if (typeof window.mpCancelReplace === 'function') window.mpCancelReplace();
+      });
+      marketEl.querySelector('#vxMpQuickClose')?.addEventListener('click', () => {
+        ui.quickPickId = 0;
+        renderUpgradedMarket();
+      });
+      marketEl.querySelectorAll('[data-vx-mp-quickout]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const outId = +btn.dataset.vxMpQuickout;
+          const inId = ui.quickPickId;
+          if (!outId || !inId) return;
+          ui.quickPickId = 0;
+          mp.out = outId;
+          if (typeof window.mpBuy === 'function') window.mpBuy(inId);
+        });
+      });
+
+      marketEl.querySelectorAll('[data-vx-mp-tab]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          mp.tab = btn.dataset.vxMpTab;
+          mp.page = 0;
+          ui.limit = 40;
+          renderUpgradedMarket();
+        });
+      });
+      marketEl.querySelectorAll('[data-vx-mp-subtab]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          ui.subTab = btn.dataset.vxMpSubtab;
+          ui.limit = 40;
+          renderUpgradedMarket();
+        });
+      });
+      marketEl.querySelectorAll('[data-vx-mp-pos]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (out) return;
+          mp.pos = btn.dataset.vxMpPos;
+          mp.page = 0;
+          ui.limit = 40;
+          renderUpgradedMarket();
+        });
+      });
+      marketEl.querySelectorAll('[data-vx-mp-mode]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          ui.mode = btn.dataset.vxMpMode;
+          renderUpgradedMarket();
+        });
+      });
+      marketEl.querySelectorAll('[data-vx-mp-sort]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const k = btn.dataset.vxMpSort;
+          if (ui.sortKey === k) ui.sortDir *= -1;
+          else {
+            ui.sortKey = k;
+            ui.sortDir = (k === 'name' || k === 'news') ? 1 : -1;
+          }
+          ui.limit = 40;
+          renderUpgradedMarket();
+        });
+      });
+
+      nextSearch?.addEventListener('input', () => {
+        mp.q = nextSearch.value;
+        mp.page = 0;
+        ui.limit = 40;
+        renderUpgradedMarket();
+      });
+      marketEl.querySelector('#vxMpClearQ')?.addEventListener('click', () => {
+        mp.q = '';
+        mp.page = 0;
+        ui.limit = 40;
+        renderUpgradedMarket();
+      });
+      marketEl.querySelector('#vxMpTeam')?.addEventListener('change', (e) => {
+        mp.team = e.target.value;
+        mp.page = 0;
+        ui.limit = 40;
+        renderUpgradedMarket();
+      });
+      marketEl.querySelector('#vxMpScope')?.addEventListener('change', (e) => {
+        ui.scope = e.target.value;
+        ui.limit = 40;
+        renderUpgradedMarket();
+      });
+      marketEl.querySelector('#vxMpToggleFilters')?.addEventListener('click', () => {
+        ui.filtersOpen = !ui.filtersOpen;
+        renderUpgradedMarket();
+      });
+      marketEl.querySelector('#vxMpReset')?.addEventListener('click', () => {
+        mp.q = '';
+        mp.pos = out ? out.position : 'ALL';
+        mp.team = 'ALL';
+        mp.maxPrice = 200;
+        mp.maxOwn = 100;
+        mp.withinBudget = false;
+        mp.page = 0;
+        ui.scope = 'all';
+        ui.minMins = '';
+        ui.availOnly = false;
+        ui.sortKey = 'total_xpts';
+        ui.sortDir = -1;
+        ui.limit = 40;
+        ui.quickPickId = 0;
+        renderUpgradedMarket();
+      });
+      marketEl.querySelector('#vxMpMinMins')?.addEventListener('change', (e) => {
+        ui.minMins = e.target.value;
+        ui.limit = 40;
+        renderUpgradedMarket();
+      });
+      marketEl.querySelector('#vxMpMaxPrice')?.addEventListener('change', (e) => {
+        const val = num(e.target.value);
+        mp.maxPrice = val !== null ? Math.round(val * 10) : 200;
+        ui.limit = 40;
+        renderUpgradedMarket();
+      });
+      marketEl.querySelector('#vxMpMaxOwn')?.addEventListener('change', (e) => {
+        const val = num(e.target.value);
+        mp.maxOwn = val !== null ? Math.max(0, Math.min(100, val)) : 100;
+        ui.limit = 40;
+        renderUpgradedMarket();
+      });
+      marketEl.querySelector('#vxMpAvailOnly')?.addEventListener('change', (e) => {
+        ui.availOnly = e.target.checked;
+        ui.limit = 40;
+        renderUpgradedMarket();
+      });
+      marketEl.querySelector('#vxMpWithinBudget')?.addEventListener('change', (e) => {
+        mp.withinBudget = e.target.checked;
+        ui.limit = 40;
+        renderUpgradedMarket();
+      });
+      marketEl.querySelector('#vxMpMore')?.addEventListener('click', () => {
+        ui.limit += 40;
+        renderUpgradedMarket();
+      });
+      marketEl.querySelector('#vxMpCollapse')?.addEventListener('click', () => {
+        ui.limit = 40;
+        renderUpgradedMarket();
+      });
+
+      // Player Row Actions (stopPropagation prevents unintended global row interception)
+      marketEl.querySelectorAll('[data-vx-mp-pick], [data-vx-mp-info]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const pid = +(btn.dataset.vxMpPick || btn.dataset.vxMpInfo);
+          if (pid && typeof window.mpProfile === 'function') window.mpProfile(pid, 'plan');
+        });
+      });
+      marketEl.querySelectorAll('[data-vx-mp-buy]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const pid = +btn.dataset.vxMpBuy;
+          if (pid && typeof window.mpBuy === 'function') window.mpBuy(pid);
+        });
+      });
+      marketEl.querySelectorAll('[data-vx-mp-quickadd]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const pid = +btn.dataset.vxMpQuickadd;
+          if (!pid) return;
+          ui.quickPickId = ui.quickPickId === pid ? 0 : pid;
+          renderUpgradedMarket();
+        });
+      });
+    }
+
+    const origMpDrawMarket = window.mpDrawMarket;
+    window.mpDrawMarket = function () {
+      if (document.querySelector('#manualplan #mpMarket')) {
+        renderUpgradedMarket();
+        return;
+      }
+      if (typeof origMpDrawMarket === 'function') origMpDrawMarket();
+    };
+
+    const origRenderManualPlan = window.renderManualPlan;
+    if (typeof origRenderManualPlan === 'function') {
+      window.renderManualPlan = function () {
+        origRenderManualPlan();
+        if (document.querySelector('#manualplan #mpMarket')) {
+          renderUpgradedMarket();
+          if (typeof window.mpAlignMarket === 'function') {
+            try { window.mpAlignMarket(); } catch (_e) {}
+          }
+        }
+      };
+    }
+  }
+
   /* 13. Live Data Bootstrap */
   function init() {
     document.getElementById('ds-pulse-panel')?.remove();
     installCompactRenderers();
     installUnifiedPlayerModals();
+    installPlanMarketPlayersUpgrade();
     buildDesktopSidebar();
     upgradeBottomDock();
     injectNavSymbols();
