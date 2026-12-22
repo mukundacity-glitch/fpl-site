@@ -296,64 +296,8 @@
   </svg>`;
 
   function injectNavSymbols() {
-    const nav = document.querySelector('#pitch .vxDashNav');
-    if (!nav || nav.querySelector('.vx-nav-sym-group')) return;
-
-    const group = document.createElement('span');
-    group.className = 'vx-nav-sym-group';
-
-    const fdrBtn = document.createElement('button');
-    fdrBtn.type = 'button';
-    fdrBtn.className = 'vx-sym-btn is-fdr';
-    fdrBtn.dataset.tooltip = 'FDR';
-    fdrBtn.title = 'FDR — Fixture Difficulty Ratings';
-    fdrBtn.setAttribute('aria-label', 'FDR — Open Fixture Difficulty Ratings');
-    fdrBtn.innerHTML = FDR_SYM_SVG;
-    fdrBtn.addEventListener('click', () => {
-      if (typeof window.vxOpenFixtureBoard === 'function') window.vxOpenFixtureBoard();
-    });
-
-    const refBtn = document.createElement('button');
-    refBtn.type = 'button';
-    refBtn.className = 'vx-sym-btn is-refresh';
-    refBtn.dataset.tooltip = 'Refresh';
-    refBtn.title = 'Refresh Live FPL Data';
-    refBtn.setAttribute('aria-label', 'Refresh Live FPL Data');
-    refBtn.innerHTML = REFRESH_SYM_SVG;
-    let refreshing = false;
-    refBtn.addEventListener('click', async () => {
-      if (refreshing) return;
-      refreshing = true;
-      refBtn.disabled = true;
-      refBtn.classList.add('is-busy');
-      refBtn.dataset.tooltip = 'Refreshing…';
-      try {
-        const res = await fetch('/api/refresh', { method: 'POST', cache: 'no-store' });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok || !data.ok) throw new Error(data.error || 'Refresh failed');
-        if (typeof window.vxDashLoadMatches === 'function') window.vxDashLoadMatches(true);
-        if (typeof window.refreshLive === 'function') window.refreshLive(true);
-        if (typeof window.homeFetch === 'function') window.homeFetch(true);
-        if (typeof window.syncManager === 'function' && window.state?.managerId) {
-          window.syncManager(true, window.state.managerId).catch(() => {});
-        }
-        const stamp = new Date((data.fetched_at || Date.now() / 1000) * 1000);
-        const label = stamp.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
-        refBtn.dataset.tooltip = 'Updated ' + label;
-        refBtn.title = 'Live FPL data refreshed at ' + label;
-        if (typeof window.toast === 'function') window.toast('Live FPL data refreshed · ' + label);
-      } catch (_err) {
-        refBtn.dataset.tooltip = 'Retry Refresh';
-        if (typeof window.toast === 'function') window.toast('Live refresh failed — kept last available data');
-      } finally {
-        refreshing = false;
-        refBtn.disabled = false;
-        refBtn.classList.remove('is-busy');
-      }
-    });
-
-    group.append(fdrBtn, refBtn);
-    nav.appendChild(group);
+    // Keep Home header clean: remove unrelated FDR/Refresh shortcut icons beside ‹ Gameweek X ›.
+    document.querySelectorAll('#pitch .vx-nav-sym-group, #pitch .vx-fdr-sym-refresh').forEach((el) => el.remove());
   }
 
   /* 7. Keyboard Navigation (1-6 quick view switch when not typing) */
