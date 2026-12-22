@@ -460,7 +460,7 @@
     const hero = document.querySelector('#pitch .homeHero');
     const squad = hero?.querySelector('.homeSquad');
     if (!hero || !squad) return;
-    if (window.innerWidth >= 1100) {
+    if (window.innerWidth >= 850) {
       const h = Math.round(squad.getBoundingClientRect().height);
       if (h > 100) hero.style.setProperty('--vx-pitch-card-h', `${h}px`);
       if ('ResizeObserver' in window && pitchObservedNode !== squad) {
@@ -662,7 +662,7 @@
   function installCompactRenderers() {
     const compact = {
       own: { pos: 'ALL', q: '', squadOnly: false, sort: 'own', dir: -1, page: 0, size: 50 },
-      price: { scope: 'all', pos: 'ALL', sig: 'ALL', q: '', sort: 'abs', dir: -1, page: 0, size: 50 },
+      price: { scope: 'all', pos: 'ALL', q: '', sort: 'score', dir: -1, page: 0, size: 50 },
       inj: { scope: 'all', filt: 'FLAGGED', q: '', page: 0, size: 50 },
       press: { scope: 'all', team: 'ALL', q: '', activeTeam: null, activeName: null, page: 0, size: 40 },
     };
@@ -760,7 +760,36 @@
       });
     };
 
-    /* --- 2. Price Watch --- */
+    /* --- 2. Price Watch (Split: Left = Price Increase, Right = Price Decrease) --- */
+    function vxPricePlayerCell(p, priceTenths) {
+      const code = String(p.code || '').replace(/[^0-9]/g, '');
+      const pic = code ? `https://resources.premierleague.com/premierleague25/photos/players/110x140/${code}.png` : '/silhouette.svg';
+      const name = p.name || p.web_name || '';
+      const club = p.team_short || '';
+      const pos = p.position || '';
+      return `<div class="vx-cell-player vx-pr-player" role="button" tabindex="0" onclick="if(typeof mpProfile==='function')mpProfile(${Number(p.id)},'player')">
+        <img class="vx-mini-pic" src="${vxEsc(pic)}" onerror="this.onerror=null;this.src='/silhouette.svg'" alt="" loading="lazy">
+        ${vxCrestImg(p)}
+        <div class="vx-pr-id">
+          <div class="vx-pr-line1"><b>${vxEsc(name)}</b><span class="vx-pr-club"> - ${vxEsc(club)} | ${vxEsc(vxMoney(priceTenths))}</span></div>
+          <div class="vx-pr-line2"><span class="vx-pr-pos pos-${vxEsc(pos)}">${vxEsc(pos)}</span></div>
+        </div>
+      </div>`;
+    }
+
+    function vxPriceStatus(score, isRise) {
+      if (isRise) {
+        if (score >= 90) return 'Very likely to rise';
+        if (score >= 40) return 'Likely to rise';
+        if (score >= 15) return 'Rising watch';
+        return 'Slowly rising';
+      }
+      if (score <= -90) return 'Very likely to drop';
+      if (score <= -40) return 'Likely to drop';
+      if (score <= -15) return 'Dropping watch';
+      return 'Slowly dropping';
+    }
+
     window.renderPrices = async function () {
       const root = document.getElementById('prices');
       if (!root) return;
@@ -776,65 +805,100 @@
       const pool = useSquad ? appState.squad : db;
       const q = st.q.trim().toLowerCase();
 
-      let rows = pool.filter(p => {
-        const lbl = String(p.price_pressure?.label || 'STABLE').toUpperCase();
-        return (st.pos === 'ALL' || p.position === st.pos) &&
-          (st.sig === 'ALL' || (st.sig === 'RISE' && lbl.includes('RISE')) || (st.sig === 'FALL' && lbl.includes('FALL'))) &&
-          (!q || (p.name || '').toLowerCase().includes(q) || (p.team_short || '').toLowerCase().includes(q));
-      }).map(p => {
+      const allRows = pool.filter(p =>
+        (st.pos === 'ALL' || p.position === st.pos) &&
+        (!q || (p.name || '').toLowerCase().includes(q) || (p.team_short || '').toLowerCase().includes(q))
+      ).map(p => {
         const pp = p.price_pressure || {};
         const net = Number(pp.net ?? ((+p.transfers_in_event || 0) - (+p.transfers_out_event || 0)));
         const score = Number(pp.score ?? 0);
-        return { p, net, score, abs: Math.abs(net), own: +p.selected_by_percent || 0, price: +p.price_tenths || 0, label: pp.label || 'STABLE' };
+        return { p, net, score, absScore: Math.abs(score), abs: Math.abs(net), own: +p.selected_by_percent || 0, price: +p.price_tenths || 0 };
       });
 
-      rows.sort((a, b) => st.dir * ((a[st.sort] ?? 0) - (b[st.sort] ?? 0)));
-      const pages = Math.max(1, Math.ceil(rows.length / st.size));
+      const risers = allRows.filter(r => r.score > 0 || (r.score === 0 && r.net > 0));
+      const fallers = allRows.filter(r => r.score < 0 || (r.score === 0 && r.net < 0));
+
+      const sortSide = (list, isRise) => {
+        list.sort((a, b) => {
+          if (st.sort === 'score') {
+            return isRise ? (st.dir * (a.score - b.score)) : (st.dir * (b.score - a.score));
+          }
+          if (st.sort === 'net') {
+            return isRise ? (st.dir * (a.net - b.net)) : (st.dir * (b.net - a.net));
+          }
+          return st.dir * ((a[st.sort] ?? 0) - (b[st.sort] ?? 0));
+        });
+      };
+      sortSide(risers, true);
+      sortSide(fallers, false);
+
+      const maxLen = Math.max(risers.length, fallers.length, 1);
+      const pages = Math.max(1, Math.ceil(maxLen / st.size));
       st.page = Math.min(st.page, pages - 1);
-      const shown = rows.slice(st.page * st.size, (st.page + 1) * st.size);
+      const shownRisers = risers.slice(st.page * st.size, (st.page + 1) * st.size);
+      const shownFallers = fallers.slice(st.page * st.size, (st.page + 1) * st.size);
+
+      const renderHalf = (title, list, totalCount, isRise) => {
+        const tone = isRise ? 'is-rise' : 'is-fall';
+        const thSort = (k, lbl, cls = 'num') => `<th class="${cls}"><button type="button" class="vx-sort-hdr ${st.sort === k ? 'is-on' : ''}" data-vx-pr-sort="${k}">${lbl}${st.sort === k ? (st.dir < 0 ? ' ↓' : ' ↑') : ''}</button></th>`;
+        return `<section class="vx-pr-half ${tone}">
+          <div class="vx-pr-halfHead">
+            <h3>${title}</h3>
+            <span class="vx-pr-count">${totalCount} players</span>
+          </div>
+          <div class="vx-compact-wrap">
+            <table class="vx-compact-tbl vx-pr-tbl">
+              <thead><tr>
+                <th>Player</th>
+                ${thSort('own', 'Own %')}
+                ${thSort('net', 'Net GW')}
+                ${thSort('score', 'Status', 'vx-pr-statusCol')}
+              </tr></thead>
+              <tbody>${list.map(r => {
+                const pctBar = Math.min(100, Math.abs(r.score)).toFixed(1);
+                const pctTxt = `${r.score > 0 ? '+' : ''}${r.score.toFixed(1)}%`;
+                const statusTxt = vxPriceStatus(r.score, isRise);
+                const cls = isRise ? 'vx-num-pos' : 'vx-num-neg';
+                return `<tr>
+                  <td>${vxPricePlayerCell(r.p, r.price)}</td>
+                  <td class="num">${r.own.toFixed(1)}%</td>
+                  <td class="num ${cls}">${r.net >= 0 ? '+' : ''}${Math.round(r.net).toLocaleString()}</td>
+                  <td class="vx-pr-progCell">
+                    <div class="vx-pr-prog ${tone}">
+                      <div class="vx-pr-statTop">
+                        <span class="vx-pr-status">${vxEsc(statusTxt)}</span>
+                        <b class="vx-pr-pct">${vxEsc(pctTxt)}</b>
+                      </div>
+                      <div class="vx-pr-barTrack" aria-hidden="true">
+                        <span class="vx-pr-barFill ${tone}" style="width:${pctBar}%"></span>
+                      </div>
+                    </div>
+                  </td>
+                </tr>`;
+              }).join('') || `<tr><td colspan="4" class="tiny">No ${isRise ? 'rising' : 'dropping'} players match your filters.</td></tr>`}</tbody>
+            </table>
+          </div>
+        </section>`;
+      };
 
       root.innerHTML = `<div class="vx-compact-panel">
         <div class="vx-compact-top">
           <h2>Price Watch</h2>
-          <span class="tiny">Live FPL transfer pressure · ${rows.length} players</span>
+          <span class="tiny">Live FPL transfer pressure · ${risers.length} risers · ${fallers.length} fallers</span>
         </div>
         <div class="vx-compact-bar">
           <div class="vx-compact-segs">
             <button type="button" class="${!useSquad ? 'is-on' : ''}" data-vx-pr-scope="all">All PL</button>
             ${squadIds.size ? `<button type="button" class="${useSquad ? 'is-on' : ''}" data-vx-pr-scope="squad">My Squad</button>` : ''}
           </div>
-          <div class="vx-compact-segs">
-            ${['ALL', 'RISE', 'FALL'].map(s => `<button type="button" class="${st.sig === s ? 'is-on' : ''}" data-vx-pr-sig="${s}">${s === 'ALL' ? 'All Signals' : s === 'RISE' ? 'Risers' : 'Fallers'}</button>`).join('')}
-          </div>
           <select class="vx-compact-select" data-vx-pr-pos="1">
             ${[['ALL', 'Pos: All'], ['GK', 'GK'], ['DEF', 'DEF'], ['MID', 'MID'], ['FWD', 'FWD']].map(([v, l]) => `<option value="${v}" ${st.pos === v ? 'selected' : ''}>${l}</option>`).join('')}
           </select>
           <input id="vxPriceSearch" class="vx-compact-search" placeholder="⌕ Search player or club" value="${vxEsc(st.q)}">
         </div>
-        <div class="vx-compact-wrap">
-          <table class="vx-compact-tbl">
-            <thead><tr>
-              <th>Player</th><th>Pos</th><th>Club</th>
-              <th class="num"><button type="button" class="vx-sort-hdr ${st.sort === 'price' ? 'is-on' : ''}" data-vx-pr-sort="price">Price</button></th>
-              <th class="num"><button type="button" class="vx-sort-hdr ${st.sort === 'own' ? 'is-on' : ''}" data-vx-pr-sort="own">Own %</button></th>
-              <th class="num"><button type="button" class="vx-sort-hdr ${st.sort === 'net' ? 'is-on' : ''}" data-vx-pr-sort="net">Net GW</button></th>
-              <th class="num"><button type="button" class="vx-sort-hdr ${st.sort === 'score' ? 'is-on' : ''}" data-vx-pr-sort="score">Velocity</button></th>
-              <th>Signal</th>
-            </tr></thead>
-            <tbody>${shown.map(r => {
-              const cls = r.net > 0 ? 'vx-num-pos' : r.net < 0 ? 'vx-num-neg' : '';
-              return `<tr>
-                <td>${vxMiniPlayerCell(r.p)}</td>
-                <td><span class="vx-pill-tag pos-${vxEsc(r.p.position)}">${vxEsc(r.p.position)}</span></td>
-                <td>${vxEsc(r.p.team_short)}</td>
-                <td class="num">${vxMoney(r.price)}</td>
-                <td class="num">${r.own.toFixed(1)}%</td>
-                <td class="num ${cls}">${r.net >= 0 ? '+' : ''}${Math.round(r.net).toLocaleString()}</td>
-                <td class="num ${cls}">${r.score >= 0 ? '+' : ''}${r.score.toFixed(1)}</td>
-                <td><span class="vx-pill-tag ${vxSigClass(r.label)}">${vxEsc(r.label)}</span></td>
-              </tr>`;
-            }).join('') || `<tr><td colspan="8" class="tiny">No players match your filters.</td></tr>`}</tbody>
-          </table>
+        <div class="vx-prices-split">
+          ${renderHalf('Price Increase', shownRisers, risers.length, true)}
+          ${renderHalf('Price Decrease', shownFallers, fallers.length, false)}
         </div>
         <div class="vx-compact-foot">
           <span>VORTEX pressure measures transfer velocity relative to ownership; official price thresholds are hidden.</span>
@@ -847,7 +911,6 @@
       </div>`;
 
       root.querySelectorAll('[data-vx-pr-scope]').forEach(b => b.addEventListener('click', () => { st.scope = b.dataset.vxPrScope; st.page = 0; window.renderPrices(); }));
-      root.querySelectorAll('[data-vx-pr-sig]').forEach(b => b.addEventListener('click', () => { st.sig = b.dataset.vxPrSig; st.page = 0; window.renderPrices(); }));
       root.querySelectorAll('[data-vx-pr-sort]').forEach(b => b.addEventListener('click', () => { const k = b.dataset.vxPrSort; st.dir = st.sort === k ? -st.dir : -1; st.sort = k; st.page = 0; window.renderPrices(); }));
       root.querySelectorAll('[data-vx-pr-pg]').forEach(b => b.addEventListener('click', () => { st.page += Number(b.dataset.vxPrPg); window.renderPrices(); }));
       root.querySelector('[data-vx-pr-pos]')?.addEventListener('change', e => { st.pos = e.target.value; st.page = 0; window.renderPrices(); });

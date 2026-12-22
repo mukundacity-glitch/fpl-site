@@ -286,7 +286,7 @@ function vxLoadHomeMarket(g,force=false){
 
 const VX_REFRESH_SYM_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>';
 const vxDashFdrCache=new Map(),vxDashFdrPending=new Set();
-let vxFdrStart=null,vxFdrCount=6,vxFdrMode='rolling';
+let vxFdrStart=null,vxFdrCount=6,vxFdrMode='rolling',vxFdrPrevCount=6,vxFdrCustomCount=false;
 function vxDashFdrLoad(start,count,key,force=false,mode='rolling'){
  const hit=vxDashFdrCache.get(key);
  if(vxDashFdrPending.has(key)||(!force&&hit&&Date.now()-hit.at<120000))return;
@@ -347,10 +347,11 @@ function vxDashShowFdrGroup(root,g,group){
  for(const cell of region.querySelectorAll('[data-rotation-group]')){
    cell.hidden=!all&&cell.dataset.rotationGroup!==group&&cell.dataset.rotationGroup!=='summary';
  }
- const key=all?'fdr':'fdr'+group;
+ const key=group==='summary'?'easy':(all?'fdr':'fdr'+group);
+ const defDir=group==='summary'?-1:1;
  const sort=vxDashFdrSort.get(g);
  const active=sort&&region.querySelector('button[data-sort="'+sort.key+'"]')?.closest('th');
- if(!active||active.hidden||!all&&sort?.key==='fdr')vxDashFdrSort.set(g,{key,dir:1});
+ if(!active||active.hidden||!all&&sort?.key==='fdr')vxDashFdrSort.set(g,{key,dir:defDir});
  vxDashSortFdr(root,g,key,false);
 }
 function vxDashDrawFdr(root,first){
@@ -358,7 +359,7 @@ function vxDashDrawFdr(root,first){
  const mode=vxFdrMode;
  const key=mode+':'+start+':'+count,hit=vxDashFdrCache.get(key),d=hit?.data;
  const overview=start===last?String(start):start+'–'+last;
- const modeTag=mode==='allcomp'?' · ALL COMPETITIONS':mode==='summary'?' · AVERAGE FDR':' · DETAILED GRID';
+ const modeTag=mode==='allcomp'?' · ALL COMPETITIONS':mode==='summary'?' · EASY FIXTURES':' · DETAILED GRID';
  root.dataset.mode='fdr';
  const title='<div class="vxDashPanelHead"><div class="vxDashHeadSpacer" aria-hidden="true"></div><h3>FIXTURE DIFFICULTY · GW '+overview+modeTag+'</h3><div class="vxDashPanelTools"><button type="button" class="vx-sym-btn vx-fdr-sym-refresh" data-vx-rotation-refresh title="Refresh fixture projections" aria-label="Refresh fixture projections">'+VX_REFRESH_SYM_SVG+'</button></div></div>';
  const chooseStart=Array.from({length:39-first},(_,i)=>first+i).map(w=>'<option value="'+w+'" '+(w===start?'selected':'')+'>GW '+w+'</option>').join('');
@@ -366,7 +367,7 @@ function vxDashDrawFdr(root,first){
  const weeksList=d?d.weeks:Array.from({length:count},(_,i)=>start+i);
  const options=weeksList.map(w=>'<option value="'+w+'">Gameweek '+w+'</option>').join('');
  const defaultGroup=mode==='allcomp'?'allcomp':mode==='summary'?'summary':(vxDashFdrView.get(key)??'rolling');
- const view='<div><label for="vxRotationView">View</label><select id="vxRotationView"><option value="rolling">FDR · Detailed Grid</option><option value="allcomp">FDR · All Competitions</option><option value="summary">Average FDR</option>'+options+'</select></div>';
+ const view='<div><label for="vxRotationView">View</label><select id="vxRotationView"><option value="rolling">FDR · Detailed Grid</option><option value="allcomp">FDR · All Competitions</option><option value="summary">Easy Fixtures</option>'+options+'</select></div>';
  const controls='<div class="vxDashFdrControls"><div><label for="vxRotationStart">Start gameweek</label><select id="vxRotationStart">'+chooseStart+'</select></div><div><label for="vxRotationCount">Number of weeks</label><select id="vxRotationCount">'+chooseCount+'</select></div>'+view+'</div>';
  const body=d?'<div class="vxDashCalendarScroll" data-fdr-mode="'+mode+'" style="--vx-board-columns:'+count+'" data-week-count="'+count+'" role="region" tabindex="0" aria-label="Premier League fixture projections">'+d.html+'</div>':'<p class="vxDashNotice" role="status">'+(hit&&!vxDashFdrPending.has(key)?esc(hit.error):'Loading fixture projections…')+'</p>';
  const markup=title+controls+body;
@@ -379,7 +380,7 @@ function vxDashDrawFdr(root,first){
    root.innerHTML=markup;root._vxMarkup=markup;
    root.querySelector('[data-vx-rotation-refresh]').addEventListener('click',()=>vxDashFdrLoad(start,count,key,true,mode));
    root.querySelector('#vxRotationStart').addEventListener('change',e=>{vxFdrStart=Number(e.currentTarget.value);vxInsightsFdr()});
-   root.querySelector('#vxRotationCount').addEventListener('change',e=>{vxFdrCount=Number(e.currentTarget.value);vxInsightsFdr()});
+   root.querySelector('#vxRotationCount').addEventListener('change',e=>{vxFdrCount=Number(e.currentTarget.value);vxFdrCustomCount=true;vxInsightsFdr()});
    const select=root.querySelector('#vxRotationView');
    if(select){
      select.value=group;
@@ -391,9 +392,18 @@ function vxDashDrawFdr(root,first){
      select.addEventListener('change',()=>{
        const val=select.value;
        if(val==='allcomp'||val==='summary'){
+         if(val==='summary'&&vxFdrMode!=='summary'){
+           vxFdrPrevCount=vxFdrCount;
+           vxFdrCount=5;
+           vxFdrCustomCount=false;
+         }else if(val!=='summary'&&vxFdrMode==='summary'&&!vxFdrCustomCount){
+           vxFdrCount=vxFdrPrevCount||6;
+         }
          vxFdrMode=val;
          vxInsightsFdr();
        }else if(vxFdrMode!=='rolling'){
+         if(vxFdrMode==='summary'&&!vxFdrCustomCount)vxFdrCount=vxFdrPrevCount||6;
+         vxFdrCustomCount=false;
          vxFdrMode='rolling';
          vxDashFdrView.set('rolling:'+start+':'+count,val);
          vxInsightsFdr();

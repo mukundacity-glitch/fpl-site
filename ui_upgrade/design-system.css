@@ -1736,7 +1736,7 @@ header.top #liveBadge {
   overflow: hidden !important;
 }
 
-@media (min-width: 1100px) {
+@media (min-width: 850px) {
   #pitch .vxDashMatches {
     height: var(--vx-pitch-card-h, auto) !important;
     max-height: var(--vx-pitch-card-h, none) !important;
@@ -1868,30 +1868,32 @@ header.top #liveBadge {
   scrollbar-width: thin;
 }
 
-/* Compact Market Odds tables with visible team crests & safe hover */
+/* Compact Market Odds tables stretched to match full soccer pitch height */
 #pitch .vxHomeMarket {
   flex: 1 1 auto !important;
+  height: 100% !important;
+  min-height: 0 !important;
   display: grid !important;
   grid-template-columns: minmax(0, 1.8fr) minmax(0, 1.15fr) !important;
   gap: 6px !important;
   padding: 4px 6px !important;
   background: var(--ds-bg-deep) !important;
-  align-items: start !important;
+  align-items: stretch !important;
 }
 
 #pitch .vxHomeMarket table {
   width: 100% !important;
-  height: auto !important;
+  height: 100% !important;
   border-collapse: separate !important;
   border-spacing: 0 1px !important;
   color: var(--ds-text) !important;
-  font-size: var(--fs-meta) !important;
+  font-size: clamp(11.5px, 0.92vw, 13.5px) !important;
   line-height: 1.15 !important;
 }
 
 #pitch .vxHomeMarket caption {
-  height: 19px !important;
-  padding: 2px 6px !important;
+  height: 22px !important;
+  padding: 3px 6px !important;
   background: var(--ds-surface-elevated) !important;
   color: var(--ds-cyan) !important;
   font-size: var(--fs-micro) !important;
@@ -1902,8 +1904,8 @@ header.top #liveBadge {
 }
 
 #pitch .vxHomeMarket thead th {
-  height: 22px !important;
-  padding: 1px 4px !important;
+  height: 26px !important;
+  padding: 2px 4px !important;
   background: var(--ds-surface-elevated) !important;
   color: var(--ds-text-muted) !important;
   font-size: var(--fs-micro) !important;
@@ -1913,16 +1915,16 @@ header.top #liveBadge {
 }
 
 #pitch .vxHomeMarket tbody tr {
-  height: 20px !important;
+  height: auto !important;
   min-height: 20px !important;
 }
 
 #pitch .vxHomeMarket tbody tr > :is(th, td) {
-  height: 20px !important;
+  height: auto !important;
   background: var(--ds-surface) !important;
   color: var(--ds-text) !important;
   border-bottom: 1px solid var(--ds-border) !important;
-  padding: 1px 4px !important;
+  padding: 2px 4px !important;
   vertical-align: middle !important;
 }
 
@@ -2590,20 +2592,20 @@ header.top #liveBadge {
 
 #fixtureinsights :is(.rolling-grid, .date-grid) .rank {
   display: inline-block !important;
-  width: 15px !important;
+  width: 16px !important;
   flex-shrink: 0 !important;
   color: #8EB2D6 !important;
-  font-size: 9.5px !important;
+  font-size: 10.5px !important;
   font-weight: 800 !important;
-  margin-right: 2px !important;
+  margin-right: 3px !important;
 }
 
 #fixtureinsights :is(.rolling-grid, .date-grid) thead th {
   background: #173049 !important;
   color: #EFF6FF !important;
   border-radius: 4px !important;
-  padding: 2px 1px !important;
-  font-size: 11px !important;
+  padding: 3px 2px !important;
+  font-size: 12px !important;
   font-weight: 800 !important;
   line-height: 1.05 !important;
   border: 0 !important;
@@ -2613,15 +2615,15 @@ header.top #liveBadge {
 
 #fixtureinsights :is(.rolling-grid, .date-grid) thead th small {
   display: block !important;
-  font-size: 9px !important;
+  font-size: 9.5px !important;
   font-weight: 700 !important;
   color: #93C5FD !important;
-  line-height: 1 !important;
+  line-height: 1.05 !important;
 }
 
 #fixtureinsights :is(.rolling-grid, .date-grid) thead th.cup-slot-head {
-  background: #221E14 !important;
-  color: #FFE082 !important;
+  background: #1A283A !important;
+  color: #FDE68A !important;
 }
 
 #fixtureinsights :is(.rolling-grid, .date-grid) thead th.cup-slot-head small {
@@ -2701,7 +2703,7 @@ header.top #liveBadge {
   vertical-align: middle !important;
   height: 25px !important;
   min-height: 25px !important;
-  font-size: 11px !important;
+  font-size: 12px !important;
   font-weight: 800 !important;
   overflow: hidden !important;
   text-overflow: ellipsis !important;
@@ -2720,7 +2722,7 @@ header.top #liveBadge {
   display: inline-block !important;
   width: 16px !important;
   height: 16px !important;
-  margin-right: 3px !important;
+  margin-right: 4px !important;
   object-fit: contain !important;
 }
 
@@ -2735,22 +2737,21 @@ header.top #liveBadge {
   vertical-align: middle !important;
 }
 
-/* Detailed Grid: color-fill ONLY the FDR number, neutral high-contrast xG & CS% */
+/* Detailed Grid: color-fill BOTH team/opponent name and FDR number as TOT[A]-2.3 */
 #fixtureinsights .vxDetailGrid .fixture.fdr-only-card {
   width: 100% !important;
   min-height: 25px !important;
   height: 25px !important;
-  padding: 1px 3px !important;
+  padding: 0 3px !important;
   border-radius: 4px !important;
-  border: 1px solid rgba(148, 163, 184, 0.16) !important;
-  background: #122338 !important;
-  color: #F1F5F9 !important;
-  display: grid !important;
-  grid-template-columns: minmax(0, 1fr) auto !important;
+  border: 0 !important;
+  display: flex !important;
   align-items: center !important;
-  gap: 3px !important;
+  justify-content: center !important;
+  gap: 0 !important;
   cursor: pointer !important;
   line-height: 1 !important;
+  overflow: hidden !important;
 }
 
 #fixtureinsights .vxDetailGrid .fixture.fdr-only-card + .fdr-only-card {
@@ -2762,26 +2763,29 @@ header.top #liveBadge {
   min-height: 22px !important;
 }
 
-#fixtureinsights .vxDetailGrid .fixture.fdr-only-card b {
-  font-size: 10px !important;
-  font-weight: 800 !important;
-  color: #E2E8F0 !important;
-  text-align: left !important;
-  overflow: hidden !important;
-  text-overflow: ellipsis !important;
+#fixtureinsights .vxDetailGrid .fixture.fdr-only-card b,
+#fixtureinsights .vxDetailGrid .fixture.fdr-only-card .fdr-sep {
+  font-size: 11px !important;
+  font-weight: 850 !important;
+  color: inherit !important;
   white-space: nowrap !important;
   line-height: 1 !important;
 }
 
+#fixtureinsights .vxDetailGrid .fixture.fdr-only-card b {
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
 #fixtureinsights .vxDetailGrid .fixture.fdr-only-card .fdr-value {
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  min-width: 23px !important;
-  height: 19px !important;
-  padding: 0 3px !important;
-  border-radius: 3px !important;
-  font-size: 11.5px !important;
+  display: inline !important;
+  min-width: 0 !important;
+  height: auto !important;
+  padding: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  color: inherit !important;
+  font-size: 11px !important;
   font-weight: 900 !important;
   line-height: 1 !important;
   flex-shrink: 0 !important;
@@ -2819,7 +2823,7 @@ header.top #liveBadge {
   border-radius: 4px !important;
   background: #102033 !important;
   color: #E2EEFF !important;
-  font-size: 11.5px !important;
+  font-size: 12px !important;
   font-weight: 800 !important;
   line-height: 1 !important;
   padding: 0 2px !important;
@@ -2834,7 +2838,7 @@ header.top #liveBadge {
   height: 25px !important;
   min-height: 25px !important;
   border-radius: 4px !important;
-  font-size: 12.5px !important;
+  font-size: 13px !important;
   font-weight: 900 !important;
   line-height: 1 !important;
   padding: 0 2px !important;
@@ -2856,7 +2860,7 @@ header.top #liveBadge {
   line-height: 1.02 !important;
 }
 
-/* Average FDR (easiest next-N fixture run grouped at top) */
+/* Easy Fixtures (mostly-green next-5 fixture run at top, full color fill) */
 #fixtureinsights .avg-fdr-grid .avg-tier {
   height: 25px !important;
   min-height: 25px !important;
@@ -2875,7 +2879,7 @@ header.top #liveBadge {
   justify-content: center !important;
   padding: 2px 5px !important;
   border-radius: 3px !important;
-  font-size: 9px !important;
+  font-size: 9.5px !important;
   font-weight: 900 !important;
   letter-spacing: 0.02em !important;
   text-transform: uppercase !important;
@@ -2883,8 +2887,8 @@ header.top #liveBadge {
 }
 
 #fixtureinsights .avg-fdr-grid .avg-tier small {
-  font-size: 9.5px !important;
-  font-weight: 700 !important;
+  font-size: 10px !important;
+  font-weight: 800 !important;
   color: #CBD5E1 !important;
   white-space: nowrap !important;
 }
@@ -2892,14 +2896,13 @@ header.top #liveBadge {
 #fixtureinsights .avg-fdr-grid .avg-gw-card {
   height: 25px !important;
   min-height: 25px !important;
-  padding: 0 5px !important;
+  padding: 0 6px !important;
   border-radius: 4px !important;
-  background: #122338 !important;
-  border: 1px solid rgba(148, 163, 184, 0.16) !important;
+  border: 0 !important;
   display: flex !important;
   align-items: center !important;
   justify-content: space-between !important;
-  gap: 3px !important;
+  gap: 4px !important;
 }
 
 #fixtureinsights .avg-fdr-grid .avg-gw-card + .avg-gw-card {
@@ -2907,9 +2910,9 @@ header.top #liveBadge {
 }
 
 #fixtureinsights .avg-fdr-grid .avg-gw-card b {
-  font-size: 10.5px !important;
-  font-weight: 800 !important;
-  color: #F1F5F9 !important;
+  font-size: 11.5px !important;
+  font-weight: 850 !important;
+  color: inherit !important;
   white-space: nowrap !important;
   overflow: hidden !important;
   text-overflow: ellipsis !important;
@@ -2918,28 +2921,31 @@ header.top #liveBadge {
 #fixtureinsights .avg-fdr-grid .avg-gw-card .fdr-value {
   display: inline-flex !important;
   align-items: center !important;
-  justify-content: center !important;
-  min-width: 24px !important;
-  height: 19px !important;
-  padding: 0 4px !important;
-  border-radius: 3px !important;
-  font-size: 11.5px !important;
+  justify-content: flex-end !important;
+  min-width: auto !important;
+  height: auto !important;
+  padding: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  color: inherit !important;
+  font-size: 12px !important;
   font-weight: 900 !important;
   line-height: 1 !important;
 }
 
-/* All Competitions chronological board (PL cards + cup trophies + Rest X days + -) */
+/* All Competitions chronological board (full team+FDR fill, compact cups, larger readable fonts at 25px height) */
 #fixtureinsights .calendar-grid .cal-pl-card {
   display: flex !important;
   flex-direction: column !important;
-  justify-content: center !important;
-  gap: 1px !important;
+  justify-content: space-between !important;
+  gap: 0 !important;
   height: 25px !important;
   min-height: 25px !important;
-  padding: 1px 3px !important;
+  padding: 0 !important;
   border-radius: 4px !important;
-  background: #122338 !important;
-  border: 1px solid rgba(148, 163, 184, 0.16) !important;
+  background: #0D1A2B !important;
+  border: 1px solid rgba(148, 163, 184, 0.2) !important;
+  overflow: hidden !important;
 }
 
 #fixtureinsights .calendar-grid .cal-pl-card + .cal-pl-card {
@@ -2951,13 +2957,16 @@ header.top #liveBadge {
   align-items: center !important;
   justify-content: space-between !important;
   gap: 2px !important;
+  height: 14px !important;
+  min-height: 14px !important;
+  padding: 0 4px !important;
   line-height: 1 !important;
 }
 
 #fixtureinsights .calendar-grid .cal-pl-top b {
-  font-size: 9.5px !important;
-  font-weight: 800 !important;
-  color: #F1F5F9 !important;
+  font-size: 10.5px !important;
+  font-weight: 900 !important;
+  color: inherit !important;
   white-space: nowrap !important;
   overflow: hidden !important;
   text-overflow: ellipsis !important;
@@ -2966,12 +2975,14 @@ header.top #liveBadge {
 #fixtureinsights .calendar-grid .cal-pl-top .fdr-value {
   display: inline-flex !important;
   align-items: center !important;
-  justify-content: center !important;
-  min-width: 20px !important;
-  height: 12px !important;
-  padding: 0 3px !important;
-  border-radius: 2px !important;
-  font-size: 10px !important;
+  justify-content: flex-end !important;
+  min-width: auto !important;
+  height: auto !important;
+  padding: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  color: inherit !important;
+  font-size: 10.5px !important;
   font-weight: 900 !important;
   line-height: 1 !important;
   flex-shrink: 0 !important;
@@ -2982,21 +2993,24 @@ header.top #liveBadge {
   align-items: center !important;
   justify-content: center !important;
   gap: 3px !important;
-  font-size: 9px !important;
-  font-weight: 700 !important;
-  color: #93B4D4 !important;
+  height: 10px !important;
+  padding: 0 2px !important;
+  font-size: 9.5px !important;
+  font-weight: 750 !important;
+  color: #CBD5E1 !important;
+  background: #0B1624 !important;
   line-height: 1 !important;
   white-space: nowrap !important;
 }
 
 #fixtureinsights .calendar-grid .cal-sep {
-  color: #4B6A88 !important;
+  color: #5C7A99 !important;
 }
 
 #fixtureinsights .calendar-grid .day-card.event {
-  background: #080B12 !important;
+  background: #0B111C !important;
   color: #FFDA72 !important;
-  border: 1px solid #D2AD51 !important;
+  border: 1px solid rgba(210, 173, 81, 0.72) !important;
   border-radius: 4px !important;
   min-height: 25px !important;
   height: 25px !important;
@@ -3007,23 +3021,33 @@ header.top #liveBadge {
   justify-content: center !important;
   gap: 1px !important;
   line-height: 1 !important;
+  overflow: hidden !important;
 }
 
 #fixtureinsights .calendar-grid .day-card.event + .day-card.event {
   margin-top: 2px !important;
 }
 
+#fixtureinsights .calendar-grid .cup-head {
+  max-width: 100% !important;
+  overflow: hidden !important;
+}
+
 #fixtureinsights .calendar-grid .cup-head b {
-  font-size: 9.5px !important;
-  font-weight: 800 !important;
+  display: block !important;
+  font-size: 10.5px !important;
+  font-weight: 850 !important;
   color: #FFF7D6 !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
 }
 
 #fixtureinsights .calendar-grid .cup-label {
   display: inline-flex !important;
   align-items: center !important;
   gap: 2px !important;
-  font-size: 8.5px !important;
+  font-size: 9.5px !important;
   font-weight: 900 !important;
   color: #FBBF24 !important;
 }
@@ -3045,9 +3069,12 @@ header.top #liveBadge {
   min-height: 25px !important;
   padding: 0 2px !important;
   border-radius: 4px !important;
-  font-size: 9.5px !important;
+  font-size: 10px !important;
   font-weight: 800 !important;
+  letter-spacing: -0.02em !important;
   white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
   line-height: 1 !important;
 }
 
@@ -3481,6 +3508,157 @@ header.top #liveBadge {
 .vx-num-pos { color: var(--ds-mint); font-weight: 600; }
 .vx-num-neg { color: var(--red); font-weight: 600; }
 
+/* Split Prices Tab (Left = Price Increase, Right = Price Decrease) */
+.vx-prices-split {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
+@media (max-width: 980px) {
+  .vx-prices-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.vx-pr-half {
+  min-width: 0;
+  border: 1px solid var(--ds-border);
+  border-radius: var(--radius-md);
+  background: var(--ds-bg-deep);
+  overflow: hidden;
+}
+
+.vx-pr-half .vx-compact-wrap {
+  border: 0;
+  border-radius: 0;
+}
+
+.vx-pr-halfHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--ds-border);
+  background: var(--ds-surface-elevated);
+}
+
+.vx-pr-halfHead h3 {
+  margin: 0;
+  font-size: var(--fs-card-title);
+  font-weight: 750;
+  letter-spacing: 0.01em;
+}
+
+.vx-pr-half.is-rise .vx-pr-halfHead h3 { color: #22C55E; }
+.vx-pr-half.is-fall .vx-pr-halfHead h3 { color: #F43F5E; }
+
+.vx-pr-count {
+  font-size: var(--fs-micro);
+  font-weight: 700;
+  color: var(--ds-text-muted);
+}
+
+.vx-pr-player {
+  min-width: 0 !important;
+  gap: 6px !important;
+}
+
+.vx-pr-id {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.15;
+}
+
+.vx-pr-line1 {
+  font-size: 12.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vx-pr-club {
+  color: var(--ds-text-muted);
+  font-weight: 600;
+  font-size: 11.5px;
+}
+
+.vx-pr-line2 {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.vx-pr-pos {
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.vx-pr-pos.pos-GK { color: var(--ds-warning); }
+.vx-pr-pos.pos-DEF { color: var(--ds-cyan); }
+.vx-pr-pos.pos-MID { color: var(--ds-mint); }
+.vx-pr-pos.pos-FWD { color: var(--ds-violet); }
+
+.vx-pr-tbl thead th.vx-pr-statusCol,
+.vx-pr-tbl tbody td.vx-pr-progCell {
+  min-width: 155px;
+  width: 175px;
+}
+
+.vx-pr-prog {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+}
+
+.vx-pr-statTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.vx-pr-prog.is-rise .vx-pr-statTop { color: #22C55E; }
+.vx-pr-prog.is-fall .vx-pr-statTop { color: #F43F5E; }
+
+.vx-pr-status {
+  font-weight: 650;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vx-pr-pct {
+  font-family: var(--font-mono);
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.vx-pr-barTrack {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.22);
+  overflow: hidden;
+}
+
+.vx-pr-barFill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+}
+
+.vx-pr-barFill.is-rise { background: #22C55E; }
+.vx-pr-barFill.is-fall { background: #EF4444; }
+
 .vx-compact-foot {
   display: flex;
   flex-wrap: wrap;
@@ -3789,58 +3967,60 @@ html[data-theme="light"] #fixtureinsights .vxDashPanelHead h3 {
 }
 
 html[data-theme="light"] #fixtureinsights .vxDashCalendarScroll {
-  background: #D9EBF9 !important;
+  background: #F8FAFC !important;
+  border: 1px solid #E2E8F0 !important;
 }
 
 html[data-theme="light"] #fixtureinsights :is(.rolling-grid, .date-grid) thead th {
-  background: #B6D9EE !important;
+  background: #EEF2F7 !important;
   color: #0F172A !important;
 }
 
 html[data-theme="light"] #fixtureinsights :is(.rolling-grid, .date-grid) thead th small {
-  color: #1E3A8A !important;
+  color: #475569 !important;
 }
 
 html[data-theme="light"] #fixtureinsights :is(.rolling-grid, .date-grid) thead th.avg-plain-head {
-  background: #C6DFEF !important;
+  background: #E7EEF6 !important;
   color: #0F172A !important;
 }
 
 html[data-theme="light"] #fixtureinsights :is(.rolling-grid, .date-grid) thead th.avg-fdr-head,
 html[data-theme="light"] #fixtureinsights :is(.rolling-grid, .date-grid) thead th.avg:not(.avg-plain-head) {
-  background: #FDE68A !important;
-  color: #78350F !important;
+  background: #E2E8F0 !important;
+  color: #0F172A !important;
 }
 
 html[data-theme="light"] #fixtureinsights :is(.rolling-grid, .date-grid) thead th.cup-slot-head {
-  background: #1E293B !important;
-  color: #FDE68A !important;
+  background: #E8EEF5 !important;
+  color: #0F172A !important;
 }
 
 html[data-theme="light"] #fixtureinsights :is(.rolling-grid, .date-grid) thead th.cup-slot-head small {
-  color: #FCD34D !important;
+  color: #475569 !important;
 }
 
 html[data-theme="light"] #fixtureinsights :is(.rolling-grid, .date-grid) th.team {
-  background: #E2F0FA !important;
+  background: #FFFFFF !important;
   color: #0F172A !important;
 }
 
 html[data-theme="light"] #fixtureinsights :is(.rolling-grid, .date-grid) tbody tr:nth-child(even) th.team {
-  background: #D2E8F7 !important;
+  background: #F1F5F9 !important;
 }
 
 html[data-theme="light"] #fixtureinsights :is(.rolling-grid, .date-grid) .rank {
-  color: #33546B !important;
+  color: #64748B !important;
 }
 
-html[data-theme="light"] #fixtureinsights :is(.vxDetailGrid .fixture.fdr-only-card, .calendar-grid .cal-pl-card, .avg-fdr-grid .avg-gw-card) {
+html[data-theme="light"] #fixtureinsights .calendar-grid .cal-pl-card {
+  background: #FFFFFF !important;
+  border-color: #CBD5E1 !important;
+}
+
+html[data-theme="light"] #fixtureinsights :is(.vxDetailGrid .fixture.fdr-only-card, .avg-fdr-grid .avg-gw-card):not(.green):not(.cyan):not(.grey):not(.red) {
   background: #FFFFFF !important;
   border-color: rgba(15, 23, 42, 0.16) !important;
-  color: #0F172A !important;
-}
-
-html[data-theme="light"] #fixtureinsights :is(.vxDetailGrid .fixture.fdr-only-card b, .calendar-grid .cal-pl-top b, .avg-fdr-grid .avg-gw-card b) {
   color: #0F172A !important;
 }
 
@@ -3853,15 +4033,37 @@ html[data-theme="light"] #fixtureinsights :is(.rolling-grid, .date-grid) tbody t
   background: #E2E8F0 !important;
 }
 
-html[data-theme="light"] #fixtureinsights .calendar-grid .cal-pl-sub,
+html[data-theme="light"] #fixtureinsights .calendar-grid .cal-pl-sub {
+  color: #334155 !important;
+  background: #F8FAFC !important;
+}
+
+html[data-theme="light"] #fixtureinsights .calendar-grid .cal-sep {
+  color: #94A3B8 !important;
+}
+
 html[data-theme="light"] #fixtureinsights .avg-fdr-grid .avg-tier small {
   color: #334155 !important;
 }
 
+html[data-theme="light"] #fixtureinsights .calendar-grid .day-card.event {
+  background: #F1F5F9 !important;
+  color: #0F172A !important;
+  border-color: #CBD5E1 !important;
+}
+
+html[data-theme="light"] #fixtureinsights .calendar-grid .cup-head b {
+  color: #0F172A !important;
+}
+
+html[data-theme="light"] #fixtureinsights .calendar-grid .cup-label {
+  color: #92400E !important;
+}
+
 html[data-theme="light"] #fixtureinsights .calendar-grid .rest-block.rest5 {
-  background: #DCFCE7 !important;
-  color: #166534 !important;
-  border-color: #86EFAC !important;
+  background: #ECFDF5 !important;
+  color: #065F46 !important;
+  border-color: #A7F3D0 !important;
 }
 
 html[data-theme="light"] #fixtureinsights .calendar-grid .rest-block.rest4 {
@@ -3873,7 +4075,7 @@ html[data-theme="light"] #fixtureinsights .calendar-grid .rest-block.rest4 {
 html[data-theme="light"] #fixtureinsights .calendar-grid .day.blank,
 html[data-theme="light"] #fixtureinsights .rolling-grid .blank,
 html[data-theme="light"] #fixtureinsights .vxBoardBlank {
-  background: #E2E8F0 !important;
+  background: #F1F5F9 !important;
   color: #64748B !important;
 }
 
@@ -3991,58 +4193,60 @@ html[data-theme="light"] #pitch .homeSquad .vxHomeManager input {
   }
 
   html:not([data-theme="dark"]) #fixtureinsights .vxDashCalendarScroll {
-    background: #D9EBF9 !important;
+    background: #F8FAFC !important;
+    border: 1px solid #E2E8F0 !important;
   }
 
   html:not([data-theme="dark"]) #fixtureinsights :is(.rolling-grid, .date-grid) thead th {
-    background: #B6D9EE !important;
+    background: #EEF2F7 !important;
     color: #0F172A !important;
   }
 
   html:not([data-theme="dark"]) #fixtureinsights :is(.rolling-grid, .date-grid) thead th small {
-    color: #1E3A8A !important;
+    color: #475569 !important;
   }
 
   html:not([data-theme="dark"]) #fixtureinsights :is(.rolling-grid, .date-grid) thead th.avg-plain-head {
-    background: #C6DFEF !important;
+    background: #E7EEF6 !important;
     color: #0F172A !important;
   }
 
   html:not([data-theme="dark"]) #fixtureinsights :is(.rolling-grid, .date-grid) thead th.avg-fdr-head,
   html:not([data-theme="dark"]) #fixtureinsights :is(.rolling-grid, .date-grid) thead th.avg:not(.avg-plain-head) {
-    background: #FDE68A !important;
-    color: #78350F !important;
+    background: #E2E8F0 !important;
+    color: #0F172A !important;
   }
 
   html:not([data-theme="dark"]) #fixtureinsights :is(.rolling-grid, .date-grid) thead th.cup-slot-head {
-    background: #1E293B !important;
-    color: #FDE68A !important;
+    background: #E8EEF5 !important;
+    color: #0F172A !important;
   }
 
   html:not([data-theme="dark"]) #fixtureinsights :is(.rolling-grid, .date-grid) thead th.cup-slot-head small {
-    color: #FCD34D !important;
+    color: #475569 !important;
   }
 
   html:not([data-theme="dark"]) #fixtureinsights :is(.rolling-grid, .date-grid) th.team {
-    background: #E2F0FA !important;
+    background: #FFFFFF !important;
     color: #0F172A !important;
   }
 
   html:not([data-theme="dark"]) #fixtureinsights :is(.rolling-grid, .date-grid) tbody tr:nth-child(even) th.team {
-    background: #D2E8F7 !important;
+    background: #F1F5F9 !important;
   }
 
   html:not([data-theme="dark"]) #fixtureinsights :is(.rolling-grid, .date-grid) .rank {
-    color: #33546B !important;
+    color: #64748B !important;
   }
 
-  html:not([data-theme="dark"]) #fixtureinsights :is(.vxDetailGrid .fixture.fdr-only-card, .calendar-grid .cal-pl-card, .avg-fdr-grid .avg-gw-card) {
+  html:not([data-theme="dark"]) #fixtureinsights .calendar-grid .cal-pl-card {
+    background: #FFFFFF !important;
+    border-color: #CBD5E1 !important;
+  }
+
+  html:not([data-theme="dark"]) #fixtureinsights :is(.vxDetailGrid .fixture.fdr-only-card, .avg-fdr-grid .avg-gw-card):not(.green):not(.cyan):not(.grey):not(.red) {
     background: #FFFFFF !important;
     border-color: rgba(15, 23, 42, 0.16) !important;
-    color: #0F172A !important;
-  }
-
-  html:not([data-theme="dark"]) #fixtureinsights :is(.vxDetailGrid .fixture.fdr-only-card b, .calendar-grid .cal-pl-top b, .avg-fdr-grid .avg-gw-card b) {
     color: #0F172A !important;
   }
 
@@ -4055,15 +4259,37 @@ html[data-theme="light"] #pitch .homeSquad .vxHomeManager input {
     background: #E2E8F0 !important;
   }
 
-  html:not([data-theme="dark"]) #fixtureinsights .calendar-grid .cal-pl-sub,
+  html:not([data-theme="dark"]) #fixtureinsights .calendar-grid .cal-pl-sub {
+    color: #334155 !important;
+    background: #F8FAFC !important;
+  }
+
+  html:not([data-theme="dark"]) #fixtureinsights .calendar-grid .cal-sep {
+    color: #94A3B8 !important;
+  }
+
   html:not([data-theme="dark"]) #fixtureinsights .avg-fdr-grid .avg-tier small {
     color: #334155 !important;
   }
 
+  html:not([data-theme="dark"]) #fixtureinsights .calendar-grid .day-card.event {
+    background: #F1F5F9 !important;
+    color: #0F172A !important;
+    border-color: #CBD5E1 !important;
+  }
+
+  html:not([data-theme="dark"]) #fixtureinsights .calendar-grid .cup-head b {
+    color: #0F172A !important;
+  }
+
+  html:not([data-theme="dark"]) #fixtureinsights .calendar-grid .cup-label {
+    color: #92400E !important;
+  }
+
   html:not([data-theme="dark"]) #fixtureinsights .calendar-grid .rest-block.rest5 {
-    background: #DCFCE7 !important;
-    color: #166534 !important;
-    border-color: #86EFAC !important;
+    background: #ECFDF5 !important;
+    color: #065F46 !important;
+    border-color: #A7F3D0 !important;
   }
 
   html:not([data-theme="dark"]) #fixtureinsights .calendar-grid .rest-block.rest4 {
@@ -4075,7 +4301,7 @@ html[data-theme="light"] #pitch .homeSquad .vxHomeManager input {
   html:not([data-theme="dark"]) #fixtureinsights .calendar-grid .day.blank,
   html:not([data-theme="dark"]) #fixtureinsights .rolling-grid .blank,
   html:not([data-theme="dark"]) #fixtureinsights .vxBoardBlank {
-    background: #E2E8F0 !important;
+    background: #F1F5F9 !important;
     color: #64748B !important;
   }
 
