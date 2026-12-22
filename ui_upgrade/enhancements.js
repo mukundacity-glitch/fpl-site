@@ -1459,7 +1459,9 @@
       const anyOpen = Boolean(
         document.getElementById('vxPlayerActionOverlay') ||
         document.getElementById('vxPlayerProfileOverlay') ||
-        document.getElementById('vxPlayerCompareOverlay')
+        document.getElementById('vxPlayerCompareOverlay') ||
+        document.getElementById('vxCmpSubOverlay') ||
+        document.getElementById('vxCmpShotOverlay')
       );
       document.body.style.overflow = anyOpen ? 'hidden' : '';
     }
@@ -1487,12 +1489,17 @@
     function closeOverlayById(id) {
       const bd = document.getElementById(id);
       if (!bd) return false;
+      if (typeof bd._vxCleanup === 'function') {
+        try { bd._vxCleanup(); } catch (_e) {}
+      }
       bd.remove();
       syncBodyScrollLock();
       return true;
     }
 
     function closeAllUnifiedModals() {
+      closeOverlayById('vxCmpShotOverlay');
+      closeOverlayById('vxCmpSubOverlay');
       closeOverlayById('vxPlayerCompareOverlay');
       closeOverlayById('vxPlayerProfileOverlay');
       closeOverlayById('vxPlayerActionOverlay');
@@ -1940,78 +1947,306 @@
     }
 
     /* ----------------------------------------------------------------------
-       MODAL 2: PLAYER COMPARE MODAL (4-Column Portrait + PNG Share/Download)
+       MODAL 2: PLAYER COMPARE MODAL (2–4 Auto-Fit Visual Suite + Camera PNG)
        ---------------------------------------------------------------------- */
-    function getCompareMetricSpecs(pos, mode) {
+    const CMP_SLOT_COLORS = ['#0EA5E9', '#F59E0B', '#A855F7', '#F43F5E'];
+    const CMP_CUSTOM_KEY = 'vortex_compare_custom_metrics';
+    const CMP_DEFAULT_CUSTOM = ['mins_game', 'pts', 'bonus', 'goals', 'xg', 'assists', 'xa', 'xgi', 'cs'];
+
+    const CMP_METRIC_DEFS = {
+      apps_starts: {
+        key: 'apps_starts', label: 'Apps (Starts)', group: 'General', dec: 0, scalable: false,
+        get: agg => agg.apps,
+        fmtText: (_v, agg) => (agg.apps !== null
+          ? `${Math.round(agg.apps)}${agg.starts !== null ? ` (${Math.round(agg.starts)})` : ''}`
+          : '—'),
+      },
+      mins_game: {
+        key: 'mins_game', label: 'Minutes a Game', group: 'General', dec: 0, scalable: false,
+        get: agg => agg.mins_per_game,
+        fmt: v => `${Math.round(v)}'`,
+      },
+      mins: { key: 'mins', label: 'Minutes', group: 'General', dec: 0, scalable: false, get: agg => agg.minutes },
+      pts: { key: 'pts', label: 'Points', group: 'General', dec: 0, rateDec: 2, scalable: true, get: agg => agg.total_points },
+      form: { key: 'form', label: 'Form', group: 'General', dec: 1, scalable: false, get: agg => agg.form },
+      price: { key: 'price', label: 'Price', group: 'General', dec: 1, lowerBest: true, scalable: false, get: agg => agg.price, fmt: v => `£${v.toFixed(1)}m` },
+      own: { key: 'own', label: 'Ownership', group: 'General', dec: 1, scalable: false, get: agg => agg.selected_by_percent, fmt: v => `${v.toFixed(1)}%` },
+      next_xp: { key: 'next_xp', label: 'Next GW xPts', group: 'General', dec: 1, scalable: false, get: agg => agg.next_xpts },
+      fdr5: { key: 'fdr5', label: '5-GW Avg FDR', group: 'General', dec: 2, lowerBest: true, scalable: false, get: agg => agg.avg_fdr },
+      goals: { key: 'goals', label: 'Goals', group: 'Attack', dec: 0, rateDec: 2, scalable: true, get: agg => agg.goals_scored },
+      xg: { key: 'xg', label: 'xG', group: 'Attack', dec: 2, rateDec: 2, scalable: true, get: agg => agg.expected_goals },
+      assists: { key: 'assists', label: 'Assists', group: 'Attack', dec: 0, rateDec: 2, scalable: true, get: agg => agg.assists },
+      xa: { key: 'xa', label: 'xA', group: 'Attack', dec: 2, rateDec: 2, scalable: true, get: agg => agg.expected_assists },
+      gi: { key: 'gi', label: 'Goal Involvements', group: 'Attack', dec: 0, rateDec: 2, scalable: true, get: agg => agg.goal_involvements },
+      xgi: { key: 'xgi', label: 'xGI', group: 'Attack', dec: 2, rateDec: 2, scalable: true, get: agg => agg.expected_goal_involvements },
+      creativity: { key: 'creativity', label: 'Creativity (KP)', group: 'Attack', dec: 1, rateDec: 1, scalable: true, get: agg => agg.creativity },
+      threat: { key: 'threat', label: 'Threat (Shots)', group: 'Attack', dec: 1, rateDec: 1, scalable: true, get: agg => agg.threat },
+      ict: { key: 'ict', label: 'ICT Index', group: 'Attack', dec: 1, rateDec: 1, scalable: true, get: agg => agg.ict_index },
+      cs: { key: 'cs', label: 'Clean Sheets', group: 'Defence', dec: 0, rateDec: 2, scalable: true, get: agg => agg.clean_sheets },
+      gc: { key: 'gc', label: 'Goals Conceded', group: 'Defence', dec: 0, rateDec: 2, lowerBest: true, scalable: true, get: agg => agg.goals_conceded },
+      xgc: { key: 'xgc', label: 'xGC', group: 'Defence', dec: 2, rateDec: 2, lowerBest: true, scalable: true, get: agg => agg.expected_goals_conceded },
+      saves: { key: 'saves', label: 'Saves', group: 'Defence', dec: 0, rateDec: 2, scalable: true, get: agg => agg.saves },
+      savepct: { key: 'savepct', label: 'Save %', group: 'Defence', dec: 1, scalable: false, get: agg => agg.save_pct, fmt: v => `${v.toFixed(1)}%` },
+      psave: { key: 'psave', label: 'Penalty Saves', group: 'Defence', dec: 0, scalable: false, get: agg => agg.penalties_saved },
+      dc: { key: 'dc', label: 'DefCon Actions', group: 'Defence', dec: 0, rateDec: 2, scalable: true, get: agg => agg.dc_actions },
+      tackles: { key: 'tackles', label: 'Tackles', group: 'Defence', dec: 0, rateDec: 2, scalable: true, get: agg => agg.tackles },
+      cbi: { key: 'cbi', label: 'Clear / Block / Int', group: 'Defence', dec: 0, rateDec: 2, scalable: true, get: agg => agg.cbi },
+      recov: { key: 'recov', label: 'Recoveries', group: 'Defence', dec: 0, rateDec: 2, scalable: true, get: agg => agg.recoveries },
+      bonus: { key: 'bonus', label: 'Bonus', group: 'General', dec: 0, rateDec: 2, scalable: true, get: agg => agg.bonus },
+      bps: { key: 'bps', label: 'BPS', group: 'General', dec: 0, rateDec: 1, scalable: true, get: agg => agg.bps },
+      yc: { key: 'yc', label: 'Yellow Cards', group: 'Defence', dec: 0, rateDec: 2, lowerBest: true, scalable: true, get: agg => agg.yellow_cards },
+    };
+
+    const CMP_TAB_KEYS = {
+      GK: {
+        overview: ['apps_starts', 'mins_game', 'pts', 'saves', 'savepct', 'cs', 'gc', 'xgc', 'bonus', 'bps', 'fdr5'],
+        attack: ['pts', 'form', 'next_xp', 'bonus', 'bps', 'assists', 'yc'],
+        defence: ['saves', 'savepct', 'cs', 'gc', 'xgc', 'psave', 'recov', 'bonus', 'fdr5'],
+      },
+      DEF: {
+        overview: ['apps_starts', 'mins_game', 'pts', 'cs', 'gc', 'xgc', 'dc', 'goals', 'assists', 'xgi', 'bonus'],
+        attack: ['goals', 'xg', 'assists', 'xa', 'gi', 'xgi', 'creativity', 'threat', 'ict'],
+        defence: ['cs', 'gc', 'xgc', 'dc', 'tackles', 'cbi', 'recov', 'yc', 'fdr5'],
+      },
+      MID: {
+        overview: ['apps_starts', 'mins_game', 'pts', 'goals', 'xg', 'assists', 'xa', 'xgi', 'cs', 'dc', 'bonus'],
+        attack: ['goals', 'xg', 'assists', 'xa', 'gi', 'xgi', 'creativity', 'threat', 'ict'],
+        defence: ['cs', 'dc', 'tackles', 'cbi', 'recov', 'gc', 'yc', 'fdr5'],
+      },
+      FWD: {
+        overview: ['apps_starts', 'mins_game', 'pts', 'goals', 'xg', 'assists', 'xa', 'gi', 'xgi', 'bonus', 'yc'],
+        attack: ['goals', 'xg', 'assists', 'xa', 'gi', 'xgi', 'threat', 'creativity', 'ict'],
+        defence: ['mins_game', 'dc', 'cs', 'recov', 'bonus', 'bps', 'yc', 'fdr5'],
+      },
+    };
+
+    function loadCustomCompareMetrics() {
+      try {
+        const raw = localStorage.getItem(CMP_CUSTOM_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            const valid = parsed.filter(k => Boolean(CMP_METRIC_DEFS[k]));
+            if (valid.length) return valid;
+          }
+        }
+      } catch (_e) {}
+      return [...CMP_DEFAULT_CUSTOM];
+    }
+
+    function saveCustomCompareMetrics(keys) {
+      try {
+        localStorage.setItem(CMP_CUSTOM_KEY, JSON.stringify(keys));
+      } catch (_e) {}
+    }
+
+    function getCompareMaxGw(slotPlayers, profileMap) {
+      let maxGw = 0;
+      slotPlayers.forEach(p => {
+        if (!p) return;
+        const prof = profileMap.get(+p.id);
+        const hist = Array.isArray(prof?.history) ? prof.history : [];
+        hist.forEach(r => {
+          const g = nVal(r.round);
+          if (g !== null && g > maxGw) maxGw = g;
+        });
+      });
+      if (maxGw > 0) return maxGw;
+      return nVal(_getHOME()?.gwLive ?? _vxState()?.gw) || 16;
+    }
+
+    function getCompareTimeframeLabel(tf, maxGw) {
+      if (tf === 'last3') return `GW ${Math.max(1, maxGw - 2)}–${maxGw}`;
+      if (tf === 'last6') return `GW ${Math.max(1, maxGw - 5)}–${maxGw}`;
+      if (tf === 'last10') return `GW ${Math.max(1, maxGw - 9)}–${maxGw}`;
+      return '2026/27 · Season';
+    }
+
+    function buildCompareAgg(p, profData, tf, maxGw, context) {
+      const totals = profData?.totals || {};
+      const history = Array.isArray(profData?.history) ? [...profData.history].sort((a, b) => (+a.round || 0) - (+b.round || 0)) : [];
+      const upcoming = getUpcomingFixtures(p, context).slice(0, 5);
+      const fdrs = upcoming.map(f => nVal(f.fdr)).filter(v => v !== null);
+      const avgFdr = fdrs.length ? fdrs.reduce((a, b) => a + b, 0) / fdrs.length : null;
+      const totalXp5 = upcoming.reduce((acc, f) => acc + (nVal(f.xpts) ?? 0), 0);
+
+      const pick = (k) => nVal(totals[k] ?? p?.[k]);
+      const baseShared = {
+        price: p?.price_tenths != null ? p.price_tenths / 10 : null,
+        selected_by_percent: nVal(p?.selected_by_percent),
+        form: nVal(p?.form),
+        next_xpts: nVal(p?.next_xpts ?? p?.ep_next ?? upcoming[0]?.xpts),
+        avg_fdr: avgFdr,
+        upcoming,
+        total_xp5: upcoming.length ? totalXp5 : null,
+      };
+
+      if (tf === 'season') {
+        const mins = pick('minutes');
+        const apps = nVal(totals.appearances ?? p?.appearances ?? totals.starts ?? p?.starts)
+          ?? (history.length ? history.filter(r => (nVal(r.minutes) || 0) > 0).length : null);
+        const starts = nVal(totals.starts ?? p?.starts)
+          ?? (history.length ? history.filter(r => (nVal(r.starts) || 0) > 0).length : null);
+        const saves = pick('saves');
+        const gc = pick('goals_conceded');
+        const goals = pick('goals_scored');
+        const assists = pick('assists');
+        const savePct = (saves !== null && gc !== null && saves + gc > 0)
+          ? (saves / (saves + gc)) * 100
+          : nVal(p?.save_pct);
+
+        return {
+          ...baseShared,
+          apps,
+          starts,
+          minutes: mins,
+          mins_per_game: (apps && apps > 0 && mins !== null) ? mins / apps : null,
+          total_points: pick('total_points'),
+          goals_scored: goals,
+          assists,
+          goal_involvements: (goals !== null || assists !== null) ? (goals || 0) + (assists || 0) : null,
+          expected_goals: pick('expected_goals'),
+          expected_assists: pick('expected_assists'),
+          expected_goal_involvements: pick('expected_goal_involvements'),
+          clean_sheets: pick('clean_sheets'),
+          goals_conceded: gc,
+          expected_goals_conceded: pick('expected_goals_conceded'),
+          saves,
+          save_pct: savePct,
+          penalties_saved: pick('penalties_saved'),
+          dc_actions: nVal(totals.dc_actions ?? p?.dc_actions ?? p?.defensive_contribution),
+          tackles: pick('tackles'),
+          cbi: pick('clearances_blocks_interceptions'),
+          recoveries: pick('recoveries'),
+          creativity: pick('creativity'),
+          threat: pick('threat'),
+          ict_index: pick('ict_index'),
+          bonus: pick('bonus'),
+          bps: pick('bps'),
+          yellow_cards: pick('yellow_cards'),
+          gwSeries: history.map(r => ({ gw: +r.round, pts: nVal(r.total_points) ?? 0 })),
+        };
+      }
+
+      // Rolling GW Window: last3 / last6 / last10
+      const winSize = tf === 'last3' ? 3 : tf === 'last6' ? 6 : 10;
+      const minGw = Math.max(1, maxGw - winSize + 1);
+      const rows = history.filter(r => (+r.round || 0) >= minGw && (+r.round || 0) <= maxGw);
+      const byGw = new Map();
+      rows.forEach(r => {
+        const prev = byGw.get(+r.round);
+        if (!prev) {
+          byGw.set(+r.round, { ...r });
+        } else {
+          Object.keys(r).forEach(k => {
+            if (k !== 'round' && typeof r[k] === 'number') prev[k] = (Number(prev[k]) || 0) + r[k];
+          });
+        }
+      });
+
+      const gwSeries = [];
+      for (let g = minGw; g <= maxGw; g++) {
+        const row = byGw.get(g);
+        gwSeries.push({ gw: g, pts: row ? (nVal(row.total_points) ?? 0) : 0, played: Boolean(row) });
+      }
+
+      if (!history.length) {
+        return { ...baseShared, apps: null, starts: null, minutes: null, mins_per_game: null, gwSeries };
+      }
+
+      const sumF = (field) => {
+        let sum = 0;
+        let seen = false;
+        rows.forEach(r => {
+          const v = nVal(r[field]);
+          if (v !== null) { sum += v; seen = true; }
+        });
+        return seen ? sum : null;
+      };
+
+      const mins = sumF('minutes');
+      const apps = rows.filter(r => (nVal(r.minutes) || 0) > 0).length;
+      const starts = rows.filter(r => (nVal(r.starts) || 0) > 0).length;
+      const saves = sumF('saves');
+      const gc = sumF('goals_conceded');
+      const goals = sumF('goals_scored');
+      const assists = sumF('assists');
+
+      return {
+        ...baseShared,
+        apps,
+        starts,
+        minutes: mins,
+        mins_per_game: (apps > 0 && mins !== null) ? mins / apps : null,
+        total_points: sumF('total_points'),
+        goals_scored: goals,
+        assists,
+        goal_involvements: (goals !== null || assists !== null) ? (goals || 0) + (assists || 0) : null,
+        expected_goals: sumF('expected_goals'),
+        expected_assists: sumF('expected_assists'),
+        expected_goal_involvements: sumF('expected_goal_involvements'),
+        clean_sheets: sumF('clean_sheets'),
+        goals_conceded: gc,
+        expected_goals_conceded: sumF('expected_goals_conceded'),
+        saves,
+        save_pct: (saves !== null && gc !== null && saves + gc > 0) ? (saves / (saves + gc)) * 100 : null,
+        penalties_saved: sumF('penalties_saved'),
+        dc_actions: sumF('dc_actions'),
+        tackles: sumF('tackles'),
+        cbi: sumF('clearances_blocks_interceptions'),
+        recoveries: sumF('recoveries'),
+        creativity: sumF('creativity'),
+        threat: sumF('threat'),
+        ict_index: sumF('ict_index'),
+        bonus: sumF('bonus'),
+        bps: sumF('bps'),
+        yellow_cards: sumF('yellow_cards'),
+        gwSeries,
+      };
+    }
+
+    function getCompareMetricSpecs(pos, mode, tab = 'overview', customKeys = null) {
       const p90 = mode === 'per90';
-      const scale = (raw, mins) => {
-        const v = nVal(raw);
-        if (v === null) return null;
-        if (!p90) return v;
-        const m = nVal(mins) || 0;
-        return m > 0 ? (v * 90) / m : null;
-      };
-      const avgFdr = (p) => {
-        const fs = (p?.weeks || []).slice(0, 5).map(w => {
-          const fl = w.fixtures || [];
-          return fl.length ? nVal(fl[0].fdr) : null;
-        }).filter(v => v !== null);
-        return fs.length ? fs.reduce((a, b) => a + b, 0) / fs.length : null;
-      };
+      const keys = tab === 'custom'
+        ? (Array.isArray(customKeys) && customKeys.length ? customKeys : CMP_DEFAULT_CUSTOM)
+        : ((CMP_TAB_KEYS[pos] || CMP_TAB_KEYS.MID)[tab] || (CMP_TAB_KEYS[pos] || CMP_TAB_KEYS.MID).overview);
 
-      const shared = [
-        { key: 'price', label: 'Price (£m)', dec: 1, lowerBest: true, get: p => (p.price_tenths != null ? p.price_tenths / 10 : null), fmt: v => `£${v.toFixed(1)}m` },
-        { key: 'own', label: 'Ownership', dec: 1, get: p => p.selected_by_percent, fmt: v => `${v.toFixed(1)}%` },
-        { key: 'pts', label: p90 ? 'Points / 90' : 'Total Points', dec: p90 ? 2 : 0, get: p => scale(p.total_points, p.minutes) },
-        { key: 'form', label: 'Form', dec: 1, get: p => p.form },
-        { key: 'xpts', label: 'Next GW xPts', dec: 1, get: p => p.next_xpts ?? p.ep_next },
-        { key: 'fdr', label: '5-GW Avg FDR', dec: 2, lowerBest: true, get: avgFdr },
-        { key: 'mins', label: 'Minutes', dec: 0, get: p => p.minutes },
-      ];
+      return keys.map(k => CMP_METRIC_DEFS[k]).filter(Boolean).map(def => {
+        const useP90 = p90 && def.scalable;
+        const dec = useP90 ? (def.rateDec ?? 2) : (def.dec ?? 0);
+        return {
+          key: def.key,
+          label: useP90 ? `${def.label} / 90` : def.label,
+          dec,
+          lowerBest: Boolean(def.lowerBest),
+          evalMetric(agg) {
+            const raw = nVal(def.get(agg));
+            if (def.fmtText && !useP90) {
+              return { val: raw, text: def.fmtText(raw, agg) };
+            }
+            if (raw === null) return { val: null, text: '—' };
+            let val = raw;
+            if (useP90) {
+              const m = nVal(agg.minutes) || 0;
+              if (m <= 0) return { val: null, text: '—' };
+              val = (raw * 90) / m;
+            }
+            const text = def.fmt ? def.fmt(val) : (dec > 0 ? val.toFixed(dec) : Math.round(val).toLocaleString());
+            return { val, text };
+          },
+        };
+      });
+    }
 
-      const byPos = {
-        GK: [
-          { key: 'saves', label: p90 ? 'Saves / 90' : 'Saves', dec: p90 ? 2 : 0, get: p => scale(p.saves, p.minutes) },
-          { key: 'savepct', label: 'Save %', dec: 1, get: p => p.save_pct, fmt: v => `${v.toFixed(1)}%` },
-          { key: 'cs', label: p90 ? 'Clean Sheets / 90' : 'Clean Sheets', dec: p90 ? 2 : 0, get: p => scale(p.clean_sheets, p.minutes) },
-          { key: 'gc', label: p90 ? 'Goals Conc / 90' : 'Goals Conceded', dec: 2, lowerBest: true, get: p => scale(p.goals_conceded, p.minutes) },
-          { key: 'xgc', label: p90 ? 'xGC / 90' : 'xGC', dec: 2, lowerBest: true, get: p => scale(p.expected_goals_conceded, p.minutes) },
-          { key: 'psave', label: 'Penalty Saves', dec: 0, get: p => p.penalties_saved },
-        ],
-        DEF: [
-          { key: 'cs', label: p90 ? 'Clean Sheets / 90' : 'Clean Sheets', dec: p90 ? 2 : 0, get: p => scale(p.clean_sheets, p.minutes) },
-          { key: 'gc', label: p90 ? 'Goals Conc / 90' : 'Goals Conceded', dec: 2, lowerBest: true, get: p => scale(p.goals_conceded, p.minutes) },
-          { key: 'xgc', label: p90 ? 'xGC / 90' : 'xGC', dec: 2, lowerBest: true, get: p => scale(p.expected_goals_conceded, p.minutes) },
-          { key: 'goals', label: p90 ? 'Goals / 90' : 'Goals', dec: p90 ? 2 : 0, get: p => scale(p.goals_scored, p.minutes) },
-          { key: 'assists', label: p90 ? 'Assists / 90' : 'Assists', dec: p90 ? 2 : 0, get: p => scale(p.assists, p.minutes) },
-          { key: 'xgi', label: p90 ? 'xGI / 90' : 'xGI', dec: 2, get: p => scale(p.expected_goal_involvements, p.minutes) },
-          { key: 'dc', label: p90 ? 'DefCon / 90' : 'DefCon Actions', dec: p90 ? 1 : 0, get: p => scale(p.dc_actions, p.minutes) },
-        ],
-        MID: [
-          { key: 'goals', label: p90 ? 'Goals / 90' : 'Goals', dec: p90 ? 2 : 0, get: p => scale(p.goals_scored, p.minutes) },
-          { key: 'assists', label: p90 ? 'Assists / 90' : 'Assists', dec: p90 ? 2 : 0, get: p => scale(p.assists, p.minutes) },
-          { key: 'xg', label: p90 ? 'xG / 90' : 'xG', dec: 2, get: p => scale(p.expected_goals, p.minutes) },
-          { key: 'xa', label: p90 ? 'xA / 90' : 'xA', dec: 2, get: p => scale(p.expected_assists, p.minutes) },
-          { key: 'xgi', label: p90 ? 'xGI / 90' : 'xGI', dec: 2, get: p => scale(p.expected_goal_involvements, p.minutes) },
-          { key: 'creativity', label: p90 ? 'Creativity / 90' : 'Creativity (KP)', dec: 1, get: p => scale(p.creativity, p.minutes) },
-          { key: 'threat', label: p90 ? 'Threat / 90' : 'Threat (Shots)', dec: 1, get: p => scale(p.threat, p.minutes) },
-        ],
-        FWD: [
-          { key: 'goals', label: p90 ? 'Goals / 90' : 'Goals', dec: p90 ? 2 : 0, get: p => scale(p.goals_scored, p.minutes) },
-          { key: 'assists', label: p90 ? 'Assists / 90' : 'Assists', dec: p90 ? 2 : 0, get: p => scale(p.assists, p.minutes) },
-          { key: 'xg', label: p90 ? 'xG / 90' : 'xG', dec: 2, get: p => scale(p.expected_goals, p.minutes) },
-          { key: 'xa', label: p90 ? 'xA / 90' : 'xA', dec: 2, get: p => scale(p.expected_assists, p.minutes) },
-          { key: 'xgi', label: p90 ? 'xGI / 90' : 'xGI', dec: 2, get: p => scale(p.expected_goal_involvements, p.minutes) },
-          { key: 'threat', label: p90 ? 'Threat / 90' : 'Threat (Shots)', dec: 1, get: p => scale(p.threat, p.minutes) },
-          { key: 'ict', label: p90 ? 'ICT Index / 90' : 'ICT Index', dec: 1, get: p => scale(p.ict_index, p.minutes) },
-        ],
-      };
-
-      const tail = [
-        { key: 'bonus', label: p90 ? 'Bonus / 90' : 'Bonus', dec: p90 ? 2 : 0, get: p => scale(p.bonus, p.minutes) },
-        { key: 'bps', label: p90 ? 'BPS / 90' : 'BPS', dec: p90 ? 1 : 0, get: p => scale(p.bps, p.minutes) },
-      ];
-      return [...shared, ...(byPos[pos] || byPos.MID), ...tail];
+    function roundRectPath(ctx, x, y, w, h, r) {
+      const rad = Math.min(r, w / 2, h / 2);
+      ctx.beginPath();
+      ctx.moveTo(x + rad, y);
+      ctx.arcTo(x + w, y, x + w, y + h, rad);
+      ctx.arcTo(x + w, y + h, x, y + h, rad);
+      ctx.arcTo(x, y + h, x, y, rad);
+      ctx.arcTo(x, y, x + w, y, rad);
+      ctx.closePath();
     }
 
     function loadCanvasImage(url) {
@@ -2038,9 +2273,32 @@
       return loadCanvasImage('/silhouette.svg');
     }
 
-    async function renderComparePosterBlob(slotPlayers, pos, mode) {
-      const W = 1080;
-      const H = 1540;
+    function fdrCanvasColors(fdr, isLight) {
+      const v = nVal(fdr);
+      if (v === null) return isLight ? { bg: '#E2E8F0', fg: '#334155' } : { bg: '#334155', fg: '#E2E8F0' };
+      if (v <= 2.3) return { bg: '#059669', fg: '#FFFFFF' };
+      if (v <= 2.95) return { bg: '#0891B2', fg: '#FFFFFF' };
+      if (v <= 3.65) return isLight ? { bg: '#CBD5E1', fg: '#0F172A' } : { bg: '#475569', fg: '#F8FAFC' };
+      return { bg: '#DC2626', fg: '#FFFFFF' };
+    }
+
+    async function renderComparePosterBlob(activeEntries, pos, opts) {
+      const { mode = 'totals', tab = 'overview', timeframeLabel = '2026/27 · Season', specs = [] } = opts || {};
+      const n = activeEntries.length;
+      if (!n) return null;
+
+      const W = n <= 2 ? 1080 : n === 3 ? 1240 : 1400;
+      const padX = 42;
+      const headerH = 136;
+      const heroH = 266;
+      const statRowH = n <= 2 ? 64 : 74;
+      const statsBlockH = specs.length * statRowH + 22;
+      const fxHeaderH = 44;
+      const fxRowH = 48;
+      const fxBlockH = fxHeaderH + n * fxRowH + 20;
+      const footerH = 62;
+      const H = headerH + heroH + statsBlockH + fxBlockH + footerH + 24;
+
       const isLight = document.documentElement.getAttribute('data-theme') === 'light';
       const canvas = document.createElement('canvas');
       canvas.width = W;
@@ -2050,7 +2308,7 @@
       const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
       if (isLight) {
         bgGrad.addColorStop(0, '#FFFFFF');
-        bgGrad.addColorStop(1, '#EFF4FA');
+        bgGrad.addColorStop(1, '#F1F5F9');
       } else {
         bgGrad.addColorStop(0, '#0D1829');
         bgGrad.addColorStop(1, '#070D17');
@@ -2060,126 +2318,275 @@
 
       const fg = isLight ? '#0F172A' : '#F8FAFC';
       const muted = isLight ? '#475569' : '#94A3B8';
-      const line = isLight ? 'rgba(15,23,42,0.12)' : 'rgba(148,163,184,0.22)';
-      const bestBg = isLight ? '#DCFCE7' : 'rgba(16,185,129,0.22)';
-      const bestFg = isLight ? '#065F46' : '#34D399';
+      const cardBg = isLight ? '#FFFFFF' : 'rgba(17, 29, 49, 0.92)';
+      const borderCol = isLight ? 'rgba(15, 23, 42, 0.12)' : 'rgba(148, 163, 184, 0.2)';
+      const winFg = isLight ? '#059669' : '#34D399';
+      const trackBg = isLight ? '#E2E8F0' : 'rgba(148, 163, 184, 0.18)';
 
       const [logoImg, ...assets] = await Promise.all([
         loadCanvasImage('/logo.png'),
-        ...slotPlayers.map(async p => (p ? {
-          pic: await loadFirstCanvasImage(getPortraitCandidates(p)),
-          badge: await loadCanvasImage(getBadgeUrl(p)),
-        } : null)),
+        ...activeEntries.map(async e => ({
+          pic: await loadFirstCanvasImage(getPortraitCandidates(e.player)),
+          badge: await loadCanvasImage(getBadgeUrl(e.player)),
+        })),
       ]);
 
-      // Top Header
-      ctx.fillStyle = isLight ? '#E2E8F0' : 'rgba(16,32,54,0.9)';
-      ctx.fillRect(0, 0, W, 108);
-      if (logoImg) {
-        const lh = 56;
-        const lw = Math.round((logoImg.width / Math.max(1, logoImg.height)) * lh);
-        ctx.drawImage(logoImg, 36, 26, Math.min(180, lw), lh);
-      }
+      // 1. Header
+      const namesTitle = n === 2
+        ? `${activeEntries[0].player.web_name || activeEntries[0].player.name} vs ${activeEntries[1].player.web_name || activeEntries[1].player.name}`
+        : activeEntries.map(e => e.player.web_name || e.player.name).join(' · ');
+
       ctx.fillStyle = fg;
-      ctx.font = '800 32px Inter, system-ui, sans-serif';
-      ctx.fillText(`PLAYER COMPARISON · ${POS_FULL[pos] || pos}`, 230, 56);
+      ctx.font = `800 ${n <= 2 ? 38 : 32}px "Plus Jakarta Sans", Inter, system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillText(namesTitle.slice(0, 52), W / 2, 62);
+
       ctx.fillStyle = muted;
-      ctx.font = '700 20px Inter, system-ui, sans-serif';
-      ctx.fillText(`${mode === 'per90' ? 'Per 90 Minutes' : 'Season Totals'} · FPL VORTEX`, 230, 86);
+      ctx.font = '700 20px "Plus Jakarta Sans", Inter, system-ui, sans-serif';
+      const tabCap = tab.charAt(0).toUpperCase() + tab.slice(1);
+      const modeCap = mode === 'per90' ? 'Per 90' : 'Totals';
+      ctx.fillText(`${timeframeLabel} · ${modeCap} · ${tabCap} · ${POS_FULL[pos] || pos}`, W / 2, 98);
+      ctx.textAlign = 'left';
 
-      const labelW = 240;
-      const colW = Math.floor((W - 48 - labelW) / 4);
-      const startX = 24;
+      // 2. Auto-fit Hero Cards
+      const gap = 16;
+      const colW = (W - padX * 2 - gap * (n - 1)) / n;
+      const heroY = headerH;
 
-      // Portrait Header Cards
-      for (let i = 0; i < 4; i++) {
-        const p = slotPlayers[i];
-        const cx = startX + labelW + i * colW;
-        ctx.fillStyle = isLight ? '#FFFFFF' : 'rgba(18,32,52,0.85)';
-        ctx.strokeStyle = line;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.roundRect(cx + 6, 128, colW - 12, 224, 14);
+      for (let i = 0; i < n; i++) {
+        const p = activeEntries[i].player;
+        const accent = CMP_SLOT_COLORS[i % CMP_SLOT_COLORS.length];
+        const x = padX + i * (colW + gap);
+
+        ctx.save();
+        roundRectPath(ctx, x, heroY, colW, heroH - 14, 18);
+        ctx.fillStyle = cardBg;
         ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = borderCol;
         ctx.stroke();
+        ctx.clip();
 
-        if (!p) {
-          ctx.fillStyle = muted;
-          ctx.font = '600 18px Inter, system-ui, sans-serif';
-          ctx.textAlign = 'center';
-          ctx.fillText('Empty Slot', cx + colW / 2, 245);
-          ctx.textAlign = 'left';
-          continue;
-        }
+        // Top radial glow & accent stripe
+        const rad = ctx.createRadialGradient(x + colW / 2, heroY + 26, 8, x + colW / 2, heroY + 46, colW * 0.65);
+        rad.addColorStop(0, accent + '48');
+        rad.addColorStop(1, accent + '00');
+        ctx.fillStyle = rad;
+        ctx.fillRect(x, heroY, colW, 130);
+
+        ctx.fillStyle = accent;
+        ctx.fillRect(x, heroY, colW, 5);
+        ctx.restore();
+
+        // Portrait
         const a = assets[i];
+        const picW = 94;
+        const picH = 114;
         if (a?.pic) {
           ctx.save();
-          ctx.beginPath();
-          ctx.roundRect(cx + colW / 2 - 54, 140, 108, 132, 10);
+          roundRectPath(ctx, x + colW / 2 - picW / 2, heroY + 16, picW, picH, 12);
           ctx.clip();
-          ctx.drawImage(a.pic, cx + colW / 2 - 54, 140, 108, 132);
+          ctx.drawImage(a.pic, x + colW / 2 - picW / 2, heroY + 16, picW, picH);
           ctx.restore();
         }
+
+        // Player Name
         ctx.fillStyle = fg;
-        ctx.font = '800 20px Inter, system-ui, sans-serif';
+        ctx.font = `800 ${n <= 2 ? 24 : 21}px "Plus Jakarta Sans", Inter, system-ui, sans-serif`;
         ctx.textAlign = 'center';
-        ctx.fillText(String(p.web_name || p.name).slice(0, 14), cx + colW / 2, 298);
+        ctx.fillText(String(p.web_name || p.name).slice(0, n <= 2 ? 20 : 15), x + colW / 2, heroY + 158);
+
+        // Badge + CLUB · POS
+        const subTxt = `${p.team_short || ''} · ${p.position || pos}`;
+        ctx.font = '700 16px "Plus Jakarta Sans", Inter, system-ui, sans-serif';
+        const txtW = ctx.measureText(subTxt).width;
+        if (a?.badge) {
+          ctx.drawImage(a.badge, x + colW / 2 - txtW / 2 - 14, heroY + 168, 18, 18);
+        }
         ctx.fillStyle = muted;
-        ctx.font = '700 17px Inter, system-ui, sans-serif';
-        const sub = `${p.team_short || ''} · ${p.price_tenths != null ? '£' + (p.price_tenths / 10).toFixed(1) + 'm' : '—'}`;
-        ctx.fillText(sub, cx + colW / 2, 326);
+        ctx.fillText(subTxt, x + colW / 2 + (a?.badge ? 10 : 0), heroY + 183);
+
+        // Price + Ownership Pills
+        const priceStr = p.price_tenths != null ? `£${(p.price_tenths / 10).toFixed(1)}m` : '—';
+        const ownStr = p.selected_by_percent != null ? `${Number(p.selected_by_percent).toFixed(1)}%` : '—';
+        const pw = 88;
+        const py = heroY + 200;
+        [priceStr, ownStr].forEach((chipTxt, ci) => {
+          const cx = ci === 0 ? x + colW / 2 - pw - 6 : x + colW / 2 + 6;
+          roundRectPath(ctx, cx, py, pw, 32, 16);
+          ctx.fillStyle = isLight ? '#F8FAFC' : 'rgba(15, 25, 42, 0.72)';
+          ctx.fill();
+          ctx.lineWidth = 1.5;
+          ctx.strokeStyle = borderCol;
+          ctx.stroke();
+          ctx.fillStyle = fg;
+          ctx.font = '700 15px "JetBrains Mono", monospace';
+          ctx.fillText(chipTxt, cx + pw / 2, py + 21);
+        });
         ctx.textAlign = 'left';
       }
 
-      // Metric Rows
-      const specs = getCompareMetricSpecs(pos, mode);
-      let y = 374;
-      const rowH = Math.min(62, Math.floor((H - y - 90) / Math.max(1, specs.length)));
-      specs.forEach((m, idx) => {
-        const vals = slotPlayers.map(p => (p ? nVal(m.get(p)) : null));
-        const valid = vals.filter(v => v !== null);
+      // 3. Proportional Stat Bars
+      let y = heroY + heroH + 6;
+      specs.forEach((m, rIdx) => {
+        const res = activeEntries.map(e => m.evalMetric(e.agg));
+        const valid = res.map(r => r.val).filter(v => v !== null);
         const bestVal = valid.length >= 2 ? (m.lowerBest ? Math.min(...valid) : Math.max(...valid)) : null;
 
-        if (idx % 2 === 1) {
-          ctx.fillStyle = isLight ? 'rgba(15,23,42,0.03)' : 'rgba(255,255,255,0.03)';
-          ctx.fillRect(startX, y, W - 48, rowH);
+        if (rIdx > 0) {
+          ctx.strokeStyle = borderCol;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(padX, y - 6);
+          ctx.lineTo(W - padX, y - 6);
+          ctx.stroke();
         }
-        ctx.strokeStyle = line;
-        ctx.beginPath();
-        ctx.moveTo(startX, y + rowH);
-        ctx.lineTo(W - 24, y + rowH);
-        ctx.stroke();
 
-        ctx.fillStyle = muted;
-        ctx.font = '700 20px Inter, system-ui, sans-serif';
-        ctx.fillText(m.label, startX + 12, y + rowH / 2 + 7);
-
-        for (let i = 0; i < 4; i++) {
-          const v = vals[i];
-          const cx = startX + labelW + i * colW;
-          const isBest = bestVal !== null && v !== null && Math.abs(v - bestVal) < 1e-6;
-          if (isBest) {
-            ctx.fillStyle = bestBg;
-            ctx.fillRect(cx + 6, y + 3, colW - 12, rowH - 6);
-          }
-          ctx.fillStyle = isBest ? bestFg : fg;
-          ctx.font = `${isBest ? '800' : '700'} 21px Inter, system-ui, sans-serif`;
-          ctx.textAlign = 'center';
-          const str = v === null ? '—' : (m.fmt ? m.fmt(v) : (m.dec > 0 ? v.toFixed(m.dec) : String(Math.round(v))));
-          ctx.fillText(str, cx + colW / 2, y + rowH / 2 + 7);
+        if (n === 2) {
+          // Left Value — Centered Metric — Right Value
+          const b0 = bestVal !== null && res[0].val !== null && Math.abs(res[0].val - bestVal) < 1e-6;
+          const b1 = bestVal !== null && res[1].val !== null && Math.abs(res[1].val - bestVal) < 1e-6;
+          ctx.font = `${b0 ? '800' : '700'} 24px "JetBrains Mono", monospace`;
+          ctx.fillStyle = b0 ? winFg : fg;
           ctx.textAlign = 'left';
+          ctx.fillText(res[0].text, padX + 4, y + 26);
+
+          ctx.font = '700 20px "Plus Jakarta Sans", Inter, system-ui, sans-serif';
+          ctx.fillStyle = muted;
+          ctx.textAlign = 'center';
+          ctx.fillText(m.label, W / 2, y + 25);
+
+          ctx.font = `${b1 ? '800' : '700'} 24px "JetBrains Mono", monospace`;
+          ctx.fillStyle = b1 ? winFg : fg;
+          ctx.textAlign = 'right';
+          ctx.fillText(res[1].text, W - padX - 4, y + 26);
+        } else {
+          ctx.font = '700 17px "Plus Jakarta Sans", Inter, system-ui, sans-serif';
+          ctx.fillStyle = muted;
+          ctx.textAlign = 'center';
+          ctx.fillText(m.label, W / 2, y + 15);
+
+          for (let i = 0; i < n; i++) {
+            const xCenter = padX + i * (colW + gap) + colW / 2;
+            const isBest = bestVal !== null && res[i].val !== null && Math.abs(res[i].val - bestVal) < 1e-6;
+            ctx.fillStyle = isBest ? winFg : fg;
+            ctx.font = `${isBest ? '800' : '700'} 22px "JetBrains Mono", monospace`;
+            ctx.fillText(res[i].text, xCenter, y + 42);
+          }
         }
-        y += rowH;
+        ctx.textAlign = 'left';
+
+        // Multi-segment bar
+        const barY = n <= 2 ? y + 38 : y + 51;
+        const barW = W - padX * 2;
+        const barH = 10;
+        const weights = res.map(r => (r.val !== null && r.val > 0 ? r.val : 0));
+        const sumW = weights.reduce((a, b) => a + b, 0);
+
+        ctx.save();
+        roundRectPath(ctx, padX, barY, barW, barH, 5);
+        ctx.fillStyle = trackBg;
+        ctx.fill();
+        ctx.clip();
+
+        if (sumW > 0) {
+          let bx = padX;
+          const activeSegs = weights.filter(w => w > 0).length;
+          const totalGap = Math.max(0, activeSegs - 1) * 3;
+          const availW = barW - totalGap;
+          weights.forEach((w, i) => {
+            if (w <= 0) return;
+            const sw = (w / sumW) * availW;
+            ctx.fillStyle = CMP_SLOT_COLORS[i % CMP_SLOT_COLORS.length];
+            ctx.fillRect(bx, barY, sw, barH);
+            bx += sw + 3;
+          });
+        }
+        ctx.restore();
+        y += statRowH;
       });
 
-      // Footer
+      // 4. Next 5 GWs Fixtures & Model xP Strip
+      y += 14;
+      roundRectPath(ctx, padX, y, W - padX * 2, fxBlockH, 16);
+      ctx.fillStyle = cardBg;
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = borderCol;
+      ctx.stroke();
+
+      ctx.fillStyle = fg;
+      ctx.font = '800 18px "Plus Jakarta Sans", Inter, system-ui, sans-serif';
+      ctx.fillText('NEXT 5 GAMEWEEKS · VORTEX FDR & MODEL xP', padX + 18, y + 29);
+
+      const bestXp5 = Math.max(-Infinity, ...activeEntries.map(e => e.agg.total_xp5 ?? -Infinity));
+      let fy = y + fxHeaderH;
+      for (let i = 0; i < n; i++) {
+        const entry = activeEntries[i];
+        const p = entry.player;
+        const a = assets[i];
+        const fxList = entry.agg.upcoming.slice(0, 5);
+        const accent = CMP_SLOT_COLORS[i % CMP_SLOT_COLORS.length];
+
+        ctx.fillStyle = accent;
+        ctx.beginPath();
+        ctx.arc(padX + 22, fy + 20, 5, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (a?.pic) {
+          ctx.save();
+          roundRectPath(ctx, padX + 34, fy + 4, 28, 32, 6);
+          ctx.clip();
+          ctx.drawImage(a.pic, padX + 34, fy + 4, 28, 32);
+          ctx.restore();
+        }
+        ctx.fillStyle = fg;
+        ctx.font = '800 16px "Plus Jakarta Sans", Inter, system-ui, sans-serif';
+        ctx.fillText(String(p.web_name || p.name).slice(0, 14), padX + 70, fy + 26);
+
+        const chipsStart = padX + 220;
+        const xpColW = 92;
+        const chipsTotalW = W - padX - 18 - xpColW - chipsStart;
+        const chipGap = 7;
+        const chipW = (chipsTotalW - chipGap * 4) / 5;
+        for (let fi = 0; fi < 5; fi++) {
+          const fx = fxList[fi];
+          const cx = chipsStart + fi * (chipW + chipGap);
+          const col = fdrCanvasColors(fx?.fdr, isLight);
+          roundRectPath(ctx, cx, fy + 5, chipW, 32, 7);
+          ctx.fillStyle = col.bg;
+          ctx.fill();
+          ctx.fillStyle = col.fg;
+          ctx.font = '800 13px "Plus Jakarta Sans", Inter, system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(fx ? fx.oppShortLabel : '—', cx + chipW / 2, fy + 26);
+        }
+
+        const xpVal = entry.agg.total_xp5;
+        const isXpBest = bestXp5 > -Infinity && xpVal !== null && Math.abs(xpVal - bestXp5) < 1e-6 && n >= 2;
+        ctx.fillStyle = isXpBest ? winFg : fg;
+        ctx.font = '800 17px "JetBrains Mono", monospace';
+        ctx.textAlign = 'right';
+        ctx.fillText(xpVal !== null ? `${xpVal.toFixed(1)} xP` : '—', W - padX - 18, fy + 26);
+        ctx.textAlign = 'left';
+        fy += fxRowH;
+      }
+
+      // 5. Branded Footer
+      const footY = H - 36;
       ctx.fillStyle = muted;
-      ctx.font = '600 18px Inter, system-ui, sans-serif';
+      ctx.font = '700 18px "Plus Jakarta Sans", Inter, system-ui, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('Generated by FPL VORTEX · Live Official Premier League Data', W / 2, H - 34);
+      ctx.fillText('FPL VORTEX · Live Official Premier League Intelligence', W / 2 + (logoImg ? 18 : 0), footY + 7);
+      if (logoImg) {
+        const lh = 26;
+        const lw = Math.round((logoImg.width / Math.max(1, logoImg.height)) * lh);
+        const textW = ctx.measureText('FPL VORTEX · Live Official Premier League Intelligence').width;
+        ctx.drawImage(logoImg, W / 2 - textW / 2 - lw + 6, footY - 12, Math.min(90, lw), lh);
+      }
       ctx.textAlign = 'left';
 
-      return new Promise(resolve => canvas.toBlob(b => resolve(b), 'image/png'));
+      return new Promise(resolve => canvas.toBlob(b => resolve({ blob: b, width: W, height: H }), 'image/png'));
     }
 
     function openUnifiedCompareModal(id, context = 'auto', seedPlayer = null) {
@@ -2187,211 +2594,673 @@
       const seed = resolveUnifiedPlayer(id, context, seedPlayer);
       if (!seed) return;
       const pos = seed.position || 'MID';
-      const slots = [+seed.id, null, null, null];
-      const queries = ['', '', '', ''];
-      let mode = 'season';
-      let openSearchSlot = -1;
+
+      // Initial active slots: starts with [seed.id]; expanding adds up to 4 players
+      let slots = [+seed.id];
+      let timeframe = 'season';
+      let mode = 'totals';
+      let tab = 'overview';
+      let tfMenuOpen = false;
+      let customKeys = loadCustomCompareMetrics();
+      let selectedGw = null;
+      const profileMap = new Map();
+      const loadingIds = new Set();
 
       const { card } = mountOverlay('vxPlayerCompareOverlay', 'is-compare', 'vx-umodal-card--compare');
 
-      const render = () => {
-        const all = getAllKnownPlayers().filter(x => x.position === pos);
-        const byId = new Map(all.map(x => [+x.id, x]));
-        const slotPlayers = slots.map(sid => (sid ? (resolveUnifiedPlayer(sid, context, byId.get(sid)) || byId.get(sid)) : null));
-        const specs = getCompareMetricSpecs(pos, mode);
-        const chosenSet = new Set(slots.filter(Boolean));
-
-        const colHeadersHtml = slotPlayers.map((p, idx) => {
-          if (p) {
-            const cands = getPortraitCandidates(p);
-            const canRemove = slots.filter(Boolean).length > 1 || idx > 0;
-            return `<th class="vx-cmp-slot-th">
-              <div class="vx-cmp-playerhead">
-                ${canRemove ? `<button type="button" class="vx-cmp-slotremove" data-vx-cmp-rem="${idx}" title="Remove player" aria-label="Remove ${vxEsc(p.name)}">×</button>` : ''}
-                <img class="vx-cmp-pic" src="${vxEsc(cands[0])}" data-vx-fallbacks="${vxEsc(JSON.stringify(cands))}" alt="${vxEsc(p.name)}">
-                <b>${vxEsc(p.web_name || p.name)}</b>
-                <small><img src="${vxEsc(getBadgeUrl(p))}" alt=""> ${vxEsc(p.team_short)} · ${vxEsc(vxMoney(p.price_tenths))}</small>
-              </div>
-            </th>`;
+      const loadMissingProfiles = () => {
+        slots.forEach(sid => {
+          if (!sid || profileMap.has(sid) || loadingIds.has(sid)) return;
+          const mem = localProfileCache.get(sid)?.data || _getMP()?.profileCache?.[sid]?.data;
+          if (mem) {
+            profileMap.set(sid, mem);
+            return;
           }
-          const q = queries[idx].trim().toLowerCase();
-          const matches = all
-            .filter(cand => !chosenSet.has(+cand.id))
-            .filter(cand => !q || (cand.name || '').toLowerCase().includes(q) || (cand.web_name || '').toLowerCase().includes(q) || (cand.team_short || '').toLowerCase().includes(q) || (cand.team || '').toLowerCase().includes(q))
-            .sort((a, b) => (+b.total_points || 0) - (+a.total_points || 0) || (+b.selected_by_percent || 0) - (+a.selected_by_percent || 0))
-            .slice(0, 12);
+          loadingIds.add(sid);
+          fetchProfileData(sid).then(d => {
+            loadingIds.delete(sid);
+            if (d) profileMap.set(sid, d);
+            if (document.getElementById('vxPlayerCompareOverlay')) render();
+          });
+        });
+      };
 
-          return `<th class="vx-cmp-slot-th">
-            <div class="vx-cmp-searchbox">
-              <input type="text" data-vx-cmp-q="${idx}" value="${vxEsc(queries[idx])}" placeholder="+ Add ${vxEsc(pos)}..." aria-label="Search ${vxEsc(pos)} player for slot ${idx + 1}">
-              <span class="vx-cmp-searchhint">${all.length ? `Search ${all.length} ${pos}s` : 'Loading players…'}</span>
-              ${openSearchSlot === idx && matches.length ? `
-                <div class="vx-cmp-dropdown">
-                  ${matches.map(m => {
-                    const mc = getPortraitCandidates(m);
-                    return `<button type="button" class="vx-cmp-dropitem" data-vx-cmp-pick="${idx}:${+m.id}">
-                      <img src="${vxEsc(mc[0])}" data-vx-fallbacks="${vxEsc(JSON.stringify(mc))}" alt="">
-                      <span>${vxEsc(m.web_name || m.name)}</span>
-                      <small>${vxEsc(m.team_short)} · ${vxEsc(vxMoney(m.price_tenths))}</small>
-                    </button>`;
+      const openPlayerPicker = (targetIdx) => {
+        const { card: subCard } = mountOverlay('vxCmpSubOverlay', 'is-sub', 'vx-cmp-subcard');
+        let searchQ = '';
+        let sortKey = 'total_points';
+
+        const renderPicker = () => {
+          const allPos = getAllKnownPlayers().filter(x => x.position === pos);
+          const chosenSet = new Set(slots.filter((_, i) => i !== targetIdx));
+          const q = searchQ.trim().toLowerCase();
+          const filtered = allPos
+            .filter(cand => !q
+              || (cand.name || '').toLowerCase().includes(q)
+              || (cand.web_name || '').toLowerCase().includes(q)
+              || (cand.team_short || '').toLowerCase().includes(q)
+              || (cand.team || '').toLowerCase().includes(q))
+            .sort((a, b) => {
+              if (sortKey === 'price') return (b.price_tenths || 0) - (a.price_tenths || 0);
+              if (sortKey === 'form') return (nVal(b.form) || 0) - (nVal(a.form) || 0);
+              return (nVal(b.total_points) || 0) - (nVal(a.total_points) || 0) || (nVal(b.selected_by_percent) || 0) - (nVal(a.selected_by_percent) || 0);
+            })
+            .slice(0, 45);
+
+          subCard.innerHTML = `
+            <div class="vx-umodal-head">
+              <div class="vx-umodal-brand">
+                <h2 class="vx-umodal-title">${targetIdx >= slots.length ? 'Add Player to Compare' : 'Choose Player'} <span class="vx-price-dot">•</span> ${vxEsc(pos)}</h2>
+              </div>
+              <div class="vx-umodal-head-right">
+                <button type="button" class="vx-umodal-close" data-vx-close-sub aria-label="Close picker" title="Close (Esc)">×</button>
+              </div>
+            </div>
+            <div class="vx-cmp-subbody">
+              <input type="search" class="vx-cmp-searchbar" id="vxCmpPickSearch" value="${vxEsc(searchQ)}" placeholder="Search ${allPos.length} ${vxEsc(pos)} players by name or club...">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+                <span class="tiny">${allPos.length ? `${filtered.length} shown (${pos} only)` : 'Loading players…'}</span>
+                <div class="vx-cmp-seg">
+                  <button type="button" class="${sortKey === 'total_points' ? 'is-on' : ''}" data-vx-sort="total_points">Points</button>
+                  <button type="button" class="${sortKey === 'price' ? 'is-on' : ''}" data-vx-sort="price">Price</button>
+                  <button type="button" class="${sortKey === 'form' ? 'is-on' : ''}" data-vx-sort="form">Form</button>
+                </div>
+              </div>
+              <div class="vx-cmp-picklist">
+                ${filtered.map(m => {
+                  const mc = getPortraitCandidates(m);
+                  const already = chosenSet.has(+m.id);
+                  return `<button type="button" class="vx-cmp-pickrow" data-vx-pick-id="${+m.id}" ${already ? 'disabled' : ''}>
+                    <img src="${vxEsc(mc[0])}" data-vx-fallbacks="${vxEsc(JSON.stringify(mc))}" alt="">
+                    <div class="vx-cmp-pickrow-info">
+                      <b>${vxEsc(m.web_name || m.name)}${already ? ' (Selected)' : ''}</b>
+                      <small>${vxEsc(m.team_short || '')} · ${vxEsc(vxMoney(m.price_tenths))} · ${m.selected_by_percent != null ? m.selected_by_percent.toFixed(1) + '%' : '—'}</small>
+                    </div>
+                    <div class="vx-cmp-pickrow-stat">${m.total_points != null ? Math.round(m.total_points) + ' pts' : '—'}</div>
+                  </button>`;
+                }).join('') || '<p class="tiny" style="text-align:center;margin:18px 0">No matching players found.</p>'}
+              </div>
+            </div>
+          `;
+          wireImageFallbacks(subCard);
+          subCard.querySelector('[data-vx-close-sub]')?.addEventListener('click', () => closeOverlayById('vxCmpSubOverlay'));
+          const inp = subCard.querySelector('#vxCmpPickSearch');
+          inp?.addEventListener('input', () => {
+            const cur = inp.selectionStart;
+            searchQ = inp.value;
+            renderPicker();
+            const again = subCard.querySelector('#vxCmpPickSearch');
+            if (again) {
+              again.focus();
+              try { again.setSelectionRange(cur, cur); } catch (_e) {}
+            }
+          });
+          subCard.querySelectorAll('[data-vx-sort]').forEach(b => {
+            b.addEventListener('click', () => {
+              sortKey = b.dataset.vxSort;
+              renderPicker();
+            });
+          });
+          subCard.querySelectorAll('[data-vx-pick-id]').forEach(b => {
+            b.addEventListener('click', () => {
+              const pid = +b.dataset.vxPickId;
+              if (!pid) return;
+              if (targetIdx >= slots.length && slots.length < 4) slots.push(pid);
+              else slots[targetIdx] = pid;
+              closeOverlayById('vxCmpSubOverlay');
+              loadMissingProfiles();
+              render();
+            });
+          });
+        };
+
+        renderPicker();
+        subCard.querySelector('#vxCmpPickSearch')?.focus({ preventScroll: true });
+      };
+
+      const openCustomEditor = () => {
+        const { card: subCard } = mountOverlay('vxCmpSubOverlay', 'is-sub', 'vx-cmp-subcard');
+        const allDefs = Object.values(CMP_METRIC_DEFS);
+
+        const renderCustom = () => {
+          subCard.innerHTML = `
+            <div class="vx-umodal-head">
+              <div class="vx-umodal-brand">
+                <h2 class="vx-umodal-title">Customize Metrics <span class="vx-price-dot">•</span> ${customKeys.length} selected</h2>
+              </div>
+              <div class="vx-umodal-head-right">
+                <button type="button" class="vx-umodal-close" data-vx-close-sub aria-label="Close metric editor" title="Close (Esc)">×</button>
+              </div>
+            </div>
+            <div class="vx-cmp-subbody">
+              <div class="vx-cmp-customgrid">
+                ${allDefs.map(def => {
+                  const checked = customKeys.includes(def.key);
+                  return `<label class="vx-cmp-checkitem">
+                    <input type="checkbox" value="${vxEsc(def.key)}" ${checked ? 'checked' : ''}>
+                    <span>${vxEsc(def.label)}</span>
+                  </label>`;
+                }).join('')}
+              </div>
+              <div class="vx-cmp-shotactions">
+                <button type="button" class="vx-cmp-exportbtn is-ghost" id="vxCmpCustomReset">Reset Preset</button>
+                <button type="button" class="vx-cmp-exportbtn is-share" id="vxCmpCustomDone">Apply & View Custom</button>
+              </div>
+            </div>
+          `;
+          subCard.querySelector('[data-vx-close-sub]')?.addEventListener('click', () => closeOverlayById('vxCmpSubOverlay'));
+          subCard.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+            cb.addEventListener('change', () => {
+              const k = cb.value;
+              if (cb.checked) {
+                if (!customKeys.includes(k)) customKeys.push(k);
+              } else if (customKeys.length > 1) {
+                customKeys = customKeys.filter(x => x !== k);
+              } else {
+                cb.checked = true;
+              }
+              saveCustomCompareMetrics(customKeys);
+              tab = 'custom';
+              renderCustom();
+              render();
+            });
+          });
+          subCard.querySelector('#vxCmpCustomReset')?.addEventListener('click', () => {
+            customKeys = [...CMP_DEFAULT_CUSTOM];
+            saveCustomCompareMetrics(customKeys);
+            tab = 'custom';
+            renderCustom();
+            render();
+          });
+          subCard.querySelector('#vxCmpCustomDone')?.addEventListener('click', () => {
+            tab = 'custom';
+            closeOverlayById('vxCmpSubOverlay');
+            render();
+          });
+        };
+        renderCustom();
+      };
+
+      const openSnapshotPreview = async (activeEntries, specs, timeframeLabel) => {
+        const camBtn = card.querySelector('#vxCmpCamBtn');
+        if (camBtn) camBtn.disabled = true;
+        try {
+          const result = await renderComparePosterBlob(activeEntries, pos, { mode, tab, timeframeLabel, specs });
+          if (!result?.blob) throw new Error('Snapshot failed');
+          const { blob, width, height } = result;
+          const objUrl = URL.createObjectURL(blob);
+          const { bd, card: shotCard } = mountOverlay('vxCmpShotOverlay', 'is-sub', 'vx-cmp-subcard is-shot');
+          bd._vxCleanup = () => URL.revokeObjectURL(objUrl);
+
+          const fname = `FPL-VORTEX-Compare-${activeEntries.map(e => e.player.web_name || e.player.name).join('-vs-').replace(/[^a-z0-9-]+/gi, '_')}.png`;
+          shotCard.innerHTML = `
+            <div class="vx-umodal-head">
+              <div class="vx-umodal-brand">
+                <h2 class="vx-umodal-title">Full-Page Snapshot <span class="vx-price-dot">•</span> ${width}×${height}</h2>
+              </div>
+              <div class="vx-umodal-head-right">
+                <button type="button" class="vx-umodal-close" data-vx-close-shot aria-label="Close snapshot preview" title="Close (Esc)">×</button>
+              </div>
+            </div>
+            <div class="vx-cmp-subbody">
+              <div class="vx-cmp-shotframe">
+                <img src="${objUrl}" alt="Player comparison full-page snapshot">
+              </div>
+              <div class="vx-cmp-shotactions">
+                <button type="button" class="vx-cmp-exportbtn" id="vxCmpShotDownload">↓ Download PNG</button>
+                <button type="button" class="vx-cmp-exportbtn is-share" id="vxCmpShotShare">↗ Share Image</button>
+              </div>
+            </div>
+          `;
+          shotCard.querySelector('[data-vx-close-shot]')?.addEventListener('click', () => closeOverlayById('vxCmpShotOverlay'));
+          shotCard.querySelector('#vxCmpShotDownload')?.addEventListener('click', () => {
+            const a = document.createElement('a');
+            a.href = objUrl;
+            a.download = fname;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            if (typeof window.toast === 'function') window.toast('Full-page PNG saved');
+          });
+          shotCard.querySelector('#vxCmpShotShare')?.addEventListener('click', async () => {
+            try {
+              if (navigator.canShare && typeof File !== 'undefined') {
+                const file = new File([blob], fname, { type: 'image/png' });
+                if (navigator.canShare({ files: [file] })) {
+                  await navigator.share({ title: `FPL VORTEX ${pos} Comparison`, files: [file] });
+                  return;
+                }
+              }
+            } catch (err) {
+              if (err && err.name === 'AbortError') return;
+            }
+            const a = document.createElement('a');
+            a.href = objUrl;
+            a.download = fname;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            if (typeof window.toast === 'function') window.toast('Snapshot PNG downloaded — ready to share');
+          });
+        } catch (_err) {
+          if (typeof window.toast === 'function') window.toast('Snapshot unavailable right now');
+        } finally {
+          if (camBtn) camBtn.disabled = false;
+        }
+      };
+
+      const render = () => {
+        const allPos = getAllKnownPlayers().filter(x => x.position === pos);
+        const byId = new Map(allPos.map(x => [+x.id, x]));
+        const slotPlayers = slots.map(sid => resolveUnifiedPlayer(sid, context, byId.get(sid)) || byId.get(sid)).filter(Boolean);
+        const maxGw = getCompareMaxGw(slotPlayers, profileMap);
+        const tfLabel = getCompareTimeframeLabel(timeframe, maxGw);
+        const activeEntries = slotPlayers.map((p, idx) => ({
+          idx,
+          player: p,
+          accent: CMP_SLOT_COLORS[idx % CMP_SLOT_COLORS.length],
+          prof: profileMap.get(+p.id) || null,
+          agg: buildCompareAgg(p, profileMap.get(+p.id) || null, timeframe, maxGw, context),
+        }));
+
+        const n = activeEntries.length;
+        const headerCols = n < 2 ? 2 : n;
+        const specs = getCompareMetricSpecs(pos, mode, tab, customKeys);
+
+        // Hero Cards (Auto-fits 2, 3, or 4 players; or 1 player + Choose Slot)
+        const heroCardsHtml = activeEntries.map((entry, idx) => {
+          const p = entry.player;
+          const cands = getPortraitCandidates(p);
+          const status = getStatusTag(p);
+          const canRemove = n > 1;
+          return `<div class="vx-cmp-herocard is-slot-${idx}">
+            <span class="vx-cmp-slotdot" aria-hidden="true"></span>
+            ${canRemove ? `<button type="button" class="vx-cmp-slotremove" data-vx-cmp-rem="${idx}" title="Remove player" aria-label="Remove ${vxEsc(p.name)}">×</button>` : ''}
+            <img class="vx-cmp-pic" src="${vxEsc(cands[0])}" data-vx-fallbacks="${vxEsc(JSON.stringify(cands))}" alt="${vxEsc(p.name)}">
+            <div class="vx-cmp-heroname">
+              <span>${vxEsc(p.web_name || p.name)}</span>
+              ${status ? `<i class="vx-cmp-flagdot ${status.out ? 'is-out' : ''}" title="${vxEsc(status.text)}">!</i>` : ''}
+            </div>
+            <div class="vx-cmp-herosub">
+              <img src="${vxEsc(getBadgeUrl(p))}" alt="">
+              <span>${vxEsc(p.team_short || '')} · ${vxEsc(p.position || pos)}</span>
+            </div>
+            <div class="vx-cmp-herochips">
+              <span class="vx-cmp-herochip">${vxEsc(vxMoney(p.price_tenths))}</span>
+              <span class="vx-cmp-herochip">${p.selected_by_percent != null ? p.selected_by_percent.toFixed(1) + '%' : '—'}</span>
+            </div>
+            <button type="button" class="vx-cmp-changebtn" data-vx-cmp-change="${idx}">Change</button>
+          </div>`;
+        }).join('');
+
+        const emptyChooseHtml = n < 2
+          ? `<button type="button" class="vx-cmp-emptycard" data-vx-cmp-addslot="1">
+              <span class="vx-cmp-emptyplus">+</span>
+              <b>Choose a player</b>
+              <small>Select a ${vxEsc(POS_FULL[pos] || pos)} to compare</small>
+            </button>`
+          : '';
+
+        const swapSeamsHtml = n >= 2
+          ? `<div class="vx-cmp-swapbar" style="--vx-cmp-cols:${headerCols}">
+              ${activeEntries.map((_, idx) => idx < n - 1
+                ? `<div class="vx-cmp-swapseam"><button type="button" class="vx-cmp-swapbtn" data-vx-cmp-swap="${idx}" title="Swap player order" aria-label="Swap positions ${idx + 1} and ${idx + 2}">⇄</button></div>`
+                : `<div class="vx-cmp-swapseam"></div>`).join('')}
+            </div>`
+          : '';
+
+        // Compare With Quick-Pick (when only 1 player active)
+        const p0 = activeEntries[0]?.player;
+        const p0Price = p0?.price_tenths ?? 60;
+        const suggestions = n < 2
+          ? allPos
+            .filter(cand => +cand.id !== +p0?.id)
+            .sort((a, b) => Math.abs((a.price_tenths ?? 60) - p0Price) - Math.abs((b.price_tenths ?? 60) - p0Price)
+              || (nVal(b.total_points) || 0) - (nVal(a.total_points) || 0))
+            .slice(0, 8)
+          : [];
+
+        const quickPickHtml = n < 2 ? `
+          <div class="vx-cmp-suggest">
+            <div class="vx-cmp-suggest-head">
+              <div>
+                <h4>Compare With</h4>
+                <small>Similar price ${vxEsc(pos)}s</small>
+              </div>
+              <button type="button" class="vx-cmp-headbtn" data-vx-cmp-addslot="1">⌕ Search all ${vxEsc(pos)}s</button>
+            </div>
+            <div class="vx-cmp-suggest-list">
+              ${suggestions.map(s => {
+                const sc = getPortraitCandidates(s);
+                return `<button type="button" class="vx-cmp-suggest-item" data-vx-cmp-quick="${+s.id}">
+                  <img class="vx-cmp-sugpic" src="${vxEsc(sc[0])}" data-vx-fallbacks="${vxEsc(JSON.stringify(sc))}" alt="">
+                  <div class="vx-cmp-suggest-meta">
+                    <b>${vxEsc(s.web_name || s.name)}</b>
+                    <small>${vxEsc(s.team_short || '')} · ${vxEsc(vxMoney(s.price_tenths))} · ${s.selected_by_percent != null ? s.selected_by_percent.toFixed(1) + '%' : '—'}</small>
+                  </div>
+                  <span class="vx-cmp-suggest-pts">${s.total_points != null ? Math.round(s.total_points) + ' pts' : '—'}</span>
+                </button>`;
+              }).join('') || '<p class="tiny" style="padding:14px;margin:0">Loading players…</p>'}
+            </div>
+          </div>
+        ` : '';
+
+        // Visual Stat Bar Comparison Rows (for >= 2 players)
+        const statRowsHtml = n >= 2 ? specs.map(m => {
+          const evaluated = activeEntries.map(e => m.evalMetric(e.agg));
+          const valid = evaluated.map(r => r.val).filter(v => v !== null);
+          const best = valid.length >= 2 ? (m.lowerBest ? Math.min(...valid) : Math.max(...valid)) : null;
+
+          const headHtml = n === 2
+            ? `<div class="vx-cmp-stathead-2">
+                ${evaluated.map((r, idx) => {
+                  const isBest = best !== null && r.val !== null && Math.abs(r.val - best) < 1e-6;
+                  return `<span class="vx-cmp-statval ${isBest ? 'is-best' : ''}">
+                    ${idx === 0 ? `<i class="vx-cmp-valdot" style="background:${CMP_SLOT_COLORS[0]}"></i>` : ''}
+                    ${vxEsc(r.text)}
+                    ${idx === 1 ? `<i class="vx-cmp-valdot" style="background:${CMP_SLOT_COLORS[1]}"></i>` : ''}
+                  </span>`;
+                }).join(`<span class="vx-cmp-statlbl">${vxEsc(m.label)}</span>`)}
+              </div>`
+            : `<div class="vx-cmp-stathead-n">
+                <div class="vx-cmp-statlbl">${vxEsc(m.label)}</div>
+                <div class="vx-cmp-statvals-n" style="--vx-cmp-cols:${n}">
+                  ${evaluated.map((r, idx) => {
+                    const isBest = best !== null && r.val !== null && Math.abs(r.val - best) < 1e-6;
+                    return `<span class="vx-cmp-statval ${isBest ? 'is-best' : ''}">
+                      <i class="vx-cmp-valdot" style="background:${CMP_SLOT_COLORS[idx % CMP_SLOT_COLORS.length]}"></i>
+                      ${vxEsc(r.text)}
+                    </span>`;
                   }).join('')}
                 </div>
-              ` : ''}
+              </div>`;
+
+          const weights = evaluated.map(r => (r.val !== null && r.val > 0 ? r.val : 0));
+          const totalW = weights.reduce((a, b) => a + b, 0);
+          const barHtml = totalW > 0
+            ? weights.map((w, idx) => (w > 0
+              ? `<span class="vx-cmp-segbar" style="flex-grow:${w};background:${CMP_SLOT_COLORS[idx % CMP_SLOT_COLORS.length]}"></span>`
+              : '')).join('')
+            : `<span class="vx-cmp-segbar is-muted" style="flex-grow:1"></span>`;
+
+          return `<div class="vx-cmp-statrow">
+            ${headHtml}
+            <div class="vx-cmp-track" aria-hidden="true">${barHtml}</div>
+          </div>`;
+        }).join('') : '';
+
+        // Points by Gameweek Chart (for >= 2 players)
+        let gwChartHtml = '';
+        if (n >= 2) {
+          const allGwsSet = new Set();
+          activeEntries.forEach(e => e.agg.gwSeries.forEach(pt => allGwsSet.add(pt.gw)));
+          const gws = [...allGwsSet].sort((a, b) => a - b);
+          const isLoadingAny = activeEntries.some(e => loadingIds.has(+e.player.id));
+          const ptMap = activeEntries.map(e => new Map(e.agg.gwSeries.map(pt => [pt.gw, pt.pts])));
+          const maxGwPts = Math.max(1, ...gws.flatMap(g => ptMap.map(mp => Math.abs(mp.get(g) || 0))));
+          const periodTotals = activeEntries.map((_, idx) => gws.reduce((s, g) => s + (ptMap[idx].get(g) || 0), 0));
+          const activeGw = selectedGw && gws.includes(selectedGw) ? selectedGw : (gws[gws.length - 1] || null);
+
+          gwChartHtml = `
+            <div class="vx-cmp-panel">
+              <div class="vx-cmp-panelhead">
+                <h4>Points by Gameweek <span class="tiny">(${vxEsc(tfLabel)})</span></h4>
+                <div class="vx-cmp-legend">
+                  ${activeEntries.map((e, idx) => `
+                    <span class="vx-cmp-legpill">
+                      <i class="vx-cmp-valdot" style="background:${e.accent}"></i>
+                      <span>${vxEsc(e.player.web_name || e.player.name)}</span>
+                      <b>${periodTotals[idx]} pts</b>
+                    </span>
+                  `).join('')}
+                </div>
+              </div>
+              ${gws.length ? `
+                <div class="vx-cmp-gwchart">
+                  <div class="vx-cmp-gwgrid">
+                    ${gws.map(g => {
+                      const vals = ptMap.map(mp => mp.get(g) || 0);
+                      const isOn = activeGw === g;
+                      if (n === 2) {
+                        const h0 = Math.max(3, Math.round((Math.max(0, vals[0]) / maxGwPts) * 48));
+                        const h1 = Math.max(3, Math.round((Math.max(0, vals[1]) / maxGwPts) * 48));
+                        return `<div class="vx-cmp-gwcol ${isOn ? 'is-active' : ''}" data-vx-gw-col="${g}">
+                          <div class="vx-cmp-gwtop"><span class="vx-cmp-gwbar" style="height:${h0}px;background:${CMP_SLOT_COLORS[0]}"></span></div>
+                          <div class="vx-cmp-gwzero"></div>
+                          <div class="vx-cmp-gwbot"><span class="vx-cmp-gwbar is-down" style="height:${h1}px;background:${CMP_SLOT_COLORS[1]}"></span></div>
+                          <span class="vx-cmp-gwlbl">${g}</span>
+                        </div>`;
+                      }
+                      return `<div class="vx-cmp-gwcol ${isOn ? 'is-active' : ''}" data-vx-gw-col="${g}">
+                        <div class="vx-cmp-gwgroup">
+                          ${vals.map((v, idx) => {
+                            const h = Math.max(3, Math.round((Math.max(0, v) / maxGwPts) * 76));
+                            return `<span class="vx-cmp-gwbar" style="height:${h}px;background:${CMP_SLOT_COLORS[idx % CMP_SLOT_COLORS.length]}"></span>`;
+                          }).join('')}
+                        </div>
+                        <span class="vx-cmp-gwlbl">${g}</span>
+                      </div>`;
+                    }).join('')}
+                  </div>
+                </div>
+                ${activeGw ? `
+                  <div class="vx-cmp-gwtooltip">
+                    <span>GW ${activeGw}</span>
+                    ${activeEntries.map((e, idx) => `
+                      <span style="display:inline-flex;align-items:center;gap:4px">
+                        <i class="vx-cmp-valdot" style="background:${e.accent}"></i>
+                        ${vxEsc(e.player.web_name || e.player.name)}: <b>${ptMap[idx].get(activeGw) ?? 0} pts</b>
+                      </span>
+                    `).join('')}
+                  </div>
+                ` : ''}
+              ` : `<p class="tiny" style="margin:8px 0;text-align:center">${isLoadingAny ? 'Loading gameweek history…' : 'Gameweek points history unavailable'}</p>`}
             </div>
-          </th>`;
-        }).join('');
+          `;
+        }
 
-        const rowsHtml = specs.map(m => {
-          const vals = slotPlayers.map(p => (p ? nVal(m.get(p)) : null));
-          const valid = vals.filter(v => v !== null);
-          const best = valid.length >= 2 ? (m.lowerBest ? Math.min(...valid) : Math.max(...valid)) : null;
-          return `<tr>
-            <td class="vx-cmp-metric-lbl">${vxEsc(m.label)}</td>
-            ${vals.map(v => {
-              const isBest = best !== null && v !== null && Math.abs(v - best) < 1e-6;
-              const txt = v === null ? '—' : (m.fmt ? m.fmt(v) : (m.dec > 0 ? v.toFixed(m.dec) : String(Math.round(v))));
-              return `<td class="vx-cmp-val ${isBest ? 'is-best' : ''}">${vxEsc(txt)}</td>`;
-            }).join('')}
-          </tr>`;
-        }).join('');
+        // Next Fixtures (Model xP & VORTEX FDR)
+        let fixturesHtml = '';
+        if (n >= 2) {
+          const bestXp5 = Math.max(-Infinity, ...activeEntries.map(e => e.agg.total_xp5 ?? -Infinity));
+          fixturesHtml = `
+            <div class="vx-cmp-panel">
+              <div class="vx-cmp-panelhead">
+                <h4>Next 5 Fixtures (Model xP)</h4>
+                <span class="tiny">Official VORTEX FDR</span>
+              </div>
+              <div class="vx-cmp-fxrows">
+                ${activeEntries.map(e => {
+                  const mc = getPortraitCandidates(e.player);
+                  const fxs = e.agg.upcoming.slice(0, 5);
+                  const xp5 = e.agg.total_xp5;
+                  const isBestXp = bestXp5 > -Infinity && xp5 !== null && Math.abs(xp5 - bestXp5) < 1e-6;
+                  return `<div class="vx-cmp-fxrow">
+                    <div class="vx-cmp-fxplayer">
+                      <i class="vx-cmp-valdot" style="background:${e.accent}"></i>
+                      <img src="${vxEsc(mc[0])}" data-vx-fallbacks="${vxEsc(JSON.stringify(mc))}" alt="">
+                      <span>${vxEsc(e.player.web_name || e.player.name)}</span>
+                    </div>
+                    <div class="vx-cmp-fxchips">
+                      ${Array.from({ length: 5 }, (_, fi) => {
+                        const fx = fxs[fi];
+                        if (!fx) return `<span class="vx-cmp-fxchip vfdrUnknown">—</span>`;
+                        return `<span class="vx-cmp-fxchip ${fdrToneClass(fx.fdr)}" title="GW${vxEsc(fx.gw)}: ${vxEsc(fx.oppLabel)}">
+                          ${vxEsc(fx.oppShortLabel)}
+                          <small>${fx.xpts !== null ? fx.xpts.toFixed(1) + 'xP' : 'GW' + fx.gw}</small>
+                        </span>`;
+                      }).join('')}
+                    </div>
+                    <div class="vx-cmp-fxxp ${isBestXp ? 'is-best' : ''}">
+                      ${xp5 !== null ? xp5.toFixed(1) + ' xP' : '—'}
+                    </div>
+                  </div>`;
+                }).join('')}
+              </div>
+            </div>
+          `;
+        }
 
-        const fdrRowHtml = `<tr>
-          <td class="vx-cmp-metric-lbl">Next 4 GWs</td>
-          ${slotPlayers.map(p => {
-            if (!p) return `<td class="vx-cmp-val">—</td>`;
-            const fxs = getUpcomingFixtures(p, context).slice(0, 4);
-            return `<td class="vx-cmp-val">${fxs.map(f => `<span class="${fdrToneClass(f.fdr)}" style="display:inline-block;padding:2px 5px;border-radius:5px;font-size:10px;margin:1px">${vxEsc(f.oppShortLabel)}</span>`).join('')}</td>`;
-          }).join('')}
-        </tr>`;
+        const tfOptions = [
+          ['season', 'Full Season (2026/27)', 'Season'],
+          ['last3', `Last 3 GWs (GW ${Math.max(1, maxGw - 2)}–${maxGw})`, '3 GW'],
+          ['last6', `Last 6 GWs (GW ${Math.max(1, maxGw - 5)}–${maxGw})`, '6 GW'],
+          ['last10', `Last 10 GWs (GW ${Math.max(1, maxGw - 9)}–${maxGw})`, '10 GW'],
+        ];
 
         card.innerHTML = `
           <div class="vx-umodal-head">
             <div class="vx-umodal-brand">
               <img class="vx-umodal-logo" src="/logo.png" alt="FPL VORTEX">
-              <h2 class="vx-umodal-title">Compare Players <span class="vx-price-dot">•</span> ${vxEsc(POS_FULL[pos] || pos)}</h2>
+              <div>
+                <h2 class="vx-umodal-title">Compare <span class="vx-price-dot">•</span> ${vxEsc(POS_FULL[pos] || pos)}</h2>
+                <span class="vx-cmp-head-sub">${n}/4 players · ${vxEsc(tfLabel)}</span>
+              </div>
             </div>
             <div class="vx-umodal-head-right">
+              ${n >= 1 && n < 4 ? `<button type="button" class="vx-cmp-headbtn" id="vxCmpAddBtn">+ Add</button>` : ''}
+              ${n >= 2 ? `<button type="button" class="vx-cmp-cambtn" id="vxCmpCamBtn" title="Capture full-page shareable PNG" aria-label="Capture full-page snapshot PNG">
+                <svg viewBox="0 0 24 24"><path d="M4 7h3l2-2h6l2 2h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z"/><circle cx="12" cy="13" r="3.5"/></svg>
+              </button>` : ''}
               <button type="button" class="vx-umodal-close" data-vx-close="compare" aria-label="Close comparison" title="Close (Esc)">×</button>
             </div>
           </div>
 
           <div class="vx-cmp-body">
-            <div class="vx-cmp-toolbar">
-              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-                <span class="vx-cmp-pospill">${vxEsc(pos)} Only · Up to 4 Players</span>
-                <div class="vx-cmp-seg">
-                  <button type="button" class="${mode === 'season' ? 'is-on' : ''}" data-vx-cmp-mode="season">Season</button>
-                  <button type="button" class="${mode === 'per90' ? 'is-on' : ''}" data-vx-cmp-mode="per90">Per 90</button>
-                </div>
+            <div class="vx-cmp-slots-wrap">
+              <div class="vx-cmp-slots" data-cols="${headerCols}" style="--vx-cmp-cols:${headerCols}">
+                ${heroCardsHtml}
+                ${emptyChooseHtml}
               </div>
-              <div class="vx-cmp-actions">
-                <button type="button" class="vx-cmp-exportbtn" id="vxCmpDownloadBtn">↓ Portrait PNG</button>
-                <button type="button" class="vx-cmp-exportbtn is-share" id="vxCmpShareBtn">↗ Share PNG</button>
-              </div>
+              ${swapSeamsHtml}
             </div>
 
-            <div class="vx-cmp-scroll">
-              <table class="vx-cmp-table">
-                <thead>
-                  <tr>
-                    <th class="vx-cmp-metric-col">Metric</th>
-                    ${colHeadersHtml}
-                  </tr>
-                </thead>
-                <tbody>
-                  ${rowsHtml}
-                  ${fdrRowHtml}
-                </tbody>
-              </table>
-            </div>
+            ${quickPickHtml}
+
+            ${n >= 2 ? `
+              <div class="vx-cmp-controls">
+                <div class="vx-cmp-tfwrap">
+                  <button type="button" class="vx-cmp-tfbtn" id="vxCmpTfBtn">
+                    <span>${vxEsc(tfLabel)}</span>
+                    <span aria-hidden="true">▾</span>
+                  </button>
+                  ${tfMenuOpen ? `
+                    <div class="vx-cmp-tfmenu" role="menu">
+                      ${tfOptions.map(([k, lbl, tag]) => `
+                        <button type="button" class="vx-cmp-tfopt ${timeframe === k ? 'is-on' : ''}" data-vx-cmp-tf="${k}">
+                          <span>${vxEsc(lbl)}</span>
+                          <small>${vxEsc(tag)}</small>
+                        </button>
+                      `).join('')}
+                    </div>
+                  ` : ''}
+                </div>
+                <div class="vx-cmp-seg">
+                  <button type="button" class="${mode === 'per90' ? 'is-on' : ''}" data-vx-cmp-mode="per90">Per 90</button>
+                  <button type="button" class="${mode === 'totals' ? 'is-on' : ''}" data-vx-cmp-mode="totals">Totals</button>
+                </div>
+              </div>
+
+              <div class="vx-cmp-tabsbar">
+                <div class="vx-cmp-tabs" role="tablist">
+                  ${['overview', 'attack', 'defence', 'custom'].map(tKey => `
+                    <button type="button" class="vx-cmp-tab ${tab === tKey ? 'is-on' : ''}" data-vx-cmp-tab="${tKey}">
+                      ${tKey.charAt(0).toUpperCase() + tKey.slice(1)}
+                    </button>
+                  `).join('')}
+                </div>
+                <button type="button" class="vx-cmp-editbtn" id="vxCmpEditCustom">✎ Edit</button>
+              </div>
+
+              <div class="vx-cmp-stats">${statRowsHtml}</div>
+              ${gwChartHtml}
+              ${fixturesHtml}
+            ` : ''}
           </div>
         `;
 
         wireImageFallbacks(card);
         card.querySelector('[data-vx-close="compare"]')?.addEventListener('click', () => closeOverlayById('vxPlayerCompareOverlay'));
+        card.querySelector('#vxCmpAddBtn')?.addEventListener('click', () => openPlayerPicker(slots.length));
+        card.querySelector('#vxCmpCamBtn')?.addEventListener('click', () => openSnapshotPreview(activeEntries, specs, tfLabel));
+        card.querySelector('#vxCmpEditCustom')?.addEventListener('click', () => openCustomEditor());
+
+        card.querySelector('#vxCmpTfBtn')?.addEventListener('click', (e) => {
+          e.stopPropagation();
+          tfMenuOpen = !tfMenuOpen;
+          render();
+        });
+        card.querySelectorAll('[data-vx-cmp-tf]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            timeframe = btn.dataset.vxCmpTf;
+            tfMenuOpen = false;
+            selectedGw = null;
+            render();
+          });
+        });
+
         card.querySelectorAll('[data-vx-cmp-mode]').forEach(btn => {
           btn.addEventListener('click', () => {
             mode = btn.dataset.vxCmpMode;
             render();
           });
         });
+        card.querySelectorAll('[data-vx-cmp-tab]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            tab = btn.dataset.vxCmpTab;
+            render();
+          });
+        });
+
         card.querySelectorAll('[data-vx-cmp-rem]').forEach(btn => {
           btn.addEventListener('click', () => {
             const idx = +btn.dataset.vxCmpRem;
-            slots[idx] = null;
-            queries[idx] = '';
-            openSearchSlot = idx;
+            if (slots.length <= 1) return;
+            slots.splice(idx, 1);
             render();
           });
         });
-        card.querySelectorAll('[data-vx-cmp-q]').forEach(inp => {
-          const idx = +inp.dataset.vxCmpQ;
-          inp.addEventListener('focus', () => {
-            if (openSearchSlot !== idx) {
-              openSearchSlot = idx;
-              render();
-              const refreshed = card.querySelector(`[data-vx-cmp-q="${idx}"]`);
-              refreshed?.focus();
-            }
-          });
-          inp.addEventListener('input', () => {
-            const posCursor = inp.selectionStart;
-            queries[idx] = inp.value;
-            openSearchSlot = idx;
-            render();
-            const refreshed = card.querySelector(`[data-vx-cmp-q="${idx}"]`);
-            if (refreshed) {
-              refreshed.focus();
-              try { refreshed.setSelectionRange(posCursor, posCursor); } catch (_e) {}
-            }
-          });
+        card.querySelectorAll('[data-vx-cmp-change]').forEach(btn => {
+          btn.addEventListener('click', () => openPlayerPicker(+btn.dataset.vxCmpChange));
         });
-        card.querySelectorAll('[data-vx-cmp-pick]').forEach(btn => {
+        card.querySelectorAll('[data-vx-cmp-addslot]').forEach(btn => {
+          btn.addEventListener('click', () => openPlayerPicker(slots.length));
+        });
+        card.querySelectorAll('[data-vx-cmp-swap]').forEach(btn => {
           btn.addEventListener('click', () => {
-            const [sIdx, pid] = btn.dataset.vxCmpPick.split(':').map(Number);
-            slots[sIdx] = pid;
-            queries[sIdx] = '';
-            openSearchSlot = -1;
+            const idx = +btn.dataset.vxCmpSwap;
+            if (idx >= 0 && idx + 1 < slots.length) {
+              const tmp = slots[idx];
+              slots[idx] = slots[idx + 1];
+              slots[idx + 1] = tmp;
+              render();
+            }
+          });
+        });
+        card.querySelectorAll('[data-vx-cmp-quick]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const pid = +btn.dataset.vxCmpQuick;
+            if (pid && !slots.includes(pid) && slots.length < 4) {
+              slots.push(pid);
+              loadMissingProfiles();
+              render();
+            }
+          });
+        });
+        card.querySelectorAll('[data-vx-gw-col]').forEach(col => {
+          col.addEventListener('click', () => {
+            selectedGw = +col.dataset.vxGwCol;
             render();
           });
         });
-
-        const dlBtn = card.querySelector('#vxCmpDownloadBtn');
-        const shBtn = card.querySelector('#vxCmpShareBtn');
-        const exportPng = async (share) => {
-          if (dlBtn) dlBtn.disabled = true;
-          if (shBtn) shBtn.disabled = true;
-          try {
-            const blob = await renderComparePosterBlob(slotPlayers, pos, mode);
-            if (!blob) throw new Error('Could not generate image');
-            const fname = `FPL-VORTEX-Compare-${pos}.png`;
-            if (share && navigator.canShare && typeof File !== 'undefined') {
-              const file = new File([blob], fname, { type: 'image/png' });
-              if (navigator.canShare({ files: [file] })) {
-                await navigator.share({ title: `FPL VORTEX ${pos} Comparison`, files: [file] });
-                return;
-              }
-            }
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = fname;
-            document.body.appendChild(a);
-            a.click();
-            a.remove();
-            setTimeout(() => URL.revokeObjectURL(url), 4000);
-            if (share && typeof window.toast === 'function') window.toast('Portrait PNG downloaded — ready to share');
-          } catch (_err) {
-            if (typeof window.toast === 'function') window.toast('PNG export unavailable right now');
-          } finally {
-            if (dlBtn) dlBtn.disabled = false;
-            if (shBtn) shBtn.disabled = false;
-          }
-        };
-        dlBtn?.addEventListener('click', () => exportPng(false));
-        shBtn?.addEventListener('click', () => exportPng(true));
+        if (tfMenuOpen) {
+          card.addEventListener('click', () => {
+            if (tfMenuOpen) { tfMenuOpen = false; render(); }
+          }, { once: true });
+        }
       };
 
+      loadMissingProfiles();
       render();
       card.querySelector('.vx-umodal-close')?.focus({ preventScroll: true });
       ensurePlayerStatsLoaded().then(() => {
@@ -2904,7 +3773,7 @@
 
     function handleGlobalPlayerTrigger(target, event) {
       if (!(target instanceof Element)) return;
-      if (target.closest('#vxPlayerActionOverlay, #vxPlayerProfileOverlay, #vxPlayerCompareOverlay')) return;
+      if (target.closest('#vxPlayerActionOverlay, #vxPlayerProfileOverlay, #vxPlayerCompareOverlay, #vxCmpSubOverlay, #vxCmpShotOverlay')) return;
       if (_getMP()?.subId && target.closest('#manualplan')) return;
       if (target.closest('button[onclick*="mpBuy"], tr[onclick*="mpBuy"], .mp-quick, .mp-add, button[onclick*="confirmReplacement"], button[onclick*="commitReplacement"], button[onclick*="tpTransferIn"], button[onclick*="applyStrategy"], a, input, select, textarea, summary, label')) return;
 
@@ -2941,7 +3810,7 @@
     // Intercept Escape cleanly in capture phase so topmost unified modal closes first
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
-        if (closeOverlayById('vxPlayerCompareOverlay') || closeOverlayById('vxPlayerProfileOverlay') || closeOverlayById('vxPlayerActionOverlay')) {
+        if (closeOverlayById('vxCmpShotOverlay') || closeOverlayById('vxCmpSubOverlay') || closeOverlayById('vxPlayerCompareOverlay') || closeOverlayById('vxPlayerProfileOverlay') || closeOverlayById('vxPlayerActionOverlay')) {
           e.preventDefault();
           e.stopImmediatePropagation();
           return;

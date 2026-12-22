@@ -5734,6 +5734,10 @@ html[data-theme="light"] .vx-soc-note p {
   z-index: 10075;
 }
 
+.vx-umodal-backdrop.is-sub {
+  z-index: 10090;
+}
+
 html[data-theme="light"] .vx-umodal-backdrop {
   background: rgba(15, 23, 42, 0.56);
 }
@@ -6488,15 +6492,528 @@ html[data-theme="light"] .vx-act-pricegrid .is-current strong {
   }
 }
 
-/* --- 2. PLAYER COMPARE MODAL (4-Column Portrait Layout + PNG Export) --- */
-.vx-cmp-body {
-  padding: 12px 14px 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+/* --- 2. PLAYER COMPARE MODAL (2–4 Player Auto-Fit Visual Suite + Camera PNG Export) --- */
+.vx-umodal-card--compare {
+  max-width: 920px;
 }
 
-.vx-cmp-toolbar {
+.vx-cmp-head-sub {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 750;
+  color: var(--ds-text-muted);
+  white-space: nowrap;
+}
+
+.vx-cmp-headbtn {
+  height: 36px;
+  min-height: 36px;
+  padding: 0 11px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(30, 41, 59, 0.72);
+  color: #F1F5F9;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  transition: transform var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
+}
+
+.vx-cmp-headbtn:hover {
+  border-color: var(--ds-cyan);
+  background: rgba(56, 189, 248, 0.16);
+}
+
+.vx-cmp-headbtn:active {
+  transform: scale(0.96);
+}
+
+.vx-cmp-cambtn {
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  min-height: 40px;
+  border-radius: 10px;
+  border: 1px solid rgba(56, 189, 248, 0.42);
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.22) 0%, rgba(16, 185, 129, 0.18) 100%);
+  color: #38BDF8;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: transform var(--dur-fast) var(--ease-out), filter var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+}
+
+.vx-cmp-cambtn svg {
+  width: 19px;
+  height: 19px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.vx-cmp-cambtn:hover {
+  border-color: #38BDF8;
+  filter: brightness(1.12);
+}
+
+.vx-cmp-cambtn:active {
+  transform: scale(0.94);
+}
+
+.vx-cmp-cambtn:disabled {
+  opacity: 0.45;
+  cursor: wait;
+}
+
+html[data-theme="light"] .vx-cmp-headbtn {
+  background: #EEF2F7;
+  color: #0F172A;
+  border-color: rgba(15, 23, 42, 0.16);
+}
+
+html[data-theme="light"] .vx-cmp-cambtn {
+  background: linear-gradient(135deg, #E0F2FE 0%, #DCFCE7 100%);
+  border-color: rgba(2, 132, 199, 0.35);
+  color: #0284C7;
+}
+
+.vx-cmp-body {
+  padding: 14px 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* Auto-fit Hero Slot Grid (2, 3, or 4 Columns) */
+.vx-cmp-slots-wrap {
+  position: relative;
+}
+
+.vx-cmp-slots {
+  display: grid;
+  grid-template-columns: repeat(var(--vx-cmp-cols, 2), minmax(0, 1fr));
+  gap: 8px;
+  align-items: stretch;
+  position: relative;
+}
+
+.vx-cmp-herocard {
+  position: relative;
+  border-radius: 14px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: linear-gradient(180deg, rgba(16, 28, 48, 0.92) 0%, rgba(11, 19, 34, 0.96) 100%);
+  padding: 12px 8px 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+  overflow: hidden;
+  min-width: 0;
+}
+
+.vx-cmp-herocard::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 78px;
+  opacity: 0.26;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 10%, var(--vx-slot-accent, #0EA5E9), transparent 72%);
+}
+
+.vx-cmp-herocard::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: var(--vx-slot-accent, #0EA5E9);
+}
+
+.vx-cmp-herocard.is-slot-0 { --vx-slot-accent: #0EA5E9; }
+.vx-cmp-herocard.is-slot-1 { --vx-slot-accent: #F59E0B; }
+.vx-cmp-herocard.is-slot-2 { --vx-slot-accent: #A855F7; }
+.vx-cmp-herocard.is-slot-3 { --vx-slot-accent: #F43F5E; }
+
+html[data-theme="light"] .vx-cmp-herocard {
+  background: linear-gradient(180deg, #FFFFFF 0%, #F8FAFC 100%);
+  border-color: rgba(15, 23, 42, 0.12);
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06);
+}
+
+html[data-theme="light"] .vx-cmp-herocard::before {
+  opacity: 0.22;
+}
+
+.vx-cmp-slotremove {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(15, 23, 42, 0.72);
+  color: #E2E8F0;
+  font-size: 14px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  z-index: 2;
+}
+
+.vx-cmp-slotremove:hover {
+  background: #DC2626;
+  border-color: #DC2626;
+  color: #FFFFFF;
+}
+
+html[data-theme="light"] .vx-cmp-slotremove {
+  background: #F1F5F9;
+  color: #334155;
+  border-color: rgba(15, 23, 42, 0.15);
+}
+
+.vx-cmp-slotdot {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: var(--vx-slot-accent, #0EA5E9);
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.14);
+}
+
+.vx-cmp-pic {
+  position: relative;
+  width: clamp(54px, 8vw, 76px);
+  height: clamp(66px, 9.8vw, 92px);
+  object-fit: cover;
+  object-position: top center;
+  border-radius: 10px;
+  z-index: 1;
+  filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.28));
+}
+
+.vx-cmp-heroname {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  max-width: 100%;
+  font-size: clamp(13px, 2vw, 17px);
+  font-weight: 800;
+  letter-spacing: -0.015em;
+  line-height: 1.15;
+  z-index: 1;
+}
+
+.vx-cmp-heroname span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vx-cmp-flagdot {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: #F59E0B;
+  color: #0B1015;
+  font-size: 10px;
+  font-weight: 900;
+  flex-shrink: 0;
+}
+
+.vx-cmp-flagdot.is-out {
+  background: #EF4444;
+  color: #FFFFFF;
+}
+
+.vx-cmp-herosub {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ds-text-muted);
+  white-space: nowrap;
+  z-index: 1;
+}
+
+.vx-cmp-herosub img {
+  width: 14px;
+  height: 14px;
+  object-fit: contain;
+}
+
+.vx-cmp-herochips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 5px;
+  z-index: 1;
+}
+
+.vx-cmp-herochip {
+  padding: 3px 8px;
+  border-radius: 7px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(15, 23, 42, 0.56);
+  font-size: 11.5px;
+  font-weight: 800;
+  font-family: var(--font-mono, monospace);
+  white-space: nowrap;
+}
+
+html[data-theme="light"] .vx-cmp-herochip {
+  background: #FFFFFF;
+  border-color: rgba(15, 23, 42, 0.14);
+  color: #0F172A;
+}
+
+.vx-cmp-changebtn {
+  margin-top: 2px;
+  min-height: 30px;
+  padding: 4px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  background: rgba(30, 41, 59, 0.65);
+  color: #CBD5E1;
+  font-size: 11.5px;
+  font-weight: 750;
+  cursor: pointer;
+  z-index: 1;
+  transition: border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+
+.vx-cmp-changebtn:hover {
+  border-color: var(--ds-cyan);
+  color: #FFFFFF;
+}
+
+html[data-theme="light"] .vx-cmp-changebtn {
+  background: #FFFFFF;
+  color: #334155;
+  border-color: rgba(15, 23, 42, 0.16);
+}
+
+html[data-theme="light"] .vx-cmp-changebtn:hover {
+  border-color: #0284C7;
+  color: #0284C7;
+}
+
+/* Swap Order Buttons Floating Between Adjacent Cards */
+.vx-cmp-swapbar {
+  display: grid;
+  grid-template-columns: repeat(var(--vx-cmp-cols, 2), minmax(0, 1fr));
+  gap: 8px;
+  margin-top: -6px;
+}
+
+.vx-cmp-swapseam {
+  position: relative;
+  height: 18px;
+}
+
+.vx-cmp-swapbtn {
+  position: absolute;
+  right: -18px;
+  top: -10px;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.34);
+  background: #0F1A2C;
+  color: #E2E8F0;
+  font-size: 13px;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  z-index: 4;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+}
+
+.vx-cmp-swapbtn:hover {
+  border-color: var(--ds-cyan);
+  color: var(--ds-cyan);
+}
+
+html[data-theme="light"] .vx-cmp-swapbtn {
+  background: #FFFFFF;
+  color: #0F172A;
+  border-color: rgba(15, 23, 42, 0.18);
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.12);
+}
+
+/* Choose a Player Dashed Card */
+.vx-cmp-emptycard {
+  border-radius: 14px;
+  border: 1.5px dashed rgba(148, 163, 184, 0.38);
+  background: rgba(15, 25, 42, 0.38);
+  padding: 18px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  cursor: pointer;
+  color: inherit;
+  min-height: 188px;
+  transition: border-color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
+}
+
+.vx-cmp-emptycard:hover {
+  border-color: var(--ds-cyan);
+  background: rgba(56, 189, 248, 0.08);
+}
+
+html[data-theme="light"] .vx-cmp-emptycard {
+  background: rgba(248, 250, 252, 0.9);
+  border-color: rgba(15, 23, 42, 0.22);
+}
+
+.vx-cmp-emptyplus {
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.32);
+  background: rgba(30, 41, 59, 0.65);
+  display: grid;
+  place-items: center;
+  font-size: 22px;
+  font-weight: 500;
+  color: var(--ds-cyan);
+}
+
+html[data-theme="light"] .vx-cmp-emptyplus {
+  background: #FFFFFF;
+}
+
+.vx-cmp-emptycard b {
+  font-size: 13.5px;
+  font-weight: 750;
+}
+
+.vx-cmp-emptycard small {
+  font-size: 11.5px;
+  color: var(--ds-text-muted);
+}
+
+/* Quick-Pick "Compare With" Shelf (when < 2 players) */
+.vx-cmp-suggest {
+  border-radius: 14px;
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  background: rgba(13, 22, 38, 0.72);
+  overflow: hidden;
+}
+
+html[data-theme="light"] .vx-cmp-suggest {
+  background: #FFFFFF;
+  border-color: rgba(15, 23, 42, 0.12);
+}
+
+.vx-cmp-suggest-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 14px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+.vx-cmp-suggest-head h4 {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 800;
+}
+
+.vx-cmp-suggest-head small {
+  font-size: 11.5px;
+  color: var(--ds-text-muted);
+  display: block;
+  margin-top: 2px;
+}
+
+.vx-cmp-suggest-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.vx-cmp-suggest-item {
+  border: 0;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+  border-right: 1px solid rgba(148, 163, 184, 0.1);
+  background: transparent;
+  color: inherit;
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.vx-cmp-suggest-item:hover {
+  background: rgba(56, 189, 248, 0.08);
+}
+
+.vx-cmp-suggest-item img.vx-cmp-sugpic {
+  width: 36px;
+  height: 44px;
+  object-fit: cover;
+  object-position: top center;
+  border-radius: 7px;
+  flex-shrink: 0;
+}
+
+.vx-cmp-suggest-meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.vx-cmp-suggest-meta b {
+  display: block;
+  font-size: 13px;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vx-cmp-suggest-meta small {
+  font-size: 11px;
+  color: var(--ds-text-muted);
+  display: block;
+}
+
+.vx-cmp-suggest-pts {
+  font-size: 12px;
+  font-weight: 800;
+  font-family: var(--font-mono, monospace);
+  color: var(--ds-cyan);
+  white-space: nowrap;
+}
+
+/* Controls Row: Timeframe + Per 90/Totals + Category Tabs */
+.vx-cmp-controls {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -6504,21 +7021,83 @@ html[data-theme="light"] .vx-act-pricegrid .is-current strong {
   gap: 8px;
 }
 
-.vx-cmp-pospill {
-  font-size: 12px;
-  font-weight: 800;
-  padding: 5px 10px;
+.vx-cmp-tfwrap {
+  position: relative;
+}
+
+.vx-cmp-tfbtn {
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  background: rgba(15, 25, 42, 0.78);
+  color: inherit;
+  font-size: 12.5px;
+  font-weight: 750;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+html[data-theme="light"] .vx-cmp-tfbtn {
+  background: #FFFFFF;
+  border-color: rgba(15, 23, 42, 0.16);
+}
+
+.vx-cmp-tfmenu {
+  position: absolute;
+  top: calc(100% + 5px);
+  left: 0;
+  min-width: 210px;
+  z-index: 30;
+  border-radius: 11px;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  background: #0F1A2C;
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.55);
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+html[data-theme="light"] .vx-cmp-tfmenu {
+  background: #FFFFFF;
+  border-color: rgba(15, 23, 42, 0.16);
+  box-shadow: 0 14px 32px rgba(15, 23, 42, 0.18);
+}
+
+.vx-cmp-tfopt {
+  border: 0;
   border-radius: 8px;
-  background: var(--ds-cyan-soft);
+  background: transparent;
+  color: inherit;
+  padding: 8px 10px;
+  text-align: left;
+  font-size: 12.5px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.vx-cmp-tfopt:hover {
+  background: rgba(56, 189, 248, 0.12);
+}
+
+.vx-cmp-tfopt.is-on {
+  background: rgba(56, 189, 248, 0.18);
   color: var(--ds-cyan);
-  border: 1px solid rgba(56, 189, 248, 0.3);
+  font-weight: 800;
 }
 
 .vx-cmp-seg {
   display: inline-flex;
-  border-radius: 9px;
-  padding: 2px;
-  background: rgba(15, 25, 42, 0.72);
+  border-radius: 10px;
+  padding: 3px;
+  background: rgba(15, 25, 42, 0.78);
   border: 1px solid rgba(148, 163, 184, 0.22);
   gap: 2px;
 }
@@ -6529,13 +7108,14 @@ html[data-theme="light"] .vx-cmp-seg {
 
 .vx-cmp-seg button {
   min-height: 30px;
-  padding: 4px 11px;
+  padding: 4px 12px;
   border: 0;
   border-radius: 7px;
   background: transparent;
   color: var(--ds-text-muted);
   font-size: 12px;
   font-weight: 750;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -6545,23 +7125,626 @@ html[data-theme="light"] .vx-cmp-seg {
 }
 
 html[data-theme="light"] .vx-cmp-seg button.is-on {
-  color: #FFFFFF;
+  background: #FFFFFF;
+  color: #0F172A;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.12);
 }
 
-.vx-cmp-actions {
+/* Category Tabs Row */
+.vx-cmp-tabsbar {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+  padding-bottom: 2px;
+}
+
+.vx-cmp-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.vx-cmp-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.vx-cmp-tab {
+  position: relative;
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--ds-text-muted);
+  font-size: 13px;
+  font-weight: 750;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.vx-cmp-tab.is-on {
+  color: inherit;
+  font-weight: 850;
+}
+
+.vx-cmp-tab.is-on::after {
+  content: "";
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: -2px;
+  height: 2.5px;
+  border-radius: 999px;
+  background: var(--ds-cyan);
+}
+
+.vx-cmp-editbtn {
+  min-height: 32px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  background: transparent;
+  color: var(--ds-text-muted);
+  font-size: 11.5px;
+  font-weight: 750;
+  white-space: nowrap;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.vx-cmp-editbtn:hover {
+  border-color: var(--ds-cyan);
+  color: var(--ds-cyan);
+}
+
+/* Visual Proportional Stat Bar Rows */
+.vx-cmp-stats {
+  border-radius: 14px;
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  background: rgba(11, 19, 34, 0.72);
+  padding: 6px 14px;
+  display: flex;
+  flex-direction: column;
+}
+
+html[data-theme="light"] .vx-cmp-stats {
+  background: #FFFFFF;
+  border-color: rgba(15, 23, 42, 0.12);
+}
+
+.vx-cmp-statrow {
+  padding: 11px 0;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+  display: flex;
+  flex-direction: column;
   gap: 7px;
 }
 
-.vx-cmp-exportbtn {
-  min-height: 34px;
-  padding: 5px 12px;
+.vx-cmp-statrow:last-child {
+  border-bottom: 0;
+}
+
+/* 2-Player Clean Split Row (Left Value — Metric Label — Right Value) */
+.vx-cmp-stathead-2 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: 10px;
+}
+
+.vx-cmp-stathead-2 .vx-cmp-statval:first-child {
+  text-align: left;
+}
+
+.vx-cmp-stathead-2 .vx-cmp-statval:last-child {
+  text-align: right;
+}
+
+.vx-cmp-statlbl {
+  text-align: center;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ds-text-muted);
+}
+
+/* 3–4 Player Auto-Fit Stat Row Header */
+.vx-cmp-stathead-n {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.vx-cmp-statvals-n {
+  display: grid;
+  grid-template-columns: repeat(var(--vx-cmp-cols, 3), minmax(0, 1fr));
+  gap: 6px;
+  text-align: center;
+}
+
+.vx-cmp-statval {
+  font-family: var(--font-mono, monospace);
+  font-size: clamp(13px, 2vw, 15.5px);
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+
+.vx-cmp-stathead-2 .vx-cmp-statval:first-child {
+  justify-content: flex-start;
+}
+
+.vx-cmp-stathead-2 .vx-cmp-statval:last-child {
+  justify-content: flex-end;
+}
+
+.vx-cmp-statval.is-best {
+  color: #34D399;
+  font-weight: 900;
+}
+
+html[data-theme="light"] .vx-cmp-statval.is-best {
+  color: #059669;
+}
+
+.vx-cmp-valdot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.vx-cmp-track {
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  overflow: hidden;
+  display: flex;
+  gap: 2px;
+  background: rgba(148, 163, 184, 0.16);
+}
+
+.vx-cmp-segbar {
+  height: 100%;
+  min-width: 3px;
+  transition: flex-grow var(--dur-med) var(--ease-out);
+}
+
+.vx-cmp-segbar.is-muted {
+  background: rgba(148, 163, 184, 0.25);
+}
+
+/* Section Panels: Points by GW Chart & Next Fixtures */
+.vx-cmp-panel {
+  border-radius: 14px;
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  background: rgba(11, 19, 34, 0.72);
+  padding: 13px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+html[data-theme="light"] .vx-cmp-panel {
+  background: #FFFFFF;
+  border-color: rgba(15, 23, 42, 0.12);
+}
+
+.vx-cmp-panelhead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.vx-cmp-panelhead h4 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.vx-cmp-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.vx-cmp-legpill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(15, 23, 42, 0.55);
+  font-size: 11.5px;
+  font-weight: 750;
+}
+
+html[data-theme="light"] .vx-cmp-legpill {
+  background: #F8FAFC;
+  border-color: rgba(15, 23, 42, 0.14);
+}
+
+.vx-cmp-legpill b {
+  font-family: var(--font-mono, monospace);
+}
+
+/* Diverging (2 players) & Grouped (3–4 players) GW Bar Chart */
+.vx-cmp-gwchart {
+  position: relative;
+  width: 100%;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+
+.vx-cmp-gwgrid {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(18px, 1fr);
+  gap: 4px;
+  align-items: stretch;
+  min-width: 100%;
+}
+
+.vx-cmp-gwcol {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 1px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.vx-cmp-gwcol:hover,
+.vx-cmp-gwcol.is-active {
+  background: rgba(56, 189, 248, 0.12);
+}
+
+.vx-cmp-gwtop,
+.vx-cmp-gwbot {
+  width: 100%;
+  height: 54px;
+  display: flex;
+  justify-content: center;
+}
+
+.vx-cmp-gwtop {
+  align-items: flex-end;
+}
+
+.vx-cmp-gwbot {
+  align-items: flex-start;
+}
+
+.vx-cmp-gwzero {
+  width: 100%;
+  height: 1px;
+  background: rgba(148, 163, 184, 0.3);
+}
+
+.vx-cmp-gwbar {
+  width: 10px;
+  max-width: 75%;
+  border-radius: 3px 3px 0 0;
+  min-height: 2px;
+}
+
+.vx-cmp-gwbar.is-down {
+  border-radius: 0 0 3px 3px;
+}
+
+.vx-cmp-gwgroup {
+  width: 100%;
+  height: 82px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 2px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.25);
+  padding-bottom: 2px;
+}
+
+.vx-cmp-gwgroup .vx-cmp-gwbar {
+  width: 6px;
+  max-width: 24%;
+}
+
+.vx-cmp-gwlbl {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--ds-text-muted);
+  font-family: var(--font-mono, monospace);
+}
+
+.vx-cmp-gwtooltip {
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(15, 25, 42, 0.78);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  font-size: 12px;
+  font-weight: 700;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+html[data-theme="light"] .vx-cmp-gwtooltip {
+  background: #F1F5F9;
+}
+
+/* Next Fixtures Strip */
+.vx-cmp-fxrows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.vx-cmp-fxrow {
+  display: grid;
+  grid-template-columns: minmax(112px, 150px) minmax(0, 1fr) 64px;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  background: rgba(15, 25, 42, 0.45);
+}
+
+html[data-theme="light"] .vx-cmp-fxrow {
+  background: #F8FAFC;
+  border-color: rgba(15, 23, 42, 0.1);
+}
+
+.vx-cmp-fxplayer {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.vx-cmp-fxplayer img {
+  width: 28px;
+  height: 34px;
+  object-fit: cover;
+  object-position: top center;
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+
+.vx-cmp-fxplayer span {
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vx-cmp-fxchips {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.vx-cmp-fxchip {
+  padding: 4px 3px;
+  border-radius: 6px;
+  text-align: center;
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vx-cmp-fxchip small {
+  display: block;
+  font-size: 9px;
+  font-weight: 700;
+  opacity: 0.85;
+}
+
+.vx-cmp-fxxp {
+  text-align: right;
+  font-family: var(--font-mono, monospace);
+  font-size: 12.5px;
+  font-weight: 850;
+}
+
+.vx-cmp-fxxp.is-best {
+  color: #34D399;
+}
+
+html[data-theme="light"] .vx-cmp-fxxp.is-best {
+  color: #059669;
+}
+
+/* Sub-Overlay Sheets (Player Picker, Custom Metrics Editor, Snapshot PNG Preview) */
+.vx-cmp-subcard {
+  max-width: 520px;
+}
+
+.vx-cmp-subcard.is-shot {
+  max-width: 640px;
+}
+
+.vx-cmp-subbody {
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.vx-cmp-searchbar {
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(56, 189, 248, 0.42);
+  background: rgba(15, 25, 42, 0.85);
+  color: inherit;
+  font-size: 13.5px;
+  box-sizing: border-box;
+}
+
+html[data-theme="light"] .vx-cmp-searchbar {
+  background: #F8FAFC;
+  border-color: rgba(2, 132, 199, 0.35);
+}
+
+.vx-cmp-picklist {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 55dvh;
+  overflow-y: auto;
+}
+
+.vx-cmp-pickrow {
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  border-radius: 10px;
+  background: rgba(15, 25, 42, 0.56);
+  color: inherit;
+  padding: 8px 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.vx-cmp-pickrow:hover:not(:disabled) {
+  border-color: var(--ds-cyan);
+  background: rgba(56, 189, 248, 0.1);
+}
+
+.vx-cmp-pickrow:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+html[data-theme="light"] .vx-cmp-pickrow {
+  background: #FFFFFF;
+  border-color: rgba(15, 23, 42, 0.12);
+}
+
+.vx-cmp-pickrow img {
+  width: 34px;
+  height: 42px;
+  object-fit: cover;
+  object-position: top center;
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+
+.vx-cmp-pickrow-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.vx-cmp-pickrow-info b {
+  display: block;
+  font-size: 13px;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vx-cmp-pickrow-info small {
+  font-size: 11px;
+  color: var(--ds-text-muted);
+}
+
+.vx-cmp-pickrow-stat {
+  text-align: right;
+  font-family: var(--font-mono, monospace);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.vx-cmp-customgrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  max-height: 52dvh;
+  overflow-y: auto;
+}
+
+.vx-cmp-checkitem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 10px;
   border-radius: 9px;
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  background: rgba(15, 25, 42, 0.55);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+html[data-theme="light"] .vx-cmp-checkitem {
+  background: #F8FAFC;
+  border-color: rgba(15, 23, 42, 0.14);
+}
+
+.vx-cmp-checkitem input {
+  accent-color: var(--ds-cyan);
+  width: 16px;
+  height: 16px;
+}
+
+.vx-cmp-shotframe {
+  border-radius: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(7, 13, 24, 0.85);
+  padding: 8px;
+  display: flex;
+  justify-content: center;
+  max-height: 62dvh;
+  overflow: auto;
+}
+
+html[data-theme="light"] .vx-cmp-shotframe {
+  background: #F1F5F9;
+}
+
+.vx-cmp-shotframe img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 8px;
+  display: block;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.38);
+}
+
+.vx-cmp-shotactions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.vx-cmp-exportbtn {
+  min-height: 38px;
+  padding: 6px 14px;
+  border-radius: 10px;
   border: 1px solid rgba(52, 211, 153, 0.45);
   background: linear-gradient(135deg, #059669 0%, #047857 100%);
   color: #FFFFFF;
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 800;
   display: inline-flex;
   align-items: center;
@@ -6574,272 +7757,14 @@ html[data-theme="light"] .vx-cmp-seg button.is-on {
   border-color: rgba(56, 189, 248, 0.45);
 }
 
-.vx-cmp-exportbtn:hover {
-  filter: brightness(1.08);
-}
-
-.vx-cmp-exportbtn:disabled {
-  opacity: 0.45;
-  cursor: wait;
-}
-
-/* Portrait 4-Column Comparison Scroll Table */
-.vx-cmp-scroll {
-  width: 100%;
-  overflow-x: auto;
-  overflow-y: visible;
-  border-radius: 12px;
-  border: 1px solid rgba(148, 163, 184, 0.2);
-  background: rgba(11, 19, 32, 0.72);
-  -webkit-overflow-scrolling: touch;
-}
-
-html[data-theme="light"] .vx-cmp-scroll {
-  background: #FFFFFF;
-  border-color: rgba(15, 23, 42, 0.14);
-}
-
-@media (prefers-color-scheme: light) {
-  html:not([data-theme="dark"]) .vx-cmp-scroll {
-    background: #FFFFFF;
-    border-color: rgba(15, 23, 42, 0.14);
-  }
-}
-
-.vx-cmp-table {
-  width: 100%;
-  min-width: 620px;
-  border-collapse: separate;
-  border-spacing: 0;
-  table-layout: fixed;
-}
-
-.vx-cmp-table th.vx-cmp-metric-col,
-.vx-cmp-table td.vx-cmp-metric-lbl {
-  width: 128px;
-  position: sticky;
-  left: 0;
-  z-index: 3;
-  background: #0F1A2C;
-  text-align: left;
-  padding: 8px 10px;
-  font-size: 11.5px;
-  font-weight: 750;
-  color: var(--ds-text-muted);
-  border-right: 1px solid rgba(148, 163, 184, 0.18);
-}
-
-html[data-theme="light"] .vx-cmp-table th.vx-cmp-metric-col,
-html[data-theme="light"] .vx-cmp-table td.vx-cmp-metric-lbl {
-  background: #F8FAFC;
-  color: #475569;
-  border-right-color: rgba(15, 23, 42, 0.12);
-}
-
-.vx-cmp-slot-th {
-  vertical-align: top;
-  padding: 9px 7px;
-  border-bottom: 1px solid rgba(148, 163, 184, 0.2);
-  border-right: 1px solid rgba(148, 163, 184, 0.1);
-  position: relative;
-}
-
-.vx-cmp-slot-th:last-child {
-  border-right: 0;
-}
-
-.vx-cmp-playerhead {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  gap: 4px;
-  position: relative;
-}
-
-.vx-cmp-slotremove {
-  position: absolute;
-  top: -2px;
-  right: -1px;
-  width: 22px;
-  height: 22px;
-  border-radius: 6px;
-  border: 1px solid rgba(148, 163, 184, 0.28);
-  background: rgba(30, 41, 59, 0.88);
-  color: #E2E8F0;
-  font-size: 14px;
-  line-height: 1;
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-}
-
-.vx-cmp-slotremove:hover {
-  background: #DC2626;
-  border-color: #DC2626;
-  color: #FFFFFF;
-}
-
-html[data-theme="light"] .vx-cmp-slotremove {
-  background: #E2E8F0;
-  color: #0F172A;
-}
-
-.vx-cmp-playerhead img.vx-cmp-pic {
-  width: 54px;
-  height: 66px;
-  object-fit: cover;
-  object-position: top center;
-  border-radius: 9px;
-  background: rgba(30, 41, 59, 0.6);
-}
-
-.vx-cmp-playerhead b {
-  font-size: 12.5px;
-  font-weight: 800;
-  line-height: 1.15;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.vx-cmp-playerhead small {
-  font-size: 11px;
-  color: var(--ds-text-muted);
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.vx-cmp-playerhead small img {
-  width: 14px;
-  height: 14px;
-  object-fit: contain;
-}
-
-/* Search Box Inside Compare Column */
-.vx-cmp-searchbox {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  position: relative;
-  min-height: 106px;
-  justify-content: center;
-}
-
-.vx-cmp-searchbox input {
-  width: 100%;
-  min-height: 34px;
-  padding: 5px 8px;
-  border-radius: 8px;
-  border: 1px solid rgba(56, 189, 248, 0.35);
-  background: rgba(15, 25, 42, 0.9);
-  color: #F8FAFC;
-  font-size: 12px;
-  box-sizing: border-box;
-}
-
-html[data-theme="light"] .vx-cmp-searchbox input {
-  background: #F8FAFC;
-  color: #0F172A;
-  border-color: rgba(2, 132, 199, 0.35);
-}
-
-.vx-cmp-searchhint {
-  font-size: 10.5px;
-  color: var(--ds-text-muted);
-  text-align: center;
-}
-
-.vx-cmp-dropdown {
-  position: absolute;
-  top: 72px;
-  left: 0;
-  right: 0;
-  max-height: 220px;
-  overflow-y: auto;
-  z-index: 25;
-  border-radius: 10px;
-  border: 1px solid rgba(56, 189, 248, 0.4);
-  background: #0E1828;
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
-  display: flex;
-  flex-direction: column;
-}
-
-html[data-theme="light"] .vx-cmp-dropdown {
-  background: #FFFFFF;
-  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.18);
-}
-
-.vx-cmp-dropitem {
-  width: 100%;
-  border: 0;
-  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+.vx-cmp-exportbtn.is-ghost {
   background: transparent;
   color: inherit;
-  padding: 7px 8px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  text-align: left;
-  cursor: pointer;
-  font-size: 11.5px;
+  border-color: rgba(148, 163, 184, 0.3);
 }
 
-.vx-cmp-dropitem:hover {
-  background: rgba(56, 189, 248, 0.16);
-}
-
-.vx-cmp-dropitem img {
-  width: 24px;
-  height: 28px;
-  object-fit: cover;
-  border-radius: 4px;
-  flex-shrink: 0;
-}
-
-.vx-cmp-dropitem span {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-weight: 700;
-}
-
-.vx-cmp-dropitem small {
-  color: var(--ds-text-muted);
-  font-weight: 700;
-}
-
-.vx-cmp-table tbody tr:nth-child(even) td:not(.vx-cmp-metric-lbl) {
-  background: rgba(255, 255, 255, 0.02);
-}
-
-html[data-theme="light"] .vx-cmp-table tbody tr:nth-child(even) td:not(.vx-cmp-metric-lbl) {
-  background: rgba(15, 23, 42, 0.02);
-}
-
-.vx-cmp-val {
-  padding: 7px 8px;
-  text-align: center;
-  font-size: 13px;
-  font-weight: 750;
-  border-bottom: 1px solid rgba(148, 163, 184, 0.1);
-  border-right: 1px solid rgba(148, 163, 184, 0.08);
-}
-
-.vx-cmp-val.is-best {
-  background: rgba(16, 185, 129, 0.18) !important;
-  color: #34D399;
-  font-weight: 900;
-}
-
-html[data-theme="light"] .vx-cmp-val.is-best {
-  background: #DCFCE7 !important;
-  color: #065F46;
+.vx-cmp-exportbtn:hover {
+  filter: brightness(1.08);
 }
 
 /* --- 3. PLAYER PROFILE CARD (Ref: Image 2) --- */
@@ -7558,14 +8483,58 @@ html[data-theme="light"] .vx-prof-tbl th {
   .vx-prof-fdrstrip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .vx-cmp-table {
-    min-width: 560px;
+  .vx-cmp-body {
+    padding: 11px 10px 16px;
   }
-  .vx-cmp-table th.vx-cmp-metric-col,
-  .vx-cmp-table td.vx-cmp-metric-lbl {
-    width: 108px;
+  .vx-cmp-suggest-list {
+    grid-template-columns: 1fr;
+  }
+  .vx-cmp-herocard {
+    padding: 10px 5px 8px;
+  }
+  .vx-cmp-herochip {
+    padding: 2px 5px;
+    font-size: 10px;
+  }
+  .vx-cmp-fxrow {
+    grid-template-columns: minmax(76px, 98px) minmax(0, 1fr) 52px;
+    gap: 5px;
+    padding: 7px 7px;
+  }
+  .vx-cmp-fxplayer img {
+    width: 22px;
+    height: 28px;
+  }
+  .vx-cmp-fxchip {
+    font-size: 9.5px;
+    padding: 3px 2px;
+  }
+  .vx-cmp-customgrid {
+    grid-template-columns: 1fr;
+  }
+  .vx-cmp-swapbtn {
+    width: 24px;
+    height: 24px;
+    right: -15px;
     font-size: 11px;
-    padding: 6px 7px;
+  }
+  .vx-cmp-slots[data-cols="4"] {
+    gap: 5px;
+  }
+  .vx-cmp-slots[data-cols="4"] .vx-cmp-pic {
+    width: 42px;
+    height: 52px;
+  }
+  .vx-cmp-slots[data-cols="4"] .vx-cmp-heroname {
+    font-size: 11.5px;
+  }
+  .vx-cmp-slots[data-cols="4"] .vx-cmp-herosub {
+    font-size: 9.5px;
+  }
+  .vx-cmp-slots[data-cols="4"] .vx-cmp-changebtn {
+    padding: 3px 7px;
+    font-size: 10px;
+    min-height: 26px;
   }
 }
 
