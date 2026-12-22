@@ -86,6 +86,14 @@ def fixture_cell(row: dict, mode: str, config: dict, schedule: bool = False, kin
     tooltip = f"{row['team']} vs {row['opponent']} · venue {row['venue']} · VORTEX A {row['attack_fdr']:g} / D {row['defence_fdr']:g} / overall {row['overall_fdr']:g} · Official {row.get('official_fdr') or 'unknown'} · xG {row['projected_goals']:.2f} for / {row['projected_goals_against']:.2f} against · W/D/L {row['win_probability']:.0%}/{row['draw_probability']:.0%}/{row['loss_probability']:.0%} · CS {row['cs_probability']:.0%} · {row['status']} · {row.get('rest_basis','unknown')}"
     if row.get('finished'):
         tooltip += f" · FT {row.get('actual_goals_for','?')}–{row.get('actual_goals_against','?')}"
+    if kind == 'rolling-fdr-only':
+        tooltip = f"{row['team']} vs {row['opponent']} · venue {row['venue']} · VORTEX A {row['attack_fdr']:g} / D {row['defence_fdr']:g} / overall {row['overall_fdr']:g} · Official {row.get('official_fdr') or 'unknown'} · xG {row['projected_goals']:.2f} for / {row['projected_goals_against']:.2f} against · CS {row['cs_probability']:.0%}"
+        label = f"{row['opponent']} [{row['venue']}]"
+        return (
+            f'<button class="fixture fdr-only-card{" played" if row.get("finished") else ""}" '
+            f'data-tip="{html.escape(tooltip, quote=True)}" aria-label="{html.escape(tooltip, quote=True)}">'
+            f'<b>{html.escape(label)}</b><span class="fdr-value {colour}">{metric_text("fdr", shown_value)}</span></button>'
+        )
     content = f'<b>{html.escape(label)}</b><span class="fdr-value">{metric_text(metric, shown_value)}</span>'
     if kind == 'rolling':
         content += f'<span class="stack-metric {metric_band("cs", row["cs_probability"])}">{metric_text("cs", row["cs_probability"])}</span>'
@@ -110,6 +118,22 @@ def rolling_table(payload, weeks, assets, config, mode, interactive=False):
     """Eight-GW broadcast board: separate FDR, goals and CS columns per week."""
     from .views import next_gameweek
     current = next_gameweek(payload)
+    colgroup = ''
+    if interactive:
+        w_team = 9.5
+        w_fdr, w_xg, w_cs = 7.6, 2.6, 2.9
+        w_avg = (3.4, 3.8, 4.4)
+        total_w = w_team + len(weeks) * (w_fdr + w_xg + w_cs) + sum(w_avg)
+        cols = [f'<col class="col-team" style="width:{w_team * 100 / total_w:.2f}%">']
+        for week in weeks:
+            grp = f' data-rotation-group="{week}"'
+            cols.append(f'<col class="col-fdr"{grp} style="width:{w_fdr * 100 / total_w:.2f}%">')
+            cols.append(f'<col class="col-xg"{grp} style="width:{w_xg * 100 / total_w:.2f}%">')
+            cols.append(f'<col class="col-cs"{grp} style="width:{w_cs * 100 / total_w:.2f}%">')
+        for cls, wv in (('col-avg-xg', w_avg[0]), ('col-avg-cs', w_avg[1]), ('col-avg-fdr', w_avg[2])):
+            cols.append(f'<col class="{cls}" data-rotation-group="summary" style="width:{wv * 100 / total_w:.2f}%">')
+        colgroup = '<colgroup>' + ''.join(cols) + '</colgroup>'
+
     club_label = '<button type="button" data-sort="name" aria-label="Sort by club name">Club</button>' if interactive else f'RANK / CLUB / {len(payload["teams"])}'
     head = f'<thead><tr><th rowspan="2" scope="col" class="team">{club_label}</th>'
     for week in weeks:
@@ -119,12 +143,12 @@ def rolling_table(payload, weeks, assets, config, mode, interactive=False):
         head += f'<th colspan="3" class="gw-head {"current" if week==current else ""}"{group}>{label}</th>'
     if interactive:
         head += ''.join(
-            f'<th class="avg{" summary-start" if key=="goals" else ""}" scope="col" rowspan="2" data-rotation-group="summary">'
+            f'<th class="avg{" summary-start" if key=="goals" else ""}{" avg-fdr-head" if key=="fdr" else " avg-plain-head"}" scope="col" rowspan="2" data-rotation-group="summary">'
             f'<button type="button" data-sort="{key}">{label}</button></th>'
-            for key, label in (("goals", "Σ<br>xG"), ("cs", "Avg<br>CS%"), ("fdr", "Avg<br>FDR"))
+            for key, label in (("goals", "Avg<br>xG"), ("cs", "Avg<br>CS%"), ("fdr", "Avg<br>FDR"))
         ) + '</tr><tr>'
         head += ''.join(
-            f'<th scope="col" class="{"gw-start" if key=="fdr" else ""}" data-rotation-group="{week}">'
+            f'<th scope="col" class="{"gw-start col-fdr-h" if key=="fdr" else "col-xg-h" if key=="goals" else "col-cs-h"}" data-rotation-group="{week}">'
             f'<button type="button" data-sort="{key}{week}">{label}</button></th>'
             for week in weeks
             for key, label in (("fdr", "FDR"), ("goals", "xG"), ("cs", "CS%"))
@@ -149,28 +173,44 @@ def rolling_table(payload, weeks, assets, config, mode, interactive=False):
                 games = [r for r in rows if r["gameweek"] == week]
                 ratings = [rating(r,mode) for r in games if rating(r,mode) is not None]
                 for key, value in (("fdr",mean(ratings) if ratings else None),
-                                   ("goals",sum(r["projected_goals"] for r in games) if games else None),
+                                   ("goals",mean(r["projected_goals"] for r in games) if games else None),
                                    ("cs",mean(r["cs_probability"] for r in games) if games else None)):
                     sort_attrs += f' data-{key}{week}="{value if value is not None else ""}"'
-        line = f'<tr data-team="{team["id"]}" data-name="{html.escape(team["name"],quote=True)}" data-fdr="{avg if avg is not None else ("" if interactive else 99)}" data-goals="{goals if goals is not None else ("" if interactive else -1)}" data-cs="{cs if cs is not None else ("" if interactive else -1)}"{sort_attrs}><th class="team" scope="row"><span class="rank" aria-hidden="true"></span>{logo}<span>{html.escape(team["name"])}</span></th>'
+        goals_attr = (avg_goals if interactive else goals)
+        line = (
+            f'<tr data-team="{team["id"]}" data-name="{html.escape(team["name"],quote=True)}" '
+            f'data-fdr="{avg if avg is not None else ("" if interactive else 99)}" '
+            f'data-goals="{goals_attr if goals_attr is not None else ("" if interactive else -1)}" '
+            f'data-cs="{cs if cs is not None else ("" if interactive else -1)}"{sort_attrs}>'
+            f'<th class="team" scope="row"><span class="rank" aria-hidden="true"></span>{logo}<span>{html.escape(team["name"])}</span></th>'
+        )
         for week in weeks:
             group = f' data-rotation-group="{week}"' if interactive else ''
             games = sorted((r for r in rows if r['gameweek']==week),key=lambda r:r.get('kickoff') or '')
             if not games:
                 cal = next((c for c in payload.get('calendar',[]) if c['team_id']==team['id'] and c['gameweek']==week),{})
-                label = 'TBC' if cal.get('unassigned_fixture_ids') else 'BLANK'
-                line += f'<td colspan="3" class="blank gw-start {label.lower()}"{group}>{label}</td>'
+                label = ('-' if interactive else 'BLANK') if not cal.get('unassigned_fixture_ids') else 'TBC'
+                line += f'<td colspan="3" class="blank gw-start {label.lower() if label!="-" else "dash"}"{group}>{label}</td>'
                 continue
             n = len(games)
-            line += f'<td class="rolling-metric gw-start" data-count="{n}"{group}>' + ''.join(fixture_cell(r,mode,config,kind='rolling-fdr') for r in games) + '</td>'
+            fdr_kind = 'rolling-fdr-only' if interactive else 'rolling-fdr'
+            line += f'<td class="rolling-metric gw-start col-fdr-cell" data-count="{n}"{group}>' + ''.join(fixture_cell(r,mode,config,kind=fdr_kind) for r in games) + '</td>'
             for metric, key in (('goals','projected_goals'),('cs','cs_probability')):
-                line += f'<td class="rolling-metric" data-count="{n}"{group}>' + ''.join(f'<span class="number {metric_band(metric,r[key])}">{metric_text(metric,r[key])}</span>' for r in games) + '</td>'
-        summaries = (('goals',goals,avg_goals),('cs',cs,cs),('fdr',avg,avg)) if interactive else (('fdr',avg,avg),('goals',goals,avg_goals),('cs',cs,cs))
-        group = ' data-rotation-group="summary"' if interactive else ''
-        for index,(metric,value,band_value) in enumerate(summaries):
-            line += f'<td class="avg {"summary-start" if index==0 else ""} {metric_band(metric,band_value)}"{group}>{metric_text(metric,value)}</td>'
+                if interactive:
+                    line += f'<td class="rolling-metric" data-count="{n}"{group}>' + ''.join(f'<span class="number metric-plain">{metric_text(metric,r[key])}</span>' for r in games) + '</td>'
+                else:
+                    line += f'<td class="rolling-metric" data-count="{n}"{group}>' + ''.join(f'<span class="number {metric_band(metric,r[key])}">{metric_text(metric,r[key])}</span>' for r in games) + '</td>'
+        if interactive:
+            summaries = (('goals', avg_goals, None), ('cs', cs, None), ('fdr', avg, metric_band('fdr', avg)))
+            for index, (metric, value, band_cls) in enumerate(summaries):
+                extra_cls = f'avg-fdr {band_cls}' if band_cls else 'avg-plain'
+                line += f'<td class="avg {"summary-start " if index==0 else ""}{extra_cls}" data-rotation-group="summary">{metric_text(metric, value)}</td>'
+        else:
+            summaries = (('fdr',avg,avg),('goals',goals,avg_goals),('cs',cs,cs))
+            for index,(metric,value,band_value) in enumerate(summaries):
+                line += f'<td class="avg {"summary-start" if index==0 else ""} {metric_band(metric,band_value)}">{metric_text(metric,value)}</td>'
         body.append(line+'</tr>')
-    return '<table class="rolling-grid">'+head+''.join(body)+'</tbody></table>'
+    return '<table class="rolling-grid' + (' vxDetailGrid' if interactive else '') + '">' + colgroup + head + ''.join(body) + '</tbody></table>'
 
 
 def insights_table(payload, weeks, assets):
@@ -240,6 +280,69 @@ def insights_table(payload, weeks, assets):
     return '<table class="rolling-grid vxTenWeekGrid"><thead><tr>' + head_top + '</tr><tr>' + head_sub + '</tr></thead><tbody>' + ''.join(body) + '</tbody></table>'
 
 
+def average_table(payload, weeks, assets, mode='overall'):
+    """Easiest-fixture run view sorted by Average FDR, without xG/CS% clutter."""
+    index = {}
+    for row in payload["rows"]:
+        index.setdefault((row["team_id"], row["gameweek"]), []).append(row)
+
+    n_weeks = max(1, len(weeks))
+    w_team, w_tier, w_gw, w_avg = 12.0, 10.5, round((100.0 - 12.0 - 10.5 - 8.0) / n_weeks, 2), 8.0
+    colgroup = (
+        '<colgroup>'
+        f'<col class="col-team" style="width:{w_team:.2f}%">'
+        f'<col class="col-tier" style="width:{w_tier:.2f}%">'
+        + ''.join(f'<col class="col-gw" style="width:{w_gw:.2f}%">' for _ in weeks)
+        + f'<col class="col-avg-fdr" style="width:{w_avg:.2f}%">'
+        '</colgroup>'
+    )
+    head = (
+        '<thead><tr>'
+        '<th scope="col" class="team"><button type="button" data-sort="name" aria-label="Sort by club name">Club</button></th>'
+        '<th scope="col" class="tier-head"><button type="button" data-sort="easy" aria-label="Sort by easy fixture count">Easy Run</button></th>'
+        + ''.join(f'<th scope="col"><button type="button" data-sort="fdr{w}" aria-label="Sort by GW {w} FDR">GW {w}</button></th>' for w in weeks)
+        + '<th scope="col" class="avg avg-fdr-head"><button type="button" data-sort="fdr" aria-label="Sort by average FDR">Avg FDR</button></th>'
+        '</tr></thead>'
+    )
+    body = []
+    for team in ordered_teams(payload, weeks, "rolling", mode):
+        tid, name = team["id"], html.escape(team["name"], quote=True)
+        window = {week: sorted(index.get((tid, week), []), key=lambda row: row["kickoff"] or "") for week in weeks}
+        fixtures = [row for games in window.values() for row in games]
+        vals = [rating(r, mode) for r in fixtures if rating(r, mode) is not None]
+        avg_fdr = mean(vals) if vals else None
+        easy_count = sum(1 for r in fixtures if metric_band("fdr", rating(r, mode)) in ("green", "cyan"))
+        total_fx = len(fixtures)
+        tier_band = metric_band("fdr", avg_fdr)
+        tier_label = {"green": "Easiest", "cyan": "Good", "grey": "Balanced", "red": "Tough"}.get(tier_band, "—")
+        attrs = f' data-fdr="{avg_fdr if avg_fdr is not None else ""}" data-easy="{easy_count}" data-goals="0" data-cs="0"'
+        for week, games in window.items():
+            fdr_w = mean(rating(r, mode) for r in games if rating(r, mode) is not None) if games else None
+            attrs += f' data-fdr{week}="{fdr_w if fdr_w is not None else ""}"'
+        badge = assets["badges"].get(str(tid))
+        logo = f'<img src="{badge}" alt="">' if badge else ""
+        parts = [
+            f'<tr data-team="{tid}" data-name="{name}"{attrs}>'
+            f'<th scope="row" class="team"><span class="rank" aria-hidden="true"></span>{logo}<span>{name}</span></th>'
+            f'<td class="avg-tier"><span class="tier-pill {tier_band}">{tier_label}</span><small>{easy_count}/{total_fx} Easy</small></td>'
+        ]
+        for week, games in window.items():
+            if not games:
+                parts.append('<td class="blank dash">-</td>')
+                continue
+            cards = ''.join(
+                f'<div class="avg-gw-card" title="{html.escape(r["team"], quote=True)} vs {html.escape(r["opponent"], quote=True)} ({html.escape(r["venue"])}) · FDR {metric_text("fdr", rating(r, mode))}">'
+                f'<b>{html.escape(r["opponent"])} [{html.escape(r["venue"])}]</b>'
+                f'<span class="fdr-value {metric_band("fdr", rating(r, mode))}">{metric_text("fdr", rating(r, mode))}</span>'
+                f'</div>'
+                for r in games
+            )
+            parts.append(f'<td>{cards}</td>')
+        parts.append(f'<td class="avg avg-fdr {tier_band}">{metric_text("fdr", avg_fdr)}</td>')
+        body.append(''.join(parts) + '</tr>')
+    return '<table class="rolling-grid avg-fdr-grid">' + colgroup + head + '<tbody>' + ''.join(body) + '</tbody></table>'
+
+
 def table(payload: dict, weeks: list[int], assets: dict, config: dict, kind: str = 'rolling', mode: str = 'overall') -> str:
     """Three coordinated views, honest summaries and stable identities after sorting."""
     from .views import eligible, next_gameweek
@@ -296,8 +399,225 @@ def competition_label(kind, event):
             'BREAK':'BRK'}.get(kind,'TBD')
 
 
+def _interactive_calendar_table(payload, weeks, assets, mode):
+    """Chronological round-based All Competitions board matching Detailed Grid + Rest Days."""
+    rows = [r for r in payload['rows'] if r['gameweek'] in weeks and r.get('kickoff')]
+    known = payload.get('supplemental_schedule', {}).get('events', [])
+    if not rows:
+        return '<p class="empty">Upcoming competition schedule unavailable.</p>'
+
+    first = min(instant(r['kickoff']).date() for r in rows)
+    last = max(instant(r['kickoff']).date() for r in rows)
+
+    slots = []
+    for w in weeks:
+        w_rows = [r for r in rows if r['gameweek'] == w]
+        if not w_rows:
+            continue
+        dates = sorted({instant(r['kickoff']).date() for r in w_rows})
+        sub = f'{dates[0]:%d.%m}' if dates[0] == dates[-1] else f'{dates[0]:%d}–{dates[-1]:%d.%m}'
+        slots.append({
+            'kind': 'PL',
+            'gw': w,
+            'label': f'GW {w}',
+            'sub': sub,
+            'start_d': dates[0],
+            'end_d': dates[-1],
+            'start_dt': min(instant(r['kickoff']) for r in w_rows),
+            'end_dt': max(instant(r['kickoff']) for r in w_rows),
+            'pl_rows': w_rows,
+            'cup_events': [],
+        })
+
+    # Cluster non-PL competition events within the window into chronological cup/Euro rounds
+    cup_raw = []
+    for e in known:
+        if e.get('type') in ('INTERNATIONAL', 'BREAK'):
+            continue
+        ko = instant(e['start_utc'])
+        d = ko.date()
+        if first - timedelta(days=2) <= d <= last + timedelta(days=2):
+            code = competition_label(e['type'], e)
+            disp_code = 'FA' if code == 'FAC' else code
+            cup_raw.append((d, ko, disp_code, e))
+    cup_raw.sort(key=lambda x: (x[1], x[2]))
+
+    # Group consecutive cup events into rounds (European cluster vs Domestic cup cluster separated by >2 days or different comp family)
+    cup_groups = []
+    for d, ko, disp_code, ev in cup_raw:
+        fam = 'EUR' if disp_code in ('UCL', 'UEL', 'UEC', 'EUR') else disp_code
+        if (
+            cup_groups
+            and cup_groups[-1]['fam'] == fam
+            and (d - cup_groups[-1]['end_d']).days <= 3
+        ):
+            cup_groups[-1]['end_d'] = max(cup_groups[-1]['end_d'], d)
+            cup_groups[-1]['start_dt'] = min(cup_groups[-1]['start_dt'], ko)
+            cup_groups[-1]['end_dt'] = max(cup_groups[-1]['end_dt'], ko)
+            cup_groups[-1]['codes'].add(disp_code)
+            cup_groups[-1]['events'].append((disp_code, ev))
+        else:
+            cup_groups.append({
+                'fam': fam,
+                'start_d': d,
+                'end_d': d,
+                'start_dt': ko,
+                'end_dt': ko,
+                'codes': {disp_code},
+                'events': [(disp_code, ev)],
+            })
+
+    for cg in cup_groups:
+        codes = sorted(cg['codes'], key=lambda c: {'UCL': 0, 'UEL': 1, 'UEC': 2, 'FA': 3, 'EFL': 4}.get(c, 5))
+        label = '/'.join(codes[:2]) if len(codes) <= 2 else 'EUR/CUP'
+        sub = f'{cg["start_d"]:%d.%m}' if cg['start_d'] == cg['end_d'] else f'{cg["start_d"]:%d}–{cg["end_d"]:%d.%m}'
+        slots.append({
+            'kind': 'CUP',
+            'gw': None,
+            'label': label,
+            'sub': sub,
+            'start_d': cg['start_d'],
+            'end_d': cg['end_d'],
+            'start_dt': cg['start_dt'],
+            'end_dt': cg['end_dt'],
+            'pl_rows': [],
+            'cup_events': cg['events'],
+        })
+
+    slots.sort(key=lambda s: (s['start_dt'], 0 if s['kind'] == 'PL' else 1))
+
+    n_slots = max(1, len(slots))
+    w_team, w_avg_xg, w_avg_cs, w_avg_fdr = 10.5, 3.8, 4.0, 4.6
+    w_slot = round((100.0 - w_team - w_avg_xg - w_avg_cs - w_avg_fdr) / n_slots, 2)
+    colgroup = (
+        '<colgroup>'
+        f'<col class="col-team" style="width:{w_team:.2f}%">'
+        + ''.join(f'<col class="col-cal-slot" style="width:{w_slot:.2f}%">' for _ in slots)
+        + f'<col class="col-avg-xg" style="width:{w_avg_xg:.2f}%">'
+        + f'<col class="col-avg-cs" style="width:{w_avg_cs:.2f}%">'
+        + f'<col class="col-avg-fdr" style="width:{w_avg_fdr:.2f}%">'
+        '</colgroup>'
+    )
+
+    header = '<thead><tr><th class="team" scope="col"><button type="button" data-sort="name" aria-label="Sort by club name">Club</button></th>'
+    for idx, sl in enumerate(slots):
+        cls = 'cup-slot-head' if sl['kind'] == 'CUP' else 'pl-slot-head'
+        header += (
+            f'<th scope="col" class="{cls}"><button type="button" data-sort="c{idx}" '
+            f'aria-label="Sort by {html.escape(sl["label"], quote=True)}">{html.escape(sl["label"])}<small>{html.escape(sl["sub"])}</small></button></th>'
+        )
+    header += (
+        '<th class="avg summary-start avg-plain-head" scope="col"><button type="button" data-sort="goals" aria-label="Sort by average projected goals">Avg<br>xG</button></th>'
+        '<th class="avg avg-plain-head" scope="col"><button type="button" data-sort="cs" aria-label="Sort by average clean-sheet odds">Avg<br>CS%</button></th>'
+        '<th class="avg avg-fdr-head" scope="col"><button type="button" data-sort="fdr" aria-label="Sort by average FDR">Avg<br>FDR</button></th>'
+    )
+
+    body = []
+    for t in ordered_teams(payload, weeks, 'rolling', mode):
+        tid = t['id']
+        tcode = t.get('short_name')
+        badge = assets['badges'].get(str(tid))
+        logo = f'<img src="{badge}" alt="">' if badge else ''
+        name = html.escape(t['name'])
+        teamrows = [r for r in rows if r['team_id'] == tid]
+        avg_fdr = mean(rating(r, mode) for r in teamrows if rating(r, mode) is not None) if teamrows else None
+        avg_goals = mean(r['projected_goals'] for r in teamrows) if teamrows else None
+        avg_cs = mean(r['cs_probability'] for r in teamrows) if teamrows else None
+
+        # Complete chronological match timeline across PL + supplemental competitions
+        all_matches = sorted(
+            [(instant(r['kickoff']), f'PL {r["opponent"]} [{r["venue"]}]') for r in teamrows]
+            + [(instant(ev['start_utc']), f'{disp_code} {ev.get("opponent_code") or ev.get("opponent","")}')
+               for _, _, disp_code, ev in cup_raw if tcode in ev.get('team_codes', [])],
+            key=lambda x: x[0],
+        )
+
+        slot_attrs = ''
+        cells_html = []
+        shown_gaps = set()
+        for idx, sl in enumerate(slots):
+            if sl['kind'] == 'PL':
+                games = sorted([r for r in sl['pl_rows'] if r['team_id'] == tid], key=lambda r: r['kickoff'] or '')
+                if games:
+                    vals = [rating(r, mode) for r in games if rating(r, mode) is not None]
+                    slot_attrs += f' data-c{idx}="{mean(vals) if vals else ""}"'
+                    cards = ''.join(
+                        f'<div class="cal-pl-card" title="{html.escape(t["name"], quote=True)} vs {html.escape(r["opponent"], quote=True)} ({html.escape(r["venue"])}) · FDR {metric_text("fdr", rating(r, mode))} · xG {metric_text("goals", r["projected_goals"])} · CS {metric_text("cs", r["cs_probability"])}">'
+                        f'<div class="cal-pl-top"><b>{html.escape(r["opponent"])}[{html.escape(r["venue"])}]</b>'
+                        f'<span class="fdr-value {metric_band("fdr", rating(r, mode))}">{metric_text("fdr", rating(r, mode))}</span></div>'
+                        f'<div class="cal-pl-sub"><span>{metric_text("goals", r["projected_goals"])}</span>'
+                        f'<span class="cal-sep">|</span>'
+                        f'<span>{metric_text("cs", r["cs_probability"])}</span></div>'
+                        f'</div>'
+                        for r in games
+                    )
+                    cells_html.append(f'<td class="day cal-pl-td">{cards}</td>')
+                    continue
+
+            # Cup/Europe slot or blank PL slot: check cup events for this club
+            team_cups = [(disp_code, ev) for disp_code, ev in sl['cup_events'] if tcode in ev.get('team_codes', [])]
+            if team_cups:
+                slot_attrs += f' data-c{idx}="0.5"'
+                cup_cards = []
+                for disp_code, ev in team_cups:
+                    opponent = str(ev.get('opponent') or '').strip()
+                    code = str(ev.get('opponent_code') or '').strip().upper()
+                    if len(code) != 3 or not code.isalnum():
+                        code = ''.join(ch for ch in opponent.upper() if ch.isalnum())[:3] or 'TBC'
+                    venue = ev.get('venue')
+                    matchup = html.escape(code + (f'[{venue}]' if venue in ('H', 'A', 'N') else ''))
+                    tip = html.escape(f'{disp_code} · {opponent or code} ({venue}) · {ev["start_utc"][:16].replace("T", " ")} UTC', quote=True)
+                    cup_cards.append(
+                        f'<span class="day-card event" data-type="{html.escape(ev["type"], quote=True)}" data-competition="{html.escape(disp_code, quote=True)}" title="{tip}">'
+                        f'<span class="cup-head"><b>{matchup}</b></span>'
+                        f'<span class="cup-label">{html.escape(disp_code)}</span>'
+                        f'</span>'
+                    )
+                cells_html.append('<td class="day cal-cup-td">' + ''.join(cup_cards) + '</td>')
+                continue
+
+            # Check actual rest days between surrounding matches across ALL competitions
+            before = [m for m in all_matches if m[0] < sl['start_dt']]
+            after = [m for m in all_matches if m[0] > sl['end_dt']]
+            if before and after:
+                prev_ko, prev_lbl = before[-1]
+                next_ko, next_lbl = after[0]
+                gap_key = (prev_ko, next_ko)
+                gap_days = (next_ko - prev_ko).total_seconds() / 86400.0
+                if gap_days >= 4.0 and gap_key not in shown_gaps:
+                    shown_gaps.add(gap_key)
+                    days_int = int(round(gap_days))
+                    rest_cls = 'rest5' if gap_days >= 6.0 else 'rest4'
+                    slot_attrs += f' data-c{idx}="{10 + gap_days:.1f}"'
+                    tip = html.escape(f'{gap_days:.1f} days rest ({prev_lbl} -> {next_lbl})', quote=True)
+                    cells_html.append(
+                        f'<td class="day cal-rest-td"><span class="rest-block {rest_cls}" title="{tip}">Rest {days_int} days</span></td>'
+                    )
+                    continue
+            slot_attrs += f' data-c{idx}=""'
+            cells_html.append('<td class="day blank dash">-</td>')
+
+        line = (
+            f'<tr data-team="{tid}" data-name="{name}" '
+            f'data-fdr="{avg_fdr if avg_fdr is not None else ""}" '
+            f'data-goals="{avg_goals if avg_goals is not None else ""}" '
+            f'data-cs="{avg_cs if avg_cs is not None else ""}"{slot_attrs}>'
+            f'<th class="team" scope="row"><span class="rank" aria-hidden="true"></span>{logo}<span>{name}</span></th>'
+            + ''.join(cells_html)
+            + f'<td class="avg summary-start avg-plain">{metric_text("goals", avg_goals)}</td>'
+            + f'<td class="avg avg-plain">{metric_text("cs", avg_cs)}</td>'
+            + f'<td class="avg avg-fdr {metric_band("fdr", avg_fdr)}">{metric_text("fdr", avg_fdr)}</td>'
+            + '</tr>'
+        )
+        body.append(line)
+
+    return '<table class="rolling-grid date-grid calendar-grid">' + colgroup + header + '</tr></thead><tbody>' + ''.join(body) + '</tbody></table>'
+
+
 def calendar_table(payload, weeks, assets, config, kind, mode, interactive=False):
     """Chronological match-day and recovery boards, from verified dates only."""
+    if interactive and kind == 'calendar':
+        return _interactive_calendar_table(payload, weeks, assets, mode)
     rows = [r for r in payload['rows'] if r['gameweek'] in weeks and r.get('kickoff')]
     if rows:
         first = min(instant(r['kickoff']).date() for r in rows)
@@ -321,23 +641,13 @@ def calendar_table(payload, weeks, assets, config, kind, mode, interactive=False
                 by_day.setdefault((t['id'],day),[]).append((e['type'],e))
     if kind=='calendar':
         dates = [d for d in dates if any(k[1]==d for k in by_day)]
-    if interactive:
-        header = '<thead><tr><th class="team" scope="col"><button type="button" data-sort="name" aria-label="Sort by club name">Club</button></th>'
-        for idx, d in enumerate(dates):
-            gws = sorted({r['gameweek'] for r in rows if instant(r['kickoff']).date()==d})
-            head = ' / '.join('GW'+str(g) for g in gws) if gws else 'CUP/EUR'
-            header += f'<th scope="col"><button type="button" data-sort="d{idx}" aria-label="Sort by {d:%d.%m}">{d:%d.%m}<br><small>{head}</small></button></th>'
-        if not dates:
-            header += '<th scope="col">DATES UNAVAILABLE</th>'
-        header += '<th class="avg summary-start" scope="col"><button type="button" data-sort="fdr" aria-label="Sort by average FDR">Avg<br>FDR</button></th>'
-    else:
-        header = '<thead><tr><th class="team">RANK / CLUB / '+str(len(payload['teams']))+'</th>'
-        for d in dates:
-            gws=sorted({r['gameweek'] for r in rows if instant(r['kickoff']).date()==d})
-            head=' / '.join('GW'+str(g) for g in gws) if gws else 'CUP/EUR'
-            header+=f'<th>{d:%d.%m}<br>{head}</th>'
-        if not dates:
-            header+='<th>DATES UNAVAILABLE</th>'
+    header = '<thead><tr><th class="team">RANK / CLUB / '+str(len(payload['teams']))+'</th>'
+    for d in dates:
+        gws=sorted({r['gameweek'] for r in rows if instant(r['kickoff']).date()==d})
+        head=' / '.join('GW'+str(g) for g in gws) if gws else 'CUP/EUR'
+        header+=f'<th>{d:%d.%m}<br>{head}</th>'
+    if not dates:
+        header+='<th>DATES UNAVAILABLE</th>'
     body=[]
     for rank,t in enumerate(ordered_teams(payload,weeks,'rolling',mode),1):
         badge=assets['badges'].get(str(t['id']))
@@ -346,13 +656,7 @@ def calendar_table(payload, weeks, assets, config, kind, mode, interactive=False
         teamrows=[r for r in rows if r['team_id']==t['id']]
         avg_val=mean(r['overall_fdr'] for r in teamrows) if teamrows else None
         avg=avg_val if avg_val is not None else 99
-        day_attrs = ''
-        if interactive:
-            for idx, d in enumerate(dates):
-                pl_vals = [rating(r, mode) for k, r in by_day.get((t['id'], d), []) if k == 'PL' and rating(r, mode) is not None]
-                d_val = mean(pl_vals) if pl_vals else (8 if by_day.get((t['id'], d)) else '')
-                day_attrs += f' data-d{idx}="{d_val}"'
-        line=f'<tr data-team="{t["id"]}" data-name="{html.escape(t["name"],quote=True)}" data-fdr="{avg_val if interactive and avg_val is not None else ("" if interactive else avg)}" data-goals="0" data-cs="0"{day_attrs}><th class="team" scope="row"><span class="rank">{rank:02d}</span>{logo}<span>{name}</span></th>'
+        line=f'<tr data-team="{t["id"]}" data-name="{html.escape(t["name"],quote=True)}" data-fdr="{avg}" data-goals="0" data-cs="0"><th class="team"><span class="rank">{rank:02d}</span>{logo}<span>{name}</span></th>'
         matchdays=sorted(d for d in dates if any(k not in ('INTERNATIONAL','BREAK') for k,r in by_day.get((t['id'],d),[])))
         for d in dates:
             items=by_day.get((t['id'],d),[])
@@ -367,8 +671,6 @@ def calendar_table(payload, weeks, assets, config, kind, mode, interactive=False
                             content.append(f'<span class="day-card {metric_band("fdr",value)}">{html.escape(r["opponent"])} [{html.escape(r["venue"])}]<br>{metric_text("fdr",value)}</span>')
                     else:
                         label = competition_label(k, r)
-                        # Prefer provider-supplied three-letter opponent code. If absent,
-                        # use a deterministic visible abbreviation; full identity in tooltip.
                         opponent = str(r.get('opponent') or '').strip()
                         code = str(r.get('opponent_code') or '').strip().upper()
                         if len(code)!=3 or not code.isalnum():
@@ -390,21 +692,16 @@ def calendar_table(payload, weeks, assets, config, kind, mode, interactive=False
                 else:
                     line+='<td class="day blank">—</td>'
             else:
-                # A calendar cell without a PL match is not proof of a cup or rest.
-                # Only full-day, source-asserted club coverage confirms no club fixture.
                 covered = any(c.get('team_code') == t.get('short_name')
                               and instant(c['from_utc']).date() <= d
                               and instant(c['from_utc']) <= instant(d.isoformat()+'T00:00:00Z')
                               and instant(c['through_utc']) >= instant((d+timedelta(days=1)).isoformat()+'T00:00:00Z')
                               for c in payload.get('supplemental_schedule',{}).get('complete_club_coverage',[]))
-                # REST here means no scheduled club match, not measured player recovery.
                 label = 'REST' if covered else 'TBD'
                 tip = 'Verified coverage: no scheduled club match' if covered else 'No verified match; other competitions unknown'
                 line+=f'<td class="day blank" title="{tip}">{label}</td>'
         if not dates:
             line+='<td class="blank">DATE TBC</td>'
-        if interactive:
-            line+=f'<td class="avg summary-start {metric_band("fdr", avg_val)}">{metric_text("fdr", avg_val)}</td>'
         body.append(line+'</tr>')
     return '<table class="date-grid calendar-grid">'+header+'</tr></thead><tbody>'+''.join(body)+'</tbody></table>'
 

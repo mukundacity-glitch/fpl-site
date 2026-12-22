@@ -567,7 +567,7 @@
         }
         if (typeof window.vxInsightsWeek === 'function' && typeof window.vxDashFdrLoad === 'function') {
           const wk = window.vxInsightsWeek();
-          if (wk != null) window.vxDashFdrLoad(wk, 6, `insights:${wk}:6`, false, 'insights');
+          if (wk != null) window.vxDashFdrLoad(wk, 6, `rolling:${wk}:6`, false, 'rolling');
         }
       } catch (_e) {}
     };

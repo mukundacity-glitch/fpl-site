@@ -230,3 +230,122 @@ def enrich(rows: list[dict], fixtures: list[dict], teams: list[dict], supplement
         lower = previous or kickoff
         row['schedule_events'] = [e for e in relevant if instant(e['start_utc']) <= kickoff and instant(e.get('end_utc') or e['start_utc']) >= lower]
     return rows
+
+
+_ESPN_COMPETITIONS = (
+    ('uefa.champions', 'EUROPE', 'UCL'),
+    ('uefa.europa', 'EUROPE', 'UEL'),
+    ('uefa.europa.conf', 'EUROPE', 'UEC'),
+    ('eng.fa', 'FA_CUP', 'FA'),
+    ('eng.league_cup', 'LEAGUE_CUP', 'EFL'),
+)
+_ESPN_ABBR_FALLBACK = {
+    'ARS': 'ARS', 'AVL': 'AVL', 'BOU': 'BOU', 'BRE': 'BRE', 'BHA': 'BHA',
+    'CHE': 'CHE', 'COV': 'COV', 'CRY': 'CRY', 'EVE': 'EVE', 'FUL': 'FUL',
+    'HUL': 'HUL', 'IPS': 'IPS', 'LEE': 'LEE', 'LIV': 'LIV', 'MNC': 'MCI',
+    'MCI': 'MCI', 'MAN': 'MUN', 'MUN': 'MUN', 'NEW': 'NEW', 'NFO': 'NFO',
+    'TOT': 'TOT', 'SUN': 'SUN', 'BUR': 'BUR', 'WHU': 'WHU', 'WOL': 'WOL',
+    'LEI': 'LEI',
+}
+_ESPN_CACHE: dict[tuple[str, str], tuple[float, list[dict]]] = {}
+
+
+def fetch_espn_competitions(teams: list[dict], start_dt: datetime, end_dt: datetime, *, ttl_seconds: int = 1800) -> list[dict]:
+    """Fetch upcoming UCL/UEL/UEC/FA/EFL club events from ESPN public scoreboards."""
+    import json
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+    from urllib.request import Request, urlopen
+
+    months: list[str] = []
+    cur_y, cur_m = start_dt.year, start_dt.month
+    while (cur_y, cur_m) <= (end_dt.year, end_dt.month):
+        months.append(f'{cur_y:04d}{cur_m:02d}')
+        if cur_m == 12:
+            cur_y += 1
+            cur_m = 1
+        else:
+            cur_m += 1
+    if not months:
+        return []
+
+    cache_key = (months[0], months[-1])
+    now_mono = time.monotonic()
+    cached = _ESPN_CACHE.get(cache_key)
+    if cached and now_mono - cached[0] < ttl_seconds:
+        return list(cached[1])
+
+    clubs = _club_lookup(teams)
+    valid_codes = {t['short_name'] for t in teams}
+
+    def match_team(comp_team: dict) -> str | None:
+        for nm in (comp_team.get('displayName', ''), comp_team.get('shortDisplayName', ''), comp_team.get('name', '')):
+            if nm:
+                hit = clubs.get(_club_key(nm))
+                if hit:
+                    return hit
+        abbr = str(comp_team.get('abbreviation') or '').strip().upper()
+        mapped = _ESPN_ABBR_FALLBACK.get(abbr)
+        return mapped if mapped in valid_codes else None
+
+    def fetch_one(task: tuple[str, str, str, str]) -> list[dict]:
+        slug, kind, code, ym = task
+        url = f'https://site.api.espn.com/apis/site/v2/sports/soccer/{slug}/scoreboard?dates={ym}'
+        req = Request(url, headers={'User-Agent': 'VORTEX-FDR/1.0'})
+        try:
+            with urlopen(req, timeout=6) as resp:
+                data = json.loads(resp.read(1_500_000))
+        except Exception:
+            return []
+        found: list[dict] = []
+        for ev in data.get('events', []):
+            dt_str = ev.get('date')
+            if not dt_str:
+                continue
+            try:
+                ko = instant(dt_str)
+            except ValueError:
+                continue
+            comps = ev.get('competitions') or []
+            if not comps:
+                continue
+            competitors = comps[0].get('competitors') or []
+            if len(competitors) != 2:
+                continue
+            home_c = next((c for c in competitors if c.get('homeAway') == 'home'), competitors[0])
+            away_c = next((c for c in competitors if c.get('homeAway') == 'away'), competitors[1])
+            ht, at = home_c.get('team') or {}, away_c.get('team') or {}
+            hc, ac = match_team(ht), match_team(at)
+            h_abbr = str(ht.get('abbreviation') or '')[:3].upper() or ''.join(ch for ch in str(ht.get('shortDisplayName') or '').upper() if ch.isalnum())[:3] or 'TBC'
+            a_abbr = str(at.get('abbreviation') or '')[:3].upper() or ''.join(ch for ch in str(at.get('shortDisplayName') or '').upper() if ch.isalnum())[:3] or 'TBC'
+            for club, opp_team, opp_code, venue in (
+                (hc, at, ac or a_abbr, 'H'),
+                (ac, ht, hc or h_abbr, 'A'),
+            ):
+                if not club:
+                    continue
+                found.append({
+                    'id': f'espn:{slug}:{ev.get("id")}:{club}',
+                    'type': kind,
+                    'competition_code': code,
+                    'team_codes': [club],
+                    'start_utc': ko.isoformat(),
+                    'opponent': str(opp_team.get('shortDisplayName') or opp_team.get('displayName') or opp_code),
+                    'opponent_code': opp_code,
+                    'venue': venue,
+                    'source': 'ESPN public competition schedule',
+                })
+        return found
+
+    tasks = [(slug, kind, code, ym) for slug, kind, code in _ESPN_COMPETITIONS for ym in months]
+    events: list[dict] = []
+    seen_ids: set[str] = set()
+    with ThreadPoolExecutor(max_workers=min(8, len(tasks))) as pool:
+        for batch in pool.map(fetch_one, tasks):
+            for ev in batch:
+                if ev['id'] not in seen_ids:
+                    seen_ids.add(ev['id'])
+                    events.append(ev)
+    _ESPN_CACHE[cache_key] = (now_mono, events)
+    return list(events)
+

@@ -5,8 +5,8 @@ import json
 import os
 
 import site_fdr
-from fpl_fdr.render import calendar_table, insights_table, rolling_table
-from fpl_fdr.schedule import validate, instant
+from fpl_fdr.render import average_table, calendar_table, insights_table, rolling_table
+from fpl_fdr.schedule import fetch_espn_competitions, validate, instant
 
 ALLOWED = ("EUROPE", "FA_CUP", "LEAGUE_CUP", "CHAMPIONSHIP", "INTERNATIONAL",
            "CLUB_WORLD_CUP", "COMMUNITY_SHIELD", "BREAK")
@@ -72,12 +72,13 @@ async def home_calendar(start, *, count=None, interactive=False):
     return render_window(payload,fixtures,teams,start,canonical_verified=verified,count=horizon,interactive=interactive)
 
 
-def render_rotation(payload, fixtures, teams, start, now=None, *, canonical_verified=None, insights=False, count=None):
+def render_rotation(payload, fixtures, teams, start, now=None, *, canonical_verified=None, insights=False, count=None, view_mode=None):
     """Render the selected canonical fixture window."""
     now = now or datetime.now(timezone.utc)
     if type(start) is not int or not 1 <= start <= 38:
         raise ValueError("Invalid gameweek")
-    count = (count or 10) if insights else (count or 6)
+    mode_name = view_mode or ('insights' if insights else 'rolling')
+    count = (count or 10) if mode_name == 'insights' else (count or 6)
     if type(count) is not int or not 1 <= count <= 10:
         raise ValueError("Invalid fixture window size")
     weeks = list(range(start, min(start + count, 39)))
@@ -98,20 +99,26 @@ def render_rotation(payload, fixtures, teams, start, now=None, *, canonical_veri
                for t in roster}}
     data = {"rows": rows, "teams": roster, "events": payload.get("events", []),
             "calendar": payload.get("calendar", [])}
-    html = insights_table(data, weeks, assets) if insights else rolling_table(data, weeks, assets, {}, "overall", interactive=True)
+    if mode_name == 'insights':
+        html = insights_table(data, weeks, assets)
+    elif mode_name == 'average':
+        html = average_table(data, weeks, assets)
+    else:
+        html = rolling_table(data, weeks, assets, {}, "overall", interactive=True)
     return {"weeks": weeks, "html": html,
             "as_of": payload["as_of_utc"], "source": payload.get("source",site_fdr.SOURCE),
             "source_ref": payload.get("source_ref")}
 
 
-async def home_rotation(start, *, insights=False, count=None):
+async def home_rotation(start, *, insights=False, count=None, view_mode=None):
     import asyncio
     import FPL_VORTEX_9_1_0 as vortex
     boot, fixtures = await asyncio.gather(vortex.bootstrap(), vortex.fixtures())
     _, teams = vortex.maps(boot)
-    horizon = (count or 10) if insights else (count or 6)
+    mode_name = view_mode or ('insights' if insights else 'rolling')
+    horizon = (count or 10) if mode_name == 'insights' else (count or 6)
     payload,verified=await _canonical_payload(boot,fixtures,teams,start,horizon)
-    return render_rotation(payload,fixtures,teams,start,canonical_verified=verified,insights=insights,count=horizon)
+    return render_rotation(payload,fixtures,teams,start,canonical_verified=verified,insights=insights,count=horizon,view_mode=mode_name)
 
 
 async def home_match_forecast(gameweek):
@@ -163,9 +170,37 @@ async def _canonical_payload(boot, fixtures, teams, start, horizon, *, include_s
     # Supplemental cup/European schedule is observational, not a competing
     # forecast. Preserve it where independently fresh; never use its FDR rows.
     if include_supplemental:
+        events = []
+        coverage = []
         try:
-            extras=await asyncio.to_thread(site_fdr._remote_payload)
-            data['supplemental_schedule']=extras.get('supplemental_schedule')
-        except (OSError,ValueError,KeyError,TypeError):
+            extras = await asyncio.to_thread(site_fdr._remote_payload)
+            rem_sched = extras.get('supplemental_schedule')
+            if isinstance(rem_sched, dict):
+                events.extend(rem_sched.get('events') or [])
+                coverage.extend(rem_sched.get('complete_club_coverage') or [])
+        except (OSError, ValueError, KeyError, TypeError):
             pass
+        kickoffs = [instant(r['kickoff']) for r in rows if r.get('kickoff')]
+        if kickoffs:
+            span_start = min(kickoffs) - timedelta(days=5)
+            span_end = max(kickoffs) + timedelta(days=5)
+            try:
+                live_events = await asyncio.to_thread(
+                    fetch_espn_competitions, list(teams.values()), span_start, span_end
+                )
+                events.extend(live_events)
+            except Exception:
+                pass
+        deduped = []
+        seen_keys = set()
+        for ev in events:
+            key = (tuple(ev.get('team_codes') or ()), str(ev.get('start_utc', ''))[:10], ev.get('type'), ev.get('competition_code'))
+            if key not in seen_keys:
+                seen_keys.add(key)
+                deduped.append(ev)
+        data['supplemental_schedule'] = {
+            'as_of_utc': datetime.now(timezone.utc).isoformat(),
+            'events': deduped,
+            'complete_club_coverage': coverage,
+        }
     return data,verified

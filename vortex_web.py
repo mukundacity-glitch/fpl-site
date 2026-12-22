@@ -590,8 +590,8 @@ function insXp(p,n){return horizonXP(p,n)}
         '<link rel="preconnect" href="https://fonts.googleapis.com">'
         '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
         '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">'
-        '<link rel="stylesheet" href="/design-system.css?v=13">'
-        '<script src="/enhancements.js?v=13" defer></script>'
+        '<link rel="stylesheet" href="/design-system.css?v=14">'
+        '<script src="/enhancements.js?v=14" defer></script>'
     )
     if '</head>' in page and '/design-system.css' not in page:
         page = page.replace('</head>', ui_head + '</head>', 1)
@@ -874,9 +874,10 @@ def app(environ, start_response):
         # The default ten-GW route and every projection/replay path stay unchanged.
         if path == "/api/home-rotation-fdr" and method in ("GET", "HEAD"):
             params = parse_qs(query, keep_blank_values=True)
-            insights = params.get("view") == ["insights"]
-            home = params.get("view") == ["home"]
-            market = params.get("view") == ["market"]
+            req_view = (params.get("view") or ["rolling"])[0]
+            insights = req_view == "insights"
+            home = req_view == "home"
+            market = req_view == "market"
             raw_start = params.get("gw", [])
             raw_count = params.get("weeks", ["6"])
             if len(raw_start) != 1 or not re.fullmatch(r"[1-9]\d?", raw_start[0]) or not 1 <= int(raw_start[0]) <= 38:
@@ -891,8 +892,9 @@ def app(environ, start_response):
                 elif home:
                     result = asyncio.run(site_competitions.home_match_forecast(start))
                 else:
+                    v_mode = "average" if req_view == "average" else ("insights" if insights else "rolling")
                     result = asyncio.run(site_competitions.home_rotation(
-                        start, insights=insights, count=int(raw_count[0])))
+                        start, insights=insights, count=int(raw_count[0]), view_mode=v_mode))
             except EditionUnavailable as exc:
                 return _response(environ,start_response,503,json.dumps({
                     "error":exc.diagnostic["reason"],"diagnostics":[exc.diagnostic]}).encode())
