@@ -337,11 +337,11 @@ def web_html():
     page = _replace_between(page, "    let job, savedJob=null; const signature=JSON.stringify(body);",
         "    const data = status.result;",
         """    run.message='Computing VORTEX paths · keep this tab open';tpUpdateProgress(run);
-    const result=await api('/api/planner-paths',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body),timeout:295000,retries:0});
+    const result=await api('/api/planner-paths',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body),timeout:295000,retries:2});
     const status={result};run.percent=100;run.message='Analysis complete';tpUpdateProgress(run);
 """)
     page = _replace_between(page, "let job=await api('/api/planner-jobs',", "if(!final.result?.paths?.length)",
-        "let final={result:await api('/api/planner-paths',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body),timeout:295000,retries:0})};")
+        "let final={result:await api('/api/planner-paths',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body),timeout:295000,retries:2})};")
     page = _replace_between(page, "  try{let failures=0,first=true;", "  }catch(e){v.refreshMessage='Refresh failed",
         """  try{
     let data=await api('/api/player-stats',{timeout:295000,retries:0});
@@ -353,7 +353,7 @@ def web_html():
         "let {timeout=295000,retries=0,...fetchOpt}=opt;")
     page = _replace_once(page, "if(e.httpStatus&&e.httpStatus<500)throw e;", "if(e.httpStatus&&e.httpStatus<500&&e.httpStatus!==429)throw e;")
     page = _replace_once(page, "Math.min(5000,700*2**attempt)", "Math.min(12000,2500*2**attempt)")
-    page = _replace_once(page, "let {timeout=295000,retries=0,...fetchOpt}=opt;", "let {timeout=295000,retries=3,...fetchOpt}=opt;if(fetchOpt.method==='POST')retries=0;")
+    page = _replace_once(page, "let {timeout=295000,retries=0,...fetchOpt}=opt;", "let {timeout=295000,retries=3,...fetchOpt}=opt;if(fetchOpt.method==='POST'&&opt.retries===undefined)retries=0;")
     # Coalesce simultaneous Home/Plan matrix loads without changing the data source.
     page = _replace_once(page, "async function ensureTeamMatrix(force=false){", """let vxMatrixRequest=null;
 async function ensureTeamMatrix(force=false){

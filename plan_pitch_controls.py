@@ -1071,17 +1071,31 @@ function mpTopWorkspaceBar(w,src){
 }
 
 // Auto-sync saved Home Manager ID when opening Plan; never prompt user to re-enter ID on Plan.
+function mpActiveMid(){
+ const raw=state.managerId||(typeof vxReadManager==='function'?vxReadManager():'')||document.querySelector('#pitchManager')?.value||document.querySelector('#manager')?.value||'';
+ const s=String(raw||'').trim();
+ return /^[1-9]\d*$/.test(s)?s:'';
+}
+
 async function mpAutoSyncAndLoad(){
- const mid=state.managerId||vxReadManager()||'';
- if(mid&&!state.managerId)state.managerId=mid;
+ const mid=mpActiveMid();
+ if(mid&&!state.managerId){state.managerId=mid;if(typeof vxStoreManager==='function')vxStoreManager(mid);}
  if(mid&&(state.squad.length!==15||String(state.entry?.id||'')!==String(mid))){
    if(MP.syncing)return;
-   MP.syncing=true;MP.error='';
+   MP.syncing=true;MP.error='';MP.syncError='';MP.syncAttemptedFor=mid;
    renderManualPlan();
+   let ok=false;
    try{
-     await syncManager(true,mid);
+     ok=await syncManager(true,mid);
    }finally{
      MP.syncing=false;
+   }
+   if(state.squad.length!==15){
+     if(ok&&String(state.syncNote||'').includes('MANUAL PICKS')){
+       MP.syncError='Current GW picks for Manager ID #'+mid+' are private before the deadline. Set Manual XI + Bench on Home to plan.';
+     }else if(!ok){
+       MP.syncError='Could not sync FPL squad for Manager ID #'+mid+'. Tap Retry squad sync below.';
+     }
    }
  }
  if(!MP.data&&!MP.loading&&state.squad.length===15)await mpLoad();
@@ -1089,15 +1103,19 @@ async function mpAutoSyncAndLoad(){
 }
 
 mpOpen=function(){
- const mid=state.managerId||vxReadManager()||'';
- if(mid&&!state.managerId)state.managerId=mid;
- if(MP.key!==mpKey()||MP.loadedGw!==state.gw||MP.draft?.bank!==state.bank){
+ const mid=mpActiveMid();
+ if(mid&&!state.managerId){state.managerId=mid;if(typeof vxStoreManager==='function')vxStoreManager(mid);}
+ if(MP.syncAttemptedFor&&MP.syncAttemptedFor!==mid){MP.syncAttemptedFor='';MP.syncError='';}
+ const curBank=Math.max(0,Math.round(Number(state.bank)||0));
+ if(MP.key!==mpKey()||MP.loadedGw!==state.gw||(MP.draft&&Number(MP.draft.bank)!==curBank)){
    MP.data=null;MP.weeks=[];MP.wi=0;MP.error='';MP.out=0;MP.subId=0;MP.store=null;
  }
  if(!state.teamMatrix)ensureTeamMatrix().then(()=>{if(document.querySelector('#manualplan.active'))renderManualPlan()}).catch(()=>{});
  if(mid&&(state.squad.length!==15||String(state.entry?.id||'')!==String(mid))){
-   void mpAutoSyncAndLoad();
-   return;
+   if(managerSyncPending||MP.syncAttemptedFor!==mid){
+     void mpAutoSyncAndLoad();
+     return;
+   }
  }
  renderManualPlan();
  if(!MP.data&&!MP.loading&&state.squad.length===15)mpLoad();
@@ -1108,12 +1126,20 @@ renderManualPlan=function(){
  mpRenderBeforeIntroSync();
  const intro=document.querySelector('#manualplan .mp-intro');
  if(intro){
-   const mid=state.managerId||vxReadManager()||'';
+   const mid=mpActiveMid();
+   const p=intro.querySelector('#mpProgress');
+   const btn=intro.querySelector('button.btn');
    if(MP.syncing||managerSyncPending){
-     const p=intro.querySelector('#mpProgress');
      if(p)p.textContent='Auto-syncing your FPL squad for Manager ID #'+mid+'…';
+     if(btn)btn.style.display='none';
+   }else if(mid&&state.squad.length!==15){
+     if(p)p.textContent=MP.syncError||MP.error||('Ready to sync your squad for Manager ID #'+mid+'.');
+     if(btn&&btn.getAttribute('onclick')==="showTab('pitch')"){
+       btn.className='btn primary';
+       btn.textContent='Retry squad sync';
+       btn.setAttribute('onclick',"MP.syncAttemptedFor='';mpAutoSyncAndLoad()");
+     }
    }else if(!mid&&state.squad.length!==15){
-     const p=intro.querySelector('#mpProgress');
      if(p)p.textContent='Enter your FPL Manager ID on the Home tab to auto-load your team across all pages.';
    }
  }

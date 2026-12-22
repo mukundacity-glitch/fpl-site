@@ -112,10 +112,59 @@ function vxStoreManager(id){
 function vxHomeManagerSaved(id=state.managerId){
  return !!id&&vxReadManager()===String(id)
 }
+let vxSyncFlight=null;
+const vxTabSyncAttempted=new Map();
+function vxInputManagerId(){
+ for(const sel of ['#pitchManager','#manager']){
+  const v=document.querySelector(sel)?.value?.trim()||'';
+  if(/^[1-9]\d*$/.test(v))return v;
+ }
+ return '';
+}
+function vxActiveManagerId(){
+ const raw=state.managerId||vxReadManager()||vxInputManagerId()||'';
+ const s=String(raw).trim();
+ return /^[1-9]\d*$/.test(s)?s:'';
+}
+function vxEnsureTabSynced(tab){
+ const mid=vxActiveManagerId();
+ if(!mid)return false;
+ if(!state.managerId){state.managerId=mid;vxStoreManager(mid);}
+ if(state.squad.length===15&&String(state.entry?.id||'')===mid)return false;
+ if(managerSyncPending||vxTabSyncAttempted.get(tab)!==mid){
+  vxTabSyncAttempted.set(tab,mid);
+  void syncManager(true,mid);
+  return true;
+ }
+ return false;
+}
+function vxRefreshActiveTabAfterSync(){
+ const mid=vxActiveManagerId();
+ if(mid&&!state.managerId){state.managerId=mid;vxStoreManager(mid);}
+ if(document.querySelector('#manualplan.active')&&typeof mpOpen==='function'&&!MP.syncing&&!MP.loading)mpOpen();
+ if(document.querySelector('#planner.active')){
+  if(state.tp90Entered&&!state.teamPlanner&&!state.tpRun&&state.squad.length===15&&typeof tp90Start==='function')tp90Start(false);
+  else if(typeof renderPlanner==='function')renderPlanner();
+ }
+ if(document.querySelector('#rivals.active')&&typeof rvOpen==='function')rvOpen();
+ if(document.querySelector('#minileague.active')&&typeof mlOpen==='function')mlOpen();
+ if(document.querySelector('#chips.active')&&typeof renderChips==='function')renderChips();
+ if(document.querySelector('#players.active')&&typeof renderPlayers==='function')renderPlayers();
+ if(document.querySelector('#ownership.active')&&typeof renderOwnership==='function')renderOwnership();
+ if(document.querySelector('#prices.active')&&typeof renderPrices==='function')renderPrices();
+ if(document.querySelector('#injuries.active')&&typeof renderInjuries==='function')renderInjuries();
+ if(document.querySelector('#solver.active')&&typeof renderSolver==='function')renderSolver();
+ if(document.querySelector('#settings.active')&&typeof renderSettings==='function')renderSettings();
+ if(document.querySelector('#fixtureinsights.active')&&typeof vxInsightsFdr==='function')vxInsightsFdr();
+}
 function vxHomeSaveManager(input){
  const raw=input.value.trim(),mid=Number(raw);
  if(!/^\d+$/.test(raw)||!Number.isSafeInteger(mid)||mid<=0){input.value=String(state.managerId||'');toast('Enter a valid Manager ID');return}
  const id=String(mid);input.value=id;
+ if(id!==String(state.managerId||'')){
+  vxTabSyncAttempted.clear();
+  if(typeof MP!=='undefined'){MP.syncAttemptedFor='';MP.syncError='';}
+ }
  if(id!==String(state.managerId||'')||(!vxHomeManagerSaved(id)&&!managerSyncPending))void syncManager(false,id);
 }
 function vxHomeMountManager(account,squad,view,other,focused){
@@ -1295,7 +1344,7 @@ def apply(page):
     reset_pairs = [
         ("async function syncManager(silent=false,idOverride){", "async function syncManager(silent=false,idOverride,officialOnly=false){"),
         ("renderPitch();await applyDuePlannerPlan().catch(()=>{});if(ticket!==managerSyncSeq)", "renderPitch();if(!officialOnly)await applyDuePlannerPlan().catch(()=>{});if(ticket!==managerSyncSeq)"),
-        ("so use MANUAL XI + BENCH.');return true}", "so use MANUAL XI + BENCH.');return !officialOnly}"),
+        ("so use MANUAL XI + BENCH.');return true}", "so use MANUAL XI + BENCH.');vxOk=!officialOnly;vxRefreshActiveTabAfterSync();return vxOk}"),
         ("async function resetToOfficialSquad(){if(!state.managerId)return toast('Add your FPL Manager ID in Settings first');toast('Restoring from official FPL picks…');state.preTransferSnapshot=null;localStorage.removeItem('vortex_pre_transfer_snapshot');try{await syncManager(false)}catch(e){alert(e.message)}}",
          "async function resetToOfficialSquad(){if(!state.managerId)return toast('Add your FPL Manager ID in Settings first');if(managerSyncPending)return toast('FPL sync in progress');const mid=String(state.managerId);toast('Restoring from official FPL picks…');try{const ok=await syncManager(false,mid,true);if(ok&&String(state.managerId)===mid){state.preTransferSnapshot=null;localStorage.removeItem('vortex_pre_transfer_snapshot');saveSnapshot();renderPitch()}else toast('Official lineup unavailable; existing squad retained')}catch(e){alert(e.message)}}"),
     ]
@@ -1304,11 +1353,17 @@ def apply(page):
             raise RuntimeError("Home reset anchor changed: " + old[:80])
         page = page.replace(old, new, 1)
     page = _patch(page, "async function syncManager(silent=", [
-        ("try{localStorage.setItem('vortex_manager',String(mid))}catch(_){}", "vxStoreManager(mid);"),
         ("if(!silent)toast('Syncing FPL ID…');",
          "if(!silent)toast(vxHomeManagerSaved()?'Manager ID saved. Syncing your squad…':'Browser storage unavailable. Syncing for this visit…');"),
-        ("if(!silent)toast('ID saved. Sync failed; retrying automatically.');",
-         "if(!silent)toast(vxHomeManagerSaved()?'ID saved. Squad sync will retry automatically.':'Squad sync will retry. This browser could not save the ID.');"),
+        ("if(silent&&managerSyncPending)return false;let ticket=++managerSyncSeq;managerSyncPending=true;managerRestoreNeeded=true;",
+         "if(vxSyncFlight&&vxSyncFlight.mid===String(mid)){if(!silent)toast('Syncing FPL ID…');return await vxSyncFlight.promise}if(silent&&managerSyncPending&&vxSyncFlight)return await vxSyncFlight.promise;let ticket=++managerSyncSeq;managerSyncPending=true;managerRestoreNeeded=true;let vxDone,vxOk=false;const vxPromise=new Promise(r=>{vxDone=r});vxSyncFlight={mid:String(mid),promise:vxPromise};"),
+        ("try{localStorage.setItem('vortex_manager',String(mid))}catch(_){}", "vxStoreManager(mid);"),
+        ("state.bank=d.bank||0;",
+         "state.bank=Math.max(0,Math.round(Number(d.bank)||0));"),
+        ("if(!silent)showTab('pitch');",
+         "vxOk=true;if(!silent&&($('#pitch')?.classList.contains('active')||$('#settings')?.classList.contains('active')))showTab('pitch');vxRefreshActiveTabAfterSync();"),
+        ("if(!silent)toast('ID saved. Sync failed; retrying automatically.');renderPitch()}return false}finally{if(ticket===managerSyncSeq)managerSyncPending=false}}",
+         "if(!silent)toast(vxHomeManagerSaved()?'ID saved. Squad sync will retry automatically.':'Squad sync will retry. This browser could not save the ID.');renderPitch();vxRefreshActiveTabAfterSync()}return false}finally{if(ticket===managerSyncSeq){managerSyncPending=false;if(vxSyncFlight?.promise===vxPromise)vxSyncFlight=null}vxDone(vxOk);}}"),
     ])
     if page.count("</style></head>") != 1:
         raise RuntimeError("Home premium style anchor changed")
@@ -1391,8 +1446,93 @@ def apply(page):
     page = page.replace("$('#pitch')?.classList.contains('active'))void vxForecastRefresh()",
                         "$('#fixtureinsights')?.classList.contains('active'))void vxForecastRefresh()", 1)
 
+    cross_tab_js = r"""
+(function(){
+ if(typeof rvOwn==='function'){
+  const rvOwnOrig=rvOwn;
+  rvOwn=function(){
+   const m=vxActiveManagerId();
+   if(m&&!state.managerId){state.managerId=m;vxStoreManager(m);}
+   return rvOwnOrig();
+  };
+ }
+ if(typeof showTab==='function'){
+  const showTabOrig=showTab;
+  showTab=function(id){
+   const typed=vxInputManagerId();
+   if(typed&&(typed!==String(state.managerId||'')||!vxHomeManagerSaved(typed))){
+    vxTabSyncAttempted.clear();
+    if(typeof MP!=='undefined'){MP.syncAttemptedFor='';MP.syncError='';}
+    vxStoreManager(typed);
+    state.managerId=typed;
+    void syncManager(true,typed);
+   }else{
+    const mid=vxActiveManagerId();
+    if(mid&&!state.managerId){state.managerId=mid;vxStoreManager(mid);}
+   }
+   const out=showTabOrig(id);
+   if(['planner','chips','prices','players','ownership','injuries','solver'].includes(id)){
+    vxEnsureTabSynced(id);
+   }
+   return out;
+  };
+ }
+ if(typeof tp90Landing==='function'){
+  const tpLandingOrig=tp90Landing;
+  tp90Landing=function(){
+   const html=tpLandingOrig();
+   const mid=vxActiveManagerId();
+   if(mid&&(state.squad||[]).length!==15){
+    const syncing=managerSyncPending||vxEnsureTabSynced('planner');
+    if(syncing){
+     return html
+      .replace('Load a 15-player squad on Home to start.','Auto-syncing your FPL squad for Manager ID #'+esc(mid)+'…')
+      .replace('Load a legal 15-player squad on Home first.','Auto-syncing your FPL squad for Manager ID #'+esc(mid)+'…')
+      .replace('Open Home →','Syncing…');
+    }
+    return html
+     .replace('Load a legal 15-player squad on Home first.','Squad sync for Manager ID #'+esc(mid)+' needs retry.')
+     .replace('showTab(\'pitch\')',"vxTabSyncAttempted.delete('planner');vxEnsureTabSynced('planner');renderPlanner()")
+     .replace('Open Home →','Retry sync →');
+   }
+   return html;
+  };
+ }
+ if(typeof tpLoad==='function'){
+  const tpLoadOrig=tpLoad;
+  tpLoad=async function(baselineOnly=false){
+   const mid=vxActiveManagerId();
+   if(mid&&((state.squad||[]).length!==15||String(state.entry?.id||'')!==mid)){
+    await syncManager(true,mid);
+   }
+   return await tpLoadOrig(baselineOnly);
+  };
+ }
+ if(typeof renderChips==='function'){
+  const renderChipsOrig=renderChips;
+  renderChips=function(){
+   renderChipsOrig();
+   const mid=vxActiveManagerId();
+   if(mid&&(state.squad||[]).length!==15){
+    vxEnsureTabSynced('chips');
+    const el=document.querySelector('#chips .card');
+    if(el&&!el.querySelector('.vxAutoSyncBanner')){
+     const note=document.createElement('p');
+     note.className='tiny vxAutoSyncBanner';
+     note.textContent=managerSyncPending?('Auto-syncing your FPL squad for Manager ID #'+mid+'…'):('Using Home Manager ID #'+mid+'. Tap sync on Home if picks updated.');
+     el.append(note);
+    }
+   }
+  };
+ }
+})();
+"""
     styles = page.index("</style></head>")
     css = page[:styles] + CSS + DASH_CSS + TOOLBAR_CSS
     for selector in (".vxHomeGrid", ".homeMatrix", "#homeHistory", ".vxHomeTable", ".hpCard"):
         css = css.replace("#pitch " + selector, ":is(#pitch,#fixtureinsights) " + selector)
-    return css + "\n" + page[styles:]
+    out = css + "\n" + page[styles:]
+    end_marker = "</script></body></html>"
+    if out.count(end_marker) != 1:
+        raise RuntimeError("Home premium end script anchor changed")
+    return out.replace(end_marker, cross_tab_js + "\n" + end_marker, 1)
