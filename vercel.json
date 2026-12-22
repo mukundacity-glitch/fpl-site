@@ -5,7 +5,7 @@
     "vortex_web.py": {
       "maxDuration": 300,
       "excludeFiles": "{fpl_fdr/tests/**,wc_fh/**,tests/**,scripts/**,.github/**,.codex/**,.cursor/**}",
-      "includeFiles": "{assets/*.png,ui_upgrade/*,data/fdr/*.json}"
+      "includeFiles": "{assets/chips/*.png,ui_upgrade/*,data/fdr/*.json}"
     }
   },
   "fluid": true

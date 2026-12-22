@@ -39,22 +39,24 @@ _STATIC_FILES = {
     "/manifest.webmanifest": (UI_DIR / "manifest.webmanifest", "application/manifest+json; charset=utf-8", "public, max-age=3600"),
     "/manifest.json": (UI_DIR / "manifest.webmanifest", "application/manifest+json; charset=utf-8", "public, max-age=3600"),
     "/sw.js": (UI_DIR / "sw.js", "application/javascript; charset=utf-8", "no-cache"),
-    "/brand-banner.svg": (UI_DIR / "brand-banner.svg", "image/svg+xml; charset=utf-8", "public, max-age=86400"),
     "/icons/maskable-icon.svg": (UI_DIR / "maskable-icon.svg", "image/svg+xml; charset=utf-8", "public, max-age=86400"),
 }
 
 _HEAD_INJECT = (
-    '<meta name="description" content="VORTEX XI delivers unofficial English top-flight fantasy analytics, fixture difficulty ratings, projected goals, clean-sheet estimates, and planner tools.">'
+    '<meta name="description" content="FPL VORTEX delivers live Fantasy Premier League squad intelligence, fixture difficulty ratings, projected goals, clean-sheet odds, planner tools, and rival tracking.">'
     '<meta property="og:type" content="website">'
-    '<meta property="og:site_name" content="VORTEX XI">'
-    '<meta property="og:title" content="VORTEX XI — Unofficial Matchday Analytics &amp; FDR">'
-    '<meta property="og:description" content="Independent fixture difficulty ratings, projected goals, clean-sheet estimates, transfer planning, and rival comparisons.">'
+    '<meta property="og:site_name" content="FPL VORTEX">'
+    '<meta property="og:title" content="FPL VORTEX — Live Squad Intelligence &amp; FDR">'
+    '<meta property="og:description" content="Plan your Gameweek with VORTEX fixture difficulty ratings, projected goals, clean-sheet probabilities, transfer tools, and live rival tracking.">'
     '<meta name="twitter:card" content="summary_large_image">'
-    '<meta name="twitter:title" content="VORTEX XI — Unofficial Matchday Analytics &amp; FDR">'
-    '<meta name="twitter:description" content="Independent fantasy football fixture difficulty ratings, projected goals, clean-sheet odds, and squad planning tools.">'
-    '<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"VORTEX XI","applicationCategory":"SportsApplication","operatingSystem":"All","description":"Unofficial fantasy football fixture difficulty ratings, projected goals, clean-sheet odds, squad planner, and rival tracker."}</script>'
-    '<link rel="stylesheet" href="/design-system.css?v=18">'
-    '<script src="/enhancements.js?v=16" defer></script>'
+    '<meta name="twitter:title" content="FPL VORTEX — Live Squad Intelligence &amp; FDR">'
+    '<meta name="twitter:description" content="Fantasy Premier League fixture difficulty ratings, projected goals, clean-sheet odds, and squad planning tools.">'
+    '<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"FPL VORTEX","applicationCategory":"SportsApplication","operatingSystem":"All","description":"Fantasy Premier League fixture difficulty ratings, projected goals, clean-sheet odds, squad planner, and rival tracker."}</script>'
+    '<link rel="preconnect" href="https://fonts.googleapis.com">'
+    '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
+    '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">'
+    '<link rel="stylesheet" href="/design-system.css?v=17">'
+    '<script src="/enhancements.js?v=15" defer></script>'
 )
 
 
@@ -87,18 +89,48 @@ def _serve_static(environ, start_response, path):
 
 
 import re
+import urllib.request
+from urllib.error import HTTPError, URLError
 
 _CREST_RE = re.compile(r"^/crest/(\d{1,5})\.png$")
+_CREST_CACHE: dict[int, tuple[bytes, str]] = {}
 
 
 def _serve_crest(environ, start_response, code: int):
-    # Third-party club crest fetching removed (NO PROOF OF RIGHTS).
-    start_response("404 Not Found", [
-        ("Content-Type", "text/plain; charset=utf-8"),
+    if code <= 0:
+        return None
+    cached = _CREST_CACHE.get(code)
+    if cached is not None:
+        body, ctype = cached
+    else:
+        body = None
+        ctype = "image/png"
+        for size in ("100", "70", "50", "20"):
+            url = f"https://resources.premierleague.com/premierleague/badges/{size}/t{code}.png"
+            try:
+                req = urllib.request.Request(url, headers={"User-Agent": "FPL-Vortex-Site/1.0"})
+                with urllib.request.urlopen(req, timeout=6) as resp:
+                    if resp.status == 200:
+                        data = resp.read(256 * 1024)
+                        if data:
+                            body = data
+                            ctype = resp.headers.get("Content-Type", "image/png")
+                            break
+            except (HTTPError, URLError, OSError, TimeoutError):
+                continue
+        if body is None:
+            start_response("404 Not Found", [("Content-Type", "text/plain; charset=utf-8"), ("Content-Length", "0")])
+            return [b""]
+        _CREST_CACHE[code] = (body, ctype)
+
+    headers = [
+        ("Content-Type", ctype),
+        ("Cache-Control", "public, max-age=86400"),
         ("X-Content-Type-Options", "nosniff"),
-        ("Content-Length", "0"),
-    ])
-    return [b""]
+        ("Content-Length", str(len(body))),
+    ]
+    start_response("200 OK", headers)
+    return [b"" if environ.get("REQUEST_METHOD") == "HEAD" else body]
 
 
 def _inject_upgrade_layer(html_bytes: bytes) -> bytes:
@@ -147,7 +179,7 @@ def _handle_live_refresh(environ, start_response):
         payload = json.dumps({
             "ok": True,
             "refreshed": True,
-            "source": "Public FPL API",
+            "source": "Official FPL",
             "gw": gw,
             "fixtures_count": len(games),
             "fetched_at": stamp,
@@ -315,7 +347,7 @@ def main():
     host = "0.0.0.0"
     threading.Thread(target=_background_prewarm, name="vortex-prewarm", daemon=True).start()
     with make_server(host, port, wrapped_app, server_class=ThreadingWSGIServer, handler_class=QuietHandler) as httpd:
-        print(f"VORTEX XI (vercel-python-preview) running at: http://{host}:{port}", flush=True)
+        print(f"FPL VORTEX (vercel-python-preview) running at: http://{host}:{port}", flush=True)
         httpd.serve_forever()
 
 

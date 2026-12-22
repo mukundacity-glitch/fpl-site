@@ -1,15 +1,14 @@
 /* ==========================================================================
-   VORTEX XI — Lightweight Offline-First Service Worker
-   - Cache-first for versioned static assets (manifest, icons, brand banner)
+   FPL VORTEX — Lightweight Offline-First Service Worker
+   - Cache-first for versioned static assets (CSS, JS, manifest, icons)
    - Network-first for HTML navigation and read-only GET API calls
    - Never caches POST requests or non-200 responses
    ========================================================================== */
 
-const CACHE_NAME = 'vortex-xi-static-v8';
+const CACHE_NAME = 'fpl-vortex-static-v7';
 const STATIC_ASSETS = [
   '/manifest.webmanifest',
   '/logo-icon.png',
-  '/brand-banner.svg',
   '/icons/maskable-icon.svg',
 ];
 
@@ -38,8 +37,8 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
-  // Cache-first for static brand/PWA assets
-  if (STATIC_ASSETS.includes(url.pathname)) {
+  // Cache-first for immutable design-system, crest & PWA assets
+  if (STATIC_ASSETS.includes(url.pathname) || url.pathname === '/1.png' || url.pathname.startsWith('/crest/')) {
     event.respondWith(
       caches.match(request).then((cached) => {
         if (cached) return cached;

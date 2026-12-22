@@ -86,7 +86,7 @@ def apply(page):
     # Clean pitch brand header (VORTEX only, no third-party logos).
     once(
         '<div class="mp-pitchbrand"><img src="/logo-icon.png" alt=""> VORTEX <span>GW${w.gw}</span></div>',
-        '<div class="mp-pitchbrand"><span class="mp-brand-pill"><img src="/logo-icon.png" alt="VORTEX XI"> <span>VORTEX XI</span></span><span class="mp-brand-pill mp-brand-gw">GW${w.gw} · ${esc(mpActiveDraftName())}</span></div>',
+        '<div class="mp-pitchbrand"><span class="mp-brand-pill"><img src="/logo-icon.png" alt="VORTEX"> <span>FPL VORTEX</span></span><span class="mp-brand-pill mp-brand-gw">GW${w.gw} · ${esc(mpActiveDraftName())}</span></div>',
     )
 
     # Preserve reset replay transaction with in-app confirmation dialog.
@@ -104,10 +104,10 @@ def apply(page):
     mkt_end = page.index('<div class="mp-tablewrap">', mkt_start)
     new_mkt_controls = (
         '<div class="mp-controls mp-market-tabs">${[[\'players\',\'Players\'],[\'market\',\'Price Changes\'],[\'injuries\',\'Injuries\']].map(([k,l])=>`<button type="button" class="mp-tabbtn ${MP.tab===k?\'primary\':\'\'}" onclick="MP.tab=\'${k}\';MP.page=0;renderManualPlan()">${l}</button>`).join(\'\')}</div>'
-        '<div class="mp-controls mp-search-row"><input class="input mp-search" aria-label="Search players" placeholder="Search players..." value="${esc(MP.q)}" oninput="mpFilter(\'q\',this.value)"><button type="button" class="btn mp-reset-btn" onclick="mpResetMarketFilters()">↻ Reset</button></div>'
+        '<div class="mp-controls mp-search-row"><input class="input mp-search" placeholder="Search players..." value="${esc(MP.q)}" oninput="mpFilter(\'q\',this.value)"><button type="button" class="btn mp-reset-btn" onclick="mpResetMarketFilters()">↻ Reset</button></div>'
         '<div class="mp-controls mp-filter-bar"><div class="mp-pos-seg">${[\'ALL\',\'GK\',\'DEF\',\'MID\',\'FWD\'].map(p=>`<button type="button" class="btn ${MP.pos===p?\'primary\':\'\'}" ${out&&p!==out.position?\'disabled\':\'\'} onclick="MP.pos=\'${p}\';MP.page=0;renderManualPlan()">${p===\'ALL\'?\'All\':p}</button>`).join(\'\')}</div>${mpTeamSelect()}<label class="mp-budgettoggle ${out?\'is-active\':\'\'}" title="Filter to players affordable with bank + sale value"><input type="checkbox" ${MP.withinBudget?\'checked\':\'\'} ${!out?\'disabled\':\'\'} onchange="mpFilter(\'withinBudget\',this.checked)"> Within budget</label></div>'
         '<div class="mp-filters"><label><span>Max Ownership: <b class="mp-filter-val">${MP.maxOwn}%</b></span><input type="range" min="0" max="100" value="${MP.maxOwn}" oninput="this.previousElementSibling.querySelector(\'b\').textContent=this.value+\'%\';mpFilter(\'maxOwn\',+this.value)"></label><label><span>Max Price: <b class="mp-filter-val">${money(MP.maxPrice)}</b></span><input type="range" min="40" max="165" value="${Math.min(165,MP.maxPrice)}" oninput="this.previousElementSibling.querySelector(\'b\').textContent=money(+this.value);mpFilter(\'maxPrice\',+this.value>=165?200:+this.value)"></label></div>'
-        '<p class="mp-notice">${out?`<span>Pick replacement for <b>${esc(out.name)}</b> (${esc(out.position)}) · Budget <b class="${mpAvailable(w,out)<0?\'mp-danger\':\'mp-positive\'}">${money(mpAvailable(w,out))}</b></span>`:MP.tab===\'market\'?\'Live VORTEX XI transfer-pressure watch.\':MP.tab===\'injuries\'?\'Flagged, doubtful, injured and suspended players.\':\'\'}</p>'
+        '<p class="mp-notice">${out?`<span>Pick replacement for <b>${esc(out.name)}</b> (${esc(out.position)}) · Budget <b class="${mpAvailable(w,out)<0?\'mp-danger\':\'mp-positive\'}">${money(mpAvailable(w,out))}</b></span>`:MP.tab===\'market\'?\'Live VORTEX price-change watch ranked by transfer velocity.\':MP.tab===\'injuries\'?\'Flagged, doubtful, injured and suspended FPL players.\':\'\'}</p>'
     )
     page = page[:mkt_start] + new_mkt_controls + page[mkt_end:]
 
@@ -507,7 +507,7 @@ function mpFixturePanel(w){
    return '<tr data-mp-fx-team="'+club.id+'"><td><span class="mp-clubname" title="'+esc(club.name||club.short_name||'')+'">'+badgeImg+'<span>'+esc(club.short_name||club.name||'—')+'</span></span></td>'+team.weeks.map(week=>'<td>'+(week?mpCompactVenue(matrixCell(week,mode)):'<div class="matrixCell blank" title="Canonical fixture data unavailable">—</div>')+'</td>').join('')+'<td class="mp-fx-average">'+(avg===null?'—':avgText(team,mode))+'</td></tr>'
  }).join('')+'</tbody></table></div>';
  const status=mpFxView.pending?'Loading season fixtures…':mpFxView.error?esc(mpFxView.error)+' <button type="button" class="btn" onclick="mpFxEnsure(true)">Retry fixtures</button>':'';
- return '<section class="mp-fixturepanel"><div class="mp-sectionbar"><h3>Fixture Table · Next '+gws.length+' Games</h3><span class="mp-fx-sub">GW'+gws[0]+'–GW'+gws.at(-1)+'</span>'+modes+'</div><div class="mp-range"><label>FROM <select aria-label="From gameweek" class="input" data-mp-fx-key="from" onchange="mpFxSetRange(\'from\',this.value)">'+opts(mpFxView.from)+'</select></label><label>THROUGH <select aria-label="Through gameweek" class="input" data-mp-fx-key="to" onchange="mpFxSetRange(\'to\',this.value)">'+opts(mpFxView.to)+'</select></label>'+filter+'</div>'+(status?'<div class="mp-range-status" role="status">'+status+'</div>':'')+table+'</section>'
+ return '<section class="mp-fixturepanel"><div class="mp-sectionbar"><h3>Fixture Table · Next '+gws.length+' Games</h3><span class="mp-fx-sub">GW'+gws[0]+'–GW'+gws.at(-1)+'</span>'+modes+'</div><div class="mp-range"><label>FROM <select class="input" data-mp-fx-key="from" onchange="mpFxSetRange(\'from\',this.value)">'+opts(mpFxView.from)+'</select></label><label>THROUGH <select class="input" data-mp-fx-key="to" onchange="mpFxSetRange(\'to\',this.value)">'+opts(mpFxView.to)+'</select></label>'+filter+'</div>'+(status?'<div class="mp-range-status" role="status">'+status+'</div>':'')+table+'</section>'
 }
 function mpFxRedraw(focusKey){
  const old=document.querySelector('#manualplan .mp-fixturepanel'),w=MP.weeks[MP.wi];if(!old||!w)return;

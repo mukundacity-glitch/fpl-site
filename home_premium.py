@@ -4,36 +4,17 @@ import json
 from vortex_math_bridge import SOURCE_NAME
 
 
-from urllib.parse import quote as _url_quote
-
 CHIP_IMAGE_NAMES = ("WC", "BB", "TC", "FH")
-
-_CHIP_SVG_COLORS = {
-    "WC": ("#1D4ED8", "#93C5FD"),
-    "BB": ("#047857", "#6EE7B7"),
-    "TC": ("#6D28D9", "#C4B5FD"),
-    "FH": ("#B45309", "#FCD34D"),
-}
 
 
 def home_chip_images():
-    """Inline geometric SVG data URIs for chip indicators (OWN asset)."""
-    out = {}
-    for code in CHIP_IMAGE_NAMES:
-        bg, accent = _CHIP_SVG_COLORS[code]
-        svg = (
-            f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">'
-            f'<rect width="48" height="48" rx="12" fill="{bg}" stroke="{accent}" stroke-width="2.5"/>'
-            f'<text x="24" y="30" text-anchor="middle" font-family="Arial,sans-serif" font-weight="800" font-size="18" fill="#ffffff">{code}</text>'
-            f'</svg>'
-        )
-        out[code] = "data:image/svg+xml;charset=utf-8," + _url_quote(svg)
-    return out
+    """Stable same-origin URLs for the original VORTEX chip artwork."""
+    return {code: "/assets/chips/" + code + ".png" for code in CHIP_IMAGE_NAMES}
 
 RENDER_PAIRS = [
   [
     "let idBar=`<div class=\"idBar\"><input id=\"pitchManager\" class=\"input\" inputmode=\"numeric\" autocomplete=\"off\" value=\"${esc(state.managerId)}\" placeholder=\"Enter your FPL Manager ID\" onkeydown=\"if(event.key==='Enter')syncManagerFromPitch()\"><button class=\"btn primary\" onclick=\"syncManagerFromPitch()\">${state.managerId?'SYNC ID':'CONNECT'}</button></div>`;",
-    "let idBar=`<div class=\"vxHomeManager\"><input id=\"pitchManager\" class=\"input\" inputmode=\"numeric\" enterkeyhint=\"done\" autocomplete=\"off\" aria-label=\"Fantasy Manager ID\" title=\"Enter a Manager ID and press Done to save locally\" value=\"${esc(state.managerId)}\" placeholder=\"Manager ID\" onchange=\"vxHomeSaveManager(this)\" onkeydown=\"if(event.key==='Enter'){event.preventDefault();vxHomeSaveManager(this);this.blur()}\">${vxHomeManagerSaved()?'<span class=\"vxManagerSaved\" role=\"img\" aria-label=\"Manager ID saved on this browser\" title=\"Saved on this browser\">✓</span>':''}</div>`;"
+    "let idBar=`<div class=\"vxHomeManager\"><input id=\"pitchManager\" class=\"input\" inputmode=\"numeric\" enterkeyhint=\"done\" autocomplete=\"off\" aria-label=\"FPL Manager ID\" title=\"Enter an FPL Manager ID and press Done to save\" value=\"${esc(state.managerId)}\" placeholder=\"Manager ID\" onchange=\"vxHomeSaveManager(this)\" onkeydown=\"if(event.key==='Enter'){event.preventDefault();vxHomeSaveManager(this);this.blur()}\">${vxHomeManagerSaved()?'<span class=\"vxManagerSaved\" role=\"img\" aria-label=\"Manager ID saved on this browser\" title=\"Saved on this browser\">✓</span>':''}</div>`;"
   ],
   [
     "let head=`${topSummary()}${idBar}${homePlanBanner()}${chipBar()}`;",
@@ -89,14 +70,14 @@ function vxDeadlineNext(events,now=Date.now()){
 function vxDeadlineTick(now=Date.now()){
  const root=document.getElementById('vxDeadline'),label=document.getElementById('vxDeadlineTitle'),clock=document.getElementById('vxDeadlineClock');if(!root||!label||!clock)return;
  const next=now-vxDeadlineFetched<1800000?vxDeadlineNext(vxDeadlineEvents,now):null;
- if(!next){label.textContent='GW DEADLINE';clock.textContent=vxDeadlineFetched?'UNAVAILABLE':'—';root.removeAttribute('title');return}
+ if(!next){label.textContent='FPL DEADLINE';clock.textContent=vxDeadlineFetched?'UNAVAILABLE':'—';root.removeAttribute('title');return}
  const s=Math.max(0,Math.ceil((next.at-now)/1000)),fmt=n=>String(n).padStart(2,'0');
  label.textContent='GW '+next.id+' DEADLINE';clock.textContent=fmt(Math.floor(s/3600))+':'+fmt(Math.floor(s/60)%60)+':'+fmt(s%60);
- root.title='Public fantasy deadline: '+new Date(next.at).toLocaleString();root.dataset.gw=String(next.id)
+ root.title='Official fantasy deadline: '+new Date(next.at).toLocaleString();root.dataset.gw=String(next.id)
 }
 async function vxDeadlineRefresh(){
  if(vxDeadlineBusy)return;vxDeadlineBusy=true;
- try{const d=await api('/api/fantasy-deadlines',{timeout:15000,retries:0});if(d.source!=='Public FPL API'||!Array.isArray(d.events)||!Number.isFinite(+d.fetched_at))throw Error('Deadline unavailable');vxDeadlineEvents=d.events;vxDeadlineFetched=Number(d.fetched_at)*1000}
+ try{const d=await api('/api/fantasy-deadlines',{timeout:15000,retries:0});if(d.source!=='Official FPL'||!Array.isArray(d.events)||!Number.isFinite(+d.fetched_at))throw Error('Deadline unavailable');vxDeadlineEvents=d.events;vxDeadlineFetched=Number(d.fetched_at)*1000}
  catch(_){}finally{vxDeadlineBusy=false;vxDeadlineTick()}
 }
 setInterval(()=>vxDeadlineTick(),1000);
@@ -336,7 +317,7 @@ function vxDashLoadMatches(force=false){
  if(nextKnown)vxLoadHomeMarket(key,force);
  const suffix=key==='current'?(force?'?refresh=1':''):('?gw='+key+(force?'&refresh=1':''));
  api('/api/home-fixtures'+suffix,{timeout:8000,retries:0,cache:force?'reload':'default'}).then(d=>{
-   if(d.source!=='Public FPL API'||!Number.isInteger(d.gameweek)||(key!=='current'&&key!==d.gameweek)||
+   if(d.source!=='Official FPL'||!Number.isInteger(d.gameweek)||(key!=='current'&&key!==d.gameweek)||
       !Array.isArray(d.fixtures)||!Array.isArray(d.teams)||d.fixtures.some(f=>f.event!==d.gameweek))throw Error('Invalid fixtures');
    vxDashFixtureCache.set(key,{data:d,at:Date.now(),error:false});
  }).catch(()=>vxDashFixtureCache.set(key,{data:hit?.data,at:Date.now(),error:true})).finally(()=>{
@@ -349,7 +330,7 @@ function vxDashLoadMatches(force=false){
  });
 }
 function vxDashClub(id,teams,compact=false){
- const t=teams.find(x=>+x.id===+id),name=t?.name||t?.short_name||'Club '+id,short=String(t?.short_name||'').trim(),url=short?'/api/jersey/'+encodeURIComponent(short)+'.svg':'';
+ const t=teams.find(x=>+x.id===+id),name=t?.name||t?.short_name||'Club '+id,code=Number(t?.code),url=code?'https://resources.premierleague.com/premierleague/badges/t'+code+'.png':'';
  return '<span class="vxDashClub" title="'+esc(name)+'">'+(url?'<img src="'+esc(url)+'" alt="" decoding="async" onerror="this.hidden=true">':'')+'<span>'+esc(compact?t?.short_name||name:name)+'</span></span>'
 }
 function vxLoadHomeMarket(g,force=false){
@@ -495,7 +476,7 @@ function vxDashDrawFdr(root,first){
  const view='<div><label for="vxRotationView">View</label><select id="vxRotationView"><option value="rolling">FDR · Detailed Grid</option><option value="allcomp">FDR · All Competitions</option><option value="summary">Easy Fixtures</option>'+options+'</select></div>';
  const refreshBtn='<button type="button" class="vx-sym-btn vx-fdr-sym-refresh" data-vx-rotation-refresh title="Refresh fixture projections" aria-label="Refresh fixture projections">'+VX_REFRESH_SYM_SVG+'</button>';
  const controls='<div class="vxDashFdrControls"><div><label for="vxRotationStart">Start gameweek</label><select id="vxRotationStart">'+chooseStart+'</select></div><div><label for="vxRotationCount">Number of weeks</label><select id="vxRotationCount">'+chooseCount+'</select></div>'+view+refreshBtn+'</div>';
- const body=d?'<div class="vxDashCalendarScroll" data-fdr-mode="'+mode+'" style="--vx-board-columns:'+count+'" data-week-count="'+count+'" role="region" tabindex="0" aria-label="English top-flight fixture projections">'+d.html+'</div>':'<p class="vxDashNotice" role="status">'+(hit&&!vxDashFdrPending.has(key)?esc(hit.error):'Loading fixture projections…')+'</p>';
+ const body=d?'<div class="vxDashCalendarScroll" data-fdr-mode="'+mode+'" style="--vx-board-columns:'+count+'" data-week-count="'+count+'" role="region" tabindex="0" aria-label="Premier League fixture projections">'+d.html+'</div>':'<p class="vxDashNotice" role="status">'+(hit&&!vxDashFdrPending.has(key)?esc(hit.error):'Loading fixture projections…')+'</p>';
  const markup=controls+body;
  const group=defaultGroup;
  if(root._vxMarkup!==markup){
@@ -690,7 +671,7 @@ async function vxFetchInsights(force){
  }).catch(error=>{HOME.err=error.message});
  try{
    const boot=await api('/api/home-bootstrap?compact=1',{timeout:15000,retries:1});
-   if(!Array.isArray(boot.elements)||!Array.isArray(boot.teams)||!Array.isArray(boot.events))throw Error('Public FPL data unavailable.');
+   if(!Array.isArray(boot.elements)||!Array.isArray(boot.teams)||!Array.isArray(boot.events))throw Error('Official FPL data unavailable.');
    HOME.data=boot;
    const event=boot.events.find(e=>e.is_current)??[...boot.events].reverse().find(e=>e.finished);
    HOME.gwLive=event?.id??0;
@@ -701,7 +682,7 @@ async function vxFetchInsights(force){
    }
    await matrix;
    if(HOME.tm&&HOME.gs){HOME.at=Date.now();HOME.err=''}
- }catch(error){HOME.err=error.message||'Public FPL data unavailable.'}
+ }catch(error){HOME.err=error.message||'Official FPL data unavailable.'}
  finally{HOME.busy=false;homeRender();void vxFetchHistory(force)}
 }
 
