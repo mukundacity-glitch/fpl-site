@@ -218,7 +218,15 @@ function safeClone(node){
    for(const key of cs)d.style.setProperty(key,cs.getPropertyValue(key),'important');
    if(s.matches(expand)||s.id==='teamMatrix')d.setAttribute('data-vx-export-expand','1');d.removeAttribute('id');d.removeAttribute('onclick');d.removeAttribute('onload');d.removeAttribute('onerror');d.removeAttribute('tabindex');
    if(cs.position==='sticky'||cs.position==='fixed'){d.style.setProperty('position','relative','important');d.style.setProperty('top','auto','important');d.style.setProperty('left','auto','important');d.style.setProperty('right','auto','important');d.style.setProperty('bottom','auto','important')}
-   if(s instanceof HTMLImageElement){d.dataset.vxSrc=s.currentSrc||s.src;d.removeAttribute('srcset');d.removeAttribute('sizes');d.loading='eager'}
+   if(s instanceof HTMLImageElement){
+    d.dataset.vxSrc=s.currentSrc||s.src;d.removeAttribute('srcset');d.removeAttribute('sizes');d.loading='eager';
+    if(s.matches('.mp-photo,.vxHomePortrait .photo,.pCard .photo')){
+     d.style.setProperty('width','auto','important');
+     d.style.setProperty('max-width','100%','important');
+     d.style.setProperty('margin-inline','auto','important');
+     d.style.setProperty('display','block','important');
+    }
+   }
    if(s instanceof HTMLCanvasElement){const img=document.createElement('img');img.src=s.toDataURL('image/png');img.style.cssText=d.style.cssText;d.replaceWith(img)}
   }
  }
@@ -227,6 +235,11 @@ function safeClone(node){
   for(const [k,v] of Object.entries({overflow:'visible','overflow-x':'visible','overflow-y':'visible',height:'auto','max-height':'none','min-height':'0px','max-width':'none',flex:'none'}))e.style.setProperty(k,v,'important');
  }
  for(const e of copy.querySelectorAll('[data-vx-export-expand],.homeMatrix,.mp-profileinner')){e.style.setProperty('height','auto','important');e.style.setProperty('max-height','none','important');e.style.setProperty('width','100%','important');e.style.setProperty('max-width','none','important')}
+ if(node.matches('#pitch .homeSquad,#manualplan .mp-pitch,#planner .tpPitch')){
+  for(const e of copy.querySelectorAll('.mp-field,.mp-line,.mp-pitchbrand,.pitchWrap,.benchBox')){e.style.setProperty('width','100%','important');e.style.setProperty('max-width','100%','important');e.style.setProperty('box-sizing','border-box','important')}
+  for(const e of copy.querySelectorAll('.mp-bench')){e.style.setProperty('width','auto','important');e.style.setProperty('max-width','none','important');e.style.setProperty('box-sizing','border-box','important')}
+  for(const e of copy.querySelectorAll('.mp-portrait')){e.style.setProperty('display','flex','important');e.style.setProperty('justify-content','center','important');e.style.setProperty('align-items','flex-end','important')}
+ }
  for(const e of copy.querySelectorAll('table')){e.style.setProperty('width','max-content','important');e.style.setProperty('min-width','100%','important');e.style.setProperty('max-width','none','important')}
  copy.style.setProperty('width','100%','important');copy.style.setProperty('margin','0','important');copy.style.setProperty('box-sizing','border-box','important');
  return copy;
@@ -273,22 +286,25 @@ function makeStage(node,title){
  const visibleWidth=Math.ceil(node.getBoundingClientRect().width);
  const scrollWidths=[...node.querySelectorAll(expand)].map(n=>n.scrollWidth+32);
  const home=node.matches('#pitch .homeSquad');
- // Do not widen a mobile pitch to a desktop export viewport: absolute pitch rows
- // and player-card geometry must keep their original CSS-pixel dimensions.
- const width=home?visibleWidth+32:Math.min(3000,Math.max(800,visibleWidth+32,...scrollWidths));
- stage.style.cssText='position:absolute;left:-100000px;top:0;width:'+width+'px;box-sizing:border-box;background:'+(light?'#071522':'#071522')+';color:#e6f3fa;padding:16px;font:16px Arial,sans-serif;overflow:visible;pointer-events:none';
- const header=document.createElement('div');header.style.cssText='display:flex;align-items:center;gap:12px;margin-bottom:12px;padding-bottom:9px;border-bottom:1px solid #365d78';
- const logo=document.createElement('img');logo.src='/logo.png';logo.alt='FPL VORTEX';logo.style.cssText='width:auto;max-width:204px;height:68px;object-fit:contain;filter:none';header.append(logo);
- const label=document.createElement('div');const brand=document.createElement('strong');brand.textContent='FPL VORTEX';brand.style.cssText='display:block;color:#55efab;font-size:24px;font-weight:900';const sub=document.createElement('div');sub.textContent=title;sub.style.cssText='color:#d8dee9;font-size:16px;font-weight:700';label.append(brand,sub);header.append(label);
+ const pitchCard=node.matches('#pitch .homeSquad,#manualplan .mp-pitch,#planner .tpPitch');
+ // Keep pitch graphics proportional to their live pitch width so mobile exports
+ // stay full-page portrait instead of stranding a narrow pitch inside 800px.
+ const compact=pitchCard&&visibleWidth<560;
+ const pad=compact?10:16;
+ const width=pitchCard?Math.max(320,visibleWidth+pad*2):Math.min(3000,Math.max(800,visibleWidth+32,...scrollWidths));
+ stage.style.cssText='position:absolute;left:-100000px;top:0;width:'+width+'px;box-sizing:border-box;background:'+(light?'#071522':'#071522')+';color:#e6f3fa;padding:'+pad+'px;font:16px Arial,sans-serif;overflow:visible;pointer-events:none';
+ const header=document.createElement('div');header.style.cssText='display:flex;align-items:center;gap:'+(compact?8:12)+'px;margin-bottom:'+(compact?8:12)+'px;padding-bottom:'+(compact?7:9)+'px;border-bottom:1px solid #365d78';
+ const logo=document.createElement('img');logo.src='/logo.png';logo.alt='FPL VORTEX';logo.style.cssText='width:auto;max-width:'+(compact?132:204)+'px;height:'+(compact?44:68)+'px;object-fit:contain;filter:none';header.append(logo);
+ const label=document.createElement('div');const brand=document.createElement('strong');brand.textContent='FPL VORTEX';brand.style.cssText='display:block;color:#55efab;font-size:'+(compact?18:24)+'px;font-weight:900';const sub=document.createElement('div');sub.textContent=title;sub.style.cssText='color:#d8dee9;font-size:'+(compact?13:16)+'px;font-weight:700';label.append(brand,sub);header.append(label);
  const content=home?homeExport(node):safeClone(node);
- const foot=document.createElement('div');foot.style.cssText='margin-top:12px;border-top:1px solid #365d78;padding-top:10px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;font-size:13px;font-weight:700;color:#d8dee9;text-align:center;overflow-wrap:anywhere';
+ const foot=document.createElement('div');foot.style.cssText='margin-top:'+(compact?8:12)+'px;border-top:1px solid #365d78;padding-top:'+(compact?8:10)+'px;display:grid;grid-template-columns:repeat('+(width<560?2:4)+',minmax(0,1fr));gap:'+(width<560?'5px 8px':'8px')+';font-size:'+(width<560?11:13)+'px;font-weight:700;color:#d8dee9;text-align:center;overflow-wrap:anywhere';
  handles.forEach((h,i)=>{let el=document.createElement('span');el.textContent=h;el.style.color=['#ff7b85','#a6adff','#61d9f1','#d8dee9'][i];foot.append(el)});
  stage.append(header,content,foot);document.body.append(stage);
- return {stage,light,home};
+ return {stage,light,home,pitchCard};
 }
 async function createPNG(node,title){
  // Snapshot the actual selected view synchronously before network/render awaits.
- const {stage,light,home}=makeStage(node,title);
+ const {stage,light,home,pitchCard}=makeStage(node,title);
  try{
   const render=await loadRenderer();
   const images=[...stage.querySelectorAll('img')],cache=new Map();
@@ -296,7 +312,7 @@ async function createPNG(node,title){
   if(!results[0])throw Error('VORTEX logo could not load; retry export.');
   const width=Math.ceil(stage.scrollWidth),height=Math.ceil(stage.scrollHeight);
   if(width>3200||height>10000)throw Error('Graphic is too large. Choose a smaller section.');
-  const scale=home?3840/Math.max(width,height):Math.min(2,Math.sqrt(16000000/(width*height)),4096/Math.max(width,height));
+  const scale=pitchCard?Math.min(4,3840/Math.max(width,height)):Math.min(2,Math.sqrt(16000000/(width*height)),4096/Math.max(width,height));
   if(!(scale>0))throw Error('Invalid graphic size.');
   const options={scale,backgroundColor:null,width,height,logging:false,useCORS:true,allowTaint:false,removeContainer:true,windowWidth:Math.max(innerWidth,width),windowHeight:Math.max(innerHeight,height),onclone:(doc)=>{let n=doc.getElementById('vxShareStage');n.style.left='0';n.style.top='0';doc.documentElement.style.filter='none';if(light)n.style.filter='invert(1) hue-rotate(180deg)'}};
   let canvas,approximate=false;
@@ -314,7 +330,7 @@ async function createPNG(node,title){
   for(const foreignObjectRendering of modes){
    try{canvas=validate(await render(stage,{...options,backgroundColor:foreignObjectRendering?null:'#071522',foreignObjectRendering}));approximate=light&&!foreignObjectRendering;break}catch(e){failure=e;canvas=null}
   }
-  if(!canvas&&home){
+  if(!canvas&&pitchCard){
    try{const smaller=validate(await render(stage,{...options,scale:Math.min(2,scale),backgroundColor:'#071522',foreignObjectRendering:false}));canvas=document.createElement('canvas');canvas.width=Math.round(width*scale);canvas.height=Math.round(height*scale);const c=canvas.getContext('2d');c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';c.drawImage(smaller,0,0,canvas.width,canvas.height);smaller.width=smaller.height=0;approximate=true}catch(e){failure=e;canvas=null}
   }
   if(!canvas)throw Error('Image rendering failed: '+(failure?.name||'CanvasError')+'. Retry or open in Chrome.');

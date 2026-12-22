@@ -5099,7 +5099,7 @@ html[data-theme="light"] #manualplan .mp-pitch {
 
 #manualplan .mp-field {
   background: none !important;
-  padding: 6px 4px 14px !important;
+  padding: 6px 2px 14px !important;
   gap: 10px !important;
 }
 
@@ -5120,6 +5120,40 @@ html[data-theme="light"] #manualplan .mp-field::before {
 
 #manualplan .mp-pitch .mp-portrait {
   height: clamp(54px, 76cqi, 94px) !important;
+  display: flex !important;
+  justify-content: center !important;
+  align-items: flex-end !important;
+  overflow: hidden !important;
+}
+
+#manualplan .mp-pitch .mp-portrait > .badge,
+#planner .tpPitch .pCard .badge,
+#chips .pCard .badge,
+#rivals .pCard .badge {
+  display: none !important;
+}
+
+#manualplan .mp-pitch .mp-photo,
+#pitch .homeSquad:not([data-home-view="list"]) .pCard .vxHomePortrait .photo {
+  width: auto !important;
+  max-width: 100% !important;
+  height: 100% !important;
+  max-height: 100% !important;
+  margin: 0 auto !important;
+  display: block !important;
+  object-fit: contain !important;
+  object-position: center bottom !important;
+}
+
+#planner .tpPitch .pCard .photo,
+#chips .pCard .photo,
+#rivals .pCard .photo {
+  width: auto !important;
+  max-width: 100% !important;
+  margin: 1px auto 0 !important;
+  display: block !important;
+  object-fit: contain !important;
+  object-position: center bottom !important;
 }
 
 #manualplan .mp-portrait::before {
@@ -5157,11 +5191,30 @@ html[data-theme="light"] #manualplan .mp-field::before {
 #manualplan .mp-pitch .mp-person .mp-name {
   background: #FFFFFF !important;
   color: #0F172A !important;
-  font-size: clamp(11px, 13cqi, 13.5px) !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  box-sizing: border-box !important;
+  font-size: clamp(9.5px, 12.5cqi, 13px) !important;
   font-weight: 800 !important;
-  padding: 3px 4px !important;
+  padding: 3px 2px !important;
   border-radius: 6px 6px 0 0 !important;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22);
+}
+
+#manualplan .mp-pitch .mp-person .mp-name .vxOneName {
+  width: 100% !important;
+  min-width: 0 !important;
+  text-align: center !important;
+}
+
+@media (max-width: 850px) {
+  #manualplan .mp-pitchslot {
+    width: 19.2% !important;
+    max-width: 110px;
+  }
 }
 
 #manualplan .mp-pitch .mp-bench {
