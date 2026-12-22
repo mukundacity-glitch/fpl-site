@@ -67,15 +67,6 @@ def load(client, root: Path, teams: list[dict], config: dict, *, drive=None) -> 
         receipt['background_source'] = config['background_template_name']
     assets["badges"] = {}
     for team in teams:
-        url = f"https://resources.premierleague.com/premierleague/badges/50/t{int(team['code'])}.png"
-        cached = root / f"badge-{team['code']}.png"
-        try:
-            badge = cached.read_bytes() if cached.exists() else client.request(url, binary=True)
-            Image.open(io.BytesIO(badge)).verify()
-            cached.write_bytes(badge)
-            assets["badges"][str(team["id"])] = data_uri(badge)
-            receipt["badges"].append({"team_id": team["id"], "url": url, "sha256": hashlib.sha256(badge).hexdigest()})
-        except (RuntimeError, OSError, ValueError):
-            receipt["badges"].append({"team_id": team["id"], "url": url, "status": "abbreviation fallback"})
+        receipt["badges"].append({"team_id": team["id"], "status": "abbreviation fallback"})
     (root / "asset_receipt.json").write_text(json.dumps(receipt, indent=2))
     return assets

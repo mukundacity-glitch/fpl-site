@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "FPL VORTEX — Live Squad Intelligence",
-  "short_name": "FPL VORTEX",
-  "description": "Fantasy Premier League fixture difficulty ratings, projected goals, clean-sheet odds, squad planner, and rival tracker.",
+  "name": "VORTEX XI — Unofficial Fantasy Analytics",
+  "short_name": "VORTEX XI",
+  "description": "Unofficial English top-flight fantasy football fixture ratings, expected points, clean-sheet odds, squad planner, and mini-league tools.",
   "start_url": "/?source=pwa",
   "scope": "/",
   "display": "standalone",

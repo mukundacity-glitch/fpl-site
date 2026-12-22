@@ -300,11 +300,11 @@ def apply_shared_theme_toggle(page):
 
 
 def apply_header_branding(page):
-    """Use the original logo as the sole wordmark, with a readable compact lockup."""
+    """Use the original SVG brand banner as wordmark lockup without infringing marks or heading order issues."""
     old = '<div class="brand"><img class="brandLogo" src="/logo.png" alt="FPL VORTEX logo"><div class="brandText"><h1 class="wordmark">FPL VORTEX</h1><small>LIVE SQUAD INTELLIGENCE</small></div></div>'
-    new = '<div class="brand vxBrand"><div class="vxBrandLockup"><img class="brandLogo" src="/1.png" alt="FPL VORTEX" width="2172" height="724" decoding="async" fetchpriority="high"></div></div><h1 class="vxBrandTagline">LIVE SQUAD INTELLIGENCE</h1>'
+    new = '<div class="brand vxBrand"><div class="vxBrandLockup"><img class="brandLogo" src="/brand-banner.svg" alt="VORTEX XI" width="600" height="200" decoding="async" fetchpriority="high"></div></div><p class="vxBrandTagline">UNOFFICIAL MATCHDAY ANALYTICS</p>'
     page = _replace_once(page, old, new)
-    page = _replace_once(page, '<button id="installBtn"', '<div id="vxDeadline" class="vxDeadline" aria-label="Official FPL deadline"><small id="vxDeadlineTitle">FPL DEADLINE</small><div id="vxDeadlineClock">—</div></div><button id="installBtn"')
+    page = _replace_once(page, '<button id="installBtn"', '<div id="vxDeadline" class="vxDeadline" aria-label="Fantasy deadline"><small id="vxDeadlineTitle">GAMEWEEK DEADLINE</small><div id="vxDeadlineClock">—</div></div><button id="installBtn"')
     css = """
 .top #liveBadge{display:none!important}
 .top .topActions{gap:5px!important;flex-wrap:nowrap!important;min-width:0}
@@ -578,20 +578,17 @@ function insXp(p,n){return horizonXP(p,n)}
     page = page.replace("m.setAttribute('content',t==='light'?'#ffffff':'#061426')", "m.setAttribute('content',t==='light'?'#F4F6FA':'#0B0F17')")
     page = page.replace('<meta name="theme-color" content="#061426">', '<meta name="theme-color" content="#0B0F17">')
     ui_head = (
-        '<meta name="description" content="FPL VORTEX delivers live Fantasy Premier League squad intelligence, fixture difficulty ratings, projected goals, clean-sheet odds, planner tools, and rival tracking.">'
+        '<meta name="description" content="VORTEX XI delivers unofficial English top-flight fantasy analytics, fixture difficulty ratings, projected goals, clean-sheet estimates, and planner tools.">'
         '<meta property="og:type" content="website">'
-        '<meta property="og:site_name" content="FPL VORTEX">'
-        '<meta property="og:title" content="FPL VORTEX — Live Squad Intelligence &amp; FDR">'
-        '<meta property="og:description" content="Plan your Gameweek with VORTEX fixture difficulty ratings, projected goals, clean-sheet probabilities, transfer tools, and live rival tracking.">'
+        '<meta property="og:site_name" content="VORTEX XI">'
+        '<meta property="og:title" content="VORTEX XI — Unofficial Matchday Analytics &amp; FDR">'
+        '<meta property="og:description" content="Independent fixture difficulty ratings, projected goals, clean-sheet estimates, transfer planning, and rival comparisons.">'
         '<meta name="twitter:card" content="summary_large_image">'
-        '<meta name="twitter:title" content="FPL VORTEX — Live Squad Intelligence &amp; FDR">'
-        '<meta name="twitter:description" content="Fantasy Premier League fixture difficulty ratings, projected goals, clean-sheet odds, and squad planning tools.">'
-        '<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"FPL VORTEX","applicationCategory":"SportsApplication","operatingSystem":"All","description":"Fantasy Premier League fixture difficulty ratings, projected goals, clean-sheet odds, squad planner, and rival tracker."}</script>'
-        '<link rel="preconnect" href="https://fonts.googleapis.com">'
-        '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
-        '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">'
-        '<link rel="stylesheet" href="/design-system.css?v=17">'
-        '<script src="/enhancements.js?v=15" defer></script>'
+        '<meta name="twitter:title" content="VORTEX XI — Unofficial Matchday Analytics &amp; FDR">'
+        '<meta name="twitter:description" content="Independent fantasy football fixture difficulty ratings, projected goals, clean-sheet odds, and squad planning tools.">'
+        '<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"VORTEX XI","applicationCategory":"SportsApplication","operatingSystem":"All","description":"Unofficial fantasy football fixture difficulty ratings, projected goals, clean-sheet odds, squad planner, and rival tracker."}</script>'
+        '<link rel="stylesheet" href="/design-system.css?v=18">'
+        '<script src="/enhancements.js?v=16" defer></script>'
     )
     if '</head>' in page and '/design-system.css' not in page:
         page = page.replace('</head>', ui_head + '</head>', 1)
@@ -685,7 +682,7 @@ async def home_fixture_feed(gameweek=None):
             "deadline_time": next((e.get("deadline_time") for e in events if e.get("id") == gameweek), None),
             "fixtures": fixtures, "teams": teams,
             "fetched_at": stamp or None, "stale": not stamp or time.time() - stamp > 180,
-            "source": "Official FPL"}
+            "source": "Public FPL API"}
 
 
 def _is_same_origin_post(environ):
@@ -752,7 +749,7 @@ def app(environ, start_response):
             return _response(environ, start_response, 200, json.dumps({
                 "ok": True,
                 "refreshed": True,
-                "source": "Official FPL",
+                "source": "Public FPL API",
                 "gw": gw,
                 "fixtures_count": len(games),
                 "fetched_at": time.time(),
@@ -787,6 +784,7 @@ def app(environ, start_response):
             "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json; charset=utf-8", "private, max-age=3600"),
             "/manifest.json": ("manifest.webmanifest", "application/manifest+json; charset=utf-8", "private, max-age=3600"),
             "/sw.js": ("sw.js", "application/javascript; charset=utf-8", "no-cache"),
+            "/brand-banner.svg": ("brand-banner.svg", "image/svg+xml; charset=utf-8", "private, max-age=86400"),
             "/icons/maskable-icon.svg": ("maskable-icon.svg", "image/svg+xml; charset=utf-8", "private, max-age=86400"),
         }
         if path in _ui_map:
@@ -794,19 +792,8 @@ def app(environ, start_response):
             _fpath = _ui_dir / _fname
             if _fpath.is_file():
                 return _response(environ, start_response, 200, _fpath.read_bytes(), _ctype, cache_control=_cc)
-        if path in ("/1.png", "/logo.png", "/public/assets/aistudio/1_f8d802d1.png", "/assets/aistudio/1_f8d802d1.png"):
-            _root = Path(__file__).resolve().parent
-            _logo_path = _root / "public" / "assets" / "aistudio" / "1_f8d802d1.png"
-            if not _logo_path.is_file():
-                _logo_path = _root / "1.png"
-            return _response(environ, start_response, 200, _logo_path.read_bytes(), "image/png")
-        if path in home_premium.home_chip_images().values() and method in ("GET", "HEAD"):
-            image = Path(__file__).resolve().parent / "assets" / "chips" / path.rsplit("/", 1)[-1]
-            if not image.is_file():
-                return err(404, "Chip artwork unavailable.")
-            return _response(environ, start_response, 200, image.read_bytes(), "image/png", cache_control="private, max-age=86400")
-        if path == "/logo-icon.png":
-            return _response(environ, start_response, 200, vortex.LOGO_ICON_PNG, "image/png")
+        if path in ("/logo.png", "/logo-icon.png"):
+            return _response(environ, start_response, 200, vortex.LOGO_ICON_PNG, "image/png", cache_control="private, max-age=86400")
     _cache_ttl = _CACHEABLE_TTL.get(path) if method in ("GET", "HEAD") else None
     _cache_key = None
     if _cache_ttl is not None and "refresh=1" not in query:
@@ -922,10 +909,10 @@ def app(environ, start_response):
                 events = [{"id": e["id"], "deadline_time": e["deadline_time"]}
                           for e in boot.get("events", []) if e.get("deadline_time")]
                 if not stamp or time.time() - stamp > 1800 or not events:
-                    return err(502, "Fresh official FPL deadline unavailable.")
-                return _cached_ok(json.dumps({"events": events, "source": "Official FPL", "fetched_at": stamp}, separators=(",", ":")).encode())
+                    return err(502, "Fresh public FPL deadline unavailable.")
+                return _cached_ok(json.dumps({"events": events, "source": "Public FPL API", "fetched_at": stamp}, separators=(",", ":")).encode())
             except Exception:
-                return err(502, "Official FPL deadline unavailable.")
+                return err(502, "Public FPL deadline unavailable.")
         if path == "/api/home-competition-fdr" and method in ("GET", "HEAD"):
             try:
                 qs = parse_qs(query, keep_blank_values=True)
@@ -961,13 +948,13 @@ def app(environ, start_response):
             except ValueError:
                 return err(404, "Published league data unavailable.")
             except Exception:
-                return err(502, "Official FPL league temporarily unavailable.")
+                return err(502, "Public FPL league temporarily unavailable.")
             return _response(environ,start_response,200,json.dumps(result,ensure_ascii=False).encode())
         if path == "/api/rivals-market" and method != "POST":
             try:
                 result = asyncio.run(rival_tracker.market_snapshot())
             except Exception:
-                return err(502, "Official FPL transfer market temporarily unavailable.")
+                return err(502, "Public FPL transfer market temporarily unavailable.")
             return _cached_ok(json.dumps(result, ensure_ascii=False, separators=(",", ":")).encode())
         if path.startswith("/api/home-safety/") and method == "GET":
             parts=path.removeprefix("/api/home-safety/").split("/")
@@ -980,7 +967,7 @@ def app(environ, start_response):
                 else:
                     result=asyncio.run(home_live_tracker.completed_safety(*args))
             except Exception:
-                return err(502, "Official finalized gameweek history unavailable.")
+                return err(502, "Public finalized gameweek history unavailable.")
             return _response(environ,start_response,200,json.dumps(result,ensure_ascii=False).encode())
         if path.startswith("/api/home-live-tracker/") and method == "GET":
             mid = path.rsplit("/", 1)[-1]
@@ -989,7 +976,7 @@ def app(environ, start_response):
             try:
                 result = asyncio.run(home_live_tracker.snapshot(int(mid)))
             except Exception:
-                return err(502, "Official live tracker data unavailable.")
+                return err(502, "Public live tracker data unavailable.")
             return _response(environ, start_response, 200, json.dumps(result, ensure_ascii=False).encode())
         if path.startswith("/api/rivals/") and method != "POST":
             parts = path.removeprefix("/api/rivals/").split("/")
@@ -1001,7 +988,7 @@ def app(environ, start_response):
                 except ValueError:
                     return err(404, "Published rank insights unavailable.")
                 except Exception:
-                    return err(502, "Official FPL rank data temporarily unavailable.")
+                    return err(502, "Public FPL rank data temporarily unavailable.")
                 return _response(environ, start_response, 200, json.dumps(result, ensure_ascii=False).encode())
             if len(parts) == 3 and parts[1] == "transfers":
                 if not rival_tracker.valid_id(parts[0]) or not parts[2].isdigit() or len(parts[2]) > 2 or not 1 <= int(parts[2]) <= 38:
@@ -1065,7 +1052,7 @@ def app(environ, start_response):
                     data = asyncio.run(home_history.home_history())
                     if not data.get("available"):
                         if _history_cache is None:
-                            return err(502, "Official gameweek history temporarily unavailable.")
+                            return err(502, "Public gameweek history temporarily unavailable.")
                     elif _history_cache is None or len(data["available"]) >= len(_history_cache["available"]):
                         _history_cache = data
                         _history_cached_at = now

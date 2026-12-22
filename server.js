@@ -4,13 +4,29 @@ const fs = require('fs');
 const path = require('path');
 
 const app = express();
+app.disable('x-powered-by');
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = '0.0.0.0';
 const ROOT = __dirname;
 const PUBLIC_DIR = path.join(ROOT, 'public');
 const DATA_DIR = path.join(ROOT, 'data');
 
-app.use(cors());
+const ALLOWED_ORIGINS = new Set(
+  (process.env.VORTEX_ALLOWED_ORIGINS || '')
+    .split(',')
+    .map((o) => o.trim())
+    .filter(Boolean)
+);
+app.use(
+  cors({
+    origin: (origin, cb) => cb(null, !origin || ALLOWED_ORIGINS.has(origin)),
+  })
+);
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  next();
+});
 
 function readJsonFile(filePath) {
   return JSON.parse(fs.readFileSync(filePath, 'utf8'));
@@ -83,14 +99,17 @@ app.get('/local-data/accuracy', (_req, res) => {
   }
 });
 
-// Proxies requests to the official FPL API with local snapshot fallback
+// Proxies requests to the public FPL API with local snapshot fallback
 app.use('/api', async (req, res) => {
   const safePath = req.url.startsWith('/') ? req.url : `/${req.url}`;
+  if (safePath.includes('..') || !/^\/[A-Za-z0-9_\-\/?=&.%]*$/.test(safePath)) {
+    return res.status(400).json({ error: 'Invalid API path' });
+  }
   const targetUrl = `https://fantasy.premierleague.com/api${safePath}`;
 
   try {
     const response = await fetch(targetUrl, {
-      headers: { 'User-Agent': 'FPL-Vortex-Site/1.0' },
+      headers: { 'User-Agent': 'VortexXI/1.0' },
       signal: AbortSignal.timeout(8000),
     });
     if (!response.ok) {

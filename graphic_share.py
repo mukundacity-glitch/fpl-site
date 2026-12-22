@@ -13,8 +13,6 @@ def allowed_image(url):
         u = urlsplit(url)
         if u.scheme != "https" or u.username or u.password or u.port not in (None, 443) or u.query or u.fragment:
             return False
-        if u.hostname == "resources.premierleague.com":
-            return bool(re.fullmatch(r"/premierleague(?:25|26)?/(?:photos/players/(?:110x140|250x250|500x500)/p?[1-9][0-9]{0,9}|badges/(?:20|50|100|200)/t[1-9][0-9]{0,5})\.png", u.path))
         if u.hostname == "i.ytimg.com":
             return bool(re.fullmatch(r"/vi/[A-Za-z0-9_-]{11}/(?:mqdefault|hqdefault|default)\.jpg", u.path))
         return False
@@ -92,7 +90,7 @@ let prepared=null, preparing=null, prepTimer=null, renderQueue=Promise.resolve()
 function normalizeText(s){return String(s||'').replace(/\s+/g,' ').trim()}
 function captionOf(node,title){
  const home=node.matches('#pitch .homeSquad'),root=node.closest('#pitch'),gw=home?normalizeText(root?.querySelector('#vxDashGw')?.textContent):'';
- const tags='#FPL #FPLVortex #FantasyPremierLeague';
+ const tags='#VortexXI #FantasyFootball #MatchdayStats';
  const clean=s=>normalizeText(s).replace(/#[\p{L}\p{N}_]+/gu,'').trim();
  let body='';
  if(home){
@@ -106,11 +104,11 @@ function captionOf(node,title){
   if(points)stats.push(points.value+' '+(/XPTS|PROJECTED/.test(points.label)?'projected pts':points.label==='LIVE NET'?'net live pts':points.label==='LIVE GROSS'?'gross live pts':points.label==='NET'?'net pts':points.label==='LIVE'?'live pts':'pts'));
   else {const raw=normalizeText(root.querySelector('.scorebar')?.textContent);const m=raw.match(/LIVE NET\s+(\d+)/i);if(m)stats.push(m[1]+' net live pts')}
   if(rank)stats.push('Rank '+rank.value);if(ft)stats.push(ft.value+' FT');if(bank)stats.push(bank.value+' bank');
-  body=(gw||'Gameweek squad')+' | FPL VORTEX\n'+(stats.length?stats.join(' · ')+'\n':'')+'Starting XI, captaincy and bench in focus. What would you change?';
+  body=(gw||'Gameweek squad')+' | VORTEX XI\n'+(stats.length?stats.join(' · ')+'\n':'')+'Starting XI, captaincy and bench in focus. What would you change?';
  }else{
   const name=clean(title).replace(/\s*·\s*/g,' | ');
   const note=clean([...node.querySelectorAll('[data-share-caption],figcaption,.matrixNote,.hpNote,.vxHomeNote,.mp-note')].find(n=>n.getClientRects().length)?.textContent);
-  body='FPL VORTEX | '+name+'\n'+(note?note+'\n':'')+'The numbers behind the next FPL decision.';
+  body='VORTEX XI | '+name+'\n'+(note?note+'\n':'')+'Matchup projections and squad metrics.';
  }
  return body.replace(/#[\p{L}\p{N}_]+/gu,'').slice(0,280-tags.length-2).trim()+'\n\n'+tags;
 }
@@ -125,7 +123,7 @@ function snapshotKey(node){
  return JSON.stringify([document.documentElement.dataset.theme,Math.round(node.getBoundingClientRect().width),home?node.closest('#pitch')?.querySelector('#vxDashGw')?.textContent:'',captionOf(node,titleOf(node)),...parts.map(p=>[normalizeText(p.textContent.replace(/×/g,'')),[...p.querySelectorAll('img')].map(i=>i.currentSrc||i.src),[...p.querySelectorAll('.pCard,.homeChip')].map(i=>i.className),Math.round(p.getBoundingClientRect().height)])]);
 }
 function canNative(){try{return typeof navigator.share==='function'&&typeof navigator.canShare==='function'&&navigator.canShare({files:[new File(['test'],'vortex.png',{type:'image/png'})]})}catch(_){return false}}
-function fileFor(blob,title){const jpeg=blob.type==='image/jpeg';return new File([blob],'FPL-VORTEX-'+title.replace(/[^a-z0-9]+/gi,'-').slice(0,65)+'-'+new Date().toISOString().slice(0,10)+(jpeg?'.jpg':'.png'),{type:jpeg?'image/jpeg':'image/png'})}
+function fileFor(blob,title){const jpeg=blob.type==='image/jpeg';return new File([blob],'VORTEX-XI-'+title.replace(/[^a-z0-9]+/gi,'-').slice(0,65)+'-'+new Date().toISOString().slice(0,10)+(jpeg?'.jpg':'.png'),{type:jpeg?'image/jpeg':'image/png'})}
 function compatibleFor(result,title){return result.jpeg?fileFor(result.jpeg,title):null}
 function preferredFile(png,jpg){return (android||png?.size>5*1024*1024)&&nativeSupported(jpg)?jpg:nativeSupported(png)?png:nativeSupported(jpg)?jpg:null}
 function enqueuePNG(node,title){
@@ -194,6 +192,9 @@ window.addEventListener('resize',schedulePrepare,{passive:true});
 document.addEventListener('visibilitychange',schedulePrepare);
 function loadRenderer(){
  if(typeof window.html2canvas==='function')return Promise.resolve(window.html2canvas);
+ if(!(window.vxHasConsent&&window.vxHasConsent('media'))){
+  return Promise.reject(Error('Optional third-party CDN script consent is required for PNG export. Click "Allow External Media & Retry" below.'));
+ }
  if(renderer)return renderer;
  renderer=(async()=>{
   const sources=['https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js','https://unpkg.com/html2canvas@1.4.1/dist/html2canvas.min.js'];
@@ -278,8 +279,8 @@ function makeStage(node,title){
  const width=home?visibleWidth+32:Math.min(3000,Math.max(800,visibleWidth+32,...scrollWidths));
  stage.style.cssText='position:absolute;left:-100000px;top:0;width:'+width+'px;box-sizing:border-box;background:'+(light?'#071522':'#071522')+';color:#e6f3fa;padding:16px;font:16px Arial,sans-serif;overflow:visible;pointer-events:none';
  const header=document.createElement('div');header.style.cssText='display:flex;align-items:center;gap:12px;margin-bottom:12px;padding-bottom:9px;border-bottom:1px solid #365d78';
- const logo=document.createElement('img');logo.src='/logo.png';logo.alt='FPL VORTEX';logo.style.cssText='width:auto;max-width:204px;height:68px;object-fit:contain;filter:none';header.append(logo);
- const label=document.createElement('div');const brand=document.createElement('strong');brand.textContent='FPL VORTEX';brand.style.cssText='display:block;color:#55efab;font-size:24px;font-weight:900';const sub=document.createElement('div');sub.textContent=title;sub.style.cssText='color:#d8dee9;font-size:16px;font-weight:700';label.append(brand,sub);header.append(label);
+ const logo=document.createElement('img');logo.src='/logo-icon.png';logo.alt='VORTEX XI';logo.style.cssText='width:68px;height:68px;object-fit:contain;filter:none';header.append(logo);
+ const label=document.createElement('div');const brand=document.createElement('strong');brand.textContent='VORTEX XI';brand.style.cssText='display:block;color:#55efab;font-size:24px;font-weight:900';const sub=document.createElement('div');sub.textContent=title;sub.style.cssText='color:#d8dee9;font-size:16px;font-weight:700';label.append(brand,sub);header.append(label);
  const content=home?homeExport(node):safeClone(node);
  const foot=document.createElement('div');foot.style.cssText='margin-top:12px;border-top:1px solid #365d78;padding-top:10px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;font-size:13px;font-weight:700;color:#d8dee9;text-align:center;overflow-wrap:anywhere';
  handles.forEach((h,i)=>{let el=document.createElement('span');el.textContent=h;el.style.color=['#ff7b85','#a6adff','#61d9f1','#d8dee9'][i];foot.append(el)});
@@ -329,10 +330,11 @@ function release(){if(url)URL.revokeObjectURL(url);url=null;file=null;compatible
 function buildDialog(){
  if(dialog?.isConnected)return dialog;
  dialog=document.createElement('dialog');dialog.id='vxShareDialog';dialog.setAttribute('aria-labelledby','vxShareTitle');
- dialog.innerHTML='<button class="vxShareClose" type="button" aria-label="Close">×</button><h3 id="vxShareTitle">SHARE GRAPHIC</h3><p role="status" id="vxShareStatus"></p><img id="vxSharePreview" alt="PNG preview" hidden><div class="vxShareActions"><button type="button" data-action="native">Share image</button><button type="button" data-action="compatible">Share JPEG</button><button type="button" data-action="copy">Copy caption</button><button type="button" class="vxShareDownload" data-action="download">Download PNG</button><button type="button" data-action="x">X</button><button type="button" data-action="facebook">Facebook</button><button type="button" data-action="messenger">Messenger</button><button type="button" data-action="retry">Retry image</button></div><label for="vxShareCaption">Caption</label><textarea id="vxShareCaption" rows="4" readonly style="width:100%;box-sizing:border-box;resize:vertical"></textarea><p>Native sharing sends the image and caption together. Share JPEG uses the same 4K dimensions with a smaller file. Some apps ignore captions. If native sharing is blocked, open this page in Chrome or download the PNG and copy its caption.</p>';
+ dialog.innerHTML='<button class="vxShareClose" type="button" aria-label="Close">×</button><h3 id="vxShareTitle">SHARE GRAPHIC</h3><p role="status" id="vxShareStatus"></p><div id="vxShareExtWrap" hidden style="margin-bottom:8px"><a id="vxShareExtLink" class="btn primary" target="_blank" rel="noopener noreferrer">Open external app ↗</a></div><img id="vxSharePreview" alt="PNG preview" hidden><div class="vxShareActions"><button type="button" data-action="native">Share image</button><button type="button" data-action="compatible">Share JPEG</button><button type="button" data-action="copy">Copy caption</button><button type="button" class="vxShareDownload" data-action="download">Download PNG</button><button type="button" data-action="x">Prepare X post</button><button type="button" data-action="facebook">Prepare Facebook</button><button type="button" data-action="messenger">Prepare Messenger</button><button type="button" data-action="retry">Retry image</button><button type="button" id="vxShareAllowMedia" hidden style="grid-column:1/-1">Allow External Media &amp; Retry</button></div><label for="vxShareCaption">Caption</label><textarea id="vxShareCaption" rows="4" readonly style="width:100%;box-sizing:border-box;resize:vertical"></textarea><p>Native sharing sends the image and caption together. Share JPEG uses the same 4K dimensions with a smaller file. Some apps ignore captions. If native sharing is blocked, open this page in Chrome or download the PNG and copy its caption.</p>';
  dialog.querySelector('.vxShareClose').onclick=()=>dialog.close();
  dialog.addEventListener('close',()=>{if(!dialog.open){token++;release();schedulePrepare()}});
  dialog.querySelectorAll('[data-action]').forEach(b=>b.addEventListener('click',()=>shareAction(b.dataset.action)));
+ dialog.querySelector('#vxShareAllowMedia')?.addEventListener('click',()=>{if(typeof window.vxSetConsent==='function')window.vxSetConsent('media',true);if(retryNode?.isConnected)openShare(retryNode,retryTrigger,true)});
  document.body.append(dialog);return dialog;
 }
 function download(){if(!file||!url)return;const a=document.createElement('a');a.href=url;a.download=file.name;document.body.append(a);a.click();a.remove()}
@@ -370,7 +372,8 @@ async function shareAction(action){
  }
  if(action==='download'){download();return}
  download();const links={x:'https://x.com/intent/post?text='+encodeURIComponent(caption),facebook:'https://www.facebook.com/',messenger:'https://www.messenger.com/'};
- if(links[action])window.open(links[action],'_blank','noopener,noreferrer');
+ const extWrap=dialog.querySelector('#vxShareExtWrap'),extLink=dialog.querySelector('#vxShareExtLink');
+ if(links[action]&&extWrap&&extLink){extLink.href=links[action];extLink.textContent='Open '+({x:'X',facebook:'Facebook',messenger:'Messenger'}[action]||'app')+' ↗';extWrap.hidden=false;}
  dialog.querySelector('#vxShareStatus').textContent='PNG downloaded. Attach it in '+({x:'X',facebook:'Facebook',messenger:'Messenger'}[action]||'your app')+'.';
 }
 async function openShare(node,trigger,force=false){
@@ -387,7 +390,7 @@ async function openShare(node,trigger,force=false){
  let d=buildDialog();release();const id=++token;
  caption=text;d.querySelector('#vxShareCaption').value=caption;
  d.querySelector('#vxShareTitle').textContent=title;const status=d.querySelector('#vxShareStatus'),preview=d.querySelector('#vxSharePreview');
- status.textContent='Preparing branded PNG…';preview.hidden=true;preview.removeAttribute('src');d.querySelectorAll('[data-action]').forEach(b=>b.disabled=true);
+ status.textContent='Preparing branded PNG…';preview.hidden=true;preview.removeAttribute('src');const extWrap=d.querySelector('#vxShareExtWrap');if(extWrap)extWrap.hidden=true;const allowBtn=d.querySelector('#vxShareAllowMedia');if(allowBtn)allowBtn.hidden=true;d.querySelectorAll('[data-action]').forEach(b=>b.disabled=true);
  if(!d.open)d.showModal();
  try{
   const result=ready||(!force&&key&&preparing?.key===key?await preparing.promise:null)||await enqueuePNG(node,title);
@@ -399,7 +402,7 @@ async function openShare(node,trigger,force=false){
   status.textContent='PNG ready. '+width+' × '+height+' px. '+(missing?missing+' image asset(s) unavailable; check preview. ':'')+(directError?'Native share blocked ('+directError+'). ':'')+(supported?'Tap Share image to open the native share sheet.':'Native file sharing unavailable. '+nativeDiagnostic(file)+'. Open in Chrome or download.');if(approximate)status.textContent+=' Rendering used a compatibility fallback.';
   d.querySelectorAll('[data-action]').forEach(b=>b.disabled=b.dataset.action==='native'?!supported:b.dataset.action==='compatible'?!nativeSupported(compatibleFile):false);
   // Never call native sharing after a cold asynchronous render. Require a fresh tap.
- }catch(e){if(id===token&&d.open){status.textContent='Image preparation failed: '+(e.message||e.name||'Unknown error');d.querySelector('[data-action=retry]').disabled=false;d.querySelector('[data-action=copy]').disabled=false}}
+ }catch(e){if(id===token&&d.open){status.textContent='Image preparation failed: '+(e.message||e.name||'Unknown error');d.querySelector('[data-action=retry]').disabled=false;d.querySelector('[data-action=copy]').disabled=false;if(allowBtn&&!(window.vxHasConsent&&window.vxHasConsent('media')))allowBtn.hidden=false}}
 }
 })();
 """

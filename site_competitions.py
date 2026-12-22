@@ -52,7 +52,7 @@ def render_window(payload, fixtures, teams, start, now=None, *, canonical_verifi
             status = "Supplemental schedule unavailable or stale; coverage unknown."
     roster = list(teams.values())
     assets = {"badges": {str(t["id"]):
-               "https://resources.premierleague.com/premierleague/badges/50/t" + str(int(t["code"])) + ".png"
+               "/api/jersey/" + str(t.get("short_name") or "NA").upper() + ".svg"
                for t in roster}}
     data = {"rows": rows, "teams": roster,
             "supplemental_schedule": schedule or {"events": [], "complete_club_coverage": []}}
@@ -95,7 +95,7 @@ def render_rotation(payload, fixtures, teams, start, now=None, *, canonical_veri
             if (int(r["fixture_id"]), int(r["team_id"])) in expected]
     roster = list(teams.values())
     assets = {"badges": {str(t["id"]):
-               "https://resources.premierleague.com/premierleague/badges/50/t" + str(int(t["code"])) + ".png"
+               "/api/jersey/" + str(t.get("short_name") or "NA").upper() + ".svg"
                for t in roster}}
     data = {"rows": rows, "teams": roster, "events": payload.get("events", []),
             "calendar": payload.get("calendar", [])}

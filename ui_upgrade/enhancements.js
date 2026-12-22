@@ -1,10 +1,12 @@
 /* ==========================================================================
-   FPL VORTEX — Core Workspace Shell & Progressive Enhancements
-   1. Desktop Sidebar Rail (fplcore-inspired workspace navigation, collapsible)
+   VORTEX XI — Core Workspace Shell & Progressive Enhancements
+   1. Desktop Sidebar Rail (workspace navigation, collapsible)
       mirroring all native tabs and secondary tools with zero duplicate logic.
    2. Contextual Workspace Header Title & Clean Mobile Bottom Dock (< 1024px).
    3. Symbolic FDR & Live Refresh controls inside #pitch .vxDashNav.
    4. Keyboard shortcuts (1-6), subtle micro-interactions, lazy images, SW.
+   5. Consent management (external media/CDN blocking), WCAG 2.1 AA H1/focus,
+      plain-language form disclosures, and Draft Legal / IP / Accessibility modal.
    - Zero changes to FDR ratings, matrix cells, or math formulas.
    ========================================================================== */
 
@@ -126,7 +128,7 @@
     brand.className = 'vx-sb-head';
     brand.innerHTML = `
       <a href="#pitch" class="vx-sb-brand" aria-label="Home">
-        <img src="/1.png" alt="FPL VORTEX" class="vx-sb-banner" width="2172" height="724" decoding="async">
+        <img src="/brand-banner.svg" alt="VORTEX XI" class="vx-sb-banner" width="960" height="220" decoding="async">
       </a>
       <button type="button" class="vx-sb-collapse" id="vxSidebarToggle" title="Toggle sidebar" aria-label="Collapse sidebar">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
@@ -213,7 +215,7 @@
       const lockup = header.querySelector('.vxBrandLockup');
       if (lockup && lockup.dataset.vxUpgraded !== '1') {
         lockup.dataset.vxUpgraded = '1';
-        lockup.innerHTML = `<img class="vx-mobile-banner" src="/1.png" alt="FPL VORTEX" width="2172" height="724" decoding="async">`;
+        lockup.innerHTML = `<img class="vx-mobile-banner" src="/brand-banner.svg" alt="VORTEX XI" width="960" height="220" decoding="async">`;
       }
       let ctx = document.getElementById('vxWorkspaceTitle');
       if (!ctx) {
@@ -234,6 +236,21 @@
           ctx.insertAdjacentElement('afterend', fdrTitle);
         }
       }
+    }
+
+    // Ensure a single dynamic H1 exists at the top of main.shell for WCAG heading order
+    const main = document.querySelector('main.shell') || document.getElementById('mainContent');
+    if (main) {
+      let h1 = document.getElementById('vxMainH1');
+      if (!h1) {
+        h1 = document.createElement('h1');
+        h1.id = 'vxMainH1';
+        h1.className = 'vx-main-h1';
+        main.prepend(h1);
+      }
+      const pageLabel = PAGE_TITLES[activeId] || NAV_LABELS[activeId] || 'Workspace';
+      const expected = `VORTEX XI — ${pageLabel}`;
+      if (h1.textContent !== expected) h1.textContent = expected;
     }
   }
 
@@ -317,8 +334,8 @@
     refBtn.type = 'button';
     refBtn.className = 'vx-sym-btn is-refresh';
     refBtn.dataset.tooltip = 'Refresh';
-    refBtn.title = 'Refresh Live FPL Data';
-    refBtn.setAttribute('aria-label', 'Refresh Live FPL Data');
+    refBtn.title = 'Refresh Live Fantasy Data';
+    refBtn.setAttribute('aria-label', 'Refresh Live Fantasy Data');
     refBtn.innerHTML = REFRESH_SYM_SVG;
     let refreshing = false;
     refBtn.addEventListener('click', async () => {
@@ -340,8 +357,8 @@
         const stamp = new Date((data.fetched_at || Date.now() / 1000) * 1000);
         const label = stamp.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
         refBtn.dataset.tooltip = 'Updated ' + label;
-        refBtn.title = 'Live FPL data refreshed at ' + label;
-        if (typeof window.toast === 'function') window.toast('Live FPL data refreshed · ' + label);
+        refBtn.title = 'Live fantasy data refreshed at ' + label;
+        if (typeof window.toast === 'function') window.toast('Live fantasy data refreshed · ' + label);
       } catch (_err) {
         refBtn.dataset.tooltip = 'Retry Refresh';
         if (typeof window.toast === 'function') window.toast('Live refresh failed — kept last available data');
@@ -503,6 +520,7 @@
           syncWorkspaceState();
           syncLiveNetRankTone();
           syncPitchScheduleHeight();
+          if (typeof window._vxInjectDisclosures === 'function') window._vxInjectDisclosures();
         } finally {
           running = false;
         }
@@ -603,7 +621,7 @@
 
   function vxVerdictReason(p) {
     if (p && p.verdict && typeof p.verdict === 'object' && p.verdict.reason) return String(p.verdict.reason);
-    return String(p?.news || 'No official FPL note');
+    return String(p?.news || 'No public FPL note');
   }
 
   function vxSigClass(code) {
@@ -618,14 +636,12 @@
   function vxCrestImg(p) {
     const urls = typeof window.badgeUrlsFor === 'function' ? window.badgeUrlsFor(p) : (p.badge_urls || []);
     const src = urls[0] || `/api/jersey/${encodeURIComponent(p.team_short || 'ARS')}.svg`;
-    return `<img class="vx-mini-crest" src="${vxEsc(src)}" alt="${vxEsc(p.team_short || '')}" loading="lazy">`;
+    return `<img class="vx-mini-crest" src="${vxEsc(src)}" alt="" loading="lazy">`;
   }
 
   function vxMiniPlayerCell(p) {
-    const code = String(p.code || '').replace(/[^0-9]/g, '');
-    const pic = code ? `https://resources.premierleague.com/premierleague25/photos/players/110x140/${code}.png` : '/silhouette.svg';
-    return `<div class="vx-cell-player" role="button" tabindex="0" onclick="if(typeof mpProfile==='function')mpProfile(${Number(p.id)},'player')">
-      <img class="vx-mini-pic" src="${vxEsc(pic)}" onerror="this.onerror=null;this.src='/silhouette.svg'" alt="" loading="lazy">
+    return `<div class="vx-cell-player" role="button" tabindex="0" onclick="if(typeof mpProfile==='function')mpProfile(${Number(p.id)},'player')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}">
+      <img class="vx-mini-pic" src="/silhouette.svg" alt="" loading="lazy">
       ${vxCrestImg(p)}
       <b>${vxEsc(p.name || p.web_name || '')}</b>
     </div>`;
@@ -650,7 +666,7 @@
       if (st && !st.playerDb?.length) st.playerDb = vs.rows;
       return vs.rows;
     }
-    if (root) root.innerHTML = `<div class="vx-compact-panel"><p class="tiny">Loading official Premier League data…</p></div>`;
+    if (root) root.innerHTML = `<div class="vx-compact-panel"><p class="tiny">Loading public fantasy football data…</p></div>`;
     let db = null;
     if (typeof window.ensurePlayerDb === 'function') {
       db = await window.ensurePlayerDb().catch(() => null);
@@ -721,7 +737,7 @@
           <div class="vx-compact-segs">
             ${['ALL', 'GK', 'DEF', 'MID', 'FWD'].map(pos => `<button type="button" class="${st.pos === pos ? 'is-on' : ''}" data-vx-own-pos="${pos}">${pos}</button>`).join('')}
           </div>
-          <input id="vxOwnSearch" class="vx-compact-search" placeholder="⌕ Search player or club" value="${vxEsc(st.q)}">
+          <input id="vxOwnSearch" aria-label="Search player or club" class="vx-compact-search" placeholder="⌕ Search player or club" value="${vxEsc(st.q)}">
           ${squadIds.size ? `<button type="button" class="btn ${st.squadOnly ? 'primary' : ''}" data-vx-own-squad="1">${st.squadOnly ? '✓ My Squad' : 'My Squad'}</button>` : ''}
         </div>
         <div class="vx-compact-wrap">
@@ -748,7 +764,7 @@
           </table>
         </div>
         <div class="vx-compact-foot">
-          <span>Official FPL API ownership &amp; trend; EO est. is ownership weighted by projected captaincy likelihood.</span>
+          <span>Public FPL API ownership &amp; trend; EO est. is ownership weighted by projected captaincy likelihood.</span>
           <div class="vx-compact-pager">
             <button type="button" data-vx-own-pg="-1" ${st.page === 0 ? 'disabled' : ''}>‹ Prev</button>
             <span>Page ${st.page + 1} / ${pages}</span>
@@ -771,13 +787,11 @@
 
     /* --- 2. Price Watch (Split: Left = Price Increase, Right = Price Decrease) --- */
     function vxPricePlayerCell(p, priceTenths) {
-      const code = String(p.code || '').replace(/[^0-9]/g, '');
-      const pic = code ? `https://resources.premierleague.com/premierleague25/photos/players/110x140/${code}.png` : '/silhouette.svg';
       const name = p.name || p.web_name || '';
       const club = p.team_short || '';
       const pos = p.position || '';
-      return `<div class="vx-cell-player vx-pr-player" role="button" tabindex="0" onclick="if(typeof mpProfile==='function')mpProfile(${Number(p.id)},'player')">
-        <img class="vx-mini-pic" src="${vxEsc(pic)}" onerror="this.onerror=null;this.src='/silhouette.svg'" alt="" loading="lazy">
+      return `<div class="vx-cell-player vx-pr-player" role="button" tabindex="0" onclick="if(typeof mpProfile==='function')mpProfile(${Number(p.id)},'player')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}">
+        <img class="vx-mini-pic" src="/silhouette.svg" alt="" loading="lazy">
         ${vxCrestImg(p)}
         <div class="vx-pr-id">
           <div class="vx-pr-line1"><b>${vxEsc(name)}</b><span class="vx-pr-club"> - ${vxEsc(club)} | ${vxEsc(vxMoney(priceTenths))}</span></div>
@@ -893,24 +907,24 @@
       root.innerHTML = `<div class="vx-compact-panel">
         <div class="vx-compact-top">
           <h2>Price Watch</h2>
-          <span class="tiny">Live FPL transfer pressure · ${risers.length} risers · ${fallers.length} fallers</span>
+          <span class="tiny">Live fantasy transfer pressure · ${risers.length} risers · ${fallers.length} fallers</span>
         </div>
         <div class="vx-compact-bar">
           <div class="vx-compact-segs">
-            <button type="button" class="${!useSquad ? 'is-on' : ''}" data-vx-pr-scope="all">All PL</button>
+            <button type="button" class="${!useSquad ? 'is-on' : ''}" data-vx-pr-scope="all">All Clubs</button>
             ${squadIds.size ? `<button type="button" class="${useSquad ? 'is-on' : ''}" data-vx-pr-scope="squad">My Squad</button>` : ''}
           </div>
-          <select class="vx-compact-select" data-vx-pr-pos="1">
+          <select class="vx-compact-select" data-vx-pr-pos="1" aria-label="Filter price changes by position">
             ${[['ALL', 'Pos: All'], ['GK', 'GK'], ['DEF', 'DEF'], ['MID', 'MID'], ['FWD', 'FWD']].map(([v, l]) => `<option value="${v}" ${st.pos === v ? 'selected' : ''}>${l}</option>`).join('')}
           </select>
-          <input id="vxPriceSearch" class="vx-compact-search" placeholder="⌕ Search player or club" value="${vxEsc(st.q)}">
+          <input id="vxPriceSearch" aria-label="Search player or club" class="vx-compact-search" placeholder="⌕ Search player or club" value="${vxEsc(st.q)}">
         </div>
         <div class="vx-prices-split">
           ${renderHalf('Price Increase', shownRisers, risers.length, true)}
           ${renderHalf('Price Decrease', shownFallers, fallers.length, false)}
         </div>
         <div class="vx-compact-foot">
-          <span>VORTEX pressure measures transfer velocity relative to ownership; official price thresholds are hidden.</span>
+          <span>VORTEX XI pressure measures transfer velocity relative to ownership; price change thresholds are estimated, not guaranteed.</span>
           <div class="vx-compact-pager">
             <button type="button" data-vx-pr-pg="-1" ${st.page === 0 ? 'disabled' : ''}>‹ Prev</button>
             <span>Page ${st.page + 1} / ${pages}</span>
@@ -968,20 +982,20 @@
         </div>
         <div class="vx-compact-bar">
           <div class="vx-compact-segs">
-            <button type="button" class="${!useSquad ? 'is-on' : ''}" data-vx-inj-scope="all">All PL</button>
+            <button type="button" class="${!useSquad ? 'is-on' : ''}" data-vx-inj-scope="all">All Clubs</button>
             ${squadIds.size ? `<button type="button" class="${useSquad ? 'is-on' : ''}" data-vx-inj-scope="squad">My Squad</button>` : ''}
           </div>
           <div class="vx-compact-segs">
             ${[['FLAGGED', 'Flagged'], ['AVOID', 'Unavailable'], ['DOUBT', 'Doubtful'], ['MINUTES', 'Mins Risk']].map(([k, l]) => `<button type="button" class="${st.filt === k ? 'is-on' : ''}" data-vx-inj-filt="${k}">${l}</button>`).join('')}
           </div>
-          <input id="vxInjSearch" class="vx-compact-search" placeholder="⌕ Search player, club or news" value="${vxEsc(st.q)}">
+          <input id="vxInjSearch" aria-label="Search injured player, club or news" class="vx-compact-search" placeholder="⌕ Search player, club or news" value="${vxEsc(st.q)}">
         </div>
         <div class="vx-compact-wrap">
           <table class="vx-compact-tbl">
             <thead><tr>
               <th>Player</th><th>Pos</th><th>Club</th>
               <th class="num">Own %</th><th class="num">Chance</th><th class="num">xMins</th>
-              <th>Verdict</th><th>Official FPL News</th>
+              <th>Verdict</th><th>Public FPL News</th>
             </tr></thead>
             <tbody>${shown.map(p => {
               const code = vxVerdictCode(p);
@@ -1003,7 +1017,7 @@
           </table>
         </div>
         <div class="vx-compact-foot">
-          <span>Sorted by FPL ownership. Click any player for full fixture breakdown.</span>
+          <span>Sorted by ownership %. Click any player for full fixture breakdown.</span>
           <div class="vx-compact-pager">
             <button type="button" data-vx-inj-pg="-1" ${st.page === 0 ? 'disabled' : ''}>‹ Prev</button>
             <span>Page ${st.page + 1} / ${pages}</span>
@@ -1035,11 +1049,14 @@
         const items = d.items || [];
         box.innerHTML = `<div class="vx-press-wire">
           <h3>${vxEsc(name || short)} Press Wire</h3>
-          ${items.map(x => `<div class="vx-press-item">
-            <a target="_blank" rel="noopener noreferrer" href="${vxEsc(x.link)}">${vxEsc(x.title)}</a>
-            <small>${vxEsc(x.source || 'Press')} · ${vxEsc(x.pubDate || '')}</small>
-          </div>`).join('') || '<p class="tiny">No recent headlines returned for this club.</p>'}
-          <p class="tiny" style="margin-top:8px">Headlines are media context only; availability verdicts use Official FPL status &amp; VORTEX xMins.</p>
+          ${items.map(x => {
+            const safeHref = /^https?:\/\//i.test(String(x.link || '')) ? x.link : '#';
+            return `<div class="vx-press-item">
+              <a target="_blank" rel="noopener noreferrer" href="${vxEsc(safeHref)}">${vxEsc(x.title)}</a>
+              <small>${vxEsc(x.source || 'Press')} · ${vxEsc(x.pubDate || '')}</small>
+            </div>`;
+          }).join('') || '<p class="tiny">No recent headlines returned for this club.</p>'}
+          <p class="tiny" style="margin-top:8px">Headlines are media context only; availability verdicts use public FPL feed status &amp; VORTEX XI xMins.</p>
         </div>`;
       } catch (e) {
         box.innerHTML = `<div class="vx-press-wire"><h3>${vxEsc(name || short)} Press Wire</h3><p class="offline">${vxEsc(e.message)}</p></div>`;
@@ -1079,18 +1096,18 @@
       root.innerHTML = `<div class="vx-compact-panel">
         <div class="vx-compact-top">
           <h2>Press Room &amp; Team News</h2>
-          <span class="tiny">Official FPL status + club headlines</span>
+          <span class="tiny">Public FPL status + club headlines</span>
         </div>
         <div class="vx-compact-bar">
           <div class="vx-compact-segs">
-            <button type="button" class="${!useSquad ? 'is-on' : ''}" data-vx-pr-scope="all">All PL</button>
+            <button type="button" class="${!useSquad ? 'is-on' : ''}" data-vx-pr-scope="all">All Clubs</button>
             ${squadIds.size ? `<button type="button" class="${useSquad ? 'is-on' : ''}" data-vx-pr-scope="squad">My Squad</button>` : ''}
           </div>
-          <select class="vx-compact-select" data-vx-pr-team="1">
+          <select class="vx-compact-select" data-vx-pr-team="1" aria-label="Filter press updates by club">
             <option value="ALL">Club: All</option>
             ${teams.map(t => `<option value="${vxEsc(t)}" ${st.team === t ? 'selected' : ''}>${vxEsc(t)}</option>`).join('')}
           </select>
-          <input id="vxPressSearch" class="vx-compact-search" placeholder="⌕ Search player or status" value="${vxEsc(st.q)}">
+          <input id="vxPressSearch" aria-label="Search press player or status" class="vx-compact-search" placeholder="⌕ Search player or status" value="${vxEsc(st.q)}">
         </div>
         <div class="vx-press-grid">
           <div>
@@ -1108,7 +1125,7 @@
                     <td>${vxEsc(p.team_short)}</td>
                     <td class="num">${xm}</td>
                     <td><span class="vx-pill-tag ${vxSigClass(code)}" title="${vxEsc(vxVerdictReason(p))}">${vxEsc(code)}</span></td>
-                    <td class="vx-news-cell" title="${vxEsc(p.news || 'No official update')}">${vxEsc(p.news || '—')}</td>
+                    <td class="vx-news-cell" title="${vxEsc(p.news || 'No public update')}">${vxEsc(p.news || '—')}</td>
                     <td><button type="button" class="btn" style="min-height:26px;padding:0 8px;font-size:11px" data-vx-press-btn="1" data-short="${vxEsc(p.team_short)}" data-team="${vxEsc(fullTeam)}">Press</button></td>
                   </tr>`;
                 }).join('') || `<tr><td colspan="6" class="tiny">No players match your filter.</td></tr>`}</tbody>
@@ -1157,7 +1174,290 @@
     };
   }
 
-  /* 13. Live Data Bootstrap */
+  /* 13. Consent Management (Strict Gate for Non-Essential External Media & CDN) */
+  const CONSENT_KEY = 'vortex_consent_v1';
+  function readConsent() {
+    try {
+      const raw = localStorage.getItem(CONSENT_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? { essential: true, media: Boolean(parsed.media), ts: parsed.ts || '' } : null;
+    } catch (_e) {
+      return null;
+    }
+  }
+
+  window.vxHasConsent = function (category) {
+    if (category === 'essential') return true;
+    const c = readConsent();
+    return Boolean(c && c[category]);
+  };
+
+  window.vxSetConsent = function (category, allowed) {
+    const prev = readConsent() || { essential: true, media: false };
+    const next = { ...prev, essential: true, [category]: Boolean(allowed), ts: new Date().toISOString() };
+    try { localStorage.setItem(CONSENT_KEY, JSON.stringify(next)); } catch (_e) {}
+    document.getElementById('vxConsentBanner')?.remove();
+    if (category === 'media' && typeof window.homeVideoRender === 'function') {
+      try { window.homeVideoRender(); } catch (_e) {}
+    }
+    const shareAllowBtn = document.getElementById('vxShareAllowMedia');
+    if (shareAllowBtn && next.media) {
+      shareAllowBtn.hidden = true;
+    }
+    return next;
+  };
+
+  function showConsentBanner() {
+    if (readConsent() || document.getElementById('vxConsentBanner')) return;
+    const banner = document.createElement('section');
+    banner.id = 'vxConsentBanner';
+    banner.className = 'vx-consent-banner';
+    banner.setAttribute('role', 'region');
+    banner.setAttribute('aria-label', 'Cookie and third-party media consent');
+    banner.innerHTML = `
+      <div class="vx-consent-copy">
+        <strong>Storage &amp; Third-Party Media Notice:</strong> VORTEX XI uses strictly necessary browser storage for your Manager ID, theme, and squad drafts (no analytics pixels or ad trackers). External YouTube thumbnails (<code>i.ytimg.com</code>) and the optional PNG Share CDN script (<code>html2canvas</code>) stay blocked until you opt in.
+        <button type="button" data-vx-open-legal="cookies" style="background:none;border:0;color:var(--ds-cyan,#38BDF8);text-decoration:underline;cursor:pointer;font:inherit;font-weight:700;padding:0;margin-left:4px;">Cookie &amp; Storage Notice</button>
+      </div>
+      <div class="vx-consent-actions">
+        <button type="button" id="vxConsentReject">Essential Only</button>
+        <button type="button" id="vxConsentManage">Manage Preferences</button>
+        <button type="button" id="vxConsentAccept" class="vx-consent-accept">Accept Optional Media</button>
+      </div>
+    `;
+    document.body.appendChild(banner);
+    banner.querySelector('#vxConsentReject')?.addEventListener('click', () => window.vxSetConsent('media', false));
+    banner.querySelector('#vxConsentAccept')?.addEventListener('click', () => window.vxSetConsent('media', true));
+    banner.querySelector('#vxConsentManage')?.addEventListener('click', () => window.vxOpenLegal('cookies'));
+  }
+
+  /* 14. Plain-Language Form Disclosures */
+  function injectFormDisclosures() {
+    const targets = [
+      { sel: '#pitch .idBar', id: 'pitchIdBar', msg: 'Entering a Manager ID queries public fantasy data via this app and stores the ID locally in your browser (cookie & localStorage) to reload your squad. No email, password, payment card, or SSN is collected.' },
+      { sel: '#minileague .ml-tools', id: 'mlMidBar', msg: 'Manager ID and League ID inputs fetch public league standings through our server proxy and save preferences locally in your browser.' },
+      { sel: '#rivals .rv-controls, #rivals .idBar', id: 'rivalBar', msg: 'Rival Manager ID lookups query public gameweek data via this server and store comparisons in localStorage only.' },
+      { sel: '#settings .card', id: 'settingsCard', msg: 'Workspace settings (theme, Manager ID, and local preferences) stay in your browser unless cleared below.' },
+    ];
+    targets.forEach((t) => {
+      const host = document.querySelector(t.sel);
+      if (!host) return;
+      const next = host.nextElementSibling;
+      if (next && next.classList.contains('vx-form-disclosure')) return;
+      const p = document.createElement('p');
+      p.className = 'vx-form-disclosure';
+      p.dataset.vxDisclosure = t.id;
+      p.innerHTML = `${vxEsc(t.msg)} <button type="button" data-vx-open-legal="privacy">Privacy Policy (Draft)</button>`;
+      host.insertAdjacentElement('afterend', p);
+    });
+  }
+  window._vxInjectDisclosures = injectFormDisclosures;
+
+  /* 15. Unofficial Footer & Interactive Legal / Cookie / IP / Accessibility Dialog */
+  const LEGAL_SECTIONS = {
+    privacy: () => `
+      <span class="vx-legal-draft-badge">DRAFT - have a lawyer review.</span>
+      <h3>1. Operator &amp; Scope</h3>
+      <p>This website (<strong>VORTEX XI</strong>) is operated by <strong>[BUSINESS NAME]</strong>, located at <strong>[PHYSICAL ADDRESS]</strong>, Guilford County, North Carolina, USA. Contact: <strong>[PRIVACY EMAIL]</strong> · <strong>[PHONE]</strong>.</p>
+      <h3>2. Data Actually Collected in Code</h3>
+      <ul>
+        <li><strong>No Accounts, Email, or Payments:</strong> The current codebase contains no user registration, login, password, email newsletter signup, payment checkout, analytics pixel, or advertising SDK.</li>
+        <li><strong>Browser Storage &amp; Cookie:</strong> Your Manager ID, UI theme, sidebar state, planner drafts, and consent selection are saved locally on your device via <code>localStorage</code>, <code>sessionStorage</code>, and the first-party <code>vortex_manager</code> cookie (no tracking value).</li>
+        <li><strong>Server API Proxies (<code>/api/*</code>):</strong> When you load public Manager IDs, Mini-Leagues, Fixtures, or Club Press headlines, the server fetches data from <code>fantasy.premierleague.com</code> and Google News RSS over HTTPS. Your browser IP address and standard HTTP request headers are processed transiently by the host runtime (NEEDS HUMAN CHECK on server access-log retention).</li>
+        <li><strong>Consent-Gated Optional Third Parties:</strong> YouTube video thumbnail images (<code>i.ytimg.com</code>) and the PNG Share Card generator script (<code>cdn.jsdelivr.net</code> / <code>unpkg.com</code> for <code>html2canvas</code>) are blocked unless you choose <em>Accept Optional Media</em>. If enabled, your browser connects directly to those third parties.</li>
+      </ul>
+      <h3>3. Purpose, Sharing &amp; Retention</h3>
+      <p>Local storage stays in your browser until you clear site data or click Reset in Settings. We do not sell personal information or share it with ad networks.</p>
+      <h3>4. Children Under 13 (COPPA)</h3>
+      <p>This service is not directed to children under 13 and does not knowingly collect personal information from children under 13. If you believe a child submitted information, contact <strong>[PRIVACY EMAIL]</strong>.</p>
+      <h3>5. Email Marketing (CAN-SPAM)</h3>
+      <p>No email marketing forms exist on this site today. If marketing emails are ever added later, every message must include a clear unsubscribe link and our valid physical postal address: <strong>[PHYSICAL ADDRESS]</strong>.</p>
+      <h3>6. US State Privacy Rights &amp; North Carolina Breach Notice</h3>
+      <p>Residents of states with comprehensive privacy laws (including California, Virginia, and Colorado) may contact <strong>[PRIVACY EMAIL]</strong> regarding access, correction, deletion, or opt-out rights to the extent applicable. North Carolina has no comprehensive consumer privacy law, but under the <strong>North Carolina Identity Theft Protection Act (N.C.G.S. Ch. 75, Art. 2A)</strong>, operator [BUSINESS NAME] must maintain reasonable security safeguards for personal information and provide statutory breach notification to affected NC residents and the NC Attorney General without unreasonable delay in the event of a qualifying security breach.</p>
+    `,
+    terms: () => `
+      <span class="vx-legal-draft-badge">DRAFT - have a lawyer review.</span>
+      <h3>1. Unofficial &amp; Non-Affiliated Service</h3>
+      <p><strong>VORTEX XI</strong> is an independent, unofficial fantasy football analytics tool operated by <strong>[BUSINESS NAME]</strong> (Guilford County, North Carolina, USA). It is NOT affiliated with, endorsed by, sponsored by, or connected to The Football Association Premier League Limited ("Premier League"), any football club, or any broadcaster.</p>
+      <h3>2. No Paid Entry, Prizes, or Gambling</h3>
+      <p>This application provides informational matchday statistics, fixture difficulty ratings (FDR), and transfer planning simulations only. There is no paid entry, no cash prize, no contest operated for money or thing of value, and no sports wagering or gambling functionality.</p>
+      <h3>3. Analytical Outputs "As Is"</h3>
+      <p>Projected expected points (xP), expected minutes (xMins), FDR scores, and estimated price pressures are mathematical estimates for informational purposes only and carry no guarantee of accuracy or fantasy rank outcomes.</p>
+      <h3>4. Governing Law &amp; Contact</h3>
+      <p>Questions about these draft terms may be directed to <strong>[EMAIL]</strong> or <strong>[PHYSICAL ADDRESS]</strong>. Designated DMCA / IP Agent: <strong>[DMCA AGENT NAME]</strong> (<strong>[DMCA AGENT EMAIL]</strong>).</p>
+    `,
+    cookies: () => {
+      const c = readConsent();
+      const mediaOn = Boolean(c && c.media);
+      return `
+        <span class="vx-legal-draft-badge">DRAFT - have a lawyer review.</span>
+        <h3>Cookie, Local Storage &amp; Third-Party Consent</h3>
+        <p>Current consent status: <strong>${c ? (mediaOn ? 'Essential + Optional Third-Party Media Allowed' : 'Essential Only (Optional Media Blocked)') : 'Not yet chosen (Optional Media Blocked by default)'}</strong>.</p>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 14px;">
+          <button type="button" class="btn" id="vxDlgMediaReject">Keep Essential Only</button>
+          <button type="button" class="btn primary" id="vxDlgMediaAccept">Enable Optional Media &amp; PNG CDN</button>
+        </div>
+        <table class="vx-legal-table">
+          <thead><tr><th>Name / Storage</th><th>Type</th><th>Purpose</th><th>Category</th></tr></thead>
+          <tbody>
+            <tr><td><code>vortex_manager</code></td><td>First-party cookie &amp; localStorage</td><td>Remembers your saved Manager ID across reloads</td><td>Strictly Necessary</td></tr>
+            <tr><td><code>vortex_theme</code>, <code>vortex_sidebar_collapsed</code></td><td>localStorage</td><td>Remembers dark/light theme and collapsed sidebar preference</td><td>Strictly Necessary</td></tr>
+            <tr><td><code>vortex_plan_*</code>, <code>vortex_draft_*</code>, <code>vortex_pre_transfer_snapshot</code>, <code>vortex_xmins_overrides</code></td><td>localStorage</td><td>Saves local transfer plans, drafts, and custom minutes estimates</td><td>Strictly Necessary</td></tr>
+            <tr><td><code>vortex_consent_v1</code></td><td>localStorage</td><td>Stores your consent choice for this banner</td><td>Strictly Necessary</td></tr>
+            <tr><td><code>vortex_planner_job</code></td><td>sessionStorage</td><td>Tracks current browser-session optimizer polling state</td><td>Strictly Necessary</td></tr>
+            <tr><td>YouTube Thumbnails (<code>i.ytimg.com</code>) &amp; PNG Export CDN (<code>html2canvas</code>)</td><td>Third-party network loads</td><td>Loads matchday video preview image &amp; client PNG capture library</td><td>Optional (Blocked until opt-in)</td></tr>
+          </tbody>
+        </table>
+      `;
+    },
+    ip: () => `
+      <span class="vx-legal-draft-badge">DRAFT - have a lawyer review.</span>
+      <h3>Intellectual Property, Trademark Notice &amp; DMCA Takedown</h3>
+      <p>VORTEX XI uses original geometric graphics and procedural team-colored shirt silhouettes. Club names and fixture schedules appear solely for factual descriptive reference in an unofficial analytics context. All third-party trademarks remain the property of their respective owners.</p>
+      <p>To request removal of content or raise a trademark/copyright (DMCA) inquiry, contact our designated agent: <strong>[DMCA AGENT NAME]</strong> · <strong>[DMCA AGENT EMAIL]</strong> · <strong>[PHYSICAL ADDRESS]</strong>.</p>
+      <div class="vx-dmca-box">
+        <strong>Notice / Takedown Request Drafter (Local Text Generator)</strong>
+        <p style="margin:4px 0 8px;">No outbound email server is connected to this page. Fill this helper to generate formatted takedown text you can email directly to <strong>[DMCA AGENT EMAIL]</strong>.</p>
+        <label for="vxDmcaSender">Your Name or Organization</label>
+        <input id="vxDmcaSender" type="text" placeholder="Rights holder or authorized agent">
+        <label for="vxDmcaUrl">Specific Page / Asset Description</label>
+        <input id="vxDmcaUrl" type="text" placeholder="Exact URL, tab, or asset filename">
+        <label for="vxDmcaDetails">Basis of Request</label>
+        <textarea id="vxDmcaDetails" rows="3" placeholder="Identify the trademark or copyrighted work and requested action"></textarea>
+        <div style="display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap;">
+          <button type="button" class="btn primary" id="vxDmcaCopy">Copy Formatted Notice</button>
+          <span id="vxDmcaStatus" class="tiny" aria-live="polite"></span>
+        </div>
+      </div>
+    `,
+    accessibility: () => `
+      <span class="vx-legal-draft-badge">DRAFT - have a lawyer review.</span>
+      <h3>Accessibility Statement (Target: WCAG 2.1 Level AA)</h3>
+      <p><strong>[BUSINESS NAME]</strong> is committed to making VORTEX XI accessible to users of assistive technologies and keyboard-only navigation in accordance with WCAG 2.1 AA.</p>
+      <ul>
+        <li>Skip-to-main-content link, semantic landmarks (<code>header</code>, <code>nav</code>, <code>main</code>, <code>footer</code>), and single dynamic <code>h1</code> page headings.</li>
+        <li>Keyboard-focusable navigation, tabs, player cards, and dialogs with visible <code>:focus-visible</code> outlines and <code>Escape</code> support.</li>
+        <li>Accessible labels on form inputs, decorative image attributes (<code>alt=""</code>), and ≥ 4.5:1 text contrast updates.</li>
+        <li><strong>Feedback &amp; Accommodations:</strong> If you encounter any barrier or need data in another format, email <strong>[ACCESSIBILITY EMAIL]</strong> or call <strong>[PHONE]</strong>.</li>
+      </ul>
+    `,
+  };
+
+  let lastFocusBeforeLegal = null;
+  function ensureLegalDialog() {
+    let dlg = document.getElementById('vxLegalDialog');
+    if (dlg) return dlg;
+    dlg = document.createElement('dialog');
+    dlg.id = 'vxLegalDialog';
+    dlg.setAttribute('aria-labelledby', 'vxLegalDialogTitle');
+    dlg.innerHTML = `
+      <div class="vx-legal-head">
+        <h2 id="vxLegalDialogTitle">Legal, Privacy &amp; Accessibility Notices</h2>
+        <button type="button" class="btn" id="vxLegalClose" aria-label="Close legal notices dialog">✕ Close</button>
+      </div>
+      <div class="vx-legal-tabs" role="tablist" aria-label="Notice sections">
+        <button type="button" role="tab" data-legal-tab="privacy" aria-selected="true">Privacy Policy</button>
+        <button type="button" role="tab" data-legal-tab="terms" aria-selected="false">Terms of Service</button>
+        <button type="button" role="tab" data-legal-tab="cookies" aria-selected="false">Cookies &amp; Storage</button>
+        <button type="button" role="tab" data-legal-tab="ip" aria-selected="false">IP / DMCA</button>
+        <button type="button" role="tab" data-legal-tab="accessibility" aria-selected="false">Accessibility</button>
+      </div>
+      <div class="vx-legal-body" id="vxLegalBody" tabindex="0"></div>
+    `;
+    document.body.appendChild(dlg);
+
+    const renderTab = (tabName) => {
+      const key = LEGAL_SECTIONS[tabName] ? tabName : 'privacy';
+      dlg.querySelectorAll('[data-legal-tab]').forEach((b) => {
+        b.setAttribute('aria-selected', b.dataset.legalTab === key ? 'true' : 'false');
+      });
+      const body = dlg.querySelector('#vxLegalBody');
+      if (body) {
+        body.innerHTML = LEGAL_SECTIONS[key]();
+        body.scrollTop = 0;
+        body.querySelector('#vxDlgMediaReject')?.addEventListener('click', () => {
+          window.vxSetConsent('media', false);
+          renderTab('cookies');
+        });
+        body.querySelector('#vxDlgMediaAccept')?.addEventListener('click', () => {
+          window.vxSetConsent('media', true);
+          renderTab('cookies');
+        });
+        body.querySelector('#vxDmcaCopy')?.addEventListener('click', async () => {
+          const sender = body.querySelector('#vxDmcaSender')?.value?.trim() || '[SENDER]';
+          const asset = body.querySelector('#vxDmcaUrl')?.value?.trim() || '[PAGE OR ASSET]';
+          const details = body.querySelector('#vxDmcaDetails')?.value?.trim() || '[DETAILS]';
+          const txt = `To: [DMCA AGENT NAME] <[DMCA AGENT EMAIL]>\nSubject: VORTEX XI IP / DMCA Notice\nSender: ${sender}\nPage/Asset: ${asset}\nDetails: ${details}\n`;
+          const status = body.querySelector('#vxDmcaStatus');
+          try {
+            if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(txt);
+            if (status) status.textContent = 'Formatted notice copied. Email it to [DMCA AGENT EMAIL].';
+          } catch (_e) {
+            if (status) status.textContent = 'Copy unavailable — select and send to [DMCA AGENT EMAIL].';
+          }
+        });
+      }
+    };
+
+    dlg.querySelectorAll('[data-legal-tab]').forEach((b) => {
+      b.addEventListener('click', () => renderTab(b.dataset.legalTab));
+    });
+    const closeDlg = () => {
+      try { if (dlg.open) dlg.close(); } catch (_e) { dlg.removeAttribute('open'); }
+      lastFocusBeforeLegal?.focus?.();
+    };
+    dlg.querySelector('#vxLegalClose')?.addEventListener('click', closeDlg);
+    dlg.addEventListener('close', () => lastFocusBeforeLegal?.focus?.());
+    dlg._renderTab = renderTab;
+    return dlg;
+  }
+
+  window.vxOpenLegal = function (tabName) {
+    lastFocusBeforeLegal = document.activeElement;
+    const dlg = ensureLegalDialog();
+    dlg._renderTab(tabName || 'privacy');
+    if (typeof dlg.showModal === 'function') {
+      if (!dlg.open) dlg.showModal();
+    } else {
+      dlg.setAttribute('open', 'true');
+    }
+    dlg.querySelector(`[data-legal-tab="${tabName || 'privacy'}"]`)?.focus();
+  };
+
+  function injectLegalFooter() {
+    const main = document.querySelector('main.shell') || document.getElementById('mainContent');
+    if (!main || document.getElementById('vxLegalFooter')) return;
+    const foot = document.createElement('footer');
+    foot.id = 'vxLegalFooter';
+    foot.className = 'vx-legal-footer';
+    foot.setAttribute('aria-label', 'Site legal disclaimer and policies');
+    foot.innerHTML = `
+      <div>
+        <strong>VORTEX XI (Unofficial Fantasy Analytics)</strong> · Not affiliated with, endorsed by, or sponsored by the Premier League or any football club.
+        Operated by <strong>[BUSINESS NAME]</strong>, Guilford County, North Carolina, USA ([PHYSICAL ADDRESS] · [EMAIL]).
+        Informational use only — no paid entry, no cash prizes, and no gambling or wagering.
+        <strong>DRAFT - have a lawyer review.</strong>
+      </div>
+      <div class="vx-legal-links">
+        <button type="button" data-vx-open-legal="privacy">Privacy Policy</button>
+        <button type="button" data-vx-open-legal="terms">Terms of Service</button>
+        <button type="button" data-vx-open-legal="cookies">Cookie Notice</button>
+        <button type="button" data-vx-open-legal="ip">IP / DMCA Takedown</button>
+        <button type="button" data-vx-open-legal="accessibility">Accessibility (WCAG 2.1 AA)</button>
+      </div>
+    `;
+    main.appendChild(foot);
+  }
+
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-vx-open-legal]');
+    if (!btn) return;
+    e.preventDefault();
+    window.vxOpenLegal(btn.dataset.vxOpenLegal || 'privacy');
+  });
+
+  /* 16. Live Data Bootstrap */
   function init() {
     document.getElementById('ds-pulse-panel')?.remove();
     installCompactRenderers();
@@ -1168,6 +1468,9 @@
     syncWorkspaceState();
     syncLiveNetRankTone();
     syncPitchScheduleHeight();
+    injectFormDisclosures();
+    injectLegalFooter();
+    showConsentBanner();
     attachKeyboardShortcuts();
     attachRipple();
     attachMetricMotion();

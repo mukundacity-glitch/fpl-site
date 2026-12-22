@@ -90,7 +90,7 @@ def finalized_rank_result(mid, gw, history):
             "final":True,"safety":None,"safety_verified":False,"margin":None,
             "safety_lower":net+1 if net is not None and movement is not None and movement<0 else None,
             "safety_upper":net if net is not None and movement is not None and movement>=0 else None,
-            "source":"Official FPL history","reason":"Rank direction proves a bound, not the exact historical cutoff" if movement is not None else "No previous overall rank"}
+            "source":"Public FPL history","reason":"Rank direction proves a bound, not the exact historical cutoff" if movement is not None else "No previous overall rank"}
 
 
 def verified_cutoff(result, history, boundary, boundary_history):
@@ -109,7 +109,7 @@ def verified_cutoff(result, history, boundary, boundary_history):
     if (margin>=0)!=(result["rank_change"]>=0):
         return result
     return {**result,"safety":safety,"safety_verified":True,"margin":margin,
-            "source":"Official FPL overall standings and manager histories",
+            "source":"Public FPL standings and manager histories",
             "cutoff_total":total,"previous_total":before,"tie_break_extra":int(own_count>other_count),
             "safety_lower":safety,"safety_upper":safety,"reason":None}
 
@@ -192,7 +192,7 @@ def bound_with_histories(result, history, neighbours):
     out={**result,"safety_lower":lo,"safety_upper":hi,"sample_count":used,
          **nearby_rank_average(gw,prior,neighbours)}
     if used:
-        out["source"]="Official FPL historical manager ranks and scores"
+        out["source"]="Public FPL historical manager ranks and scores"
     if lo is not None and lo==hi:
         out.update(safety=lo,safety_verified=True,margin=net-lo,reason=None)
     return out
@@ -364,7 +364,7 @@ def published_live_result(mid,gw,history,entry,own):
             "safety":None,"safety_verified":False,"margin":None,
             "safety_lower":net+1 if movement<0 else None,
             "safety_upper":net if movement>=0 else None,
-            "source":"Official FPL live overall standings",
+            "source":"Public FPL live overall standings",
             "reason":"Published rank bound; cutoff verification pending"}
 
 
@@ -594,13 +594,13 @@ function vxSafetyDetails(box){
  const fmt=x=>Number.isInteger(x)?x.toLocaleString('en-US'):'—';
  add('GW net points',fmt(d.net));add('Previous overall rank',fmt(d.previous_rank));add('Published overall rank',fmt(d.rank));
  add('Previous total points',fmt(d.previous_total));add('Cutoff cumulative points',fmt(d.cutoff_total));
- add('Official GW average',fmt(d.official_average));
+ add('Public GW average',fmt(d.official_average));
  add('Nearby rank sample average',Number.isFinite(d.near_rank_average)?d.near_rank_average.toFixed(2)+' ('+d.near_rank_sample+' teams)':'—');
  add('Transfer tie-break adjustment',fmt(d.tie_break_extra));
  add('Safety score',Number.isInteger(d.safety)?fmt(d.safety):Number.isInteger(d.lo)&&Number.isInteger(d.hi)?d.lo+'–'+d.hi:Number.isInteger(d.lo)?'≥ '+d.lo:Number.isInteger(d.hi)?'≤ '+d.hi:'—');
  const signed=n=>(n>0?'+':'')+n;
  add('Safety margin',Number.isInteger(d.delta)?signed(d.delta):Number.isInteger(d.net)&&Number.isInteger(d.lo)&&Number.isInteger(d.hi)?signed(d.net-d.hi)+' to '+signed(d.net-d.lo):d.bottom||'—');
- add('Source',d.source||'Official FPL');
+ add('Source',d.source||'Public FPL API');
  add('Verification',d.verified?'Verified exact cutoff':d.reason||'Awaiting coherent data');
  dlg.addEventListener('click',e=>{if(e.target===dlg)dlg.close()});
  dlg.addEventListener('close',()=>{dlg.remove();box.querySelector('[data-safety]')?.focus({preventScroll:true})},{once:true});

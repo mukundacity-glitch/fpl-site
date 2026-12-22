@@ -400,7 +400,7 @@ async def rank_snapshot(mid, limit):
 
 
 async def market_snapshot():
-    """Official FPL event transfer counts, independent of model availability."""
+    """Public FPL event transfer counts, independent of model availability."""
     boot = await vx.bootstrap()
     pmap, tmap = vx.maps(boot)
     rows = []
@@ -411,7 +411,7 @@ async def market_snapshot():
                    status=p.get("status"), selected_by_percent=p.get("selected_by_percent"))
         rows.append(row)
     return {"players": rows, "gw": vx.current_or_next_gw(boot), "next_gw": vx.next_planning_gw(boot),
-            "source_time": vx.CACHE_META.get("bootstrap-static/"), "source": "Official FPL event transfer counters"}
+            "source_time": vx.CACHE_META.get("bootstrap-static/"), "source": "Public FPL event transfer counters"}
 
 
 def in_play_summary(players, chip, available):
@@ -1029,11 +1029,11 @@ async function rvRefresh(){
 }
 function rvChipName(name){return ({bboost:'Bench Boost',freehit:'Free Hit','3xc':'Triple Captain',wildcard:'Wildcard',manager:'Assistant Manager'})[name]||name||'No active chip'}
 function rvClub(p,cls='rv-club'){
- const urls=(p?.badge_urls||[]).filter(u=>typeof u==='string'&&/^https:\/\/resources\.premierleague\.com\//.test(u));
- if(!urls.length)return '';
- return '<img class="'+cls+'" src="'+esc(urls[0])+'" data-rv-urls="'+esc(JSON.stringify(urls))+'" data-rv-index="0" alt="'+esc((p.team_short||p.team||'Club')+' crest')+'" decoding="async" onerror="rvClubNext(this)">';
+ const short=String(p?.team_short||'').trim();
+ const url=short?'/api/jersey/'+encodeURIComponent(short.toUpperCase())+'.svg':'';
+ if(!url)return '';
+ return '<img class="'+cls+'" src="'+esc(url)+'" alt="" decoding="async" onerror="this.hidden=true">';
 }
-function rvClubNext(img){let u=[];try{u=JSON.parse(img.dataset.rvUrls||'[]')}catch(_){}const i=+img.dataset.rvIndex+1;if(i<u.length){img.dataset.rvIndex=i;img.src=u[i]}else img.hidden=true}
 function rvIdentity(p,name){
  const id=Number(p?.id),ok=Number.isSafeInteger(id)&&id>0;
  return '<'+(ok?'button type="button" onclick="rvProfile('+id+')"':'span')+' class="rv-identity">'+(p?'<span class="rv-avatar">'+imgTag(p,'rv-history-photo')+'</span>':'')+'<span class="rv-identity-text"><b>'+esc(p?.name||name||'Unavailable')+'</b>'+(p?.team?'<span class="rv-clubline">'+rvClub(p)+esc(p.team_short||p.team)+'</span>':'')+'</span></'+(ok?'button':'span')+'>'
@@ -1056,7 +1056,7 @@ async function rvChipOpen(mid,gw,mode='chip'){
   if(RV.historyToken!==token||!dlg.open)return;
   if(+d.id!==+mid||d.pick_gw!==gw||d.players?.length!==15)throw Error('Requested historical squad unavailable');
   dlg.querySelector('#rvHistoricalTitle').textContent=(d.manager||d.team)+' · '+rvChipName(d.chip)+' · GW '+gw;
-  dlg.querySelector('.rv-history-content').innerHTML='<p>'+(mode==='league'?'Published team · live points when available.':'Published picks and historical GW points.')+' Current official player photos and club crests.</p><div id="rvHistoricalPitch">'+rvPitch(d,null)+'</div>'+(mode==='league'?'<div class="ml-team-transfers" role="status">Loading transfers…</div>':'');
+  dlg.querySelector('.rv-history-content').innerHTML='<p>'+(mode==='league'?'Published team · live points when available.':'Published picks and historical GW points.')+'</p><div id="rvHistoricalPitch">'+rvPitch(d,null)+'</div>'+(mode==='league'?'<div class="ml-team-transfers" role="status">Loading transfers…</div>':'');
   if(mode==='league'){try{const tr=await api('/api/rivals/'+mid+'/transfers/'+gw,{timeout:45000,retries:0});if(RV.historyToken===token&&dlg.open&&tr.gw===gw&&+tr.id===+mid)dlg.querySelector('.ml-team-transfers').innerHTML='<h3>GW '+gw+' TRANSFERS · '+rvNum(tr.count)+' ('+(tr.hits==null?'—':rvDiff(-tr.hits))+')</h3>'+((tr.rows||[]).map(row=>'<div class="ml-team-transfer">'+(row.out?rvIdentity(row.out,row.out.name):'—')+'<b>'+rvNum(row.out?.points)+'</b><span>→</span>'+(row.in?rvIdentity(row.in,row.in.name):'—')+'<b>'+rvNum(row.in?.points)+'</b></div>').join('')||'<p>'+(tr.complete?'NO TRANSFERS':'Transfer records unavailable')+'</p>')+'<p>RAW POINTS DIFFERENCE AFTER HITS: <b>'+rvDiff(tr.delta)+'</b></p>'}catch(_){if(RV.historyToken===token&&dlg.open)dlg.querySelector('.ml-team-transfers').textContent='Transfer records unavailable.'}}
  }catch(e){if(RV.historyToken===token&&dlg.open)dlg.querySelector('.rv-history-content').textContent=e.message||'Historical squad unavailable.'}
 }
@@ -1163,7 +1163,7 @@ function rvTransferCompare(a,b){
 async function rvMarketLoad(){
  if(RV.marketBusy||!$('#rivals')?.classList.contains('active')||Date.now()-(RV.marketAttempt||0)<60000)return;
  RV.marketBusy=true;RV.marketAttempt=Date.now();
- try{const d=await api('/api/rivals-market',{timeout:30000,retries:0});if(!Array.isArray(d.players)||!d.source_time)throw Error('Official market data unavailable');RV.market=d;RV.marketError=''}
+ try{const d=await api('/api/rivals-market',{timeout:30000,retries:0});if(!Array.isArray(d.players)||!d.source_time)throw Error('Public market data unavailable');RV.market=d;RV.marketError=''}
  catch(e){RV.marketError=e.message||'Market unavailable'}finally{RV.marketBusy=false;rvDraw()}
 }
 function rvMarketPairs(d,market){
@@ -1184,8 +1184,8 @@ function rvMarketPairs(d,market){
 function rvMarketSection(d){
  const m=RV.market,rows=rvMarketPairs(d,m);
  const count=(p,key)=>rvNum(p[key]);
- return '<section class="rv-panel rv-market"><h3>POSSIBLE RIVAL MOVES · '+esc(d.manager||d.team)+'</h3><p class="rv-sub">Official FPL event transfer-in/out counters · position-matched, club-limit checked, independent possibilities, not confirmed rival moves. '+(m?.source_time?'Source fetched '+new Date(m.source_time*1000).toLocaleTimeString():'Loading data…')+(RV.marketError?' · Refresh failed: '+esc(RV.marketError):'')+'</p>'+
- (rows.length?rows.map(x=>'<div class="rv-market-pair"><div><small>TRANSFER OUT</small>'+rvIdentity(x.out,x.out.name)+'<b class="rv-market-out">'+count(x.out,'transfers_out_event')+' OUT</b><span>'+rvMoney(x.out.price_tenths)+' · '+rvPercent(x.out.selected_by_percent)+' OWN</span></div><div><small>TRANSFER IN</small>'+rvIdentity(x.in,x.in.name)+'<b class="rv-market-in">'+count(x.in,'transfers_in_event')+' IN</b><span>'+rvMoney(x.in.price_tenths)+' · '+rvPercent(x.in.selected_by_percent)+' OWN</span></div><p>'+(['','GK','DEF','MID','FWD'][x.in.element_type]||'POSITION')+' · '+(x.conditional?(x.requiredSale==null?'Budget unavailable; verify affordability':'Actual sale price needed: '+rvMoney(x.requiredSale)):'Fits last public selling value and bank')+'</p></div>').join(''):'<p class="rv-sub">'+(RV.marketBusy?'Loading official transfer counters…':'No position-matched options with available public data.')+'</p>')+'</section>';
+ return '<section class="rv-panel rv-market"><h3>POSSIBLE RIVAL MOVES · '+esc(d.manager||d.team)+'</h3><p class="rv-sub">Public FPL event transfer-in/out counters · position-matched, club-limit checked, independent possibilities, not confirmed rival moves. '+(m?.source_time?'Source fetched '+new Date(m.source_time*1000).toLocaleTimeString():'Loading data…')+(RV.marketError?' · Refresh failed: '+esc(RV.marketError):'')+'</p>'+
+ (rows.length?rows.map(x=>'<div class="rv-market-pair"><div><small>TRANSFER OUT</small>'+rvIdentity(x.out,x.out.name)+'<b class="rv-market-out">'+count(x.out,'transfers_out_event')+' OUT</b><span>'+rvMoney(x.out.price_tenths)+' · '+rvPercent(x.out.selected_by_percent)+' OWN</span></div><div><small>TRANSFER IN</small>'+rvIdentity(x.in,x.in.name)+'<b class="rv-market-in">'+count(x.in,'transfers_in_event')+' IN</b><span>'+rvMoney(x.in.price_tenths)+' · '+rvPercent(x.in.selected_by_percent)+' OWN</span></div><p>'+(['','GK','DEF','MID','FWD'][x.in.element_type]||'POSITION')+' · '+(x.conditional?(x.requiredSale==null?'Budget unavailable; verify affordability':'Actual sale price needed: '+rvMoney(x.requiredSale)):'Fits last public selling value and bank')+'</p></div>').join(''):'<p class="rv-sub">'+(RV.marketBusy?'Loading public transfer counters…':'No position-matched options with available public data.')+'</p>')+'</section>';
 }
 function rvAnalyzePlan(){showTab('manualplan')}
 function rvRankChange(v){const n=Number(v);if(![10000,100000].includes(n))return;RV.rankLimit=n;RV.rankHistory='current';RV.rankResult=null;rvDraw();rvRankLoad(true)}
@@ -1268,8 +1268,8 @@ function rvDraw(){
  const own=rvOwn(),a=RV.data.get(own),b=RV.data.get(RV.selected);
  const records=[...(own?[own]:[]),...RV.ids].map(id=>({id,d:RV.data.get(id),err:RV.errors.get(id),own:id===own}));
  records.sort((x,y)=>(y.d?.live_total??-1)-(x.d?.live_total??-1));
- const nextMarkup=document.createElement('template');nextMarkup.innerHTML='<div class="rv-panel"><h2>TEAM RIVAL</h2><div class="rv-sub">Official FPL public data · '+RV.ids.length+'/10 rivals · '+(RV.busy?'Refreshing…':RV.updated?'Last refresh attempt '+new Date(RV.updated).toLocaleTimeString():'Ready')+'</div><div class="rv-controls"><input class="input" id="rvId" aria-label="Rival FPL manager ID" inputmode="numeric" placeholder="Enter FPL manager ID" onkeydown="if(event.key===\'Enter\')rvAdd()"><button class="btn" onclick="rvAdd()">ADD MANAGER</button><button class="btn" onclick="rvRefresh()" '+(RV.busy?'disabled':'')+'>REFRESH</button></div><div class="rv-watch"><table class="rv-watch-table"><thead><tr><th>MANAGER</th><th>GW</th><th>TOTAL</th><th>RANK Δ</th><th>CHIPS</th><th>CAPTAIN</th></tr></thead><tbody>'+records.map((r,i)=>{
- const d=r.d,flag=d?.flag&&/^[A-Z]{3}$/.test(d.flag)?'<img class="rv-flag" alt="'+esc(d.region||'')+'" src="https://fantasy.premierleague.com/img/flags/'+d.flag+'.svg" onerror="this.hidden=true">':'';
+ const nextMarkup=document.createElement('template');nextMarkup.innerHTML='<div class="rv-panel"><h2>TEAM RIVAL</h2><div class="rv-sub">Public FPL data · '+RV.ids.length+'/10 rivals · '+(RV.busy?'Refreshing…':RV.updated?'Last refresh attempt '+new Date(RV.updated).toLocaleTimeString():'Ready')+'</div><div class="rv-controls"><input class="input" id="rvId" aria-label="Rival fantasy manager ID" inputmode="numeric" placeholder="Enter FPL manager ID" onkeydown="if(event.key===\'Enter\')rvAdd()"><button class="btn" onclick="rvAdd()">ADD MANAGER</button><button class="btn" onclick="rvRefresh()" '+(RV.busy?'disabled':'')+'>REFRESH</button></div><div class="rv-watch"><table class="rv-watch-table"><thead><tr><th>MANAGER</th><th>GW</th><th>TOTAL</th><th>RANK Δ</th><th>CHIPS</th><th>CAPTAIN</th></tr></thead><tbody>'+records.map((r,i)=>{
+ const d=r.d,flag=d?.flag&&/^[A-Z]{2,3}$/.test(d.flag)?'<span class="rv-flag-txt" title="'+esc(d.region||d.flag)+'">'+esc(d.flag)+'</span>':'';
  const teamNote=d?.team?' · '+d.team:'';
  const gwTitle=d?'GW '+rvNum(d.pick_gw)+': '+rvNum(d.live_gross)+' − '+rvNum(d.hits)+' hits · Live Rank '+rvNum(d.official_rank):'';
  const inPlay=d?.in_play?.count>0?' <small title="In play" style="color:#34D399;font-size:10px">('+d.in_play.count+')</small>':'';
