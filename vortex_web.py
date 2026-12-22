@@ -394,7 +394,6 @@ async function vxLoadTeamMatrix(force=false){""")
 
 def apply_navigation_accessibility(page):
     page = _replace_once(page, '<nav class="footer">', '<nav class="footer" aria-label="Primary navigation">')
-    page = _replace_once(page, '<div class="tabs" id="tabsBottom"></div></nav>', '<div class="tabs" id="tabsBottom"></div><p class="vx-footer-disclaimer">Unofficial fan project. Not affiliated with, endorsed or sponsored by the Premier League or any club. All names and marks belong to their respective owners.</p></nav>')
     page = _replace_between(page, "function tabs(){", "function moreSync(", """function tabs(){
  const labels=Object.fromEntries(TABS);
  const item=(id,label,style)=>`<button class="${style}" data-tab="${id}" aria-controls="${id}">${label}</button>`;
@@ -408,8 +407,7 @@ def apply_navigation_accessibility(page):
   panel.className='moreMenu';
   footer.prepend(panel);
  }
- panel.innerHTML=TABS.filter(([id])=>!PRIMARY_TABS.includes(id)).map(([id,label])=>item(id,label,'moreItem')).join('')
-  +'<p class="vx-more-disclaimer">Unofficial fan project. Not affiliated with, endorsed or sponsored by the Premier League or any club. All names and marks belong to their respective owners.</p>';
+ panel.innerHTML=TABS.filter(([id])=>!PRIMARY_TABS.includes(id)).map(([id,label])=>item(id,label,'moreItem')).join('');
  const more=$('#moreBtn');
  more.onclick=()=>{
   const open=panel.classList.toggle('open');

@@ -170,7 +170,7 @@
 
     const foot = document.createElement('div');
     foot.className = 'vx-sb-foot';
-    foot.innerHTML = `<span class="vx-sb-hint">Press 1–6 to switch views</span><p class="vx-sb-disclaimer">Unofficial fan project. Not affiliated with, endorsed or sponsored by the Premier League or any club. All names and marks belong to their respective owners.</p>`;
+    foot.innerHTML = `<span class="vx-sb-hint">Press 1–6 to switch views</span>`;
 
     sidebar.append(brand, nav, foot);
     document.body.prepend(sidebar);
@@ -1157,17 +1157,6 @@
     };
   }
 
-  function injectSiteFooter() {
-    const main = document.querySelector('main.shell');
-    if (!main || document.getElementById('vxSiteFooter')) return;
-    const foot = document.createElement('footer');
-    foot.id = 'vxSiteFooter';
-    foot.className = 'vx-site-footer';
-    foot.setAttribute('aria-label', 'Unofficial fan project disclaimer');
-    foot.textContent = 'Unofficial fan project. Not affiliated with, endorsed or sponsored by the Premier League or any club. All names and marks belong to their respective owners.';
-    main.appendChild(foot);
-  }
-
   /* 13. Live Data Bootstrap */
   function init() {
     document.getElementById('ds-pulse-panel')?.remove();
@@ -1179,7 +1168,6 @@
     syncWorkspaceState();
     syncLiveNetRankTone();
     syncPitchScheduleHeight();
-    injectSiteFooter();
     attachKeyboardShortcuts();
     attachRipple();
     attachMetricMotion();

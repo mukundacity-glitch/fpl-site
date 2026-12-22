@@ -118,7 +118,28 @@ def rolling_table(payload, weeks, assets, config, mode, interactive=False):
     """Eight-GW broadcast board: separate FDR, goals and CS columns per week."""
     from .views import next_gameweek
     current = next_gameweek(payload)
-    colgroup = ''
+    if interactive:
+        w_club = 1.65
+        w_fdr, w_xg, w_cs = 1.85, 0.95, 0.95
+        w_avg_xg, w_avg_cs, w_avg_fdr = 1.05, 1.05, 1.10
+        total_w = w_club + len(weeks) * (w_fdr + w_xg + w_cs) + w_avg_xg + w_avg_cs + w_avg_fdr
+        pct = lambda w: f'{w / total_w * 100:.2f}%'
+        colgroup = (
+            '<colgroup>'
+            f'<col class="col-club" style="width:{pct(w_club)}">'
+            + ''.join(
+                f'<col class="col-fdr" style="width:{pct(w_fdr)}">'
+                f'<col class="col-xg" style="width:{pct(w_xg)}">'
+                f'<col class="col-cs" style="width:{pct(w_cs)}">'
+                for _ in weeks
+            )
+            + f'<col class="col-avg" style="width:{pct(w_avg_xg)}">'
+            + f'<col class="col-avg" style="width:{pct(w_avg_cs)}">'
+            + f'<col class="col-avg-fdr" style="width:{pct(w_avg_fdr)}">'
+            + '</colgroup>'
+        )
+    else:
+        colgroup = ''
 
     club_label = '<button type="button" data-sort="name" aria-label="Sort by club name">Club</button>' if interactive else f'RANK / CLUB / {len(payload["teams"])}'
     head = f'<thead><tr><th rowspan="2" scope="col" class="team">{club_label}</th>'
@@ -163,12 +184,18 @@ def rolling_table(payload, weeks, assets, config, mode, interactive=False):
                                    ("cs",mean(r["cs_probability"] for r in games) if games else None)):
                     sort_attrs += f' data-{key}{week}="{value if value is not None else ""}"'
         goals_attr = (avg_goals if interactive else goals)
+        short_code = (team.get("short_name") or team["name"][:3]).upper()
+        club_cell = (
+            f'<th class="team" scope="row" title="{html.escape(team["name"],quote=True)}">{logo}<span>{html.escape(short_code)}</span></th>'
+            if interactive else
+            f'<th class="team" scope="row"><span class="rank" aria-hidden="true"></span>{logo}<span>{html.escape(team["name"])}</span></th>'
+        )
         line = (
             f'<tr data-team="{team["id"]}" data-name="{html.escape(team["name"],quote=True)}" '
             f'data-fdr="{avg if avg is not None else ("" if interactive else 99)}" '
             f'data-goals="{goals_attr if goals_attr is not None else ("" if interactive else -1)}" '
             f'data-cs="{cs if cs is not None else ("" if interactive else -1)}"{sort_attrs}>'
-            f'<th class="team" scope="row"><span class="rank" aria-hidden="true"></span>{logo}<span>{html.escape(team["name"])}</span></th>'
+            f'{club_cell}'
         )
         for week in weeks:
             group = f' data-rotation-group="{week}"' if interactive else ''
