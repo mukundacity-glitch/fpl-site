@@ -91,7 +91,7 @@
   --radius-lg: 12px;
   --radius-xl: 16px;
 
-  --vx-sidebar-w: 228px;
+  --vx-sidebar-w: 158px;
 
   --shadow-sm: 0 1px 2px rgba(2, 6, 14, 0.28);
   --shadow-md: 0 6px 18px rgba(2, 6, 14, 0.36);
@@ -117,7 +117,7 @@
 }
 
 html[data-sidebar-collapsed="true"] {
-  --vx-sidebar-w: 72px;
+  --vx-sidebar-w: 54px;
 }
 
 /* ==========================================================================
@@ -541,8 +541,10 @@ body {
   }
 
   body:has(#fixtureinsights.active) .shell {
-    max-width: 1520px !important;
-    padding: 0 14px 12px !important;
+    max-width: none !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 6px 10px 4px !important;
   }
 
   .footer,
@@ -572,8 +574,8 @@ body {
     display: flex;
     align-items: center;
     justify-content: flex-start;
-    height: 82px;
-    padding: 4px 6px 2px;
+    height: 56px;
+    padding: 4px 6px;
     border-bottom: 1px solid var(--ds-border);
     flex-shrink: 0;
   }
@@ -585,7 +587,7 @@ body {
     width: 100%;
     min-width: 0;
     height: 100%;
-    padding-right: 18px;
+    padding-right: 20px;
     text-decoration: none;
     color: var(--ds-text);
   }
@@ -594,7 +596,7 @@ body {
     display: block;
     width: 100%;
     max-width: 100%;
-    height: 70px;
+    height: 44px;
     object-fit: contain;
     object-position: left center;
     flex-shrink: 0;
@@ -686,22 +688,22 @@ body {
   .vx-sb-nav {
     flex: 1 1 auto;
     overflow-y: auto;
-    padding: 4px 10px 12px;
+    padding: 4px 6px 8px;
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 8px;
     scrollbar-width: thin;
   }
 
   .vx-sb-group {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 2px;
   }
 
   .vx-sb-group-label {
-    padding: 0 10px 4px;
-    font-size: 0.6875rem;
+    padding: 0 6px 2px;
+    font-size: 0.625rem;
     font-weight: 700;
     letter-spacing: 0.08em;
     text-transform: uppercase;
@@ -716,16 +718,16 @@ body {
     position: relative;
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 7px;
     width: 100%;
-    min-height: 36px;
-    padding: 6px 10px;
+    min-height: 31px;
+    padding: 4px 6px;
     border: 1px solid transparent;
-    border-radius: 8px;
+    border-radius: 7px;
     background: transparent;
     color: var(--ds-text-muted);
     font-family: var(--font-body);
-    font-size: 0.8125rem;
+    font-size: 0.78125rem;
     font-weight: 500;
     text-align: left;
     white-space: nowrap;
@@ -735,7 +737,7 @@ body {
 
   html[data-sidebar-collapsed="true"] .vx-sb-item {
     justify-content: center;
-    padding: 8px;
+    padding: 7px;
   }
 
   .vx-sb-item:hover {
@@ -754,16 +756,16 @@ body {
     content: '';
     position: absolute;
     left: 0;
-    top: 7px;
-    bottom: 7px;
+    top: 6px;
+    bottom: 6px;
     width: 3px;
     border-radius: 0 3px 3px 0;
     background: var(--ds-cyan);
   }
 
   .vx-sb-item-icon {
-    width: 18px;
-    height: 18px;
+    width: 16px;
+    height: 16px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -771,8 +773,8 @@ body {
   }
 
   .vx-sb-item-icon svg {
-    width: 18px;
-    height: 18px;
+    width: 16px;
+    height: 16px;
   }
 
   .vx-sb-item.is-active .vx-sb-item-icon {
@@ -787,18 +789,19 @@ body {
 
   .vx-sb-kbd {
     font-family: var(--font-mono);
+    font-size: 10px;
     color: var(--ds-text-subtle);
-    padding: 1px 5px;
+    padding: 1px 4px;
     border-radius: 4px;
     border: 1px solid var(--ds-border);
     background: var(--ds-bg-deep);
-    line-height: 1.3;
+    line-height: 1.2;
   }
 
   .vx-sb-foot {
-    padding: 10px 14px;
+    padding: 7px 8px;
     border-top: 1px solid var(--ds-border);
-    font-size: 0.72rem;
+    font-size: 0.6875rem;
     color: var(--ds-text-subtle);
   }
 }
@@ -842,6 +845,66 @@ body:has(#pitch.active) header.top:has(.vxBrand) {
     overflow: hidden;
     text-overflow: ellipsis;
     margin: 0 !important;
+  }
+
+  body:has(#fixtureinsights.active) header.top {
+    height: auto !important;
+    min-height: 54px !important;
+    padding: 2px 6px !important;
+    gap: 10px !important;
+  }
+
+  body:has(#fixtureinsights.active) .vx-workspace-title {
+    flex: 0 0 auto !important;
+  }
+}
+
+.vx-top-fdr-title {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: center;
+  line-height: 1.02;
+  gap: 1px;
+}
+
+.vx-top-fdr-title[hidden] {
+  display: none !important;
+}
+
+.vx-top-fdr-main,
+.vx-top-fdr-sub {
+  display: block;
+  max-width: 100%;
+  font-family: var(--font-heading);
+  font-size: clamp(17px, 1.75vw, 24px);
+  font-weight: 900;
+  letter-spacing: 0.055em;
+  line-height: 1.02;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background: linear-gradient(95deg, #FBBF24 0%, #34D399 36%, #38BDF8 68%, #F472B6 100%) !important;
+  -webkit-background-clip: text !important;
+  background-clip: text !important;
+  -webkit-text-fill-color: transparent !important;
+  color: #38BDF8;
+}
+
+@media (max-width: 1023px) {
+  body:has(#fixtureinsights.active) header.top {
+    height: auto !important;
+    flex-wrap: wrap !important;
+    padding: 4px !important;
+  }
+  .vx-top-fdr-title {
+    order: 3;
+    flex: 1 0 100%;
+    padding: 2px 0;
   }
 }
 
@@ -2425,10 +2488,11 @@ header.top #liveBadge {
 }
 
 #fixtureinsights #vxInsightsFdr {
+  --vx-fdr-row-min: clamp(27px, calc((100dvh - 172px) / 20), 46px);
   border-radius: var(--radius-lg) !important;
   border: 1px solid var(--ds-border) !important;
   background: var(--ds-surface) !important;
-  margin-bottom: 8px !important;
+  margin-bottom: 48px !important;
   overflow: hidden !important;
 }
 
@@ -2532,17 +2596,25 @@ header.top #liveBadge {
 }
 
 #fixtureinsights .vxDashFdrControls {
-  padding: 4px 12px !important;
+  padding: 3px 10px !important;
   gap: 8px !important;
+  min-height: 32px !important;
+  display: flex !important;
+  align-items: center !important;
+  flex-wrap: wrap !important;
   background: var(--ds-surface) !important;
   border-bottom: 1px solid var(--ds-border) !important;
 }
 
+#fixtureinsights .vxDashFdrControls .vx-fdr-sym-refresh {
+  margin-left: auto !important;
+}
+
 #fixtureinsights .vxDashFdrControls select {
-  min-height: 26px !important;
-  height: 26px !important;
+  min-height: 25px !important;
+  height: 25px !important;
   font-size: var(--fs-meta) !important;
-  padding: 0 24px 0 8px !important;
+  padding: 0 22px 0 8px !important;
   border-radius: var(--radius-sm) !important;
   background: var(--ds-bg-deep) !important;
   border: 1px solid var(--ds-border-control) !important;
@@ -2552,11 +2624,13 @@ header.top #liveBadge {
 #fixtureinsights .vxDashCalendarScroll {
   padding: 3px !important;
   background: #071326 !important;
+  overflow-x: auto !important;
+  overflow-y: visible !important;
 }
 
 @media (min-width: 1100px) {
   #fixtureinsights .vxDashCalendarScroll[data-layout="all"] {
-    overflow-x: visible !important;
+    overflow-x: auto !important;
     overflow-y: visible !important;
   }
 }
@@ -2564,9 +2638,9 @@ header.top #liveBadge {
 #fixtureinsights :is(.rolling-grid, .date-grid) {
   width: 100% !important;
   min-width: 0 !important;
-  table-layout: fixed !important;
+  table-layout: auto !important;
   border-collapse: separate !important;
-  border-spacing: 2px !important;
+  border-spacing: 1px 1px !important;
   text-align: center !important;
   font-variant-numeric: tabular-nums !important;
   margin: 0 !important;
@@ -2574,7 +2648,8 @@ header.top #liveBadge {
 
 @media (max-width: 1099px) {
   #fixtureinsights .vxDashCalendarScroll[data-layout="all"] :is(.rolling-grid, .date-grid) {
-    min-width: 920px !important;
+    width: max-content !important;
+    min-width: 100% !important;
   }
 }
 
@@ -2592,10 +2667,11 @@ header.top #liveBadge {
 
 #fixtureinsights :is(.rolling-grid, .date-grid) .rank {
   display: inline-block !important;
-  width: 16px !important;
+  width: auto !important;
+  min-width: 16px !important;
   flex-shrink: 0 !important;
   color: #8EB2D6 !important;
-  font-size: 10.5px !important;
+  font-size: 11.5px !important;
   font-weight: 800 !important;
   margin-right: 3px !important;
 }
@@ -2604,21 +2680,23 @@ header.top #liveBadge {
   background: #173049 !important;
   color: #EFF6FF !important;
   border-radius: 4px !important;
-  padding: 3px 2px !important;
-  font-size: 12px !important;
+  padding: 3px 3px !important;
+  font-size: clamp(12px, 0.92vw, 13.5px) !important;
   font-weight: 800 !important;
-  line-height: 1.05 !important;
+  line-height: 1.06 !important;
   border: 0 !important;
   vertical-align: middle !important;
-  overflow: hidden !important;
+  white-space: nowrap !important;
+  overflow: visible !important;
 }
 
 #fixtureinsights :is(.rolling-grid, .date-grid) thead th small {
   display: block !important;
-  font-size: 9.5px !important;
+  font-size: 10.5px !important;
   font-weight: 700 !important;
   color: #93C5FD !important;
   line-height: 1.05 !important;
+  margin-top: 1px !important;
 }
 
 #fixtureinsights :is(.rolling-grid, .date-grid) thead th.cup-slot-head {
@@ -2632,7 +2710,7 @@ header.top #liveBadge {
 
 #fixtureinsights :is(.rolling-grid, .date-grid) thead th button[data-sort] {
   width: 100% !important;
-  min-height: 18px !important;
+  min-height: 16px !important;
   border: 0 !important;
   background: transparent !important;
   color: inherit !important;
@@ -2689,24 +2767,24 @@ header.top #liveBadge {
   width: auto !important;
   min-width: 0 !important;
   text-align: left !important;
-  padding: 1px 4px !important;
+  padding: 2px 5px !important;
   background: #142A40 !important;
   color: #F3F8FF !important;
   border-radius: 4px !important;
   white-space: nowrap !important;
-  overflow: hidden !important;
-  text-overflow: ellipsis !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
 }
 
 #fixtureinsights :is(.rolling-grid, .date-grid) tbody th.team {
   display: table-cell !important;
   vertical-align: middle !important;
-  height: 25px !important;
-  min-height: 25px !important;
-  font-size: 12px !important;
+  height: var(--vx-fdr-row-min) !important;
+  min-height: var(--vx-fdr-row-min) !important;
+  font-size: clamp(12.5px, 0.96vw, 14.5px) !important;
   font-weight: 800 !important;
-  overflow: hidden !important;
-  text-overflow: ellipsis !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
   white-space: nowrap !important;
 }
 
@@ -2720,64 +2798,70 @@ header.top #liveBadge {
 
 #fixtureinsights :is(.rolling-grid, .date-grid) tbody th.team img {
   display: inline-block !important;
-  width: 16px !important;
-  height: 16px !important;
+  width: 17px !important;
+  height: 17px !important;
   margin-right: 4px !important;
   object-fit: contain !important;
 }
 
 #fixtureinsights :is(.rolling-grid, .date-grid) tbody tr {
-  min-height: 25px !important;
-  height: 25px !important;
+  min-height: var(--vx-fdr-row-min) !important;
+  height: var(--vx-fdr-row-min) !important;
 }
 
 #fixtureinsights :is(.rolling-grid, .date-grid) tbody td {
   padding: 0 !important;
-  min-height: 25px !important;
+  min-height: var(--vx-fdr-row-min) !important;
+  height: var(--vx-fdr-row-min) !important;
   vertical-align: middle !important;
+  white-space: nowrap !important;
 }
 
-/* Detailed Grid: color-fill BOTH team/opponent name and FDR number as TOT[A]-2.3 */
-#fixtureinsights .vxDetailGrid .fixture.fdr-only-card {
+/* Detailed Grid & Easy Fixtures: color-fill BOTH opponent and FDR as TOT[A]-2.2, single-line no overlap */
+#fixtureinsights :is(.vxDetailGrid, .avg-fdr-grid) .fixture.fdr-only-card {
   width: 100% !important;
-  min-height: 25px !important;
-  height: 25px !important;
-  padding: 0 3px !important;
+  min-height: var(--vx-fdr-row-min) !important;
+  height: var(--vx-fdr-row-min) !important;
+  padding: 2px 4px !important;
   border-radius: 4px !important;
   border: 0 !important;
   display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
   align-items: center !important;
   justify-content: center !important;
   gap: 0 !important;
   cursor: pointer !important;
-  line-height: 1 !important;
-  overflow: hidden !important;
+  line-height: 1.05 !important;
+  overflow: visible !important;
+  white-space: nowrap !important;
 }
 
-#fixtureinsights .vxDetailGrid .fixture.fdr-only-card + .fdr-only-card {
-  margin-top: 2px !important;
+#fixtureinsights :is(.vxDetailGrid, .avg-fdr-grid) .fixture.fdr-only-card + .fdr-only-card {
+  margin-top: 1px !important;
 }
 
-#fixtureinsights .vxDetailGrid td[data-count="2"] .fixture.fdr-only-card {
-  height: 22px !important;
-  min-height: 22px !important;
+#fixtureinsights :is(.vxDetailGrid, .avg-fdr-grid) td[data-count="2"] .fixture.fdr-only-card {
+  height: auto !important;
+  min-height: 0 !important;
+  padding: 1px 4px !important;
 }
 
-#fixtureinsights .vxDetailGrid .fixture.fdr-only-card b,
-#fixtureinsights .vxDetailGrid .fixture.fdr-only-card .fdr-sep {
-  font-size: 11px !important;
+#fixtureinsights :is(.vxDetailGrid, .avg-fdr-grid) .fixture.fdr-only-card b,
+#fixtureinsights :is(.vxDetailGrid, .avg-fdr-grid) .fixture.fdr-only-card .fdr-sep {
+  font-size: clamp(12px, 0.94vw, 14px) !important;
   font-weight: 850 !important;
   color: inherit !important;
   white-space: nowrap !important;
-  line-height: 1 !important;
+  line-height: 1.05 !important;
 }
 
-#fixtureinsights .vxDetailGrid .fixture.fdr-only-card b {
-  overflow: hidden !important;
-  text-overflow: ellipsis !important;
+#fixtureinsights :is(.vxDetailGrid, .avg-fdr-grid) .fixture.fdr-only-card b {
+  overflow: visible !important;
+  text-overflow: clip !important;
 }
 
-#fixtureinsights .vxDetailGrid .fixture.fdr-only-card .fdr-value {
+#fixtureinsights :is(.vxDetailGrid, .avg-fdr-grid) .fixture.fdr-only-card .fdr-value {
   display: inline !important;
   min-width: 0 !important;
   height: auto !important;
@@ -2785,48 +2869,51 @@ header.top #liveBadge {
   border-radius: 0 !important;
   background: transparent !important;
   color: inherit !important;
-  font-size: 11px !important;
+  font-size: clamp(12px, 0.94vw, 14px) !important;
   font-weight: 900 !important;
-  line-height: 1 !important;
+  line-height: 1.05 !important;
   flex-shrink: 0 !important;
 }
 
-#fixtureinsights .vxDetailGrid .number.metric-plain {
+#fixtureinsights :is(.vxDetailGrid, .avg-fdr-grid) .number.metric-plain {
   width: 100% !important;
-  min-height: 25px !important;
-  height: 25px !important;
-  padding: 0 1px !important;
+  min-height: var(--vx-fdr-row-min) !important;
+  height: var(--vx-fdr-row-min) !important;
+  padding: 2px 3px !important;
   border-radius: 4px !important;
   background: #102033 !important;
   color: #DCEBFF !important;
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
-  font-size: 11px !important;
-  font-weight: 700 !important;
-  line-height: 1 !important;
+  font-size: clamp(12px, 0.94vw, 14px) !important;
+  font-weight: 750 !important;
+  line-height: 1.05 !important;
+  white-space: nowrap !important;
 }
 
-#fixtureinsights .vxDetailGrid td[data-count="2"] .number.metric-plain {
-  height: 22px !important;
-  min-height: 22px !important;
-  font-size: 10.5px !important;
+#fixtureinsights :is(.vxDetailGrid, .avg-fdr-grid) td[data-count="2"] .number.metric-plain {
+  height: auto !important;
+  min-height: 0 !important;
+  padding: 1px 3px !important;
+  font-size: clamp(11px, 0.85vw, 12.5px) !important;
 }
 
-#fixtureinsights .vxDetailGrid .number.metric-plain + .metric-plain {
-  margin-top: 2px !important;
+#fixtureinsights :is(.vxDetailGrid, .avg-fdr-grid) .number.metric-plain + .metric-plain {
+  margin-top: 1px !important;
 }
 
 #fixtureinsights :is(.rolling-grid, .date-grid) td.avg-plain {
-  height: 25px !important;
-  min-height: 25px !important;
+  height: var(--vx-fdr-row-min) !important;
+  min-height: var(--vx-fdr-row-min) !important;
   border-radius: 4px !important;
   background: #102033 !important;
   color: #E2EEFF !important;
-  font-size: 12px !important;
+  font-size: clamp(12.5px, 0.96vw, 14.5px) !important;
   font-weight: 800 !important;
-  line-height: 1 !important;
-  padding: 0 2px !important;
+  line-height: 1.05 !important;
+  padding: 2px 4px !important;
+  white-space: nowrap !important;
 }
 
 #fixtureinsights :is(.rolling-grid, .date-grid) tbody tr:nth-child(even) .number.metric-plain,
@@ -2835,42 +2922,44 @@ header.top #liveBadge {
 }
 
 #fixtureinsights :is(.rolling-grid, .date-grid) td.avg.avg-fdr {
-  height: 25px !important;
-  min-height: 25px !important;
+  height: var(--vx-fdr-row-min) !important;
+  min-height: var(--vx-fdr-row-min) !important;
   border-radius: 4px !important;
-  font-size: 13px !important;
+  font-size: clamp(13px, 1.02vw, 15px) !important;
   font-weight: 900 !important;
-  line-height: 1 !important;
-  padding: 0 2px !important;
+  line-height: 1.05 !important;
+  padding: 2px 4px !important;
+  white-space: nowrap !important;
 }
 
 /* Fallback non-detail rolling grid (legacy) */
 #fixtureinsights .rolling-grid:not(.vxDetailGrid):not(.avg-fdr-grid):not(.calendar-grid) .fixture,
 #fixtureinsights .rolling-grid:not(.vxDetailGrid):not(.avg-fdr-grid):not(.calendar-grid) .number {
   width: 100% !important;
-  min-height: 25px !important;
-  height: 25px !important;
-  padding: 1px 2px !important;
+  min-height: var(--vx-fdr-row-min) !important;
+  height: var(--vx-fdr-row-min) !important;
+  padding: 2px 4px !important;
   border-radius: 4px !important;
   border: 0 !important;
   display: flex !important;
   flex-direction: column !important;
   align-items: center !important;
   justify-content: center !important;
-  line-height: 1.02 !important;
+  line-height: 1.05 !important;
 }
 
 /* Easy Fixtures (mostly-green next-5 fixture run at top, full color fill) */
 #fixtureinsights .avg-fdr-grid .avg-tier {
-  height: 25px !important;
-  min-height: 25px !important;
-  padding: 0 5px !important;
+  height: var(--vx-fdr-row-min) !important;
+  min-height: var(--vx-fdr-row-min) !important;
+  padding: 2px 4px !important;
   border-radius: 4px !important;
   background: #102033 !important;
   display: flex !important;
   align-items: center !important;
   justify-content: space-between !important;
   gap: 4px !important;
+  white-space: nowrap !important;
 }
 
 #fixtureinsights .avg-fdr-grid .avg-tier .tier-pill {
@@ -2879,7 +2968,7 @@ header.top #liveBadge {
   justify-content: center !important;
   padding: 2px 5px !important;
   border-radius: 3px !important;
-  font-size: 9.5px !important;
+  font-size: 10.5px !important;
   font-weight: 900 !important;
   letter-spacing: 0.02em !important;
   text-transform: uppercase !important;
@@ -2887,35 +2976,36 @@ header.top #liveBadge {
 }
 
 #fixtureinsights .avg-fdr-grid .avg-tier small {
-  font-size: 10px !important;
+  font-size: 11px !important;
   font-weight: 800 !important;
   color: #CBD5E1 !important;
   white-space: nowrap !important;
 }
 
 #fixtureinsights .avg-fdr-grid .avg-gw-card {
-  height: 25px !important;
-  min-height: 25px !important;
-  padding: 0 6px !important;
+  height: var(--vx-fdr-row-min) !important;
+  min-height: var(--vx-fdr-row-min) !important;
+  padding: 2px 4px !important;
   border-radius: 4px !important;
   border: 0 !important;
   display: flex !important;
   align-items: center !important;
   justify-content: space-between !important;
-  gap: 4px !important;
+  gap: 2px !important;
+  white-space: nowrap !important;
 }
 
 #fixtureinsights .avg-fdr-grid .avg-gw-card + .avg-gw-card {
-  margin-top: 2px !important;
+  margin-top: 1px !important;
 }
 
 #fixtureinsights .avg-fdr-grid .avg-gw-card b {
-  font-size: 11.5px !important;
+  font-size: clamp(12px, 0.94vw, 14px) !important;
   font-weight: 850 !important;
   color: inherit !important;
   white-space: nowrap !important;
-  overflow: hidden !important;
-  text-overflow: ellipsis !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
 }
 
 #fixtureinsights .avg-fdr-grid .avg-gw-card .fdr-value {
@@ -2928,63 +3018,74 @@ header.top #liveBadge {
   border-radius: 0 !important;
   background: transparent !important;
   color: inherit !important;
-  font-size: 12px !important;
+  font-size: clamp(12px, 0.94vw, 14px) !important;
   font-weight: 900 !important;
-  line-height: 1 !important;
+  line-height: 1.05 !important;
 }
 
-/* All Competitions chronological board (full team+FDR fill, compact cups, larger readable fonts at 25px height) */
+/* All Competitions chronological board (TOT[A]-2.3 color-filled + 2.30|45% neutral, auto-fit rows & cols) */
 #fixtureinsights .calendar-grid .cal-pl-card {
   display: flex !important;
   flex-direction: column !important;
   justify-content: space-between !important;
   gap: 0 !important;
-  height: 25px !important;
-  min-height: 25px !important;
+  height: var(--vx-fdr-row-min) !important;
+  min-height: var(--vx-fdr-row-min) !important;
   padding: 0 !important;
   border-radius: 4px !important;
   background: #0D1A2B !important;
-  border: 1px solid rgba(148, 163, 184, 0.2) !important;
+  border: 0 !important;
+  box-shadow: inset 0 0 0 1px rgba(148, 163, 184, 0.22) !important;
   overflow: hidden !important;
 }
 
 #fixtureinsights .calendar-grid .cal-pl-card + .cal-pl-card {
-  margin-top: 2px !important;
+  margin-top: 1px !important;
+}
+
+#fixtureinsights .calendar-grid .cal-pl-card:has(+ .cal-pl-card),
+#fixtureinsights .calendar-grid .cal-pl-card + .cal-pl-card {
+  height: auto !important;
+  min-height: 0 !important;
 }
 
 #fixtureinsights .calendar-grid .cal-pl-top {
   display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
   align-items: center !important;
-  justify-content: space-between !important;
-  gap: 2px !important;
-  height: 14px !important;
-  min-height: 14px !important;
-  padding: 0 4px !important;
-  line-height: 1 !important;
+  justify-content: center !important;
+  flex: 1 1 auto !important;
+  gap: 0 !important;
+  height: auto !important;
+  min-height: 0 !important;
+  padding: 1px 4px !important;
+  line-height: 1.04 !important;
+  white-space: nowrap !important;
 }
 
-#fixtureinsights .calendar-grid .cal-pl-top b {
-  font-size: 10.5px !important;
+#fixtureinsights .calendar-grid .cal-pl-top b,
+#fixtureinsights .calendar-grid .cal-pl-top .fdr-sep {
+  font-size: clamp(12px, 0.92vw, 13.5px) !important;
   font-weight: 900 !important;
   color: inherit !important;
   white-space: nowrap !important;
-  overflow: hidden !important;
-  text-overflow: ellipsis !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  line-height: 1.04 !important;
 }
 
 #fixtureinsights .calendar-grid .cal-pl-top .fdr-value {
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: flex-end !important;
-  min-width: auto !important;
+  display: inline !important;
+  min-width: 0 !important;
   height: auto !important;
   padding: 0 !important;
   border-radius: 0 !important;
   background: transparent !important;
   color: inherit !important;
-  font-size: 10.5px !important;
+  font-size: clamp(12px, 0.92vw, 13.5px) !important;
   font-weight: 900 !important;
-  line-height: 1 !important;
+  line-height: 1.04 !important;
   flex-shrink: 0 !important;
 }
 
@@ -2992,14 +3093,15 @@ header.top #liveBadge {
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
-  gap: 3px !important;
-  height: 10px !important;
-  padding: 0 2px !important;
-  font-size: 9.5px !important;
+  gap: 2px !important;
+  height: auto !important;
+  min-height: 0 !important;
+  padding: 1px 4px !important;
+  font-size: clamp(10.5px, 0.82vw, 12px) !important;
   font-weight: 750 !important;
   color: #CBD5E1 !important;
   background: #0B1624 !important;
-  line-height: 1 !important;
+  line-height: 1.02 !important;
   white-space: nowrap !important;
 }
 
@@ -3010,53 +3112,63 @@ header.top #liveBadge {
 #fixtureinsights .calendar-grid .day-card.event {
   background: #0B111C !important;
   color: #FFDA72 !important;
-  border: 1px solid rgba(210, 173, 81, 0.72) !important;
+  border: 0 !important;
+  box-shadow: inset 0 0 0 1px rgba(210, 173, 81, 0.72) !important;
   border-radius: 4px !important;
-  min-height: 25px !important;
-  height: 25px !important;
-  padding: 1px 2px !important;
+  min-height: var(--vx-fdr-row-min) !important;
+  height: var(--vx-fdr-row-min) !important;
+  padding: 1px 4px !important;
   display: flex !important;
   flex-direction: column !important;
   align-items: center !important;
   justify-content: center !important;
   gap: 1px !important;
-  line-height: 1 !important;
-  overflow: hidden !important;
+  line-height: 1.02 !important;
+  overflow: visible !important;
+  white-space: nowrap !important;
 }
 
 #fixtureinsights .calendar-grid .day-card.event + .day-card.event {
-  margin-top: 2px !important;
+  margin-top: 1px !important;
+}
+
+#fixtureinsights .calendar-grid .day-card.event:has(+ .day-card.event),
+#fixtureinsights .calendar-grid .day-card.event + .day-card.event {
+  height: auto !important;
+  min-height: 0 !important;
 }
 
 #fixtureinsights .calendar-grid .cup-head {
   max-width: 100% !important;
-  overflow: hidden !important;
+  overflow: visible !important;
 }
 
 #fixtureinsights .calendar-grid .cup-head b {
   display: block !important;
-  font-size: 10.5px !important;
+  font-size: clamp(11.5px, 0.9vw, 13px) !important;
   font-weight: 850 !important;
   color: #FFF7D6 !important;
   white-space: nowrap !important;
-  overflow: hidden !important;
-  text-overflow: ellipsis !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  line-height: 1.04 !important;
 }
 
 #fixtureinsights .calendar-grid .cup-label {
   display: inline-flex !important;
   align-items: center !important;
   gap: 2px !important;
-  font-size: 9.5px !important;
+  font-size: clamp(10px, 0.78vw, 11.5px) !important;
   font-weight: 900 !important;
   color: #FBBF24 !important;
+  line-height: 1.02 !important;
 }
 
 #fixtureinsights .calendar-grid .cup-label::before {
   content: '';
   display: inline-block;
-  width: 9px;
-  height: 9px;
+  width: 10px;
+  height: 10px;
   background: center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23f6c84d' d='M7 2h10v2h5v3a7 7 0 0 1-6 7l-2 2v3h4v3H6v-3h4v-3l-2-2a7 7 0 0 1-6-7V4h5zm0 4H4v1a5 5 0 0 0 3 4zm10 0v5a5 5 0 0 0 3-4V6z'/%3E%3C/svg%3E");
 }
 
@@ -3065,29 +3177,29 @@ header.top #liveBadge {
   align-items: center !important;
   justify-content: center !important;
   width: 100% !important;
-  height: 25px !important;
-  min-height: 25px !important;
-  padding: 0 2px !important;
+  height: var(--vx-fdr-row-min) !important;
+  min-height: var(--vx-fdr-row-min) !important;
+  padding: 2px 4px !important;
   border-radius: 4px !important;
-  font-size: 10px !important;
+  font-size: clamp(11px, 0.84vw, 12.5px) !important;
   font-weight: 800 !important;
-  letter-spacing: -0.02em !important;
+  letter-spacing: -0.01em !important;
   white-space: nowrap !important;
-  overflow: hidden !important;
-  text-overflow: ellipsis !important;
-  line-height: 1 !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  line-height: 1.05 !important;
 }
 
 #fixtureinsights .calendar-grid .rest-block.rest5 {
   background: #0F2E28 !important;
   color: #6EE7B7 !important;
-  border: 1px solid rgba(52, 211, 153, 0.32) !important;
+  box-shadow: inset 0 0 0 1px rgba(52, 211, 153, 0.32) !important;
 }
 
 #fixtureinsights .calendar-grid .rest-block.rest4 {
   background: #2C2310 !important;
   color: #FDE68A !important;
-  border: 1px solid rgba(251, 191, 36, 0.32) !important;
+  box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.32) !important;
 }
 
 #fixtureinsights .calendar-grid .day.blank,
@@ -3096,12 +3208,13 @@ header.top #liveBadge {
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
-  height: 25px !important;
-  min-height: 25px !important;
+  height: var(--vx-fdr-row-min) !important;
+  min-height: var(--vx-fdr-row-min) !important;
+  padding: 2px 4px !important;
   border-radius: 4px !important;
   background: #0E1B2B !important;
   color: #64748B !important;
-  font-size: 11px !important;
+  font-size: clamp(12px, 0.9vw, 13.5px) !important;
   font-weight: 800 !important;
 }
 
@@ -3959,6 +4072,8 @@ html[data-theme="light"] header.top .vx-mobile-banner {
   filter: drop-shadow(0 1px 3px rgba(15, 23, 42, 0.24)) !important;
 }
 
+html[data-theme="light"] .vx-top-fdr-main,
+html[data-theme="light"] .vx-top-fdr-sub,
 html[data-theme="light"] #fixtureinsights .vxDashPanelHead h3 {
   background: linear-gradient(95deg, #B45309 0%, #059669 36%, #0284C7 68%, #BE185D 100%) !important;
   -webkit-background-clip: text !important;
@@ -4018,13 +4133,13 @@ html[data-theme="light"] #fixtureinsights .calendar-grid .cal-pl-card {
   border-color: #CBD5E1 !important;
 }
 
-html[data-theme="light"] #fixtureinsights :is(.vxDetailGrid .fixture.fdr-only-card, .avg-fdr-grid .avg-gw-card):not(.green):not(.cyan):not(.grey):not(.red) {
+html[data-theme="light"] #fixtureinsights :is(.vxDetailGrid .fixture.fdr-only-card, .avg-fdr-grid .fixture.fdr-only-card, .avg-fdr-grid .avg-gw-card):not(.green):not(.cyan):not(.grey):not(.red) {
   background: #FFFFFF !important;
   border-color: rgba(15, 23, 42, 0.16) !important;
   color: #0F172A !important;
 }
 
-html[data-theme="light"] #fixtureinsights :is(.vxDetailGrid .number.metric-plain, .rolling-grid td.avg-plain, .date-grid td.avg-plain, .avg-fdr-grid .avg-tier) {
+html[data-theme="light"] #fixtureinsights :is(.vxDetailGrid .number.metric-plain, .avg-fdr-grid .number.metric-plain, .rolling-grid td.avg-plain, .date-grid td.avg-plain, .avg-fdr-grid .avg-tier) {
   background: #F1F5F9 !important;
   color: #0F172A !important;
 }
@@ -4185,6 +4300,8 @@ html[data-theme="light"] #pitch .homeSquad .vxHomeManager input {
     filter: drop-shadow(0 1px 3px rgba(15, 23, 42, 0.24)) !important;
   }
 
+  html:not([data-theme="dark"]) .vx-top-fdr-main,
+  html:not([data-theme="dark"]) .vx-top-fdr-sub,
   html:not([data-theme="dark"]) #fixtureinsights .vxDashPanelHead h3 {
     background: linear-gradient(95deg, #B45309 0%, #059669 36%, #0284C7 68%, #BE185D 100%) !important;
     -webkit-background-clip: text !important;
@@ -4244,13 +4361,13 @@ html[data-theme="light"] #pitch .homeSquad .vxHomeManager input {
     border-color: #CBD5E1 !important;
   }
 
-  html:not([data-theme="dark"]) #fixtureinsights :is(.vxDetailGrid .fixture.fdr-only-card, .avg-fdr-grid .avg-gw-card):not(.green):not(.cyan):not(.grey):not(.red) {
+  html:not([data-theme="dark"]) #fixtureinsights :is(.vxDetailGrid .fixture.fdr-only-card, .avg-fdr-grid .fixture.fdr-only-card, .avg-fdr-grid .avg-gw-card):not(.green):not(.cyan):not(.grey):not(.red) {
     background: #FFFFFF !important;
     border-color: rgba(15, 23, 42, 0.16) !important;
     color: #0F172A !important;
   }
 
-  html:not([data-theme="dark"]) #fixtureinsights :is(.vxDetailGrid .number.metric-plain, .rolling-grid td.avg-plain, .date-grid td.avg-plain, .avg-fdr-grid .avg-tier) {
+  html:not([data-theme="dark"]) #fixtureinsights :is(.vxDetailGrid .number.metric-plain, .avg-fdr-grid .number.metric-plain, .rolling-grid td.avg-plain, .date-grid td.avg-plain, .avg-fdr-grid .avg-tier) {
     background: #F1F5F9 !important;
     color: #0F172A !important;
   }

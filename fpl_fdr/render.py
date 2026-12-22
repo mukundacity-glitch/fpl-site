@@ -119,20 +119,6 @@ def rolling_table(payload, weeks, assets, config, mode, interactive=False):
     from .views import next_gameweek
     current = next_gameweek(payload)
     colgroup = ''
-    if interactive:
-        w_team = 9.5
-        w_fdr, w_xg, w_cs = 7.6, 2.6, 2.9
-        w_avg = (3.4, 3.8, 4.4)
-        total_w = w_team + len(weeks) * (w_fdr + w_xg + w_cs) + sum(w_avg)
-        cols = [f'<col class="col-team" style="width:{w_team * 100 / total_w:.2f}%">']
-        for week in weeks:
-            grp = f' data-rotation-group="{week}"'
-            cols.append(f'<col class="col-fdr"{grp} style="width:{w_fdr * 100 / total_w:.2f}%">')
-            cols.append(f'<col class="col-xg"{grp} style="width:{w_xg * 100 / total_w:.2f}%">')
-            cols.append(f'<col class="col-cs"{grp} style="width:{w_cs * 100 / total_w:.2f}%">')
-        for cls, wv in (('col-avg-xg', w_avg[0]), ('col-avg-cs', w_avg[1]), ('col-avg-fdr', w_avg[2])):
-            cols.append(f'<col class="{cls}" data-rotation-group="summary" style="width:{wv * 100 / total_w:.2f}%">')
-        colgroup = '<colgroup>' + ''.join(cols) + '</colgroup>'
 
     club_label = '<button type="button" data-sort="name" aria-label="Sort by club name">Club</button>' if interactive else f'RANK / CLUB / {len(payload["teams"])}'
     head = f'<thead><tr><th rowspan="2" scope="col" class="team">{club_label}</th>'
@@ -281,28 +267,33 @@ def insights_table(payload, weeks, assets):
 
 
 def average_table(payload, weeks, assets, mode='overall'):
-    """Easy Fixtures view sorted by most green fixtures in the window, fully color-filled."""
+    """Easy Fixtures view sorted by most green fixtures in the window, with FDR, xG and CS% columns."""
     index = {}
     for row in payload["rows"]:
         index.setdefault((row["team_id"], row["gameweek"]), []).append(row)
 
-    n_weeks = max(1, len(weeks))
-    w_team, w_tier, w_gw, w_avg = 12.0, 10.5, round((100.0 - 12.0 - 10.5 - 8.0) / n_weeks, 2), 8.0
-    colgroup = (
-        '<colgroup>'
-        f'<col class="col-team" style="width:{w_team:.2f}%">'
-        f'<col class="col-tier" style="width:{w_tier:.2f}%">'
-        + ''.join(f'<col class="col-gw" style="width:{w_gw:.2f}%">' for _ in weeks)
-        + f'<col class="col-avg-fdr" style="width:{w_avg:.2f}%">'
-        '</colgroup>'
-    )
     head = (
         '<thead><tr>'
-        '<th scope="col" class="team"><button type="button" data-sort="name" aria-label="Sort by club name">Club</button></th>'
-        '<th scope="col" class="tier-head"><button type="button" data-sort="easy" aria-label="Sort by green fixture count">Easy Run</button></th>'
-        + ''.join(f'<th scope="col"><button type="button" data-sort="fdr{w}" aria-label="Sort by GW {w} FDR">GW {w}</button></th>' for w in weeks)
-        + '<th scope="col" class="avg avg-fdr-head"><button type="button" data-sort="fdr" aria-label="Sort by average FDR">Avg FDR</button></th>'
-        '</tr></thead>'
+        '<th rowspan="2" scope="col" class="team"><button type="button" data-sort="name" aria-label="Sort by club name">Club</button></th>'
+        '<th rowspan="2" scope="col" class="tier-head"><button type="button" data-sort="easy" aria-label="Sort by green fixture count">Easy Run</button></th>'
+        + ''.join(
+            f'<th colspan="3" class="gw-head" scope="colgroup" data-rotation-group="{w}">'
+            f'<button type="button" data-sort="fdr{w}" aria-label="Sort by GW {w} FDR">GW {w}</button></th>'
+            for w in weeks
+        )
+        + ''.join(
+            f'<th class="avg{" summary-start" if key=="goals" else ""}{" avg-fdr-head" if key=="fdr" else " avg-plain-head"}" scope="col" rowspan="2" data-rotation-group="summary">'
+            f'<button type="button" data-sort="{key}">{label}</button></th>'
+            for key, label in (("goals", "Avg<br>xG"), ("cs", "Avg<br>CS%"), ("fdr", "Avg<br>FDR"))
+        )
+        + '</tr><tr>'
+        + ''.join(
+            f'<th scope="col" class="{"gw-start col-fdr-h" if key=="fdr" else "col-xg-h" if key=="goals" else "col-cs-h"}" data-rotation-group="{w}">'
+            f'<button type="button" data-sort="{key}{w}">{label}</button></th>'
+            for w in weeks
+            for key, label in (("fdr", "FDR"), ("goals", "xG"), ("cs", "CS%"))
+        )
+        + '</tr></thead>'
     )
     team_records = []
     for team in ordered_teams(payload, weeks, "rolling", mode):
@@ -311,14 +302,16 @@ def average_table(payload, weeks, assets, mode='overall'):
         fixtures = [row for games in window.values() for row in games]
         vals = [rating(r, mode) for r in fixtures if rating(r, mode) is not None]
         avg_fdr = mean(vals) if vals else None
+        avg_goals = mean(r["projected_goals"] for r in fixtures) if fixtures else None
+        avg_cs = mean(r["cs_probability"] for r in fixtures) if fixtures else None
         green_count = sum(1 for r in fixtures if metric_band("fdr", rating(r, mode)) == "green")
         cyan_count = sum(1 for r in fixtures if metric_band("fdr", rating(r, mode)) == "cyan")
-        team_records.append((team, window, fixtures, avg_fdr, green_count, cyan_count))
+        team_records.append((team, window, fixtures, avg_fdr, avg_goals, avg_cs, green_count, cyan_count))
 
-    team_records.sort(key=lambda item: (-item[4], -(item[4] + item[5]), item[3] if item[3] is not None else 99.0, item[0]["name"]))
+    team_records.sort(key=lambda item: (-item[6], -(item[6] + item[7]), item[3] if item[3] is not None else 99.0, item[0]["name"]))
 
     body = []
-    for team, window, fixtures, avg_fdr, green_count, cyan_count in team_records:
+    for team, window, fixtures, avg_fdr, avg_goals, avg_cs, green_count, cyan_count in team_records:
         tid, name = team["id"], html.escape(team["name"], quote=True)
         total_fx = len(fixtures)
         avg_band = metric_band("fdr", avg_fdr)
@@ -335,10 +328,18 @@ def average_table(payload, weeks, assets, mode='overall'):
         else:
             tier_band = avg_band if avg_band in ("green", "cyan", "grey", "red") else "red"
             tier_label = "Tough"
-        attrs = f' data-fdr="{avg_fdr if avg_fdr is not None else ""}" data-easy="{green_count}" data-goals="0" data-cs="0"'
+        attrs = (
+            f' data-fdr="{avg_fdr if avg_fdr is not None else ""}"'
+            f' data-easy="{green_count}"'
+            f' data-goals="{avg_goals if avg_goals is not None else ""}"'
+            f' data-cs="{avg_cs if avg_cs is not None else ""}"'
+        )
         for week, games in window.items():
-            fdr_w = mean(rating(r, mode) for r in games if rating(r, mode) is not None) if games else None
-            attrs += f' data-fdr{week}="{fdr_w if fdr_w is not None else ""}"'
+            ratings = [rating(r, mode) for r in games if rating(r, mode) is not None]
+            for key, value in (("fdr", mean(ratings) if ratings else None),
+                               ("goals", mean(r["projected_goals"] for r in games) if games else None),
+                               ("cs", mean(r["cs_probability"] for r in games) if games else None)):
+                attrs += f' data-{key}{week}="{value if value is not None else ""}"'
         badge = assets["badges"].get(str(tid))
         logo = f'<img src="{badge}" alt="">' if badge else ""
         parts = [
@@ -347,20 +348,27 @@ def average_table(payload, weeks, assets, mode='overall'):
             f'<td class="avg-tier"><span class="tier-pill {tier_band}">{tier_label}</span><small>{green_count}/{total_fx} Green</small></td>'
         ]
         for week, games in window.items():
+            group = f' data-rotation-group="{week}"'
             if not games:
-                parts.append('<td class="blank dash">-</td>')
+                parts.append(f'<td colspan="3" class="blank gw-start dash"{group}>-</td>')
                 continue
-            cards = ''.join(
-                f'<div class="avg-gw-card {metric_band("fdr", rating(r, mode))}" title="{html.escape(r["team"], quote=True)} vs {html.escape(r["opponent"], quote=True)} ({html.escape(r["venue"])}) · FDR {metric_text("fdr", rating(r, mode))}">'
-                f'<b>{html.escape(r["opponent"])}[{html.escape(r["venue"])}]</b>'
-                f'<span class="fdr-value">{metric_text("fdr", rating(r, mode))}</span>'
-                f'</div>'
-                for r in games
+            n = len(games)
+            parts.append(
+                f'<td class="rolling-metric gw-start col-fdr-cell" data-count="{n}"{group}>'
+                + ''.join(fixture_cell(r, mode, {}, kind='rolling-fdr-only') for r in games)
+                + '</td>'
             )
-            parts.append(f'<td>{cards}</td>')
-        parts.append(f'<td class="avg avg-fdr {avg_band}">{metric_text("fdr", avg_fdr)}</td>')
+            for metric, key in (('goals', 'projected_goals'), ('cs', 'cs_probability')):
+                parts.append(
+                    f'<td class="rolling-metric" data-count="{n}"{group}>'
+                    + ''.join(f'<span class="number metric-plain">{metric_text(metric, r[key])}</span>' for r in games)
+                    + '</td>'
+                )
+        parts.append(f'<td class="avg summary-start avg-plain" data-rotation-group="summary">{metric_text("goals", avg_goals)}</td>')
+        parts.append(f'<td class="avg avg-plain" data-rotation-group="summary">{metric_text("cs", avg_cs)}</td>')
+        parts.append(f'<td class="avg avg-fdr {avg_band}" data-rotation-group="summary">{metric_text("fdr", avg_fdr)}</td>')
         body.append(''.join(parts) + '</tr>')
-    return '<table class="rolling-grid avg-fdr-grid">' + colgroup + head + '<tbody>' + ''.join(body) + '</tbody></table>'
+    return '<table class="rolling-grid avg-fdr-grid">' + head + '<tbody>' + ''.join(body) + '</tbody></table>'
 
 
 def table(payload: dict, weeks: list[int], assets: dict, config: dict, kind: str = 'rolling', mode: str = 'overall') -> str:
@@ -506,22 +514,7 @@ def _interactive_calendar_table(payload, weeks, assets, mode):
 
     slots.sort(key=lambda s: (s['start_dt'], 0 if s['kind'] == 'PL' else 1))
 
-    w_team, w_avg_xg, w_avg_cs, w_avg_fdr = 11.2, 3.8, 3.9, 4.5
-    slot_weights = [0.62 if sl['kind'] == 'CUP' else 1.0 for sl in slots]
-    total_wt = max(1.0, sum(slot_weights))
-    avail_slot_pct = 100.0 - w_team - w_avg_xg - w_avg_cs - w_avg_fdr
-    colgroup = (
-        '<colgroup>'
-        f'<col class="col-team" style="width:{w_team:.2f}%">'
-        + ''.join(
-            f'<col class="col-cal-slot {"cup-slot-col" if sl["kind"] == "CUP" else "pl-slot-col"}" style="width:{avail_slot_pct * wt / total_wt:.2f}%">'
-            for sl, wt in zip(slots, slot_weights)
-        )
-        + f'<col class="col-avg-xg" style="width:{w_avg_xg:.2f}%">'
-        + f'<col class="col-avg-cs" style="width:{w_avg_cs:.2f}%">'
-        + f'<col class="col-avg-fdr" style="width:{w_avg_fdr:.2f}%">'
-        '</colgroup>'
-    )
+    colgroup = ''
 
     header = '<thead><tr><th class="team" scope="col"><button type="button" data-sort="name" aria-label="Sort by club name">Club</button></th>'
     for idx, sl in enumerate(slots):
@@ -568,6 +561,7 @@ def _interactive_calendar_table(payload, weeks, assets, mode):
                     cards = ''.join(
                         f'<div class="cal-pl-card" title="{html.escape(t["name"], quote=True)} vs {html.escape(r["opponent"], quote=True)} ({html.escape(r["venue"])}) · FDR {metric_text("fdr", rating(r, mode))} · xG {metric_text("goals", r["projected_goals"])} · CS {metric_text("cs", r["cs_probability"])}">'
                         f'<div class="cal-pl-top {metric_band("fdr", rating(r, mode))}"><b>{html.escape(r["opponent"])}[{html.escape(r["venue"])}]</b>'
+                        f'<span class="fdr-sep" aria-hidden="true">-</span>'
                         f'<span class="fdr-value">{metric_text("fdr", rating(r, mode))}</span></div>'
                         f'<div class="cal-pl-sub"><span>{metric_text("goals", r["projected_goals"])}</span>'
                         f'<span class="cal-sep">|</span>'

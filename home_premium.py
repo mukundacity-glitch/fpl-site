@@ -354,23 +354,67 @@ function vxDashShowFdrGroup(root,g,group){
  if(!active||active.hidden||!all&&sort?.key==='fdr')vxDashFdrSort.set(g,{key,dir:defDir});
  vxDashSortFdr(root,g,key,false);
 }
+function vxSyncTopFdrTitle(mainText,subText){
+ const header=document.querySelector('header.top');
+ if(!header)return;
+ let el=document.getElementById('vxTopFdrTitle');
+ if(!el){
+   el=document.createElement('div');
+   el.id='vxTopFdrTitle';
+   el.className='vx-top-fdr-title';
+   el.setAttribute('role','heading');
+   el.setAttribute('aria-level','2');
+   const ws=document.getElementById('vxWorkspaceTitle');
+   const actions=header.querySelector('.topActions');
+   if(ws)ws.insertAdjacentElement('afterend',el);
+   else if(actions)header.insertBefore(el,actions);
+   else header.appendChild(el);
+ }
+ const active=document.getElementById('fixtureinsights')?.classList.contains('active');
+ if(el.hidden!==!active)el.hidden=!active;
+ if(!active)return;
+ const sig=mainText+'|'+subText;
+ if(el.dataset.vxSig!==sig){
+   el.dataset.vxSig=sig;
+   el.innerHTML='<span class="vx-top-fdr-main">'+esc(mainText)+'</span>'+(subText?'<span class="vx-top-fdr-sub">'+esc(subText)+'</span>':'');
+ }
+}
+function vxFitFdrRows(root){
+ const active=document.getElementById('fixtureinsights')?.classList.contains('active');
+ if(!root||!active)return;
+ const tbody=root.querySelector('.vxDashCalendarScroll table tbody');
+ if(!tbody||!tbody.rows.length||window.innerWidth<1024){
+   root.style.removeProperty('--vx-fdr-row-min');
+   return;
+ }
+ const count=tbody.rows.length;
+ const top=tbody.getBoundingClientRect().top;
+ if(top<=0||top>=window.innerHeight-80)return;
+ const avail=Math.floor(window.innerHeight-top-(count+1)*1-6);
+ const rowMin=Math.max(26,Math.min(48,Math.floor(avail/count)));
+ const next=rowMin+'px';
+ if(root.style.getPropertyValue('--vx-fdr-row-min')!==next){
+   root.style.setProperty('--vx-fdr-row-min',next);
+ }
+}
 function vxDashDrawFdr(root,first){
  const start=Math.max(first,vxFdrStart??first),count=Math.min(vxFdrCount,39-start),last=start+count-1;
  const mode=vxFdrMode;
  const key=mode+':'+start+':'+count,hit=vxDashFdrCache.get(key),d=hit?.data;
  const overview=start===last?String(start):start+'–'+last;
- const modeTag=mode==='allcomp'?' · ALL COMPETITIONS':mode==='summary'?' · EASY FIXTURES':' · DETAILED GRID';
+ const subTitle=mode==='allcomp'?'ALL COMPETITIONS':mode==='summary'?'EASY FIXTURES':'DETAILED GRID';
+ vxSyncTopFdrTitle('FIXTURE DIFFICULTY · GW '+overview,subTitle);
  root.dataset.mode='fdr';
- const title='<div class="vxDashPanelHead"><div class="vxDashHeadSpacer" aria-hidden="true"></div><h3>FIXTURE DIFFICULTY · GW '+overview+modeTag+'</h3><div class="vxDashPanelTools"><button type="button" class="vx-sym-btn vx-fdr-sym-refresh" data-vx-rotation-refresh title="Refresh fixture projections" aria-label="Refresh fixture projections">'+VX_REFRESH_SYM_SVG+'</button></div></div>';
  const chooseStart=Array.from({length:39-first},(_,i)=>first+i).map(w=>'<option value="'+w+'" '+(w===start?'selected':'')+'>GW '+w+'</option>').join('');
  const chooseCount=Array.from({length:Math.min(10,39-start)},(_,i)=>i+1).map(n=>'<option value="'+n+'" '+(n===count?'selected':'')+'>'+n+'</option>').join('');
  const weeksList=d?d.weeks:Array.from({length:count},(_,i)=>start+i);
  const options=weeksList.map(w=>'<option value="'+w+'">Gameweek '+w+'</option>').join('');
  const defaultGroup=mode==='allcomp'?'allcomp':mode==='summary'?'summary':(vxDashFdrView.get(key)??'rolling');
  const view='<div><label for="vxRotationView">View</label><select id="vxRotationView"><option value="rolling">FDR · Detailed Grid</option><option value="allcomp">FDR · All Competitions</option><option value="summary">Easy Fixtures</option>'+options+'</select></div>';
- const controls='<div class="vxDashFdrControls"><div><label for="vxRotationStart">Start gameweek</label><select id="vxRotationStart">'+chooseStart+'</select></div><div><label for="vxRotationCount">Number of weeks</label><select id="vxRotationCount">'+chooseCount+'</select></div>'+view+'</div>';
+ const refreshBtn='<button type="button" class="vx-sym-btn vx-fdr-sym-refresh" data-vx-rotation-refresh title="Refresh fixture projections" aria-label="Refresh fixture projections">'+VX_REFRESH_SYM_SVG+'</button>';
+ const controls='<div class="vxDashFdrControls"><div><label for="vxRotationStart">Start gameweek</label><select id="vxRotationStart">'+chooseStart+'</select></div><div><label for="vxRotationCount">Number of weeks</label><select id="vxRotationCount">'+chooseCount+'</select></div>'+view+refreshBtn+'</div>';
  const body=d?'<div class="vxDashCalendarScroll" data-fdr-mode="'+mode+'" style="--vx-board-columns:'+count+'" data-week-count="'+count+'" role="region" tabindex="0" aria-label="Premier League fixture projections">'+d.html+'</div>':'<p class="vxDashNotice" role="status">'+(hit&&!vxDashFdrPending.has(key)?esc(hit.error):'Loading fixture projections…')+'</p>';
- const markup=title+controls+body;
+ const markup=controls+body;
  const group=defaultGroup;
  if(root._vxMarkup!==markup){
    const focused=document.activeElement;
@@ -423,6 +467,7 @@ function vxDashDrawFdr(root,first){
      vxDashShowFdrGroup(root,key,group);
    }
  }
+ requestAnimationFrame(()=>vxFitFdrRows(root));
  vxDashFdrLoad(start,count,key,false,mode)
 }
 function vxInsightsWeek(){
@@ -433,11 +478,16 @@ function vxInsightsWeek(){
 }
 function vxInsightsFdr(){
  const root=document.querySelector('#fixtureinsights.active #vxInsightsFdr');
- if(!root)return;
+ if(!root){
+   const topTitle=document.getElementById('vxTopFdrTitle');
+   if(topTitle)topTitle.hidden=true;
+   return;
+ }
  const week=vxInsightsWeek();
  if(week==null){
+   vxSyncTopFdrTitle('FIXTURE DIFFICULTY','');
    if(HOME.err){
-     const markup='<div class="vxDashPanelHead"><div class="vxDashHeadSpacer" aria-hidden="true"></div><h3>FIXTURE DIFFICULTY</h3><div class="vxDashPanelTools"><button type="button" class="vx-sym-btn vx-fdr-sym-refresh" onclick="homeFetch(true)" title="Refresh" aria-label="Refresh">'+VX_REFRESH_SYM_SVG+'</button></div></div><p class="vxDashNotice" role="status">Upcoming gameweek unavailable.</p>';
+     const markup='<div class="vxDashFdrControls"><button type="button" class="vx-sym-btn vx-fdr-sym-refresh" onclick="homeFetch(true)" title="Refresh" aria-label="Refresh">'+VX_REFRESH_SYM_SVG+'</button></div><p class="vxDashNotice" role="status">Upcoming gameweek unavailable.</p>';
      if(root._vxMarkup!==markup){root.innerHTML=markup;root._vxMarkup=markup}
    }
    return;

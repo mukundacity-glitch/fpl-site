@@ -191,6 +191,7 @@
         try { localStorage.setItem('vortex_sidebar_collapsed', '1'); } catch (_e) {}
       }
       toggle.setAttribute('aria-label', collapsed ? 'Collapse sidebar' : 'Expand sidebar');
+      requestAnimationFrame(() => { if (typeof window.vxInsightsFdr === 'function') window.vxInsightsFdr(); });
     });
   }
 
@@ -225,6 +226,14 @@
       }
       const nextTitle = PAGE_TITLES[activeId] || NAV_LABELS[activeId] || 'Home';
       if (ctx.textContent !== nextTitle) ctx.textContent = nextTitle;
+      const fdrTitle = document.getElementById('vxTopFdrTitle');
+      if (fdrTitle) {
+        const onFixtures = activeId === 'fixtureinsights';
+        if (fdrTitle.hidden !== !onFixtures) fdrTitle.hidden = !onFixtures;
+        if (ctx.nextElementSibling !== fdrTitle) {
+          ctx.insertAdjacentElement('afterend', fdrTitle);
+        }
+      }
     }
   }
 
