@@ -103,11 +103,16 @@ function vxReadManager(){
  let id;
  try{id=localStorage.getItem('vortex_manager')}catch(_){}
  if(/^[1-9]\d*$/.test(id||''))return id;
+ try{id=sessionStorage.getItem('vortex_manager')}catch(_){}
+ if(/^[1-9]\d*$/.test(id||''))return id;
  return document.cookie.match(/(?:^|;\s*)vortex_manager=([1-9]\d*)(?:;|$)/)?.[1]||'';
 }
 function vxStoreManager(id){
- try{localStorage.setItem('vortex_manager',String(id))}catch(_){}
- try{document.cookie='vortex_manager='+id+'; Path=/; Max-Age=31536000; SameSite=Lax'+(location.protocol==='https:'?'; Secure':'')}catch(_){}
+ const s=String(id||'').trim();
+ if(!/^[1-9]\d*$/.test(s))return;
+ try{localStorage.setItem('vortex_manager',s)}catch(_){}
+ try{sessionStorage.setItem('vortex_manager',s)}catch(_){}
+ try{document.cookie='vortex_manager='+s+'; Path=/; Max-Age=31536000; '+(location.protocol==='https:'?'SameSite=None; Secure':'SameSite=Lax')}catch(_){}
 }
 function vxHomeManagerSaved(id=state.managerId){
  return !!id&&vxReadManager()===String(id)
@@ -115,7 +120,7 @@ function vxHomeManagerSaved(id=state.managerId){
 let vxSyncFlight=null;
 const vxTabSyncAttempted=new Map();
 function vxInputManagerId(){
- for(const sel of ['#pitchManager','#manager']){
+ for(const sel of ['#pitchManager','#manager','#lvMid','#mlMid','#mpMid']){
   const v=document.querySelector(sel)?.value?.trim()||'';
   if(/^[1-9]\d*$/.test(v))return v;
  }
@@ -141,6 +146,13 @@ function vxEnsureTabSynced(tab){
 function vxRefreshActiveTabAfterSync(){
  const mid=vxActiveManagerId();
  if(mid&&!state.managerId){state.managerId=mid;vxStoreManager(mid);}
+ for(const sel of ['#pitchManager','#manager','#lvMid','#mlMid','#mpMid']){
+  const el=document.querySelector(sel);
+  if(el&&mid&&el!==document.activeElement)el.value=mid;
+ }
+ if(typeof MP!=='undefined'&&state.squad.length===15&&!MP.data&&!MP.loading&&typeof mpLoad==='function'){
+  if(!document.querySelector('#manualplan.active'))void mpLoad();
+ }
  if(document.querySelector('#manualplan.active')&&typeof mpOpen==='function'&&!MP.syncing&&!MP.loading)mpOpen();
  if(document.querySelector('#planner.active')){
   if(state.tp90Entered&&!state.teamPlanner&&!state.tpRun&&state.squad.length===15&&typeof tp90Start==='function')tp90Start(false);
@@ -161,11 +173,13 @@ function vxHomeSaveManager(input){
  const raw=input.value.trim(),mid=Number(raw);
  if(!/^\d+$/.test(raw)||!Number.isSafeInteger(mid)||mid<=0){input.value=String(state.managerId||'');toast('Enter a valid Manager ID');return}
  const id=String(mid);input.value=id;
+ vxStoreManager(id);
  if(id!==String(state.managerId||'')){
   vxTabSyncAttempted.clear();
-  if(typeof MP!=='undefined'){MP.syncAttemptedFor='';MP.syncError='';}
+  if(typeof MP!=='undefined'){MP.data=null;MP.weeks=[];MP.key='';MP.syncAttemptedFor='';MP.syncError='';}
+  if(typeof ML!=='undefined'){ML.owner=null;ML.dir=null;ML.league=null;ML.data=null;}
  }
- if(id!==String(state.managerId||'')||(!vxHomeManagerSaved(id)&&!managerSyncPending))void syncManager(false,id);
+ if(id!==String(state.managerId||'')||(!vxHomeManagerSaved(id)&&!managerSyncPending)||state.squad.length!==15||String(state.entry?.id||'')!==id)void syncManager(false,id);
 }
 function vxHomeMountManager(account,squad,view,other,focused){
  if(!account)return;
@@ -1456,13 +1470,23 @@ def apply(page):
    return rvOwnOrig();
   };
  }
+ if(typeof liveSetMid==='function'){
+  const liveSetMidOrig=liveSetMid;
+  liveSetMid=function(){
+   const res=liveSetMidOrig();
+   const m=vxActiveManagerId();
+   if(m){vxStoreManager(m);void syncManager(true,m);}
+   return res;
+  };
+ }
  if(typeof showTab==='function'){
   const showTabOrig=showTab;
   showTab=function(id){
    const typed=vxInputManagerId();
    if(typed&&(typed!==String(state.managerId||'')||!vxHomeManagerSaved(typed))){
     vxTabSyncAttempted.clear();
-    if(typeof MP!=='undefined'){MP.syncAttemptedFor='';MP.syncError='';}
+    if(typeof MP!=='undefined'){MP.data=null;MP.weeks=[];MP.key='';MP.syncAttemptedFor='';MP.syncError='';}
+    if(typeof ML!=='undefined'){ML.owner=null;ML.dir=null;ML.league=null;ML.data=null;}
     vxStoreManager(typed);
     state.managerId=typed;
     void syncManager(true,typed);

@@ -413,13 +413,24 @@ function mlHistory(rows){
  const paths=series.map((r,i)=>{let prior=null,parts=[];for(const h of r.history){if(!(h.rank>0)){prior=null;continue}parts.push((prior===h.gw-1?'L':'M')+X(h.gw).toFixed(1)+' '+Y(h.rank).toFixed(1));prior=h.gw}return '<path d="'+parts.join(' ')+'" fill="none" stroke="'+colors[i]+'" stroke-width="2.8" stroke-linejoin="round"/>'}).join('');
  return '<h3>OVERALL RANK HISTORY</h3><p class="ml-sub">Published overall rank, logarithmic scale, best rank at top. Current page only; not historic mini-league rank.</p><svg class="ml-chart" viewBox="0 0 780 260" role="img" aria-label="Overall rank history">'+ticks.map(t=>'<path d="M56 '+t.y+'H766" stroke="var(--line)"/><text x="51" y="'+(t.y+4)+'" fill="var(--muted)" font-size="11" text-anchor="end">'+rvNum(t.r)+'</text>').join('')+paths+Array.from({length:maxGW},(_,i)=>i%Math.max(1,Math.ceil(maxGW/10))===0||i===maxGW-1?'<text x="'+X(i+1)+'" y="250" text-anchor="middle" fill="var(--muted)" font-size="11">GW'+(i+1)+'</text>':'').join('')+'</svg><div class="ml-legend">'+series.map((r,i)=>'<span style="color:'+colors[i]+'">'+esc(r.team||r.manager)+'</span>').join('')+'</div>'
 }
+function mlConnectManager(){
+ const raw=(document.querySelector('#mlMid')?.value||'').trim();
+ const mid=Number(raw);
+ if(!/^\d+$/.test(raw)||!Number.isSafeInteger(mid)||mid<=0){toast('Enter a valid FPL Manager ID');return}
+ const id=String(mid);
+ if(typeof vxStoreManager==='function')vxStoreManager(id);
+ else try{localStorage.setItem('vortex_manager',id)}catch(_){}
+ state.managerId=id;
+ mlOpen();
+ if(typeof syncManager==='function')void syncManager(true,id);
+}
 function mlDraw(){
  const root=$('#minileague');if(!root?.classList.contains('active'))return;
  const active=document.activeElement,focus=active?.getAttribute('aria-label'),start=active?.selectionStart,end=active?.selectionEnd;
  const d=ML.data,league=ML.league,q=ML.query.toLowerCase(),rows=(d?.rows||[]).filter(r=>(String(r.team||'')+' '+String(r.manager||'')).toLowerCase().includes(q));
  const err=ML.error?'<p role="alert" class="ml-sub">'+esc(ML.error)+'</p>':'';
  let body='';
- if(!ML.owner)body='<p>Set your manager ID in Home first.</p>';
+ if(!ML.owner)body='<p class="ml-sub">Enter your FPL Manager ID once to load your leagues and sync across all pages.</p><div class="ml-tools"><input id="mlMid" class="input" inputmode="numeric" placeholder="FPL Manager ID" style="max-width:200px" onkeydown="if(event.key===\'Enter\')mlConnectManager()"><button class="btn primary" onclick="mlConnectManager()">Connect Manager ID</button></div>';
  else if(!league)body='<div class="ml-tools"><button class="btn" onclick="mlDirectory()" '+(ML.busy?'disabled':'')+'>REFRESH LEAGUES</button></div><h3>'+esc(ML.dir?.team||'YOUR LEAGUES')+'</h3><p class="ml-sub">'+rvNum(ML.dir?.leagues?.length)+' public memberships · classic and head-to-head</p>'+ (ML.dir?mlDirectoryTable():'');
  else{
   const official='https://fantasy.premierleague.com/leagues/'+league.id+'/standings/'+(league.kind==='h2h'?'h':'c');

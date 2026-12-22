@@ -15,7 +15,7 @@ import threading
 import time
 from base64 import b64encode
 from http import HTTPStatus
-from urllib.parse import quote, parse_qs
+from urllib.parse import quote, parse_qs, urlsplit
 
 import FPL_VORTEX_9_1_0 as vortex
 import home_pitch_matrix
@@ -688,6 +688,27 @@ async def home_fixture_feed(gameweek=None):
             "source": "Official FPL"}
 
 
+def _is_same_origin_post(environ):
+    origin = (environ.get("HTTP_ORIGIN") or "").strip()
+    sec_fetch_site = (environ.get("HTTP_SEC_FETCH_SITE") or "").strip().lower()
+    allowed_hosts = set()
+    for hdr in ("HTTP_HOST", "HTTP_X_FORWARDED_HOST"):
+        val = (environ.get(hdr) or "").split(",")[0].strip().lower()
+        if val:
+            allowed_hosts.add(val)
+    if origin:
+        parsed = urlsplit(origin)
+        origin_host = parsed.netloc.lower()
+        if not origin_host or origin_host not in allowed_hosts:
+            return False
+        if parsed.scheme == "https":
+            return True
+        if parsed.scheme == "http" and environ.get("VERCEL") != "1":
+            return True
+        return False
+    return sec_fetch_site not in ("cross-site", "same-site")
+
+
 def app(environ, start_response):
     global _history_cache, _history_cached_at
     err = lambda code, msg, extra=(): _error(environ, start_response, code, msg, extra)
@@ -715,13 +736,8 @@ def app(environ, start_response):
     if path in ("/api/player-stats-job", "/api/planner-jobs") or path.startswith(("/api/planner-jobs/", "/api/live-rank/")):
         return err(503, "This endpoint requires a persistent worker or is disabled in hosted mode.")
     if path == "/api/refresh" and method in ("GET", "HEAD", "POST"):
-        if method == "POST":
-            if environ.get("HTTP_SEC_FETCH_SITE") in ("cross-site", "same-site"):
-                return err(403, "Cross-origin request rejected.")
-            origin = environ.get("HTTP_ORIGIN")
-            host = environ.get("HTTP_HOST")
-            if origin and origin != "https://" + str(host) and not (environ.get("VERCEL") != "1" and origin == "http://" + str(host)):
-                return err(403, "Cross-origin request rejected.")
+        if method == "POST" and not _is_same_origin_post(environ):
+            return err(403, "Cross-origin request rejected.")
         try:
             import vortex_math_bridge as vmb
             vortex.CACHE.clear()
@@ -747,11 +763,7 @@ def app(environ, start_response):
     if method == "POST":
         if path not in _POST:
             return err(404, "Unknown route.")
-        if environ.get("HTTP_SEC_FETCH_SITE") in ("cross-site", "same-site"):
-            return err(403, "Cross-origin request rejected.")
-        origin = environ.get("HTTP_ORIGIN")
-        host = environ.get("HTTP_HOST")
-        if origin and origin != "https://" + str(host) and not (environ.get("VERCEL") != "1" and origin == "http://" + str(host)):
+        if not _is_same_origin_post(environ):
             return err(403, "Cross-origin request rejected.")
         if environ.get("CONTENT_TYPE", "").split(";")[0].strip().lower() != "application/json":
             return err(415, "JSON required.")

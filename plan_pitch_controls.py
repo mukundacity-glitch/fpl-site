@@ -1121,27 +1121,44 @@ mpOpen=function(){
  if(!MP.data&&!MP.loading&&state.squad.length===15)mpLoad();
 };
 
+function mpConnectManager(inputEl){
+ const raw=(inputEl?.value||document.querySelector('#mpMid')?.value||'').trim();
+ const mid=Number(raw);
+ if(!/^\d+$/.test(raw)||!Number.isSafeInteger(mid)||mid<=0){toast('Enter a valid FPL Manager ID');return}
+ const id=String(mid);
+ if(typeof vxStoreManager==='function')vxStoreManager(id);
+ else try{localStorage.setItem('vortex_manager',id)}catch(_){}
+ state.managerId=id;
+ MP.syncAttemptedFor='';MP.syncError='';MP.error='';
+ void mpAutoSyncAndLoad();
+}
+
 const mpRenderBeforeIntroSync=renderManualPlan;
 renderManualPlan=function(){
  mpRenderBeforeIntroSync();
- const intro=document.querySelector('#manualplan .mp-intro');
- if(intro){
-   const mid=mpActiveMid();
-   const p=intro.querySelector('#mpProgress');
-   const btn=intro.querySelector('button.btn');
-   if(MP.syncing||managerSyncPending){
-     if(p)p.textContent='Auto-syncing your FPL squad for Manager ID #'+mid+'…';
-     if(btn)btn.style.display='none';
-   }else if(mid&&state.squad.length!==15){
-     if(p)p.textContent=MP.syncError||MP.error||('Ready to sync your squad for Manager ID #'+mid+'.');
-     if(btn&&btn.getAttribute('onclick')==="showTab('pitch')"){
-       btn.className='btn primary';
-       btn.textContent='Retry squad sync';
-       btn.setAttribute('onclick',"MP.syncAttemptedFor='';mpAutoSyncAndLoad()");
-     }
-   }else if(!mid&&state.squad.length!==15){
-     if(p)p.textContent='Enter your FPL Manager ID on the Home tab to auto-load your team across all pages.';
-   }
+ const root=document.querySelector('#manualplan');
+ const intro=root?.querySelector('.mp-intro');
+ if(!intro)return;
+ const mid=mpActiveMid();
+ if(MP.syncing||managerSyncPending){
+  intro.innerHTML='<p id="mpProgress" role="status" style="font-weight:700;margin:12px 0">Loading your squad'+(mid?' (#'+esc(mid)+')':'')+'…</p>';
+  return;
+ }
+ if(MP.loading){
+  intro.innerHTML='<p id="mpProgress" role="status" style="font-weight:700;margin:12px 0">Loading your GW Plan…</p>';
+  return;
+ }
+ if(state.squad.length===15&&MP.error){
+  intro.innerHTML='<p id="mpProgress" class="plannerError" role="alert">'+esc(MP.error)+'</p><button class="btn primary" onclick="mpLoad()">Retry plan</button>';
+  return;
+ }
+ if(mid&&state.squad.length!==15){
+  const msg=MP.syncError||MP.error||('Loading squad for Manager #'+mid+'…');
+  intro.innerHTML='<p id="mpProgress">'+esc(msg)+'</p><button class="btn primary" onclick="MP.syncAttemptedFor=\'\';mpAutoSyncAndLoad()">Retry squad sync</button>';
+  return;
+ }
+ if(!mid&&state.squad.length!==15){
+  intro.innerHTML='<p id="mpProgress">Enter your FPL Manager ID once to load your squad across all pages.</p><div class="row" style="justify-content:center;gap:8px;margin-top:8px"><input id="mpMid" class="input" inputmode="numeric" placeholder="FPL Manager ID" style="max-width:190px" onkeydown="if(event.key===\'Enter\')mpConnectManager(this)"><button class="btn primary" onclick="mpConnectManager()">Load my team</button></div>';
  }
 };
 
