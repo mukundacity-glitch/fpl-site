@@ -530,12 +530,12 @@ function vxInsightRanked(rows,maximum,identity,value,secondary=()=>'',empty='No 
      '<div class="vxInsightBar" aria-hidden="true"><i style="width:'+width+'%"></i></div></li>';
  }).join('')+'</ol>';
 }
-function vxInsightStatCard(target,id,title,columns,rows,teams,detail,values,barKey){
- const page=vxHomeSlice(id,rows);
+function vxInsightStatCard(target,id,title,columns,rows,teams,detail,values,barKey,size=10){
+ const page=vxHomeSlice(id,rows,size);
  const scale=rows.reduce((max,row)=>Math.max(max,Math.abs(row[barKey]??0)),1);
  const body=page.rows.map((row,i)=>{
    const width=100*Math.abs(row[barKey]??0)/scale;
-   return '<tr><td><div class="vxTransferPlayer"><span class="vxInsightRank">'+(vxHomePages[id]*10+i+1)+'</span>'+
+   return '<tr><td><div class="vxTransferPlayer"><span class="vxInsightRank">'+(vxHomePages[id]*size+i+1)+'</span>'+
      vxInsightPlayer(row.p,teams,detail(row))+'</div><div class="vxInsightBar" aria-hidden="true"><i style="width:'+width+'%"></i></div></td>'+
      values(row)+'</tr>';
  }).join('');
@@ -545,6 +545,7 @@ function vxInsightStatCard(target,id,title,columns,rows,teams,detail,values,barK
    '</tbody></table>'+page.foot+'</div>');
 }
 function vxRenderInsightCards(players,teams,events){
+ const rowLimit=10;
  const week=events.find(e=>e.is_next)?.id??events.find(e=>e.is_current)?.id;
  const scope=HOME.insightScope||'season',isGW=scope==='gw',stats=HOME.gs?.stats||{};
  const metric=HOME_STATS.find(row=>row[0]===HOME.insightMetric)??HOME_STATS[0];
@@ -556,7 +557,7 @@ function vxRenderInsightCards(players,teams,events){
    '<button type="button" data-vx-focus="scope-'+id+'" aria-pressed="'+(scope===id)+'" onclick="vxInsightTopMode(\'scope\',\''+id+'\')">'+esc(label)+'</button>').join('');
  const metricButtons=HOME_STATS.map(([id,label])=>
    '<button type="button" data-vx-focus="metric-'+id+'" aria-pressed="'+(id===key)+'" onclick="vxInsightTopMode(\'metric\',\''+id+'\')">'+esc(label)+'</button>').join('');
- const topRows=rank(valid.map(p=>({p,value:key==='own'?mpNum(p.selected_by_percent):key==='defcon'?vxDefconValue(p,stats,isGW):stat(p,field)})).filter(row=>row.value!=null&&row.value>0)).slice(0,10);
+ const topRows=rank(valid.map(p=>({p,value:key==='own'?mpNum(p.selected_by_percent):key==='defcon'?vxDefconValue(p,stats,isGW):stat(p,field)})).filter(row=>row.value!=null&&row.value>0)).slice(0,rowLimit);
  const fmt=r=>key==='own'?r.value.toFixed(1)+'%':vxHomeNum(r.value)+(unit?' '+unit:'');
  const per90=r=>{const minutes=stat(r.p,'minutes');return key==='points'&&minutes>0?(r.value*90/minutes).toFixed(2)+' / 90':''};
  const ownership=p=>mpNum(p.selected_by_percent)==null?'':Number(p.selected_by_percent).toFixed(1)+'%';
@@ -566,13 +567,29 @@ function vxRenderInsightCards(players,teams,events){
      isGW&&!HOME.gs?'Gameweek stats are loading.':'No published values for this metric.')+
    '<div class="vxInsightFoot"><button type="button" class="vxInsightLink" onclick="showTab(&quot;players&quot;)">See all player stats</button></div></div>');
 
- const signedMoney=v=>v==null?'—':v===0?'£0.0m':(v>0?'+':'−')+vxHomeMoney(Math.abs(v));
- const signClass=v=>v<0?'vxNeg':v>0?'vxPos':'';
- const prices=valid.map(p=>({p,player:p.web_name,change:mpNum(p.cost_change_event),current:mpNum(p.now_cost)}));
- vxHomeSortState.priceMoves??={k:'change',dir:-1};
- vxInsightStatCard('homePrice','priceMoves','Price Changes',[['player','Player'],['current','Price'],['change','Change']],
-   prices,teams,()=>'',r=>'<td>'+vxHomeMoney(r.current)+'</td><td class="'+signClass(r.change)+'"><b>'+signedMoney(r.change)+'</b></td>','change');
+ const priceRows=valid.map(p=>{
+   const q=vxOfficialPrice(p);
+   return {...q,p,player:p.web_name,current:mpNum(p.now_cost),change:mpNum(p.cost_change_event)};
+ }).filter(r=>r.progress!=null||r.pred!=null||r.status==='LOCKED'||r.status==='CALIBRATING');
+ const pricePage=vxHomeSlice('price',priceRows,rowLimit);
+ const priceBody=pricePage.rows.map((r,i)=>{
+   const statusLabel=r.status.replace('VERY LIKELY TO ','LIKELY ').replace(' INDICATED','');
+   const statusClass=r.signal<0?'fall':r.signal>0?'':'flat';
+   return '<tr><td><div class="vxTransferPlayer"><span class="vxInsightRank">'+(vxHomePages.price*rowLimit+i+1)+'</span>'+
+     vxInsightPlayer(r.p,teams,'')+'</div></td>'+
+     '<td><span class="vxStatus '+statusClass+'">'+esc(statusLabel)+'</span></td>'+
+     '<td class="'+((r.progress||0)<0?'vxNeg':'vxPos')+'">'+vxPriceBar(r.progress)+'</td>'+
+     '<td class="'+((r.pred||0)<0?'vxNeg':'vxPos')+'">'+vxPriceBar(r.pred)+'</td>'+
+     '<td>'+vxHomeMoney(r.current)+'</td></tr>';
+ }).join('');
+ const priceClock='<div class="vxClock"><small>NEXT PRICE CHANGE</small><b id="vxPriceCountdown">--:--:--</b></div>';
+ vxHomePut($('#homePrice'),'<div class="hp vxInsightCard"><div class="vxInsightHead"><h3>Price change watch</h3>'+priceClock+'</div>'+
+   '<table class="vxInsightStatTable vxTable-price">'+vxHomeHead('price',[['player','PLAYER'],['status','STATUS'],['progress','NOW'],['pred','PRED.'],['current','PRICE']])+'<tbody>'+
+   (priceBody||'<tr><td colspan="5" class="vxInsightEmpty">No price-change projections available.</td></tr>')+
+   '</tbody></table>'+pricePage.foot+'</div>');
+ vxPriceClock();
 
+ const signClass=v=>v<0?'vxNeg':v>0?'vxPos':'';
  const transfers=valid.map(p=>{const inCount=mpNum(p.transfers_in_event),outCount=mpNum(p.transfers_out_event);
    return {p,player:p.web_name,in:inCount,out:outCount,net:inCount==null||outCount==null?null:inCount-outCount}});
  const count=v=>v==null?'—':vxCompact(v),title=week?'GW '+week+' Transfers':'Gameweek Transfers';
@@ -580,7 +597,7 @@ function vxRenderInsightCards(players,teams,events){
    transfers,teams,r=>vxHomeMoney(mpNum(r.p.now_cost)),
    r=>'<td><b>'+count(r.in)+'</b></td><td>'+count(r.out)+'</td><td class="'+signClass(r.net)+'">'+
       (r.net>0?'+':r.net<0?'−':'')+count(r.net==null?null:Math.abs(r.net))+'</td>',
-   vxHomeSortState.trans.k==='player'?'in':vxHomeSortState.trans.k);
+   vxHomeSortState.trans.k==='player'?'in':vxHomeSortState.trans.k,rowLimit);
 }
 async function vxFetchInsights(force){
  if(HOME.busy||(!force&&!document.querySelector('#fixtureinsights.active')))return;
@@ -856,9 +873,9 @@ body:has(#fixtureinsights.active) .shell{max-width:1600px!important}
 #fixtureinsights .vxInsightLink{border:0;background:none;padding:0;min-height:32px;color:var(--vx-insight-accent);font-size:var(--vx-insight-type);font-weight:750;text-align:left}
 #fixtureinsights .vxInsightEmpty{padding:14px 12px;color:var(--muted)}
 #fixtureinsights .vxInsightCards .vxHomeScroll{max-height:none;overflow:visible}
-#fixtureinsights .vxInsightStatTable{width:100%;min-width:0;table-layout:fixed;border-collapse:collapse;font-size:var(--vx-insight-type)}
-#fixtureinsights .vxInsightStatTable :is(th,td){padding:6px 5px;border-bottom:1px solid var(--line);font-size:var(--vx-insight-type);text-align:right;white-space:normal;overflow-wrap:anywhere}
-#fixtureinsights .vxInsightStatTable :is(th,td):first-child{width:53%;text-align:left;padding-left:10px}
+#fixtureinsights .vxInsightStatTable{width:100%;min-width:0;table-layout:auto;border-collapse:collapse;font-size:var(--vx-insight-type)}
+#fixtureinsights .vxInsightStatTable :is(th,td){width:1%;padding:4px 5px;border-bottom:1px solid var(--line);font-size:var(--vx-insight-type);text-align:right;white-space:nowrap}
+#fixtureinsights .vxInsightStatTable :is(th,td):first-child{width:auto;text-align:left;padding-left:8px;padding-right:6px}
 #fixtureinsights .vxInsightStatTable td:first-child .vxInsightBar{margin:4px 0 0 1.8em}
 #fixtureinsights .vxInsightStatTable th button{padding:0;border:0;background:transparent;color:var(--text);font-size:var(--vx-insight-type);font-weight:750;min-height:29px}
 #fixtureinsights .vxTransferPlayer{display:flex;align-items:center;gap:4px}
@@ -926,7 +943,6 @@ body:has(#fixtureinsights.active) .shell{max-width:1600px!important}
  #fixtureinsights .vxInsightCards[data-mobile-view=homePrice]>#homePrice,
  #fixtureinsights .vxInsightCards[data-mobile-view=homeTop]>#homeTop,
  #fixtureinsights .vxInsightCards[data-mobile-view=homeTr]>#homeTr{display:flex}
- #fixtureinsights #homeTr .vxInsightStatTable :is(th,td):first-child{width:48%}
 }
 .footer #tabsBottom{grid-template-columns:repeat(7,minmax(0,1fr))}
 .footer #tabsBottom .tab[data-tab=fixtureinsights]{--nav-accent:#79eac0}
@@ -1317,13 +1333,13 @@ def apply(page):
         '<h2 id="vxInsightsTitle">Fixtures &amp; Insights</h2>'
         '<section class="card" id="vxInsightsFdr"><p class="vxDashNotice" role="status">Loading fixture projections…</p></section>'
         '<div class="vxInsightTabs vxInsightCardPicker" role="group" aria-label="Insights cards">'
-        '<button type="button" data-card-view="homePrice" aria-controls="homePrice" aria-pressed="true" onclick="vxInsightSelectCard(this)">Prices</button>'
+        '<button type="button" data-card-view="homePrice" aria-controls="homePrice" aria-pressed="true" onclick="vxInsightSelectCard(this)">Price Watch</button>'
         '<button type="button" data-card-view="homeTop" aria-controls="homeTop" aria-pressed="false" onclick="vxInsightSelectCard(this)">Top</button>'
         '<button type="button" data-card-view="homeTr" aria-controls="homeTr" aria-pressed="false" onclick="vxInsightSelectCard(this)">Transfers</button></div>'
         '<div class="vxInsightCards" data-mobile-view="homePrice"><section id="homePrice"></section><section id="homeTop"></section>'
         '<section id="homeTr"></section></div>'
         '<details class="vxInsightsMatrix"><summary>More insights</summary>'
-        '<div class="vxHomeGrid"><section id="homePriceWatch"></section><section id="homeInjuries"></section><section id="homeHistory"></section></div>'
+        '<div class="vxHomeGrid"><section id="homeInjuries"></section><section id="homeHistory"></section></div>'
         + matrices[0][1] + '</details></section>'
     )
     anchors = {
@@ -1359,10 +1375,10 @@ def apply(page):
     page = page[:home_fetch] + "function homeFetch(force){return vxFetchInsights(force)}" + page[line_end:]
     page = page.replace("function homeRender(){", "function homeRender(){vxInsightsFdr();", 1)
     start = page.index("let A=$('#homeProj'),B=$('#homeTop')", page.index("function homeRender(){"))
-    end = page.index("  let price=players.map(p=>", start)
+    end = page.index("  vxPriceClock();vxRenderHistory(players,tmap);", start)
     page = page[:start] + """const d=HOME.data;
   if(!d){
-    for(const [id,title] of [['homeTop','Top Performers'],['homeTr','Transfers'],['homePrice','Price Changes'],['homeHistory','Stats per Gameweek'],['homeInjuries','Injuries & Suspensions']]){
+    for(const [id,title] of [['homeTop','Top Performers'],['homeTr','Transfers'],['homePrice','Price change watch'],['homeHistory','Stats per Gameweek'],['homeInjuries','Injuries & Suspensions']]){
       vxHomePut(document.getElementById(id),'<div class="hp"><div class="hpHead"><h3>'+title+'</h3></div><div class="hpEmpty">'+esc(HOME.err||'Loading official FPL data…')+'</div><button class="btn" onclick="homeFetch(true)">Retry</button></div>');
     }
     return;
@@ -1370,7 +1386,6 @@ def apply(page):
   const players=d.elements||[],tmap=new Map((d.teams||[]).map(t=>[t.id,t]));
   vxRenderInsightCards(players,tmap,d.events||[]);
 """ + page[end:]
-    page = page.replace("vxHomePut(P,vxHomePaged('price','PRICE CHANGES'", "vxHomePut($('#homePriceWatch'),vxHomePaged('price','Price change watch'", 1)
     page = page.replace("$('#pitch')?.classList.contains('active')&&vxHistoryMetric==='xpts'",
                         "$('#fixtureinsights')?.classList.contains('active')&&vxHistoryMetric==='xpts'", 1)
     page = page.replace("$('#pitch')?.classList.contains('active'))void vxForecastRefresh()",
