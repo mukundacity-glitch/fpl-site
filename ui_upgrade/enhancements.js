@@ -2344,315 +2344,694 @@
       return { bg: '#da265c', fg: '#ffffff' };
     }
 
+    function resolveCompareTheme(explicitTheme) {
+      if (explicitTheme === 'light') return 'light';
+      if (explicitTheme === 'dark') return 'dark';
+      const themeAttr = document.documentElement.getAttribute('data-theme');
+      const isLight = themeAttr === 'light' || (!themeAttr && Boolean(colorSchemeMedia && colorSchemeMedia.matches));
+      return isLight ? 'light' : 'dark';
+    }
+
     async function renderComparePosterBlob(activeEntries, pos, opts) {
-      const { mode = 'totals', tab = 'overview', timeframeLabel = '2026/27 · Season', specs = [] } = opts || {};
+      const { mode = 'totals', tab = 'overview', timeframeLabel = '2026/27 · Season', specs = [], theme = null } = opts || {};
       const n = activeEntries.length;
       if (!n) return null;
 
-      const W = n <= 2 ? 1080 : n === 3 ? 1240 : 1400;
-      const padX = 42;
-      const headerH = 136;
-      const heroH = 266;
-      const statRowH = n <= 2 ? 64 : 74;
-      const statsBlockH = specs.length * statRowH + 22;
-      const fxHeaderH = 44;
-      const fxRowH = 54;
-      const fxBlockH = fxHeaderH + n * fxRowH + 18;
-      const footerH = 62;
-      const H = headerH + heroH + statsBlockH + fxBlockH + footerH + 24;
+      // Exact 2:3 portrait geometry scaled cleanly for 2, 3, 4+ players (zero hardcoding)
+      const W = n <= 3 ? 1200 : 1360;
+      const H = Math.round(W * 1.5);
+      const isLight = resolveCompareTheme(theme) === 'light';
 
-      const themeAttr = document.documentElement.getAttribute('data-theme');
-      const isLight = themeAttr === 'light' || (!themeAttr && Boolean(colorSchemeMedia && colorSchemeMedia.matches));
+      const pal = isLight ? {
+        bgTop: '#F8FAFC',
+        bgBot: '#EDF2F8',
+        auraA: 'rgba(14, 165, 233, 0.08)',
+        auraB: 'rgba(168, 85, 247, 0.06)',
+        cardBg: '#FFFFFF',
+        cardAlt: '#F8FAFC',
+        pillBg: '#F1F5F9',
+        border: 'rgba(15, 23, 42, 0.11)',
+        divider: 'rgba(15, 23, 42, 0.08)',
+        fg: '#0F172A',
+        fgSoft: '#334155',
+        muted: '#64748B',
+        trackBg: '#E2E8F0',
+        zeroLine: 'rgba(15, 23, 42, 0.24)',
+        gridLine: 'rgba(15, 23, 42, 0.06)',
+        badgeBg1: '#FDE047',
+        badgeBg2: '#FACC15',
+        badgeBorder: 'rgba(202, 138, 4, 0.35)',
+        badgeFg: '#0F172A',
+        winFg: '#059669',
+        slotBar: ['#0EA5E9', '#F59E0B', '#A855F7', '#F43F5E'],
+        slotText: ['#0284C7', '#D97706', '#9333EA', '#E11D48'],
+        shadow: 'rgba(15, 23, 42, 0.06)',
+      } : {
+        bgTop: '#0A1424',
+        bgBot: '#050B14',
+        auraA: 'rgba(56, 189, 248, 0.13)',
+        auraB: 'rgba(16, 185, 129, 0.09)',
+        cardBg: '#0F1E34',
+        cardAlt: '#132540',
+        pillBg: 'rgba(15, 23, 42, 0.88)',
+        border: 'rgba(148, 163, 184, 0.22)',
+        divider: 'rgba(148, 163, 184, 0.14)',
+        fg: '#F8FAFC',
+        fgSoft: '#E2E8F0',
+        muted: '#94A3B8',
+        trackBg: 'rgba(148, 163, 184, 0.18)',
+        zeroLine: 'rgba(148, 163, 184, 0.38)',
+        gridLine: 'rgba(148, 163, 184, 0.09)',
+        badgeBg1: '#FDE047',
+        badgeBg2: '#F59E0B',
+        badgeBorder: 'rgba(250, 204, 21, 0.48)',
+        badgeFg: '#091322',
+        winFg: '#34D399',
+        slotBar: ['#38BDF8', '#FBBF24', '#C084FC', '#FB7185'],
+        slotText: ['#38BDF8', '#FBBF24', '#C084FC', '#FB7185'],
+        shadow: 'rgba(0, 0, 0, 0.38)',
+      };
+
       const canvas = document.createElement('canvas');
       canvas.width = W;
       canvas.height = H;
       const ctx = canvas.getContext('2d');
       if (!ctx) return null;
 
+      // Canvas Background + Ambient Editorial Wash
       const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
-      if (isLight) {
-        bgGrad.addColorStop(0, '#FFFFFF');
-        bgGrad.addColorStop(1, '#F1F5F9');
-      } else {
-        bgGrad.addColorStop(0, '#0D1829');
-        bgGrad.addColorStop(1, '#070D17');
-      }
+      bgGrad.addColorStop(0, pal.bgTop);
+      bgGrad.addColorStop(1, pal.bgBot);
       ctx.fillStyle = bgGrad;
       ctx.fillRect(0, 0, W, H);
 
-      const fg = isLight ? '#0F172A' : '#F8FAFC';
-      const muted = isLight ? '#475569' : '#94A3B8';
-      const cardBg = isLight ? '#FFFFFF' : 'rgba(17, 29, 49, 0.92)';
-      const borderCol = isLight ? 'rgba(15, 23, 42, 0.12)' : 'rgba(148, 163, 184, 0.2)';
-      const winFg = isLight ? '#059669' : '#34D399';
-      const trackBg = isLight ? '#E2E8F0' : 'rgba(148, 163, 184, 0.18)';
+      const aura1 = ctx.createRadialGradient(W * 0.18, H * 0.08, 10, W * 0.18, H * 0.08, W * 0.55);
+      aura1.addColorStop(0, pal.auraA);
+      aura1.addColorStop(1, 'transparent');
+      ctx.fillStyle = aura1;
+      ctx.fillRect(0, 0, W, H * 0.45);
 
-      const [logoImg, ...assets] = await Promise.all([
-        loadCanvasImage('/logo.png', 7000),
+      const aura2 = ctx.createRadialGradient(W * 0.85, H * 0.16, 10, W * 0.85, H * 0.16, W * 0.5);
+      aura2.addColorStop(0, pal.auraB);
+      aura2.addColorStop(1, 'transparent');
+      ctx.fillStyle = aura2;
+      ctx.fillRect(0, 0, W, H * 0.5);
+
+      const [logoIconImg, ...assets] = await Promise.all([
+        loadFirstBadgeImage(['/logo-icon.png', '/logo.png', '/1.png']),
         ...activeEntries.map(async e => ({
           pic: await loadFirstCanvasImage(getPortraitCandidates(e.player), 2400),
           badge: await loadFirstBadgeImage(getBadgeCandidates(e.player)),
         })),
       ]);
 
-      // 1. Header
+      // Dynamic Vertical Budget (guarantees all sections fit cleanly inside exact 2:3 H)
+      const padX = Math.round(W * 0.036);
+      const innerW = W - padX * 2;
+      const topPad = Math.round(H * 0.015);
+      const brandBarH = Math.round(H * 0.034);
+      const titleH = Math.round(H * 0.044);
+      let heroH = Math.round(H * (n >= 4 ? 0.122 : 0.132));
+      let gwBlockH = Math.round(H * 0.146);
+      const fxHeaderH = 44;
+      let fxRowH = n <= 3 ? 52 : 48;
+      let fxBlockH = fxHeaderH + n * fxRowH + 14;
+      const footerH = Math.round(H * 0.030);
+      const secGap = Math.round(H * 0.0085);
+
+      const usedFixed = topPad + brandBarH + titleH + heroH + gwBlockH + fxBlockH + footerH + secGap * 5;
+      const availStatsBoxH = Math.max(200, H - usedFixed);
+      const statsPadY = 10;
+      const rowCount = Math.max(1, specs.length);
+      let statRowH = (availStatsBoxH - statsPadY * 2) / rowCount;
+      statRowH = Math.min(n <= 2 ? 78 : 84, Math.max(38, statRowH));
+      const actualStatsBoxH = statsPadY * 2 + statRowH * rowCount;
+      const extraSpace = availStatsBoxH - actualStatsBoxH;
+
+      // Distribute leftover space when a user picks fewer metrics so 2:3 framing stays balanced
+      let extraGap = 0;
+      if (extraSpace > 8) {
+        const addHero = Math.min(34, Math.round(extraSpace * 0.25));
+        const addGw = Math.min(54, Math.round(extraSpace * 0.40));
+        const addFxRow = Math.min(10, Math.floor((extraSpace * 0.18) / Math.max(1, n)));
+        heroH += addHero;
+        gwBlockH += addGw;
+        fxRowH += addFxRow;
+        fxBlockH = fxHeaderH + n * fxRowH + 14;
+        const consumed = addHero + addGw + addFxRow * n;
+        extraGap = Math.max(0, Math.floor((extraSpace - consumed) / 4));
+      }
+
+      const drawCardSurface = (x, y, w, h, r, optsCard = {}) => {
+        ctx.save();
+        ctx.shadowColor = pal.shadow;
+        ctx.shadowBlur = isLight ? 14 : 18;
+        ctx.shadowOffsetY = isLight ? 4 : 6;
+        roundRectPath(ctx, x, y, w, h, r);
+        ctx.fillStyle = optsCard.fill || pal.cardBg;
+        ctx.fill();
+        ctx.restore();
+
+        ctx.save();
+        roundRectPath(ctx, x, y, w, h, r);
+        ctx.lineWidth = optsCard.lineWidth || 1.5;
+        ctx.strokeStyle = optsCard.stroke || pal.border;
+        ctx.stroke();
+        ctx.restore();
+      };
+
+      // 1. Top Brand Header (Our FPL VORTEX Logo + COMPARE badge + Headline + Subtitle)
+      let curY = topPad;
+      const logoSize = Math.round(brandBarH * 0.78);
+      const logoX = padX;
+      const logoY = curY + Math.round((brandBarH - logoSize) / 2);
+      if (logoIconImg && (logoIconImg.naturalWidth || logoIconImg.width) > 0) {
+        const iw = logoIconImg.naturalWidth || logoIconImg.width;
+        const ih = logoIconImg.naturalHeight || logoIconImg.height;
+        const drawW = iw > ih * 1.4 ? Math.round((iw / ih) * logoSize) : logoSize;
+        try { ctx.drawImage(logoIconImg, logoX, logoY, drawW, logoSize); } catch (_e) {}
+        const textX = logoX + drawW + 12;
+        ctx.fillStyle = pal.fg;
+        ctx.font = '800 21px "Plus Jakarta Sans", Inter, system-ui, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText('FPL VORTEX', textX, curY + 26);
+        ctx.fillStyle = pal.muted;
+        ctx.font = '600 13.5px "Plus Jakarta Sans", Inter, system-ui, sans-serif';
+        ctx.fillText('Live Premier League Intelligence', textX, curY + 46);
+      } else {
+        ctx.fillStyle = pal.fg;
+        ctx.font = '800 21px "Plus Jakarta Sans", Inter, system-ui, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText('FPL VORTEX', logoX, curY + 26);
+        ctx.fillStyle = pal.muted;
+        ctx.font = '600 13.5px "Plus Jakarta Sans", Inter, system-ui, sans-serif';
+        ctx.fillText('Live Premier League Intelligence', logoX, curY + 46);
+      }
+
+      // Centered "COMPARE" Badge
+      const pillW = 148;
+      const pillH = 38;
+      const pillX = Math.round(W / 2 - pillW / 2);
+      const pillY = curY + Math.round((brandBarH - pillH) / 2);
+      ctx.save();
+      const badgeGrad = ctx.createLinearGradient(pillX, pillY, pillX + pillW, pillY + pillH);
+      badgeGrad.addColorStop(0, pal.badgeBg1);
+      badgeGrad.addColorStop(1, pal.badgeBg2);
+      roundRectPath(ctx, pillX, pillY, pillW, pillH, 12);
+      ctx.fillStyle = badgeGrad;
+      ctx.fill();
+      ctx.lineWidth = 1.25;
+      ctx.strokeStyle = pal.badgeBorder;
+      ctx.stroke();
+      ctx.fillStyle = pal.badgeFg;
+      ctx.font = '800 18px "Plus Jakarta Sans", Inter, system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('COMPARE', W / 2, pillY + 25);
+      ctx.restore();
+
+      curY += brandBarH + 4;
+
+      // Headline & Context Subtitle
       const namesTitle = n === 2
         ? `${activeEntries[0].player.web_name || activeEntries[0].player.name} vs ${activeEntries[1].player.web_name || activeEntries[1].player.name}`
         : activeEntries.map(e => e.player.web_name || e.player.name).join(' · ');
-
-      ctx.fillStyle = fg;
-      ctx.font = `800 ${n <= 2 ? 38 : 32}px "Plus Jakarta Sans", Inter, system-ui, sans-serif`;
+      const titleFontPx = n <= 2 ? 36 : n === 3 ? 33 : 29;
+      ctx.fillStyle = pal.fg;
+      ctx.font = `800 ${titleFontPx}px "Plus Jakarta Sans", Inter, system-ui, sans-serif`;
       ctx.textAlign = 'center';
-      ctx.fillText(namesTitle.slice(0, 52), W / 2, 62);
+      ctx.fillText(namesTitle, W / 2, curY + 34, innerW);
 
-      ctx.fillStyle = muted;
-      ctx.font = '700 20px "Plus Jakarta Sans", Inter, system-ui, sans-serif';
       const tabCap = tab.charAt(0).toUpperCase() + tab.slice(1);
       const modeCap = mode === 'per90' ? 'Per 90' : 'Totals';
-      ctx.fillText(`${timeframeLabel} · ${modeCap} · ${tabCap} · ${POS_FULL[pos] || pos}`, W / 2, 98);
+      ctx.fillStyle = pal.muted;
+      ctx.font = '600 17.5px "Plus Jakarta Sans", Inter, system-ui, sans-serif';
+      ctx.fillText(`${timeframeLabel} · ${modeCap} · ${tabCap} · ${POS_FULL[pos] || pos}`, W / 2, curY + 64, innerW);
       ctx.textAlign = 'left';
 
-      // 2. Auto-fit Hero Cards
-      const gap = 16;
-      const colW = (W - padX * 2 - gap * (n - 1)) / n;
-      const heroY = headerH;
+      curY += titleH + secGap + Math.round(extraGap * 0.3);
+
+      // 2. Auto-Fit Hero Cards Grid (2, 3, 4+ players)
+      const gap = n <= 3 ? 16 : 14;
+      const colW = (innerW - gap * (n - 1)) / n;
+      const heroY = curY;
 
       for (let i = 0; i < n; i++) {
         const p = activeEntries[i].player;
-        const accent = CMP_SLOT_COLORS[i % CMP_SLOT_COLORS.length];
+        const barAccent = pal.slotBar[i % pal.slotBar.length];
         const x = padX + i * (colW + gap);
 
+        drawCardSurface(x, heroY, colW, heroH, 16, {
+          fill: pal.cardBg,
+          stroke: isLight ? `${barAccent}40` : `${barAccent}4D`,
+        });
+
         ctx.save();
-        roundRectPath(ctx, x, heroY, colW, heroH - 14, 18);
-        ctx.fillStyle = cardBg;
-        ctx.fill();
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = borderCol;
-        ctx.stroke();
+        roundRectPath(ctx, x, heroY, colW, heroH, 16);
         ctx.clip();
 
-        // Top radial glow & accent stripe
-        const rad = ctx.createRadialGradient(x + colW / 2, heroY + 26, 8, x + colW / 2, heroY + 46, colW * 0.65);
-        rad.addColorStop(0, accent + '48');
-        rad.addColorStop(1, accent + '00');
+        // Top radial glow & crisp top accent bar
+        const rad = ctx.createRadialGradient(x + colW / 2, heroY + 26, 8, x + colW / 2, heroY + 48, colW * 0.62);
+        rad.addColorStop(0, barAccent + (isLight ? '30' : '44'));
+        rad.addColorStop(1, barAccent + '00');
         ctx.fillStyle = rad;
-        ctx.fillRect(x, heroY, colW, 130);
+        ctx.fillRect(x, heroY, colW, heroH * 0.56);
 
-        ctx.fillStyle = accent;
-        ctx.fillRect(x, heroY, colW, 5);
+        ctx.fillStyle = barAccent;
+        ctx.fillRect(x, heroY, colW, 4);
         ctx.restore();
 
-        // Portrait
+        // Portrait sizing proportional to heroH & colW
+        const picH = Math.round(heroH * 0.45);
+        const picW = Math.round(picH * 0.84);
+        const picX = x + colW / 2 - picW / 2;
+        const picY = heroY + 14;
         const a = assets[i];
-        const picW = 94;
-        const picH = 114;
         if (a?.pic) {
           ctx.save();
-          roundRectPath(ctx, x + colW / 2 - picW / 2, heroY + 16, picW, picH, 12);
+          roundRectPath(ctx, picX, picY, picW, picH, 12);
           ctx.clip();
-          drawImageCover(ctx, a.pic, x + colW / 2 - picW / 2, heroY + 16, picW, picH);
+          drawImageCover(ctx, a.pic, picX, picY, picW, picH);
           ctx.restore();
         }
 
         // Player Name
-        ctx.fillStyle = fg;
-        ctx.font = `800 ${n <= 2 ? 24 : 21}px "Plus Jakarta Sans", Inter, system-ui, sans-serif`;
+        const nameY = picY + picH + Math.round(heroH * 0.115);
+        ctx.fillStyle = pal.fg;
+        ctx.font = `800 ${n <= 2 ? 23 : n === 3 ? 21 : 18.5}px "Plus Jakarta Sans", Inter, system-ui, sans-serif`;
         ctx.textAlign = 'center';
-        ctx.fillText(String(p.web_name || p.name).slice(0, n <= 2 ? 20 : 15), x + colW / 2, heroY + 158);
+        ctx.fillText(String(p.web_name || p.name), x + colW / 2, nameY, colW - 22);
 
-        // Badge + CLUB · POS
+        // Crest Badge + CLUB · POS
+        const subY = nameY + Math.round(heroH * 0.095);
         const subTxt = `${p.team_short || ''} · ${p.position || pos}`;
-        ctx.font = '700 16px "Plus Jakarta Sans", Inter, system-ui, sans-serif';
+        ctx.font = `700 ${n >= 4 ? 14 : 15}px "Plus Jakarta Sans", Inter, system-ui, sans-serif`;
         const txtW = ctx.measureText(subTxt).width;
-        if (a?.badge && (a.badge.naturalWidth || a.badge.width) > 0) {
-          try { ctx.drawImage(a.badge, x + colW / 2 - txtW / 2 - 14, heroY + 168, 18, 18); } catch (_e) {}
+        const hasBadge = a?.badge && (a.badge.naturalWidth || a.badge.width) > 0;
+        const badgeSz = 17;
+        if (hasBadge) {
+          const totalSubW = badgeSz + 6 + txtW;
+          const bx = x + colW / 2 - totalSubW / 2;
+          try { ctx.drawImage(a.badge, bx, subY - 13, badgeSz, badgeSz); } catch (_e) {}
+          ctx.fillStyle = pal.muted;
+          ctx.textAlign = 'left';
+          ctx.fillText(subTxt, bx + badgeSz + 6, subY);
+          ctx.textAlign = 'center';
+        } else {
+          ctx.fillStyle = pal.muted;
+          ctx.fillText(subTxt, x + colW / 2, subY);
         }
-        ctx.fillStyle = muted;
-        ctx.fillText(subTxt, x + colW / 2 + (a?.badge ? 10 : 0), heroY + 183);
 
-        // Price + Ownership Pills
+        // Price & Ownership Chips
         const priceStr = p.price_tenths != null ? `£${(p.price_tenths / 10).toFixed(1)}m` : '—';
         const ownStr = p.selected_by_percent != null ? `${Number(p.selected_by_percent).toFixed(1)}%` : '—';
-        const pw = 88;
-        const py = heroY + 200;
+        const chipW = Math.min(92, Math.floor((colW - 32) / 2));
+        const chipH = 30;
+        const chipGap = 8;
+        const chipY = heroY + heroH - chipH - 13;
         [priceStr, ownStr].forEach((chipTxt, ci) => {
-          const cx = ci === 0 ? x + colW / 2 - pw - 6 : x + colW / 2 + 6;
-          roundRectPath(ctx, cx, py, pw, 32, 16);
-          ctx.fillStyle = isLight ? '#F8FAFC' : 'rgba(15, 25, 42, 0.72)';
+          const cx = ci === 0
+            ? x + colW / 2 - chipW - chipGap / 2
+            : x + colW / 2 + chipGap / 2;
+          roundRectPath(ctx, cx, chipY, chipW, chipH, 15);
+          ctx.fillStyle = pal.pillBg;
           ctx.fill();
-          ctx.lineWidth = 1.5;
-          ctx.strokeStyle = borderCol;
+          ctx.lineWidth = 1.2;
+          ctx.strokeStyle = pal.border;
           ctx.stroke();
-          ctx.fillStyle = fg;
-          ctx.font = '700 15px "JetBrains Mono", monospace';
-          ctx.fillText(chipTxt, cx + pw / 2, py + 21);
+          ctx.fillStyle = pal.fg;
+          ctx.font = `700 ${n >= 4 ? 13 : 14}px "JetBrains Mono", monospace`;
+          ctx.fillText(chipTxt, cx + chipW / 2, chipY + 20, chipW - 8);
         });
         ctx.textAlign = 'left';
       }
 
-      // 3. Proportional Stat Bars
-      let y = heroY + heroH + 6;
+      curY += heroH + secGap + Math.round(extraGap * 0.4);
+
+      // 3. Proportional Stat Bars Card (All metrics dynamically scaled to fit exact 2:3 height)
+      const statsY = curY;
+      drawCardSurface(padX, statsY, innerW, actualStatsBoxH, 16);
+
+      const scaleFactor = Math.min(1, statRowH / 66);
+      const lblFontPx = Math.max(12.5, Math.round(16 * (0.76 + 0.24 * scaleFactor)));
+      const valFontPx = Math.max(14, Math.round((n <= 2 ? 21 : n === 3 ? 20 : 18) * (0.78 + 0.22 * scaleFactor)));
+      const barH = Math.max(6, Math.round(8.5 * scaleFactor));
+      const barPadX = padX + 20;
+      const barInnerW = innerW - 40;
+      const barColW = (barInnerW - gap * (n - 1)) / n;
+
+      let ry = statsY + statsPadY;
       specs.forEach((m, rIdx) => {
         const res = activeEntries.map(e => m.evalMetric(e.agg));
         const valid = res.map(r => r.val).filter(v => v !== null);
         const bestVal = valid.length >= 2 ? (m.lowerBest ? Math.min(...valid) : Math.max(...valid)) : null;
 
         if (rIdx > 0) {
-          ctx.strokeStyle = borderCol;
+          ctx.strokeStyle = pal.divider;
           ctx.lineWidth = 1;
           ctx.beginPath();
-          ctx.moveTo(padX, y - 6);
-          ctx.lineTo(W - padX, y - 6);
+          ctx.moveTo(barPadX, ry);
+          ctx.lineTo(padX + innerW - 20, ry);
           ctx.stroke();
         }
 
         if (n === 2) {
-          // Left Value — Centered Metric — Right Value
           const b0 = bestVal !== null && res[0].val !== null && Math.abs(res[0].val - bestVal) < 1e-6;
           const b1 = bestVal !== null && res[1].val !== null && Math.abs(res[1].val - bestVal) < 1e-6;
-          ctx.font = `${b0 ? '800' : '700'} 24px "JetBrains Mono", monospace`;
-          ctx.fillStyle = b0 ? winFg : fg;
+          const textBaseY = ry + Math.round(statRowH * 0.44);
+
+          ctx.font = `${b0 ? '800' : '700'} ${valFontPx}px "JetBrains Mono", monospace`;
+          ctx.fillStyle = b0 ? pal.slotText[0] : pal.fg;
           ctx.textAlign = 'left';
-          ctx.fillText(res[0].text, padX + 4, y + 26);
+          ctx.fillText(res[0].text, barPadX, textBaseY);
 
-          ctx.font = '700 20px "Plus Jakarta Sans", Inter, system-ui, sans-serif';
-          ctx.fillStyle = muted;
+          ctx.font = `700 ${lblFontPx}px "Plus Jakarta Sans", Inter, system-ui, sans-serif`;
+          ctx.fillStyle = pal.muted;
           ctx.textAlign = 'center';
-          ctx.fillText(m.label, W / 2, y + 25);
+          ctx.fillText(m.label, W / 2, textBaseY - 1);
 
-          ctx.font = `${b1 ? '800' : '700'} 24px "JetBrains Mono", monospace`;
-          ctx.fillStyle = b1 ? winFg : fg;
+          ctx.font = `${b1 ? '800' : '700'} ${valFontPx}px "JetBrains Mono", monospace`;
+          ctx.fillStyle = b1 ? pal.slotText[1] : pal.fg;
           ctx.textAlign = 'right';
-          ctx.fillText(res[1].text, W - padX - 4, y + 26);
+          ctx.fillText(res[1].text, padX + innerW - 20, textBaseY);
         } else {
-          ctx.font = '700 17px "Plus Jakarta Sans", Inter, system-ui, sans-serif';
-          ctx.fillStyle = muted;
+          const lblY = ry + Math.round(statRowH * 0.28);
+          const valY = ry + Math.round(statRowH * 0.62);
+          ctx.font = `700 ${lblFontPx}px "Plus Jakarta Sans", Inter, system-ui, sans-serif`;
+          ctx.fillStyle = pal.muted;
           ctx.textAlign = 'center';
-          ctx.fillText(m.label, W / 2, y + 15);
+          ctx.fillText(m.label, W / 2, lblY);
 
           for (let i = 0; i < n; i++) {
-            const xCenter = padX + i * (colW + gap) + colW / 2;
+            const xCenter = barPadX + i * (barColW + gap) + barColW / 2;
             const isBest = bestVal !== null && res[i].val !== null && Math.abs(res[i].val - bestVal) < 1e-6;
-            ctx.fillStyle = isBest ? winFg : fg;
-            ctx.font = `${isBest ? '800' : '700'} 22px "JetBrains Mono", monospace`;
-            ctx.fillText(res[i].text, xCenter, y + 42);
+            ctx.fillStyle = isBest ? pal.slotText[i % pal.slotText.length] : pal.fg;
+            ctx.font = `${isBest ? '800' : '700'} ${valFontPx}px "JetBrains Mono", monospace`;
+            ctx.fillText(res[i].text, xCenter, valY, barColW - 8);
           }
         }
         ctx.textAlign = 'left';
 
-        // Multi-segment bar
-        const barY = n <= 2 ? y + 38 : y + 51;
-        const barW = W - padX * 2;
-        const barH = 10;
+        const barY = ry + statRowH - barH - Math.max(6, Math.round(statRowH * 0.12));
         const weights = res.map(r => (r.val !== null && r.val > 0 ? r.val : 0));
         const sumW = weights.reduce((a, b) => a + b, 0);
 
         ctx.save();
-        roundRectPath(ctx, padX, barY, barW, barH, 5);
-        ctx.fillStyle = trackBg;
+        roundRectPath(ctx, barPadX, barY, barInnerW, barH, barH / 2);
+        ctx.fillStyle = pal.trackBg;
         ctx.fill();
         ctx.clip();
 
         if (sumW > 0) {
-          let bx = padX;
+          let bx = barPadX;
           const activeSegs = weights.filter(w => w > 0).length;
           const totalGap = Math.max(0, activeSegs - 1) * 3;
-          const availW = barW - totalGap;
+          const availW = barInnerW - totalGap;
           weights.forEach((w, i) => {
             if (w <= 0) return;
             const sw = (w / sumW) * availW;
-            ctx.fillStyle = CMP_SLOT_COLORS[i % CMP_SLOT_COLORS.length];
+            ctx.fillStyle = pal.slotBar[i % pal.slotBar.length];
             ctx.fillRect(bx, barY, sw, barH);
             bx += sw + 3;
           });
         }
         ctx.restore();
-        y += statRowH;
+        ry += statRowH;
       });
 
-      // 4. Next 5 GWs Fixtures & Model xP Strip
-      y += 14;
-      roundRectPath(ctx, padX, y, W - padX * 2, fxBlockH, 16);
-      ctx.fillStyle = cardBg;
-      ctx.fill();
-      ctx.lineWidth = 1.5;
-      ctx.strokeStyle = borderCol;
-      ctx.stroke();
+      curY = statsY + actualStatsBoxH + secGap + Math.round(extraGap * 0.5);
 
-      ctx.fillStyle = fg;
+      // 4. Points by Gameweek Chart Panel (Auto-fit multi-player bars + positive/negative points + legend)
+      const gwY = curY;
+      drawCardSurface(padX, gwY, innerW, gwBlockH, 16);
+
+      const allGwsSet = new Set();
+      activeEntries.forEach(e => e.agg.gwSeries.forEach(pt => allGwsSet.add(pt.gw)));
+      const gws = [...allGwsSet].sort((a, b) => a - b);
+      const ptMap = activeEntries.map(e => new Map(e.agg.gwSeries.map(pt => [pt.gw, pt.pts])));
+      const periodTotals = activeEntries.map((_, idx) => gws.reduce((s, g) => s + (ptMap[idx].get(g) || 0), 0));
+
+      const gwRangeTxt = gws.length ? ` · GW ${gws[0]}–${gws[gws.length - 1]}` : '';
+      ctx.fillStyle = pal.fg;
       ctx.font = '800 18px "Plus Jakarta Sans", Inter, system-ui, sans-serif';
-      ctx.fillText('NEXT 5 GAMEWEEKS · VORTEX FDR & MODEL xP', padX + 18, y + 29);
+      const gwHeadLeft = 'Points by Gameweek';
+      ctx.fillText(gwHeadLeft, padX + 20, gwY + 30);
+      const gwTitleW = ctx.measureText(gwHeadLeft).width;
+      ctx.fillStyle = pal.muted;
+      ctx.font = '600 15px "Plus Jakarta Sans", Inter, system-ui, sans-serif';
+      ctx.fillText(`${timeframeLabel}${gwRangeTxt}`, padX + 20 + gwTitleW + 10, gwY + 29);
+
+      // Legend Row
+      const legY = gwY + 54;
+      ctx.fillStyle = pal.muted;
+      ctx.font = '600 13.5px "Plus Jakarta Sans", Inter, system-ui, sans-serif';
+      ctx.fillText('Total', padX + 20, legY);
+
+      ctx.font = '700 14px "Plus Jakarta Sans", Inter, system-ui, sans-serif';
+      const legItems = activeEntries.map((e, idx) => {
+        const nm = String(e.player.web_name || e.player.name).slice(0, n >= 4 ? 12 : 16);
+        const tot = `${periodTotals[idx]} pts`;
+        const wNm = ctx.measureText(nm + ' ').width;
+        const wTot = ctx.measureText(tot).width;
+        return { nm, tot, col: pal.slotBar[idx % pal.slotBar.length], w: 14 + wNm + wTot };
+      });
+      const legGap = n >= 4 ? 14 : 20;
+      const totalLegW = legItems.reduce((s, it) => s + it.w, 0) + legGap * Math.max(0, legItems.length - 1);
+      let lx = Math.max(padX + 86, padX + innerW - 20 - totalLegW);
+      if (lx + totalLegW > padX + innerW - 18) lx = padX + innerW - 18 - totalLegW;
+      legItems.forEach((it) => {
+        ctx.fillStyle = it.col;
+        ctx.beginPath();
+        ctx.arc(lx + 5, legY - 4, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = pal.fgSoft;
+        ctx.font = '700 14px "Plus Jakarta Sans", Inter, system-ui, sans-serif';
+        ctx.fillText(it.nm, lx + 14, legY);
+        const nmW = ctx.measureText(it.nm + ' ').width;
+        ctx.fillStyle = pal.fg;
+        ctx.font = '800 14px "JetBrains Mono", monospace';
+        ctx.fillText(it.tot, lx + 14 + nmW, legY);
+        lx += it.w + legGap;
+      });
+
+      // Plot Area
+      if (gws.length) {
+        const plotX = padX + 22;
+        const plotY = gwY + 74;
+        const plotW = innerW - 44;
+        const plotH = gwBlockH - 112;
+        const allVals = gws.flatMap(g => ptMap.map(mp => mp.get(g) || 0));
+        const maxPos = Math.max(4, ...allVals);
+        const minNeg = Math.min(0, ...allVals);
+        const span = Math.max(1, maxPos - minNeg);
+        const zeroY = plotY + (maxPos / span) * plotH;
+
+        // Subtle gridlines & zero axis
+        ctx.strokeStyle = pal.gridLine;
+        ctx.lineWidth = 1;
+        [0.25, 0.55].forEach((f) => {
+          const gy = plotY + Math.round((zeroY - plotY) * f);
+          ctx.beginPath();
+          ctx.moveTo(plotX, gy);
+          ctx.lineTo(plotX + plotW, gy);
+          ctx.stroke();
+        });
+        ctx.strokeStyle = pal.zeroLine;
+        ctx.lineWidth = 1.25;
+        ctx.beginPath();
+        ctx.moveTo(plotX, zeroY);
+        ctx.lineTo(plotX + plotW, zeroY);
+        ctx.stroke();
+
+        const slotW = plotW / gws.length;
+        const barGap = Math.max(2, Math.min(4, slotW * 0.06));
+        const barW = Math.max(4, Math.min(18, (slotW * 0.72 - barGap * (n - 1)) / n));
+        const groupW = n * barW + (n - 1) * barGap;
+        const peakThreshold = Math.max(8, Math.round(maxPos * 0.68));
+        const axisStep = gws.length > 22 ? 2 : 1;
+
+        gws.forEach((g, gi) => {
+          const slotLeft = plotX + gi * slotW;
+          const groupLeft = slotLeft + (slotW - groupW) / 2;
+          let colBestVal = -Infinity;
+          let colBestX = slotLeft + slotW / 2;
+          let colBestTopY = zeroY;
+          let colNegVal = 0;
+          let colNegX = slotLeft + slotW / 2;
+          let colNegBotY = zeroY;
+
+          for (let i = 0; i < n; i++) {
+            const v = ptMap[i].get(g) || 0;
+            const bx = groupLeft + i * (barW + barGap);
+            const col = pal.slotBar[i % pal.slotBar.length];
+            ctx.fillStyle = col;
+
+            if (v >= 0) {
+              const bh = Math.max(v > 0 ? 4 : 2, (v / span) * plotH);
+              const by = zeroY - bh;
+              ctx.save();
+              roundRectPath(ctx, bx, by, barW, bh, Math.min(4, barW / 2));
+              ctx.fill();
+              ctx.restore();
+              if (v > colBestVal) {
+                colBestVal = v;
+                colBestX = bx + barW / 2;
+                colBestTopY = by;
+              }
+            } else {
+              const bh = Math.max(4, (Math.abs(v) / span) * plotH);
+              ctx.save();
+              roundRectPath(ctx, bx, zeroY, barW, bh, Math.min(4, barW / 2));
+              ctx.fill();
+              ctx.restore();
+              if (v < colNegVal) {
+                colNegVal = v;
+                colNegX = bx + barW / 2;
+                colNegBotY = zeroY + bh;
+              }
+            }
+          }
+
+          // Clean peak labels above high bars & negative bars
+          ctx.font = '800 11px "JetBrains Mono", monospace';
+          ctx.textAlign = 'center';
+          if (colBestVal >= peakThreshold) {
+            ctx.fillStyle = pal.fg;
+            ctx.fillText(String(colBestVal), colBestX, Math.max(gwY + 68, colBestTopY - 5));
+          }
+          if (colNegVal < 0) {
+            ctx.fillStyle = pal.fgSoft;
+            ctx.fillText(String(colNegVal), colNegX, Math.min(gwY + gwBlockH - 22, colNegBotY + 12));
+          }
+
+          // Bottom GW axis labels
+          if (gi % axisStep === 0) {
+            ctx.fillStyle = pal.muted;
+            ctx.font = `700 ${gws.length > 16 ? 10.5 : 12}px "Plus Jakarta Sans", Inter, system-ui, sans-serif`;
+            ctx.fillText(`GW ${g}`, slotLeft + slotW / 2, gwY + gwBlockH - 12);
+          }
+        });
+        ctx.textAlign = 'left';
+      } else {
+        ctx.fillStyle = pal.muted;
+        ctx.font = '600 15px "Plus Jakarta Sans", Inter, system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('Gameweek points breakdown loading or unavailable', W / 2, gwY + gwBlockH * 0.62);
+        ctx.textAlign = 'left';
+      }
+
+      curY = gwY + gwBlockH + secGap + Math.round(extraGap * 0.4);
+
+      // 5. Next 5 Gameweeks · VORTEX FDR & Model xPts Panel (Canonical FDR colors + Model xP inside each box)
+      const fxY = curY;
+      drawCardSurface(padX, fxY, innerW, fxBlockH, 16);
+
+      ctx.fillStyle = pal.fg;
+      ctx.font = '800 17.5px "Plus Jakarta Sans", Inter, system-ui, sans-serif';
+      ctx.fillText('NEXT 5 GAMEWEEKS · VORTEX FDR & MODEL xPts', padX + 20, fxY + 29);
+
+      ctx.fillStyle = pal.muted;
+      ctx.font = '700 13px "Plus Jakarta Sans", Inter, system-ui, sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText('Official VORTEX FDR', padX + innerW - 20, fxY + 29);
+      ctx.textAlign = 'left';
 
       const bestXp5 = Math.max(-Infinity, ...activeEntries.map(e => e.agg.total_xp5 ?? -Infinity));
-      let fy = y + fxHeaderH;
+      let fy = fxY + fxHeaderH;
+      const chipH = Math.min(42, Math.max(36, fxRowH - 10));
+      const chipYOff = Math.round((fxRowH - chipH) / 2);
+
       for (let i = 0; i < n; i++) {
         const entry = activeEntries[i];
         const p = entry.player;
         const a = assets[i];
         const fxList = entry.agg.upcoming.slice(0, 5);
-        const accent = CMP_SLOT_COLORS[i % CMP_SLOT_COLORS.length];
+        const accent = pal.slotBar[i % pal.slotBar.length];
+        const midY = fy + Math.round(fxRowH / 2);
 
+        if (i > 0) {
+          ctx.strokeStyle = pal.divider;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(padX + 20, fy);
+          ctx.lineTo(padX + innerW - 20, fy);
+          ctx.stroke();
+        }
+
+        // Player dot + mini portrait + name
         ctx.fillStyle = accent;
         ctx.beginPath();
-        ctx.arc(padX + 22, fy + 24, 5, 0, Math.PI * 2);
+        ctx.arc(padX + 25, midY, 5, 0, Math.PI * 2);
         ctx.fill();
 
         if (a?.pic) {
           ctx.save();
-          roundRectPath(ctx, padX + 34, fy + 8, 28, 32, 6);
+          roundRectPath(ctx, padX + 38, midY - 16, 28, 32, 6);
           ctx.clip();
-          drawImageCover(ctx, a.pic, padX + 34, fy + 8, 28, 32);
+          drawImageCover(ctx, a.pic, padX + 38, midY - 16, 28, 32);
           ctx.restore();
         }
-        ctx.fillStyle = fg;
+        ctx.fillStyle = pal.fg;
         ctx.font = '800 16px "Plus Jakarta Sans", Inter, system-ui, sans-serif';
-        ctx.fillText(String(p.web_name || p.name).slice(0, 14), padX + 70, fy + 30);
+        ctx.fillText(String(p.web_name || p.name), padX + 75, midY + 5, 134);
 
+        // 5 Canonical VORTEX FDR Boxes WITH Model xP inside
         const chipsStart = padX + 220;
-        const xpColW = 92;
-        const chipsTotalW = W - padX - 18 - xpColW - chipsStart;
-        const chipGap = 7;
+        const xpColW = 108;
+        const chipsTotalW = W - padX - 20 - xpColW - chipsStart;
+        const chipGap = 8;
         const chipW = (chipsTotalW - chipGap * 4) / 5;
+
         for (let fi = 0; fi < 5; fi++) {
           const fx = fxList[fi];
           const cx = chipsStart + fi * (chipW + chipGap);
+          const cy = fy + chipYOff;
           const col = fdrCanvasColors(fx?.fdr);
-          roundRectPath(ctx, cx, fy + 5, chipW, 38, 7);
+          roundRectPath(ctx, cx, cy, chipW, chipH, 8);
           ctx.fillStyle = col.bg;
           ctx.fill();
+
           ctx.fillStyle = col.fg;
-          ctx.font = '800 13px "Plus Jakarta Sans", Inter, system-ui, sans-serif';
           ctx.textAlign = 'center';
-          ctx.fillText(fx ? fx.oppShortLabel : '—', cx + chipW / 2, fy + 22, chipW - 8);
+          ctx.font = '800 13.5px "Plus Jakarta Sans", Inter, system-ui, sans-serif';
+          ctx.fillText(fx ? fx.oppShortLabel : '—', cx + chipW / 2, cy + Math.round(chipH * 0.44), chipW - 10);
           if (fx) {
-            ctx.font = '700 10.5px "JetBrains Mono", monospace';
-            ctx.fillText(fx.xpts !== null ? `${fx.xpts.toFixed(1)}xP` : `GW${fx.gw}`, cx + chipW / 2, fy + 37, chipW - 8);
+            ctx.font = '700 11.5px "JetBrains Mono", monospace';
+            const xpBoxTxt = fx.xpts !== null ? `${fx.xpts.toFixed(1)} xP` : `GW ${fx.gw}`;
+            ctx.fillText(xpBoxTxt, cx + chipW / 2, cy + Math.round(chipH * 0.82), chipW - 10);
           }
         }
 
+        // Right-aligned 5-GW Model xPts Total
         const xpVal = entry.agg.total_xp5;
         const isXpBest = bestXp5 > -Infinity && xpVal !== null && Math.abs(xpVal - bestXp5) < 1e-6 && n >= 2;
-        ctx.fillStyle = isXpBest ? winFg : fg;
+        ctx.fillStyle = isXpBest ? pal.winFg : pal.fg;
         ctx.font = '800 17px "JetBrains Mono", monospace';
         ctx.textAlign = 'right';
-        ctx.fillText(xpVal !== null ? `${xpVal.toFixed(1)} xP` : '—', W - padX - 18, fy + 30);
+        ctx.fillText(xpVal !== null ? `${xpVal.toFixed(1)} xPts` : '—', padX + innerW - 20, midY + 6);
         ctx.textAlign = 'left';
         fy += fxRowH;
       }
 
-      // 5. Branded Footer
-      const footY = H - 36;
-      ctx.fillStyle = muted;
-      ctx.font = '700 18px "Plus Jakarta Sans", Inter, system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('FPL VORTEX · Live Official Premier League Intelligence', W / 2 + (logoImg ? 18 : 0), footY + 7);
-      if (logoImg && (logoImg.naturalWidth || logoImg.width) > 0) {
-        const lh = 26;
-        const lw = Math.round(((logoImg.naturalWidth || logoImg.width) / Math.max(1, logoImg.naturalHeight || logoImg.height)) * lh);
-        const textW = ctx.measureText('FPL VORTEX · Live Official Premier League Intelligence').width;
-        try { ctx.drawImage(logoImg, W / 2 - textW / 2 - lw + 6, footY - 12, Math.min(90, lw), lh); } catch (_e) {}
+      // 6. Branded Footer with Official FPL VORTEX Logo
+      const footY = H - Math.round(footerH * 0.56);
+      const footText = 'FPL VORTEX · Live Official Premier League Intelligence';
+      ctx.font = '700 16px "Plus Jakarta Sans", Inter, system-ui, sans-serif';
+      const footTextW = ctx.measureText(footText).width;
+      const footLogoSz = 26;
+      let footLogoW = 0;
+      if (logoIconImg && (logoIconImg.naturalWidth || logoIconImg.width) > 0) {
+        const iw = logoIconImg.naturalWidth || logoIconImg.width;
+        const ih = logoIconImg.naturalHeight || logoIconImg.height;
+        footLogoW = iw > ih * 1.4 ? Math.min(78, Math.round((iw / ih) * footLogoSz)) : footLogoSz;
       }
+      const combinedFootW = footLogoW ? footLogoW + 10 + footTextW : footTextW;
+      const footStartX = Math.round(W / 2 - combinedFootW / 2);
+      if (footLogoW > 0) {
+        try { ctx.drawImage(logoIconImg, footStartX, footY - footLogoSz / 2 - 4, footLogoW, footLogoSz); } catch (_e) {}
+      }
+      ctx.fillStyle = pal.muted;
       ctx.textAlign = 'left';
+      ctx.fillText(footText, footStartX + (footLogoW ? footLogoW + 10 : 0), footY + 4);
 
       return new Promise((resolve) => {
         const fallbackFromDataUrl = () => {
@@ -2878,64 +3257,105 @@
       const openSnapshotPreview = async (activeEntries, specs, timeframeLabel) => {
         const camBtn = card.querySelector('#vxCmpCamBtn');
         if (camBtn) camBtn.disabled = true;
+        let posterTheme = resolveCompareTheme(null);
+        let currentBlob = null;
+        let currentObjUrl = null;
+
         try {
-          const result = await renderComparePosterBlob(activeEntries, pos, { mode, tab, timeframeLabel, specs });
-          if (!result?.blob) throw new Error('Snapshot failed');
-          const { blob, width, height } = result;
-          const objUrl = URL.createObjectURL(blob);
+          const first = await renderComparePosterBlob(activeEntries, pos, { mode, tab, timeframeLabel, specs, theme: posterTheme });
+          if (!first?.blob) throw new Error('Snapshot failed');
+          currentBlob = first.blob;
+          currentObjUrl = URL.createObjectURL(first.blob);
+
           const { bd, card: shotCard } = mountOverlay('vxCmpShotOverlay', 'is-sub', 'vx-cmp-subcard is-shot');
-          bd._vxCleanup = () => URL.revokeObjectURL(objUrl);
+          bd._vxCleanup = () => {
+            if (currentObjUrl) {
+              try { URL.revokeObjectURL(currentObjUrl); } catch (_e) {}
+              currentObjUrl = null;
+            }
+          };
 
           const fname = `FPL-VORTEX-Compare-${activeEntries.map(e => e.player.web_name || e.player.name).join('-vs-').replace(/[^a-z0-9-]+/gi, '_')}.png`;
-          shotCard.innerHTML = `
-            <div class="vx-umodal-head">
-              <div class="vx-umodal-brand">
-                <h2 class="vx-umodal-title">Full-Page Snapshot <span class="vx-price-dot">•</span> ${width}×${height}</h2>
+
+          const drawShotModal = (width, height) => {
+            shotCard.innerHTML = `
+              <div class="vx-umodal-head">
+                <div class="vx-umodal-brand">
+                  <img class="vx-umodal-logo" src="/logo-icon.png" alt="FPL VORTEX">
+                  <div>
+                    <h2 class="vx-umodal-title">2:3 Export Preview <span class="vx-price-dot">•</span> ${width}×${height}</h2>
+                  </div>
+                </div>
+                <div class="vx-umodal-head-right">
+                  <div class="vx-cmp-seg vx-cmp-shot-themes" role="group" aria-label="Poster background theme">
+                    <button type="button" class="${posterTheme === 'dark' ? 'is-on' : ''}" data-vx-shot-theme="dark">Dark</button>
+                    <button type="button" class="${posterTheme === 'light' ? 'is-on' : ''}" data-vx-shot-theme="light">Light</button>
+                  </div>
+                  <button type="button" class="vx-umodal-close" data-vx-close-shot aria-label="Close snapshot preview" title="Close (Esc)">×</button>
+                </div>
               </div>
-              <div class="vx-umodal-head-right">
-                <button type="button" class="vx-umodal-close" data-vx-close-shot aria-label="Close snapshot preview" title="Close (Esc)">×</button>
+              <div class="vx-cmp-subbody">
+                <div class="vx-cmp-shotframe ${posterTheme === 'light' ? 'is-light-poster' : 'is-dark-poster'}">
+                  <img src="${currentObjUrl}" alt="Player comparison 2:3 full-page snapshot">
+                </div>
+                <div class="vx-cmp-shotactions">
+                  <button type="button" class="vx-cmp-exportbtn" id="vxCmpShotDownload">↓ Download 2:3 PNG</button>
+                  <button type="button" class="vx-cmp-exportbtn is-share" id="vxCmpShotShare">↗ Share Image</button>
+                </div>
               </div>
-            </div>
-            <div class="vx-cmp-subbody">
-              <div class="vx-cmp-shotframe">
-                <img src="${objUrl}" alt="Player comparison full-page snapshot">
-              </div>
-              <div class="vx-cmp-shotactions">
-                <button type="button" class="vx-cmp-exportbtn" id="vxCmpShotDownload">↓ Download PNG</button>
-                <button type="button" class="vx-cmp-exportbtn is-share" id="vxCmpShotShare">↗ Share Image</button>
-              </div>
-            </div>
-          `;
-          shotCard.querySelector('[data-vx-close-shot]')?.addEventListener('click', () => closeOverlayById('vxCmpShotOverlay'));
-          shotCard.querySelector('#vxCmpShotDownload')?.addEventListener('click', () => {
-            const a = document.createElement('a');
-            a.href = objUrl;
-            a.download = fname;
-            document.body.appendChild(a);
-            a.click();
-            a.remove();
-            if (typeof window.toast === 'function') window.toast('Full-page PNG saved');
-          });
-          shotCard.querySelector('#vxCmpShotShare')?.addEventListener('click', async () => {
-            try {
-              if (navigator.canShare && typeof File !== 'undefined') {
-                const file = new File([blob], fname, { type: 'image/png' });
-                if (navigator.canShare({ files: [file] })) {
-                  await navigator.share({ title: `FPL VORTEX ${pos} Comparison`, files: [file] });
-                  return;
+            `;
+            shotCard.querySelector('[data-vx-close-shot]')?.addEventListener('click', () => closeOverlayById('vxCmpShotOverlay'));
+            shotCard.querySelectorAll('[data-vx-shot-theme]').forEach(tbtn => {
+              tbtn.addEventListener('click', async () => {
+                const nextTheme = tbtn.dataset.vxShotTheme;
+                if (nextTheme === posterTheme) return;
+                posterTheme = nextTheme;
+                shotCard.querySelectorAll('[data-vx-shot-theme]').forEach(b => { b.disabled = true; });
+                const nextRes = await renderComparePosterBlob(activeEntries, pos, { mode, tab, timeframeLabel, specs, theme: posterTheme });
+                if (nextRes?.blob) {
+                  if (currentObjUrl) {
+                    try { URL.revokeObjectURL(currentObjUrl); } catch (_e) {}
+                  }
+                  currentBlob = nextRes.blob;
+                  currentObjUrl = URL.createObjectURL(nextRes.blob);
+                  drawShotModal(nextRes.width, nextRes.height);
+                } else {
+                  shotCard.querySelectorAll('[data-vx-shot-theme]').forEach(b => { b.disabled = false; });
                 }
+              });
+            });
+            shotCard.querySelector('#vxCmpShotDownload')?.addEventListener('click', () => {
+              const a = document.createElement('a');
+              a.href = currentObjUrl;
+              a.download = fname;
+              document.body.appendChild(a);
+              a.click();
+              a.remove();
+              if (typeof window.toast === 'function') window.toast('2:3 PNG saved');
+            });
+            shotCard.querySelector('#vxCmpShotShare')?.addEventListener('click', async () => {
+              try {
+                if (navigator.canShare && typeof File !== 'undefined' && currentBlob) {
+                  const file = new File([currentBlob], fname, { type: 'image/png' });
+                  if (navigator.canShare({ files: [file] })) {
+                    await navigator.share({ title: `FPL VORTEX ${pos} Comparison`, files: [file] });
+                    return;
+                  }
+                }
+              } catch (err) {
+                if (err && err.name === 'AbortError') return;
               }
-            } catch (err) {
-              if (err && err.name === 'AbortError') return;
-            }
-            const a = document.createElement('a');
-            a.href = objUrl;
-            a.download = fname;
-            document.body.appendChild(a);
-            a.click();
-            a.remove();
-            if (typeof window.toast === 'function') window.toast('Snapshot PNG downloaded — ready to share');
-          });
+              const a = document.createElement('a');
+              a.href = currentObjUrl;
+              a.download = fname;
+              document.body.appendChild(a);
+              a.click();
+              a.remove();
+              if (typeof window.toast === 'function') window.toast('2:3 PNG downloaded — ready to share');
+            });
+          };
+
+          drawShotModal(first.width, first.height);
         } catch (err) {
           console.warn('Compare snapshot failed:', err);
           if (typeof window.toast === 'function') window.toast('Snapshot unavailable right now');
@@ -3161,7 +3581,7 @@
           fixturesHtml = `
             <div class="vx-cmp-panel">
               <div class="vx-cmp-panelhead">
-                <h4>Next 5 Fixtures (Model xP)</h4>
+                <h4>Next 5 Gameweeks · VORTEX FDR & Model xPts</h4>
                 <span class="tiny">Official VORTEX FDR</span>
               </div>
               <div class="vx-cmp-fxrows">
@@ -3182,12 +3602,12 @@
                         if (!fx) return `<span class="vx-cmp-fxchip vfdrUnknown">—</span>`;
                         return `<span class="vx-cmp-fxchip ${fdrToneClass(fx.fdr)}" title="GW${vxEsc(fx.gw)}: ${vxEsc(fx.oppLabel)}">
                           ${vxEsc(fx.oppShortLabel)}
-                          <small>${fx.xpts !== null ? fx.xpts.toFixed(1) + 'xP' : 'GW' + fx.gw}</small>
+                          <small>${fx.xpts !== null ? fx.xpts.toFixed(1) + ' xP' : 'GW' + fx.gw}</small>
                         </span>`;
                       }).join('')}
                     </div>
                     <div class="vx-cmp-fxxp ${isBestXp ? 'is-best' : ''}">
-                      ${xp5 !== null ? xp5.toFixed(1) + ' xP' : '—'}
+                      ${xp5 !== null ? xp5.toFixed(1) + ' xPts' : '—'}
                     </div>
                   </div>`;
                 }).join('')}

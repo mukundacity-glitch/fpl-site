@@ -7503,7 +7503,7 @@ html[data-theme="light"] .vx-cmp-gwtooltip {
 
 .vx-cmp-fxrow {
   display: grid;
-  grid-template-columns: minmax(112px, 150px) minmax(0, 1fr) 64px;
+  grid-template-columns: minmax(112px, 150px) minmax(0, 1fr) 74px;
   align-items: center;
   gap: 8px;
   padding: 8px 10px;
@@ -7587,7 +7587,13 @@ html[data-theme="light"] .vx-cmp-fxxp.is-best {
 }
 
 .vx-cmp-subcard.is-shot {
-  max-width: 640px;
+  max-width: min(94vw, 660px);
+}
+
+.vx-cmp-shot-themes button {
+  min-height: 28px;
+  padding: 3px 10px;
+  font-size: 11.5px;
 }
 
 .vx-cmp-subbody {
@@ -7719,25 +7725,35 @@ html[data-theme="light"] .vx-cmp-checkitem {
 
 .vx-cmp-shotframe {
   border-radius: 12px;
-  border: 1px solid rgba(148, 163, 184, 0.22);
-  background: rgba(7, 13, 24, 0.85);
-  padding: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  background: #060C16;
+  padding: 10px;
   display: flex;
+  align-items: center;
   justify-content: center;
-  max-height: 62dvh;
-  overflow: auto;
+  max-height: calc(86dvh - 138px);
+  overflow: hidden;
 }
 
-html[data-theme="light"] .vx-cmp-shotframe {
-  background: #F1F5F9;
+html[data-theme="light"] .vx-cmp-shotframe,
+.vx-cmp-shotframe.is-light-poster {
+  background: #E2E8F0;
+}
+
+html .vx-cmp-shotframe.is-dark-poster {
+  background: #060C16;
 }
 
 .vx-cmp-shotframe img {
-  max-width: 100%;
+  width: auto;
   height: auto;
+  max-width: 100%;
+  max-height: calc(86dvh - 160px);
+  aspect-ratio: 2 / 3;
+  object-fit: contain;
   border-radius: 8px;
   display: block;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.38);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.36);
 }
 
 .vx-cmp-shotactions {
