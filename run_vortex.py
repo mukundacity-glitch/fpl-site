@@ -55,8 +55,8 @@ _HEAD_INJECT = (
     '<link rel="preconnect" href="https://fonts.googleapis.com">'
     '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
     '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">'
-    '<link rel="stylesheet" href="/design-system.css?v=12">'
-    '<script src="/enhancements.js?v=12" defer></script>'
+    '<link rel="stylesheet" href="/design-system.css?v=13">'
+    '<script src="/enhancements.js?v=13" defer></script>'
 )
 
 
@@ -324,7 +324,9 @@ def _background_prewarm():
     ]
     for target_gw in gws:
         endpoints.extend([
-            ("/api/home-rotation-fdr", f"gw={target_gw}&view=insights&weeks=10"),
+            ("/api/home-rotation-fdr", f"gw={target_gw}&view=insights&weeks=6"),
+            ("/api/home-rotation-fdr", f"gw={target_gw}&view=rolling&weeks=6"),
+            ("/api/home-competition-fdr", f"gw={target_gw}&weeks=6&interactive=1"),
             ("/api/home-rotation-fdr", f"gw={target_gw}&view=market"),
             ("/api/home-rotation-fdr", f"gw={target_gw}&view=home"),
         ])

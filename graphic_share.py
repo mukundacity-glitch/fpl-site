@@ -62,6 +62,7 @@ SHARE_CSS = r"""
 .vxShareButton svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8}
 .vxShareButton:focus-visible{outline:2px solid #61d9f1;outline-offset:2px}
 .vxShareCorner{position:absolute;right:5px;top:5px;margin:0}
+#fixtureinsights .vxDashPanelHead .vxShareButton{margin-left:0}
 #pitch .vxHomeActions .vxPitchShare{display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:5px!important;width:auto!important;min-width:34px!important;height:32px!important;padding:0 10px!important;margin:0!important;flex:0 0 auto!important;flex-shrink:0!important;font-size:12px!important;font-weight:700!important;letter-spacing:.03em!important;white-space:nowrap!important}
 #pitch .homeMatrix .vxMatrixHeading{position:relative;padding-inline:32px!important}
 #pitch .homeMatrix .vxMatrixHeading .vxShareButton{position:absolute;right:0;top:0}
@@ -173,7 +174,7 @@ function attach(){
      else continue;
    }
    if(home&&node.dataset.vxDashWeek==='other'&&!pitch)continue;
-   const head=home?(node.dataset.vxDashWeek==='other'?node.querySelector('#vxDashOther .sectionHead'):node.querySelector(':scope > .pitchHead')):node.querySelector('.sectionHead,.hpHead,.mp-sectionbar,.tp90Head,h4,h3');
+   const head=home?(node.dataset.vxDashWeek==='other'?node.querySelector('#vxDashOther .sectionHead'):node.querySelector(':scope > .pitchHead')):node.querySelector('.vxDashPanelHead .vxDashPanelTools,.sectionHead,.hpHead,.mp-sectionbar,.tp90Head,h4,h3');
    const button=document.createElement('button');button.type='button';button.className='vxShareButton';button.innerHTML=icon;button.title='Share as PNG';button.setAttribute('aria-label','Share '+titleOf(node)+' as PNG');
    button.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();openShare(node,button)});
    if(home&&homeMount&&pitch){
@@ -277,7 +278,7 @@ function makeStage(node,title){
  const width=home?visibleWidth+32:Math.min(3000,Math.max(800,visibleWidth+32,...scrollWidths));
  stage.style.cssText='position:absolute;left:-100000px;top:0;width:'+width+'px;box-sizing:border-box;background:'+(light?'#071522':'#071522')+';color:#e6f3fa;padding:16px;font:16px Arial,sans-serif;overflow:visible;pointer-events:none';
  const header=document.createElement('div');header.style.cssText='display:flex;align-items:center;gap:12px;margin-bottom:12px;padding-bottom:9px;border-bottom:1px solid #365d78';
- const logo=document.createElement('img');logo.src='/logo.png';logo.alt='FPL VORTEX';logo.style.cssText='width:68px;height:68px;object-fit:contain;filter:none';header.append(logo);
+ const logo=document.createElement('img');logo.src='/logo.png';logo.alt='FPL VORTEX';logo.style.cssText='width:auto;max-width:204px;height:68px;object-fit:contain;filter:none';header.append(logo);
  const label=document.createElement('div');const brand=document.createElement('strong');brand.textContent='FPL VORTEX';brand.style.cssText='display:block;color:#55efab;font-size:24px;font-weight:900';const sub=document.createElement('div');sub.textContent=title;sub.style.cssText='color:#d8dee9;font-size:16px;font-weight:700';label.append(brand,sub);header.append(label);
  const content=home?homeExport(node):safeClone(node);
  const foot=document.createElement('div');foot.style.cssText='margin-top:12px;border-top:1px solid #365d78;padding-top:10px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;font-size:13px;font-weight:700;color:#d8dee9;text-align:center;overflow-wrap:anywhere';

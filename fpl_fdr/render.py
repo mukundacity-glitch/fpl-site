@@ -110,23 +110,24 @@ def rolling_table(payload, weeks, assets, config, mode, interactive=False):
     """Eight-GW broadcast board: separate FDR, goals and CS columns per week."""
     from .views import next_gameweek
     current = next_gameweek(payload)
-    club_label = 'Club' if interactive else f'RANK / CLUB / {len(payload["teams"])}'
+    club_label = '<button type="button" data-sort="name" aria-label="Sort by club name">Club</button>' if interactive else f'RANK / CLUB / {len(payload["teams"])}'
     head = f'<thead><tr><th rowspan="2" scope="col" class="team">{club_label}</th>'
     for week in weeks:
         group = f' scope="colgroup" data-rotation-group="{week}"' if interactive else ''
-        label = f'GW {week}' if interactive else f'GW{week}'
+        label = (f'<button type="button" data-sort="fdr{week}" aria-label="Sort by gameweek {week} FDR">GW {week}</button>'
+                 if interactive else f'GW{week}')
         head += f'<th colspan="3" class="gw-head {"current" if week==current else ""}"{group}>{label}</th>'
     if interactive:
         head += ''.join(
-            f'<th class="avg" scope="col" rowspan="2" data-rotation-group="summary">'
+            f'<th class="avg{" summary-start" if key=="goals" else ""}" scope="col" rowspan="2" data-rotation-group="summary">'
             f'<button type="button" data-sort="{key}">{label}</button></th>'
-            for key, label in (("goals", "Total<br>goals"), ("cs", "Avg. clean<br>sheet"), ("fdr", "Avg.<br>FDR"))
+            for key, label in (("goals", "Σ<br>xG"), ("cs", "Avg<br>CS%"), ("fdr", "Avg<br>FDR"))
         ) + '</tr><tr>'
         head += ''.join(
-            f'<th scope="col" data-rotation-group="{week}">'
+            f'<th scope="col" class="{"gw-start" if key=="fdr" else ""}" data-rotation-group="{week}">'
             f'<button type="button" data-sort="{key}{week}">{label}</button></th>'
             for week in weeks
-            for key, label in (("fdr", "Fixture<br>FDR"), ("goals", "Proj.<br>goals"), ("cs", "Clean<br>sheet"))
+            for key, label in (("fdr", "FDR"), ("goals", "xG"), ("cs", "CS%"))
         )
     else:
         head += '<th class="avg summary-start" rowspan="2">AVG<br>FDR</th><th class="avg" rowspan="2">Σ<br>GOALS</th><th class="avg" rowspan="2">AVG<br>CS %</th></tr><tr>'
@@ -173,25 +174,29 @@ def rolling_table(payload, weeks, assets, config, mode, interactive=False):
 
 
 def insights_table(payload, weeks, assets):
-    """One column per week with fixture bands and a separately sortable average."""
-    captions = {"fdr": "FDR", "goals": "xG", "cs": "CS"}
+    """One column per week with Drive/fpl_fdr-style cards, sortable subheadings, and Average last."""
+    captions = (("goals", "xG"), ("cs", "CS%"), ("fdr", "FDR"))
     metric_titles = {"fdr": "Fixture difficulty", "goals": "Projected goals", "cs": "Clean-sheet odds"}
 
-    def metrics(values):
-        return '<div class="vxBoardMetrics">' + ''.join(
-            f'<span class="{metric_band(key, value)}" title="{metric_titles[key]}" '
-            f'aria-label="{metric_titles[key]} {metric_text(key, value)}">{metric_text(key, value)}</span>'
-            for key, value in values.items()
-        ) + '</div>'
-
-    head = '<th scope="col" class="team">Club</th>' + ''.join(
+    head_top = '<th rowspan="2" scope="col" class="team"><button type="button" data-sort="name" aria-label="Sort by club name">Club</button></th>' + ''.join(
         f'<th scope="col" data-rotation-group="{week}"><button type="button" data-sort="fdr{week}" '
         f'aria-label="Sort by gameweek {week} difficulty">GW {week}</button></th>' for week in weeks
     )
-    head += '<th scope="col" class="avg" data-rotation-group="summary"><b>Average</b><div class="vxBoardMetrics">' + ''.join(
-        f'<button type="button" data-sort="{key}" aria-label="Sort by average {metric_titles[key].lower()}">{label}</button>'
-        for key, label in captions.items()
-    ) + '</div></th>'
+    head_top += '<th scope="col" colspan="3" class="avg summary-start" data-rotation-group="summary">Average</th>'
+    head_sub = ''.join(
+        f'<th scope="col" class="vxSubHead" data-rotation-group="{week}">'
+        f'<div class="vxSubSortBar">'
+        f'<button type="button" data-sort="fdr{week}" aria-label="Sort GW {week} by FDR">FDR</button>'
+        f'<button type="button" data-sort="goals{week}" aria-label="Sort GW {week} by projected goals">xG</button>'
+        f'<button type="button" data-sort="cs{week}" aria-label="Sort GW {week} by clean-sheet odds">CS</button>'
+        f'</div></th>'
+        for week in weeks
+    ) + ''.join(
+        f'<th scope="col" class="avg vxSubAvg{" summary-start" if key=="goals" else ""}" data-rotation-group="summary">'
+        f'<button type="button" data-sort="{key}" aria-label="Sort by average {metric_titles[key].lower()}">{label}</button></th>'
+        for key, label in captions
+    )
+
     index = {}
     for row in payload["rows"]:
         index.setdefault((row["team_id"], row["gameweek"]), []).append(row)
@@ -200,25 +205,39 @@ def insights_table(payload, weeks, assets):
         tid, name = team["id"], html.escape(team["name"], quote=True)
         window = {week: sorted(index.get((tid, week), []), key=lambda row: row["kickoff"] or "") for week in weeks}
         fixtures = [row for games in window.values() for row in games]
-        avg = aggregate(fixtures, weeks) if fixtures else dict.fromkeys(captions)
-        attrs = ''.join(f' data-{key}="{value if value is not None else ""}"' for key, value in avg.items())
-        attrs += ''.join(
-            f' data-fdr{week}="{mean(r["overall_fdr"] for r in games) if games else ""}"'
-            for week, games in window.items()
-        )
+        avg = aggregate(fixtures, weeks) if fixtures else {k: None for k, _ in captions}
+        attrs = ''.join(f' data-{key}="{avg[key] if avg[key] is not None else ""}"' for key, _ in captions)
+        for week, games in window.items():
+            fdr_w = mean(r["overall_fdr"] for r in games) if games else None
+            goals_w = sum(r["projected_goals"] for r in games) if games else None
+            cs_w = mean(r["cs_probability"] for r in games) if games else None
+            attrs += (
+                f' data-fdr{week}="{fdr_w if fdr_w is not None else ""}"'
+                f' data-goals{week}="{goals_w if goals_w is not None else ""}"'
+                f' data-cs{week}="{cs_w if cs_w is not None else ""}"'
+            )
         badge = assets["badges"].get(str(tid))
         logo = f'<img src="{html.escape(badge, quote=True)}" alt="" loading="lazy">' if badge else ""
-        parts = [f'<tr data-team="{tid}" data-name="{name}"{attrs}><th scope="row" class="team">{logo}<span>{name}</span></th>']
+        parts = [f'<tr data-team="{tid}" data-name="{name}"{attrs}><th scope="row" class="team"><span class="rank" aria-hidden="true"></span>{logo}<span>{name}</span></th>']
         for week, games in window.items():
             cells = ''.join(
-                f'<div class="vxBoardFixture"><b>{html.escape(r["opponent"])} {html.escape(r["venue"])}</b>'
-                + metrics({"fdr": r["overall_fdr"], "goals": r["projected_goals"], "cs": r["cs_probability"]}) + '</div>'
+                f'<div class="vxFxCard">'
+                f'<div class="vxFxTop {metric_band("fdr", r["overall_fdr"])}" title="{html.escape(r["team"], quote=True)} vs {html.escape(r["opponent"], quote=True)} ({html.escape(r["venue"])}) · FDR {metric_text("fdr", r["overall_fdr"])} · xG {metric_text("goals", r["projected_goals"])} · CS {metric_text("cs", r["cs_probability"])}">'
+                f'<b>{html.escape(r["opponent"])} [{html.escape(r["venue"])}]</b>'
+                f'<span class="vxFxFdr">{metric_text("fdr", r["overall_fdr"])}</span>'
+                f'</div>'
+                f'<div class="vxFxSub">'
+                f'<span class="{metric_band("goals", r["projected_goals"])}" aria-label="Projected goals {metric_text("goals", r["projected_goals"])}">{metric_text("goals", r["projected_goals"])}</span>'
+                f'<span class="{metric_band("cs", r["cs_probability"])}" aria-label="Clean-sheet odds {metric_text("cs", r["cs_probability"])}">{metric_text("cs", r["cs_probability"])}</span>'
+                f'</div></div>'
                 for r in games
             )
             parts.append(f'<td data-rotation-group="{week}">' + (cells or '<span class="vxBoardBlank">—</span>') + '</td>')
-        parts.append('<td class="avg" data-rotation-group="summary">' + metrics(avg) + '</td></tr>')
-        body.append(''.join(parts))
-    return '<table class="rolling-grid vxTenWeekGrid"><thead><tr>' + head + '</tr></thead><tbody>' + ''.join(body) + '</tbody></table>'
+        for key, _ in captions:
+            val = avg.get(key)
+            parts.append(f'<td class="avg{" summary-start" if key=="goals" else ""} {metric_band(key, val)}" data-rotation-group="summary">{metric_text(key, val)}</td>')
+        body.append(''.join(parts) + '</tr>')
+    return '<table class="rolling-grid vxTenWeekGrid"><thead><tr>' + head_top + '</tr><tr>' + head_sub + '</tr></thead><tbody>' + ''.join(body) + '</tbody></table>'
 
 
 def table(payload: dict, weeks: list[int], assets: dict, config: dict, kind: str = 'rolling', mode: str = 'overall') -> str:
@@ -277,7 +296,7 @@ def competition_label(kind, event):
             'BREAK':'BRK'}.get(kind,'TBD')
 
 
-def calendar_table(payload, weeks, assets, config, kind, mode):
+def calendar_table(payload, weeks, assets, config, kind, mode, interactive=False):
     """Chronological match-day and recovery boards, from verified dates only."""
     rows = [r for r in payload['rows'] if r['gameweek'] in weeks and r.get('kickoff')]
     if rows:
@@ -302,21 +321,38 @@ def calendar_table(payload, weeks, assets, config, kind, mode):
                 by_day.setdefault((t['id'],day),[]).append((e['type'],e))
     if kind=='calendar':
         dates = [d for d in dates if any(k[1]==d for k in by_day)]
-    header = '<thead><tr><th class="team">RANK / CLUB / '+str(len(payload['teams']))+'</th>'
-    for d in dates:
-        gws=sorted({r['gameweek'] for r in rows if instant(r['kickoff']).date()==d})
-        head=' / '.join('GW'+str(g) for g in gws) if gws else 'CUP/EUR'
-        header+=f'<th>{d:%d.%m}<br>{head}</th>'
-    if not dates:
-        header+='<th>DATES UNAVAILABLE</th>'
+    if interactive:
+        header = '<thead><tr><th class="team" scope="col"><button type="button" data-sort="name" aria-label="Sort by club name">Club</button></th>'
+        for idx, d in enumerate(dates):
+            gws = sorted({r['gameweek'] for r in rows if instant(r['kickoff']).date()==d})
+            head = ' / '.join('GW'+str(g) for g in gws) if gws else 'CUP/EUR'
+            header += f'<th scope="col"><button type="button" data-sort="d{idx}" aria-label="Sort by {d:%d.%m}">{d:%d.%m}<br><small>{head}</small></button></th>'
+        if not dates:
+            header += '<th scope="col">DATES UNAVAILABLE</th>'
+        header += '<th class="avg summary-start" scope="col"><button type="button" data-sort="fdr" aria-label="Sort by average FDR">Avg<br>FDR</button></th>'
+    else:
+        header = '<thead><tr><th class="team">RANK / CLUB / '+str(len(payload['teams']))+'</th>'
+        for d in dates:
+            gws=sorted({r['gameweek'] for r in rows if instant(r['kickoff']).date()==d})
+            head=' / '.join('GW'+str(g) for g in gws) if gws else 'CUP/EUR'
+            header+=f'<th>{d:%d.%m}<br>{head}</th>'
+        if not dates:
+            header+='<th>DATES UNAVAILABLE</th>'
     body=[]
     for rank,t in enumerate(ordered_teams(payload,weeks,'rolling',mode),1):
         badge=assets['badges'].get(str(t['id']))
         logo=f'<img src="{badge}" alt="">' if badge else ''
         name=html.escape(t['name'])
         teamrows=[r for r in rows if r['team_id']==t['id']]
-        avg=mean(r['overall_fdr'] for r in teamrows) if teamrows else 99
-        line=f'<tr data-team="{t["id"]}" data-name="{html.escape(t["name"],quote=True)}" data-fdr="{avg}" data-goals="0" data-cs="0"><th class="team" scope="row"><span class="rank">{rank:02d}</span>{logo}<span>{name}</span></th>'
+        avg_val=mean(r['overall_fdr'] for r in teamrows) if teamrows else None
+        avg=avg_val if avg_val is not None else 99
+        day_attrs = ''
+        if interactive:
+            for idx, d in enumerate(dates):
+                pl_vals = [rating(r, mode) for k, r in by_day.get((t['id'], d), []) if k == 'PL' and rating(r, mode) is not None]
+                d_val = mean(pl_vals) if pl_vals else (8 if by_day.get((t['id'], d)) else '')
+                day_attrs += f' data-d{idx}="{d_val}"'
+        line=f'<tr data-team="{t["id"]}" data-name="{html.escape(t["name"],quote=True)}" data-fdr="{avg_val if interactive and avg_val is not None else ("" if interactive else avg)}" data-goals="0" data-cs="0"{day_attrs}><th class="team" scope="row"><span class="rank">{rank:02d}</span>{logo}<span>{name}</span></th>'
         matchdays=sorted(d for d in dates if any(k not in ('INTERNATIONAL','BREAK') for k,r in by_day.get((t['id'],d),[])))
         for d in dates:
             items=by_day.get((t['id'],d),[])
@@ -367,8 +403,10 @@ def calendar_table(payload, weeks, assets, config, kind, mode):
                 line+=f'<td class="day blank" title="{tip}">{label}</td>'
         if not dates:
             line+='<td class="blank">DATE TBC</td>'
+        if interactive:
+            line+=f'<td class="avg summary-start {metric_band("fdr", avg_val)}">{metric_text("fdr", avg_val)}</td>'
         body.append(line+'</tr>')
-    return '<table class="date-grid">'+header+'</tr></thead><tbody>'+''.join(body)+'</tbody></table>'
+    return '<table class="date-grid calendar-grid">'+header+'</tr></thead><tbody>'+''.join(body)+'</tbody></table>'
 
 
 def page(payload: dict, weeks: list[int], assets: dict, config: dict, *, kind: str = 'rolling', capture: bool = False, title: str = '', width: int | None = None, height: int | None = None) -> str:

@@ -12,12 +12,15 @@ ALLOWED = ("EUROPE", "FA_CUP", "LEAGUE_CUP", "CHAMPIONSHIP", "INTERNATIONAL",
            "CLUB_WORLD_CUP", "COMMUNITY_SHIELD", "BREAK")
 
 
-def render_window(payload, fixtures, teams, start, now=None, *, canonical_verified=None):
+def render_window(payload, fixtures, teams, start, now=None, *, canonical_verified=None, count=None, interactive=False):
     """Validate the same canonical fixture sides used by the planner before rendering."""
     now = now or datetime.now(timezone.utc)
     if type(start) is not int or not 1 <= start <= 38:
         raise ValueError("Invalid gameweek")
-    weeks = list(range(start, min(start + 5, 39)))
+    count = 5 if count is None else count
+    if type(count) is not int or not 1 <= count <= 10:
+        raise ValueError("Invalid fixture window size")
+    weeks = list(range(start, min(start + count, 39)))
     verified = canonical_verified if canonical_verified is not None else site_fdr.validated_rows(payload, fixtures, teams, now)
     expected = {(int(f["id"]), int(f[side]))
                 for f in fixtures if f.get("event") in weeks
@@ -53,19 +56,20 @@ def render_window(payload, fixtures, teams, start, now=None, *, canonical_verifi
                for t in roster}}
     data = {"rows": rows, "teams": roster,
             "supplemental_schedule": schedule or {"events": [], "complete_club_coverage": []}}
-    html = calendar_table(data, weeks, assets, {}, "calendar", "overall")
+    html = calendar_table(data, weeks, assets, {}, "calendar", "overall", interactive=interactive)
     return {"weeks": weeks, "html": html, "as_of": payload["as_of_utc"],
             "schedule_status": status, "schedule_available": schedule is not None,
             "source": payload.get("source",site_fdr.SOURCE)}
 
 
-async def home_calendar(start):
+async def home_calendar(start, *, count=None, interactive=False):
     import asyncio
     import FPL_VORTEX_9_1_0 as vortex
     boot, fixtures = await asyncio.gather(vortex.bootstrap(), vortex.fixtures())
     _, teams = vortex.maps(boot)
-    payload,verified=await _canonical_payload(boot,fixtures,teams,start,5,include_supplemental=True)
-    return render_window(payload,fixtures,teams,start,canonical_verified=verified)
+    horizon = 5 if count is None else count
+    payload,verified=await _canonical_payload(boot,fixtures,teams,start,horizon,include_supplemental=True)
+    return render_window(payload,fixtures,teams,start,canonical_verified=verified,count=horizon,interactive=interactive)
 
 
 def render_rotation(payload, fixtures, teams, start, now=None, *, canonical_verified=None, insights=False, count=None):
@@ -73,7 +77,7 @@ def render_rotation(payload, fixtures, teams, start, now=None, *, canonical_veri
     now = now or datetime.now(timezone.utc)
     if type(start) is not int or not 1 <= start <= 38:
         raise ValueError("Invalid gameweek")
-    count = (count or 10) if insights else 6
+    count = (count or 10) if insights else (count or 6)
     if type(count) is not int or not 1 <= count <= 10:
         raise ValueError("Invalid fixture window size")
     weeks = list(range(start, min(start + count, 39)))
@@ -105,8 +109,9 @@ async def home_rotation(start, *, insights=False, count=None):
     import FPL_VORTEX_9_1_0 as vortex
     boot, fixtures = await asyncio.gather(vortex.bootstrap(), vortex.fixtures())
     _, teams = vortex.maps(boot)
-    payload,verified=await _canonical_payload(boot,fixtures,teams,start,(count or 10) if insights else 6)
-    return render_rotation(payload,fixtures,teams,start,canonical_verified=verified,insights=insights,count=count)
+    horizon = (count or 10) if insights else (count or 6)
+    payload,verified=await _canonical_payload(boot,fixtures,teams,start,horizon)
+    return render_rotation(payload,fixtures,teams,start,canonical_verified=verified,insights=insights,count=horizon)
 
 
 async def home_match_forecast(gameweek):

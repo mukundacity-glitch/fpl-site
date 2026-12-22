@@ -125,9 +125,8 @@
     const brand = document.createElement('div');
     brand.className = 'vx-sb-head';
     brand.innerHTML = `
-      <a href="#pitch" class="vx-sb-brand" aria-label="FPL VORTEX Home">
-        <img src="/logo-icon.png" alt="FPL VORTEX" class="vx-sb-icon" width="46" height="46">
-        <span class="vx-sb-wordmark">FPL VORTEX</span>
+      <a href="#pitch" class="vx-sb-brand" aria-label="Home">
+        <img src="/1.png" alt="FPL VORTEX" class="vx-sb-banner" width="2172" height="724" decoding="async">
       </a>
       <button type="button" class="vx-sb-collapse" id="vxSidebarToggle" title="Toggle sidebar" aria-label="Collapse sidebar">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
@@ -213,7 +212,7 @@
       const lockup = header.querySelector('.vxBrandLockup');
       if (lockup && lockup.dataset.vxUpgraded !== '1') {
         lockup.dataset.vxUpgraded = '1';
-        lockup.innerHTML = `<img class="vx-mobile-icon" src="/logo-icon.png" alt="FPL VORTEX" width="44" height="44" decoding="async"><span class="vx-sb-wordmark vx-mobile-wordmark">FPL VORTEX</span>`;
+        lockup.innerHTML = `<img class="vx-mobile-banner" src="/1.png" alt="FPL VORTEX" width="2172" height="724" decoding="async">`;
       }
       let ctx = document.getElementById('vxWorkspaceTitle');
       if (!ctx) {
@@ -224,7 +223,7 @@
         if (actions) header.insertBefore(ctx, actions);
         else header.appendChild(ctx);
       }
-      const nextTitle = PAGE_TITLES[activeId] || NAV_LABELS[activeId] || 'FPL VORTEX';
+      const nextTitle = PAGE_TITLES[activeId] || NAV_LABELS[activeId] || 'Home';
       if (ctx.textContent !== nextTitle) ctx.textContent = nextTitle;
     }
   }
@@ -568,7 +567,7 @@
         }
         if (typeof window.vxInsightsWeek === 'function' && typeof window.vxDashFdrLoad === 'function') {
           const wk = window.vxInsightsWeek();
-          if (wk != null) window.vxDashFdrLoad(wk, 10, `${wk}:10`, false);
+          if (wk != null) window.vxDashFdrLoad(wk, 6, `insights:${wk}:6`, false, 'insights');
         }
       } catch (_e) {}
     };

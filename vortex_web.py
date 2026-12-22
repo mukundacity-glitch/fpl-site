@@ -590,8 +590,8 @@ function insXp(p,n){return horizonXP(p,n)}
         '<link rel="preconnect" href="https://fonts.googleapis.com">'
         '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
         '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">'
-        '<link rel="stylesheet" href="/design-system.css?v=12">'
-        '<script src="/enhancements.js?v=12" defer></script>'
+        '<link rel="stylesheet" href="/design-system.css?v=13">'
+        '<script src="/enhancements.js?v=13" defer></script>'
     )
     if '</head>' in page and '/design-system.css' not in page:
         page = page.replace('</head>', ui_head + '</head>', 1)
@@ -682,6 +682,7 @@ async def home_fixture_feed(gameweek=None):
     if not any(e.get("deadline_time") for e in events):
         next_week = next((e["id"] for e in events if e.get("is_next")), None)
     return {"gameweek": gameweek, "current_gameweek": current_week, "next_gameweek": next_week,
+            "deadline_time": next((e.get("deadline_time") for e in events if e.get("id") == gameweek), None),
             "fixtures": fixtures, "teams": teams,
             "fetched_at": stamp or None, "stale": not stamp or time.time() - stamp > 180,
             "source": "Official FPL"}
@@ -781,9 +782,12 @@ def app(environ, start_response):
             _fpath = _ui_dir / _fname
             if _fpath.is_file():
                 return _response(environ, start_response, 200, _fpath.read_bytes(), _ctype, cache_control=_cc)
-        if path in ("/1.png", "/logo.png"):
-            logo = Path(__file__).with_name("1.png").read_bytes()
-            return _response(environ, start_response, 200, logo, "image/png")
+        if path in ("/1.png", "/logo.png", "/public/assets/aistudio/1_f8d802d1.png", "/assets/aistudio/1_f8d802d1.png"):
+            _root = Path(__file__).resolve().parent
+            _logo_path = _root / "public" / "assets" / "aistudio" / "1_f8d802d1.png"
+            if not _logo_path.is_file():
+                _logo_path = _root / "1.png"
+            return _response(environ, start_response, 200, _logo_path.read_bytes(), "image/png")
         if path in home_premium.home_chip_images().values() and method in ("GET", "HEAD"):
             image = Path(__file__).resolve().parent / "assets" / "chips" / path.rsplit("/", 1)[-1]
             if not image.is_file():
@@ -874,10 +878,10 @@ def app(environ, start_response):
             home = params.get("view") == ["home"]
             market = params.get("view") == ["market"]
             raw_start = params.get("gw", [])
-            raw_count = params.get("weeks", ["10"])
+            raw_count = params.get("weeks", ["6"])
             if len(raw_start) != 1 or not re.fullmatch(r"[1-9]\d?", raw_start[0]) or not 1 <= int(raw_start[0]) <= 38:
                 return err(400, "Invalid gameweek.")
-            if insights and (len(raw_count) != 1 or not re.fullmatch(r"[1-9]|10", raw_count[0])):
+            if not home and not market and (len(raw_count) != 1 or not re.fullmatch(r"[1-9]|10", raw_count[0])):
                 return err(400, "Choose from 1 to 10 gameweeks.")
             from vortex_math_bridge import EditionUnavailable
             try:
@@ -888,7 +892,7 @@ def app(environ, start_response):
                     result = asyncio.run(site_competitions.home_match_forecast(start))
                 else:
                     result = asyncio.run(site_competitions.home_rotation(
-                        start, insights=insights, count=int(raw_count[0]) if insights else None))
+                        start, insights=insights, count=int(raw_count[0])))
             except EditionUnavailable as exc:
                 return _response(environ,start_response,503,json.dumps({
                     "error":exc.diagnostic["reason"],"diagnostics":[exc.diagnostic]}).encode())
@@ -910,10 +914,16 @@ def app(environ, start_response):
                 return err(502, "Official FPL deadline unavailable.")
         if path == "/api/home-competition-fdr" and method in ("GET", "HEAD"):
             try:
-                start = int(parse_qs(query).get("gw", ["0"])[0])
+                qs = parse_qs(query, keep_blank_values=True)
+                start = int(qs.get("gw", ["0"])[0])
                 if not 1 <= start <= 38:
                     return err(400, "Invalid gameweek.")
-                result = asyncio.run(site_competitions.home_calendar(start))
+                raw_weeks = qs.get("weeks", [])
+                if raw_weeks and (len(raw_weeks) != 1 or not re.fullmatch(r"[1-9]|10", raw_weeks[0])):
+                    return err(400, "Choose from 1 to 10 gameweeks.")
+                count = int(raw_weeks[0]) if raw_weeks else None
+                interactive = qs.get("interactive", ["0"])[0] == "1"
+                result = asyncio.run(site_competitions.home_calendar(start, count=count, interactive=interactive))
             except Exception:
                 return err(502, "Fresh canonical all-competitions FDR unavailable.")
             return _cached_ok(json.dumps(result, ensure_ascii=False, separators=(",", ":")).encode())

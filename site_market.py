@@ -191,12 +191,14 @@ def board_for_week(gameweek, boot, fixtures, now=None):
         payload = json.loads(site_fdr.DEFAULT_FEED.read_text(encoding="utf-8"))
     if "market_intelligence" in payload:
         try:
-            return _verify(_from_feed(payload, schedule, now), gameweek, season, deadline, schedule, teams, now)
+            verified = _verify(_from_feed(payload, schedule, now), gameweek, season, deadline, schedule, teams, now)
+            return {**verified, "deadline_time": events[gameweek].get("deadline_time")}
         except (KeyError, TypeError, ValueError):
             pass
     fallback = _from_forecast_rows(payload, gameweek, schedule, teams, now)
     fallback["season"] = season
-    return _verify(fallback, gameweek, season, deadline, schedule, teams, now)
+    verified = _verify(fallback, gameweek, season, deadline, schedule, teams, now)
+    return {**verified, "deadline_time": events[gameweek].get("deadline_time")}
 
 
 async def home_market_board(gameweek):
