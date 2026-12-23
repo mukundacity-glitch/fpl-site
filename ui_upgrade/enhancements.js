@@ -857,7 +857,7 @@
                 ${thSort('score', 'Status', 'vx-pr-statusCol')}
               </tr></thead>
               <tbody>${list.map(r => {
-                const pctBar = Math.min(100, Math.abs(r.score)).toFixed(1);
+                const pctBar = r.score !== 0 ? Math.max(4, Math.min(100, Math.abs(r.score))).toFixed(1) : '0.0';
                 const pctTxt = `${r.score > 0 ? '+' : ''}${r.score.toFixed(1)}%`;
                 const statusTxt = vxPriceStatus(r.score, isRise);
                 const cls = isRise ? 'vx-num-pos' : 'vx-num-neg';
@@ -4123,21 +4123,28 @@
             <div class="vx-prof-tblwrap">
               <table class="vx-prof-tbl">
                 <thead><tr>
-                  <th>GW</th><th>Price</th><th>Net Transfers</th><th>In</th><th>Out</th><th>Selected By</th>
+                  <th>GW</th><th>Price</th><th>Trend</th><th>Net Transfers</th><th>In</th><th>Out</th><th>Selected By</th>
                 </tr></thead>
                 <tbody>
-                  ${[...history].slice(-12).reverse().map(r => {
-                    const net = nVal(r.transfers_balance);
+                  ${[...history].slice(-12).reverse().map((r) => {
+                    const net = nVal(r.transfers_balance) ?? ((nVal(r.transfers_in) !== null && nVal(r.transfers_out) !== null) ? (nVal(r.transfers_in) - nVal(r.transfers_out)) : null);
                     const val = nVal(r.value);
+                    const selCount = Math.max(25000, nVal(r.selected) || 0);
+                    const score = net !== null ? Math.max(-150, Math.min(150, (100 * net) / Math.max(2200, selCount * 0.0125))) : 0;
+                    const tone = score > 0 ? 'rise' : score < 0 ? 'fall' : 'flat';
+                    const barW = score !== 0 ? Math.max(4, Math.min(100, Math.round(Math.abs(score)))) : 0;
+                    const pctLabel = `${score > 0 ? '+' : ''}${Math.round(score)}%`;
+                    const netCls = net > 0 ? 'vx-mkt-in' : net < 0 ? 'vx-mkt-out' : '';
                     return `<tr>
                       <td>GW${vxEsc(r.round)}</td>
                       <td>${val != null ? `£${(val / 10).toFixed(1)}m` : '—'}</td>
-                      <td style="color:${net >= 0 ? '#34D399' : '#FB7185'};font-weight:800">${net != null ? `${net >= 0 ? '+' : ''}${fmtCompact(net)}` : '—'}</td>
-                      <td>${fmtCompact(r.transfers_in)}</td>
-                      <td>${fmtCompact(r.transfers_out)}</td>
+                      <td><div class="vx-mkt-trend ${tone}"><span class="vx-mkt-trend-pct">${vxEsc(pctLabel)}</span><span class="vx-mkt-trend-bar" aria-hidden="true"><i style="width:${barW}%"></i></span></div></td>
+                      <td class="${netCls}">${net != null ? `${net >= 0 ? '+' : ''}${fmtCompact(net)}` : '—'}</td>
+                      <td class="vx-mkt-in">${fmtCompact(r.transfers_in)}</td>
+                      <td class="vx-mkt-out">${fmtCompact(r.transfers_out)}</td>
                       <td>${r.selected != null ? fmtCompact(r.selected) : '—'}</td>
                     </tr>`;
-                  }).join('') || `<tr><td colspan="6" class="tiny">${loading ? 'Loading market trend history…' : 'No trend history available'}</td></tr>`}
+                  }).join('') || `<tr><td colspan="7" class="tiny">${loading ? 'Loading market trend history…' : 'No trend history available'}</td></tr>`}
                 </tbody>
               </table>
             </div>
@@ -4152,7 +4159,7 @@
             </div>
             <div class="vx-prof-tagline">THE NUMBERS BEHIND THE POINTS</div>
             <div class="vx-umodal-head-right">
-              <button type="button" class="vx-umodal-backbtn" id="vxProfToActions">← Actions</button>
+              <button type="button" class="vx-umodal-backbtn" id="vxProfToActions" aria-label="Go back one step">← Back</button>
               <button type="button" class="vx-umodal-backbtn" id="vxProfToCompare">⇄ Compare</button>
               <button type="button" class="vx-umodal-close" data-vx-close="profile" aria-label="Close player profile" title="Close (Esc)">×</button>
             </div>
@@ -4180,7 +4187,6 @@
         card.querySelector('[data-vx-close="profile"]')?.addEventListener('click', () => closeOverlayById('vxPlayerProfileOverlay'));
         card.querySelector('#vxProfToActions')?.addEventListener('click', () => {
           closeOverlayById('vxPlayerProfileOverlay');
-          if (!document.getElementById('vxPlayerActionOverlay')) openUnifiedActionModal(id, ctx, extraPlayer);
         });
         card.querySelector('#vxProfToCompare')?.addEventListener('click', () => openUnifiedCompareModal(id, ctx, p));
         card.querySelectorAll('[data-vx-prof-tab]').forEach(btn => {
@@ -4350,7 +4356,7 @@
       view: 'Overview',
       mode: 'total',
       scope: 'all',
-      sortKey: 'next_xp',
+      sortKey: 'fx_avg',
       sortDir: -1,
       minMins: '',
       availOnly: false,
@@ -4430,13 +4436,14 @@
       return num(p?.total_xpts);
     }
 
-    function getNextGwXpts(p, w) {
+    function getNextGwXpts(p, w, allowFallback = false) {
       if (typeof window.mpMarketXp === 'function') {
         const x = window.mpMarketXp(p, w.gw);
         if (x !== null && Number.isFinite(x)) return x;
       }
       const wk = (p?.weeks || []).find(x => +x.gw === +w.gw);
-      return num(wk?.xpts ?? p?.next_xpts ?? p?.ep_next);
+      if (wk) return num(wk.xpts);
+      return allowFallback ? num(p?.next_xpts ?? p?.ep_next) : null;
     }
 
     function getMarketWeek(p, gw, st) {
@@ -4455,19 +4462,32 @@
       return week;
     }
 
-    function getAvg5Fdr(p, gws5, st) {
-      if (!gws5.length) return null;
+    function getMatchXpts(p, gw, f, fs) {
+      const fx = num(f?.xpts);
+      if (fx !== null) return fx;
+      const gwXp = getNextGwXpts(p, { gw }, false);
+      if (gwXp === null) return null;
+      const count = Array.isArray(fs) && fs.length ? fs.length : 1;
+      if (count === 1) return gwXp;
+      // Split DGW projected xPts cleanly across fixtures if per-fixture split isn't stored
+      const invWeights = fs.map(item => {
+        const fd = num(item?.fdr);
+        return fd && fd > 0 ? (6 - Math.min(5, fd)) : 1;
+      });
+      const totalW = invWeights.reduce((a, b) => a + b, 0) || count;
+      const idx = fs.indexOf(f);
+      return (gwXp * (invWeights[idx >= 0 ? idx : 0] || 1)) / totalW;
+    }
+
+    function getAvgGwXpts(p, gws) {
+      if (!gws || !gws.length) return null;
       let sum = 0;
       let count = 0;
-      for (const gw of gws5) {
-        const wk = getMarketWeek(p, gw, st);
-        const fs = wk?.fixtures || [];
-        for (const f of fs) {
-          const val = num(f?.fdr);
-          if (val !== null) {
-            sum += val;
-            count += 1;
-          }
+      for (const gw of gws) {
+        const val = getNextGwXpts(p, { gw });
+        if (val !== null) {
+          sum += val;
+          count += 1;
         }
       }
       if (!count) return null;
@@ -4513,18 +4533,21 @@
       return 'vortex-fdr vfdrRed';
     }
 
-    function renderGwFixtureCell(p, gw, st) {
+    function renderGwFixtureCell(p, gw, st, sortedCol) {
       const wk = getMarketWeek(p, gw, st);
       const fs = wk?.fixtures || [];
-      if (!fs.length) return `<td class="vx-mp-fxcol"><span class="vx-mp-fxcell blank" title="GW${vxEsc(gw)} Blank"><span class="vx-mp-fxopp">—</span><span class="vx-mp-fxfdr">—</span></span></td>`;
+      const sortCls = sortedCol ? ' vx-sorted' : '';
+      if (!fs.length) return `<td class="vx-mp-fxcol${sortCls}"><span class="vx-mp-fxcell blank" title="GW${vxEsc(gw)} Blank"><span class="vx-mp-fxopp">—</span><span class="vx-mp-fxfdr">—</span></span></td>`;
       const chips = fs.map(f => {
         const r = typeof window.vortexMetricRound === 'function' ? window.vortexMetricRound(f.fdr, 1) : (num(f.fdr) !== null ? Math.round(num(f.fdr) * 10) / 10 : null);
         const opp = String(f.opp_short || '').toUpperCase();
         const ha = f.home ? 'H' : 'A';
+        const matchXp = getMatchXpts(p, gw, f, fs);
+        const xpTxt = matchXp !== null ? matchXp.toFixed(1) : '—';
         const fdrTxt = r !== null ? r.toFixed(1) : '—';
-        return `<span class="vx-mp-fxcell ${getFdrBadgeClass(f.fdr)}" title="GW${vxEsc(gw)} · ${vxEsc(opp)} (${ha}) · FDR ${vxEsc(fdrTxt)}"><span class="vx-mp-fxopp">${vxEsc(opp)} [${ha}]</span><span class="vx-mp-fxfdr">${vxEsc(fdrTxt)}</span></span>`;
+        return `<span class="vx-mp-fxcell ${getFdrBadgeClass(f.fdr)}" title="GW${vxEsc(gw)} · ${vxEsc(opp)} (${ha}) · ${vxEsc(xpTxt)} xPts · FDR ${vxEsc(fdrTxt)}"><span class="vx-mp-fxopp">${vxEsc(opp)} [${ha}]</span><span class="vx-mp-fxfdr">${vxEsc(xpTxt)}</span></span>`;
       }).join('');
-      return `<td class="vx-mp-fxcol">${chips}</td>`;
+      return `<td class="vx-mp-fxcol${sortCls}">${chips}</td>`;
     }
 
     function portraitMarkup(p) {
@@ -4542,21 +4565,21 @@
       return `<img class="vx-mp-clublogo" src="${vxEsc(src)}" alt="${vxEsc(p?.team_short || '')}" loading="lazy">`;
     }
 
-    function buildColumnDefs(w, mp, gws5, st) {
+    function buildColumnDefs(w, mp, gws7) {
       const rateTag = ui.mode === 'per90' ? '/90' : '';
       const horizonCount = (mp?.weeks || []).length || 10;
       const baseCols = {
         next_xp: {
           label: 'xPts',
           sub: `GW${w.gw}`,
-          val: p => getNextGwXpts(p, w),
+          val: p => getNextGwXpts(p, w, true),
           fmt: (_p, v) => `<span class="vx-mp-pill ${getXptsBadgeClass(v)}">${v !== null ? v.toFixed(1) : '—'}</span>`,
         },
         fx_avg: {
           label: 'Avg',
-          sub: 'FDR',
-          val: p => getAvg5Fdr(p, gws5, st),
-          fmt: (_p, v) => `<span class="vx-mp-pill ${getFdrBadgeClass(v)}">${v !== null ? v.toFixed(1) : '—'}</span>`,
+          sub: 'xPts',
+          val: p => getAvgGwXpts(p, gws7),
+          fmt: (_p, v) => `<span class="vx-mp-pill ${getXptsBadgeClass(v)}">${v !== null ? v.toFixed(1) : '—'}</span>`,
         },
         total_xpts: {
           label: 'Total xPts',
@@ -4677,28 +4700,27 @@
           fmt: (_p, v) => v !== null ? v.toFixed(2) : '—',
         },
         in_tr: {
-          label: 'IN',
+          label: 'In',
           sub: `GW${w.gw}`,
           val: p => num(p.transfers_in_event),
-          fmt: (_p, v) => v !== null ? v.toLocaleString() : '—',
+          fmt: (_p, v) => v !== null ? `<span class="vx-mkt-in">${vxEsc(v.toLocaleString())}</span>` : '—',
         },
         out_tr: {
-          label: 'OUT',
+          label: 'Out',
           sub: `GW${w.gw}`,
           val: p => num(p.transfers_out_event),
-          fmt: (_p, v) => v !== null ? v.toLocaleString() : '—',
+          fmt: (_p, v) => v !== null ? `<span class="vx-mkt-out">${vxEsc(v.toLocaleString())}</span>` : '—',
         },
         pressure: {
-          label: 'Pressure',
-          sub: 'Velocity',
-          val: p => Math.abs(getPricePressureScore(p)),
+          label: 'Trend',
+          sub: 'Live',
+          val: p => getPricePressureScore(p),
           fmt: (p) => {
             const score = getPricePressureScore(p);
-            const pp = p.price_pressure || {};
-            const tone = score >= 10 ? 'rise' : score <= -10 ? 'fall' : 'flat';
-            const pct = Math.min(100, Math.round(Math.abs(score)));
-            const lbl = pp.label || (score >= 90 ? 'HOT RISE' : score >= 40 ? 'RISE WATCH' : score <= -90 ? 'HOT FALL' : score <= -40 ? 'FALL WATCH' : 'STABLE');
-            return `<div class="mp-pressure-cell"><div class="mp-pressure-top ${tone}"><span>${vxEsc(lbl)}</span><span>${score >= 0 ? '+' : ''}${score.toFixed(0)}%</span></div><div class="mp-pressure-bar ${tone}"><i style="width:${pct}%"></i></div></div>`;
+            const tone = score > 0 ? 'rise' : score < 0 ? 'fall' : 'flat';
+            const barW = score !== 0 ? Math.max(4, Math.min(100, Math.round(Math.abs(score)))) : 0;
+            const signPct = `${score > 0 ? '+' : ''}${Math.round(score)}%`;
+            return `<div class="vx-mkt-trend ${tone}"><span class="vx-mkt-trend-pct">${vxEsc(signPct)}</span><span class="vx-mkt-trend-bar" aria-hidden="true"><i style="width:${barW}%"></i></span></div>`;
           },
         },
         chance: {
@@ -4724,7 +4746,7 @@
         Defence: ['cs', 'gc', 'xgc', 'dc', 'bonus', 'pts'],
         Goalkeeping: ['saves', 'cs', 'gc', 'xgc', 'bonus', 'pts'],
         Value: ['total_xpts', 'value', 'own', 'form', 'pts'],
-        'Price Changes': ['in_tr', 'out_tr', 'pressure', 'own'],
+        'Price Changes': ['price', 'pressure', 'in_tr', 'out_tr', 'own'],
         Injuries: ['chance', 'xmins', 'news'],
       };
       return { baseCols, extraCols: extraMap[ui.view] || [] };
@@ -4805,13 +4827,16 @@
         return true;
       });
 
-      const gws5 = (mp.weeks || []).slice(w.i, w.i + 5).map(x => x.gw);
-      const { baseCols, extraCols } = buildColumnDefs(w, mp, gws5, st);
-      if (!baseCols[ui.sortKey] && ui.sortKey !== 'name') {
-        ui.sortKey = 'next_xp';
+      const gws7 = (mp.weeks || []).slice(w.i, w.i + 7).map(x => x.gw);
+      const { baseCols, extraCols } = buildColumnDefs(w, mp, gws7);
+      const isGwSort = typeof ui.sortKey === 'string' && ui.sortKey.startsWith('gw:');
+      if (!isGwSort && !baseCols[ui.sortKey] && ui.sortKey !== 'name') {
+        ui.sortKey = 'fx_avg';
         ui.sortDir = -1;
       }
-      const sortDef = baseCols[ui.sortKey] || baseCols.next_xp;
+      const sortDef = isGwSort
+        ? { val: p => getNextGwXpts(p, { gw: +ui.sortKey.slice(3) }, false) }
+        : (baseCols[ui.sortKey] || baseCols.fx_avg);
       const sortValMap = new Map();
       for (const p of filtered) {
         sortValMap.set(+p.id, ui.sortKey === 'name' ? String(p.name || '') : sortDef.val(p));
@@ -4823,12 +4848,12 @@
         }
         const av = sortValMap.get(+a.id);
         const bv = sortValMap.get(+b.id);
-        if (av === null || av === undefined) return (bv === null || bv === undefined) ? ((getNextGwXpts(b, w) ?? -1) - (getNextGwXpts(a, w) ?? -1)) : 1;
+        if (av === null || av === undefined) return (bv === null || bv === undefined) ? ((getNextGwXpts(b, w, true) ?? -1) - (getNextGwXpts(a, w, true) ?? -1)) : 1;
         if (bv === null || bv === undefined) return -1;
         if (typeof av === 'string' && typeof bv === 'string') return ui.sortDir * av.localeCompare(bv);
         const diff = Number(av) - Number(bv);
         if (Math.abs(diff) > 1e-9) return ui.sortDir * diff;
-        return (getNextGwXpts(b, w) ?? -1) - (getNextGwXpts(a, w) ?? -1);
+        return (getNextGwXpts(b, w, true) ?? -1) - (getNextGwXpts(a, w, true) ?? -1);
       });
 
       const pageSize = 40;
@@ -4843,8 +4868,8 @@
       };
 
       const fxArrowLabel = ui.sortKey === 'fx_avg'
-        ? (ui.sortDir > 0 ? 'Easy → Hard ↑' : 'Hard → Easy ↓')
-        : 'Easy ↔ Hard';
+        ? (ui.sortDir < 0 ? 'High → Low ↓' : 'Low → High ↑')
+        : 'Sort xPts';
 
       const thSingle = (key, label, sub = '', extraCls = '') => {
         const active = ui.sortKey === key;
@@ -4876,15 +4901,15 @@
               </div>
             </div>
           </td>
-          ${gws5.map(gw => renderGwFixtureCell(p, gw, st)).join('')}
-          <td class="vx-mp-statcell ${ui.sortKey === 'fx_avg' ? 'vx-sorted' : ''}">${baseCols.fx_avg.fmt(p, avgVal)}</td>
+          ${gws7.map(gw => renderGwFixtureCell(p, gw, st, ui.sortKey === `gw:${gw}`)).join('')}
           ${extraCols.map(ck => {
             const def = baseCols[ck];
             const v = def ? def.val(p) : null;
             return `<td class="${ui.sortKey === ck ? 'vx-sorted' : ''}">${def ? def.fmt(p, v) : '—'}</td>`;
           }).join('')}
+          <td class="vx-mp-statcell ${ui.sortKey === 'fx_avg' ? 'vx-sorted' : ''}">${baseCols.fx_avg.fmt(p, avgVal)}</td>
         </tr>`;
-      }).join('') || `<tr><td colspan="${2 + gws5.length + extraCols.length}" class="tiny" style="padding:18px;text-align:center">No matching players. Try resetting filters.</td></tr>`;
+      }).join('') || `<tr><td colspan="${2 + gws7.length + extraCols.length}" class="tiny" style="padding:18px;text-align:center">No matching players. Try resetting filters.</td></tr>`;
 
       const viewGroups = [
         { label: 'Players', items: ['Overview', 'Attack', 'Defence', 'Goalkeeping', 'Value'] },
@@ -4956,17 +4981,21 @@
               <thead>
                 <tr class="vx-mp-hgroup">
                   ${thSingle('name', 'Player', '', 'vx-mp-th-player')}
-                  <th colspan="${Math.max(1, gws5.length)}" scope="colgroup" class="vx-mp-th-fxgroup ${ui.sortKey === 'fx_avg' ? 'vx-sorted' : ''}">
-                    <button type="button" class="vx-sort-fx" data-vx-mp-sort="fx_avg" title="Toggle fixture difficulty sort (Easy ↔ Hard)">
-                      <span>Next ${gws5.length} Fixtures</span>
+                  <th colspan="${Math.max(1, gws7.length)}" scope="colgroup" class="vx-mp-th-fxgroup ${ui.sortKey === 'fx_avg' ? 'vx-sorted' : ''}">
+                    <button type="button" class="vx-sort-fx" data-vx-mp-sort="fx_avg" title="Toggle Avg xPts sort (High ↔ Low)">
+                      <span>Next ${gws7.length} Fixtures (xPts)</span>
                       <span class="vx-fx-arrow">${vxEsc(fxArrowLabel)}</span>
                     </button>
                   </th>
-                  ${thSingle('fx_avg', 'Avg', 'FDR', 'vx-mp-th-stat')}
                   ${extraCols.map(ck => thSingle(ck, baseCols[ck].label, baseCols[ck].sub)).join('')}
+                  ${thSingle('fx_avg', 'Avg', 'xPts', 'vx-mp-th-stat')}
                 </tr>
                 <tr class="vx-mp-hcols">
-                  ${gws5.map(gw => `<th scope="col" class="vx-mp-th-gw">GW${vxEsc(gw)}</th>`).join('')}
+                  ${gws7.map(gw => {
+                    const gk = `gw:${gw}`;
+                    const active = ui.sortKey === gk;
+                    return `<th scope="col" class="vx-mp-th-gw ${active ? 'vx-sorted' : ''}" aria-sort="${active ? (ui.sortDir < 0 ? 'descending' : 'ascending') : 'none'}"><button type="button" class="vx-sort vx-sort-gw" data-vx-mp-sort="${vxEsc(gk)}" title="Sort GW${vxEsc(gw)} projected xPts"><span>GW${vxEsc(gw)}${arrowGlyph(gk)}</span></button></th>`;
+                  }).join('')}
                 </tr>
               </thead>
               <tbody>${rowsHtml}</tbody>
@@ -5039,7 +5068,7 @@
           if (ui.sortKey === k) ui.sortDir *= -1;
           else {
             ui.sortKey = k;
-            ui.sortDir = (k === 'name' || k === 'news' || k === 'fx_avg') ? 1 : -1;
+            ui.sortDir = (k === 'name' || k === 'news') ? 1 : -1;
           }
           mp.page = 0;
           renderUpgradedMarket();
@@ -5070,7 +5099,7 @@
         ui.scope = 'all';
         ui.minMins = '';
         ui.availOnly = false;
-        ui.sortKey = 'next_xp';
+        ui.sortKey = 'fx_avg';
         ui.sortDir = -1;
         renderUpgradedMarket();
       });
@@ -5273,7 +5302,7 @@
     const rows = history.map(r => ({ gw: r.round, net: Number(r.transfers_balance ?? 0) || 0 }));
     if (!rows.length) return '';
     const w = 520;
-    const h = 112;
+    const h = 122;
     const padX = 20;
     const midY = 54;
     const maxAbs = Math.max(100, ...rows.map(r => Math.abs(r.net)));
@@ -5284,7 +5313,7 @@
         <g class="vx-svg-axis"><line x1="${padX}" y1="${midY}" x2="${w - padX}" y2="${midY}"/></g>
         ${rows.map((r, i) => {
           const cx = padX + i * step + step / 2;
-          const barH = Math.max(3, Math.round((Math.abs(r.net) / maxAbs) * 34));
+          const barH = Math.max(3, Math.round((Math.abs(r.net) / maxAbs) * 30));
           const y = r.net >= 0 ? (midY - barH) : midY;
           const fill = r.net >= 0 ? '#10B981' : '#FB7185';
           const lbl = `${r.net >= 0 ? '+' : '-'}${Math.abs(r.net) >= 1000 ? Math.round(Math.abs(r.net) / 1000) + 'k' : Math.abs(r.net)}`;

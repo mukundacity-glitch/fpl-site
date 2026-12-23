@@ -3564,13 +3564,15 @@ header.top #liveBadge {
   background: linear-gradient(90deg, #FF9957, #FF587F) !important;
 }
 
-#fixtureinsights .vxPos {
+#fixtureinsights .vxPos,
+#fixtureinsights .vx-mkt-in {
   color: #4ADE80 !important;
   font-weight: 800 !important;
 }
 
-#fixtureinsights .vxNeg {
-  color: #FB7185 !important;
+#fixtureinsights .vxNeg,
+#fixtureinsights .vx-mkt-out {
+  color: #F87171 !important;
   font-weight: 800 !important;
 }
 
@@ -3677,12 +3679,14 @@ html[data-theme="light"] #fixtureinsights #homePrice .vxStatus.flat {
   color: #334155 !important;
 }
 
-html[data-theme="light"] #fixtureinsights .vxPos {
-  color: #059669 !important;
+html[data-theme="light"] #fixtureinsights .vxPos,
+html[data-theme="light"] #fixtureinsights .vx-mkt-in {
+  color: #16A34A !important;
 }
 
-html[data-theme="light"] #fixtureinsights .vxNeg {
-  color: #E11D48 !important;
+html[data-theme="light"] #fixtureinsights .vxNeg,
+html[data-theme="light"] #fixtureinsights .vx-mkt-out {
+  color: #DC2626 !important;
 }
 
 @media (prefers-color-scheme: light) {
@@ -4045,8 +4049,10 @@ html[data-theme="light"] #fixtureinsights .vxNeg {
 .vx-pill-tag.sig-watch { background: var(--ds-warning-soft); color: var(--ds-warning); }
 .vx-pill-tag.sig-stable { background: var(--ds-surface-elevated); color: var(--ds-text-muted); border: 1px solid var(--ds-border); }
 
-.vx-num-pos { color: var(--ds-mint); font-weight: 600; }
-.vx-num-neg { color: var(--red); font-weight: 600; }
+.vx-num-pos { color: #4ADE80; font-weight: 700; }
+.vx-num-neg { color: #F87171; font-weight: 700; }
+html[data-theme="light"] .vx-num-pos { color: #16A34A; }
+html[data-theme="light"] .vx-num-neg { color: #DC2626; }
 
 /* Split Prices Tab (Left = Price Increase, Right = Price Decrease) */
 .vx-prices-split {
@@ -8474,6 +8480,7 @@ html[data-theme="light"] .vx-prof-trsplit .is-out {
   text-align: center;
   gap: 3px;
   position: relative;
+  font-weight: 400;
 }
 
 .vx-prof-fdrcard-top {
@@ -8481,17 +8488,17 @@ html[data-theme="light"] .vx-prof-trsplit .is-out {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 10.5px;
-  font-weight: 800;
-  opacity: 0.9;
+  font-size: 11px;
+  font-weight: 400;
+  opacity: 0.92;
 }
 
 .vx-prof-fdrcard-opp {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 14px;
-  font-weight: 900;
+  font-size: 13.5px;
+  font-weight: 400;
 }
 
 .vx-prof-fdrcard-opp img {
@@ -8502,7 +8509,7 @@ html[data-theme="light"] .vx-prof-trsplit .is-out {
 
 .vx-prof-fdrcard-xp {
   font-size: 12px;
-  font-weight: 800;
+  font-weight: 400;
 }
 
 /* Profile Sub-tabs (Overview / Match Results / Market Trends) */
@@ -9007,14 +9014,14 @@ html[data-theme="light"] .vx-prof-tbl th {
 }
 
 #manualplan .vx-mp-table thead tr.vx-mp-hcols th.vx-mp-th-gw {
-  padding: 3px 2px !important;
+  padding: 3px 1px !important;
   font-size: 10.5px !important;
   font-weight: 800 !important;
   color: var(--ds-text-muted) !important;
   background: var(--ds-bg-deep) !important;
-  width: 60px !important;
-  min-width: 60px !important;
-  max-width: 60px !important;
+  width: 54px !important;
+  min-width: 54px !important;
+  max-width: 54px !important;
   text-align: center !important;
   box-sizing: border-box !important;
 }
@@ -9103,9 +9110,9 @@ html[data-theme="light"] .vx-prof-tbl th {
   position: sticky !important;
   left: 0;
   z-index: 4;
-  width: 196px !important;
-  min-width: 196px !important;
-  max-width: 196px !important;
+  width: 184px !important;
+  min-width: 184px !important;
+  max-width: 184px !important;
   text-align: left !important;
   padding-left: 8px !important;
   padding-right: 6px !important;
@@ -9182,9 +9189,9 @@ html[data-theme="light"] .vx-prof-tbl th {
 
 #manualplan .vx-mp-table td.vx-mp-fxcol {
   padding: 3px 2px !important;
-  width: 60px !important;
-  min-width: 60px !important;
-  max-width: 60px !important;
+  width: 54px !important;
+  min-width: 54px !important;
+  max-width: 54px !important;
   text-align: center !important;
   box-sizing: border-box !important;
 }
@@ -9268,6 +9275,100 @@ html[data-theme="light"] .vx-prof-tbl th {
 html[data-theme="light"] #manualplan .vx-mp-totxp {
   background: #E0F2FE;
   color: #0369A1;
+}
+
+/* Global Live Market Trend Bar & Bright Green In / Bright Red Out */
+.vx-mkt-trend {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 68px;
+  margin: 0 auto;
+}
+
+.vx-mkt-trend-pct {
+  font-family: var(--font-mono, monospace);
+  font-size: 11px;
+  font-weight: 850;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.vx-mkt-trend.rise .vx-mkt-trend-pct {
+  color: #4ADE80;
+}
+
+.vx-mkt-trend.fall .vx-mkt-trend-pct {
+  color: #F87171;
+}
+
+.vx-mkt-trend.flat .vx-mkt-trend-pct {
+  color: var(--ds-text-muted);
+}
+
+.vx-mkt-trend-bar {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.22);
+  overflow: hidden;
+  display: block;
+}
+
+.vx-mkt-trend-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+}
+
+.vx-mkt-trend.rise .vx-mkt-trend-bar i {
+  background: #22C55E;
+}
+
+.vx-mkt-trend.fall .vx-mkt-trend-bar i {
+  background: #EF4444;
+}
+
+.vx-mkt-trend.flat .vx-mkt-trend-bar i {
+  background: rgba(148, 163, 184, 0.45);
+}
+
+.vx-mkt-in {
+  color: #4ADE80 !important;
+  font-weight: 750 !important;
+  font-variant-numeric: tabular-nums;
+}
+
+.vx-mkt-out {
+  color: #F87171 !important;
+  font-weight: 750 !important;
+  font-variant-numeric: tabular-nums;
+}
+
+html[data-theme="light"] .vx-mkt-trend.rise .vx-mkt-trend-pct,
+html[data-theme="light"] .vx-mkt-in {
+  color: #16A34A !important;
+}
+
+html[data-theme="light"] .vx-mkt-trend.fall .vx-mkt-trend-pct,
+html[data-theme="light"] .vx-mkt-out {
+  color: #DC2626 !important;
+}
+
+@media (prefers-color-scheme: light) {
+  html:not([data-theme="dark"]) .vx-mkt-trend.rise .vx-mkt-trend-pct,
+  html:not([data-theme="dark"]) .vx-mkt-in,
+  html:not([data-theme="dark"]) #fixtureinsights .vx-mkt-in {
+    color: #16A34A !important;
+  }
+
+  html:not([data-theme="dark"]) .vx-mkt-trend.fall .vx-mkt-trend-pct,
+  html:not([data-theme="dark"]) .vx-mkt-out,
+  html:not([data-theme="dark"]) #fixtureinsights .vx-mkt-out {
+    color: #DC2626 !important;
+  }
 }
 
 #manualplan .vx-mp-pager {

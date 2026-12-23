@@ -131,7 +131,9 @@ async def historical_snapshot(mid, gw):
         pts, mult = points.get(pid), pk.get("multiplier")
         p.update(type=pmap.get(pid, {}).get("element_type"), position=pk["position"],
                  is_captain=bool(pk.get("is_captain")), is_vice=bool(pk.get("is_vice_captain")),
-                 mult=mult, points=pts, contribution=pts*mult if isinstance(pts, int) and isinstance(mult, int) else None)
+                 mult=mult, points=pts, contribution=pts*mult if isinstance(pts, int) and isinstance(mult, int) else None,
+                 price_tenths=pmap.get(pid, {}).get("now_cost"),
+                 selected_by_percent=pmap.get(pid, {}).get("selected_by_percent"))
         players.append(p)
     eh = picks.get("entry_history") or {}
     pts, cost = eh.get("points"), eh.get("event_transfers_cost")
@@ -207,9 +209,14 @@ SAMPLE_TARGET = 100
 MIN_SAMPLE = 10
 
 
+SUPPORTED_COHORT_LIMITS = (100, 1000, 10000, 50000, 100000)
+
+
 def cohort_pages(limit):
-    if limit not in (10000, 100000):
+    if limit not in SUPPORTED_COHORT_LIMITS:
         raise ValueError("Unsupported rank cohort")
+    if limit == 100:
+        return [1, 2]
     return [1 + ((2*i+1)*(limit//50))//20 for i in range(10)]
 
 
@@ -378,7 +385,7 @@ def archived_elite(boot,pmap,tmap):
 
 
 async def rank_snapshot(mid, limit):
-    if not valid_id(mid) or limit not in (10000,100000):
+    if not valid_id(mid) or limit not in SUPPORTED_COHORT_LIMITS:
         raise ValueError("Invalid rank insights request")
     mid=int(mid)
     boot=await vx.bootstrap()
@@ -696,6 +703,7 @@ def chip_states_summary(boot, hist, picks, gw, pick_gw):
 
 _LADDER_CACHE = {}
 _SEASON_INSIGHTS_CACHE = {}
+_TEMPLATE_TEAM_CACHE = {}
 RANK_LADDER_TIERS = (
     ("No. 1", 1),
     ("Top 100", 100),
@@ -713,7 +721,8 @@ RANK_LADDER_TIERS = (
 async def rank_ladder_snapshot(force=False):
     """Official FPL overall standings cutoffs for the Rank Ladder table."""
     cached = _LADDER_CACHE.get("data")
-    if not force and cached and time.time() - cached.get("updated_at", 0) < 300:
+    has_entries = bool(cached and cached.get("tiers") and any(t.get("entry") for t in cached["tiers"]))
+    if not force and cached and has_entries and time.time() - cached.get("updated_at", 0) < 300:
         return cached
     boot = await vx.bootstrap()
     gw = vx.live_target_gw(boot)
@@ -725,7 +734,7 @@ async def rank_ladder_snapshot(force=False):
         idx = (pos - 1) % 50
         rows = await standings_page(page, sem)
         if not rows or idx >= len(rows):
-            return {"label": label, "rank": pos, "points": None, "gw_points": None}
+            return {"label": label, "rank": pos, "entry": None, "manager": None, "team": None, "points": None, "gw_points": None}
         row = rows[idx]
         pts = row.get("total")
         if pos == 1:
@@ -733,9 +742,13 @@ async def rank_ladder_snapshot(force=False):
         else:
             ev_totals = sorted(r["event_total"] for r in rows if type(r.get("event_total")) is int)
             gw_pts = ev_totals[len(ev_totals) // 2] if ev_totals else row.get("event_total")
+        entry_id = row.get("entry")
         return {
             "label": label,
             "rank": pos,
+            "entry": int(entry_id) if valid_id(entry_id) else None,
+            "manager": row.get("player_name") or None,
+            "team": row.get("entry_name") or None,
             "points": pts if type(pts) is int else None,
             "gw_points": gw_pts if type(gw_pts) is int else None,
         }
@@ -749,6 +762,258 @@ async def rank_ladder_snapshot(force=False):
     }
     if any(t["points"] is not None for t in tiers):
         _LADDER_CACHE["data"] = out
+    return out
+
+
+_TEMPLATE_LABELS = {
+    100: "Top 100",
+    1000: "Top 1k",
+    10000: "Top 10k",
+    50000: "Top 50k",
+    100000: "Top 100k",
+}
+
+
+async def template_team_snapshot(limit, force=False):
+    """Build a legal 15-player Template XI & recent moves from an official FPL rank band."""
+    if limit not in SUPPORTED_COHORT_LIMITS:
+        raise ValueError("Unsupported rank cohort")
+    boot = await vx.bootstrap()
+    gw = vx.live_target_gw(boot)
+    if not gw:
+        raise ValueError("No published gameweek")
+    cache_key = (gw, limit)
+    cached = _TEMPLATE_TEAM_CACHE.get(cache_key)
+    if not force and cached and time.time() - cached.get("updated_at", 0) < 600:
+        return cached
+
+    pmap, tmap = vx.maps(boot)
+    sem = asyncio.Semaphore(10)
+    pages = cohort_pages(limit)
+    batches = await asyncio.gather(*(standings_page(n, sem) for n in pages))
+
+    sample_entries = []
+    seen_ids = set()
+    sample_indices = (0, 4, 8, 12, 16, 20, 24, 28, 32, 36, 40, 44) if limit == 100 else (4, 24, 42)
+    for rows in batches:
+        for idx in sample_indices:
+            if idx >= len(rows):
+                continue
+            r = rows[idx]
+            eid = r.get("entry")
+            rk = r.get("rank", 0)
+            if valid_id(eid) and 1 <= rk <= limit and int(eid) not in seen_ids:
+                eid_i = int(eid)
+                seen_ids.add(eid_i)
+                sample_entries.append({
+                    "entry": eid_i,
+                    "event_total": r.get("event_total"),
+                    "total": r.get("total"),
+                })
+    if not sample_entries:
+        raise ValueError("Standings sample unavailable")
+
+    async def load_member(meta):
+        eid = meta["entry"]
+        async with sem:
+            try:
+                picks_res, tr_res = await asyncio.gather(
+                    vx.manager_picks(eid, gw),
+                    vx.manager_transfers(eid),
+                    return_exceptions=True,
+                )
+                if isinstance(picks_res, Exception) or not isinstance(picks_res, dict):
+                    return None
+                picks = picks_res.get("picks") or []
+                if len(picks) != 15 or any(pk.get("element") not in pmap for pk in picks):
+                    return None
+                moves = []
+                if isinstance(tr_res, list):
+                    moves = [
+                        t for t in tr_res
+                        if t.get("event") == gw and t.get("element_out") in pmap and t.get("element_in") in pmap
+                    ]
+                return {"meta": meta, "picks": picks, "chip": picks_res.get("active_chip"), "moves": moves}
+            except Exception:
+                return None
+
+    tasks = [asyncio.create_task(load_member(m)) for m in sample_entries]
+    done, pending = await asyncio.wait(tasks, timeout=35)
+    for task in pending:
+        task.cancel()
+    if pending:
+        await asyncio.gather(*pending, return_exceptions=True)
+    members = [t.result() for t in done if not t.cancelled() and t.result() is not None]
+    if len(members) < 5:
+        raise ValueError("Insufficient cohort picks available")
+
+    try:
+        live, fx = await vx._live_inputs(gw)
+        scores = vx.live_player_scores(live, fx) if live.get("elements") and fx else {}
+    except Exception:
+        scores = {}
+
+    own_counts = Counter()
+    start_counts = Counter()
+    eo_counts = Counter()
+    cap_counts = Counter()
+    vice_counts = Counter()
+    pair_counts = Counter()
+    in_counts = Counter()
+    out_counts = Counter()
+
+    for m in members:
+        for pk in m["picks"]:
+            pid = pk["element"]
+            own_counts[pid] += 1
+            if pk.get("position", 99) <= 11:
+                start_counts[pid] += 1
+            mult = pk.get("multiplier") or (1 if pk.get("position", 99) <= 11 else 0)
+            eo_counts[pid] += mult
+            if pk.get("is_captain"):
+                cap_counts[pid] += 1
+            if pk.get("is_vice_captain"):
+                vice_counts[pid] += 1
+        seen_pairs = {(t["element_out"], t["element_in"]) for t in m["moves"]}
+        pair_counts.update(seen_pairs)
+        in_counts.update({t["element_in"] for t in m["moves"]})
+        out_counts.update({t["element_out"] for t in m["moves"]})
+
+    n_mem = len(members)
+    quotas = {1: 2, 2: 5, 3: 5, 4: 3}
+    ranked_pids = sorted(
+        own_counts.keys(),
+        key=lambda pid: (-own_counts[pid], -start_counts[pid], -eo_counts[pid], -(pmap[pid].get("total_points") or 0), pid),
+    )
+
+    selected = []
+    pos_counts = {1: 0, 2: 0, 3: 0, 4: 0}
+    club_counts = Counter()
+    selected_set = set()
+    for pid in ranked_pids:
+        et = pmap[pid].get("element_type")
+        tid = pmap[pid].get("team")
+        if et not in quotas or pos_counts[et] >= quotas[et] or club_counts[tid] >= 3:
+            continue
+        selected.append(pid)
+        selected_set.add(pid)
+        pos_counts[et] += 1
+        club_counts[tid] += 1
+        if len(selected) == 15:
+            break
+
+    if len(selected) < 15:
+        fallback_pids = sorted(
+            pmap.keys(),
+            key=lambda pid: (-own_counts[pid], -(pmap[pid].get("selected_by_percent") and float(pmap[pid]["selected_by_percent"]) or 0), pid),
+        )
+        for pid in fallback_pids:
+            if pid in selected_set:
+                continue
+            et = pmap[pid].get("element_type")
+            tid = pmap[pid].get("team")
+            if et not in quotas or pos_counts[et] >= quotas[et] or club_counts[tid] >= 3:
+                continue
+            selected.append(pid)
+            selected_set.add(pid)
+            pos_counts[et] += 1
+            club_counts[tid] += 1
+            if len(selected) == 15:
+                break
+
+    # Build optimal legal Starting XI (1 GK, >=3 DEF, >=2 MID, >=1 FWD) ordered by cohort starts + EO
+    def start_rank(pid):
+        return (start_counts[pid], eo_counts[pid], own_counts[pid], (scores.get(pid, {}).get("points") or 0), -pid)
+
+    by_pos = {et: sorted([pid for pid in selected if pmap[pid].get("element_type") == et], key=start_rank, reverse=True) for et in (1, 2, 3, 4)}
+    starters = [by_pos[1][0]] + by_pos[2][:3] + by_pos[3][:2] + by_pos[4][:1]
+    starter_set = set(starters)
+    outfield_rem = sorted([pid for pid in selected if pmap[pid].get("element_type") != 1 and pid not in starter_set], key=start_rank, reverse=True)
+    for pid in outfield_rem[:4]:
+        starters.append(pid)
+        starter_set.add(pid)
+    starters_ordered = (
+        [pid for pid in by_pos[1] if pid in starter_set]
+        + [pid for pid in by_pos[2] if pid in starter_set]
+        + [pid for pid in by_pos[3] if pid in starter_set]
+        + [pid for pid in by_pos[4] if pid in starter_set]
+    )
+    bench_gk = [pid for pid in by_pos[1] if pid not in starter_set]
+    bench_out = sorted([pid for pid in selected if pmap[pid].get("element_type") != 1 and pid not in starter_set], key=start_rank, reverse=True)
+    bench_ordered = bench_gk + bench_out
+    ordered_15 = starters_ordered + bench_ordered
+
+    cap_candidates = sorted(starters_ordered, key=lambda pid: (cap_counts[pid], eo_counts[pid], start_counts[pid]), reverse=True)
+    cap_id = cap_candidates[0] if cap_candidates else None
+    vice_id = cap_candidates[1] if len(cap_candidates) > 1 else None
+
+    players = []
+    tpl_xi_pts = 0
+    for idx, pid in enumerate(ordered_15, start=1):
+        p = player_visual(pid, pmap, tmap) or {"id": pid, "name": "Unavailable"}
+        raw = pmap[pid]
+        pts = scores.get(pid, {}).get("points")
+        is_cap = pid == cap_id
+        is_vice = pid == vice_id
+        is_starter = idx <= 11
+        mult = (2 if is_cap else 1) if is_starter else 0
+        contrib = pts * mult if isinstance(pts, int) else None
+        if isinstance(contrib, int) and is_starter:
+            tpl_xi_pts += contrib
+        p.update(
+            type=raw.get("element_type"),
+            position=idx,
+            is_captain=is_cap,
+            is_vice=is_vice,
+            mult=mult,
+            points=pts,
+            contribution=contrib,
+            price_tenths=raw.get("now_cost"),
+            selected_by_percent=raw.get("selected_by_percent"),
+            template_own_pct=round(100 * own_counts[pid] / n_mem, 1),
+            template_start_pct=round(100 * start_counts[pid] / n_mem, 1),
+            template_eo_pct=round(100 * eo_counts[pid] / n_mem, 1),
+            template_cap_pct=round(100 * cap_counts[pid] / n_mem, 1),
+        )
+        players.append(p)
+
+    gw_scores = [m["meta"]["event_total"] for m in members if isinstance(m["meta"].get("event_total"), int)]
+    tot_scores = [m["meta"]["total"] for m in members if isinstance(m["meta"].get("total"), int)]
+    top_transfers = []
+    for (out_id, in_id), cnt in sorted(pair_counts.items(), key=lambda x: (-x[1], x[0]))[:10]:
+        o_vis = player_visual(out_id, pmap, tmap) or {"id": out_id, "name": "Unknown"}
+        i_vis = player_visual(in_id, pmap, tmap) or {"id": in_id, "name": "Unknown"}
+        o_pts = scores.get(out_id, {}).get("points")
+        i_pts = scores.get(in_id, {}).get("points")
+        top_transfers.append({
+            "gw": gw,
+            "out": o_vis["name"],
+            "in": i_vis["name"],
+            "out_id": out_id,
+            "in_id": in_id,
+            "out_player": o_vis,
+            "in_player": i_vis,
+            "count": cnt,
+            "percent": round(100 * cnt / n_mem, 1),
+            "delta": (i_pts - o_pts) if isinstance(i_pts, int) and isinstance(o_pts, int) else None,
+        })
+
+    out = {
+        "limit": limit,
+        "label": _TEMPLATE_LABELS.get(limit, f"Top {limit}"),
+        "gw": gw,
+        "pick_gw": gw,
+        "sample": n_mem,
+        "updated_at": time.time(),
+        "avg_gw_points": round(sum(gw_scores) / len(gw_scores), 1) if gw_scores else None,
+        "avg_total_points": round(sum(tot_scores) / len(tot_scores)) if tot_scores else None,
+        "template_xi_points": tpl_xi_pts if scores else None,
+        "players": players,
+        "top_transfers": top_transfers,
+        "top_in": [{"player": player_visual(pid, pmap, tmap), "count": cnt, "percent": round(100 * cnt / n_mem, 1)} for pid, cnt in in_counts.most_common(6) if pid in pmap],
+        "top_out": [{"player": player_visual(pid, pmap, tmap), "count": cnt, "percent": round(100 * cnt / n_mem, 1)} for pid, cnt in out_counts.most_common(6) if pid in pmap],
+    }
+    _TEMPLATE_TEAM_CACHE[cache_key] = out
     return out
 
 
@@ -951,16 +1216,20 @@ html[data-theme=light] #rivals .rv-chip-pill.rv-chip-avail[data-code="TC"]{backg
 #rivals .rv-rank-cell{display:flex;flex-direction:column;align-items:center;line-height:1.2}
 #rivals .rv-rank-main{font-weight:750;font-size:12px}
 #rivals .rv-rank-delta{font-size:10.5px;font-weight:750}
-#rivals .rv-up{color:var(--rv-mint)}
-#rivals .rv-down{color:var(--rv-red)}
+#rivals .rv-up,#rivals .rv-kpi-card strong.rv-up,#rivals .rv-kpi-card small.rv-up{color:#22c55e!important}
+#rivals .rv-down,#rivals .rv-kpi-card strong.rv-down,#rivals .rv-kpi-card small.rv-down{color:#f87171!important}
+html[data-theme=light] #rivals .rv-up,html[data-theme=light] #rivals .rv-kpi-card strong.rv-up,html[data-theme=light] #rivals .rv-kpi-card small.rv-up{color:#16a34a!important}
+html[data-theme=light] #rivals .rv-down,html[data-theme=light] #rivals .rv-kpi-card strong.rv-down,html[data-theme=light] #rivals .rv-kpi-card small.rv-down{color:#dc2626!important}
 #rivals .rv-flat{color:var(--rv-muted)}
 #rivals .rv-total-cell{display:inline-flex;align-items:center;justify-content:center;gap:4px;font-weight:800;font-size:12.5px}
 #rivals .rv-diff-cell{font-weight:800;font-size:12px}
 #rivals .rv-tr-list{display:flex;flex-direction:column;gap:3px;font-size:12px;line-height:1.32;min-width:0}
 #rivals .rv-tr-item{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px;white-space:normal;word-break:keep-all}
-#rivals .rv-tr-out{color:var(--rv-red);font-weight:700}
+#rivals .rv-tr-out{color:#f87171;font-weight:700}
+html[data-theme=light] #rivals .rv-tr-out{color:#dc2626}
 #rivals .rv-tr-arr{color:var(--rv-muted);font-size:11px;font-weight:700}
-#rivals .rv-tr-in{color:var(--rv-mint);font-weight:750}
+#rivals .rv-tr-in{color:#22c55e;font-weight:750}
+html[data-theme=light] #rivals .rv-tr-in{color:#16a34a}
 #rivals .rv-tr-none{color:var(--rv-muted);font-size:11.5px;font-weight:650}
 #rivals .rv-tr-more{background:none;border:0;padding:0;margin:0;color:var(--rv-cyan);font:inherit;font-size:11px;font-weight:750;text-align:left;cursor:pointer}
 #rivals .rv-tr-more:hover{text-decoration:underline}
@@ -998,36 +1267,42 @@ html[data-theme=light] #rivals .rv-chip-pill.rv-chip-avail[data-code="TC"]{backg
 .rv-compare-kpi span{display:block;font-size:10px;font-weight:700;text-transform:uppercase;color:var(--ds-text-muted,var(--muted))}
 .rv-compare-kpi b{display:block;font-size:18px;font-weight:850;margin-top:2px;color:var(--ds-text,var(--text))}
 
-/* Site-Matching Soccer Pitch Layout (used in Drill-Down, Chip Modal, Compare Modal) */
-.rv-pitch-shell{display:flex;flex-direction:column;gap:6px}
-.rv-site-pitch{position:relative;border-radius:14px;border:2px solid #38bdf8;background:repeating-linear-gradient(180deg,#16824b 0 12.5%,#116e40 12.5% 25%);padding:10px 6px 8px;display:flex;flex-direction:column;justify-content:space-between;gap:5px;overflow:hidden;min-height:360px}
-html[data-theme=light] .rv-site-pitch{background:repeating-linear-gradient(180deg,#30a45f 0 12.5%,#279253 12.5% 25%);border-color:#0284c7}
-.rv-site-pitch::before{content:'';position:absolute;inset:8px;border:1px solid rgba(255,255,255,.38);border-radius:6px;pointer-events:none}
-.rv-site-pitch::after{content:'';position:absolute;left:8px;right:8px;top:50%;border-top:1px solid rgba(255,255,255,.38);pointer-events:none}
-.rv-pitch-row{display:flex;justify-content:space-evenly;align-items:stretch;gap:4px;position:relative;z-index:1}
-.rv-pcard{position:relative;flex:0 1 82px;min-width:0;background:none;border:0;padding:0;display:flex;flex-direction:column;align-items:center;text-align:center;cursor:pointer;color:#fff}
-.rv-pcard.rv-diff .rv-pcard-nm{background:#0b3b66;box-shadow:inset 0 -2px #38bdf8}
-.rv-pcard-top{position:relative;width:100%;height:56px;display:flex;align-items:flex-end;justify-content:center}
-.rv-pcard-photo{height:54px;width:auto;max-width:100%;object-fit:contain;object-position:bottom;display:block;filter:drop-shadow(0 2px 3px rgba(0,0,0,.45))}
-.rv-pcard-crest{position:absolute;left:2px;top:2px;width:15px;height:15px;object-fit:contain;filter:drop-shadow(0 1px 2px rgba(0,0,0,.55))}
-.rv-pcard-arm{position:absolute;left:2px;bottom:2px;width:17px;height:17px;border-radius:50%;background:#0f172a;color:#fff;border:1.5px solid #fff;font-size:10px;font-weight:900;display:grid;place-items:center;z-index:2}
-.rv-pcard-pts{position:absolute;right:2px;bottom:2px;background:rgba(15,23,42,.88);color:#f8fafc;border:1px solid rgba(255,255,255,.3);border-radius:5px;padding:1px 4px;font-size:10px;font-weight:850;line-height:1.15;z-index:2}
-.rv-pcard-nm{width:100%;background:#36013a;color:#fff;font-size:10.5px;font-weight:800;padding:2px 3px;border-radius:4px 4px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.2}
-.rv-pcard-fx{width:100%;font-size:9.5px;font-weight:800;padding:2px 2px;border-radius:0 0 4px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.15;background:#e2e8f0;color:#0f172a}
+/* Home-Matched Soccer Pitch Layout (used in Drill-Down, Template XI, Chip Modal, Compare Modal) */
+.rv-pitch-shell{display:flex;flex-direction:column;gap:8px}
+.rv-site-pitch{position:relative;border-radius:14px;border:2px solid #3d8d6f;background:radial-gradient(ellipse 88% 60% at 50% 6%,#1c4e43 0%,#0f2936 58%,#081724 100%);padding:12px 8px 10px;display:flex;flex-direction:column;justify-content:space-between;gap:8px;overflow:hidden;min-height:400px}
+.rv-site-pitch::before{content:'';position:absolute;inset:0;border:0;clip-path:polygon(14% 5%,86% 5%,100% 78%,100% 100%,0 100%,0 78%);background:linear-gradient(transparent 79%,#fffd 79% 79.4%,transparent 79.4%),repeating-linear-gradient(#5db867 0 10%,#53ac5d 10% 20%);pointer-events:none;z-index:0}
+.rv-site-pitch::after{display:none}
+.rv-goalTop{position:absolute;top:8%;left:42%;right:42%;height:9%;border:2px solid #fffc;background:repeating-linear-gradient(45deg,#fff6 0 1px,transparent 1px 7px),repeating-linear-gradient(-45deg,#fff6 0 1px,transparent 1px 7px);pointer-events:none;z-index:0}
+.rv-boxTop{position:absolute;top:15%;left:32%;right:32%;height:9%;border:0;border-bottom:2px solid #fffd;pointer-events:none;z-index:0}
+.rv-boxBottom{position:absolute;top:79%;left:39%;right:39%;height:18%;border:2px solid #fffd;border-bottom:0;pointer-events:none;z-index:0}
+.rv-pitch-row{display:flex;justify-content:space-evenly;align-items:stretch;gap:6px;position:relative;z-index:1}
+.rv-pcard{position:relative;flex:0 1 86px;min-width:0;background:transparent;border:0;padding:0;display:flex;flex-direction:column;align-items:center;text-align:center;cursor:pointer;color:#fff}
+.rv-pcard-top{position:relative;width:100%;height:62px;display:flex;align-items:flex-end;justify-content:center;overflow:hidden}
+.rv-pcard-top::before{content:'';position:absolute;inset:34% 0 0;border:1px solid #ffffff66;border-radius:7px 7px 0 0;background:#ffffff24;pointer-events:none}
+.rv-pcard-photo{position:relative;height:58px;width:auto;max-width:100%;object-fit:contain;object-position:bottom;display:block;filter:drop-shadow(0 2px 3px rgba(0,0,0,.35))}
+.rv-pcard-crest{display:none}
+.rv-pcard-arm{position:absolute;right:2px;top:2px;width:17px;height:17px;border-radius:50%;background:#37003c;color:#fff;border:1px solid #fff;font-size:10px;font-weight:900;display:grid;place-items:center;z-index:2}
+.rv-pcard-pts{position:absolute;left:2px;bottom:2px;background:#37003c;color:#fff;border:1px solid #fff;border-radius:4px;padding:1px 4px;font-size:9.5px;font-weight:850;line-height:1.15;z-index:2}
+.rv-pcard-nm{width:100%;background:#fff;color:#000;font-size:10.5px;font-weight:800;padding:2px 3px;border-radius:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.25;text-shadow:none}
+.rv-pcard.rv-diff .rv-pcard-nm{background:#0b3b66;color:#fff;box-shadow:inset 0 -2px #38bdf8}
+.rv-pcard-fx{width:100%;font-size:9.5px;font-weight:800;padding:2px 2px;border-radius:0 0 4px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.2;background:#e2e8f0;color:#0f172a}
 .rv-pcard-fx.vortex-fdr{border-radius:0 0 4px 4px}
-.rv-pitch-bench{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;background:var(--ds-surface-elevated,var(--panel2));border:1px solid var(--ds-border,var(--line));border-radius:11px;padding:7px 8px}
+.rv-pitch-bench{background:#74b27d;border:1px solid #53ac5d;border-radius:11px;padding:4px 6px 7px}
+.rv-bench-title{margin:0 0 4px;text-align:center;font-size:11px;font-weight:850;letter-spacing:.03em;color:#37003c}
+.rv-bench-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 .rv-pitch-bench .rv-pcard{flex:1 1 auto;max-width:none}
-.rv-bench-lbl{font-size:9.5px;font-weight:800;color:var(--ds-text-muted,var(--muted));text-transform:uppercase;margin-bottom:2px;letter-spacing:.04em}
+.rv-bench-lbl{font-size:9.5px;font-weight:850;color:#37003c;text-transform:uppercase;margin-bottom:2px;letter-spacing:.04em}
 
 /* Second Page / Drill-Down View (1-Page Fit) */
 #rivals .rv-drill{background:var(--rv-surface);border:1px solid var(--rv-border);border-radius:14px;padding:12px 14px;margin:0;min-width:0;box-shadow:var(--shadow-sm,none)}
 #rivals .rv-drill-bar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding-bottom:8px;margin-bottom:10px;border-bottom:1px solid var(--rv-border)}
-#rivals .rv-drill-who{display:flex;align-items:center;gap:8px;min-width:0}
+#rivals .rv-drill-who{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0}
 #rivals .rv-drill-who strong{font-size:15px;font-weight:850;color:var(--rv-text)}
 #rivals .rv-drill-who span{font-size:12px;color:var(--rv-muted);font-weight:600}
-#rivals .rv-drill-actions{display:flex;align-items:center;gap:6px}
+#rivals .rv-drill-actions{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
 #rivals .rv-mini-btn{height:28px;min-height:28px;padding:0 10px;border-radius:7px;border:1px solid var(--rv-border-ctl);background:var(--rv-elev);color:var(--rv-text);font-size:11.5px;font-weight:750;cursor:pointer}
 #rivals .rv-mini-btn:hover{border-color:var(--rv-cyan);color:var(--rv-cyan)}
+#rivals .rv-mini-btn.on{background:var(--ds-cta-bg,#0284c7);border-color:transparent;color:#fff}
 #rivals .rv-career-strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;background:var(--rv-elev);border:1px solid var(--rv-border);border-radius:10px;padding:8px 12px;margin-bottom:10px}
 #rivals .rv-career-col small{display:block;font-size:10.5px;font-weight:700;color:var(--rv-muted);margin-bottom:2px}
 #rivals .rv-career-vals{display:flex;flex-wrap:wrap;align-items:baseline;gap:10px;font-variant-numeric:tabular-nums}
@@ -1050,8 +1325,8 @@ html[data-theme=light] .rv-site-pitch{background:repeating-linear-gradient(180de
 #rivals .rv-kpi-card strong{display:block;font-size:17px;font-weight:850;color:var(--rv-text);font-variant-numeric:tabular-nums;line-height:1.2}
 #rivals .rv-kpi-card small{display:block;font-size:10.5px;color:var(--rv-muted);margin-top:2px;font-weight:600}
 #rivals .rv-kpi-split{display:flex;align-items:baseline;gap:12px}
-#rivals .rv-card-box{background:var(--rv-elev);border:1px solid var(--rv-border);border-radius:11px;padding:10px 12px}
-#rivals .rv-subhead-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+#rivals .rv-card-box{background:var(--rv-elev);border:1px solid var(--rv-border);border-radius:11px;padding:10px 12px;min-width:0;max-width:100%}
+#rivals .rv-subhead-row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:8px}
 #rivals .rv-subhead-btn{background:none;border:0;padding:0;margin:0;color:var(--rv-text);font:inherit;font-size:13px;font-weight:800;letter-spacing:.02em;cursor:pointer;display:inline-flex;align-items:center;gap:5px;text-align:left}
 #rivals .rv-subhead-btn:hover{color:var(--rv-cyan)}
 #rivals .rv-subhead-btn small{font-size:10.5px;color:var(--rv-cyan);font-weight:700}
@@ -1083,8 +1358,13 @@ html[data-theme=light] #rivals .rv-chart-tip-row span{color:#64748b}
 #rivals .rv-analysis-moves{display:grid;gap:5px}
 #rivals .rv-analysis-move{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;background:var(--rv-surface);border:1px solid var(--rv-border);border-radius:7px;padding:5px 8px;font-size:11.5px;font-weight:700}
 
-/* Rank Ladder (Screenshot 2 style) */
+/* Rank Ladder + Template Teams + Recent Moves + Squad Data Table */
 #rivals .rv-ladder{margin-top:12px;background:var(--rv-elev);border:1px solid var(--rv-border);border-radius:11px;padding:10px 12px}
+#rivals .rv-tpl-bar{display:inline-flex;align-items:center;flex-wrap:wrap;gap:5px}
+#rivals .rv-tpl-lbl{font-size:11px;font-weight:750;color:var(--rv-muted);margin-right:2px}
+#rivals .rv-tpl-btn{height:27px;min-height:27px;padding:0 9px;border-radius:7px;border:1px solid var(--rv-border-ctl);background:var(--rv-surface);color:var(--rv-text);font-size:11.5px;font-weight:750;cursor:pointer}
+#rivals .rv-tpl-btn:hover{border-color:var(--rv-cyan);color:var(--rv-cyan)}
+#rivals .rv-tpl-btn.on{background:var(--ds-cta-bg,#0284c7);border-color:transparent;color:#fff}
 #rivals .rv-ladder-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 #rivals .rv-ladder-table th{font-size:11px;font-weight:750;color:var(--rv-muted);padding:6px 8px;border-bottom:1px solid var(--rv-border);text-align:right;background:transparent}
 #rivals .rv-ladder-table th:first-child{text-align:left}
@@ -1093,7 +1373,27 @@ html[data-theme=light] #rivals .rv-chart-tip-row span{color:#64748b}
 #rivals .rv-ladder-table td:nth-child(2){font-weight:850}
 #rivals .rv-ladder-table tr.rv-ladder-you{background:rgba(56,189,248,.13)}
 #rivals .rv-ladder-table tr.rv-ladder-you td:first-child,#rivals .rv-ladder-table tr.rv-ladder-you td:nth-child(2){color:var(--rv-cyan);font-weight:850}
+#rivals .rv-ladder-table tr.rv-ladder-active{background:rgba(16,185,129,.12);box-shadow:inset 3px 0 0 #22c55e}
+#rivals .rv-ladder-rowbtn{background:none;border:0;padding:2px 0;margin:0;color:var(--rv-text);font:inherit;font-weight:800;cursor:pointer;display:inline-flex;align-items:baseline;gap:6px;text-align:left}
+#rivals .rv-ladder-rowbtn:hover{color:var(--rv-cyan);text-decoration:underline}
+#rivals .rv-ladder-sub{font-size:11px;font-weight:600;color:var(--rv-muted)}
+#rivals .rv-ladder-tplmini{margin-left:6px;height:22px;padding:0 7px;border-radius:5px;border:1px solid var(--rv-border-ctl);background:var(--rv-surface);color:var(--rv-cyan);font-size:10.5px;font-weight:750;cursor:pointer}
+#rivals .rv-ladder-tplmini:hover{border-color:var(--rv-cyan);background:var(--rv-hover)}
 #rivals .rv-ladder-foot{margin:6px 0 0;font-size:11px;color:var(--rv-muted)}
+#rivals .rv-squad-wrap{overflow-x:auto;max-width:100%;border:1px solid var(--rv-border);border-radius:9px;background:var(--rv-surface)}
+#rivals .rv-squad-table{width:100%;border-collapse:collapse;font-size:11.5px;font-variant-numeric:tabular-nums}
+#rivals .rv-squad-table th{background:var(--rv-elev);color:var(--rv-muted);font-size:9.5px;font-weight:800;letter-spacing:.03em;text-transform:uppercase;padding:6px 5px;border-bottom:1px solid var(--rv-border);text-align:right;white-space:nowrap}
+#rivals .rv-squad-table th:first-child,#rivals .rv-squad-table th:nth-child(2){text-align:left}
+#rivals .rv-squad-table td{padding:5px 5px;border-bottom:1px solid var(--rv-border);text-align:right;color:var(--rv-text);font-weight:600;white-space:nowrap}
+#rivals .rv-squad-table td:first-child,#rivals .rv-squad-table td:nth-child(2){text-align:left}
+#rivals .rv-squad-table tr:last-child td{border-bottom:0}
+#rivals .rv-squad-table tr.is-bench td{opacity:.82;background:rgba(148,163,184,.05)}
+#rivals .rv-sq-pbtn{background:none;border:0;padding:0;margin:0;color:var(--rv-text);font:inherit;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;gap:4px;max-width:128px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#rivals .rv-sq-pbtn:hover{color:var(--rv-cyan);text-decoration:underline}
+#rivals .rv-sq-role{display:inline-block;padding:0 4px;border-radius:4px;background:#37003c;color:#fff;font-size:9.5px;font-weight:850}
+#rivals .rv-recent-moves{background:var(--rv-elev);border:1px solid var(--rv-border);border-radius:10px;padding:8px 11px}
+#rivals .rv-recent-move-list{display:grid;gap:5px}
+#rivals .rv-recent-move-row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;padding:5px 8px;border-radius:7px;background:var(--rv-surface);border:1px solid var(--rv-border);font-size:12px}
 
 @media(max-width:980px){
   #rivals .rv-career-strip{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -1116,7 +1416,7 @@ JS = r'''
 const RV_KEY='vortex_rivals_v1';
 const RV_VALID=v=>/^[1-9][0-9]{0,7}$/.test(String(v));
 const RV_REFRESH_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>';
-const RV={ids:[],data:new Map(),errors:new Map(),gwCache:new Map(),seasonCache:new Map(),seasonBusy:new Set(),drillId:null,drillGw:null,journeyMode:'rank',compareIds:[],ladder:null,ladderBusy:false,market:null,marketBusy:false,marketError:'',busy:false,updated:null};
+const RV={ids:[],ladderIds:new Set(),ladderMeta:new Map(),data:new Map(),errors:new Map(),gwCache:new Map(),seasonCache:new Map(),seasonBusy:new Set(),drillId:null,drillGw:null,viewMode:'manager',templateLimit:null,templateCache:new Map(),templateBusy:false,templateError:'',journeyMode:'rank',compareIds:[],ladder:null,ladderBusy:false,market:null,marketBusy:false,marketError:'',busy:false,updated:null};
 
 function rvLoadIds(){
  const d=storageJson(RV_KEY,[]);
@@ -1138,7 +1438,7 @@ function rvDiff(v){return v==null||!Number.isFinite(+v)?'—':(v>0?'+':'')+rvNum
 function rvGap(a,b){return a==null||b==null?null:a-b}
 function rvActiveDrillId(){
  const own=rvOwn();
- if(RV.drillId&&(RV.ids.includes(RV.drillId)||RV.drillId===own))return RV.drillId;
+ if(RV.drillId&&(RV.ids.includes(RV.drillId)||RV.drillId===own||RV.ladderIds.has(RV.drillId)))return RV.drillId;
  return own||RV.ids[0]||null;
 }
 
@@ -1160,6 +1460,7 @@ function rvOpen(){
  RV.drillId=rvActiveDrillId();
  rvEnsurePlayersAndMatrix();
  rvDraw();
+ rvLadderLoad();
  rvRefresh();
 }
 function rvAdd(){
@@ -1171,9 +1472,17 @@ function rvAdd(){
  if(input)input.value='';
  rvSave();rvDraw();rvRefresh();
 }
+function rvAddTracked(id){
+ const s=String(id||'');
+ if(!RV_VALID(s)||s===rvOwn()||RV.ids.includes(s))return;
+ if(RV.ids.length>=20)return toast('Maximum 20 rivals');
+ RV.ids.push(s);
+ rvSave();rvDraw();
+ toast('Added manager to watchlist');
+}
 function rvRemove(id){
  RV.ids=RV.ids.filter(x=>x!==id);
- RV.data.delete(id);RV.errors.delete(id);
+ if(!RV.ladderIds.has(id)){RV.data.delete(id);RV.errors.delete(id);}
  RV.compareIds=RV.compareIds.filter(x=>x!==id);
  if(RV.drillId===id){RV.drillId=rvOwn()||RV.ids[0]||null;RV.drillGw=null}
  rvSave();rvDraw();
@@ -1181,6 +1490,7 @@ function rvRemove(id){
 function rvDrillSelect(id,scroll=true){
  const s=String(id||'');
  if(!s)return;
+ RV.viewMode='manager';
  RV.drillId=s;
  RV.drillGw=null;
  rvDraw();
@@ -1191,9 +1501,60 @@ function rvDrillSelect(id,scroll=true){
   requestAnimationFrame(()=>document.getElementById('rvDrilldown')?.scrollIntoView({behavior:'smooth',block:'start'}));
  }
 }
+async function rvSelectLadderEntry(entryId,label='',rank=null){
+ const s=String(entryId||'');
+ if(!RV_VALID(s))return toast('Official manager entry unavailable for this tier');
+ RV.viewMode='manager';
+ RV.ladderIds.add(s);
+ RV.ladderMeta.set(s,{label:label||('Rank #'+rank),rank});
+ RV.drillId=s;
+ RV.drillGw=null;
+ rvDraw();
+ requestAnimationFrame(()=>document.getElementById('rvDrilldown')?.scrollIntoView({behavior:'smooth',block:'start'}));
+ if(!RV.data.has(s)){
+  try{
+   const d=await api('/api/rivals/'+s,{timeout:45000,retries:0});
+   if(String(d?.id)===s){RV.data.set(s,d);RV.errors.delete(s)}
+  }catch(e){RV.errors.set(s,e.message||'Failed to load Rank Leader squad')}
+  rvDraw();
+ }
+ rvLoadSeasonInsights(s);
+ rvMarketLoad();
+}
+async function rvLoadTemplateTeam(limit,force=false){
+ const n=Number(limit);
+ if(![100,1000,10000,50000,100000].includes(n))return;
+ RV.viewMode='template';
+ RV.templateLimit=n;
+ RV.templateError='';
+ if(!force&&RV.templateCache.has(n)){
+  rvDraw();
+  requestAnimationFrame(()=>document.getElementById('rvDrilldown')?.scrollIntoView({behavior:'smooth',block:'start'}));
+  return;
+ }
+ RV.templateBusy=true;
+ rvDraw();
+ requestAnimationFrame(()=>document.getElementById('rvDrilldown')?.scrollIntoView({behavior:'smooth',block:'start'}));
+ try{
+  const d=await api('/api/rivals/template-team/'+n+(force?'?refresh=1':''),{timeout:60000,retries:0});
+  if(d?.players?.length===15)RV.templateCache.set(n,d);
+  else throw Error('Template squad unavailable');
+ }catch(e){
+  RV.templateError=e.message||'Could not load template team.';
+ }finally{
+  RV.templateBusy=false;
+  rvDraw();
+ }
+}
+function rvExitTemplateMode(){
+ RV.viewMode='manager';
+ RV.drillId=rvActiveDrillId();
+ rvDraw();
+}
 function rvDrillResetToOwn(){
  const own=rvOwn();
  if(!own)return;
+ RV.viewMode='manager';
  RV.drillId=own;RV.drillGw=null;rvDraw();rvLoadSeasonInsights(own);
 }
 
@@ -1367,9 +1728,9 @@ function rvPitchHtml(d,otherPlayers=null,gwOverride=null){
  };
  const starters=players.filter(x=>x.position<=11);
  const bench=players.filter(x=>x.position>11).sort((a,b)=>a.position-b.position);
- return '<div class="rv-pitch-shell"><div class="rv-site-pitch">'+
+ return '<div class="rv-pitch-shell"><div class="rv-site-pitch"><div class="rv-goalTop"></div><div class="rv-boxTop"></div><div class="rv-boxBottom"></div>'+
   [1,2,3,4].map(t=>'<div class="rv-pitch-row">'+starters.filter(x=>x.type===t).map(x=>card(x)).join('')+'</div>').join('')+
-  '</div><div class="rv-pitch-bench">'+bench.map((x,i)=>card(x,i)).join('')+'</div></div>';
+  '</div><div class="rv-pitch-bench"><h3 class="rv-bench-title">Substitutes</h3><div class="rv-bench-row">'+bench.map((x,i)=>card(x,i)).join('')+'</div></div></div>';
 }
 
 async function rvChipOpen(mid,gw,code='',played=true){
@@ -1697,43 +2058,155 @@ function rvDrillStep(delta){
  rvDraw();
 }
 
+function rvRecentGwMovesHtml(d,gwView){
+ const allTr=Array.isArray(d?.transfers)?d.transfers:[];
+ const gwMoves=allTr.filter(t=>+t.gw===+gwView);
+ const prevGw=Math.max(1,Number(gwView)-1);
+ const shownMoves=gwMoves.length?gwMoves:allTr.slice(0,4);
+ const chip=rvChipCode(d?.chip);
+ const headLabel=gwMoves.length?('GW'+gwView+' Moves (from GW'+prevGw+')'):(shownMoves.length?('Recent Move (GW'+shownMoves[0].gw+')'):('GW'+gwView+' Moves (from GW'+prevGw+')'));
+ return '<div class="rv-recent-moves"><div class="rv-subhead-row" style="margin-bottom:6px"><button type="button" class="rv-subhead-btn" onclick="rvOpenTransfersModal(RV.data.get(\''+Number(d.id)+'\'))">'+esc(headLabel)+' <small>Log ›</small></button>'+(chip?'<span class="rv-chart-tip-chip">'+esc(chip)+'</span>':'')+'</div>'+
+  (shownMoves.length
+   ?'<div class="rv-recent-move-list">'+shownMoves.map(m=>'<div class="rv-recent-move-row"><span><span class="rv-down">'+esc(m.out)+'</span> <span class="rv-tr-arr">→</span> <span class="rv-up">'+esc(m.in)+'</span></span><span class="rv-ladder-sub">GW'+rvNum(m.gw)+'</span></div>').join('')+'</div>'
+   :'<p class="rv-tr-none" style="margin:0">'+(chip==='WC'||chip==='FH'?esc(rvChipName(d.chip))+' active':'No transfers made (Rolled FT)')+'</p>')+
+ '</div>';
+}
+
+function rvSquadTableHtml(d,isTemplate=false,gwView=null){
+ const players=[...(d?.players||[])].sort((a,b)=>(a.position||99)-(b.position||99));
+ if(!players.length)return '';
+ const posName={1:'GK',2:'DEF',3:'MID',4:'FWD'};
+ const vxById=new Map((Array.isArray(state.players)?state.players:[]).map(p=>[Number(p.id),p]));
+ const gw=gwView||d?.pick_gw||d?.gw||1;
+ return '<div class="rv-card-box"><div class="rv-subhead-row"><span class="rv-subhead-btn" style="cursor:default">'+(isTemplate?esc(d.label||'Template')+' Squad Data Table':'Squad Data Table')+' <small>GW'+rvNum(gw)+'</small></span></div>'+
+  '<div class="rv-squad-wrap"><table class="rv-squad-table"><thead><tr>'+
+  '<th>Slot</th><th>Player</th><th>Pos</th><th>Club</th><th>Price</th><th>Pts</th><th>'+(isTemplate?'Top%':'Own%')+'</th><th>xPts</th>'+
+  '</tr></thead><tbody>'+players.map((p,i)=>{
+   const vx=vxById.get(Number(p.id));
+   const role=p.is_captain?'C':p.is_vice?'V':'';
+   const slotLbl=i<11?('XI '+(i+1)):('B'+(i-10));
+   const price=p.price_tenths??vx?.price_tenths;
+   const own=isTemplate?p.template_own_pct:(p.selected_by_percent??vx?.selected_by_percent);
+   const pts=p.contribution!=null?rvNum(p.contribution):(p.points!=null?rvNum(p.points):'—');
+   const xp=vx?.next_xpts!=null?Number(vx.next_xpts).toFixed(1):'—';
+   return '<tr class="'+(i>=11?'is-bench':'')+'">'+
+    '<td>'+slotLbl+'</td>'+
+    '<td><button type="button" class="rv-sq-pbtn" onclick="rvProfile('+Number(p.id)+')">'+esc(p.name||'Player')+(role?' <span class="rv-sq-role">'+role+'</span>':'')+'</button></td>'+
+    '<td>'+esc(posName[p.type]||'—')+'</td>'+
+    '<td>'+esc(p.team||'—')+'</td>'+
+    '<td>'+rvMoney(price)+'</td>'+
+    '<td><strong>'+esc(pts)+'</strong></td>'+
+    '<td>'+(own!=null?Number(own).toFixed(1)+'%':'—')+'</td>'+
+    '<td>'+esc(xp)+'</td>'+
+   '</tr>';
+  }).join('')+'</tbody></table></div></div>';
+}
+
 function rvRankLadderHtml(activeMgr){
  const lad=RV.ladder;
  const tiers=lad?.tiers||[];
  const mgrTotal=activeMgr?.live_total;
  const mgrLabel=activeMgr?(String(activeMgr.id)===rvOwn()?'You':(activeMgr.manager||activeMgr.team)):'You';
+ const tplCohorts=[{limit:100,label:'Top 100'},{limit:1000,label:'1k'},{limit:10000,label:'10k'},{limit:50000,label:'Top 50k'},{limit:100000,label:'100k'}];
+ const tplSet=new Set([100,1000,10000,50000,100000]);
  let rowsHtml='';
  if(!tiers.length){
   rowsHtml='<tr><td colspan="4" style="text-align:center">'+(RV.ladderBusy?'Loading official rank ladder…':'Rank ladder unavailable')+'</td></tr>';
  }else{
-  const list=tiers.map(t=>({label:t.label,rank:t.rank,points:t.points,gw_points:t.gw_points,isYou:false}));
+  const list=tiers.map(t=>({label:t.label,rank:t.rank,entry:t.entry,manager:t.manager,team:t.team,points:t.points,gw_points:t.gw_points,isYou:false}));
   if(Number.isFinite(+mgrTotal)){
    const youIdx=list.findIndex(t=>t.points!=null&&+mgrTotal>=t.points);
-   const youRow={label:mgrLabel,rank:activeMgr?.official_rank||null,points:+mgrTotal,gw_points:activeMgr?.live_net,isYou:true};
+   const youRow={label:mgrLabel,rank:activeMgr?.official_rank||null,entry:null,points:+mgrTotal,gw_points:activeMgr?.live_net,isYou:true};
    if(youIdx===-1)list.push(youRow);else list.splice(youIdx,0,youRow);
   }
   rowsHtml=list.map(r=>{
-   const gap=(!r.isYou&&r.points!=null&&Number.isFinite(+mgrTotal))?rvDiff(+mgrTotal-r.points):'';
-   const delta=r.gw_points!=null?'+'+rvNum(r.gw_points):'';
-   return '<tr class="'+(r.isYou?'rv-ladder-you':'')+'"><td>'+esc(r.label)+'</td><td>'+rvNum(r.points)+'</td><td>'+(r.isYou?'':esc(delta))+'</td><td>'+esc(gap)+'</td></tr>';
+   const gapVal=(!r.isYou&&r.points!=null&&Number.isFinite(+mgrTotal))?(+mgrTotal-r.points):null;
+   const gap=gapVal!=null?rvDiff(gapVal):'';
+   const gapCls=gapVal>0?'rv-up':gapVal<0?'rv-down':'rv-flat';
+   const gwNumVal=Number(r.gw_points);
+   const delta=r.gw_points!=null?(gwNumVal>=0?'+':'')+rvNum(gwNumVal):'';
+   const deltaCls=gwNumVal>0?'rv-up':gwNumVal<0?'rv-down':'rv-flat';
+   const isSelected=!r.isYou&&r.entry&&RV.viewMode!=='template'&&String(RV.drillId)===String(r.entry);
+   const nameSub=r.manager?' <span class="rv-ladder-sub">'+esc(r.manager)+'</span>':'';
+   const labelCell=(!r.isYou&&r.entry)
+    ?'<button type="button" class="rv-ladder-rowbtn" onclick="rvSelectLadderEntry('+Number(r.entry)+',\''+esc(r.label)+'\','+Number(r.rank)+')" title="Inspect '+esc(r.label)+' squad & moves"><span>'+esc(r.label)+'</span>'+nameSub+'</button>'+(tplSet.has(r.rank)?'<button type="button" class="rv-ladder-tplmini" onclick="rvLoadTemplateTeam('+Number(r.rank)+')" title="Open '+esc(r.label)+' Template XI">Template</button>':'')
+    :esc(r.label);
+   return '<tr class="'+(r.isYou?'rv-ladder-you':(isSelected?'rv-ladder-active':''))+'"><td>'+labelCell+'</td><td>'+rvNum(r.points)+'</td><td class="'+(r.isYou?'':deltaCls)+'">'+(r.isYou?'':esc(delta))+'</td><td class="'+gapCls+'">'+esc(gap)+'</td></tr>';
   }).join('');
  }
  const upd=lad?.updated_at?'Updated '+new Date(lad.updated_at*1000).toLocaleDateString([],{day:'numeric',month:'short'}):'';
- return '<div class="rv-ladder"><div class="rv-subhead-row"><button type="button" class="rv-subhead-btn" onclick="rvLadderLoad(true)" title="Refresh rank ladder">Rank Ladder <small>↻ '+esc(upd)+'</small></button></div>'+
+ const tplBar='<div class="rv-tpl-bar" role="group" aria-label="Template teams"><span class="rv-tpl-lbl">Template Team:</span>'+
+  tplCohorts.map(c=>'<button type="button" class="rv-tpl-btn '+(RV.viewMode==='template'&&RV.templateLimit===c.limit?'on':'')+'" onclick="rvLoadTemplateTeam('+c.limit+')">'+esc(c.label)+'</button>').join('')+
+ '</div>';
+ return '<div class="rv-ladder"><div class="rv-subhead-row"><button type="button" class="rv-subhead-btn" onclick="rvLadderLoad(true)" title="Refresh rank ladder">Rank Ladder <small>↻ '+esc(upd)+'</small></button>'+tplBar+'</div>'+
   '<table class="rv-ladder-table"><thead><tr><th>Rank</th><th>Points</th><th>GW +/-</th><th>Gap</th></tr></thead><tbody>'+rowsHtml+'</tbody></table>'+
-  '<p class="rv-ladder-foot">Minimum official FPL points among managers at or above each rank; GW +/- reflects tier GW score.</p></div>';
+  '<p class="rv-ladder-foot">Click any Rank Leader entry (e.g. No. 1) to open their squad, recent moves &amp; data table, or pick a Template Team band above.</p></div>';
 }
 
+function rvTemplateDrillHtml(){
+ const lim=RV.templateLimit;
+ const td=RV.templateCache.get(lim);
+ const own=rvOwn();
+ const tplCohorts=[{limit:100,label:'Top 100'},{limit:1000,label:'1k'},{limit:10000,label:'10k'},{limit:50000,label:'Top 50k'},{limit:100000,label:'100k'}];
+ const switcher=tplCohorts.map(c=>'<button type="button" class="rv-mini-btn '+(lim===c.limit?'on':'')+'" onclick="rvLoadTemplateTeam('+c.limit+')">'+esc(c.label)+'</button>').join('');
+ if(RV.templateBusy&&!td){
+  return '<section id="rvDrilldown" class="rv-drill"><div class="rv-drill-bar"><div class="rv-drill-who"><strong>Loading '+esc(_TEMPLATE_LABELS_JS[lim]||('Top '+lim))+' Template Team…</strong></div><div class="rv-drill-actions">'+switcher+'<button type="button" class="rv-mini-btn" onclick="rvExitTemplateMode()">Back to Squad</button></div></div><p class="rv-sub">Sampling official managers and building legal Template XI…</p>'+rvRankLadderHtml(own?RV.data.get(own):null)+'</section>';
+ }
+ if(!td){
+  return '<section id="rvDrilldown" class="rv-drill"><div class="rv-drill-bar"><div class="rv-drill-who"><strong>Template Team</strong><span>'+esc(RV.templateError||'Unavailable')+'</span></div><div class="rv-drill-actions">'+switcher+'<button type="button" class="rv-mini-btn" onclick="rvExitTemplateMode()">Back to Squad</button></div></div>'+rvRankLadderHtml(own?RV.data.get(own):null)+'</section>';
+ }
+ const cap=(td.players||[]).find(p=>p.is_captain);
+ const topTr=Array.isArray(td.top_transfers)?td.top_transfers:[];
+ const recentCohortMovesHtml='<div class="rv-recent-moves"><div class="rv-subhead-row" style="margin-bottom:6px"><span class="rv-subhead-btn" style="cursor:default">GW'+rvNum(td.gw)+' Top Cohort Moves <small>'+rvNum(td.sample)+' managers</small></span></div>'+
+  (topTr.length
+   ?'<div class="rv-recent-move-list">'+topTr.slice(0,5).map(m=>'<div class="rv-recent-move-row"><span><span class="rv-down">'+esc(m.out)+'</span> <span class="rv-tr-arr">→</span> <span class="rv-up">'+esc(m.in)+'</span></span><span class="rv-ladder-sub">'+m.percent+'%'+(m.delta!=null?' ('+(m.delta>=0?'+':'')+m.delta+' pts)':'')+'</span></div>').join('')+'</div>'
+   :'<p class="rv-tr-none" style="margin:0">No dominant cohort transfers recorded this gameweek.</p>')+
+ '</div>';
+
+ return '<section id="rvDrilldown" class="rv-drill">'+
+  '<div class="rv-drill-bar">'+
+   '<div class="rv-drill-who"><strong>'+esc(td.label)+' Template XI</strong><span>GW'+rvNum(td.gw)+' · Sampled '+rvNum(td.sample)+' managers</span></div>'+
+   '<div class="rv-drill-actions">'+switcher+'<button type="button" class="rv-mini-btn" onclick="rvExitTemplateMode()">Back to Squad</button></div>'+
+  '</div>'+
+  '<div class="rv-drill-grid">'+
+   '<div class="rv-drill-left">'+
+    '<div class="rv-drill-kpis-3">'+
+     '<div><b>'+rvNum(td.avg_gw_points)+'</b><span>Cohort Avg GW</span></div>'+
+     '<div><b>'+rvNum(td.template_xi_points)+'</b><span>Template XI Pts</span></div>'+
+     '<div><b>'+rvNum(td.avg_total_points)+'</b><span>Avg Total Pts</span></div>'+
+    '</div>'+
+    rvPitchHtml(td,null,td.gw)+
+    recentCohortMovesHtml+
+   '</div>'+
+   '<div class="rv-drill-right">'+
+    '<div class="rv-drill-kpis-4">'+
+     '<div class="rv-kpi-card"><span class="rv-kpi-title">Band</span><strong>'+esc(td.label)+'</strong><small>Official standings</small></div>'+
+     '<div class="rv-kpi-card"><span class="rv-kpi-title">Top Captain</span><strong>'+esc(cap?.name||'—')+'</strong><small>'+(cap?.template_cap_pct!=null?cap.template_cap_pct+'% cap':'Cohort #1')+'</small></div>'+
+     '<div class="rv-kpi-card"><span class="rv-kpi-title">Top Bought</span><strong class="rv-up">'+esc(td.top_in?.[0]?.player?.name||'—')+'</strong><small>'+(td.top_in?.[0]?.percent!=null?td.top_in[0].percent+'% in':'GW'+td.gw)+'</small></div>'+
+     '<div class="rv-kpi-card"><span class="rv-kpi-title">Top Sold</span><strong class="rv-down">'+esc(td.top_out?.[0]?.player?.name||'—')+'</strong><small>'+(td.top_out?.[0]?.percent!=null?td.top_out[0].percent+'% out':'GW'+td.gw)+'</small></div>'+
+    '</div>'+
+    rvSquadTableHtml(td,true,td.gw)+
+   '</div>'+
+  '</div>'+
+  rvRankLadderHtml(own?RV.data.get(own):null)+
+ '</section>';
+}
+
+const _TEMPLATE_LABELS_JS={100:'Top 100',1000:'Top 1k',10000:'Top 10k',50000:'Top 50k',100000:'Top 100k'};
+
 function rvDrilldownHtml(){
+ if(RV.viewMode==='template'&&RV.templateLimit)return rvTemplateDrillHtml();
  const id=rvActiveDrillId();
  const d=id?RV.data.get(id):null;
  if(!id){
-  return '<section id="rvDrilldown" class="rv-drill"><p class="rv-sub">Connect your FPL Manager ID on Home or add a rival ID above to inspect full squad data and the Rank Ladder.</p></section>';
+  return '<section id="rvDrilldown" class="rv-drill"><p class="rv-sub">Connect your FPL Manager ID on Home, add a rival ID above, or click any Rank Leader / Template Team below.</p>'+rvRankLadderHtml(null)+'</section>';
  }
  if(!d){
-  return '<section id="rvDrilldown" class="rv-drill"><p class="rv-sub">'+(RV.busy?'Loading squad &amp; career data…':'Click Refresh or wait for manager data.')+'</p>'+rvRankLadderHtml(null)+'</section>';
+  const lmeta=RV.ladderMeta.get(id);
+  const err=RV.errors.get(id);
+  return '<section id="rvDrilldown" class="rv-drill"><p class="rv-sub">'+(err?esc(err):(lmeta?'Loading '+esc(lmeta.label)+' squad &amp; recent moves…':(RV.busy?'Loading squad &amp; career data…':'Click Refresh or wait for manager data.')))+'</p>'+rvRankLadderHtml(null)+'</section>';
  }
- const own=rvOwn(),isOwn=id===own;
+ const own=rvOwn(),isOwn=id===own,isWatch=RV.ids.includes(id),lmeta=RV.ladderMeta.get(id);
  const gwView=Number(RV.drillGw||d.pick_gw||d.gw||1);
  const gwObj=(gwView===Number(d.pick_gw))?d:RV.gwCache.get(id+':'+gwView);
  if(gwView!==Number(d.pick_gw)&&!gwObj&&!RV.gwBusyKey)rvLoadDrillGw(id,gwView);
@@ -1763,11 +2236,13 @@ function rvDrilldownHtml(){
  const minGw=Number(d.started_event||1),maxGw=Number(d.gw||d.pick_gw||38);
  const leftKpi1=(gwObj?.live_net!=null)?rvNum(gwObj.live_net):'—';
  const leftBank=gwObj?.bank!=null?rvMoney(gwObj.bank):rvMoney(d.bank);
+ const roleBadge=isOwn?' · You':(lmeta?' · Rank Leader ('+esc(lmeta.label)+')':' · Rival');
 
  return '<section id="rvDrilldown" class="rv-drill">'+
   '<div class="rv-drill-bar">'+
-   '<div class="rv-drill-who"><strong>'+esc(d.manager||('ID '+d.id))+'</strong><span>'+esc(d.team||'')+(isOwn?' · You':' · Rival')+'</span></div>'+
+   '<div class="rv-drill-who"><strong>'+esc(d.manager||('ID '+d.id))+'</strong><span>'+esc(d.team||'')+roleBadge+'</span></div>'+
    '<div class="rv-drill-actions">'+
+    (!isOwn&&!isWatch?'<button type="button" class="rv-mini-btn" onclick="rvAddTracked(\''+esc(id)+'\')">+ Track Rival</button>':'')+
     (!isOwn&&own?'<button type="button" class="rv-mini-btn" onclick="rvDrillResetToOwn()">My Squad</button>':'')+
     '<button type="button" class="rv-mini-btn" onclick="document.getElementById(\'rivals\')?.scrollIntoView({behavior:\'smooth\',block:\'start\'})">↑ Watchlist</button>'+
    '</div>'+
@@ -1790,19 +2265,21 @@ function rvDrilldownHtml(){
      '<div><b>'+rvNum(d.next_ft)+'</b><span>Free Transfers</span></div>'+
     '</div>'+
     (gwObj?rvPitchHtml(gwObj,null,gwView):'<p class="rv-sub">Loading Gameweek '+gwView+' squad…</p>')+
+    rvRecentGwMovesHtml(d,gwView)+
     rvMoveAnalysisHtml(d)+
    '</div>'+
    '<div class="rv-drill-right">'+
     '<div class="rv-drill-kpis-4">'+
      '<div class="rv-kpi-card"><span class="rv-kpi-title">Overall Rank</span><strong>'+rvNum(d.official_rank)+'</strong><small>'+(bestEver?'Best '+rvShortRank(bestEver.overall_rank)+' in GW '+bestEver.gw:'—')+'</small></div>'+
      '<div class="rv-kpi-card"><span class="rv-kpi-title">Total Points</span><strong>'+rvNum(d.live_total)+'</strong><small>'+esc(avgPerGw)+' a gameweek</small></div>'+
-     '<div class="rv-kpi-card"><span class="rv-kpi-title">Rank Arrows</span><div class="rv-kpi-split"><div><strong class="rv-up">'+greenArrows+'</strong><small>Green</small></div><div><strong class="rv-down">'+redArrows+'</strong><small>Red</small></div></div></div>'+
-     '<div class="rv-kpi-card"><span class="rv-kpi-title">vs GW Avg</span><div class="rv-kpi-split"><div><strong class="rv-up">'+aboveAvg+'</strong><small>Above</small></div><div><strong class="rv-down">'+belowAvg+'</strong><small>Below</small></div></div></div>'+
+     '<div class="rv-kpi-card"><span class="rv-kpi-title">Rank Arrows</span><div class="rv-kpi-split"><div><strong class="rv-up">'+greenArrows+'</strong><small class="rv-up">Green</small></div><div><strong class="rv-down">'+redArrows+'</strong><small class="rv-down">Red</small></div></div></div>'+
+     '<div class="rv-kpi-card"><span class="rv-kpi-title">vs GW Avg</span><div class="rv-kpi-split"><div><strong class="rv-up">'+aboveAvg+'</strong><small class="rv-up">Above</small></div><div><strong class="rv-down">'+belowAvg+'</strong><small class="rv-down">Below</small></div></div></div>'+
     '</div>'+
     '<div class="rv-card-box">'+
      '<div class="rv-subhead-row"><button type="button" class="rv-subhead-btn" onclick="RV.journeyMode=(RV.journeyMode===\'rank\'?\'points\':\'rank\');rvDraw()">Rank Journey</button><div class="rv-seg" role="group" aria-label="Chart mode"><button type="button" class="'+(RV.journeyMode!=='points'?'on':'')+'" onclick="RV.journeyMode=\'rank\';rvDraw()">Rank</button><button type="button" class="'+(RV.journeyMode==='points'?'on':'')+'" onclick="RV.journeyMode=\'points\';rvDraw()">Points</button></div></div>'+
      rvRankJourneySvg(d)+
     '</div>'+
+    rvSquadTableHtml(pitchData,false,gwView)+
     '<div class="rv-card-box">'+
      '<div class="rv-subhead-row"><button type="button" class="rv-subhead-btn" onclick="if('+Number(bestGw?.gw||0)+')rvChipOpen('+Number(d.id)+','+Number(bestGw?.gw)+')">Highlights <small>Click to view GW</small></button></div>'+
      '<div class="rv-mini-grid-4">'+

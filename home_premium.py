@@ -724,7 +724,7 @@ function vxRenderInsightCards(players,teams,events){
  const count=v=>v==null?'—':vxCompact(v),title=week?'GW '+week+' Transfers':'Gameweek Transfers';
  vxInsightStatCard('homeTr','trans',title,[['player','Player'],['in','In'],['out','Out'],['net','Net']],
    transfers,teams,r=>vxHomeMoney(mpNum(r.p.now_cost)),
-   r=>'<td><b>'+count(r.in)+'</b></td><td>'+count(r.out)+'</td><td class="'+signClass(r.net)+'">'+
+   r=>'<td class="vx-mkt-in"><b>'+count(r.in)+'</b></td><td class="vx-mkt-out">'+count(r.out)+'</td><td class="'+signClass(r.net)+'">'+
       (r.net>0?'+':r.net<0?'−':'')+count(r.net==null?null:Math.abs(r.net))+'</td>',
    vxHomeSortState.trans.k==='player'?'in':vxHomeSortState.trans.k,rowLimit);
 }

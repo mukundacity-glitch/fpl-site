@@ -576,18 +576,21 @@ MARKET_CSS = r'''
 #manualplan .mp-injury-news{max-width:210px;white-space:normal!important;line-height:1.3;font-size:12.5px;color:var(--text)}
 #manualplan .mp-price-fixture{display:inline-block;margin-top:2px}
 #manualplan .mp-price-fixture .mp-fx{padding:1px 5px;font-size:10.5px;border-radius:4px}
-#manualplan .mp-price-in,#manualplan .mp-market-wrap .mp-price-out{font-size:13px;font-variant-numeric:tabular-nums;font-weight:700}
-#manualplan .mp-pressure-cell{min-width:130px;text-align:left!important}
-#manualplan .mp-pressure-top{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:12px;font-weight:800;margin-bottom:4px}
-#manualplan .mp-pressure-bar{width:100%;height:7px;border-radius:999px;background:var(--line);overflow:hidden}
+#manualplan .mp-price-in,.vx-mkt-in{color:#4ade80!important;font-size:13px;font-variant-numeric:tabular-nums;font-weight:750}
+#manualplan .mp-market-wrap .mp-price-out,.vx-mkt-out{color:#f87171!important;font-size:13px;font-variant-numeric:tabular-nums;font-weight:750}
+html[data-theme=light] :is(#manualplan .mp-price-in,.vx-mkt-in){color:#16a34a!important}
+html[data-theme=light] :is(#manualplan .mp-market-wrap .mp-price-out,.vx-mkt-out){color:#dc2626!important}
+#manualplan .mp-pressure-cell{min-width:108px;text-align:center!important}
+#manualplan .mp-pressure-top{display:flex;align-items:center;justify-content:center;gap:4px;font-size:11.5px;font-weight:800;margin-bottom:3px;font-variant-numeric:tabular-nums}
+#manualplan .mp-pressure-bar{width:100%;height:5px;border-radius:999px;background:rgba(148,163,184,.22);overflow:hidden}
 #manualplan .mp-pressure-bar i{display:block;height:100%;border-radius:999px}
-#manualplan .mp-pressure-top.rise{color:#10b981}
+#manualplan .mp-pressure-top.rise{color:#22c55e}
 #manualplan .mp-pressure-top.fall{color:#ef4444}
-#manualplan .mp-pressure-bar.rise i{background:linear-gradient(90deg,#10b981,#34d399)}
-#manualplan .mp-pressure-bar.fall i{background:linear-gradient(90deg,#ef4444,#fb7185)}
+#manualplan .mp-pressure-bar.rise i{background:#22c55e}
+#manualplan .mp-pressure-bar.fall i{background:#ef4444}
 #manualplan .mp-pressure-bar.flat i{background:var(--muted)}
 #manualplan .mp-cost-delta{display:inline-block;margin-left:4px;padding:1px 5px;border-radius:4px;font-size:10.5px;font-weight:800}
-#manualplan .mp-cost-delta.rise{background:#10b98126;color:#10b981}
+#manualplan .mp-cost-delta.rise{background:#22c55e26;color:#22c55e}
 #manualplan .mp-cost-delta.fall{background:#ef444426;color:#ef4444}
 '''
 
@@ -630,7 +633,7 @@ function mpMarketDefault(w){
  return 'gw:'+w.gw
 }
 function mpMarketKeys(w){
- if(MP.tab==='market')return ['name','price','in','out','pressure','gw:'+w.gw];
+ if(MP.tab==='market')return ['name','price','pressure','in','out','gw:'+w.gw];
  if(MP.tab==='injuries')return ['name','news','price','own','gw:'+w.gw];
  return ['name','price','own','gw:'+w.gw,'pts','five']
 }
@@ -656,7 +659,7 @@ function mpMarketHeader(w,out){
  mpMarketEnsureSort(w);
  const gws=mpMarketGws(w),fxSub=gws.length?'GW '+gws[0]+'–'+gws.at(-1):'';
  if(MP.tab==='market'){
-   return '<tr>'+mpMarketTh('name','Name')+mpMarketTh('price','Price')+mpMarketTh('in','IN')+mpMarketTh('out','OUT')+mpMarketTh('pressure','Price Pressure')+mpMarketTh('gw:'+w.gw,'xP','GW '+w.gw)+'</tr>';
+   return '<tr>'+mpMarketTh('name','Name')+mpMarketTh('price','Price')+mpMarketTh('pressure','Trend','Live')+mpMarketTh('in','In')+mpMarketTh('out','Out')+mpMarketTh('gw:'+w.gw,'xP','GW '+w.gw)+'</tr>';
  }
  if(MP.tab==='injuries'){
    return '<tr>'+mpMarketTh('name','Name')+mpMarketTh('news','Status / News')+'<th>Fixtures<small>'+esc(fxSub)+'</small></th>'+mpMarketTh('own','Own%')+mpMarketTh('gw:'+w.gw,'xP','GW '+w.gw)+'</tr>';
@@ -707,14 +710,13 @@ function mpPriceCells(p,w){
  const rawScore=mpNum(pp.score);
  const score=rawScore!=null?rawScore:((ins!=null&&outs!=null)?Math.max(-150,Math.min(150,100*(ins-outs)/Math.max(2200,Math.max(0.1,mpNum(p.selected_by_percent)||0.1)*1250))):0);
  const delta=mpNum(pp.cost_change_event);
- const tone=score>=10?'rise':score<=-10?'fall':'flat';
- const pct=Math.min(100,Math.round(Math.abs(score)));
- const label=pp.label||(score>=90?'HOT RISE':score>=40?'RISE WATCH':score<=-90?'HOT FALL':score<=-40?'FALL WATCH':'STABLE');
+ const tone=score>0?'rise':score<0?'fall':'flat';
+ const pct=score!==0?Math.max(4,Math.min(100,Math.round(Math.abs(score)))):0;
  const dBadge=delta!=null&&delta!==0?'<span class="mp-cost-delta '+(delta>0?'rise':'fall')+'">'+(delta>0?'+':'−')+'£'+Math.abs(delta).toFixed(1)+'m</span>':'';
  return '<td class="mp-market-price">'+money(p.price_tenths)+dBadge+'</td>'+
- '<td class="mp-price-in">'+(ins==null?'—':homeK(ins))+'</td>'+
- '<td class="mp-price-out">'+(outs==null?'—':homeK(outs))+'</td>'+
- '<td class="mp-pressure-cell"><div class="mp-pressure-top '+tone+'"><span>'+esc(label)+'</span><span>'+(score>=0?'+':'')+score.toFixed(0)+'%</span></div><div class="mp-pressure-bar '+tone+'"><i style="width:'+pct+'%"></i></div></td>'+
+ '<td class="mp-pressure-cell"><div class="mp-pressure-top '+tone+'"><span>'+(score>0?'+':'')+Math.round(score)+'%</span></div><div class="mp-pressure-bar '+tone+'"><i style="width:'+pct+'%"></i></div></td>'+
+ '<td class="mp-price-in vx-mkt-in">'+(ins==null?'—':homeK(ins))+'</td>'+
+ '<td class="mp-price-out vx-mkt-out">'+(outs==null?'—':homeK(outs))+'</td>'+
  '<td class="mp-market-xp">'+mpFmt(mpMarketXp(p,w.gw))+'</td>'
 }
 function mpRenderMarketRows(root,w,out,owned,arr){

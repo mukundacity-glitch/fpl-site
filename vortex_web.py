@@ -603,8 +603,8 @@ function insXp(p,n){return horizonXP(p,n)}
         '<link rel="preconnect" href="https://fonts.googleapis.com">'
         '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
         '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">'
-        '<link rel="stylesheet" href="/design-system.css?v=25">'
-        '<script src="/enhancements.js?v=23" defer></script>'
+        '<link rel="stylesheet" href="/design-system.css?v=26">'
+        '<script src="/enhancements.js?v=25" defer></script>'
     )
     if '</head>' in page and '/design-system.css' not in page:
         page = page.replace('</head>', ui_head + '</head>', 1)
@@ -1013,6 +1013,17 @@ def app(environ, start_response):
             return _cached_ok(json.dumps(result, ensure_ascii=False, separators=(",", ":")).encode())
         if path.startswith("/api/rivals/") and method != "POST":
             parts = path.removeprefix("/api/rivals/").split("/")
+            if len(parts) == 2 and parts[0] == "template-team":
+                if parts[1] not in ("100", "1000", "10000", "50000", "100000"):
+                    return err(400, "Invalid rank cohort.")
+                try:
+                    force = parse_qs(query).get("refresh") == ["1"]
+                    result = asyncio.run(rival_tracker.template_team_snapshot(int(parts[1]), force=force))
+                except ValueError:
+                    return err(404, "Template team unavailable.")
+                except Exception:
+                    return err(502, "Official FPL cohort data temporarily unavailable.")
+                return _cached_ok(json.dumps(result, ensure_ascii=False, separators=(",", ":")).encode())
             if len(parts) == 2 and parts[1] == "season-insights":
                 if not rival_tracker.valid_id(parts[0]):
                     return err(400, "Invalid FPL manager ID.")
@@ -1024,7 +1035,7 @@ def app(environ, start_response):
                     return err(502, "Public FPL season insights temporarily unavailable.")
                 return _response(environ, start_response, 200, json.dumps(result, ensure_ascii=False).encode())
             if len(parts) == 3 and parts[1] == "rank-insights":
-                if not rival_tracker.valid_id(parts[0]) or parts[2] not in ("10000","100000"):
+                if not rival_tracker.valid_id(parts[0]) or parts[2] not in ("100", "1000", "10000", "50000", "100000"):
                     return err(400, "Invalid manager or rank group.")
                 try:
                     result = asyncio.run(rival_tracker.rank_snapshot(int(parts[0]), int(parts[2])))
