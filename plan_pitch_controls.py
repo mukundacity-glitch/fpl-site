@@ -28,10 +28,11 @@ def apply(page):
     once(":'Tap a player to substitute, transfer or select captain.'", ":''")
     once("#manualplan .mp-fixturepanel .matrixSwipe{margin:3px 6px;font-size:10px}", "")
     once('style="${vxPortraitStyle(p)}"', """style="${cls==='mp-photo'?'':vxPortraitStyle(p)}" """.strip())
-    once('<b class="mp-xp">${mpFmt(mpXp(p,w.i))}</b>', '<b class="mp-card-xpts">${mpFmt(mpProjected(p,w.gw))}</b>')
-    once("${bench===0?'GK':'B'+bench}", "${p.position==='GK'?'GKP':p.position}")
+    once(
+        "${bench>=0?`<small class=\"mp-slot\">${bench===0?'GK':'B'+bench}</small>`:''}<div class=\"mp-portrait\">${imgTag(p,'mp-photo')}${badgeTag(p)}${p.id===w.cap||p.id===w.vice?`<span class=\"mp-arm\">${p.id===w.cap?'C':'V'}</span>`:''}<b class=\"mp-xp\">${mpFmt(mpXp(p,w.i))}</b></div><div class=\"mp-name\">${vxName(p)}</div>${mpFixture(p,w.i)}</button>`}",
+        "<div class=\"mp-portrait\">${badgeTag(p)}${p.id===w.cap||p.id===w.vice?`<span class=\"mp-arm ${p.id===w.cap?'is-cap':'is-vice'}\" title=\"${p.id===w.cap?'Captain':'Vice-Captain'}\">${p.id===w.cap?'C':'V'}</span>`:''}${imgTag(p,'mp-photo')}</div><div class=\"mp-name\">${vxName(p)}</div><div class=\"mp-card-xpts\">${mpFmt(mpProjected(p,w.gw))}</div>${mpCardForecasts(p,w)}</button>`}",
+    )
     once(".mp-xp,.mp-arm{", ".mp-arm{")
-    once("${mpFixture(p,w.i)}</button>`}", "${mpCardForecasts(p,w)}</button>`}")
     once(
         "function mpBuy(id){let out=MP.out,w=MP.weeks[MP.wi];if(!out)return;let p=MP.data.candidates.find(x=>x.id===id);if(!p)return;if(mpChange(d=>{let s=mpStep(d);s.actions.push({out,in:id});if(s.xi)s.xi=s.xi.map(x=>x===out?id:x);if(s.bench)s.bench=s.bench.map(x=>x===out?id:x);if(s.cap===out)s.cap=id;if(s.vice===out)s.vice=id})){MP.out=0;MP.pos='ALL';MP.page=0;MP.withinBudget=false;renderManualPlan();document.querySelector('#manualplan .mp-pitch')?.scrollIntoView({block:'nearest',behavior:'smooth'});toast('Transfer added to local draft')}}",
         "function mpBuy(id){let out=MP.out,w=MP.weeks[MP.wi];if(!out)return;let p=MP.data.candidates.find(x=>x.id===id);if(!p)return;let prev={out:MP.out,pos:MP.pos,team:MP.team,page:MP.page,withinBudget:MP.withinBudget};MP.out=0;MP.pos='ALL';MP.team='ALL';MP.page=0;MP.withinBudget=false;if(mpChange(d=>{let s=mpStep(d);(s.actions||(s.actions=[])).push({out,in:id});if(s.switches)mpRemapSwitches(s,x=>x===out?id:x);if(s.xi)s.xi=s.xi.map(x=>x===out?id:x);if(s.bench)s.bench=s.bench.map(x=>x===out?id:x);if(s.cap===out)s.cap=id;if(s.vice===out)s.vice=id})){document.querySelector('#manualplan .mp-pitch')?.scrollIntoView({block:'nearest',behavior:'smooth'});toast('Transfer added to '+(mpActiveDraftName()||'draft'))}else{Object.assign(MP,prev);renderManualPlan()}}",
@@ -83,18 +84,14 @@ def apply(page):
     end = page.index('<div class="mp-grid">', start)
     page = page[:start] + "${mpOutlook()}" + page[end:]
 
-    # Remove floating club crests from Plan pitch portraits and match Home pitch markings & bench structure.
-    once(
-        '<div class="mp-portrait">${imgTag(p,\'mp-photo\')}${badgeTag(p)}',
-        '<div class="mp-portrait">${imgTag(p,\'mp-photo\')}',
-    )
+    # Match soccer pitch markings & bench structure (GKP / 1 / 2 / 3 labels sit above each bench card).
     once(
         '<div class="mp-pitchbrand"><img src="/logo-icon.png" alt=""> VORTEX <span>GW${w.gw}</span></div>',
         '<div class="mp-pitchbrand"><span class="mp-brand-pill"><img src="/logo-icon.png" alt="VORTEX"> <span>FPL VORTEX</span></span><span class="mp-brand-pill mp-brand-gw">GW${w.gw} · ${esc(mpActiveDraftName())}</span></div>',
     )
     once(
         '<div class="mp-field">${[\'GK\',\'DEF\',\'MID\',\'FWD\'].map(pos=>`<div class="mp-line">${grp(pos).map(p=>mpCard(p,w)).join(\'\')}</div>`).join(\'\')}</div><div class="mp-bench">${w.bench.map((id,i)=>mpCard(by[id],w,i)).join(\'\')}</div>',
-        '<div class="mp-field"><div class="centreCircle"></div><div class="boxTop"></div><div class="goalTop"></div><div class="mp-lines">${[\'GK\',\'DEF\',\'MID\',\'FWD\'].map(pos=>`<div class="mp-line">${grp(pos).map(p=>mpCard(p,w)).join(\'\')}</div>`).join(\'\')}</div></div><div class="mp-bench"><h3 class="vxHomeBench">Substitutes</h3><div class="mp-benchrow">${w.bench.map((id,i)=>mpCard(by[id],w,i)).join(\'\')}</div></div>',
+        '<div class="mp-field"><div class="centreCircle"></div><div class="boxTop"></div><div class="goalTop"></div><div class="mp-lines">${[\'GK\',\'DEF\',\'MID\',\'FWD\'].map(pos=>`<div class="mp-line">${grp(pos).map(p=>mpCard(p,w)).join(\'\')}</div>`).join(\'\')}</div></div><div class="mp-bench"><div class="mp-benchrow">${w.bench.map((id,i)=>mpCard(by[id],w,i)).join(\'\')}</div></div>',
     )
 
     # Preserve reset replay transaction with in-app confirmation dialog.
@@ -165,17 +162,15 @@ def apply(page):
 
 
 CSS = r'''
-#manualplan .mp-pitchslot{position:relative;display:flex;justify-content:center;width:clamp(58px,17.5%,114px);min-width:0}
-#manualplan .mp-pitchslot>.mp-person{width:100%;max-width:none}
-#manualplan .mp-quick{position:absolute;top:18%;z-index:6;border:1px solid #fff9;border-radius:50%;width:23px;height:23px;display:grid;place-items:center;font-size:14px;line-height:1;font-weight:900;padding:0;cursor:pointer;opacity:0;pointer-events:none;transition:opacity .12s,transform .12s}
-#manualplan .mp-quick-out{left:0;background:#e11d48;color:#fff}
-#manualplan .mp-quick-switch{right:0;background:#fbbf24;color:#0f172a}
+#manualplan .mp-pitchslot{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;min-width:0}
+#manualplan .mp-pitchslot>.mp-person{width:100%}
+#manualplan .mp-quick{position:absolute;top:24%;z-index:6;border:1px solid #fff9;border-radius:50%;width:22px;height:22px;display:grid;place-items:center;font-size:13px;line-height:1;font-weight:900;padding:0;cursor:pointer;opacity:0;pointer-events:none;transition:opacity .12s,transform .12s}
+#manualplan .mp-quick-out{left:-5px;background:#e11d48;color:#fff}
+#manualplan .mp-quick-switch{right:-5px;background:#fbbf24;color:#0f172a}
 #manualplan .mp-pitchslot:hover .mp-quick,#manualplan .mp-pitchslot:focus-within .mp-quick{opacity:1;pointer-events:auto}
 #manualplan .mp-quick:hover{transform:scale(1.08)}
 #manualplan .mp-quick:focus-visible{outline:2px solid #fff;outline-offset:2px}
 @media(hover:none){#manualplan .mp-quick{display:none}}
-@media(max-width:850px){#manualplan .mp-pitchslot{width:18.5%;max-width:110px}}
-@media(min-width:1800px){#manualplan .mp-pitchslot{width:18.5%;max-width:132px}}
 #mpPopover.mp-pitch-pop{width:min(1160px,calc(100vw - 16px))!important;max-width:calc(100vw - 16px);max-height:calc(100dvh - 16px);overflow-y:auto;overscroll-behavior:contain;padding:clamp(12px,2vw,30px);border-radius:18px;font-size:clamp(17px,1.9vw,28px)}
 #mpPopover.mp-pitch-pop .mp-pophead{gap:12px;flex-wrap:wrap;padding-bottom:14px}
 #mpPopover.mp-pitch-pop .mp-pophead b{font-size:clamp(22px,2.8vw,42px)!important;min-width:0;overflow-wrap:anywhere}
@@ -229,12 +224,13 @@ mpPitchTap=function(id){
  return mpOriginalPitchTap(id);
 };
 mpCard=function(p,w,bench=-1){
+ const slotLbl=bench>=0?'<small class="mp-slot">'+(bench===0?'GKP':String(bench))+'</small>':'';
  if(MP.out===p.id){
-  return '<div class="mp-pitchslot"><button type="button" class="mp-person mp-vacant" data-mp-vacant="'+p.id+'" onclick="event.preventDefault();event.stopPropagation();mpCancelReplace()" ondblclick="event.preventDefault();event.stopPropagation();mpCancelReplace()" aria-label="Cancel transfer and restore '+esc(p.name)+'"><small>'+(bench>=0?'BENCH '+(bench+1):esc(p.position))+'</small><strong>＋</strong><span>'+esc(p.name)+'</span><small>Click to restore</small></button></div>';
+  return '<div class="mp-pitchslot">'+slotLbl+'<button type="button" class="mp-person mp-vacant" data-mp-vacant="'+p.id+'" onclick="event.preventDefault();event.stopPropagation();mpCancelReplace()" ondblclick="event.preventDefault();event.stopPropagation();mpCancelReplace()" aria-label="Cancel transfer and restore '+esc(p.name)+'"><small>'+(bench>=0?'BENCH '+(bench===0?'GKP':bench):esc(p.position))+'</small><strong>＋</strong><span>'+esc(p.name)+'</span><small>Click to restore</small></button></div>';
  }
  const card=mpOriginalCard(p,w,bench);
- if(MP.subId)return card;
- return '<div class="mp-pitchslot">'+card+
+ if(MP.subId)return '<div class="mp-pitchslot">'+slotLbl+card+'</div>';
+ return '<div class="mp-pitchslot">'+slotLbl+card+
  '<button type="button" class="mp-quick mp-quick-out" aria-label="Transfer out '+esc(p.name)+'" onclick="event.stopPropagation();mpReplace('+p.id+')">×</button>'+
  '<button type="button" class="mp-quick mp-quick-switch" aria-label="Switch '+esc(p.name)+'" onclick="event.stopPropagation();mpSwapMenu('+p.id+')">⇄</button></div>'
 };
@@ -359,13 +355,6 @@ FIXTURE_CSS = r'''
 #manualplan .mp-meter{display:block;height:3px;border-radius:4px;background:var(--line);overflow:hidden}
 #manualplan .mp-meter i{display:block;height:100%;background:#10b981;border-radius:inherit}
 #manualplan .mp-person{container-type:inline-size}
-#manualplan .mp-person .mp-name{white-space:normal;overflow-wrap:anywhere;line-height:1.14;display:grid;place-items:center;min-height:1.7em;font-size:clamp(11px,13.5cqi,14px);font-weight:800;border-radius:6px 6px 0 0}
-#manualplan .mp-cardweek{display:flex;overflow:hidden;border-radius:0 0 6px 6px;border-top:1px solid #0002}
-#manualplan .mp-cardweek .mp-fx{flex:1;min-width:0;border-radius:0;padding:3px 2px;line-height:1.15;font-size:clamp(10px,12.5cqi,13px);font-weight:800;background:#e2e8f0;color:#0f172a}
-#manualplan .mp-cardweek .easy{background:#10b981;color:#fff}
-#manualplan .mp-cardweek .neutral{background:#e2e8f0;color:#0f172a}
-#manualplan .mp-cardweek .hard{background:#e11d48;color:#fff}
-#manualplan .mp-cardweek.multi .mp-fx{font-size:clamp(8.5px,10cqi,11px);white-space:normal}
 #manualplan .mp-grid>.mp-fixturepanel{grid-column:1/-1;min-width:0;width:100%;margin:0;background:var(--panel);border:1px solid var(--line);border-radius:14px;box-sizing:border-box;overflow:hidden}
 #manualplan .mp-fixturepanel .mp-sectionbar{display:flex;align-items:center;justify-content:flex-start;flex-wrap:wrap;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line)}
 #manualplan .mp-fixturepanel .mp-sectionbar h3{flex:none;white-space:nowrap;margin:0;font-size:16px;font-weight:800}
@@ -418,14 +407,30 @@ function mpOutlook(){
 }
 function mpCompactVenue(markup){return markup.replaceAll(' (H)','[H]').replaceAll(' (A)','[A]')}
 function mpCardForecasts(p,w){
- const week=mpMarketWeek(p,w.gw), fixtures=week?.fixtures||[];
- const chips=fixtures.map(f=>{
-   const rating=mpNum(f.fdr);
-   const tone=rating==null?'':rating<3?'easy':rating>3?'hard':'neutral';
-   return '<span class="mp-fx '+tone+'" title="GW'+w.gw+' · FDR '+(rating==null?'—':rating.toFixed(1))+'">'+esc(f.opp_short)+' <span>('+(f.home?'H':'A')+')</span></span>'
+ const startGw=+w.gw||+MP.data?.gw||1;
+ const gws=[startGw,startGw+1,startGw+2];
+ const cols=gws.map(g=>{
+  if(g>38){
+   return '<div class="mp-gwcell" title="Season ended"><div class="mp-fdrbox vortex-fdr vfdrUnknown">—</div><div class="mp-gwxp">—</div></div>';
+  }
+  const week=mpMarketWeek(p,g),fs=Array.isArray(week?.fixtures)?week.fixtures:[];
+  const xp=mpProjected(p,g);
+  const xpText=fs.length?mpFmt(xp):(xp!=null&&xp>0?mpFmt(xp):'—');
+  if(!fs.length){
+   return '<div class="mp-gwcell" title="GW'+g+' · Blank"><div class="mp-fdrbox vortex-fdr vfdrUnknown">—</div><div class="mp-gwxp">'+esc(xpText)+'</div></div>';
+  }
+  const first=fs[0];
+  const fdrs=fs.map(f=>mpNum(f?.fdr)).filter(v=>v!==null);
+  const avgFdr=fdrs.length?fdrs.reduce((a,b)=>a+b,0)/fdrs.length:null;
+  const rounded=vortexMetricRound(avgFdr,1);
+  const fdrCls='vortex-fdr '+fdrClassVal(rounded);
+  const oppRaw=String(first?.opp_short||first?.opponent_short||'TBD').toUpperCase().slice(0,3);
+  const oppLabel=fs.length>1?(oppRaw+'+'):(first?.home?oppRaw:oppRaw.toLowerCase());
+  const tipFx=fs.map(f=>String(f?.opp_short||'TBD').toUpperCase()+' ('+(f?.home?'H':'A')+')').join(' + ');
+  const tip='GW'+g+' · '+tipFx+(xp!=null?' · '+mpFmt(xp)+' xPts':'')+(rounded!=null?' · FDR '+rounded.toFixed(1):'');
+  return '<div class="mp-gwcell" title="'+esc(tip)+'"><div class="mp-fdrbox '+fdrCls+'">'+esc(oppLabel)+'</div><div class="mp-gwxp">'+esc(xpText)+'</div></div>';
  }).join('');
- return '<div class="mp-cardforecasts"><div class="mp-cardweek'+(fixtures.length>1?' multi':'')+'" title="GW'+w.gw+'">'+
-   (chips||'<span class="mp-fx blank">'+(week?'Blank':'—')+'</span>')+'</div></div>'
+ return '<div class="mp-cardforecasts">'+cols+'</div>';
 }
 function mpRefreshPitchForecasts(){
  const w=MP.weeks[MP.wi];if(!w)return;
