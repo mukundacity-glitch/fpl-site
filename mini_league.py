@@ -170,7 +170,6 @@ def apply(page):
     anchors={
         '<section id="rivals" class="page"></section>':'<section id="rivals" class="page"></section><section id="minileague" class="page"></section>',
         "if(id==='rivals')rvOpen();":"if(id==='rivals')rvOpen();if(id==='minileague')mlOpen();",
-        '<h2>TEAM RIVAL</h2>':'<div class="ml-launch"><h2>TEAM RIVAL</h2><button class="ml-launch-btn" onclick="mlEnter()">MINI LEAGUE</button></div>',
         "</style></head>":CSS+"\n</style></head>",
         "</script></body></html>":JS+"\n</script></body></html>",
     }

@@ -283,13 +283,14 @@ html[data-theme="light"] :is(
   img, video, .pitchWrap, .ytThumb, .matrixCell, .themeSw, .vortex-fdr,
   #vxShareDialog, #vxShareDialog img, .pitchWrap img, .ytThumb img,
   #rivals .rv-pitch, #rivals .rv-pitch img, .rv-history-dialog .rv-pitch,
+  .rv-site-pitch, .rv-site-pitch img, .rv-dialog .rv-site-pitch, .rv-dialog .rv-site-pitch img,
   #manualplan .mp-pitch, #manualplan .mp-pitch img, .vxKitPortrait,
   #pitch .homeSquad .benchBox, #pitch .homeSquad .emptyPitch,
   .vxHomeGrid h3, #pitch .vxHomeMedia h3, #pitch .homeHero .sectionHead h2,
   .vxHomeTable .vxStatus, .vxHomeTable .vxPos, .vxHomeTable .vxNeg,
   .vxHomeTable .vxHeat, #pitch .vxClock b,
   .mp-profile .mp-profsect h4, .mp-profile #mpProfileDetail h3,
-  #rivals .ml-launch-btn, .vx-chip-mark
+  .vx-chip-mark
 ) {
   filter: none !important;
 }
@@ -371,7 +372,8 @@ html[data-theme="light"] .wordmark {
 .mp-profileinner,
 .vxTeamDialog,
 .rv-playing-dialog,
-.rv-history-dialog {
+.rv-history-dialog,
+.rv-dialog {
   background: var(--ds-surface) !important;
   color: var(--ds-text) !important;
   border-color: var(--ds-border-control) !important;
@@ -2240,68 +2242,45 @@ header.top #liveBadge {
 }
 
 /* ==========================================================================
-   RIVALS TAB: COMPACT 40PX SINGLE-LINE 6-TRACK CSS GRID
+   RIVALS TAB: TIGHT 10-COL WATCHLIST & 1-PAGE DRILL-DOWN
    ========================================================================== */
-#rivals .rv-scroll {
+#rivals.page.active {
+  margin-top: 0 !important;
+  padding-top: 0 !important;
+}
+
+#rivals .rv-panel {
+  padding: 10px 12px !important;
+  margin: 0 0 10px !important;
+}
+
+#rivals .rv-controls > .btn {
+  min-height: 36px !important;
+  height: 36px !important;
+}
+
+#rivals .rv-watch {
   border: 1px solid var(--ds-border) !important;
   border-radius: var(--radius-md) !important;
   background: var(--ds-surface) !important;
 }
 
-#rivals .rv-panel {
-  padding: 16px !important;
-  margin: 10px 0 !important;
-}
-
-#rivals h2 {
-  font-size: var(--fs-h2) !important;
-  margin: 0 0 4px !important;
-}
-
-#rivals .ml-launch-btn {
-  min-height: 36px !important;
-  height: 36px !important;
-  padding: 0 14px !important;
-  font-size: var(--fs-body) !important;
-  border-radius: var(--radius-sm) !important;
-}
-
 #rivals .rv-watch-table {
-  display: block !important;
+  display: table !important;
   width: 100% !important;
-  min-width: 0 !important;
-  overflow-x: auto !important;
+  border-collapse: collapse !important;
+  table-layout: fixed !important;
 }
 
-#rivals .rv-watch-table thead,
-#rivals .rv-watch-table tbody {
-  display: block !important;
-  width: 100% !important;
-  min-width: 600px !important;
-}
-
-#rivals .rv-watch-table tr {
-  display: grid !important;
-  grid-template-columns: minmax(180px, 2.2fr) 64px 78px 92px 104px 132px !important;
-  align-items: center !important;
-  column-gap: 10px !important;
-  padding: 0 12px !important;
-  white-space: nowrap !important;
-  overflow: hidden !important;
-  border-bottom: 1px solid var(--ds-border) !important;
-}
-
-#rivals .rv-watch-table thead tr {
-  height: 36px !important;
-  min-height: 36px !important;
-  max-height: 36px !important;
+#rivals .rv-watch-table thead th {
   background: var(--ds-surface-elevated) !important;
+  color: var(--ds-text-muted) !important;
+  border-bottom: 1px solid var(--ds-border) !important;
+  font-size: var(--fs-micro) !important;
+  font-weight: 700 !important;
 }
 
 #rivals .rv-watch-table tbody tr {
-  height: 40px !important;
-  min-height: 40px !important;
-  max-height: 40px !important;
   background: var(--ds-surface) !important;
   transition: background-color var(--dur-fast) var(--ease-out);
 }
@@ -2310,108 +2289,24 @@ header.top #liveBadge {
   background: var(--ds-surface-hover) !important;
 }
 
-#rivals .rv-watch-table tbody tr.rv-active {
+#rivals .rv-watch-table tbody tr.rv-row-selected {
   background: var(--ds-cyan-soft) !important;
   box-shadow: inset 3px 0 0 var(--ds-cyan) !important;
 }
 
-#rivals .rv-watch-table th,
-#rivals .rv-watch-table td {
-  display: flex !important;
-  align-items: center !important;
-  justify-self: stretch !important;
-  width: 100% !important;
-  height: 100% !important;
-  padding: 0 !important;
-  border: 0 !important;
-  background: transparent !important;
-  min-width: 0 !important;
-  white-space: nowrap !important;
-  overflow: hidden !important;
-  text-overflow: ellipsis !important;
-  line-height: 1.25 !important;
-}
-
-#rivals .rv-watch-table th {
-  font-size: var(--fs-micro) !important;
-  font-weight: 700 !important;
-  color: var(--ds-text-muted) !important;
-  text-transform: uppercase !important;
-  letter-spacing: 0.06em !important;
-}
-
-#rivals .rv-watch-table td {
-  font-size: var(--fs-body) !important;
-  font-weight: 500 !important;
+#rivals .rv-watch-table tbody td {
+  border-bottom: 1px solid var(--ds-border) !important;
   color: var(--ds-text) !important;
 }
 
-#rivals .rv-watch-table :is(th, td):first-child {
-  justify-content: flex-start !important;
-  text-align: left !important;
+#rivals .rv-drill {
+  background: var(--ds-surface) !important;
+  border: 1px solid var(--ds-border) !important;
 }
 
-#rivals .rv-watch-table :is(th, td):is(:nth-child(2), :nth-child(3), :nth-child(4)) {
-  justify-content: flex-end !important;
-  text-align: right !important;
-}
-
-#rivals .rv-watch-table :is(th, td):is(:nth-child(5), :nth-child(6)) {
-  justify-content: center !important;
-  text-align: center !important;
-}
-
-#rivals .rv-watch-mgr {
-  display: flex !important;
-  align-items: center !important;
-  gap: 6px !important;
-  width: 100% !important;
-  min-width: 0 !important;
-}
-
-#rivals .rv-watch-name {
-  flex: 1 1 auto !important;
-  min-width: 0 !important;
-  overflow: hidden !important;
-  text-overflow: ellipsis !important;
-  font-weight: 600 !important;
-}
-
-#rivals .rv-compare-btn {
-  flex: 0 0 auto !important;
-  height: 24px !important;
-  min-height: 24px !important;
-  padding: 0 8px !important;
-  font-size: var(--fs-micro) !important;
-  font-weight: 700 !important;
-  letter-spacing: 0.05em !important;
-  border-radius: var(--radius-sm) !important;
-}
-
-#rivals .rv-remove-btn {
-  flex: 0 0 auto !important;
-  width: 22px !important;
-  height: 22px !important;
-  min-height: 22px !important;
-  padding: 0 !important;
-  border-radius: var(--radius-sm) !important;
-  display: inline-grid !important;
-  place-items: center !important;
-}
-
-#rivals .rv-chip-mini {
-  display: inline-block;
-  padding: 2px 6px;
-  border-radius: 4px;
-  background: var(--ds-violet-soft);
-  color: var(--ds-violet);
-  text-transform: uppercase;
-}
-
-#rivals .rv-cap-cell {
-  max-width: 128px;
-  font-weight: 600 !important;
-  color: var(--ds-cyan) !important;
+#rivals .rv-ladder-table th {
+  background: transparent !important;
+  color: var(--ds-text-muted) !important;
 }
 
 /* ==========================================================================
@@ -5645,6 +5540,7 @@ html[data-theme="light"] #manualplan .mp-pitch .mp-bench {
   #pitch .vxHomeActions .vxHomeModes button,
   .vxShareButton,
   .vx-sym-btn,
+  #rivals .rv-refresh-sym,
   #fixtureinsights .vx-fdr-sym-refresh,
   #fixtureinsights :is(.rolling-grid, .date-grid) thead th button[data-sort],
   .vx-sb-item,

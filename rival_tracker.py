@@ -61,10 +61,15 @@ def published_rank(entry, history, gw):
         anchor = latest
     else:
         anchor = max((r for r in rows if r.get("overall_rank")==rank and r.get("total_points")==entry.get("summary_overall_points")),key=lambda r:r["event"],default={})
-    prior = next((r for r in rows if r["event"]==anchor.get("event",0)-1),{})
+    if anchor:
+        prior = next((r for r in rows if r["event"] == anchor.get("event", 0) - 1), {})
+    else:
+        anchor_gw = gw if entry.get("current_event") == gw else latest.get("event", 0)
+        prior = next((r for r in rows if r["event"] == anchor_gw - 1), {})
     current = next((r for r in rows if r["event"]==gw),{})
     return {"official_rank":rank if valid(rank) else None,
-            "rank_gw":anchor.get("event"), "rank_change":rank_movement({"overall_rank":rank},prior),
+            "rank_gw":anchor.get("event") or (gw if entry.get("current_event")==gw else latest.get("event")),
+            "rank_change":rank_movement({"overall_rank":rank},prior),
             "gw_rank":current.get("rank") if valid(current.get("rank")) else None}
 
 
@@ -132,6 +137,7 @@ async def historical_snapshot(mid, gw):
     pts, cost = eh.get("points"), eh.get("event_transfers_cost")
     return {"id": mid, "manager": " ".join(str(entry.get(k) or "").strip() for k in ("player_first_name","player_last_name")).strip(),
             "team": entry.get("name"), "pick_gw": gw, "chip": picks.get("active_chip"), "players": players,
+            "bank": eh.get("bank"), "value": eh.get("value"),
             "live_net": pts-cost if isinstance(pts,int) and isinstance(cost,int) else None,
             "final": bool(event.get("finished"))}
 
@@ -415,15 +421,27 @@ async def market_snapshot():
 
 
 def in_play_summary(players, chip, available):
-    """Count effective scoring players in ongoing fixtures using the shared live scorer."""
+    """Count effective scoring players in ongoing fixtures and yet-to-start slots."""
     denominator = 15 if chip == "bboost" else 11
     if not available or len(players) != 15 or any(
         type(p.get("mult")) is not int or type(p.get("playing_now")) is not bool
         for p in players
     ):
-        return {"count": None, "denominator": denominator, "player_ids": []}
+        return {
+            "count": None, "denominator": denominator, "player_ids": [],
+            "to_start_count": None, "to_start_ids": [],
+            "started_count": None, "started_ids": [], "dnp_count": None,
+        }
     ids = [p["id"] for p in players if p["mult"] > 0 and p["playing_now"]]
-    return {"count": len(ids), "denominator": denominator, "player_ids": ids}
+    to_start_ids = [p["id"] for p in players if p["mult"] > 0 and p.get("live_status") == "pending"]
+    started_ids = [p["id"] for p in players if p["mult"] > 0 and p.get("live_status") == "played"]
+    dnp_count = sum(1 for p in players if p["mult"] > 0 and p.get("live_status") == "dnp")
+    return {
+        "count": len(ids), "denominator": denominator, "player_ids": ids,
+        "to_start_count": len(to_start_ids), "to_start_ids": to_start_ids,
+        "started_count": len(started_ids), "started_ids": started_ids,
+        "dnp_count": dnp_count,
+    }
 
 
 async def manager_snapshot(mid):
@@ -466,9 +484,14 @@ async def manager_snapshot(mid):
             "type": p.get("element_type"), "position": pick["position"],
             "is_captain": bool(pick.get("is_captain")),
             "is_vice": bool(pick.get("is_vice_captain")),
+            "armband": bool(score.get("armband")),
             "mult": score.get("mult"), "sample_eo": (score.get("eo") or {}).get("eo"), "points": score.get("points"),
             "contribution": score.get("contribution"), "sub": score.get("sub"),
             "playing_now": score.get("playing_now"), "minutes": score.get("minutes"),
+            "live_status": score.get("status"),
+            "fixtures": score.get("fixtures") or [],
+            "bonus": score.get("bonus"), "bonus_provisional": score.get("bonus_provisional"),
+            "bps": score.get("bps"), "tokens": score.get("tokens") or [],
             "code": p.get("code"), "photo": p.get("photo"),
             "has_temporary_code": p.get("has_temporary_code"),
             "photo_urls": vx.player_asset_candidates(p),
@@ -485,11 +508,14 @@ async def manager_snapshot(mid):
     eh = (picks or {}).get("entry_history") or {}
     tr = [r for r in transfers if pick_gw and isinstance(r.get("event"), int) and r["event"] <= pick_gw]
     tr = sorted(tr, key=lambda r: (r["event"], str(r.get("time", ""))), reverse=True)
-    tr = [{"gw": r["event"], "time": r.get("time"),
+    tr_formatted = [{"gw": r["event"], "time": r.get("time"),
            "in": pmap.get(r.get("element_in"), {}).get("web_name") or "Unavailable",
            "out": pmap.get(r.get("element_out"), {}).get("web_name") or "Unavailable",
+           "in_id": r.get("element_in"), "out_id": r.get("element_out"),
            "in_player": player_visual(r.get("element_in"), pmap, tmap),
-           "out_player": player_visual(r.get("element_out"), pmap, tmap)} for r in tr[:30]]
+           "out_player": player_visual(r.get("element_out"), pmap, tmap)} for r in tr]
+    gw_tr = [x for x in tr_formatted if x["gw"] == pick_gw]
+    tr_out = gw_tr + [x for x in tr_formatted if x["gw"] != pick_gw][:max(0, 40 - len(gw_tr))]
     chips = [{"name": r.get("name"), "gw": r.get("event")} for r in hist.get("chips", [])
              if pick_gw and isinstance(r.get("event"), int) and r["event"] <= pick_gw]
     first = entry.get("started_event")
@@ -539,22 +565,240 @@ async def manager_snapshot(mid):
                 estimate = vx.estimate_rank(calculated,list(st["rows"]),vx.live_player_scores(ld,fx),vx._pinfo(pmap),vx.team_fixture_status(fx),int(boot["total_players"]))
         except Exception:
             estimate = None
+    event_avg = {e.get("id"): e.get("average_entry_score") for e in boot.get("events", []) if isinstance(e.get("id"), int)}
+    chip_by_gw = {c["gw"]: c["name"] for c in chips if isinstance(c.get("gw"), int)}
+    if pick_gw and (picks or {}).get("active_chip"):
+        chip_by_gw[pick_gw] = picks["active_chip"]
+    history_current = []
+    for r in hrows:
+        g = r.get("event")
+        pts, cost = r.get("points"), r.get("event_transfers_cost")
+        net_g = pts - cost if type(pts) is int and type(cost) is int else pts
+        history_current.append({
+            "gw": g, "points": pts, "cost": cost, "net": net_g,
+            "total_points": r.get("total_points"),
+            "overall_rank": r.get("overall_rank"),
+            "gw_rank": r.get("rank"),
+            "transfers": r.get("event_transfers"),
+            "value": r.get("value"), "bank": r.get("bank"),
+            "avg": event_avg.get(g) if type(event_avg.get(g)) is int and event_avg.get(g) > 0 else None,
+            "chip": chip_by_gw.get(g),
+        })
+    if pick_gw and not any(x["gw"] == pick_gw for x in history_current) and calculated is not None:
+        history_current.append({
+            "gw": pick_gw, "points": gross, "cost": hits, "net": net,
+            "total_points": total, "overall_rank": rank.get("official_rank"),
+            "gw_rank": rank.get("gw_rank"), "transfers": eh.get("event_transfers"),
+            "value": finance.get("value"), "bank": finance.get("bank"),
+            "avg": event_avg.get(pick_gw) if type(event_avg.get(pick_gw)) is int and event_avg.get(pick_gw) > 0 else None,
+            "chip": chip_by_gw.get(pick_gw),
+        })
+    past_list = [r for r in hist.get("past", []) if isinstance(r.get("rank"), int) and r["rank"] > 0]
+    sorted_ranks = sorted(r["rank"] for r in past_list)
+    best_past = min(past_list, key=lambda r: r["rank"], default=None)
+    median_rank = sorted_ranks[len(sorted_ranks) // 2] if sorted_ranks else None
+    total_players = boot.get("total_players") if isinstance(boot.get("total_players"), int) and boot.get("total_players") > 0 else None
+    off_rank = rank.get("official_rank")
+    career = {
+        "seasons": len(past_list),
+        "best_rank": best_past["rank"] if best_past else None,
+        "best_season": best_past.get("season_name") if best_past else None,
+        "median_rank": median_rank,
+        "median_top_pct": round(100 * median_rank / total_players, 1) if median_rank and total_players else None,
+        "top_100k": sum(1 for x in sorted_ranks if x <= 100_000),
+        "top_500k": sum(1 for x in sorted_ranks if x <= 500_000),
+        "top_1m": sum(1 for x in sorted_ranks if x <= 1_000_000),
+        "total_players": total_players,
+        "top_pct": round(100 * off_rank / total_players, 2) if off_rank and total_players else None,
+    }
     return {
         "id": mid, "manager": " ".join(str(entry.get(k) or "").strip() for k in ("player_first_name", "player_last_name")).strip(),
         "team": entry.get("name"), "region": entry.get("player_region_name"), "region_short": region,
         "flag": flag if re.fullmatch(r"[A-Z]{3}", flag) else None,
-        "gw": gw, "pick_gw": pick_gw, "next_gw": vx.next_planning_gw(boot),
+        "gw": gw, "pick_gw": pick_gw, "next_gw": vx.next_planning_gw(boot), "started_event": first,
         "players": players, "chip": (picks or {}).get("active_chip"), "in_play": in_play,
         **finance, **rank, **season_summary(hist), "hits": hits,
         "next_ft": ft, "ft_gw":pick_gw+1 if ft is not None else None,
         "official_total": entry.get("summary_overall_points"), "rank_estimate":estimate,
         "live_gross":gross,"live_net":net,"live_total":total,
-        "final":finalized,"total_published":not finalized and calculated is None,"transfers": tr, "chips": chips,
+        "final":finalized,"total_published":not finalized and calculated is None,"transfers": tr_out, "chips": chips,
+        "history_current": history_current, "career": career,
         "past": [{"season": r.get("season_name"), "rank": r.get("rank"), "points": r.get("total_points")}
                  for r in hist.get("past", [])],
         "fresh": fresh, "oldest_source": min(stamps) if stamps and all(stamps) else None,
         "live_age": time.time() - live_stamp if live_stamp else None,
     }
+
+
+_LADDER_CACHE = {}
+_SEASON_INSIGHTS_CACHE = {}
+RANK_LADDER_TIERS = (
+    ("No. 1", 1),
+    ("Top 100", 100),
+    ("Top 1k", 1000),
+    ("Top 10k", 10000),
+    ("Top 50k", 50000),
+    ("Top 100k", 100000),
+    ("Top 500k", 500000),
+    ("Top 1M", 1000000),
+    ("Top 2M", 2000000),
+    ("Top 5M", 5000000),
+)
+
+
+async def rank_ladder_snapshot(force=False):
+    """Official FPL overall standings cutoffs for the Rank Ladder table."""
+    cached = _LADDER_CACHE.get("data")
+    if not force and cached and time.time() - cached.get("updated_at", 0) < 300:
+        return cached
+    boot = await vx.bootstrap()
+    gw = vx.live_target_gw(boot)
+    total_players = boot.get("total_players")
+    sem = asyncio.Semaphore(5)
+
+    async def fetch_tier(label, pos):
+        page = (pos - 1) // 50 + 1
+        idx = (pos - 1) % 50
+        rows = await standings_page(page, sem)
+        if not rows or idx >= len(rows):
+            return {"label": label, "rank": pos, "points": None, "gw_points": None}
+        row = rows[idx]
+        pts = row.get("total")
+        if pos == 1:
+            gw_pts = row.get("event_total")
+        else:
+            ev_totals = sorted(r["event_total"] for r in rows if type(r.get("event_total")) is int)
+            gw_pts = ev_totals[len(ev_totals) // 2] if ev_totals else row.get("event_total")
+        return {
+            "label": label,
+            "rank": pos,
+            "points": pts if type(pts) is int else None,
+            "gw_points": gw_pts if type(gw_pts) is int else None,
+        }
+
+    tiers = await asyncio.gather(*(fetch_tier(label, pos) for label, pos in RANK_LADDER_TIERS))
+    out = {
+        "gw": gw,
+        "total_players": total_players,
+        "updated_at": time.time(),
+        "tiers": tiers,
+    }
+    if any(t["points"] is not None for t in tiers):
+        _LADDER_CACHE["data"] = out
+    return out
+
+
+async def season_insights_snapshot(mid):
+    """Season-long Captaincy and Transfer Success aggregates from published GW picks."""
+    if not valid_id(mid):
+        raise ValueError("Invalid FPL manager ID")
+    mid = int(mid)
+    boot = await vx.bootstrap()
+    gw = vx.live_target_gw(boot)
+    if not gw:
+        raise ValueError("No published gameweek")
+    cache_key = (mid, gw)
+    cached = _SEASON_INSIGHTS_CACHE.get(cache_key)
+    if cached and time.time() - cached.get("updated_at", 0) < 600:
+        return cached
+    entry, hist, transfers = await asyncio.gather(
+        vx.manager_entry(mid), vx.manager_history(mid), vx.manager_transfers(mid)
+    )
+    if not isinstance(entry, dict) or entry.get("id") != mid:
+        raise ValueError("Manager unavailable")
+    first = entry.get("started_event") or 1
+    gws = [g for g in range(first, gw + 1) if 1 <= g <= 38]
+    sem = asyncio.Semaphore(8)
+
+    async def load_gw(g):
+        async with sem:
+            try:
+                p_res, l_res = await asyncio.gather(vx.manager_picks(mid, g), vx.live_event(g))
+                return g, p_res, l_res
+            except Exception:
+                return g, None, None
+
+    loaded = await asyncio.gather(*(load_gw(g) for g in gws))
+    pmap, _ = vx.maps(boot)
+    cap_pts = 0
+    missed_pts = 0
+    best_picks = 0
+    gw_count = 0
+    live_pts_by_gw = {}
+    for g, picks, live in loaded:
+        if not isinstance(picks, dict) or len(picks.get("picks", [])) != 15 or not isinstance(live, dict):
+            continue
+        pts_map = {el["id"]: (el.get("stats") or {}).get("total_points", 0) for el in live.get("elements", [])}
+        live_pts_by_gw[g] = pts_map
+        gw_count += 1
+        starters = [pk for pk in picks["picks"] if pk.get("position", 99) <= 11]
+        cap = next((pk for pk in picks["picks"] if pk.get("is_captain")), None)
+        vice = next((pk for pk in picks["picks"] if pk.get("is_vice_captain")), None)
+        if not cap:
+            continue
+        cap_id = cap["element"]
+        cap_mult = cap.get("multiplier") or 2
+        if cap_mult == 0 and vice and (vice.get("multiplier") or 0) > 0:
+            cap_id = vice["element"]
+            cap_mult = vice.get("multiplier") or 2
+        chosen_raw = int(pts_map.get(cap_id, 0) or 0)
+        eff_mult = cap_mult if cap_mult >= 2 else 2
+        cap_contrib = chosen_raw * eff_mult
+        cap_pts += cap_contrib
+        best_raw = max((int(pts_map.get(pk["element"], 0) or 0) for pk in starters), default=chosen_raw)
+        if chosen_raw >= best_raw:
+            best_picks += 1
+        else:
+            missed_pts += (best_raw - chosen_raw) * eff_mult
+
+    rows_by_gw = {r.get("event"): r for r in hist.get("current", []) if isinstance(r.get("event"), int)}
+    total_transfers = sum(int(r.get("event_transfers") or 0) for r in rows_by_gw.values() if r["event"] <= gw)
+    total_hits = sum(int(r.get("event_transfers_cost") or 0) for r in rows_by_gw.values() if r["event"] <= gw)
+    extra_transfers = total_hits // 4
+    moves_by_gw = {}
+    for t in (transfers if isinstance(transfers, list) else []):
+        ev = t.get("event")
+        if isinstance(ev, int) and first <= ev <= gw:
+            moves_by_gw.setdefault(ev, []).append(t)
+    net_transfer_pts = 0
+    paid_off = 0
+    transfer_weeks = 0
+    for g, moves in moves_by_gw.items():
+        pts_map = live_pts_by_gw.get(g)
+        if not pts_map:
+            continue
+        hit_g = int((rows_by_gw.get(g) or {}).get("event_transfers_cost") or 0)
+        delta_g = sum(int(pts_map.get(m.get("element_in"), 0) or 0) - int(pts_map.get(m.get("element_out"), 0) or 0) for m in moves) - hit_g
+        net_transfer_pts += delta_g
+        transfer_weeks += 1
+        if delta_g > 0:
+            paid_off += 1
+
+    out = {
+        "id": mid,
+        "gw": gw,
+        "updated_at": time.time(),
+        "captaincy": {
+            "captain_points": cap_pts if gw_count else None,
+            "per_gw": round(cap_pts / gw_count, 1) if gw_count else None,
+            "accuracy_pct": round(100 * best_picks / gw_count) if gw_count else None,
+            "best_picks": best_picks,
+            "gw_count": gw_count,
+            "missed_points": missed_pts if gw_count else None,
+            "perfect_captaincy": (cap_pts + missed_pts) if gw_count else None,
+        },
+        "transfers": {
+            "total": total_transfers,
+            "hits": total_hits,
+            "extra_transfers": extra_transfers,
+            "net_points": net_transfer_pts if transfer_weeks else 0,
+            "success_rate": round(100 * paid_off / transfer_weeks) if transfer_weeks else None,
+            "paid_off": paid_off,
+            "transfer_weeks": transfer_weeks,
+        },
+    }
+    _SEASON_INSIGHTS_CACHE[cache_key] = out
+    return out
 
 
 def apply(page):
@@ -575,718 +819,908 @@ def apply(page):
 
 
 CSS = r'''
-/* Rival Tracker: scoped, inherits VORTEX light/dark tokens. */
-#rivals .rv-panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;margin:10px 0;min-width:0}
-#rivals h2,#rivals h3{margin:0 0 9px;overflow-wrap:anywhere}
-#rivals .rv-sub{color:var(--muted);font-size:12px;line-height:1.55}
-#rivals .rv-controls{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:10px 0}
-#rivals .rv-controls input{flex:1;min-width:140px;max-width:240px}
-#rivals button:focus-visible,#rivals input:focus-visible,#rivals a:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
-#rivals .rv-scroll{overflow:auto;max-width:100%;scrollbar-width:thin}
-#rivals table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:12px}
-#rivals th,#rivals td{padding:10px 8px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
-#rivals th{color:var(--muted);background:var(--panel2)}
-#rivals a{color:var(--cyan)}
-#rivals .rv-flag{width:23px;height:15px;object-fit:contain;vertical-align:middle;margin-right:6px}
-#rivals .rv-positive{color:var(--green)}#rivals .rv-negative{color:var(--red)}
-#rivals .rv-pitches{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-#rivals .rv-pitch{position:relative;background:repeating-linear-gradient(180deg,var(--pitch1) 0 50px,var(--pitch2) 50px 100px);border:1px solid #ffffff66;border-radius:12px;padding:10px 3px;overflow:hidden}
-#rivals .rv-pitch:before{content:'';position:absolute;inset:8px;border:1px solid #ffffff66;border-radius:3px;pointer-events:none}
-#rivals .rv-pitch:after{content:'';position:absolute;left:8px;right:8px;top:50%;border-top:1px solid #ffffff66;pointer-events:none}
-#rivals .rv-row{display:flex;justify-content:center;gap:4px;position:relative;z-index:1;min-height:82px;margin:3px 0}
-#rivals .rv-player{flex:0 1 74px;min-width:0;text-align:center;position:relative;color:white;font-size:11px}
-#rivals .rv-player .rv-photo{display:block;width:100%;height:56px;object-fit:contain;object-position:bottom}
-#rivals .rv-name,#rivals .rv-score{display:block;background:#36013a;color:white;border-radius:3px;padding:3px 1px;overflow-wrap:anywhere;line-height:1.2}
-#rivals .rv-score{background:#e6ffe8;color:#14271a;font-weight:800;margin-top:2px}
-#rivals .rv-arm{position:absolute;right:0;top:0;color:#36013a;background:#fff;border-radius:50%;font-weight:900;padding:3px 5px}
-#rivals .rv-diff .rv-name{background:#0c3159;box-shadow:inset 0 -2px #38d9ff}
-#rivals .rv-bench{display:flex;gap:4px;justify-content:center;background:var(--panel2);padding:8px 3px;border-radius:8px;margin-top:6px}
-#rivals .rv-bench .rv-player{color:var(--text)}
-#rivals .rv-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px}
-#rivals .rv-metric{padding:9px;background:var(--panel2);border:1px solid var(--line);border-radius:9px}
-#rivals .rv-metric strong{font-size:20px;display:block}
-#rivals .rv-error{color:var(--red);overflow-wrap:anywhere}
-#rivals .rv-advice{line-height:1.55;margin:10px 0;padding:10px;border:1px solid var(--line);border-radius:8px}
-@media(max-width:600px){#rivals .rv-pitches{grid-template-columns:1fr}#rivals .rv-row{min-height:89px}}
+/* Rival Tracker v2: tight 10-col watchlist + 1-page drill-down + Dark/Clear theme parity. */
+#rivals{--rv-surface:var(--ds-surface,var(--panel));--rv-elev:var(--ds-surface-elevated,var(--panel2));--rv-hover:var(--ds-surface-hover,rgba(56,189,248,.1));--rv-border:var(--ds-border,var(--line));--rv-border-ctl:var(--ds-border-control,var(--line));--rv-text:var(--ds-text,var(--text));--rv-muted:var(--ds-text-muted,var(--muted));--rv-cyan:var(--ds-cyan,#38bdf8);--rv-mint:var(--ds-mint,#34d399);--rv-gold:var(--ds-amber,#fbbf24);--rv-red:var(--ds-danger,#f87171);--rv-violet:#a78bfa;font-size:13px;line-height:1.4;color:var(--rv-text)}
+html[data-theme=light] #rivals{--rv-mint:#059669;--rv-cyan:#0284c7;--rv-gold:#b45309;--rv-red:#dc2626;--rv-violet:#6d28d9}
+#rivals .rv-panel{background:var(--rv-surface);border:1px solid var(--rv-border);border-radius:14px;padding:12px 14px;margin:0 0 12px;min-width:0;box-shadow:var(--shadow-sm,none)}
+#rivals .rv-watchlist-panel{margin-top:0;padding:10px 12px}
+#rivals .rv-controls{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0 0 8px}
+#rivals .rv-controls input{flex:1 1 170px;max-width:240px;height:36px;min-height:36px;padding:0 10px;border-radius:9px;border:1px solid var(--rv-border-ctl);background:var(--rv-elev);color:var(--rv-text);font-size:13px;font-weight:600}
+#rivals .rv-controls input::placeholder{color:var(--rv-muted)}
+#rivals .rv-add-btn{height:36px;min-height:36px;padding:0 14px;border-radius:9px;font-size:12px;font-weight:800;letter-spacing:.03em;cursor:pointer}
+#rivals .rv-refresh-sym{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;min-width:36px;min-height:36px;padding:0;border-radius:9px;border:1px solid var(--rv-border-ctl);background:var(--rv-elev);color:var(--rv-cyan);cursor:pointer;transition:transform 140ms ease,border-color 140ms ease,background-color 140ms ease}
+#rivals .rv-refresh-sym svg{width:17px;height:17px;display:block}
+#rivals .rv-refresh-sym:hover:not(:disabled){border-color:var(--rv-cyan);background:var(--rv-hover)}
+#rivals .rv-refresh-sym.is-busy svg{animation:vx-spin 700ms linear infinite}
+#rivals .rv-meta-right{margin-left:auto;display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
+#rivals .rv-count-pill{font-size:11.5px;font-weight:700;color:var(--rv-muted)}
+#rivals .rv-compare-launch{height:34px;min-height:34px;padding:0 12px;border-radius:9px;font-size:12px;font-weight:800;background:var(--ds-cta-bg,#0ea5e9)!important;color:var(--ds-cta-fg,#fff)!important;border:1px solid transparent!important;cursor:pointer}
+#rivals .rv-compare-clear{height:34px;min-height:34px;padding:0 10px;border-radius:9px;font-size:11.5px;font-weight:700;cursor:pointer}
+#rivals button:focus-visible,#rivals input:focus-visible,#rivals a:focus-visible{outline:2px solid var(--rv-cyan);outline-offset:2px}
+
+/* Watchlist Table: Exact 10 Columns */
+#rivals .rv-watch{width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--rv-border);border-radius:11px;background:var(--rv-surface)}
+#rivals .rv-watch-table{width:100%;border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabular-nums;min-width:860px}
+#rivals .rv-watch-table thead th{background:var(--rv-elev);color:var(--rv-muted);font-size:10.5px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;padding:8px 6px;border-bottom:1px solid var(--rv-border);text-align:center;white-space:nowrap}
+#rivals .rv-watch-table thead th:first-child{text-align:left;padding-left:10px;width:17.5%}
+#rivals .rv-watch-table thead th:nth-child(2){width:13%}
+#rivals .rv-watch-table thead th:nth-child(3){width:6%}
+#rivals .rv-watch-table thead th:nth-child(4){width:10.5%}
+#rivals .rv-watch-table thead th:nth-child(5){width:7.5%}
+#rivals .rv-watch-table thead th:nth-child(6){width:6.5%}
+#rivals .rv-watch-table thead th:nth-child(7){width:15.5%;text-align:left}
+#rivals .rv-watch-table thead th:nth-child(8){width:9.5%;text-align:left}
+#rivals .rv-watch-table thead th:nth-child(9){width:8.5%}
+#rivals .rv-watch-table thead th:nth-child(10){width:6%}
+#rivals .rv-watch-table tbody tr{border-bottom:1px solid var(--rv-border);transition:background-color 140ms ease}
+#rivals .rv-watch-table tbody tr:last-child{border-bottom:0}
+#rivals .rv-watch-table tbody tr:hover{background:var(--rv-hover)}
+#rivals .rv-watch-table tbody tr.rv-row-selected{background:rgba(56,189,248,.11);box-shadow:inset 3px 0 0 var(--rv-cyan)}
+#rivals .rv-watch-table tbody td{padding:6px 5px;font-size:12px;font-weight:600;color:var(--rv-text);text-align:center;vertical-align:middle;border-bottom:1px solid var(--rv-border)}
+#rivals .rv-watch-table tbody td:first-child{text-align:left;padding-left:10px}
+#rivals .rv-watch-table tbody td:nth-child(7),#rivals .rv-watch-table tbody td:nth-child(8){text-align:left}
+#rivals .rv-mgr-cell{display:flex;align-items:center;justify-content:space-between;gap:5px;min-width:0}
+#rivals .rv-mgr-stack{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0;flex:1 1 auto}
+#rivals .rv-mgr-top{display:flex;align-items:center;gap:5px;min-width:0}
+#rivals .rv-flag{width:18px;height:12px;object-fit:cover;border-radius:2px;box-shadow:0 0 0 1px rgba(148,163,184,.25);flex-shrink:0}
+#rivals .rv-mgr-btn{background:none;border:0;padding:0;margin:0;color:var(--rv-text);font:inherit;font-size:12.5px;font-weight:750;text-align:left;cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
+#rivals .rv-mgr-btn:hover{color:var(--rv-cyan);text-decoration:underline}
+#rivals .rv-you-tag{font-size:9px;font-weight:800;letter-spacing:.05em;padding:1px 5px;border-radius:4px;background:rgba(52,211,153,.18);color:var(--rv-mint);border:1px solid rgba(52,211,153,.35)}
+#rivals .rv-remove-btn{width:20px;height:20px;min-width:20px;min-height:20px;padding:0;border-radius:5px;border:1px solid transparent;background:transparent;color:var(--rv-muted);font-size:14px;line-height:1;cursor:pointer;flex-shrink:0;display:inline-grid;place-items:center;opacity:.7}
+#rivals .rv-remove-btn:hover{opacity:1;color:var(--rv-red);border-color:rgba(248,113,113,.35);background:rgba(248,113,113,.1)}
+
+/* Chips Column: Faded if played, glowing if available */
+#rivals .rv-chip-pills{display:inline-flex;align-items:center;justify-content:center;gap:3px;flex-wrap:nowrap}
+#rivals .rv-chip-pill{border-radius:5px;padding:2px 5px;font-size:10px;font-weight:800;letter-spacing:.03em;cursor:pointer;line-height:1.25;transition:transform 120ms ease,box-shadow 120ms ease}
+#rivals .rv-chip-pill.rv-chip-avail{background:rgba(16,185,129,.18);color:#34d399;border:1px solid rgba(52,211,153,.65);box-shadow:0 0 8px rgba(52,211,153,.35)}
+#rivals .rv-chip-pill.rv-chip-avail[data-code="WC"]{background:rgba(167,139,250,.2);color:#c4b5fd;border-color:rgba(167,139,250,.7);box-shadow:0 0 8px rgba(167,139,250,.35)}
+#rivals .rv-chip-pill.rv-chip-avail[data-code="FH"]{background:rgba(56,189,248,.18);color:#7dd3fc;border-color:rgba(56,189,248,.7);box-shadow:0 0 8px rgba(56,189,248,.35)}
+#rivals .rv-chip-pill.rv-chip-avail[data-code="TC"]{background:rgba(251,191,36,.18);color:#fcd34d;border-color:rgba(251,191,36,.7);box-shadow:0 0 8px rgba(251,191,36,.32)}
+html[data-theme=light] #rivals .rv-chip-pill.rv-chip-avail{background:rgba(5,150,105,.12);color:#047857;border-color:rgba(5,150,105,.55);box-shadow:0 0 6px rgba(5,150,105,.25)}
+html[data-theme=light] #rivals .rv-chip-pill.rv-chip-avail[data-code="WC"]{background:rgba(109,40,217,.11);color:#5b21b6;border-color:rgba(109,40,217,.5);box-shadow:0 0 6px rgba(109,40,217,.22)}
+html[data-theme=light] #rivals .rv-chip-pill.rv-chip-avail[data-code="FH"]{background:rgba(2,132,199,.12);color:#0369a1;border-color:rgba(2,132,199,.5);box-shadow:0 0 6px rgba(2,132,199,.22)}
+html[data-theme=light] #rivals .rv-chip-pill.rv-chip-avail[data-code="TC"]{background:rgba(180,83,9,.12);color:#92400e;border-color:rgba(180,83,9,.5);box-shadow:0 0 6px rgba(180,83,9,.2)}
+#rivals .rv-chip-pill.rv-chip-used{background:rgba(148,163,184,.08);color:var(--rv-muted);border:1px solid rgba(148,163,184,.2);opacity:.44}
+#rivals .rv-chip-pill:hover{transform:translateY(-1px);opacity:1}
+
+/* Rank, Total, vs Me, Transfer, Captain, In Play, Compare */
+#rivals .rv-rank-cell{display:flex;flex-direction:column;align-items:center;line-height:1.2}
+#rivals .rv-rank-main{font-weight:750;font-size:12px}
+#rivals .rv-rank-delta{font-size:10.5px;font-weight:750}
+#rivals .rv-up{color:var(--rv-mint)}
+#rivals .rv-down{color:var(--rv-red)}
+#rivals .rv-flat{color:var(--rv-muted)}
+#rivals .rv-total-cell{display:inline-flex;align-items:center;justify-content:center;gap:4px;font-weight:800;font-size:12.5px}
+#rivals .rv-diff-cell{font-weight:800;font-size:12px}
+#rivals .rv-tr-list{display:flex;flex-direction:column;gap:2px;font-size:10.5px;line-height:1.2;min-width:0}
+#rivals .rv-tr-item{display:flex;align-items:center;gap:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#rivals .rv-tr-out{color:var(--rv-red);font-weight:650}
+#rivals .rv-tr-arr{color:var(--rv-muted);font-size:10px}
+#rivals .rv-tr-in{color:var(--rv-mint);font-weight:700}
+#rivals .rv-tr-none{color:var(--rv-muted);font-size:11px}
+#rivals .rv-cap-cell{font-weight:700;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;display:block}
+#rivals .rv-cap-cell small{color:var(--rv-cyan);font-weight:800;margin-left:3px}
+#rivals .rv-ip-wrap{display:inline-flex;align-items:center;justify-content:center;gap:1px;background:var(--rv-elev);border:1px solid var(--rv-border-ctl);border-radius:7px;padding:2px 5px;font-weight:800;font-size:11.5px;white-space:nowrap}
+#rivals .rv-ip-btn{background:none;border:0;padding:1px 3px;margin:0;font:inherit;font-weight:850;cursor:pointer;border-radius:4px;line-height:1.15}
+#rivals .rv-ip-tostart{color:var(--rv-gold)}
+#rivals .rv-ip-playing{color:var(--rv-mint)}
+#rivals .rv-ip-btn:hover{background:var(--rv-hover);text-decoration:underline}
+#rivals .rv-ip-sep,#rivals .rv-ip-den{color:var(--rv-muted);font-size:10.5px;font-weight:700}
+#rivals .rv-cmp-label{display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:4px}
+#rivals .rv-cmp-check{width:16px;height:16px;accent-color:var(--rv-cyan);cursor:pointer;margin:0}
+#rivals .rv-error{color:var(--rv-red);font-size:11.5px;margin:6px 0 0}
+
+/* Modals (In-Play, Chip Pitch, Compare Split Pitches, Transfers/History) */
+.rv-dialog{width:min(94vw,680px);max-height:90vh;overflow:auto;border:1px solid var(--ds-border-control,var(--line));border-radius:16px;background:var(--ds-surface,var(--panel));color:var(--ds-text,var(--text));padding:14px 16px;box-shadow:0 20px 50px rgba(0,0,0,.45)}
+.rv-dialog.rv-dialog-wide{width:min(96vw,1120px)}
+.rv-dialog::backdrop{background:rgba(2,8,18,.72);backdrop-filter:blur(4px)}
+.rv-dialog-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid var(--ds-border,var(--line))}
+.rv-dialog-head h3{margin:0;font-size:15px;font-weight:800;letter-spacing:.02em;color:var(--ds-text,var(--text))}
+.rv-dialog-close{width:32px;height:32px;min-width:32px;min-height:32px;border-radius:8px;border:1px solid rgba(248,113,113,.45);background:rgba(248,113,113,.14);color:var(--ds-text,var(--text));font-size:20px;line-height:1;display:inline-grid;place-items:center;cursor:pointer}
+.rv-dialog-close:hover{background:#dc2626;color:#fff;border-color:#dc2626}
+.rv-modal-table{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums}
+.rv-modal-table th{background:var(--ds-surface-elevated,var(--panel2));color:var(--ds-text-muted,var(--muted));font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;padding:7px 8px;text-align:left;border-bottom:1px solid var(--ds-border,var(--line))}
+.rv-modal-table td{padding:7px 8px;border-bottom:1px solid var(--ds-border,var(--line));vertical-align:middle;font-weight:600}
+.rv-modal-table td:last-child,.rv-modal-table th:last-child{text-align:right}
+.rv-modal-player{display:flex;align-items:center;gap:8px;background:none;border:0;color:inherit;font:inherit;padding:0;cursor:pointer;text-align:left}
+.rv-modal-player img{width:28px;height:34px;object-fit:contain;object-position:bottom;flex-shrink:0}
+.rv-badge-live{display:inline-block;padding:1px 6px;border-radius:4px;background:rgba(52,211,153,.18);color:#34d399;font-size:10px;font-weight:800}
+.rv-badge-ft{display:inline-block;padding:1px 6px;border-radius:4px;background:rgba(148,163,184,.16);color:var(--ds-text-muted,var(--muted));font-size:10px;font-weight:750}
+.rv-compare-split{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.rv-compare-headbar{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.rv-compare-kpi{background:var(--ds-surface-elevated,var(--panel2));border:1px solid var(--ds-border,var(--line));border-radius:10px;padding:8px 10px;text-align:center}
+.rv-compare-kpi span{display:block;font-size:10px;font-weight:700;text-transform:uppercase;color:var(--ds-text-muted,var(--muted))}
+.rv-compare-kpi b{display:block;font-size:18px;font-weight:850;margin-top:2px;color:var(--ds-text,var(--text))}
+
+/* Site-Matching Soccer Pitch Layout (used in Drill-Down, Chip Modal, Compare Modal) */
+.rv-pitch-shell{display:flex;flex-direction:column;gap:6px}
+.rv-site-pitch{position:relative;border-radius:14px;border:2px solid #38bdf8;background:repeating-linear-gradient(180deg,#16824b 0 12.5%,#116e40 12.5% 25%);padding:10px 6px 8px;display:flex;flex-direction:column;justify-content:space-between;gap:5px;overflow:hidden;min-height:360px}
+html[data-theme=light] .rv-site-pitch{background:repeating-linear-gradient(180deg,#30a45f 0 12.5%,#279253 12.5% 25%);border-color:#0284c7}
+.rv-site-pitch::before{content:'';position:absolute;inset:8px;border:1px solid rgba(255,255,255,.38);border-radius:6px;pointer-events:none}
+.rv-site-pitch::after{content:'';position:absolute;left:8px;right:8px;top:50%;border-top:1px solid rgba(255,255,255,.38);pointer-events:none}
+.rv-pitch-row{display:flex;justify-content:space-evenly;align-items:stretch;gap:4px;position:relative;z-index:1}
+.rv-pcard{position:relative;flex:0 1 82px;min-width:0;background:none;border:0;padding:0;display:flex;flex-direction:column;align-items:center;text-align:center;cursor:pointer;color:#fff}
+.rv-pcard.rv-diff .rv-pcard-nm{background:#0b3b66;box-shadow:inset 0 -2px #38bdf8}
+.rv-pcard-top{position:relative;width:100%;height:56px;display:flex;align-items:flex-end;justify-content:center}
+.rv-pcard-photo{height:54px;width:auto;max-width:100%;object-fit:contain;object-position:bottom;display:block;filter:drop-shadow(0 2px 3px rgba(0,0,0,.45))}
+.rv-pcard-crest{position:absolute;left:2px;top:2px;width:15px;height:15px;object-fit:contain;filter:drop-shadow(0 1px 2px rgba(0,0,0,.55))}
+.rv-pcard-arm{position:absolute;left:2px;bottom:2px;width:17px;height:17px;border-radius:50%;background:#0f172a;color:#fff;border:1.5px solid #fff;font-size:10px;font-weight:900;display:grid;place-items:center;z-index:2}
+.rv-pcard-pts{position:absolute;right:2px;bottom:2px;background:rgba(15,23,42,.88);color:#f8fafc;border:1px solid rgba(255,255,255,.3);border-radius:5px;padding:1px 4px;font-size:10px;font-weight:850;line-height:1.15;z-index:2}
+.rv-pcard-nm{width:100%;background:#36013a;color:#fff;font-size:10.5px;font-weight:800;padding:2px 3px;border-radius:4px 4px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.2}
+.rv-pcard-fx{width:100%;font-size:9.5px;font-weight:800;padding:2px 2px;border-radius:0 0 4px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.15;background:#e2e8f0;color:#0f172a}
+.rv-pcard-fx.vortex-fdr{border-radius:0 0 4px 4px}
+.rv-pitch-bench{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;background:var(--ds-surface-elevated,var(--panel2));border:1px solid var(--ds-border,var(--line));border-radius:11px;padding:7px 8px}
+.rv-pitch-bench .rv-pcard{flex:1 1 auto;max-width:none}
+.rv-bench-lbl{font-size:9.5px;font-weight:800;color:var(--ds-text-muted,var(--muted));text-transform:uppercase;margin-bottom:2px;letter-spacing:.04em}
+
+/* Second Page / Drill-Down View (1-Page Fit) */
+#rivals .rv-drill{background:var(--rv-surface);border:1px solid var(--rv-border);border-radius:14px;padding:12px 14px;margin:0;min-width:0;box-shadow:var(--shadow-sm,none)}
+#rivals .rv-drill-bar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding-bottom:8px;margin-bottom:10px;border-bottom:1px solid var(--rv-border)}
+#rivals .rv-drill-who{display:flex;align-items:center;gap:8px;min-width:0}
+#rivals .rv-drill-who strong{font-size:15px;font-weight:850;color:var(--rv-text)}
+#rivals .rv-drill-who span{font-size:12px;color:var(--rv-muted);font-weight:600}
+#rivals .rv-drill-actions{display:flex;align-items:center;gap:6px}
+#rivals .rv-mini-btn{height:28px;min-height:28px;padding:0 10px;border-radius:7px;border:1px solid var(--rv-border-ctl);background:var(--rv-elev);color:var(--rv-text);font-size:11.5px;font-weight:750;cursor:pointer}
+#rivals .rv-mini-btn:hover{border-color:var(--rv-cyan);color:var(--rv-cyan)}
+#rivals .rv-career-strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;background:var(--rv-elev);border:1px solid var(--rv-border);border-radius:10px;padding:8px 12px;margin-bottom:10px}
+#rivals .rv-career-col small{display:block;font-size:10.5px;font-weight:700;color:var(--rv-muted);margin-bottom:2px}
+#rivals .rv-career-vals{display:flex;flex-wrap:wrap;align-items:baseline;gap:10px;font-variant-numeric:tabular-nums}
+#rivals .rv-career-vals b{font-size:14px;font-weight:850;color:var(--rv-text)}
+#rivals .rv-career-vals b.rv-mint-txt{color:var(--rv-mint)}
+#rivals .rv-career-vals span{font-size:11px;color:var(--rv-muted);font-weight:600}
+#rivals .rv-drill-grid{display:grid;grid-template-columns:minmax(0,.96fr) minmax(0,1.08fr);gap:12px;align-items:start}
+#rivals .rv-drill-left,#rivals .rv-drill-right{min-width:0;display:flex;flex-direction:column;gap:10px}
+#rivals .rv-gw-bar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;background:var(--rv-elev);border:1px solid var(--rv-border);border-radius:10px;padding:7px 10px}
+#rivals .rv-gw-step{display:inline-flex;align-items:center;gap:6px}
+#rivals .rv-gw-step button{width:26px;height:26px;min-width:26px;min-height:26px;border-radius:6px;border:1px solid var(--rv-border-ctl);background:var(--rv-surface);color:var(--rv-text);font-weight:850;cursor:pointer;display:grid;place-items:center}
+#rivals .rv-gw-step button:disabled{opacity:.35;cursor:default}
+#rivals .rv-gw-step strong{font-size:13.5px;font-weight:800;color:var(--rv-text)}
+#rivals .rv-drill-kpis-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;background:var(--rv-elev);border:1px solid var(--rv-border);border-radius:10px;padding:7px 10px;text-align:center}
+#rivals .rv-drill-kpis-3 b{display:block;font-size:16px;font-weight:850;color:var(--rv-text);font-variant-numeric:tabular-nums}
+#rivals .rv-drill-kpis-3 span{display:block;font-size:10.5px;font-weight:650;color:var(--rv-muted)}
+#rivals .rv-drill-kpis-4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+#rivals .rv-kpi-card{background:var(--rv-elev);border:1px solid var(--rv-border);border-radius:10px;padding:8px 10px;min-width:0}
+#rivals .rv-kpi-card .rv-kpi-title{font-size:10.5px;font-weight:700;color:var(--rv-muted);margin-bottom:3px;display:block}
+#rivals .rv-kpi-card strong{display:block;font-size:17px;font-weight:850;color:var(--rv-text);font-variant-numeric:tabular-nums;line-height:1.2}
+#rivals .rv-kpi-card small{display:block;font-size:10.5px;color:var(--rv-muted);margin-top:2px;font-weight:600}
+#rivals .rv-kpi-split{display:flex;align-items:baseline;gap:12px}
+#rivals .rv-card-box{background:var(--rv-elev);border:1px solid var(--rv-border);border-radius:11px;padding:10px 12px}
+#rivals .rv-subhead-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+#rivals .rv-subhead-btn{background:none;border:0;padding:0;margin:0;color:var(--rv-text);font:inherit;font-size:13px;font-weight:800;letter-spacing:.02em;cursor:pointer;display:inline-flex;align-items:center;gap:5px;text-align:left}
+#rivals .rv-subhead-btn:hover{color:var(--rv-cyan)}
+#rivals .rv-subhead-btn small{font-size:10.5px;color:var(--rv-cyan);font-weight:700}
+#rivals .rv-seg{display:inline-flex;background:var(--rv-surface);border:1px solid var(--rv-border-ctl);border-radius:7px;padding:2px;gap:2px}
+#rivals .rv-seg button{border:0;background:transparent;color:var(--rv-muted);font-size:11px;font-weight:750;padding:3px 9px;border-radius:5px;cursor:pointer;min-height:24px}
+#rivals .rv-seg button.on{background:var(--ds-cta-bg,#0ea5e9);color:var(--ds-cta-fg,#fff)}
+#rivals .rv-journey-svg{width:100%;height:175px;display:block;overflow:visible}
+#rivals .rv-mini-grid-4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+#rivals .rv-mini-stat{background:var(--rv-surface);border:1px solid var(--rv-border);border-radius:8px;padding:7px 8px;min-width:0}
+#rivals .rv-mini-stat.clickable{cursor:pointer}
+#rivals .rv-mini-stat.clickable:hover{border-color:var(--rv-cyan)}
+#rivals .rv-mini-stat span{display:block;font-size:10px;font-weight:700;color:var(--rv-muted);margin-bottom:2px}
+#rivals .rv-mini-stat b{display:block;font-size:13.5px;font-weight:850;color:var(--rv-text);font-variant-numeric:tabular-nums;line-height:1.2}
+#rivals .rv-mini-stat small{display:block;font-size:10px;color:var(--rv-muted);margin-top:2px;font-weight:600}
+
+/* Concise Next-GW Move Analysis */
+#rivals .rv-analysis{background:var(--rv-elev);border:1px solid var(--rv-border);border-left:3px solid var(--rv-mint);border-radius:10px;padding:9px 11px}
+#rivals .rv-analysis-bullets{margin:4px 0 6px;padding-left:16px;font-size:12px;line-height:1.45;color:var(--rv-text)}
+#rivals .rv-analysis-moves{display:grid;gap:5px}
+#rivals .rv-analysis-move{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;background:var(--rv-surface);border:1px solid var(--rv-border);border-radius:7px;padding:5px 8px;font-size:11.5px;font-weight:700}
+
+/* Rank Ladder (Screenshot 2 style) */
+#rivals .rv-ladder{margin-top:12px;background:var(--rv-elev);border:1px solid var(--rv-border);border-radius:11px;padding:10px 12px}
+#rivals .rv-ladder-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+#rivals .rv-ladder-table th{font-size:11px;font-weight:750;color:var(--rv-muted);padding:6px 8px;border-bottom:1px solid var(--rv-border);text-align:right;background:transparent}
+#rivals .rv-ladder-table th:first-child{text-align:left}
+#rivals .rv-ladder-table td{font-size:12.5px;font-weight:650;padding:6px 8px;border-bottom:1px solid var(--rv-border);text-align:right;color:var(--rv-text)}
+#rivals .rv-ladder-table td:first-child{text-align:left;color:var(--rv-muted);font-weight:700}
+#rivals .rv-ladder-table td:nth-child(2){font-weight:850}
+#rivals .rv-ladder-table tr.rv-ladder-you{background:rgba(56,189,248,.13)}
+#rivals .rv-ladder-table tr.rv-ladder-you td:first-child,#rivals .rv-ladder-table tr.rv-ladder-you td:nth-child(2){color:var(--rv-cyan);font-weight:850}
+#rivals .rv-ladder-foot{margin:6px 0 0;font-size:11px;color:var(--rv-muted)}
+
+@media(max-width:980px){
+  #rivals .rv-career-strip{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #rivals .rv-drill-grid{grid-template-columns:1fr}
+  #rivals .rv-drill-kpis-4,#rivals .rv-mini-grid-4{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .rv-compare-split{grid-template-columns:1fr}
+  .rv-compare-headbar{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:600px){
+  #rivals .rv-panel,#rivals .rv-drill{padding:9px 10px}
+  #rivals .rv-career-strip{grid-template-columns:1fr}
+  .rv-site-pitch{min-height:310px}
+  .rv-pcard-top{height:48px}
+  .rv-pcard-photo{height:46px}
+}
 @media(prefers-reduced-motion:reduce){#rivals *{animation:none!important;transition:none!important}}
-
-/* Premium VORTEX rival graphics; no styles outside this tab. */
-#rivals{--rv-gold:#ffcf69;--rv-mint:#67f4c0;--rv-blue:#83caff;--rv-violet:#c8b2ff;--rv-ink:#eaf5ff;--rv-muted:#b8cfe1;font-size:16px;line-height:1.5}
-html[data-theme=light] #rivals{--rv-gold:#805400;--rv-mint:#086944;--rv-blue:#145e99;--rv-violet:#6240a0;--rv-ink:var(--text);--rv-muted:var(--muted)}
-#rivals .rv-panel{padding:clamp(12px,1.5vw,24px);border-radius:18px;background:linear-gradient(145deg,var(--panel2),var(--panel));box-shadow:0 8px 24px #0002;margin:15px 0}
-#rivals h2{font-size:clamp(29px,4vw,48px);font-weight:950;letter-spacing:.045em;line-height:1.15;color:var(--rv-mint);margin:0 0 10px;text-transform:uppercase}
-@supports(background-clip:text){#rivals h2{background:linear-gradient(100deg,var(--rv-gold),var(--rv-mint) 45%,var(--rv-blue) 85%);background-clip:text;color:transparent}}
-#rivals h3{font-size:clamp(19px,2.1vw,26px);font-weight:900;line-height:1.25;color:var(--rv-blue);letter-spacing:.035em;text-transform:uppercase;margin:0 0 12px}
-#rivals h3.rv-history-heading{color:var(--rv-gold);border-bottom:2px solid var(--rv-gold);padding-bottom:12px}
-#rivals h3.rv-subheading{font-size:clamp(18px,1.6vw,23px);margin:22px 0 10px;color:var(--rv-mint)}
-#rivals .rv-sub,#rivals p{font-size:15px;line-height:1.6;color:var(--rv-muted)}
-#rivals .rv-controls{gap:10px;margin:15px 0}
-#rivals .rv-controls input,#rivals .btn{min-height:44px;font-size:13px;font-weight:850;letter-spacing:.02em}
-#rivals .btn{background:linear-gradient(135deg,#14504b,#17394e);border:1px solid #55cbb4;color:#eafff9;border-radius:10px;padding:9px 13px}
-#rivals .btn:disabled{opacity:.6}
-#rivals .rv-scroll{border:1px solid var(--line);border-radius:12px;margin:8px 0 12px}
-#rivals table{font-size:15px;border-collapse:separate;border-spacing:0}
-#rivals th{font-size:13px;text-transform:uppercase;letter-spacing:.04em;font-weight:900;background:#183b55;color:#e6f4ff}
-#rivals td,#rivals th{padding:12px 13px;text-align:left}
-#rivals tbody tr:nth-child(odd) td{background:var(--panel)}
-#rivals tbody tr:nth-child(even) td{background:var(--panel2)}
-#rivals tbody tr:hover td{box-shadow:inset 0 -1px var(--rv-blue)}
-#rivals td{font-weight:650}
-#rivals td small{font-size:13px;color:var(--rv-muted)}
-#rivals td.rv-positive{color:var(--rv-mint);font-weight:900}
-#rivals td.rv-negative{color:var(--red);font-weight:900}
-#rivals .rv-metrics{grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:10px}
-#rivals .rv-metric{background:var(--panel2);border:1px solid var(--line);border-top:3px solid var(--rv-blue);padding:14px;border-radius:12px;font-size:14px;font-weight:800}
-#rivals .rv-metric strong{font-size:clamp(24px,3vw,32px);line-height:1.2;color:var(--rv-blue);margin-top:7px}
-#rivals .rv-wallet .rv-metric:nth-child(1){border-top-color:var(--rv-mint)}
-#rivals .rv-wallet .rv-metric:nth-child(1) strong{color:var(--rv-mint)}
-#rivals .rv-wallet .rv-metric:nth-child(2){border-top-color:var(--rv-gold)}
-#rivals .rv-wallet .rv-metric:nth-child(2) strong{color:var(--rv-gold)}
-#rivals .rv-wallet .rv-metric:nth-child(3){border-top-color:var(--rv-violet)}
-#rivals .rv-wallet .rv-metric:nth-child(3) strong{color:var(--rv-violet)}
-#rivals .rv-ft-note{border-left:4px solid var(--rv-gold);padding:12px 14px;background:var(--panel2);border-radius:8px;margin:14px 0;color:var(--rv-gold);font-size:14px}
-#rivals .rv-ft-note p{margin:3px 0 0}
-#rivals .rv-chips{display:flex;flex-wrap:wrap;gap:8px}
-#rivals .rv-chip{display:flex;align-items:center;gap:12px;border-radius:9px;padding:9px 12px;background:#173954;color:#effaff;font-size:14px;border:1px solid #6a99bf}
-#rivals .rv-chip b{text-transform:uppercase}
-#rivals .rv-chip small{font-size:13px;font-weight:800;white-space:nowrap;background:#0003;padding:2px 6px;border-radius:4px}
-#rivals .rv-chip-bb{background:#165348;border-color:#54ddac}
-#rivals .rv-chip-fh{background:#20487e;border-color:#80b9ff}
-#rivals .rv-chip-tc{background:#67431a;border-color:#e9ba64}
-#rivals .rv-chip-wc{background:#513779;border-color:#c3a2ff}
-#rivals .rv-transfer-table{min-width:0;table-layout:fixed}
-#rivals .rv-transfer-table th:first-child{width:62px}
-#rivals .rv-transfer-table th:nth-child(2){background:#742f3c;color:#fff}
-#rivals .rv-transfer-table th:nth-child(3){background:#155c43;color:#fff}
-#rivals .rv-transfer-table td{white-space:normal;vertical-align:middle;padding:8px}
-#rivals .rv-transfer-table .rv-out{background:linear-gradient(90deg,#c7455620,transparent),var(--panel)}
-#rivals .rv-transfer-table .rv-in{background:linear-gradient(90deg,#29bc7920,transparent),var(--panel)}
-#rivals .rv-gw{display:inline-block;border-radius:7px;background:#1d4565;color:#f1faff;font-weight:900;padding:5px 9px}
-#rivals .rv-identity{display:flex;align-items:center;gap:9px;min-width:0}
-#rivals .rv-identity-text{display:flex;flex-direction:column;min-width:0;overflow-wrap:anywhere}
-#rivals .rv-avatar{width:46px;height:54px;flex:0 0 46px;background:var(--panel2);border:1px solid var(--line);border-radius:9px;overflow:hidden}
-#rivals .rv-history-photo{width:100%;height:100%;object-fit:contain;object-position:bottom;display:block}
-#rivals .rv-clubline{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--rv-muted);font-weight:750;margin-top:3px}
-#rivals .rv-club{width:19px;height:19px;object-fit:contain}
-#rivals .rv-club[hidden],#rivals .rv-pitch-club[hidden]{display:none}
-#rivals .rv-pitch{background:repeating-linear-gradient(180deg,#16824b 0 53px,#116e40 53px 106px);padding:12px 6px}
-#rivals .rv-player{font-size:13px;flex-basis:90px;line-height:1.25}
-#rivals .rv-player .rv-photo{height:clamp(55px,5.8vw,86px)}
-#rivals .rv-row{min-height:108px}
-#rivals .rv-name,#rivals .rv-score{font-weight:850;padding:4px 2px}
-#rivals .rv-pitch-club{position:absolute;top:2px;left:1px;width:19px;height:19px;object-fit:contain;filter:drop-shadow(0 1px 2px #0008)}
-#rivals .rv-arm{font-size:12px}
-#rivals .rv-bench{padding:12px 5px;gap:6px}
-#rivals .rv-advice{padding:15px;background:var(--panel2);border-left:3px solid var(--rv-mint);font-size:15px}
-#rivals .rv-season-table td:nth-child(2){color:var(--rv-gold);font-weight:900}
-#rivals .rv-season-table td:nth-child(3){color:var(--rv-mint);font-weight:900}
-@media(max-width:600px){#rivals .rv-panel{padding:11px}#rivals table{font-size:14px}#rivals th{font-size:12px}#rivals .rv-transfer-table th:first-child{width:42px}#rivals .rv-transfer-table th,#rivals .rv-transfer-table td{padding:7px 5px}#rivals .rv-transfer-table .rv-identity{gap:5px}#rivals .rv-transfer-table .rv-avatar{width:32px;height:42px;flex-basis:32px}#rivals .rv-transfer-table .rv-identity-text{font-size:13px}#rivals .rv-gw{padding:4px 6px}#rivals .rv-player{font-size:11px}#rivals .rv-row{min-height:94px}#rivals .rv-pitch-club{width:15px;height:15px}}
-
-
-/* Bottom navigation only: six stable destinations with distinct accents. */
-.footer{background:linear-gradient(180deg,#071421f7,#07111dfc);border-top:1px solid #345a72;box-shadow:0 -5px 25px #0005;backdrop-filter:blur(16px)}
-.footer #tabsBottom{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));max-width:1080px;gap:7px;padding:5px 3px;overflow:visible}
-.footer #tabsBottom .tab{--nav-accent:#83caff;display:flex;flex-direction:row;justify-content:center;align-items:center;min-width:0;min-height:53px;gap:7px;padding:8px 5px;background:linear-gradient(145deg,#183449,#102338);border:1px solid #36536d;border-radius:12px;font-size:clamp(11px,1.25vw,15px)!important;font-weight:900;color:#e1f0fa;line-height:1.18;letter-spacing:.015em;box-shadow:0 2px 6px #0003}
-.footer #tabsBottom .tab span{min-width:0;overflow-wrap:normal;text-align:center}
-.footer #tabsBottom .tab .vxNavIcon{color:var(--nav-accent);width:22px;height:22px;flex-basis:22px}
-.footer #tabsBottom .tab[data-tab=pitch]{--nav-accent:#ffd06c}
-.footer #tabsBottom .tab[data-tab=manualplan]{--nav-accent:#67edc2}
-.footer #tabsBottom .tab[data-tab=rivals]{--nav-accent:#ff9caa}
-.footer #tabsBottom .tab[data-tab=players]{--nav-accent:#80cbff}
-.footer #tabsBottom .tab[data-tab=planner]{--nav-accent:#c8aeff}
-.footer #tabsBottom #moreBtn{--nav-accent:#a9bfce}
-.footer #tabsBottom .tab.active{border-color:var(--nav-accent);box-shadow:inset 0 -3px var(--nav-accent),0 0 12px #5eb5c822;background:linear-gradient(145deg,#28485a,#102738);color:#fff}
-.footer #tabsBottom .tab[data-tab=pitch].active{border-color:var(--nav-accent);color:#fff;background:linear-gradient(145deg,#4b3c24,#172b3a)}
-.footer #tabsBottom .tab:focus-visible{outline:2px solid var(--nav-accent);outline-offset:2px}
-.footer .moreItem{min-height:44px;border-radius:10px;font-weight:850}
-@media(max-width:850px){.footer #tabsBottom{gap:4px}.footer #tabsBottom .tab{flex-direction:column;gap:3px;min-height:59px;padding:5px 2px;font-size:clamp(9px,1.7vw,12px)!important;letter-spacing:0}.footer #tabsBottom .tab .vxNavIcon{width:20px;height:20px;flex-basis:20px}.footer #tabsBottom .tab span{overflow-wrap:normal;word-break:normal;hyphens:none}.footer #tabsBottom .vxNavCaret{display:none}}
-@media(max-width:380px){.footer #tabsBottom{gap:3px;padding-inline:0}.footer #tabsBottom .tab{font-size:9px!important;border-radius:8px;min-height:61px}.footer #tabsBottom .tab .vxNavIcon{width:18px;height:18px;flex-basis:18px}}
-@media(prefers-reduced-motion:reduce){.footer #tabsBottom .tab{transition:none}}
-
-
-/* Compact comparison: preserve portrait sizes; fit tables without horizontal panning. */
-#rivals .rv-panel{padding:clamp(9px,1.1vw,16px);margin:8px 0;border-radius:14px}
-#rivals h2{font-size:clamp(30px,4vw,48px);margin-bottom:5px}
-#rivals h3{font-size:clamp(21px,2.2vw,28px);margin-bottom:7px}
-#rivals h4{font-size:17px;font-weight:900;color:var(--rv-blue);text-transform:uppercase;line-height:1.2;margin:5px 0 8px;overflow-wrap:anywhere}
-#rivals .rv-sub,#rivals p{font-size:16px;line-height:1.38;margin-block:5px}
-#rivals .rv-controls{margin:8px 0;gap:6px}
-#rivals .rv-metrics{gap:6px}
-#rivals .rv-scoreboard{grid-template-columns:repeat(4,minmax(0,1fr))}
-#rivals .rv-scoreboard .rv-metric{padding:9px 7px;text-align:center;border-top:3px solid var(--rv-blue);background:linear-gradient(145deg,var(--panel2),var(--panel))}
-#rivals .rv-scoreboard .rv-sub{font-size:13px;font-weight:900;line-height:1.2;display:block;margin:0}
-#rivals .rv-scoreboard strong{font-size:clamp(26px,3.5vw,39px);line-height:1.05;margin-top:4px}
-#rivals .rv-kpi-loss{border-top-color:var(--red)!important}#rivals .rv-kpi-loss strong{color:var(--red)}
-#rivals .rv-kpi-win{border-top-color:var(--rv-mint)!important}#rivals .rv-kpi-win strong{color:var(--rv-mint)}
-#rivals .rv-kpi-shared{border-top-color:var(--rv-violet)!important}#rivals .rv-kpi-shared strong{color:var(--rv-violet)}
-#rivals .rv-kpi-diff{border-top-color:var(--rv-gold)!important}#rivals .rv-kpi-diff strong{color:var(--rv-gold)}
-#rivals .rv-watch{width:100%;min-width:0;border:1px solid var(--line);border-radius:10px}
-#rivals .rv-watch-table,#rivals .rv-fit-table{width:100%;table-layout:fixed;font-size:16px}
-#rivals .rv-watch-table th,#rivals .rv-watch-table td,#rivals .rv-fit-table th,#rivals .rv-fit-table td{padding:6px 4px;white-space:normal;overflow-wrap:anywhere;line-height:1.22;vertical-align:middle}
-#rivals .rv-watch-table th,#rivals .rv-fit-table thead th{font-size:13px;font-weight:900}
-#rivals .rv-watch-table th:first-child{width:4%}
-#rivals .rv-watch-table th:nth-child(2){width:23%}
-#rivals .rv-watch-table th:nth-child(9){width:15%}
-#rivals .rv-watch-table .rv-watch-identity{font-size:16px}
-#rivals .rv-watch-table .rv-watch-action .btn{min-height:33px;padding:4px 5px;font-size:11px;margin:2px 0}
-#rivals .rv-watch-table .rv-watch-action .btn:first-child{width:100%}
-#rivals .rv-watch-table .rv-watch-action .btn:last-child{min-width:30px}
-#rivals .rv-comparison-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:12px}
-#rivals .rv-h2h th:first-child{width:36%}
-#rivals .rv-h2h tbody th{color:var(--rv-muted);background:var(--panel2);font-size:15px;font-weight:750;text-transform:none;letter-spacing:0}
-#rivals .rv-h2h td{font-weight:850}
-#rivals .rv-diff-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
-#rivals .rv-diff-column{min-width:0}
-#rivals .rv-diff-column h4{font-size:16px;color:var(--rv-gold)}
-#rivals .rv-diff-item{display:flex;align-items:center;justify-content:space-between;gap:4px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:3px 5px;margin:3px 0;min-width:0}
-#rivals .rv-diff-item .rv-identity{flex:1;font-size:15px;gap:5px}
-#rivals .rv-diff-pts{font-size:19px;color:var(--rv-mint);text-align:center;flex:0 0 auto}
-#rivals .rv-diff-pts small{display:block;font-size:10px;color:var(--rv-muted)}
-#rivals .rv-row{margin:1px 0;gap:3px;min-height:0}
-#rivals .rv-pitches{gap:6px}
-#rivals .rv-player .rv-name,#rivals .rv-player .rv-score{font-size:13px;padding:3px 1px}
-#rivals .rv-pitch{padding:7px 4px}
-#rivals .rv-bench{padding:6px 3px;gap:4px}
-#rivals .rv-transfer-table td,#rivals .rv-transfer-table th{padding:4px 7px}
-#rivals .rv-transfer-table .rv-identity-text{font-size:16px}
-#rivals .rv-season-compare td,#rivals .rv-season-compare tbody th{font-size:17px;font-weight:850;padding:5px 4px}
-#rivals .rv-season-compare thead th{font-size:14px}
-#rivals .rv-season-compare tbody th{background:var(--panel2);color:var(--rv-blue)}
-#rivals .rv-season-compare td:nth-child(2),#rivals .rv-season-compare td:nth-child(4){color:var(--rv-gold)}
-#rivals .rv-season-compare td:nth-child(3),#rivals .rv-season-compare td:nth-child(5){color:var(--rv-mint)}
-#rivals .rv-target-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:3px}
-#rivals .rv-target-pair>div{min-width:0}
-#rivals .rv-target-pair>div>small{font-weight:900;color:var(--rv-muted)}
-#rivals .rv-target-pair>div:nth-child(2)>small,#rivals .rv-target-gain{color:var(--rv-mint)}
-#rivals .rv-advice{padding:7px;margin:4px 0;font-size:16px}
-@media(max-width:1000px){#rivals .rv-comparison-grid{grid-template-columns:1fr}}
-@media(max-width:850px){#rivals .rv-watch-table,#rivals .rv-watch-table tbody{display:block;width:100%}#rivals .rv-watch-table thead{display:none}#rivals .rv-watch-table tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;padding:6px;border-bottom:1px solid var(--line)}#rivals .rv-watch-table td{display:block;border:0;padding:3px 5px;background:var(--panel2)!important;border-radius:4px;font-size:16px}#rivals .rv-watch-table td:before{content:attr(data-label);display:block;font-size:11px;color:var(--rv-muted);font-weight:900}#rivals .rv-watch-table td.rv-watch-identity{grid-column:span 2}#rivals .rv-watch-table td.rv-watch-action{grid-column:span 2;display:flex;align-items:center;gap:5px}#rivals .rv-watch-table td.rv-watch-action .btn:first-child{width:auto}#rivals .rv-watch-table td.rv-watch-action:before{display:none}}
-@media(max-width:600px){#rivals .rv-scoreboard{grid-template-columns:repeat(2,minmax(0,1fr))}#rivals .rv-diff-grid{gap:4px}#rivals .rv-diff-item .rv-identity{font-size:14px;gap:3px}#rivals .rv-diff-item .rv-avatar{flex-basis:46px;width:46px;height:54px}#rivals .rv-diff-item{flex-wrap:wrap}#rivals .rv-diff-pts{font-size:15px}#rivals .rv-season-compare td,#rivals .rv-season-compare tbody th{font-size:14px;padding:4px 2px}#rivals .rv-season-compare thead th{font-size:12px}#rivals .rv-transfer-table .rv-identity-text{font-size:14px}#rivals .rv-player .rv-name,#rivals .rv-player .rv-score{font-size:12px}}
-
-
-/* Guard against inherited table/row minimum widths. */
-.shell:has(#rivals.active){width:100%;max-width:1440px!important;min-width:0;box-sizing:border-box}
-#rivals,#rivals .rv-watch,#rivals .rv-watch-table,#rivals .rv-watch-table tbody,#rivals .rv-watch-table tr,#rivals .rv-watch-table td,#rivals .rv-fit-table{min-width:0!important;max-width:100%;box-sizing:border-box}
-#rivals .rv-watch-table td .btn{min-width:0!important;max-width:100%;white-space:normal;overflow-wrap:anywhere;flex-shrink:1}
-@media(max-width:850px){#rivals .rv-watch-table,#rivals .rv-watch-table tbody,#rivals .rv-watch-table tr{width:100%!important;min-width:0!important;max-width:100%!important}#rivals .rv-watch-table td{width:auto!important;min-width:0!important;max-width:none!important}#rivals .rv-watch-table .rv-watch-action{flex-wrap:wrap;min-width:0!important}#rivals .rv-watch-table .rv-watch-action .btn:first-child{flex:1 1 80px;width:auto!important}#rivals .rv-watch-table .rv-watch-action .btn:last-child{flex:0 0 32px}}
-@media(max-width:380px){#rivals .rv-diff-grid{grid-template-columns:1fr}#rivals .rv-diff-item{flex-wrap:nowrap}}
-
-
-/* Scoped typography overrides the shared site table rules. */
-#rivals .rv-watch-table thead th{font-size:clamp(14px,1.15vw,19px)!important;letter-spacing:.025em;padding:7px 5px!important}
-#rivals .rv-watch-table tbody td{font-size:clamp(17px,1.5vw,24px)!important;font-weight:850!important;line-height:1.18!important;padding:6px 5px!important;font-variant-numeric:tabular-nums}
-#rivals .rv-watch-table td[data-label="STATUS"]{font-size:clamp(15px,1.25vw,19px)!important}
-#rivals .rv-watch-table .rv-watch-identity{font-size:clamp(17px,1.5vw,24px)!important}
-#rivals .rv-watch-table td small{font-size:15px!important}
-#rivals .rv-watch-table th:first-child{width:3%}
-#rivals .rv-watch-table th:nth-child(2){width:24%}
-#rivals .rv-watch-table th:nth-child(3),#rivals .rv-watch-table th:nth-child(4){width:8%}
-#rivals .rv-watch-table th:nth-child(5){width:12%}
-#rivals .rv-watch-table th:nth-child(6){width:10%}
-#rivals .rv-watch-table th:nth-child(7){width:6%}
-#rivals .rv-watch-table th:nth-child(8){width:13%}
-#rivals .rv-watch-table th:nth-child(9){width:16%}
-#rivals .rv-action-pair{display:flex;align-items:center;gap:4px;width:100%;min-width:0}
-#rivals .rv-watch-table .rv-action-pair .btn{margin:0!important;min-height:38px;font-size:clamp(11px,1.05vw,16px)!important;line-height:1.15;padding:5px 6px!important}
-#rivals .rv-watch-table .rv-action-pair .rv-compare-btn{flex:1 1 auto;width:auto!important;background:#254778;border-color:#8ccaff;color:#f2f8ff}
-#rivals .rv-watch-table .rv-action-pair .rv-selected{background:#1d634a;border-color:#77f1bd;color:#f0fff7}
-#rivals .rv-watch-table .rv-action-pair .rv-remove-btn{flex:0 0 34px;width:34px!important;background:#632b42;border-color:#ec91a7;color:#fff;font-size:20px!important}
-#rivals .rv-comparison h3,#rivals .rv-market h3{color:var(--rv-gold);border-bottom:2px solid var(--rv-gold);padding-bottom:5px}
-#rivals .rv-h2h thead th{font-size:clamp(16px,1.4vw,21px)!important;color:#eef6ff;text-transform:uppercase}
-#rivals .rv-h2h tbody td{font-size:clamp(16px,1.5vw,23px)!important;text-transform:uppercase;font-weight:900;padding:3px!important}
-#rivals .rv-h2h tbody th{padding:3px!important}
-#rivals .rv-metric-label,#rivals .rv-metric-value{display:block;border:1px solid var(--line);border-radius:8px;padding:6px 5px;min-width:0;font-size:clamp(14px,1.15vw,18px);font-weight:900;line-height:1.2;text-transform:uppercase;background:var(--panel2);color:var(--rv-blue)}
-#rivals .rv-metric-value{background:var(--panel);color:var(--rv-mint);font-size:clamp(16px,1.4vw,22px);text-align:center}
-#rivals .rv-h2h tbody tr:nth-child(-n+4) .rv-metric-label{color:var(--rv-violet)}
-#rivals .rv-h2h tbody tr:nth-child(n+7) .rv-metric-label{color:var(--rv-gold)}
-#rivals .rv-chip-gw{background:#513779;color:#fff;border:1px solid #c8b2ff;border-radius:6px;padding:3px 7px;font-size:inherit;font-weight:850;cursor:pointer;min-height:30px}
-#rivals .rv-diff-column h4{font-size:clamp(18px,1.6vw,24px)!important}
-#rivals .rv-diff-item,#rivals .rv-diff-table-head{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(0,.85fr) minmax(0,.75fr) minmax(0,.55fr);gap:5px;align-items:center;min-width:0}
-#rivals .rv-diff-table-head{font-size:13px;font-weight:900;color:var(--rv-muted);padding:3px 5px}
-#rivals .rv-diff-item .rv-identity{font-size:clamp(15px,1.2vw,19px)!important;min-width:0}
-#rivals .rv-diff-stat{font-size:clamp(15px,1.3vw,20px);font-weight:900;overflow-wrap:anywhere;color:var(--rv-gold)}
-#rivals .rv-diff-pts{font-size:clamp(17px,1.6vw,23px)}
-#rivals button.rv-identity,.rv-history-dialog button.rv-player{background:none;border:0;color:inherit;font:inherit;text-align:left;padding:0;cursor:pointer}
-#rivals button.rv-player{background:none;border:0;color:inherit;font:inherit;text-align:center;padding:0;cursor:pointer}
-#rivals button.rv-identity:focus-visible,#rivals .rv-chip:focus-visible,.rv-history-dialog button:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
-#rivals .rv-market-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:6px;margin:5px 0;background:var(--panel2);border:1px solid var(--line);border-radius:10px}
-#rivals .rv-market-pair>div{min-width:0;display:flex;flex-direction:column;gap:3px}
-#rivals .rv-market-pair small{font-size:14px;font-weight:900;color:var(--rv-muted)}
-#rivals .rv-market-pair .rv-identity{font-size:18px;font-weight:800}
-#rivals .rv-market-in,#rivals .rv-market-out{font-size:20px;color:var(--rv-mint)}
-#rivals .rv-market-out{color:var(--red)}
-#rivals .rv-market-pair>div>span{font-size:15px;font-weight:750}
-#rivals .rv-market-pair p{grid-column:1/-1;margin:0;font-size:14px}
-#rivals .rv-chip{cursor:pointer;font-size:16px}
-#rivals .rv-chip:hover,#rivals .rv-chip-gw:hover{outline:1px solid var(--rv-blue)}
-/* The existing Home sun mode uses a document-wide inversion. Keep the same
-   pre-inversion tokens; cancel inversion only for green pitches and their photos. */
-html[data-theme=light] #rivals{--rv-gold:#ffcf69;--rv-mint:#67f4c0;--rv-blue:#83caff;--rv-violet:#c8b2ff;--rv-ink:#eaf5ff;--rv-muted:#b8cfe1}
-html[data-theme=light] #rivals .rv-pitch,html[data-theme=light] .rv-history-dialog .rv-pitch{filter:hue-rotate(180deg) invert(1)}
-html[data-theme=light] #rivals .rv-pitch img,html[data-theme=light] .rv-history-dialog .rv-pitch img{filter:none}
-.rv-history-dialog{width:min(92vw,760px);max-height:90vh;overflow:auto;border:1px solid var(--line);border-radius:16px;background:var(--panel);color:var(--text);padding:12px}
-.rv-history-dialog::backdrop{background:#020913be}
-.rv-history-dialog header{display:flex;align-items:center;gap:12px;justify-content:space-between}
-.rv-history-dialog h2{font-size:23px;text-transform:uppercase;color:var(--cyan);margin:0;overflow-wrap:anywhere}
-.rv-dialog-close{min-width:44px;height:44px;font-size:26px;background:#632b42;color:#fff;border:1px solid #ec91a7;border-radius:8px;cursor:pointer}
-.rv-history-dialog .rv-panel{padding:6px}
-.rv-history-dialog .rv-pitch{background:repeating-linear-gradient(180deg,#16824b 0 53px,#116e40 53px 106px);border-radius:12px;padding:10px 4px}
-.rv-history-dialog .rv-row,.rv-history-dialog .rv-bench{display:flex;justify-content:center;gap:5px;margin:4px 0}
-.rv-history-dialog .rv-bench{background:var(--panel2);padding:6px;border-radius:8px}
-.rv-history-dialog .rv-player{position:relative;flex:0 1 90px;min-width:0;text-align:center!important;color:#fff;font-size:13px;overflow-wrap:anywhere}
-.rv-history-dialog .rv-photo{width:100%;height:clamp(55px,10vw,86px);object-fit:contain;object-position:bottom}
-.rv-history-dialog .rv-pitch-club{position:absolute;top:2px;left:0;width:18px;height:18px;object-fit:contain}
-.rv-history-dialog .rv-arm{position:absolute;right:0;top:0;background:white;color:#36013a;padding:3px 5px;border-radius:100%;font-weight:900}
-.rv-history-dialog .rv-name,.rv-history-dialog .rv-score{display:block;background:#36013a;color:#fff;padding:3px;border-radius:4px;font-weight:850}
-.rv-history-dialog .rv-score{background:#e6ffe8;color:#14271a}
-@media(max-width:1100px){#rivals .rv-comparison-grid{grid-template-columns:1fr}#rivals .rv-diff-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:650px){#rivals .rv-diff-grid{grid-template-columns:1fr}#rivals .rv-diff-item .rv-identity{font-size:15px!important}#rivals .rv-diff-table-head{font-size:12px}#rivals .rv-watch-table tbody td{font-size:18px!important}#rivals .rv-h2h thead th{font-size:15px!important}#rivals .rv-watch-table .rv-action-pair .btn{font-size:13px!important}#rivals .rv-market-pair .rv-identity{font-size:15px}}
-
-
-/* Compact GW transfer comparison, matching position groups and existing VORTEX theme. */
-#rivals .rv-position-grid{display:block}
-#rivals .rv-position-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;align-items:stretch}
-#rivals .rv-position-pair>*{min-width:0}
-#rivals .rv-position-label{font-size:14px;font-weight:900;color:var(--rv-blue);background:var(--panel2);border-left:3px solid var(--rv-blue);padding:3px 6px;margin:5px 0 1px}
-#rivals .rv-empty-slot{display:flex;justify-content:center;color:var(--rv-muted)}
-#rivals .rv-diff-table-head{font-size:12px;overflow-wrap:anywhere}
-#rivals .rv-transfer-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px}
-#rivals .rv-transfer-head h3{flex:1 1 230px;margin:0;color:var(--rv-gold)}
-#rivals .rv-transfer-head label{font-weight:900;font-size:14px;display:flex;gap:5px;align-items:center}
-#rivals .rv-transfer-head input{width:76px;border:1px solid var(--line);border-radius:7px;background:var(--panel2);color:var(--text);font:inherit;padding:7px}
-#rivals .rv-gw-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-#rivals .rv-gw-card{min-width:0;border:1px solid var(--line);border-radius:10px;background:var(--panel2);padding:6px}
-#rivals .rv-gw-card h4{font-size:clamp(17px,1.6vw,24px);margin:2px 0 4px}
-#rivals .rv-transfer-summary{display:flex;align-items:center;justify-content:space-between;padding:3px 5px;color:var(--rv-blue);font-size:17px;font-weight:900}
-#rivals .rv-gw-transfers{table-layout:fixed;width:100%;border-spacing:0}
-#rivals .rv-gw-transfers th:nth-child(1),#rivals .rv-gw-transfers th:nth-child(3){width:39%}
-#rivals .rv-gw-transfers th:nth-child(2),#rivals .rv-gw-transfers th:nth-child(4){width:11%;text-align:center}
-#rivals .rv-gw-transfers th{font-size:14px!important;padding:4px 3px!important}
-#rivals .rv-gw-transfers td{padding:3px 4px!important;position:relative;font-size:16px!important;overflow-wrap:anywhere}
-#rivals .rv-gw-transfers .rv-out{background:#9e29451e;color:var(--text)}
-#rivals .rv-gw-transfers .rv-in{background:#168f5622;color:var(--text)}
-#rivals .rv-gw-transfers .rv-identity{gap:5px;font-size:clamp(14px,1.15vw,18px)!important;width:100%}
-#rivals .rv-gw-transfers .rv-avatar{width:46px;height:54px;flex:0 0 46px}
-#rivals .rv-gw-transfers .rv-clubline{display:none}
-#rivals .rv-gw-transfers .rv-raw-points{font-size:clamp(16px,1.5vw,23px)!important;text-align:center;font-weight:900}
-#rivals .rv-pos-tag{font-size:10px!important;color:var(--rv-muted);position:absolute;right:3px;bottom:1px}
-#rivals .rv-transfer-total{display:grid;grid-template-columns:1fr auto;gap:4px;padding:7px 5px;border-top:1px solid var(--line);font-size:clamp(15px,1.25vw,19px);font-weight:900}
-#rivals .rv-transfer-total strong{font-size:20px;text-align:right}
-#rivals .rv-hit{color:var(--red)}
-#rivals .rv-transfer-foot{display:block;font-size:12px;color:var(--rv-muted);margin:3px 0}
-@media(max-width:850px){#rivals .rv-gw-grid{grid-template-columns:1fr}}
-@media(max-width:650px){#rivals .rv-position-pair{gap:3px}#rivals .rv-position-pair .rv-diff-item{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,.7fr)}#rivals .rv-position-pair .rv-diff-item .rv-identity{grid-column:1/-1}#rivals .rv-position-pair .rv-diff-table-head{grid-template-columns:repeat(3,minmax(0,1fr))}#rivals .rv-position-pair .rv-diff-table-head span:first-child{grid-column:1/-1}#rivals .rv-position-pair .rv-empty-slot{display:flex}#rivals .rv-gw-transfers .rv-identity{font-size:14px!important}}
-
-
-/* Compact live watchlist: fixed width table, responsive cards, no horizontal scroll. */
-#rivals .rv-watch-table{table-layout:fixed;width:100%;border-collapse:collapse}
-#rivals .rv-watch-table th:nth-child(1){width:3%}
-#rivals .rv-watch-table th:nth-child(2){width:21%}
-#rivals .rv-watch-table th:nth-child(3){width:8%}
-#rivals .rv-watch-table th:nth-child(4){width:9%}
-#rivals .rv-watch-table th:nth-child(5){width:8%}
-#rivals .rv-watch-table th:nth-child(6){width:10%}
-#rivals .rv-watch-table th:nth-child(7){width:9%}
-#rivals .rv-watch-table th:nth-child(8){width:5%}
-#rivals .rv-watch-table th:nth-child(9){width:11%}
-#rivals .rv-watch-table th:nth-child(10){width:16%}
-#rivals .rv-watch-table th.rv-live-col,#rivals .rv-watch-table td.rv-live-col{background:#183c61!important;color:#c4e7ff!important;text-align:center}
-#rivals .rv-watch-table th.rv-playing-col,#rivals .rv-watch-table td.rv-playing-col{background:#183e36!important;color:#baf5dc!important;text-align:center}
-#rivals .rv-live-col strong,#rivals .rv-live-col small{display:block;line-height:1.15}
-#rivals .rv-live-col small{font-size:clamp(11px,1vw,14px)!important;letter-spacing:.03em;margin-top:2px}
-#rivals .rv-playing-btn{background:#254b45;color:#e1fff1;border:1px solid #5f9d8c;border-radius:7px;padding:5px 3px;width:100%;font-size:inherit;font-weight:900;cursor:pointer;white-space:nowrap;min-height:34px}
-#rivals .rv-playing-active{background:#1c6749;border-color:#76f0b0}
-#rivals .rv-playing-btn:focus-visible,.rv-playing-close:focus-visible{outline:2px solid #79d5ff;outline-offset:2px}
-#rivals .rv-playing-unknown{color:var(--rv-muted)}
-.rv-playing-dialog{width:min(520px,calc(100vw - 24px));max-height:80vh;overflow:auto;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:14px;padding:14px}
-.rv-playing-dialog::backdrop{background:#0009}
-.rv-playing-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.rv-playing-top h3{font-size:18px;margin:0}
-.rv-playing-close{background:#632b42;color:#fff;border:1px solid #ec91a7;border-radius:8px;font-size:22px;cursor:pointer;padding:4px 12px}
-.rv-playing-list{display:grid;gap:4px;margin:10px 0}
-.rv-playing-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:9px;align-items:center;border-bottom:1px solid var(--line);padding:4px;font-weight:800}
-.rv-playing-dialog .rv-identity{display:flex;align-items:center;gap:5px;background:none;border:0;color:inherit;text-align:left;min-width:0;font:inherit;cursor:pointer}
-.rv-playing-dialog .rv-avatar{width:44px;height:50px;flex:0 0 44px}
-.rv-playing-dialog .rv-history-photo{width:100%;height:100%;object-fit:contain}
-.rv-playing-dialog .rv-clubline{display:none}
-.rv-playing-dialog .rv-identity-text{overflow-wrap:anywhere}
-.rv-playing-dialog small{color:var(--muted);font-size:12px}
-@media(max-width:1050px) and (min-width:851px){#rivals .rv-watch-table tbody td{font-size:16px!important}#rivals .rv-watch-table thead th{font-size:12px!important}#rivals .rv-watch-table .rv-action-pair .btn{font-size:11px!important}#rivals .rv-watch-table .rv-action-pair .rv-remove-btn{flex-basis:25px;width:25px!important}}
-@media(max-width:850px){#rivals .rv-watch-table td.rv-watch-action{grid-column:span 2}#rivals .rv-watch-table td.rv-live-col,#rivals .rv-watch-table td.rv-playing-col{text-align:left}#rivals .rv-playing-btn{width:auto;min-width:65px}#rivals .rv-live-col strong,#rivals .rv-live-col small{display:inline-block;margin-right:5px}}
-
-
-#rivals .rv-rank-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:7px}
-#rivals .rv-rank-tools h3{flex:1 1 180px;margin:0;color:var(--rv-gold)}
-#rivals .rv-rank-tools label{font-size:14px;font-weight:850}
-#rivals .rv-rank-tools select{background:var(--panel2);color:var(--text);font:inherit;border:1px solid var(--line);border-radius:7px;padding:6px}
-#rivals .rv-rank-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-#rivals .rv-rank-card{min-width:0;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:7px}
-#rivals .rv-rank-card h4{font-size:clamp(18px,1.7vw,24px);color:var(--rv-blue);margin:2px 0 5px}
-#rivals .rv-rank-meta{font-size:13px;color:var(--rv-muted);line-height:1.3}
-#rivals .rv-pop-row,#rivals .rv-pop-head{display:grid;grid-template-columns:minmax(0,.65fr) minmax(0,1.6fr) minmax(0,.43fr) minmax(0,1.6fr) minmax(0,.43fr) minmax(0,.5fr);gap:4px;align-items:center}
-#rivals .rv-threat-row,#rivals .rv-threat-head{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,.85fr) minmax(0,.5fr) minmax(0,.65fr) minmax(0,.8fr);gap:4px;align-items:center}
-#rivals .rv-pop-head,#rivals .rv-threat-head{background:#193d57;color:#eaf5ff;font-size:12px;font-weight:900;padding:6px 3px;overflow-wrap:anywhere}
-#rivals .rv-pop-row,#rivals .rv-threat-row{border-bottom:1px solid var(--line);padding:4px 3px;font-size:clamp(15px,1.3vw,19px);font-weight:850;overflow-wrap:anywhere}
-#rivals .rv-rank-card .rv-identity{min-width:0;font-size:inherit;gap:4px}
-#rivals .rv-rank-card .rv-avatar{width:46px;height:54px;flex:0 0 46px}
-#rivals .rv-rank-card .rv-clubline{display:none}
-#rivals .rv-rank-filters{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0}
-#rivals .rv-rank-filters .btn{min-height:30px;padding:4px 6px;font-size:11px}
-#rivals .rv-rank-filters .rv-filter-active{background:#155c43;border-color:#67f4c0}
-#rivals .rv-rank-card .rv-positive{color:var(--rv-mint)}
-#rivals .rv-rank-card .rv-negative{color:var(--red)}
-@media(max-width:1100px){#rivals .rv-rank-grid{grid-template-columns:1fr}}
-@media(max-width:500px){#rivals .rv-pop-row,#rivals .rv-threat-row{font-size:14px}#rivals .rv-rank-card .rv-identity{flex-wrap:wrap;justify-content:center;text-align:center}#rivals .rv-pop-head,#rivals .rv-threat-head{font-size:10px}#rivals .rv-rank-card{padding:4px}}
-
-
-#rivals .rv-rank-card select{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:5px;font-size:14px;font-weight:800;max-width:100%}
-#rivals .rv-in-row,#rivals .rv-in-head{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(0,.7fr) minmax(0,.6fr);gap:5px;align-items:center;padding:4px 3px;font-size:17px;font-weight:850;border-bottom:1px solid var(--line)}
-#rivals .rv-in-head{background:#193d57;color:#eaf5ff;font-size:13px}
-#rivals .rv-threat-row,#rivals .rv-threat-head{grid-template-columns:minmax(0,1.6fr) minmax(0,.7fr) minmax(0,.6fr) minmax(0,.65fr) minmax(0,.65fr) minmax(0,.75fr);gap:3px}
-#rivals .rv-loss-cell{min-width:0;display:flex;flex-direction:column;gap:1px}
-#rivals .rv-loss-cell small{font-size:11px;color:var(--rv-muted);line-height:1.15}
-@media(max-width:500px){#rivals .rv-threat-row{font-size:12px}#rivals .rv-threat-head{font-size:10px}#rivals .rv-loss-cell small{font-size:10px}}
-
-
-/* Native dialog top-layer is outside the root filter compositing group.
-   Do not apply the document's portrait counter-filter again inside it. */
-html[data-theme=light] .rv-playing-dialog img,
-html[data-theme=light] .rv-history-dialog img,
-html[data-theme=light] .rv-history-dialog .rv-pitch{filter:none!important}
-html[data-theme=light] .rv-playing-dialog,
-html[data-theme=light] .rv-history-dialog{color:#142c3e;background:#f4f8fc;border-color:#b6cddd;--panel:#fff;--panel2:#e8f0f7;--text:#142c3e;--muted:#435d70;--line:#c6d7e4;--cyan:#12618d}
-html[data-theme=light] #rivals img{filter:none!important}
-html[data-theme=light] #rivals .rv-pitch img{filter:none!important}
-
-
-.rv-history-dialog .ml-team-transfer{display:grid;grid-template-columns:minmax(0,1fr) auto auto minmax(0,1fr) auto;gap:5px;align-items:center;padding:4px;border-bottom:1px solid var(--line);font-weight:800}
-.rv-history-dialog .ml-team-transfers .rv-identity{display:flex;gap:4px;align-items:center;background:none;border:0;color:inherit;font:inherit;text-align:left;padding:0;min-width:0;cursor:pointer}
-.rv-history-dialog .ml-team-transfers .rv-avatar{width:40px;height:48px;flex:0 0 40px}
-.rv-history-dialog .ml-team-transfers .rv-history-photo{width:100%;height:100%;object-fit:contain}
-.rv-history-dialog .ml-team-transfers .rv-clubline{display:none}
-.rv-history-dialog .ml-team-transfers .rv-identity-text{overflow-wrap:anywhere}
-
-
-/* Compact single-line 6-track CSS Grid watchlist (40px rows). */
-#rivals .rv-watch{overflow-x:auto;-webkit-overflow-scrolling:touch}
-#rivals .rv-watch-table{display:block;width:100%;min-width:600px;border-collapse:collapse}
-#rivals .rv-watch-table thead,#rivals .rv-watch-table tbody{display:block;width:100%}
-#rivals .rv-watch-table thead tr,#rivals .rv-watch-table tbody tr{display:grid!important;grid-template-columns:minmax(140px,1.4fr) repeat(5,minmax(56px,auto));align-items:center;gap:8px;height:40px!important;min-height:40px!important;max-height:40px!important;padding:0 10px;border-bottom:1px solid var(--line)}
-#rivals .rv-watch-table tbody tr{cursor:pointer;transition:background-color 180ms cubic-bezier(0.2,0.8,0.2,1)}
-#rivals .rv-watch-table tbody tr.rv-row-selected{background:rgba(56,189,248,0.12)}
-#rivals .rv-watch-table thead th,#rivals .rv-watch-table tbody td{display:flex;align-items:center;min-width:0;height:100%;padding:0!important;border:0!important;background:transparent!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#rivals .rv-watch-table thead th:not(:first-child),#rivals .rv-watch-table tbody td:not(.rv-watch-identity){justify-content:flex-end;text-align:right;font-variant-numeric:tabular-nums}
-#rivals .rv-watch-table td.rv-watch-identity{gap:6px;justify-content:space-between}
-#rivals .rv-watch-name{display:flex;align-items:center;gap:6px;min-width:0;flex:1 1 auto;overflow:hidden}
-#rivals .rv-watch-name a{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;color:inherit;text-decoration:none}
-#rivals .rv-watch-name a:hover{text-decoration:underline}
-#rivals .rv-watch-idx{font-size:11px;font-weight:600;color:var(--rv-muted);flex-shrink:0}
-#rivals .rv-you-tag{font-size:10px;font-weight:700;padding:1px 6px;border-radius:4px;background:rgba(52,211,153,0.16);color:#34D399;flex-shrink:0}
-#rivals .rv-inline-actions{display:inline-flex;align-items:center;gap:4px;flex-shrink:0}
-#rivals .rv-inline-actions .btn{min-height:24px!important;height:24px!important;padding:0 7px!important;font-size:11px!important;line-height:1!important}
-#rivals .rv-inline-actions .rv-remove-btn{width:24px!important;min-width:24px!important;padding:0!important}
-#rivals .rv-chip-list{display:inline-flex;align-items:center;gap:3px;min-width:0}
-#rivals .rv-chip-mini{border:1px solid rgba(148,163,184,0.28);border-radius:4px;padding:1px 5px;font-size:11px;font-weight:700;line-height:1.2;background:rgba(148,163,184,0.1);color:inherit;cursor:pointer}
-#rivals .rv-chip-mini.rv-chip-active{border-color:#34D399;color:#34D399;background:rgba(52,211,153,0.14)}
-#rivals .rv-cap-cell{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
-#rivals .rv-rank-up{color:var(--rv-mint)}
-#rivals .rv-rank-down{color:var(--red)}
-#rivals .rv-season-link{color:#38bdf8!important;font-weight:700}
-
 '''
 
 JS = r'''
 const RV_KEY='vortex_rivals_v1';
 const RV_VALID=v=>/^[1-9][0-9]{0,7}$/.test(String(v));
-const RV={ids:[],data:new Map(),errors:new Map(),selected:null,busy:false,forecast:null,modelBusy:false,updated:null,seq:0};
-function rvLoadIds(){const d=storageJson(RV_KEY,[]);RV.ids=Array.isArray(d)?[...new Set(d.map(String).filter(RV_VALID))].filter(x=>x!==String(state.managerId)).slice(0,10):[]}
-function rvSave(){try{localStorage.setItem(RV_KEY,JSON.stringify(RV.ids))}catch(e){toast('Browser storage unavailable; IDs will not persist.')}}
-function rvOwn(){return RV_VALID(state.managerId)?String(state.managerId):null}
+const RV_REFRESH_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>';
+const RV={ids:[],data:new Map(),errors:new Map(),gwCache:new Map(),seasonCache:new Map(),seasonBusy:new Set(),drillId:null,drillGw:null,journeyMode:'rank',compareIds:[],ladder:null,ladderBusy:false,market:null,marketBusy:false,marketError:'',busy:false,updated:null};
+
+function rvLoadIds(){
+ const d=storageJson(RV_KEY,[]);
+ RV.ids=Array.isArray(d)?[...new Set(d.map(String).filter(RV_VALID))].filter(x=>x!==String(state.managerId)).slice(0,20):[];
+}
+function rvSave(){try{localStorage.setItem(RV_KEY,JSON.stringify(RV.ids))}catch(_){toast('Browser storage unavailable; IDs will not persist.')}}
+function rvOwn(){const id=String(state.managerId||'');return RV_VALID(id)?id:null}
 function rvNum(v){return v==null||!Number.isFinite(+v)?'—':Number(v).toLocaleString()}
+function rvShortRank(v){
+ if(v==null||!Number.isFinite(+v))return '—';
+ const n=+v;
+ if(n>=1000000)return (n/1000000).toFixed(n>=10000000?1:2).replace(/\.0+$/,'')+'M';
+ if(n>=10000)return Math.round(n/1000)+'k';
+ if(n>=1000)return (n/1000).toFixed(1).replace(/\.0$/,'')+'k';
+ return n.toLocaleString();
+}
 function rvMoney(v){return v==null||!Number.isFinite(+v)?'—':'£'+(+v/10).toFixed(1)+'m'}
-function rvDiff(v){return v==null?'—':(v>0?'+':'')+rvNum(v)}
+function rvDiff(v){return v==null||!Number.isFinite(+v)?'—':(v>0?'+':'')+rvNum(v)}
 function rvGap(a,b){return a==null||b==null?null:a-b}
-function rvOpen(){rvLoadIds();if(!RV.ids.includes(RV.selected))RV.selected=RV.ids[0]||null;rvDraw();rvRefresh()}
-function rvAdd(){const input=$('#rvId'),id=(input?.value||'').trim();if(!RV_VALID(id))return toast('Enter a valid FPL manager ID');if(id===rvOwn()||RV.ids.includes(id))return toast('Manager already tracked');if(RV.ids.length>=10)return toast('Maximum 10 rivals');RV.ids.push(id);RV.selected=id;rvSave();rvDraw();rvRefresh()}
-function rvRemove(id){RV.ids=RV.ids.filter(x=>x!==id);RV.data.delete(id);RV.errors.delete(id);if(RV.selected===id)RV.selected=RV.ids[0]||null;rvSave();rvDraw()}
-function rvSelect(id){if(!RV.ids.includes(id))return;RV.selected=id;rvDraw();rvTransferLoad()}
+function rvActiveDrillId(){
+ const own=rvOwn();
+ if(RV.drillId&&(RV.ids.includes(RV.drillId)||RV.drillId===own))return RV.drillId;
+ return own||RV.ids[0]||null;
+}
+
+function rvEnsurePlayersAndMatrix(){
+ if(typeof ensureTeamMatrix==='function'&&!state.teamMatrix){
+  ensureTeamMatrix().then(()=>{if($('#rivals')?.classList.contains('active'))rvDraw()}).catch(()=>{});
+ }
+ if((!Array.isArray(state.players)||!state.players.length)&&!RV.playersLoading){
+  RV.playersLoading=true;
+  api('/api/players?horizon=6',{timeout:25000,retries:0}).then(d=>{
+   if(Array.isArray(d?.players)){state.players=d.players;if($('#rivals')?.classList.contains('active'))rvDraw()}
+  }).catch(()=>{}).finally(()=>{RV.playersLoading=false});
+ }
+}
+
+function rvOpen(){
+ rvLoadIds();
+ RV.compareIds=RV.compareIds.filter(x=>RV.ids.includes(x)||x===rvOwn());
+ RV.drillId=rvActiveDrillId();
+ rvEnsurePlayersAndMatrix();
+ rvDraw();
+ rvRefresh();
+}
+function rvAdd(){
+ const input=$('#rvId'),id=(input?.value||'').trim();
+ if(!RV_VALID(id))return toast('Enter a valid FPL manager ID');
+ if(id===rvOwn()||RV.ids.includes(id))return toast('Manager already tracked');
+ if(RV.ids.length>=20)return toast('Maximum 20 rivals');
+ RV.ids.push(id);
+ if(input)input.value='';
+ rvSave();rvDraw();rvRefresh();
+}
+function rvRemove(id){
+ RV.ids=RV.ids.filter(x=>x!==id);
+ RV.data.delete(id);RV.errors.delete(id);
+ RV.compareIds=RV.compareIds.filter(x=>x!==id);
+ if(RV.drillId===id){RV.drillId=rvOwn()||RV.ids[0]||null;RV.drillGw=null}
+ rvSave();rvDraw();
+}
+function rvDrillSelect(id,scroll=true){
+ const s=String(id||'');
+ if(!s)return;
+ RV.drillId=s;
+ RV.drillGw=null;
+ rvDraw();
+ rvLoadSeasonInsights(s);
+ rvMarketLoad();
+ rvLadderLoad();
+ if(scroll){
+  requestAnimationFrame(()=>document.getElementById('rvDrilldown')?.scrollIntoView({behavior:'smooth',block:'start'}));
+ }
+}
+function rvDrillResetToOwn(){
+ const own=rvOwn();
+ if(!own)return;
+ RV.drillId=own;RV.drillGw=null;rvDraw();rvLoadSeasonInsights(own);
+}
+
 async function rvRefresh(){
  if(RV.busy||!$('#rivals')?.classList.contains('active'))return;
- const ids=[...new Set([rvOwn(),...RV.ids].filter(Boolean))], own=rvOwn();
- if(!ids.length)return;
+ const ids=[...new Set([rvOwn(),...RV.ids].filter(Boolean))];
+ if(!ids.length){rvLadderLoad();return}
  RV.busy=true;rvDraw();
  try{
-  // Two at most; the hosted adapter shares a two-slot semaphore with other tabs.
   for(let i=0;i<ids.length;i+=2){
    if(!$('#rivals')?.classList.contains('active'))break;
    await Promise.all(ids.slice(i,i+2).map(async id=>{
-    try{const d=await api('/api/rivals/'+id,{timeout:45000,retries:0});if(String(d.id)!==id)throw Error('Manager ID mismatch');if(RV.ids.includes(id)||id===rvOwn()){RV.data.set(id,d);RV.errors.delete(id)}}
-    catch(e){if(RV.ids.includes(id)||id===rvOwn())RV.errors.set(id,'Refresh failed · '+(e.message||'retry'))}
-   }));rvDraw();
+    try{
+     const d=await api('/api/rivals/'+id,{timeout:45000,retries:0});
+     if(String(d.id)!==id)throw Error('Manager ID mismatch');
+     if(RV.ids.includes(id)||id===rvOwn()){RV.data.set(id,d);RV.errors.delete(id)}
+    }catch(e){
+     if(RV.ids.includes(id)||id===rvOwn())RV.errors.set(id,'Refresh failed · '+(e.message||'retry'));
+    }
+   }));
+   rvDraw();
   }
   RV.updated=Date.now();
- }finally{RV.busy=false;rvDraw();rvTransferLoad();rvMarketLoad();rvRankLoad()}
+ }finally{
+  RV.busy=false;
+  const activeId=rvActiveDrillId();
+  if(activeId){rvLoadSeasonInsights(activeId)}
+  rvMarketLoad();
+  rvLadderLoad();
+  rvDraw();
+ }
 }
+
+async function rvMarketLoad(){
+ if(RV.marketBusy||!$('#rivals')?.classList.contains('active')||Date.now()-(RV.marketAttempt||0)<90000)return;
+ RV.marketBusy=true;RV.marketAttempt=Date.now();
+ try{
+  const d=await api('/api/rivals-market',{timeout:30000,retries:0});
+  if(Array.isArray(d?.players)){RV.market=d;RV.marketError=''}
+ }catch(e){RV.marketError=e.message||'Market unavailable'}
+ finally{RV.marketBusy=false;rvDraw()}
+}
+
+async function rvLadderLoad(force=false){
+ if(RV.ladderBusy||!$('#rivals')?.classList.contains('active'))return;
+ if(!force&&RV.ladder&&Date.now()-(RV.ladderFetchedAt||0)<180000)return;
+ RV.ladderBusy=true;rvDraw();
+ try{
+  const d=await api('/api/rivals/rank-ladder'+(force?'?refresh=1':''),{timeout:35000,retries:0});
+  if(Array.isArray(d?.tiers)){RV.ladder=d;RV.ladderFetchedAt=Date.now()}
+ }catch(_){}
+ finally{RV.ladderBusy=false;rvDraw()}
+}
+
+async function rvLoadSeasonInsights(id){
+ const s=String(id||'');
+ if(!RV_VALID(s)||RV.seasonCache.has(s)||RV.seasonBusy.has(s))return;
+ RV.seasonBusy.add(s);rvDraw();
+ try{
+  const d=await api('/api/rivals/'+s+'/season-insights',{timeout:45000,retries:0});
+  if(String(d?.id)===s)RV.seasonCache.set(s,d);
+ }catch(_){}
+ finally{RV.seasonBusy.delete(s);rvDraw()}
+}
+
+async function rvLoadDrillGw(id,gw){
+ const key=id+':'+gw;
+ if(RV.gwCache.has(key)||RV.gwBusyKey===key)return;
+ RV.gwBusyKey=key;rvDraw();
+ try{
+  const d=await api('/api/rivals/'+id+'/gw/'+gw,{timeout:45000,retries:0});
+  if(String(d?.id)===String(id)&&d.players?.length===15)RV.gwCache.set(key,d);
+ }catch(_){}
+ finally{if(RV.gwBusyKey===key)RV.gwBusyKey=null;rvDraw()}
+}
+
 function rvChipName(name){return ({bboost:'Bench Boost',freehit:'Free Hit','3xc':'Triple Captain',wildcard:'Wildcard',manager:'Assistant Manager'})[name]||name||'No active chip'}
+function rvChipCode(name){const n=String(name||'').toLowerCase();if(n.includes('wild')||n==='wc')return 'WC';if(n.includes('bench')||n==='bb')return 'BB';if(n.includes('free')||n==='fh')return 'FH';if(n.includes('3xc')||n.includes('triple')||n==='tc')return 'TC';return ''}
+function rvChipStateList(d){
+ const pickGw=Number(d?.pick_gw||d?.gw||1);
+ const used=new Map();
+ const sameHalf=g=>Number.isInteger(g)&&g>=1&&g<=pickGw&&(g<=19)===(pickGw<=19);
+ for(const c of (d?.chips||[])){
+  const code=rvChipCode(c?.name),g=Number(c?.gw);
+  if(code&&sameHalf(g))used.set(code,g);
+ }
+ const activeCode=rvChipCode(d?.chip);
+ if(activeCode&&sameHalf(pickGw))used.set(activeCode,pickGw);
+ return ['WC','BB','FH','TC'].map(code=>({code,usedGw:used.get(code)||null,played:used.has(code),targetGw:used.get(code)||pickGw}));
+}
+
 function rvClub(p,cls='rv-club'){
  const urls=(p?.badge_urls||[]).filter(u=>typeof u==='string'&&/^https:\/\/resources\.premierleague\.com\//.test(u));
  if(!urls.length)return '';
  return '<img class="'+cls+'" src="'+esc(urls[0])+'" data-rv-urls="'+esc(JSON.stringify(urls))+'" data-rv-index="0" alt="'+esc((p.team_short||p.team||'Club')+' crest')+'" decoding="async" onerror="rvClubNext(this)">';
 }
 function rvClubNext(img){let u=[];try{u=JSON.parse(img.dataset.rvUrls||'[]')}catch(_){}const i=+img.dataset.rvIndex+1;if(i<u.length){img.dataset.rvIndex=i;img.src=u[i]}else img.hidden=true}
-function rvIdentity(p,name){
- const id=Number(p?.id),ok=Number.isSafeInteger(id)&&id>0;
- return '<'+(ok?'button type="button" onclick="rvProfile('+id+')"':'span')+' class="rv-identity">'+(p?'<span class="rv-avatar">'+imgTag(p,'rv-history-photo')+'</span>':'')+'<span class="rv-identity-text"><b>'+esc(p?.name||name||'Unavailable')+'</b>'+(p?.team?'<span class="rv-clubline">'+rvClub(p)+esc(p.team_short||p.team)+'</span>':'')+'</span></'+(ok?'button':'span')+'>'
-}
+
 async function rvProfile(id){
  if(!Number.isSafeInteger(id)||id<=0)return;
- const dlg=$('#rvHistorical');if(dlg?.open)dlg.close();const playing=$('#rvPlayingDialog');if(playing?.open)playing.close();
- if(!mpProfilePlayer(id,'rival')){try{state.catalog=await api('/api/catalog');}catch(_){}}
+ ['rvPitchDlg','rvInPlayDlg','rvCompareDlg','rvInfoDlg'].forEach(did=>{const el=document.getElementById(did);if(el?.open)el.close()});
+ if(!mpProfilePlayer(id,'rival')){try{state.catalog=await api('/api/catalog')}catch(_){}}
  mpProfile(id,'rival');
 }
-async function rvChipOpen(mid,gw,mode='chip'){
- if(!RV_VALID(mid)||!Number.isInteger(gw)||gw<1||gw>38)return;
- let dlg=$('#rvHistorical');if(!dlg){dlg=document.createElement('dialog');dlg.id='rvHistorical';dlg.className='rv-history-dialog';dlg.setAttribute('aria-labelledby','rvHistoricalTitle');document.body.append(dlg)}
- const token=(RV.historyToken||0)+1;RV.historyToken=token;
- dlg.innerHTML='<header><h2 id="rvHistoricalTitle">GW '+gw+' · '+(mode==='league'?'TEAM VIEW':'CHIP SQUAD')+'</h2><button type="button" class="rv-dialog-close" aria-label="Close historical squad" onclick="this.closest(\'dialog\').close()">×</button></header><div class="rv-history-content" role="status">Loading published squad…</div>';
- if(!dlg.open)dlg.showModal();
- try{
-  let d=mode==='league'?await api('/api/rivals/'+mid,{timeout:45000,retries:0}):null;
-  if(!d||d.pick_gw!==gw)d=await api('/api/rivals/'+mid+'/gw/'+gw,{timeout:45000,retries:0});
-  if(RV.historyToken!==token||!dlg.open)return;
-  if(+d.id!==+mid||d.pick_gw!==gw||d.players?.length!==15)throw Error('Requested historical squad unavailable');
-  dlg.querySelector('#rvHistoricalTitle').textContent=(d.manager||d.team)+' · '+rvChipName(d.chip)+' · GW '+gw;
-  dlg.querySelector('.rv-history-content').innerHTML='<p>'+(mode==='league'?'Published team · live points when available.':'Published picks and historical GW points.')+' Current official player photos and club crests.</p><div id="rvHistoricalPitch">'+rvPitch(d,null)+'</div>'+(mode==='league'?'<div class="ml-team-transfers" role="status">Loading transfers…</div>':'');
-  if(mode==='league'){try{const tr=await api('/api/rivals/'+mid+'/transfers/'+gw,{timeout:45000,retries:0});if(RV.historyToken===token&&dlg.open&&tr.gw===gw&&+tr.id===+mid)dlg.querySelector('.ml-team-transfers').innerHTML='<h3>GW '+gw+' TRANSFERS · '+rvNum(tr.count)+' ('+(tr.hits==null?'—':rvDiff(-tr.hits))+')</h3>'+((tr.rows||[]).map(row=>'<div class="ml-team-transfer">'+(row.out?rvIdentity(row.out,row.out.name):'—')+'<b>'+rvNum(row.out?.points)+'</b><span>→</span>'+(row.in?rvIdentity(row.in,row.in.name):'—')+'<b>'+rvNum(row.in?.points)+'</b></div>').join('')||'<p>'+(tr.complete?'NO TRANSFERS':'Transfer records unavailable')+'</p>')+'<p>RAW POINTS DIFFERENCE AFTER HITS: <b>'+rvDiff(tr.delta)+'</b></p>'}catch(_){if(RV.historyToken===token&&dlg.open)dlg.querySelector('.ml-team-transfers').textContent='Transfer records unavailable.'}}
- }catch(e){if(RV.historyToken===token&&dlg.open)dlg.querySelector('.rv-history-content').textContent=e.message||'Historical squad unavailable.'}
-}
-function rvTrackedEO(p,gw){
- // Same-GW published effective multipliers from the existing VORTEX live scorer.
- const ids=[...new Set([rvOwn(),...RV.ids].filter(Boolean))];
- const teams=ids.map(id=>RV.data.get(id));
- if(!ids.length||teams.some((d,i)=>!d||RV.errors.has(ids[i])||d.pick_gw!==gw||d.players?.length!==15||d.players.some(x=>!Number.isFinite(x.mult))))return null;
- return 100*teams.reduce((n,d)=>n+(d.players.find(x=>x.id===p.id)?.mult??0),0)/teams.length;
-}
-function rvPercent(v){return v==null||!Number.isFinite(+v)?'—':(+v).toFixed(1)+'%'}
 
-function rvPlayer(p,other,bench=false){
- const distinct=!other.has(p.id),cap=p.is_captain?'C':p.is_vice?'V':'';
- return '<button type="button" onclick="rvProfile('+Number(p.id)+')" class="rv-player '+(distinct?'rv-diff':'')+'">'+(bench?'<div>'+esc(p.type===1?'GK':p.position-12===1?'1st':p.position-12===2?'2nd':'3rd')+'</div>':'')+imgTag(p,'rv-photo')+rvClub(p,'rv-pitch-club')+(cap?'<span class="rv-arm">'+cap+'</span>':'')+'<span class="rv-name">'+esc(p.name)+'</span><span class="rv-score">'+rvNum(p.contribution)+' pts'+(p.sub?' · '+esc(p.sub):'')+'</span></button>'
-}
-function rvPitch(d,other){
- const p=d?.players||[],otherIds=new Set((other?.players||[]).map(x=>x.id)),name=d?.team||'No team loaded';
- return '<div class="rv-panel"><h3>'+esc(name)+'</h3><div class="rv-sub">GW '+rvNum(d?.pick_gw)+' · '+rvNum(d?.live_net)+' net points · '+esc(rvChipName(d?.chip))+'</div>'+
- (p.length?'<div class="rv-pitch">'+[1,2,3,4].map(t=>'<div class="rv-row">'+p.filter(x=>x.position<=11&&x.type===t).map(x=>rvPlayer(x,otherIds)).join('')+'</div>').join('')+'</div><div class="rv-bench">'+p.filter(x=>x.position>11).sort((a,b)=>a.position-b.position).map(x=>rvPlayer(x,otherIds,true)).join('')+'</div>':'<p class="rv-sub">Published squad unavailable.</p>')+'</div>'
-}
-function rvVs(a,b){
- if(!a||!b)return '';
- const card=d=>{const ch=Number(d.rank_change),m=(k,v)=>'<div><small>'+k+'</small><strong>'+v+'</strong></div>';
-  return '<div class="rv-vs-card"><div class="rv-vs-head"><div><strong>'+esc(d.manager||'—')+'</strong><span>'+esc(d.team||'—')+'</span></div><b>RANK '+rvNum(d.official_rank)+'</b></div><div class="rv-vs-grid">'+m('TOTAL',rvNum(d.live_total))+m('CHANGE',Number.isFinite(ch)&&d.rank_change!==null?(ch>0?'▲ ':ch<0?'▼ ':'')+Math.abs(ch):'—')+m('LIVE GW',rvNum(d.live_net))+m('NEXT FT',rvNum(d.next_ft))+m('TEAM VALUE',rvMoney(d.value))+'</div></div>';};
- return '<section class="rv-vs">'+card(a)+'<i class="rv-vs-badge">VS</i>'+card(b)+'</section>';
-}
-function rvCompare(a,b){
- if(!a||!b||!a.pick_gw||a.pick_gw!==b.pick_gw||!a.players.length||!b.players.length)return '<div class="rv-panel rv-sub">Select a rival and load your own manager on Home. Comparison requires squads from the same published gameweek.</div>';
- const am=new Set(a.players.map(p=>p.id)),bm=new Set(b.players.map(p=>p.id)),common=a.players.filter(p=>bm.has(p.id)).length;
- const metric=(n,v,kind='')=>'<div class="rv-metric '+kind+'"><span class="rv-sub">'+n+'</span><strong>'+v+'</strong></div>';
- const gap=(x)=>x==null?'':x<0?'rv-kpi-loss':x>0?'rv-kpi-win':'';
- const gwGap=rvGap(a.live_net,b.live_net),seasonGap=rvGap(a.live_total,b.live_total);
- const different=(d,other)=>d.players.filter(p=>!other.has(p.id)).sort((x,y)=>(y.contribution??-Infinity)-(x.contribution??-Infinity)||x.position-y.position);
- const diffCell=(p,d)=>p?'<div class="rv-diff-item">'+rvIdentity(p,p.name)+'<span class="rv-diff-stat">'+rvMoney(p.price_tenths)+'</span><span class="rv-diff-stat">'+rvPercent(rvTrackedEO(p,d.pick_gw))+'</span><strong class="rv-diff-pts">'+rvNum(p.contribution)+'</strong></div>':'<div class="rv-diff-item rv-empty-slot">—</div>';
- const diffHead='<div class="rv-diff-table-head"><span>PLAYER</span><span>PRICE</span><span title="Effective ownership among tracked managers">TRACKED EO%</span><span>PTS</span></div>';
- const diffRows=[1,2,3,4].map(pos=>{
-   const x=different(a,bm).filter(p=>p.type===pos),y=different(b,am).filter(p=>p.type===pos);
-   if(!x.length&&!y.length)return '';
-   return '<div class="rv-position-label">'+['','GOALKEEPERS','DEFENDERS','MIDFIELDERS','FORWARDS'][pos]+'</div>'+Array.from({length:Math.max(x.length,y.length)},(_,i)=>'<div class="rv-position-pair">'+diffCell(x[i],a)+diffCell(y[i],b)+'</div>').join('');
- }).join('');
- const unknownA=different(a,bm).filter(p=>![1,2,3,4].includes(p.type)),unknownB=different(b,am).filter(p=>![1,2,3,4].includes(p.type));
- const unknownRows=unknownA.length||unknownB.length?'<div class="rv-position-label">POSITION UNAVAILABLE</div>'+Array.from({length:Math.max(unknownA.length,unknownB.length)},(_,i)=>'<div class="rv-position-pair">'+diffCell(unknownA[i],a)+diffCell(unknownB[i],b)+'</div>').join(''):'';
- const differential='<div class="rv-position-pair"><h4>'+esc(a.manager||a.team)+'</h4><h4>'+esc(b.manager||b.team)+'</h4></div><div class="rv-position-pair">'+diffHead+diffHead+'</div>'+(diffRows+unknownRows||'<p class="rv-sub">No unique players.</p>');
- const line=(label,left,right)=>'<tr><th scope="row"><span class="rv-metric-label">'+label+'</span></th><td><span class="rv-metric-value">'+left+'</span></td><td><span class="rv-metric-value">'+right+'</span></td></tr>';
- const chip=(d,n)=>(d.chips||[]).filter(c=>c.name===n).map(c=>'<button type="button" class="rv-chip-gw" onclick="rvChipOpen('+Number(d.id)+','+Number(c.gw)+')">GW '+rvNum(c.gw)+'</button>').join(' ')||'NOT USED';
- return '<div class="rv-metrics rv-scoreboard">'+metric('GW NET GAP',rvDiff(gwGap),gap(gwGap))+metric('SEASON POINTS GAP',rvDiff(seasonGap),gap(seasonGap))+metric('SHARED SQUAD',common+'/15','rv-kpi-shared')+metric('YOUR DIFFERENTIALS',15-common,'rv-kpi-diff')+'</div><div class="rv-pitches">'+rvPitch(a,b)+rvPitch(b,a)+'</div><section class="rv-panel rv-comparison"><h3>HEAD-TO-HEAD INTELLIGENCE</h3><div class="rv-comparison-grid"><div><h4>CHIPS, TRANSFERS &amp; FINANCE</h4><table class="rv-fit-table rv-h2h"><thead><tr><th>METRIC</th><th>'+esc(a.manager||a.team)+'</th><th>'+esc(b.manager||b.team)+'</th></tr></thead><tbody>'+line('Bench Boost',chip(a,'bboost'),chip(b,'bboost'))+line('Free Hit',chip(a,'freehit'),chip(b,'freehit'))+line('Triple Captain',chip(a,'3xc'),chip(b,'3xc'))+line('Wildcard',chip(a,'wildcard'),chip(b,'wildcard'))+line('Free transfers*',rvNum(a.next_ft),rvNum(b.next_ft))+line('GW hit points',rvNum(a.hits),rvNum(b.hits))+line('Team value',rvMoney(a.value),rvMoney(b.value))+line('In the bank',rvMoney(a.bank),rvMoney(b.bank))+'</tbody></table></div><div><h4>BIGGEST DIFFERENTIALS</h4><div class="rv-diff-grid rv-position-grid">'+differential+'</div></div></div></section>'
-}
-function rvSeasonCompare(a,b){
- if(!a||!b)return '';
- const am=new Map((a.past||[]).map(x=>[x.season,x])),bm=new Map((b.past||[]).map(x=>[x.season,x]));
- const seasons=[...new Set([...am.keys(),...bm.keys()])].sort((x,y)=>String(y).localeCompare(String(x)));
- return '<section class="rv-panel"><h3>SEASON HISTORY COMPARISON</h3><table class="rv-fit-table rv-season-table rv-season-compare"><thead><tr><th rowspan="2">SEASON</th><th colspan="2">'+esc(a.manager||a.team)+'</th><th colspan="2">'+esc(b.manager||b.team)+'</th></tr><tr><th>RANK</th><th>PTS</th><th>RANK</th><th>PTS</th></tr></thead><tbody>'+(seasons.length?seasons.map(season=>{const x=am.get(season),y=bm.get(season);return '<tr><th scope="row">'+esc(season)+'</th><td>'+rvNum(x?.rank)+'</td><td>'+rvNum(x?.points)+'</td><td>'+rvNum(y?.rank)+'</td><td>'+rvNum(y?.points)+'</td></tr>'}).join(''):'<tr><td colspan="5">No published previous seasons.</td></tr>')+'</tbody></table></section>'
-}
-function rvHistory(d){
- if(!d)return '';
- const chips=d.chips||[],chipClass={bboost:'bb',freehit:'fh','3xc':'tc',wildcard:'wc',manager:'am'};
- const chipHtml=chips.map(c=>'<button type="button" onclick="rvChipOpen('+Number(d.id)+','+Number(c.gw)+')" class="rv-chip rv-chip-'+(chipClass[c.name]||'other')+'"><b>'+esc(rvChipName(c.name))+'</b><small>GW '+rvNum(c.gw)+'</small></button>').join('');
- return '<section class="rv-panel rv-history"><h3 class="rv-history-heading">'+esc(d.manager)+' · PUBLIC HISTORY</h3><div class="rv-metrics rv-wallet"><div class="rv-metric"><span class="rv-sub">LAST PUBLIC BANK</span><strong>'+rvMoney(d.bank)+'</strong></div><div class="rv-metric"><span class="rv-sub">NEXT GW FREE TRANSFERS*</span><strong>'+rvNum(d.next_ft)+'</strong></div><div class="rv-metric"><span class="rv-sub">SQUAD VALUE</span><strong>'+rvMoney(d.squad_value)+'</strong></div></div><h3 class="rv-subheading">CHIPS USED</h3><div class="rv-chips">'+(chipHtml||'<p class="rv-sub">No chips published.</p>')+'</div></section>'
-}
-function rvTransferGW(a,b){return RV.transferGW||Math.max(a?.gw||a?.pick_gw||0,b?.gw||b?.pick_gw||0)}
-function rvTransferSelect(value){
- const gw=Number(value),a=RV.data.get(rvOwn()),b=RV.data.get(RV.selected),max=Math.max(a?.gw||a?.pick_gw||0,b?.gw||b?.pick_gw||0);
- if(!Number.isInteger(gw)||gw<1||gw>max)return toast('Choose a published gameweek from 1 to '+max);
- RV.transferGW=gw===max?null:gw;rvDraw();rvTransferLoad(true)
-}
-async function rvTransferLoad(force=false){
- const a=RV.data.get(rvOwn()),b=RV.data.get(RV.selected);if(!a||!b||!$('#rivals')?.classList.contains('active'))return;
- const gw=rvTransferGW(a,b),key=[a.id,b.id,gw].join(':');
- if(!gw||RV.transferBusy===key||(!force&&RV.transferResult?.key===key&&Date.now()-RV.transferResult.at<55000))return;
- const token=(RV.transferToken||0)+1;RV.transferToken=token;RV.transferBusy=key;rvDraw();
- const results=await Promise.all([a,b].map(async d=>{
-  try{const x=await api('/api/rivals/'+d.id+'/transfers/'+gw,{timeout:45000,retries:0});if(+x.id!==+d.id||x.gw!==gw)throw Error('Gameweek mismatch');return x}
-  catch(e){return {id:d.id,gw,error:e.message||'Transfers unavailable'}}
- }));
- if(token!==RV.transferToken)return;
- RV.transferResult={key,at:Date.now(),results};RV.transferBusy=null;rvDraw()
-}
-function rvTransferCompare(a,b){
- if(!a||!b)return '';
- const max=Math.max(a.gw||a.pick_gw||0,b.gw||b.pick_gw||0),gw=rvTransferGW(a,b),key=[a.id,b.id,gw].join(':'),data=RV.transferResult?.key===key?RV.transferResult.results:[];
- const names=['','GK','DEF','MID','FWD'];
- const player=p=>p?rvIdentity(p,p.name):'<span>—</span>';
- const points=p=>p?rvNum(p.points):'—';
- const card=(d,x)=>{
-  let body='';
-  if(!x)body='<p class="rv-sub">Loading published transfers…</p>';
-  else if(x.error)body='<p class="rv-sub">Published transfers unavailable.</p>';
-  else{
-   const rows=x.rows||[];
-   body='<div class="rv-transfer-summary"><b>'+rvNum(x.count)+' TRANSFERS</b><strong class="rv-hit">'+(x.hits==null?'—':x.hits===0?'0':rvDiff(-x.hits))+' PTS</strong></div>'+
-    '<table class="rv-fit-table rv-gw-transfers"><thead><tr><th>OUT</th><th>PTS</th><th>IN</th><th>PTS</th></tr></thead><tbody>'+
-    (rows.length?rows.map(r=>'<tr data-position="'+(r.type||0)+'"><td class="rv-out">'+player(r.out)+(r.type?'<small class="rv-pos-tag">'+names[r.type]+'</small>':'')+'</td><td class="rv-out rv-raw-points">'+points(r.out)+'</td><td class="rv-in">'+player(r.in)+'</td><td class="rv-in rv-raw-points">'+points(r.in)+'</td></tr>').join(''):'<tr><td colspan="4">'+(x.complete?'NO TRANSFERS':'TRANSFER RECORD UNAVAILABLE')+'</td></tr>')+'</tbody></table>'+
-    '<div class="rv-transfer-total"><b>TRANSFER COST</b><strong class="rv-hit">'+(x.hits==null?'—':x.hits===0?'0':rvDiff(-x.hits))+'</strong><b>NET POINTS DIFFERENCE</b><strong class="'+(x.delta>0?'rv-positive':x.delta<0?'rv-negative':'')+'">'+rvDiff(x.delta)+'</strong></div>'+
-    (x.chip?'<small class="rv-transfer-foot">'+esc(rvChipName(x.chip))+'</small>':'')+
-    (!x.complete?'<small class="rv-transfer-foot">Published records incomplete.</small>':'')+
-    (rows.some(r=>!r.matched)?'<small class="rv-transfer-foot">Position-grouped comparison.</small>':'')+
-    (!x.final?'<small class="rv-transfer-foot">Provisional GW points.</small>':'');
-  }
-  return '<div class="rv-gw-card"><h4>'+esc(d.manager||d.team)+'</h4>'+body+'</div>'
- };
- return '<section class="rv-panel rv-transfer-comparison"><div class="rv-transfer-head"><h3>TRANSFER COMPARISON · GW '+rvNum(gw)+'</h3><label>GAMEWEEK <input type="number" min="1" max="'+max+'" list="rvGWs" value="'+gw+'" aria-label="Transfer gameweek" onchange="rvTransferSelect(this.value)"><datalist id="rvGWs">'+Array.from({length:max},(_,i)=>'<option value="'+(max-i)+'">GW '+(max-i)+'</option>').join('')+'</datalist></label><button class="btn" onclick="rvTransferSelect('+max+')">CURRENT GW</button></div><div class="rv-gw-grid">'+card(a,data[0])+card(b,data[1])+'</div><small class="rv-transfer-foot" title="Incoming raw GW points minus outgoing raw GW points minus transfer hits; excludes captaincy, bench and counterfactual lineup effects.">Raw player GW points − hits</small></section>'
-}
-async function rvMarketLoad(){
- if(RV.marketBusy||!$('#rivals')?.classList.contains('active')||Date.now()-(RV.marketAttempt||0)<60000)return;
- RV.marketBusy=true;RV.marketAttempt=Date.now();
- try{const d=await api('/api/rivals-market',{timeout:30000,retries:0});if(!Array.isArray(d.players)||!d.source_time)throw Error('Official market data unavailable');RV.market=d;RV.marketError=''}
- catch(e){RV.marketError=e.message||'Market unavailable'}finally{RV.marketBusy=false;rvDraw()}
-}
-function rvMarketPairs(d,market){
- if(!d?.players||d.players.length!==15||d.chip==='freehit'||!market?.players)return [];
- const pool=market.players,by=new Map(pool.map(p=>[p.id,p])),owned=new Set(d.players.map(p=>p.id)),counts=new Map();
- d.players.forEach(p=>counts.set(p.team_id,(counts.get(p.team_id)||0)+1));
- const outs=d.players.map(p=>({p,live:by.get(p.id)})).filter(x=>Number.isInteger(x.live?.transfers_out_event)&&x.live.transfers_out_event>0).sort((a,b)=>b.live.transfers_out_event-a.live.transfers_out_event);
- const used=new Set(),options=[];
- for(const x of outs){
-  const candidates=pool.filter(p=>!owned.has(p.id)&&!used.has(p.id)&&p.element_type===x.p.type&&p.status==='a'&&Number.isInteger(p.transfers_in_event)&&p.transfers_in_event>0&&p.price_tenths!=null&&(counts.get(p.team_id)||0)-(p.team_id===x.p.team_id?1:0)<3).sort((a,b)=>b.transfers_in_event-a.transfers_in_event);
-  const incoming=candidates.find(p=>d.bank==null||x.p.selling_price_tenths==null||p.price_tenths<=d.bank+x.p.selling_price_tenths);
-  if(!incoming)continue;
-  options.push({out:x.live,in:incoming,requiredSale:d.bank==null?null:Math.max(0,incoming.price_tenths-d.bank),conditional:d.bank==null||x.p.selling_price_tenths==null});
-  used.add(incoming.id);if(options.length>=5)break;
+function rvEnsureDialog(id,wide=false){
+ let dlg=document.getElementById(id);
+ if(!dlg){
+  dlg=document.createElement('dialog');
+  dlg.id=id;
+  dlg.className='rv-dialog'+(wide?' rv-dialog-wide':'');
+  document.body.appendChild(dlg);
  }
- return options;
+ return dlg;
 }
-function rvMarketSection(d){
- const m=RV.market,rows=rvMarketPairs(d,m);
- const count=(p,key)=>rvNum(p[key]);
- return '<section class="rv-panel rv-market"><h3>POSSIBLE RIVAL MOVES · '+esc(d.manager||d.team)+'</h3><p class="rv-sub">Official FPL event transfer-in/out counters · position-matched, club-limit checked, independent possibilities, not confirmed rival moves. '+(m?.source_time?'Source fetched '+new Date(m.source_time*1000).toLocaleTimeString():'Loading data…')+(RV.marketError?' · Refresh failed: '+esc(RV.marketError):'')+'</p>'+
- (rows.length?rows.map(x=>'<div class="rv-market-pair"><div><small>TRANSFER OUT</small>'+rvIdentity(x.out,x.out.name)+'<b class="rv-market-out">'+count(x.out,'transfers_out_event')+' OUT</b><span>'+rvMoney(x.out.price_tenths)+' · '+rvPercent(x.out.selected_by_percent)+' OWN</span></div><div><small>TRANSFER IN</small>'+rvIdentity(x.in,x.in.name)+'<b class="rv-market-in">'+count(x.in,'transfers_in_event')+' IN</b><span>'+rvMoney(x.in.price_tenths)+' · '+rvPercent(x.in.selected_by_percent)+' OWN</span></div><p>'+(['','GK','DEF','MID','FWD'][x.in.element_type]||'POSITION')+' · '+(x.conditional?(x.requiredSale==null?'Budget unavailable; verify affordability':'Actual sale price needed: '+rvMoney(x.requiredSale)):'Fits last public selling value and bank')+'</p></div>').join(''):'<p class="rv-sub">'+(RV.marketBusy?'Loading official transfer counters…':'No position-matched options with available public data.')+'</p>')+'</section>';
+
+function rvPlayerFxHtml(p,gw){
+ if(typeof sharedFixtureChip==='function'&&p.team_id&&state.teamMatrix){
+  const html=sharedFixtureChip({team_id:p.team_id,weeks:[]},gw,'rv-pcard-fx');
+  if(html&&!html.includes('blank'))return html;
+ }
+ const fx=Array.isArray(p.fixtures)?p.fixtures:[];
+ if(fx.length){
+  const txt=fx.map(f=>f.opp+' ('+(f.home?'H':'A')+')').join(', ');
+  return '<span class="rv-pcard-fx">'+esc(txt)+'</span>';
+ }
+ return '<span class="rv-pcard-fx">'+(p.team?esc(p.team):'—')+'</span>';
 }
-function rvAnalyzePlan(){showTab('manualplan')}
-function rvRankChange(v){const n=Number(v);if(![10000,100000].includes(n))return;RV.rankLimit=n;RV.rankHistory='current';RV.rankResult=null;rvDraw();rvRankLoad(true)}
-function rvThreatFilter(v){RV.threatFilter=v;rvDraw()}
-async function rvRankLoad(force=false){
- const a=RV.data.get(rvOwn()),limit=RV.rankLimit||10000;
- if(!a?.pick_gw||!$('#rivals')?.classList.contains('active'))return;
- const key=[a.id,a.pick_gw,limit].join(':');
- if(RV.rankBusy||(!force&&RV.rankAttempt?.key===key&&Date.now()-RV.rankAttempt.at<600000))return;
- RV.rankAttempt={key,at:Date.now()};RV.rankBusy=key;
- const token=(RV.rankToken||0)+1;RV.rankToken=token;
- rvDraw();
+
+function rvPitchHtml(d,otherPlayers=null,gwOverride=null){
+ const players=d?.players||[];
+ if(!players.length)return '<p class="rv-sub">Published squad unavailable.</p>';
+ const gw=gwOverride||d?.pick_gw||d?.gw||1;
+ const otherSet=otherPlayers?new Set(otherPlayers.map(x=>x.id)):null;
+ const card=(p,benchIdx=-1)=>{
+  const diff=otherSet&&!otherSet.has(p.id);
+  const arm=p.is_captain?'C':p.is_vice?'V':'';
+  const ptsTxt=p.contribution!=null?rvNum(p.contribution)+' pts':(p.points!=null?rvNum(p.points)+' pts':'—');
+  const benchLbl=benchIdx===0?'GKP':benchIdx===1?'1st':benchIdx===2?'2nd':benchIdx===3?'3rd':'';
+  return '<button type="button" class="rv-pcard'+(diff?' rv-diff':'')+'" onclick="rvProfile('+Number(p.id)+')">'+
+   (benchIdx>=0?'<span class="rv-bench-lbl">'+benchLbl+'</span>':'')+
+   '<div class="rv-pcard-top">'+rvClub(p,'rv-pcard-crest')+imgTag(p,'rv-pcard-photo')+
+   (arm?'<span class="rv-pcard-arm">'+arm+'</span>':'')+
+   '<span class="rv-pcard-pts">'+esc(ptsTxt)+'</span></div>'+
+   '<div class="rv-pcard-nm">'+esc(p.name||'Player')+'</div>'+
+   rvPlayerFxHtml(p,gw)+
+  '</button>';
+ };
+ const starters=players.filter(x=>x.position<=11);
+ const bench=players.filter(x=>x.position>11).sort((a,b)=>a.position-b.position);
+ return '<div class="rv-pitch-shell"><div class="rv-site-pitch">'+
+  [1,2,3,4].map(t=>'<div class="rv-pitch-row">'+starters.filter(x=>x.type===t).map(x=>card(x)).join('')+'</div>').join('')+
+  '</div><div class="rv-pitch-bench">'+bench.map((x,i)=>card(x,i)).join('')+'</div></div>';
+}
+
+async function rvChipOpen(mid,gw,code='',played=true){
+ if(!RV_VALID(mid)||!Number.isInteger(gw)||gw<1||gw>38)return;
+ const dlg=rvEnsureDialog('rvPitchDlg',false);
+ const token=(RV.chipToken||0)+1;RV.chipToken=token;
+ const label=code?(played?code+' Played · GW '+gw:code+' Available · Current GW '+gw):'GW '+gw;
+ dlg.innerHTML='<div class="rv-dialog-head"><h3 id="rvPitchDlgTitle">'+esc(label)+'</h3><button type="button" class="rv-dialog-close" aria-label="Close squad pitch" onclick="this.closest(\'dialog\').close()">×</button></div><div class="rv-pitch-body" role="status">Loading squad pitch…</div>';
+ if(!dlg.open)dlg.showModal();
  try{
-   const d=await api('/api/rivals/'+a.id+'/rank-insights/'+limit,{timeout:240000,retries:0});
-   if(d.gw!==a.pick_gw||d.limit!==limit||!Array.isArray(d.transfers)||!Array.isArray(d.threats))throw Error('Rank data mismatch');
-   if(token===RV.rankToken){RV.rankResult={key,d};RV.rankError=''}
- }catch(e){if(token===RV.rankToken){RV.rankResult=null;RV.rankError=e.message||'Rank data unavailable'}}
- finally{if(token===RV.rankToken){RV.rankBusy=null;rvDraw();if((RV.rankLimit||10000)!==limit)rvRankLoad(true)}}
+  const cached=RV.data.get(String(mid));
+  let d=(cached&&Number(cached.pick_gw)===gw&&cached.players?.length===15)?cached:RV.gwCache.get(mid+':'+gw);
+  if(!d){
+   d=await api('/api/rivals/'+mid+'/gw/'+gw,{timeout:45000,retries:0});
+   if(d?.players?.length===15)RV.gwCache.set(mid+':'+gw,d);
+  }
+  if(RV.chipToken!==token||!dlg.open)return;
+  if(+d.id!==+mid||d.players?.length!==15)throw Error('Published squad unavailable');
+  dlg.querySelector('#rvPitchDlgTitle').textContent=(d.manager||d.team)+' · '+label+' · '+rvNum(d.live_net)+' pts';
+  dlg.querySelector('.rv-pitch-body').innerHTML=rvPitchHtml(d,null,gw);
+ }catch(e){
+  if(RV.chipToken===token&&dlg.open)dlg.querySelector('.rv-pitch-body').innerHTML='<p class="rv-error">'+esc(e.message||'Squad unavailable.')+'</p>';
+ }
 }
-function rvRankPanels(a){
- const limit=RV.rankLimit||10000,key=[a?.id,a?.pick_gw,limit].join(':'),d=RV.rankResult?.key===key?RV.rankResult.d:null;
- const fmt=v=>v==null?'—':Number(v).toFixed(1),signed=v=>v==null?'—':(v>0?'+':'')+fmt(v),cls=v=>v>0?'rv-positive':v<0?'rv-negative':'';
- const wait=RV.rankBusy===key?'Collecting published manager samples…':RV.rankError?esc(RV.rankError):'Rank sample unavailable';
- const status=RV.threatFilter||'all',filters=[['all','ALL'],['played','PLAYED'],['playing','PLAYING'],['to play','TO PLAY'],["didn't play","DID NOT PLAY"]];
- const threats=(d?.threats||[]).filter(x=>status==='all'||x.status===status).slice(0,20);
- const selected=RV.rankHistory||'current',incoming=selected==='archive'?d?.archive?.incoming:d?.incoming_history?.[selected];
- const historyOptions=(d?Array.from({length:d.gw},(_,i)=>d.gw-i).map(g=>'<option value="'+g+'" '+(String(g)===selected?'selected':'')+'>GW '+g+' · IN</option>').join(''):'')+(d?.archive?'<option value="archive" '+(selected==='archive'?'selected':'')+'>ARCHIVE · TOP 100 · GW '+d.archive.gw+'</option>':'');
- const transferRows=selected==='current'?'<div class="rv-pop-head"><span>%</span><span>OUT</span><span>PTS</span><span>IN</span><span>PTS</span><span>Δ</span></div>'+
- (d?.transfers.length?d.transfers.map(x=>'<div class="rv-pop-row"><b class="rv-positive">'+fmt(x.percent)+'%</b>'+rvIdentity(x.out,x.out.name)+'<b>'+rvNum(x.out.points)+'</b>'+rvIdentity(x.in,x.in.name)+'<b>'+rvNum(x.in.points)+'</b><b class="'+cls(x.delta)+'">'+rvDiff(x.delta)+'</b></div>').join(''):'<p class="rv-sub">'+(d&&d.transfer_sample>=10?'No recorded transfers in sample.':d?'Insufficient transfer sample.':wait)+'</p>'):
- '<div class="rv-in-head"><span>PLAYER</span><span>MANAGERS</span><span>IN %</span></div>'+
- (incoming?.length?incoming.map(x=>'<div class="rv-in-row">'+rvIdentity(x.player,x.player.name)+'<b>'+rvNum(x.count)+'</b><b class="rv-positive">'+fmt(x.percent)+'%</b></div>').join(''):'<p class="rv-sub">No verified incoming records for this selection.</p>');
- const historyMeta=selected==='archive'&&d?.archive?'Original Top 100 · GW '+d.archive.gw+' · '+esc(d.archive.date)+' · n='+d.archive.sample:selected==='current'?'GW '+d?.gw+' · '+d?.transfer_sample+'/'+d?.target+' transfer records':'GW '+selected+' · retrospective current cohort · n='+rvNum(d?.history_sample);
- return '<section class="rv-panel rv-rank-insights"><div class="rv-rank-tools"><h3>RANK INTELLIGENCE</h3><label>RANK GROUP <select aria-label="Rank group" onchange="rvRankChange(this.value)"><option value="10000" '+(limit===10000?'selected':'')+'>TOP 10K</option><option value="100000" '+(limit===100000?'selected':'')+'>TOP 100K</option></select></label><button class="btn" onclick="rvAnalyzePlan()">ANALYZE MY NEXT MOVE</button></div><div class="rv-rank-grid"><div class="rv-rank-card"><h4>'+(selected==='archive'?'ORIGINAL TOP 100 TRANSFERS':'POPULAR TRANSFERS · TOP '+(limit/1000)+'K SAMPLE')+'</h4><label>GAMEWEEK <select aria-label="Rank transfer gameweek" onchange="RV.rankHistory=this.value;rvDraw()"><option value="current" '+(selected==='current'?'selected':'')+'>CURRENT GW · PAIRS</option>'+historyOptions+'</select></label><p class="rv-rank-meta">'+(d?historyMeta:wait)+'</p>'+transferRows+
- '</div><div class="rv-rank-card"><h4>MAIN THREATS TO YOUR RANK</h4><p class="rv-rank-meta">'+(d?'GW '+d.gw+' · RANK '+rvNum(d.anchor_rank)+' · '+rvNum(d.above_sample)+'/50 ABOVE · '+rvNum(d.below_sample)+'/50 BELOW · ELITE '+d.sample+'/'+d.target:wait)+'</p><div class="rv-rank-filters">'+filters.map(([v,n])=>'<button class="btn '+(status===v?'rv-filter-active':'')+'" onclick="rvThreatFilter('+esc(JSON.stringify(v))+')">'+n+'</button>').join('')+'</div>'+
- '<div class="rv-threat-head"><span>PLAYER</span><span>PRICE</span><span>CHANGE</span><span>NEAR EO</span><span>ELITE EO</span><span>LOSS</span></div>'+
- (threats.length?threats.map(x=>'<div class="rv-threat-row">'+rvIdentity(x.player,x.player.name)+'<b>'+rvMoney(x.price_tenths)+'</b><b class="'+cls(x.price_change_tenths)+'">'+(x.price_change_tenths==null?'—':signed(x.price_change_tenths/10))+'</b><b>'+fmt(x.near_eo)+(x.near_eo==null?'':'%')+'</b><b>'+fmt(x.elite_eo)+(x.elite_eo==null?'':'%')+'</b><div class="rv-loss-cell"><b class="'+cls(-x.lost)+'">'+fmt(x.lost)+'</b><small>ELITE '+fmt(x.elite_loss)+'</small><small>'+rvNum(x.player.points)+' PTS</small></div></div>').join(''):'<p class="rv-sub">'+(d?'No verified unowned threats for this filter.':wait)+'</p>')+
- '<small class="rv-rank-meta">LOSS = live player points × sample effective ownership; near-rank loss first, elite loss below. Price change is confirmed GW change (£m).</small></div></div></section>'
-}
-function rvPlayingButton(id,d,err){
- const p=d?.in_play,valid=!err&&Number.isInteger(p?.count)&&Number.isInteger(p?.denominator);
- if(!valid)return '<span class="rv-playing-unknown">—</span>';
- return '<button type="button" class="rv-playing-btn '+(p.count>0?'rv-playing-active':'')+'" onclick="rvOpenPlaying(\''+id+'\')" aria-label="View players in play for '+esc(d.manager||d.team)+'" title="Scoring players with minutes in an ongoing fixture">'+p.count+'/'+p.denominator+'</button>';
-}
-function rvOpenPlaying(id){
+
+function rvOpenInPlay(id,kind){
  const d=RV.data.get(String(id)),p=d?.in_play;
- if(!d||!p||!Number.isInteger(p.count)||RV.errors.has(String(id)))return;
- let dlg=$('#rvPlayingDialog');
- if(!dlg){dlg=document.createElement('dialog');dlg.id='rvPlayingDialog';dlg.className='rv-playing-dialog';dlg.setAttribute('aria-labelledby','rvPlayingTitle');document.body.appendChild(dlg)}
- const players=(d.players||[]).filter(x=>(p.player_ids||[]).includes(x.id));
- dlg.innerHTML='<div class="rv-playing-top"><h3 id="rvPlayingTitle">'+esc(d.manager||d.team)+' · GW '+rvNum(d.pick_gw)+' · IN PLAY '+p.count+'/'+p.denominator+'</h3><button class="rv-playing-close" type="button" aria-label="Close in play" onclick="this.closest(\'dialog\').close()">×</button></div>'+
- (players.length?'<div class="rv-playing-list">'+players.map(x=>'<div class="rv-playing-row">'+rvIdentity(x,x.name)+'<span>'+rvNum(x.minutes)+' MIN</span><strong>'+rvNum(x.points)+' PTS</strong></div>').join('')+'</div>':'<p>No scoring players in ongoing fixtures.</p>')+
- '<small>Uses FPL live minutes and ongoing fixture status; does not confirm a player is still physically on the pitch.'+(d.chip==='bboost'?' Bench Boost includes all 15 players.':'')+'</small>';
+ if(!d||!p)return;
+ const dlg=rvEnsureDialog('rvInPlayDlg',false);
+ const isStart=kind==='tostart';
+ const ids=isStart?(p.to_start_ids||[]):(p.started_ids||p.player_ids||[]);
+ const players=(d.players||[]).filter(x=>ids.includes(x.id));
+ if(!isStart){
+  players.sort((a,b)=>(b.playing_now?1:0)-(a.playing_now?1:0)||(b.contribution??0)-(a.contribution??0));
+ }
+ const title=(d.manager||d.team)+' · GW '+rvNum(d.pick_gw)+' · '+(isStart?'Yet to Start ('+players.length+')':'Playing / Played ('+players.length+')');
+ const body=players.length
+  ?'<table class="rv-modal-table"><thead><tr><th>Player</th><th>Team</th><th>'+(isStart?'Fixture':'Status')+'</th><th>'+(isStart?'Kickoff':'Live Pts')+'</th></tr></thead><tbody>'+
+   players.map(x=>{
+    const fx=Array.isArray(x.fixtures)&&x.fixtures[0]?x.fixtures[0]:null;
+    const fxLabel=fx?fx.opp+' ('+(fx.home?'H':'A')+')':'—';
+    const ko=fx?.kickoff?new Date(fx.kickoff).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):'Scheduled';
+    const st=x.playing_now?'<span class="rv-badge-live">LIVE · '+rvNum(x.minutes)+'\'</span>':'<span class="rv-badge-ft">FT · '+rvNum(x.minutes)+'\'</span>';
+    const pts=x.contribution!=null?rvNum(x.contribution)+' pts':rvNum(x.points)+' pts';
+    return '<tr><td><button type="button" class="rv-modal-player" onclick="rvProfile('+Number(x.id)+')">'+imgTag(x,'')+ '<span>'+esc(x.name)+'</span></button></td><td>'+esc(x.team||'—')+'</td><td>'+(isStart?esc(fxLabel):st)+'</td><td><strong>'+(isStart?esc(ko):esc(pts))+'</strong></td></tr>';
+   }).join('')+'</tbody></table>'
+  :'<p class="rv-sub">'+(isStart?'No players left to start this gameweek.':'No players have started or played yet this gameweek.')+'</p>';
+ dlg.innerHTML='<div class="rv-dialog-head"><h3>'+esc(title)+'</h3><button type="button" class="rv-dialog-close" aria-label="Close" onclick="this.closest(\'dialog\').close()">×</button></div>'+body;
  if(!dlg.open)dlg.showModal();
 }
-function rvRankChangeCell(v,number=true){const valid=Number.isInteger(v),cl=v>0?'rv-rank-up':v<0?'rv-rank-down':'',arrow=v>0?'▲':v<0?'▼':'';return '<span class="'+cl+'">'+arrow+(number?' '+rvDiff(valid?v:null):'')+'</span>'}
-function rvRankCell(d,err){
- const e=d?.rank_estimate;
- return '<strong>'+rvNum(d?.official_rank)+' '+rvRankChangeCell(d?.rank_change,false)+'</strong><small>GW: '+rvNum(d?.gw_rank)+'</small><small>'+(err||d&&!d.fresh?'CACHED · ':'')+'Published'+(d?.rank_gw?' GW '+d.rank_gw:'')+'</small>'+(e&&!err&&d.fresh?'<small title="Sample estimate, not exact global rank. '+rvNum(e.sample_n)+' managers">Est. '+rvNum(e.estimated_rank)+'</small>':'')
+
+function rvToggleCompare(id,checked){
+ const s=String(id);
+ if(checked){
+  if(RV.compareIds.includes(s))return;
+  if(RV.compareIds.length>=2){toast('Select up to 2 managers to compare');rvDraw();return}
+  RV.compareIds.push(s);
+ }else{
+  RV.compareIds=RV.compareIds.filter(x=>x!==s);
+ }
+ rvDraw();
 }
-function rvChipsCell(id,d){
- const codes={bboost:'BB',freehit:'FH','3xc':'TC',wildcard:'WC',manager:'AM'};
- const chips=Array.isArray(d?.chips)?d.chips:[];
- const active=d?.chip;
- if(!chips.length&&!active)return '—';
- const seen=new Set();
- const list=[];
- if(active)list.push({name:active,gw:d.pick_gw,active:true});
- for(const c of chips){if(c?.name&&!seen.has(c.name+':'+c.gw)){seen.add(c.name+':'+c.gw);list.push({name:c.name,gw:c.gw,active:c.name===active&&Number(c.gw)===Number(d?.pick_gw)})}}
- return '<span class="rv-chip-list">'+list.slice(0,3).map(c=>'<button type="button" class="rv-chip-mini '+(c.active?'rv-chip-active':'')+'" onclick="event.stopPropagation();rvChipOpen('+Number(id)+','+Number(c.gw)+')" title="'+esc(rvChipName(c.name))+' · GW '+rvNum(c.gw)+'">'+esc(codes[c.name]||c.name.slice(0,2).toUpperCase())+'</button>').join('')+(list.length>3?'<span class="rv-chip-mini">+'+(list.length-3)+'</span>':'')+'</span>';
+function rvClearCompare(){RV.compareIds=[];rvDraw()}
+
+function rvOpenCompare(){
+ if(RV.compareIds.length!==2)return toast('Select 2 managers to compare');
+ const a=RV.data.get(RV.compareIds[0]),b=RV.data.get(RV.compareIds[1]);
+ if(!a||!b)return toast('Wait for both managers to finish loading');
+ const dlg=rvEnsureDialog('rvCompareDlg',true);
+ const am=new Set((a.players||[]).map(x=>x.id)),bm=new Set((b.players||[]).map(x=>x.id));
+ const common=(a.players||[]).filter(x=>bm.has(x.id)).length;
+ const gwGap=rvGap(a.live_net,b.live_net),totGap=rvGap(a.live_total,b.live_total);
+ dlg.innerHTML='<div class="rv-dialog-head"><h3>Compare · '+esc(a.manager||a.team)+' vs '+esc(b.manager||b.team)+'</h3><button type="button" class="rv-dialog-close" aria-label="Close comparison" onclick="this.closest(\'dialog\').close()">×</button></div>'+
+  '<div class="rv-compare-headbar">'+
+   '<div class="rv-compare-kpi"><span>GW '+rvNum(a.pick_gw)+' Score</span><b>'+rvNum(a.live_net)+' vs '+rvNum(b.live_net)+'</b></div>'+
+   '<div class="rv-compare-kpi"><span>Total Score</span><b>'+rvNum(a.live_total)+' vs '+rvNum(b.live_total)+'</b></div>'+
+   '<div class="rv-compare-kpi"><span>GW / Total Diff</span><b>'+rvDiff(gwGap)+' / '+rvDiff(totGap)+'</b></div>'+
+   '<div class="rv-compare-kpi"><span>Shared / Diffs</span><b>'+common+'/15 · '+(15-common)+'</b></div>'+
+  '</div>'+
+  '<div class="rv-compare-split">'+
+   '<div><div class="rv-sub" style="margin:0 0 6px;font-weight:750">'+esc(a.manager||a.team)+' ('+esc(a.team||'')+') · Rank '+rvNum(a.official_rank)+'</div>'+rvPitchHtml(a,b.players||[],a.pick_gw)+'</div>'+
+   '<div><div class="rv-sub" style="margin:0 0 6px;font-weight:750">'+esc(b.manager||b.team)+' ('+esc(b.team||'')+') · Rank '+rvNum(b.official_rank)+'</div>'+rvPitchHtml(b,a.players||[],b.pick_gw)+'</div>'+
+  '</div>';
+ if(!dlg.open)dlg.showModal();
 }
-function rvCaptainCell(d){
- const cap=(d?.players||[]).find(p=>p.is_captain);
- if(!cap)return '—';
- const pts=cap.contribution!=null?' <b>'+rvNum(cap.contribution)+'</b>':'';
- return '<span class="rv-cap-cell" title="'+esc(cap.name)+(cap.contribution!=null?' · '+rvNum(cap.contribution)+' pts':'')+'">'+esc(cap.name)+pts+'</span>';
+
+function rvOpenInfoModal(title,html){
+ const dlg=rvEnsureDialog('rvInfoDlg',false);
+ dlg.innerHTML='<div class="rv-dialog-head"><h3>'+esc(title)+'</h3><button type="button" class="rv-dialog-close" aria-label="Close" onclick="this.closest(\'dialog\').close()">×</button></div>'+html;
+ if(!dlg.open)dlg.showModal();
 }
+
+function rvOpenTransfersModal(d){
+ const rows=Array.isArray(d?.transfers)?d.transfers:[];
+ const html=rows.length
+  ?'<table class="rv-modal-table"><thead><tr><th>GW</th><th>Out</th><th>In</th></tr></thead><tbody>'+
+   rows.map(r=>'<tr><td>GW '+rvNum(r.gw)+'</td><td class="rv-down">'+esc(r.out)+'</td><td class="rv-up">'+esc(r.in)+'</td></tr>').join('')+
+   '</tbody></table>'
+  :'<p class="rv-sub">No transfers recorded this season.</p>';
+ rvOpenInfoModal((d?.manager||d?.team)+' · Season Transfers',html);
+}
+
+function rvRankArrowHtml(v,withDelta=false){
+ if(!Number.isInteger(v)||v===0)return '<span class="rv-flat">—</span>';
+ const up=v>0;
+ return '<span class="rv-rank-delta '+(up?'rv-up':'rv-down')+'">'+(up?'▲':'▼')+(withDelta?' '+rvShortRank(Math.abs(v)):'')+'</span>';
+}
+
+function rvTransfersCompactHtml(d){
+ const gw=d?.pick_gw;
+ const moves=(d?.transfers||[]).filter(t=>t.gw===gw);
+ if(!moves.length){
+  const chip=rvChipCode(d?.chip);
+  return chip==='WC'||chip==='FH'?'<span class="rv-tr-none">'+chip+'</span>':'<span class="rv-tr-none">—</span>';
+ }
+ const shown=moves.slice(0,3).map(m=>'<div class="rv-tr-item" title="'+esc(m.out+' → '+m.in)+'"><span class="rv-tr-out">'+esc(m.out)+'</span><span class="rv-tr-arr">→</span><span class="rv-tr-in">'+esc(m.in)+'</span></div>').join('');
+ const more=moves.length>3?'<span class="rv-tr-none" title="'+esc(moves.map(m=>m.out+' → '+m.in).join(', '))+'">+'+(moves.length-3)+' more</span>':'';
+ return '<div class="rv-tr-list">'+shown+more+'</div>';
+}
+
+function rvInPlayHtml(id,d,err){
+ const ip=d?.in_play;
+ const hasSplit=!err&&Number.isInteger(ip?.to_start_count)&&Number.isInteger(ip?.started_count)&&Number.isInteger(ip?.denominator);
+ if(!hasSplit){
+  const cnt=ip?.count,den=ip?.denominator;
+  if(!err&&Number.isInteger(cnt)&&Number.isInteger(den))return '<span class="rv-ip-wrap"><button type="button" class="rv-ip-btn rv-ip-playing" onclick="rvOpenInPlay(\''+id+'\',\'playing\')">'+cnt+'</button><span class="rv-ip-den">/'+den+'</span></span>';
+  return '<span class="rv-flat">—</span>';
+ }
+ return '<span class="rv-ip-wrap" title="Click left number for yet to start ('+ip.to_start_count+'), right number for playing/played ('+ip.started_count+')">'+
+  '<button type="button" class="rv-ip-btn rv-ip-tostart" onclick="rvOpenInPlay(\''+id+'\',\'tostart\')" aria-label="Yet to start: '+ip.to_start_count+'">'+ip.to_start_count+'</button>'+
+  '<span class="rv-ip-sep">-</span>'+
+  '<button type="button" class="rv-ip-btn rv-ip-playing" onclick="rvOpenInPlay(\''+id+'\',\'playing\')" aria-label="Playing or played: '+ip.started_count+'">'+ip.started_count+'</button>'+
+  '<span class="rv-ip-den">/'+ip.denominator+'</span></span>';
+}
+
+function rvMoveAnalysisHtml(d){
+ if(!d||d.players?.length!==15)return '';
+ const nextGw=d.next_gw||(Number(d.pick_gw||1)+1);
+ const ftText=d.next_ft!=null?d.next_ft+' FT':'FT n/a';
+ const bankText=rvMoney(d.bank);
+ const flagged=(d.players||[]).filter(p=>p.status&&p.status!=='a');
+ const byId=new Map((Array.isArray(state.players)?state.players:[]).map(p=>[Number(p.id),p]));
+ const pool=RV.market?.players||[];
+ const marketById=new Map(pool.map(p=>[p.id,p]));
+ const owned=new Set((d.players||[]).map(p=>p.id));
+ const clubCount=new Map();
+ (d.players||[]).forEach(p=>clubCount.set(p.team_id,(clubCount.get(p.team_id)||0)+1));
+ const candidatesOut=[...(d.players||[])].map(p=>{
+  const mk=marketById.get(p.id),vx=byId.get(Number(p.id));
+  const outCnt=Number(mk?.transfers_out_event||0);
+  const xp=vx?.next_xpts!=null?Number(vx.next_xpts):null;
+  const flagPen=p.status==='i'||p.status==='u'||p.status==='s'?300000:(p.status==='d'?120000:0);
+  return {p,mk,vx,outCnt,xp,score:outCnt+flagPen};
+ }).sort((a,b)=>b.score-a.score);
+ const suggested=[];
+ const usedIn=new Set();
+ for(const item of candidatesOut){
+  if(suggested.length>=2)break;
+  const sale=(item.p.selling_price_tenths??item.p.price_tenths);
+  const budget=(d.bank!=null&&sale!=null)?(d.bank+sale):null;
+  const ins=pool.filter(m=>!owned.has(m.id)&&!usedIn.has(m.id)&&m.element_type===item.p.type&&m.status==='a'&&(m.transfers_in_event||0)>0&&(clubCount.get(m.team_id)||0)-(m.team_id===item.p.team_id?1:0)<3&&(budget==null||m.price_tenths<=budget))
+   .sort((a,b)=>{
+    const xa=byId.get(Number(a.id))?.next_xpts??0,xb=byId.get(Number(b.id))?.next_xpts??0;
+    return (b.transfers_in_event+(xb*8000))-(a.transfers_in_event+(xa*8000));
+   });
+  if(ins.length){
+   usedIn.add(ins[0].id);
+   suggested.push({out:item.p,in:ins[0],inVx:byId.get(Number(ins[0].id)),outVx:item.vx});
+  }
+ }
+ const availChips=rvChipStateList(d).filter(c=>!c.played).map(c=>c.code);
+ const bullets=[];
+ bullets.push('GW'+nextGw+' setup: '+ftText+' available with '+bankText+' ITB'+(availChips.length?' · Unused chips: '+availChips.join(', '):' · No chips left in this half')+'.');
+ if(flagged.length){
+  bullets.push('Squad flags: '+flagged.slice(0,3).map(f=>f.name+' ('+(f.status==='d'?'Doubt':'Out/Flag')+')').join(', ')+'.');
+ }else{
+  bullets.push('All 15 squad slots currently carry clean availability going into GW'+nextGw+'.');
+ }
+ if(suggested.length){
+  const top=suggested[0];
+  const dxp=(top.inVx?.next_xpts!=null&&top.outVx?.next_xpts!=null)?' ('+(Number(top.inVx.next_xpts)-Number(top.outVx.next_xpts)>=0?'+':'')+(Number(top.inVx.next_xpts)-Number(top.outVx.next_xpts)).toFixed(1)+' xPts)':'';
+  bullets.push('Primary projected route: '+top.out.name+' → '+top.in.name+dxp+' within club & budget constraints.');
+ }
+ return '<div class="rv-analysis"><div class="rv-subhead-row" style="margin-bottom:4px"><button type="button" class="rv-subhead-btn" onclick="rvMarketLoad()">Next-GW Move Analysis <small>GW'+rvNum(nextGw)+'</small></button></div>'+
+  '<ul class="rv-analysis-bullets">'+bullets.map(b=>'<li>'+esc(b)+'</li>').join('')+'</ul>'+
+  (suggested.length?'<div class="rv-analysis-moves">'+suggested.map(m=>'<div class="rv-analysis-move"><span><span class="rv-down">'+esc(m.out.name)+'</span> <span class="rv-tr-arr">→</span> <span class="rv-up">'+esc(m.in.name)+'</span></span><span>'+rvMoney(m.in.price_tenths)+' · '+rvNum(m.in.transfers_in_event)+' in</span></div>').join('')+'</div>':'')+
+ '</div>';
+}
+
+function rvRankJourneySvg(d){
+ const rows=(d?.history_current||[]).filter(r=>Number.isInteger(r.gw));
+ if(!rows.length)return '<p class="rv-sub">Gameweek journey unavailable.</p>';
+ const mode=RV.journeyMode==='points'?'points':'rank';
+ const W=540,H=165,PL=38,PR=28,PT=22,PB=28,PW=W-PL-PR,PH=H-PT-PB;
+ const xAt=i=>rows.length===1?PL+PW/2:PL+(i/(rows.length-1))*PW;
+ let yAt,yTicks=[];
+ if(mode==='rank'){
+  const ranks=rows.map(r=>r.overall_rank).filter(x=>Number.isFinite(x)&&x>0);
+  if(!ranks.length)return '<p class="rv-sub">Rank history unavailable.</p>';
+  const minR=Math.max(1,Math.min(...ranks)*0.65),maxR=Math.max(...ranks)*1.25;
+  const lo=Math.log10(minR),hi=Math.log10(maxR);
+  yAt=r=>PT+((Math.log10(Math.max(1,r.overall_rank||maxR))-lo)/Math.max(.1,hi-lo))*PH;
+  [minR,Math.sqrt(minR*maxR),maxR].forEach(val=>{
+   const py=PT+((Math.log10(val)-lo)/Math.max(.1,hi-lo))*PH;
+   yTicks.push({y:py,label:rvShortRank(Math.round(val))});
+  });
+ }else{
+  const pts=rows.map(r=>r.net??r.points??0);
+  const lo=Math.min(0,...pts),hi=Math.max(20,...pts)*1.1;
+  yAt=r=>PT+PH-((Number(r.net??r.points??0)-lo)/Math.max(1,hi-lo))*PH;
+  [hi,Math.round((hi+lo)/2),lo].forEach(val=>{
+   const py=PT+PH-((val-lo)/Math.max(1,hi-lo))*PH;
+   yTicks.push({y:py,label:String(Math.round(val))});
+  });
+ }
+ const coords=rows.map((r,i)=>({r,x:xAt(i),y:yAt(r),prev:i>0?rows[i-1]:null}));
+ const path=coords.map((c,i)=>(i?'L':'M')+c.x.toFixed(1)+','+c.y.toFixed(1)).join(' ');
+ const area=path+' L'+coords[coords.length-1].x.toFixed(1)+','+(PT+PH)+' L'+coords[0].x.toFixed(1)+','+(PT+PH)+' Z';
+ const last=coords[coords.length-1];
+ const chipLabels={bboost:'BB',freehit:'FH','3xc':'TC',wildcard:'WC'};
+ const markers=coords.filter(c=>c.r.chip&&chipLabels[c.r.chip]).map(c=>
+  '<line x1="'+c.x.toFixed(1)+'" y1="'+PT+'" x2="'+c.x.toFixed(1)+'" y2="'+(PT+PH)+'" stroke="var(--rv-border-ctl)" stroke-dasharray="3 3"/>'+
+  '<text x="'+c.x.toFixed(1)+'" y="13" text-anchor="middle" fill="var(--rv-muted)" font-size="9.5" font-weight="800">'+chipLabels[c.r.chip]+'</text>'
+ ).join('');
+ const grid=yTicks.map(t=>
+  '<line x1="'+PL+'" y1="'+t.y.toFixed(1)+'" x2="'+(W-PR)+'" y2="'+t.y.toFixed(1)+'" stroke="var(--rv-border)" stroke-opacity=".55"/>'+
+  '<text x="'+(PL-5)+'" y="'+(t.y+3).toFixed(1)+'" text-anchor="end" fill="var(--rv-muted)" font-size="9.5" font-weight="700">'+esc(t.label)+'</text>'
+ ).join('');
+ const dots=coords.map((c,i)=>{
+  const arrow=c.prev&&c.prev.overall_rank&&c.r.overall_rank?(c.r.overall_rank<c.prev.overall_rank?'up':c.r.overall_rank>c.prev.overall_rank?'dn':'eq'):'eq';
+  const col=arrow==='up'?'var(--rv-mint)':arrow==='dn'?'var(--rv-red)':'var(--rv-muted)';
+  const tri=arrow==='up'?'▲':arrow==='dn'?'▼':'–';
+  const tip='GW '+c.r.gw+' · '+rvNum(c.r.net)+' pts · Rank '+rvNum(c.r.overall_rank);
+  const showLbl=rows.length<=12||i%2===0||i===rows.length-1;
+  return '<g><title>'+esc(tip)+'</title>'+
+   '<circle cx="'+c.x.toFixed(1)+'" cy="'+c.y.toFixed(1)+'" r="3.4" fill="var(--rv-surface)" stroke="var(--rv-cyan)" stroke-width="2"/>'+
+   (showLbl?'<text x="'+c.x.toFixed(1)+'" y="'+(H-12)+'" text-anchor="middle" fill="var(--rv-muted)" font-size="8.8" font-weight="700">'+c.r.gw+'</text>':'')+
+   '<text x="'+c.x.toFixed(1)+'" y="'+(H-2)+'" text-anchor="middle" fill="'+col+'" font-size="7.5" font-weight="900">'+tri+'</text></g>';
+ }).join('');
+ const endLbl=mode==='rank'?rvShortRank(last.r.overall_rank):rvNum(last.r.net??last.r.points);
+ return '<svg class="rv-journey-svg" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Rank and points journey">'+
+  '<defs><linearGradient id="rvAreaGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--rv-cyan)" stop-opacity=".22"/><stop offset="100%" stop-color="var(--rv-cyan)" stop-opacity="0"/></linearGradient></defs>'+
+  grid+markers+'<path d="'+area+'" fill="url(#rvAreaGrad)"/><path d="'+path+'" fill="none" stroke="var(--rv-cyan)" stroke-width="2.2" stroke-linejoin="round"/>'+dots+
+  '<text x="'+Math.min(W-4,last.x).toFixed(1)+'" y="'+Math.max(12,last.y-8).toFixed(1)+'" text-anchor="middle" fill="var(--rv-text)" font-size="10.5" font-weight="850">'+esc(endLbl)+'</text></svg>';
+}
+
+function rvDrillStep(delta){
+ const id=rvActiveDrillId(),d=RV.data.get(id);
+ if(!d)return;
+ const minGw=Number(d.started_event||1),maxGw=Number(d.gw||d.pick_gw||38);
+ const cur=Number(RV.drillGw||d.pick_gw||maxGw);
+ const next=Math.max(minGw,Math.min(maxGw,cur+delta));
+ if(next===cur)return;
+ RV.drillGw=next===Number(d.pick_gw)?null:next;
+ if(RV.drillGw&&!RV.gwCache.has(id+':'+next))rvLoadDrillGw(id,next);
+ rvDraw();
+}
+
+function rvRankLadderHtml(activeMgr){
+ const lad=RV.ladder;
+ const tiers=lad?.tiers||[];
+ const mgrTotal=activeMgr?.live_total;
+ const mgrLabel=activeMgr?(String(activeMgr.id)===rvOwn()?'You':(activeMgr.manager||activeMgr.team)):'You';
+ let rowsHtml='';
+ if(!tiers.length){
+  rowsHtml='<tr><td colspan="4" style="text-align:center">'+(RV.ladderBusy?'Loading official rank ladder…':'Rank ladder unavailable')+'</td></tr>';
+ }else{
+  const list=tiers.map(t=>({label:t.label,rank:t.rank,points:t.points,gw_points:t.gw_points,isYou:false}));
+  if(Number.isFinite(+mgrTotal)){
+   const youIdx=list.findIndex(t=>t.points!=null&&+mgrTotal>=t.points);
+   const youRow={label:mgrLabel,rank:activeMgr?.official_rank||null,points:+mgrTotal,gw_points:activeMgr?.live_net,isYou:true};
+   if(youIdx===-1)list.push(youRow);else list.splice(youIdx,0,youRow);
+  }
+  rowsHtml=list.map(r=>{
+   const gap=(!r.isYou&&r.points!=null&&Number.isFinite(+mgrTotal))?rvDiff(+mgrTotal-r.points):'';
+   const delta=r.gw_points!=null?'+'+rvNum(r.gw_points):'';
+   return '<tr class="'+(r.isYou?'rv-ladder-you':'')+'"><td>'+esc(r.label)+'</td><td>'+rvNum(r.points)+'</td><td>'+(r.isYou?'':esc(delta))+'</td><td>'+esc(gap)+'</td></tr>';
+  }).join('');
+ }
+ const upd=lad?.updated_at?'Updated '+new Date(lad.updated_at*1000).toLocaleDateString([],{day:'numeric',month:'short'}):'';
+ return '<div class="rv-ladder"><div class="rv-subhead-row"><button type="button" class="rv-subhead-btn" onclick="rvLadderLoad(true)" title="Refresh rank ladder">Rank Ladder <small>↻ '+esc(upd)+'</small></button></div>'+
+  '<table class="rv-ladder-table"><thead><tr><th>Rank</th><th>Points</th><th>GW +/-</th><th>Gap</th></tr></thead><tbody>'+rowsHtml+'</tbody></table>'+
+  '<p class="rv-ladder-foot">Minimum official FPL points among managers at or above each rank; GW +/- reflects tier GW score.</p></div>';
+}
+
+function rvDrilldownHtml(){
+ const id=rvActiveDrillId();
+ const d=id?RV.data.get(id):null;
+ if(!id){
+  return '<section id="rvDrilldown" class="rv-drill"><p class="rv-sub">Connect your FPL Manager ID on Home or add a rival ID above to inspect full squad data and the Rank Ladder.</p></section>';
+ }
+ if(!d){
+  return '<section id="rvDrilldown" class="rv-drill"><p class="rv-sub">'+(RV.busy?'Loading squad &amp; career data…':'Click Refresh or wait for manager data.')+'</p>'+rvRankLadderHtml(null)+'</section>';
+ }
+ const own=rvOwn(),isOwn=id===own;
+ const gwView=Number(RV.drillGw||d.pick_gw||d.gw||1);
+ const gwObj=(gwView===Number(d.pick_gw))?d:RV.gwCache.get(id+':'+gwView);
+ if(gwView!==Number(d.pick_gw)&&!gwObj&&!RV.gwBusyKey)rvLoadDrillGw(id,gwView);
+ const pitchData=gwObj||d;
+ const car=d.career||{};
+ const h=Array.isArray(d.history_current)?d.history_current:[];
+ let greenArrows=0,redArrows=0,aboveAvg=0,belowAvg=0;
+ let bestGw=null,worstGw=null,bigRise=null,bigFall=null;
+ h.forEach((row,idx)=>{
+  if(idx>0&&row.overall_rank&&h[idx-1].overall_rank){
+   const diff=h[idx-1].overall_rank-row.overall_rank;
+   if(diff>0){greenArrows++;if(!bigRise||diff>bigRise.diff)bigRise={gw:row.gw,from:h[idx-1].overall_rank,to:row.overall_rank,diff}}
+   else if(diff<0){redArrows++;if(!bigFall||diff<bigFall.diff)bigFall={gw:row.gw,from:h[idx-1].overall_rank,to:row.overall_rank,diff}}
+  }
+  const score=row.net??row.points;
+  if(score!=null&&row.avg!=null){if(score>=row.avg)aboveAvg++;else belowAvg++}
+  if(score!=null){
+   if(!bestGw||score>bestGw.score)bestGw={gw:row.gw,score,diff:row.avg!=null?score-row.avg:null};
+   if(!worstGw||score<worstGw.score)worstGw={gw:row.gw,score,diff:row.avg!=null?score-row.avg:null};
+  }
+ });
+ const bestEver=h.filter(x=>x.overall_rank).sort((a,b)=>a.overall_rank-b.overall_rank)[0]||null;
+ const avgPerGw=h.length&&d.live_total!=null?(d.live_total/h.length).toFixed(1):'—';
+ const si=RV.seasonCache.get(id),capSi=si?.captaincy,trSi=si?.transfers;
+ const gwCap=(d.players||[]).find(p=>p.is_captain);
+ const chipPills=rvChipStateList(d).map(c=>'<button type="button" class="rv-chip-pill '+(c.played?'rv-chip-used':'rv-chip-avail')+'" data-code="'+c.code+'" onclick="rvChipOpen('+Number(d.id)+','+Number(c.targetGw)+',\''+c.code+'\','+c.played+')">'+c.code+(c.usedGw?' '+c.usedGw:'')+'</button>').join('');
+ const minGw=Number(d.started_event||1),maxGw=Number(d.gw||d.pick_gw||38);
+ const leftKpi1=(gwObj?.live_net!=null)?rvNum(gwObj.live_net):'—';
+ const leftBank=gwObj?.bank!=null?rvMoney(gwObj.bank):rvMoney(d.bank);
+
+ return '<section id="rvDrilldown" class="rv-drill">'+
+  '<div class="rv-drill-bar">'+
+   '<div class="rv-drill-who"><strong>'+esc(d.manager||('ID '+d.id))+'</strong><span>'+esc(d.team||'')+(isOwn?' · You':' · Rival')+'</span></div>'+
+   '<div class="rv-drill-actions">'+
+    (!isOwn&&own?'<button type="button" class="rv-mini-btn" onclick="rvDrillResetToOwn()">My Squad</button>':'')+
+    '<button type="button" class="rv-mini-btn" onclick="document.getElementById(\'rivals\')?.scrollIntoView({behavior:\'smooth\',block:\'start\'})">↑ Watchlist</button>'+
+   '</div>'+
+  '</div>'+
+  '<div class="rv-career-strip">'+
+   '<div class="rv-career-col"><small>Career · '+rvNum(car.seasons||0)+' seasons</small><div class="rv-career-vals"><b class="rv-mint-txt">'+rvNum(car.best_rank)+'</b><span>Best ('+esc(car.best_season||'—')+')</span><b>'+rvNum(car.median_rank)+'</b><span>Median</span></div></div>'+
+   '<div class="rv-career-col"><small>Finishes</small><div class="rv-career-vals"><b>'+rvNum(car.top_100k)+'×</b><span>Top 100k</span><b>'+rvNum(car.top_500k)+'×</b><span>Top 500k</span><b>'+rvNum(car.top_1m)+'×</b><span>Top 1M</span></div></div>'+
+   '<div class="rv-career-col"><small>Season Rank</small><div class="rv-career-vals"><b>#'+rvNum(d.official_rank)+'</b><span>'+(car.top_pct!=null?'Top '+car.top_pct+'%':'—')+'</span></div></div>'+
+   '<div class="rv-career-col"><small>Squad Value</small><div class="rv-career-vals"><b>'+rvMoney(d.value)+'</b><span>Total</span><b>'+rvMoney(d.bank)+'</b><span>Bank</span></div></div>'+
+  '</div>'+
+  '<div class="rv-drill-grid">'+
+   '<div class="rv-drill-left">'+
+    '<div class="rv-gw-bar">'+
+     '<div class="rv-gw-step"><button type="button" onclick="rvDrillStep(-1)" '+(gwView<=minGw?'disabled':'')+' aria-label="Previous gameweek">‹</button><strong>Gameweek '+gwView+'</strong><button type="button" onclick="rvDrillStep(1)" '+(gwView>=maxGw?'disabled':'')+' aria-label="Next gameweek">›</button></div>'+
+     '<div class="rv-chip-pills">'+chipPills+'</div>'+
+    '</div>'+
+    '<div class="rv-drill-kpis-3">'+
+     '<div><b>'+leftKpi1+'</b><span>GW '+gwView+' Points</span></div>'+
+     '<div><b>'+leftBank+'</b><span>Bank</span></div>'+
+     '<div><b>'+rvNum(d.next_ft)+'</b><span>Free Transfers</span></div>'+
+    '</div>'+
+    (gwObj?rvPitchHtml(gwObj,null,gwView):'<p class="rv-sub">Loading Gameweek '+gwView+' squad…</p>')+
+    rvMoveAnalysisHtml(d)+
+   '</div>'+
+   '<div class="rv-drill-right">'+
+    '<div class="rv-drill-kpis-4">'+
+     '<div class="rv-kpi-card"><span class="rv-kpi-title">Overall Rank</span><strong>'+rvNum(d.official_rank)+'</strong><small>'+(bestEver?'Best '+rvShortRank(bestEver.overall_rank)+' in GW '+bestEver.gw:'—')+'</small></div>'+
+     '<div class="rv-kpi-card"><span class="rv-kpi-title">Total Points</span><strong>'+rvNum(d.live_total)+'</strong><small>'+esc(avgPerGw)+' a gameweek</small></div>'+
+     '<div class="rv-kpi-card"><span class="rv-kpi-title">Rank Arrows</span><div class="rv-kpi-split"><div><strong class="rv-up">'+greenArrows+'</strong><small>Green</small></div><div><strong class="rv-down">'+redArrows+'</strong><small>Red</small></div></div></div>'+
+     '<div class="rv-kpi-card"><span class="rv-kpi-title">vs GW Avg</span><div class="rv-kpi-split"><div><strong class="rv-up">'+aboveAvg+'</strong><small>Above</small></div><div><strong class="rv-down">'+belowAvg+'</strong><small>Below</small></div></div></div>'+
+    '</div>'+
+    '<div class="rv-card-box">'+
+     '<div class="rv-subhead-row"><button type="button" class="rv-subhead-btn" onclick="RV.journeyMode=(RV.journeyMode===\'rank\'?\'points\':\'rank\');rvDraw()">Rank Journey</button><div class="rv-seg" role="group" aria-label="Chart mode"><button type="button" class="'+(RV.journeyMode!=='points'?'on':'')+'" onclick="RV.journeyMode=\'rank\';rvDraw()">Rank</button><button type="button" class="'+(RV.journeyMode==='points'?'on':'')+'" onclick="RV.journeyMode=\'points\';rvDraw()">Points</button></div></div>'+
+     rvRankJourneySvg(d)+
+    '</div>'+
+    '<div class="rv-card-box">'+
+     '<div class="rv-subhead-row"><button type="button" class="rv-subhead-btn" onclick="if('+Number(bestGw?.gw||0)+')rvChipOpen('+Number(d.id)+','+Number(bestGw?.gw)+')">Highlights <small>Click to view GW</small></button></div>'+
+     '<div class="rv-mini-grid-4">'+
+      '<div class="rv-mini-stat clickable" onclick="if('+Number(bestGw?.gw||0)+')rvChipOpen('+Number(d.id)+','+Number(bestGw?.gw)+')"><span>Best GW</span><b>'+(bestGw?'GW '+bestGw.gw+' · '+bestGw.score+' pts':'—')+'</b><small class="'+(bestGw?.diff>=0?'rv-up':'rv-down')+'">'+(bestGw?.diff!=null?rvDiff(bestGw.diff)+' vs avg':'—')+'</small></div>'+
+      '<div class="rv-mini-stat clickable" onclick="if('+Number(worstGw?.gw||0)+')rvChipOpen('+Number(d.id)+','+Number(worstGw?.gw)+')"><span>Worst GW</span><b>'+(worstGw?'GW '+worstGw.gw+' · '+worstGw.score+' pts':'—')+'</b><small class="'+(worstGw?.diff>=0?'rv-up':'rv-down')+'">'+(worstGw?.diff!=null?rvDiff(worstGw.diff)+' vs avg':'—')+'</small></div>'+
+      '<div class="rv-mini-stat clickable" onclick="if('+Number(bigRise?.gw||0)+')rvChipOpen('+Number(d.id)+','+Number(bigRise?.gw)+')"><span>Biggest Rise</span><b>'+(bigRise?rvShortRank(bigRise.from)+' → '+rvShortRank(bigRise.to):'—')+'</b><small>'+(bigRise?'GW '+bigRise.gw:'—')+'</small></div>'+
+      '<div class="rv-mini-stat clickable" onclick="if('+Number(bigFall?.gw||0)+')rvChipOpen('+Number(d.id)+','+Number(bigFall?.gw)+')"><span>Biggest Fall</span><b>'+(bigFall?rvShortRank(bigFall.from)+' → '+rvShortRank(bigFall.to):'—')+'</b><small>'+(bigFall?'GW '+bigFall.gw:'—')+'</small></div>'+
+     '</div>'+
+    '</div>'+
+    '<div class="rv-card-box">'+
+     '<div class="rv-subhead-row"><button type="button" class="rv-subhead-btn" onclick="if('+Number(gwCap?.id||0)+')rvProfile('+Number(gwCap?.id)+')">Captaincy <small>'+(gwCap?esc(gwCap.name)+' (GW'+d.pick_gw+')':'')+'</small></button></div>'+
+     '<div class="rv-mini-grid-4">'+
+      '<div class="rv-mini-stat"><span>Captain Points</span><b>'+(capSi?rvNum(capSi.captain_points):'…')+'</b><small>'+(capSi?capSi.per_gw+' a gameweek':'Calculating…')+'</small></div>'+
+      '<div class="rv-mini-stat"><span>Captain Accuracy</span><b>'+(capSi&&capSi.accuracy_pct!=null?capSi.accuracy_pct+'%':'…')+'</b><small>'+(capSi?capSi.best_picks+' of '+capSi.gw_count+' best':'Official picks')+'</small></div>'+
+      '<div class="rv-mini-stat"><span>Missed Points</span><b class="rv-down">'+(capSi?rvNum(capSi.missed_points):'…')+'</b><small>vs best starter</small></div>'+
+      '<div class="rv-mini-stat"><span>Perfect Captaincy</span><b class="rv-up">'+(capSi?rvNum(capSi.perfect_captaincy):'…')+'</b><small>with hindsight</small></div>'+
+     '</div>'+
+    '</div>'+
+    '<div class="rv-card-box">'+
+     '<div class="rv-subhead-row"><button type="button" class="rv-subhead-btn" onclick="rvOpenTransfersModal(RV.data.get(\''+id+'\'))">Transfers <small>View log ›</small></button></div>'+
+     '<div class="rv-mini-grid-4">'+
+      '<div class="rv-mini-stat clickable" onclick="rvOpenTransfersModal(RV.data.get(\''+id+'\'))"><span>Transfers</span><b>'+(trSi?rvNum(trSi.total):rvNum((d.transfers||[]).length))+'</b><small>this season</small></div>'+
+      '<div class="rv-mini-stat"><span>Hits</span><b class="'+(trSi?.hits>0?'rv-down':'')+'">'+(trSi?(trSi.hits>0?'-'+trSi.hits+' pts':'0 pts'):'…')+'</b><small>'+(trSi?trSi.extra_transfers+' extra':'Official cost')+'</small></div>'+
+      '<div class="rv-mini-stat"><span>Net Points</span><b class="'+(trSi?.net_points>0?'rv-up':trSi?.net_points<0?'rv-down':'')+'">'+(trSi?rvDiff(trSi.net_points)+' pts':'…')+'</b><small>1-GW in vs out</small></div>'+
+      '<div class="rv-mini-stat"><span>Success Rate</span><b>'+(trSi&&trSi.success_rate!=null?trSi.success_rate+'%':'…')+'</b><small>'+(trSi?trSi.paid_off+' of '+trSi.transfer_weeks+' weeks':'Net positive')+'</small></div>'+
+     '</div>'+
+    '</div>'+
+   '</div>'+
+  '</div>'+
+  rvRankLadderHtml(d)+
+ '</section>';
+}
+
 function rvDraw(){
  const root=$('#rivals');if(!root?.classList.contains('active'))return;
  const input=$('#rvId'),typed=input?.value||'',focused=input===document.activeElement;
- const own=rvOwn(),a=RV.data.get(own),b=RV.data.get(RV.selected);
+ const own=rvOwn(),ownData=own?RV.data.get(own):null;
+ const activeDrill=rvActiveDrillId();
  const records=[...(own?[own]:[]),...RV.ids].map(id=>({id,d:RV.data.get(id),err:RV.errors.get(id),own:id===own}));
  records.sort((x,y)=>(y.d?.live_total??-1)-(x.d?.live_total??-1));
- const nextMarkup=document.createElement('template');nextMarkup.innerHTML='<div class="rv-panel"><h2>TEAM RIVAL</h2><div class="rv-sub">Official FPL public data · '+RV.ids.length+'/10 rivals · '+(RV.busy?'Refreshing…':RV.updated?'Last refresh attempt '+new Date(RV.updated).toLocaleTimeString():'Ready')+'</div><div class="rv-controls"><input class="input" id="rvId" aria-label="Rival FPL manager ID" inputmode="numeric" placeholder="Enter FPL manager ID" onkeydown="if(event.key===\'Enter\')rvAdd()"><button class="btn" onclick="rvAdd()">ADD MANAGER</button><button class="btn" onclick="rvRefresh()" '+(RV.busy?'disabled':'')+'>REFRESH</button></div><div class="rv-watch"><table class="rv-watch-table"><thead><tr><th>MANAGER</th><th>GW</th><th>TOTAL</th><th>RANK Δ</th><th>CHIPS</th><th>CAPTAIN</th></tr></thead><tbody>'+records.map((r,i)=>{
- const d=r.d,flag=d?.flag&&/^[A-Z]{3}$/.test(d.flag)?'<img class="rv-flag" alt="'+esc(d.region||'')+'" src="https://fantasy.premierleague.com/img/flags/'+d.flag+'.svg" onerror="this.hidden=true">':'';
- const teamNote=d?.team?' · '+d.team:'';
- const gwTitle=d?'GW '+rvNum(d.pick_gw)+': '+rvNum(d.live_gross)+' − '+rvNum(d.hits)+' hits · Live Rank '+rvNum(d.official_rank):'';
- const inPlay=d?.in_play?.count>0?' <small title="In play" style="color:#34D399;font-size:10px">('+d.in_play.count+')</small>':'';
- return '<tr data-rv-manager="'+r.id+'" class="'+(RV.selected===r.id?'rv-row-selected':'')+'" onclick="if(!event.target.closest(\'a,button\'))'+(!r.own?'rvSelect(\''+r.id+'\')':'void 0')+'"><td class="rv-watch-identity" data-label="MANAGER"><span class="rv-watch-name"><span class="rv-watch-idx">'+(i+1)+'</span>'+flag+'<a target="_blank" rel="noopener noreferrer" href="https://fantasy.premierleague.com/entry/'+r.id+(Number.isInteger(d?.pick_gw)&&d.pick_gw>=1&&d.pick_gw<=38?'/event/'+d.pick_gw:'')+'" title="'+esc((d?.manager||'ID '+r.id)+teamNote)+'">'+esc(d?.manager||'ID '+r.id)+'</a></span>'+(r.own?'<span class="rv-you-tag">YOU</span>':'<span class="rv-inline-actions"><button type="button" class="btn rv-compare-btn '+(RV.selected===r.id?'rv-selected':'')+'" onclick="rvSelect(\''+r.id+'\')">'+(RV.selected===r.id?'ACTIVE':'VS')+'</button><button type="button" class="btn rv-remove-btn" aria-label="Remove manager '+r.id+'" onclick="rvRemove(\''+r.id+'\')">×</button></span>')+'</td><td class="rv-live-col" data-label="GW" title="'+esc(gwTitle)+'"><strong>'+rvNum(d?.live_net)+'</strong>'+inPlay+'</td><td data-label="TOTAL"><strong>'+rvNum(d?.live_total)+'</strong></td><td data-label="RANK Δ" title="Rank: '+esc(rvNum(d?.official_rank))+'">'+rvRankChangeCell(d?.rank_change)+'</td><td data-label="CHIPS">'+rvChipsCell(r.id,d)+'</td><td data-label="CAPTAIN">'+rvCaptainCell(d)+'</td></tr>'
- }).join('')+'</tbody></table></div>'+records.filter(r=>r.err).map(r=>'<p class="rv-error">'+esc(r.id+': '+r.err)+'</p>').join('')+'<p class="rv-sub">*Select any rival row to open head-to-head comparison, transfer tracking, and rank intelligence.</p></div>'+rvVs(a,b)+rvCompare(a,b)+rvTransferCompare(a,b)+rvHistory(b)+rvSeasonCompare(a,b)+(b?rvMarketSection(b):'')+rvRankPanels(a);
- // Preserve each unchanged watchlist cell across refreshes.
- const oldRows=new Map([...root.querySelectorAll('.rv-watch-table tbody tr')].map(tr=>[tr.dataset.rvManager,tr]));
- for(const tr of nextMarkup.content.querySelectorAll('.rv-watch-table tbody tr')){
-   const old=oldRows.get(tr.dataset.rvManager);
-   if(old&&old.cells.length===tr.cells.length){
-     [...tr.cells].forEach((cell,i)=>{if(old.cells[i].innerHTML!==cell.innerHTML)old.cells[i].innerHTML=cell.innerHTML});
-     old.className=tr.className;
-     tr.replaceWith(old);
-   }
- }
+ const gwNum=records.find(r=>r.d?.pick_gw)?.d?.pick_gw||state.gw||'';
+ const cmpReady=RV.compareIds.length===2;
+
+ const tableHtml='<div class="rv-watch"><table class="rv-watch-table"><thead><tr>'+
+  '<th>Manager</th><th>Chips</th><th>GW'+esc(gwNum)+'</th><th>Rank</th><th>Total</th><th>vs Me</th><th>Transfer</th><th>Captain</th><th>In Play</th><th>Compare</th>'+
+  '</tr></thead><tbody>'+records.map(r=>{
+   const d=r.d;
+   const flag=d?.flag&&/^[A-Z]{3}$/.test(d.flag)?'<img class="rv-flag" alt="'+esc(d.region||'')+'" src="https://fantasy.premierleague.com/img/flags/'+d.flag+'.svg" onerror="this.hidden=true">':'';
+   const chipPills=d?rvChipStateList(d).map(c=>'<button type="button" class="rv-chip-pill '+(c.played?'rv-chip-used':'rv-chip-avail')+'" data-code="'+c.code+'" onclick="event.stopPropagation();rvChipOpen('+Number(r.id)+','+Number(c.targetGw)+',\''+c.code+'\','+c.played+')" title="'+esc(c.code+(c.played?' played GW '+c.usedGw:' available · click to view squad'))+'">'+c.code+'</button>').join(''):'<span class="rv-flat">—</span>';
+   const diff=(r.own)?'<span class="rv-you-tag">YOU</span>':(ownData?.live_total!=null&&d?.live_total!=null)?(()=>{const g=d.live_total-ownData.live_total;return '<span class="'+(g>0?'rv-down':g<0?'rv-up':'rv-flat')+'" title="'+esc(g>0?Math.abs(g)+' pts ahead of you':g<0?Math.abs(g)+' pts behind you':'Level on points')+'">'+rvDiff(g)+'</span>'})():'<span class="rv-flat">—</span>';
+   const cap=(d?.players||[]).find(p=>p.is_captain);
+   const capHtml=cap?'<span class="rv-cap-cell" title="'+esc(cap.name)+(cap.contribution!=null?' · '+cap.contribution+' pts':'')+'">'+esc(cap.name)+(cap.contribution!=null?'<small>'+cap.contribution+'</small>':'')+'</span>':'<span class="rv-flat">—</span>';
+   const checked=RV.compareIds.includes(r.id);
+   return '<tr data-rv-manager="'+r.id+'" class="'+(activeDrill===r.id?'rv-row-selected':'')+'">'+
+    '<td><div class="rv-mgr-cell"><div class="rv-mgr-stack"><div class="rv-mgr-top">'+flag+(r.own?'<span class="rv-you-tag">YOU</span>':'')+'</div><button type="button" class="rv-mgr-btn" onclick="rvDrillSelect(\''+r.id+'\')" title="'+esc((d?.manager||'ID '+r.id)+(d?.team?' · '+d.team:''))+'">'+esc(d?.manager||'ID '+r.id)+'</button></div>'+(!r.own?'<button type="button" class="rv-remove-btn" aria-label="Remove '+r.id+'" onclick="rvRemove(\''+r.id+'\')">×</button>':'')+'</div></td>'+
+    '<td><span class="rv-chip-pills">'+chipPills+'</span></td>'+
+    '<td><strong>'+rvNum(d?.live_net)+'</strong></td>'+
+    '<td><div class="rv-rank-cell"><span class="rv-rank-main" title="'+esc(rvNum(d?.official_rank))+'">'+rvShortRank(d?.official_rank)+'</span>'+rvRankArrowHtml(d?.rank_change,true)+'</div></td>'+
+    '<td><span class="rv-total-cell">'+rvNum(d?.live_total)+rvRankArrowHtml(d?.rank_change,false)+'</span></td>'+
+    '<td class="rv-diff-cell">'+diff+'</td>'+
+    '<td>'+(d?rvTransfersCompactHtml(d):'<span class="rv-flat">—</span>')+'</td>'+
+    '<td>'+capHtml+'</td>'+
+    '<td>'+rvInPlayHtml(r.id,d,r.err)+'</td>'+
+    '<td><label class="rv-cmp-label" aria-label="Select '+esc(d?.manager||r.id)+' to compare"><input type="checkbox" class="rv-cmp-check" '+(checked?'checked':'')+' onchange="rvToggleCompare(\''+r.id+'\',this.checked)"></label></td>'+
+   '</tr>';
+  }).join('')+'</tbody></table></div>';
+
+ const nextMarkup=document.createElement('template');
+ nextMarkup.innerHTML='<div class="rv-panel rv-watchlist-panel">'+
+  '<div class="rv-controls">'+
+   '<input class="input" id="rvId" aria-label="Rival FPL manager ID" inputmode="numeric" placeholder="Enter FPL Manager ID" onkeydown="if(event.key===\'Enter\')rvAdd()">'+
+   '<button type="button" class="btn primary rv-add-btn" onclick="rvAdd()">Add</button>'+
+   '<button type="button" class="rv-refresh-sym '+(RV.busy?'is-busy':'')+'" onclick="rvRefresh()" '+(RV.busy?'disabled':'')+' title="Refresh rivals" aria-label="Refresh rivals">'+RV_REFRESH_SVG+'</button>'+
+   '<div class="rv-meta-right">'+
+    (cmpReady?'<button type="button" class="rv-compare-launch" onclick="rvOpenCompare()">Compare (2)</button><button type="button" class="btn rv-compare-clear" onclick="rvClearCompare()">Clear</button>':(RV.compareIds.length===1?'<span class="rv-count-pill">Select 1 more to compare</span>':''))+
+    '<span class="rv-count-pill">'+RV.ids.length+'/20 rivals'+(RV.updated?' · '+new Date(RV.updated).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):'')+'</span>'+
+   '</div>'+
+  '</div>'+
+  tableHtml+
+  records.filter(r=>r.err).map(r=>'<p class="rv-error">'+esc(r.id+': '+r.err)+'</p>').join('')+
+ '</div>'+rvDrilldownHtml();
+
  root.replaceChildren(nextMarkup.content);
  const next=$('#rvId');if(next){next.value=typed;if(focused)next.focus()}
 }
+
 setInterval(()=>{if(document.visibilityState==='visible'&&$('#rivals')?.classList.contains('active'))rvRefresh()},60000);
 '''
+

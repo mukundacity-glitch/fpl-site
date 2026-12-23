@@ -72,6 +72,7 @@ _CACHEABLE_TTL = {
     "/api/home-bootstrap": 180.0,
     "/api/catalog": 300.0,
     "/api/rivals-market": 120.0,
+    "/api/rivals/rank-ladder": 300.0,
     "/api/fantasy-deadlines": 300.0,
     "/api/home-competition-fdr": 300.0,
     "/api/home-rotation-fdr": 180.0,
@@ -1003,8 +1004,25 @@ def app(environ, start_response):
             except Exception:
                 return err(502, "Official live tracker data unavailable.")
             return _response(environ, start_response, 200, json.dumps(result, ensure_ascii=False).encode())
+        if path == "/api/rivals/rank-ladder" and method != "POST":
+            try:
+                force = parse_qs(query).get("refresh") == ["1"]
+                result = asyncio.run(rival_tracker.rank_ladder_snapshot(force=force))
+            except Exception:
+                return err(502, "Official FPL rank ladder temporarily unavailable.")
+            return _cached_ok(json.dumps(result, ensure_ascii=False, separators=(",", ":")).encode())
         if path.startswith("/api/rivals/") and method != "POST":
             parts = path.removeprefix("/api/rivals/").split("/")
+            if len(parts) == 2 and parts[1] == "season-insights":
+                if not rival_tracker.valid_id(parts[0]):
+                    return err(400, "Invalid FPL manager ID.")
+                try:
+                    result = asyncio.run(rival_tracker.season_insights_snapshot(int(parts[0])))
+                except ValueError:
+                    return err(404, "Season insights unavailable.")
+                except Exception:
+                    return err(502, "Public FPL season insights temporarily unavailable.")
+                return _response(environ, start_response, 200, json.dumps(result, ensure_ascii=False).encode())
             if len(parts) == 3 and parts[1] == "rank-insights":
                 if not rival_tracker.valid_id(parts[0]) or parts[2] not in ("10000","100000"):
                     return err(400, "Invalid manager or rank group.")
