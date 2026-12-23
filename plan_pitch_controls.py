@@ -62,12 +62,12 @@ def apply(page):
     end = page.index("</header>", start) + len("</header>")
     page = page[:start] + "${mpTopWorkspaceBar(w,src)}" + page[end:]
 
-    # Replace left week controls bar with clean < Gameweek X > + Chips + Grid/List toggle.
+    # Replace left week controls bar with clean < GWxx > + PNG Chips + Optimize + Share on a single row (no list/pitch toggle).
     once(
         '<div class="mp-controls"><b>GW' + "$" + "{w.gw}</b><div>",
         '<div class="mp-controls mp-week-controls"><div class="mp-gw-nav"><button type="button" class="mp-nav-btn" aria-label="Previous gameweek" onclick="mpWeek(Math.max(0,MP.wi-1))" '
         + "${MP.wi===0?'disabled':''}"
-        + '>‹</button><b>Gameweek '
+        + '>‹</button><b>GW'
         + "$"
         + '{w.gw}</b><button type="button" class="mp-nav-btn" aria-label="Next gameweek" onclick="mpWeek(Math.min(MP.weeks.length-1,MP.wi+1))" '
         + "${MP.wi>=MP.weeks.length-1?'disabled':''}"
@@ -75,7 +75,7 @@ def apply(page):
     )
     once(
         '''${['WC','FH','BB','TC'].map(c=>{let unavailable=(locked[c]||[]).some(g=>(g<=19)===(w.gw<=19))||Object.entries(other).some(([g,s])=>+g!==w.gw&&(+g<=19)===(w.gw<=19)&&s.chip===c);return `<button class="btn ${w.chip===c?'primary':''}" ${unavailable?'disabled':''} onclick="mpChip('${c}')" title="${CHIP_NAMES[c]}">${c}</button>`}).join('')}</div><button class="btn" onclick="MP.pitchList=!MP.pitchList;renderManualPlan()" title="Toggle squad list">${MP.pitchList?'▦':'☰'}</button></div>''',
-        '''${['WC','FH','BB','TC'].map(c=>{let unavailable=(locked[c]||[]).some(g=>(g<=19)===(w.gw<=19))||Object.entries(other).some(([g,s])=>+g!==w.gw&&(+g<=19)===(w.gw<=19)&&s.chip===c);return `<button class="btn mp-chip-btn ${w.chip===c?'primary':''}" ${unavailable?'disabled':''} onclick="mpChip('${c}')" title="${CHIP_NAMES[c]}">${c}</button>`}).join('')}</div><div class="mp-week-actions"><button type="button" class="btn mp-auto-opt-btn" onclick="mpAutoOptimize()" ${MP.loading?'disabled':''} title="Auto-optimize starting XI, captaincy and bench for GW${w.gw} using VORTEX xPts">⚡ Optimize</button><span class="mp-plan-share-slot"></span><div class="mp-view-seg" role="group" aria-label="Squad view"><button type="button" class="btn ${!MP.pitchList?'primary':''}" onclick="MP.pitchList=false;renderManualPlan()" aria-pressed="${!MP.pitchList}" title="Pitch view">▦</button><button type="button" class="btn ${MP.pitchList?'primary':''}" onclick="MP.pitchList=true;renderManualPlan()" aria-pressed="${MP.pitchList}" title="List view">☰</button></div></div></div>''',
+        '''${['WC','FH','BB','TC'].map(c=>{let unavailable=(locked[c]||[]).some(g=>(g<=19)===(w.gw<=19))||Object.entries(other).some(([g,s])=>+g!==w.gw&&(+g<=19)===(w.gw<=19)&&s.chip===c);return `<button type="button" class="btn mp-chip-btn ${w.chip===c?'primary':''}" ${unavailable?'disabled':''} onclick="mpChip('${c}')" title="${CHIP_NAMES[c]}" aria-label="${CHIP_NAMES[c]}"><img class="mp-chip-icon" src="/assets/chips/${c}.png" alt="${c}" loading="lazy"></button>`}).join('')}</div><div class="mp-week-actions"><button type="button" class="btn mp-auto-opt-btn" onclick="mpAutoOptimize()" ${MP.loading?'disabled':''} title="Auto-optimize starting XI, captaincy and bench for GW${w.gw} using VORTEX xPts">⚡ Optimize</button><span class="mp-plan-share-slot"></span></div></div>''',
     )
 
     # Replace strip + source bar with crisp 4K GW strip & status ribbon.
@@ -171,7 +171,7 @@ def apply(page):
 CSS = r'''
 #manualplan .mp-pitchslot{position:relative;display:flex;justify-content:center;width:clamp(58px,17.5%,114px);min-width:0}
 #manualplan .mp-pitchslot>.mp-person{width:100%;max-width:none}
-#manualplan .mp-quick{position:absolute;top:22%;z-index:6;border:1px solid #fff9;border-radius:50%;width:28px;height:28px;display:grid;place-items:center;font-size:19px;line-height:1;font-weight:900;padding:0;cursor:pointer;opacity:0;pointer-events:none;transition:opacity .12s,transform .12s}
+#manualplan .mp-quick{position:absolute;top:18%;z-index:6;border:1px solid #fff9;border-radius:50%;width:23px;height:23px;display:grid;place-items:center;font-size:14px;line-height:1;font-weight:900;padding:0;cursor:pointer;opacity:0;pointer-events:none;transition:opacity .12s,transform .12s}
 #manualplan .mp-quick-out{left:0;background:#e11d48;color:#fff}
 #manualplan .mp-quick-switch{right:0;background:#fbbf24;color:#0f172a}
 #manualplan .mp-pitchslot:hover .mp-quick,#manualplan .mp-pitchslot:focus-within .mp-quick{opacity:1;pointer-events:auto}
@@ -297,7 +297,7 @@ function mpFitTransferRows(){
  }
 }
 const mpRenderBeforeFit=renderManualPlan;
-renderManualPlan=function(){mpRenderBeforeFit();mpFitTransferRows()};
+renderManualPlan=function(){if(typeof MP!=='undefined')MP.pitchList=false;mpRenderBeforeFit();mpFitTransferRows()};
 window.addEventListener('resize',mpFitTransferRows);
 function mpRecordSwitch(step,out,inp){
  const rows=step.switches||(step.switches=[]),i=rows.findLastIndex(m=>[m.out,m.in].some(id=>id===out||id===inp));
@@ -537,11 +537,24 @@ async function mpFxEnsure(force=false){
  finally{if(mpFxView.key===key){mpFxView.pending=false;mpFxRedraw();mpRefreshPitchForecasts();mpDrawMarket()}}
 }
 function mpAlignMarket(){
- const market=document.querySelector('#manualplan.active .mp-market'),mainCol=document.querySelector('#manualplan.active .mp-main'),wrap=market?.querySelector('.mp-tablewrap'),footer=wrap?.nextElementSibling;
+ const market=document.querySelector('#manualplan.active .mp-market'),mainCol=document.querySelector('#manualplan.active .mp-main');
+ if(!market)return;
+ const wrap=market.querySelector('.vx-mp-scroll')||market.querySelector('.mp-tablewrap');
  if(!wrap)return;
- if(innerWidth<=850||!mainCol||!footer){market.style.removeProperty('--mp-market-height');return}
- const available=mainCol.getBoundingClientRect().bottom-wrap.getBoundingClientRect().top-footer.getBoundingClientRect().height-8;
- market.style.setProperty('--mp-market-height',Math.max(380,Math.floor(available))+'px')
+ if(innerWidth<=1020||!mainCol){
+  market.style.removeProperty('--mp-market-height');
+  market.style.removeProperty('height');
+  wrap.style.removeProperty('max-height');
+  return;
+ }
+ const mainRect=mainCol.getBoundingClientRect();
+ const wrapRect=wrap.getBoundingClientRect();
+ const footer=market.querySelector('.vx-mp-loadmore')||wrap.nextElementSibling;
+ const footerH=footer?footer.getBoundingClientRect().height:0;
+ const available=mainRect.bottom-wrapRect.top-footerH-6;
+ const h=Math.max(360,Math.floor(available));
+ market.style.setProperty('--mp-market-height',h+'px');
+ wrap.style.maxHeight=h+'px';
 }
 const mpRenderBeforeRange=renderManualPlan;
 renderManualPlan=function(){
@@ -705,10 +718,9 @@ function mpMarketIdentity(p,w,out){
  const badgeUrl=(p.badge_urls||[])[0]||'';
  const badgeImg=badgeUrl?'<img class="badge" src="'+esc(badgeUrl)+'" alt="" loading="lazy">':'';
  const flagBadge=isFlag?'<span class="mp-injury-pill '+(p.chance!=null&&+p.chance>=50?'doubt':'')+'" title="'+esc(p.news||'Flagged')+'">'+(p.chance!=null&&+p.chance<100?esc(p.chance)+'%':p.status==='i'?'INJ':p.status==='s'?'SUSP':'FLAG')+'</span>':'';
- const select=out?'':' onclick="event.stopPropagation();mpProfile('+p.id+',\'plan\')"';
+ const select=out?'':' onclick="event.stopPropagation();mpProfile('+p.id+',\'plan\',{fromList:true})"';
  const fixture=MP.tab==='market'?'<span class="mp-price-fixture">'+sharedFixtureChip(p,w.gw)+'</span>':'';
- return '<td><button type="button" class="mp-rowname mp-profilelink"'+select+'>'+imgTag(p,'mp-mini')+'<span><b>'+esc(p.name)+'</b><small>'+badgeImg+esc(p.team_short)+' · '+esc(p.position)+(flagBadge?' '+flagBadge:'')+'</small>'+fixture+'</span></button>'+
- (out?'<button type="button" class="mp-infobtn" aria-label="View '+esc(p.name)+' profile" onclick="event.stopPropagation();mpProfile('+p.id+')">ⓘ</button>':'')+'</td>'
+ return '<td><button type="button" class="mp-rowname mp-profilelink"'+select+'>'+imgTag(p,'mp-mini')+'<span><b>'+esc(p.name)+'</b><small>'+badgeImg+esc(p.team_short)+' · '+esc(p.position)+(flagBadge?' '+flagBadge:'')+'</small>'+fixture+'</span></button></td>'
 }
 function mpPriceCells(p,w){
  const ins=mpNum(p.transfers_in_event),outs=mpNum(p.transfers_out_event);
@@ -765,15 +777,15 @@ ACTION_CSS = r'''
 #manualplan .mp-saved-tag{font-size:11.5px;color:#10b981;font-weight:750;padding:0 4px;white-space:nowrap}
 #manualplan .mp-save-next{background:#0284c7!important;color:#fff!important;border:1px solid #38bdf8!important}
 #manualplan .mp-compare-btn{font-weight:800!important}
-#manualplan .mp-week-controls{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line)}
-#manualplan .mp-gw-nav{display:inline-flex;align-items:center;gap:8px}
-#manualplan .mp-gw-nav b{font-size:17px;font-weight:850;color:var(--text);white-space:nowrap}
-#manualplan .mp-nav-btn{width:30px;height:30px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font-size:18px;font-weight:800;line-height:1;display:grid;place-items:center;cursor:pointer}
+#manualplan .mp-week-controls{display:flex;align-items:center;justify-content:space-between;flex-wrap:nowrap;gap:6px;padding:7px 10px;border-bottom:1px solid var(--line)}
+#manualplan .mp-gw-nav{display:inline-flex;align-items:center;gap:6px;flex:0 0 auto}
+#manualplan .mp-gw-nav b{font-size:15px;font-weight:850;color:var(--text);white-space:nowrap}
+#manualplan .mp-nav-btn{width:28px;height:28px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font-size:17px;font-weight:800;line-height:1;display:grid;place-items:center;cursor:pointer}
 #manualplan .mp-nav-btn:disabled{opacity:.35;cursor:not-allowed}
-#manualplan .mp-chip-controls{display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap}
-#manualplan .mp-chip-btn{min-height:32px;padding:4px 10px;font-size:12.5px;font-weight:800}
-#manualplan .mp-view-seg{display:inline-flex;align-items:center;gap:3px;padding:3px;border-radius:9px;background:var(--panel2);border:1px solid var(--line)}
-#manualplan .mp-view-seg .btn{min-height:28px;padding:4px 9px;font-size:12.5px;border:0}
+#manualplan .mp-chip-controls{display:inline-flex;align-items:center;gap:4px;flex-wrap:nowrap}
+#manualplan .mp-chip-btn{min-height:32px;min-width:34px;padding:2px 4px;display:inline-flex;align-items:center;justify-content:center}
+#manualplan .mp-chip-btn .mp-chip-icon{width:26px;height:26px;object-fit:contain;display:block}
+#manualplan .mp-chip-btn:disabled{opacity:.35;filter:grayscale(.7)}
 #manualplan .mp-plan-actions .mp-history{background:#1d4ed8!important;color:#fff!important;border:1px solid #60a5fa!important;border-radius:8px}
 #manualplan .mp-plan-actions .mp-history:disabled{opacity:.4;cursor:not-allowed}
 #manualplan .mp-plan-actions .mp-history svg{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round}

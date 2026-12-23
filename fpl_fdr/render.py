@@ -563,6 +563,7 @@ def _interactive_calendar_table(payload, weeks, assets, mode):
         badge = assets['badges'].get(str(tid))
         logo = f'<img src="{badge}" alt="">' if badge else ''
         name = html.escape(t['name'])
+        short_code = html.escape((tcode or t['name'][:3]).upper())
         teamrows = [r for r in rows if r['team_id'] == tid]
         avg_fdr = mean(rating(r, mode) for r in teamrows if rating(r, mode) is not None) if teamrows else None
         avg_goals = mean(r['projected_goals'] for r in teamrows) if teamrows else None
@@ -590,9 +591,9 @@ def _interactive_calendar_table(payload, weeks, assets, mode):
                         f'<div class="cal-pl-top {metric_band("fdr", rating(r, mode))}"><b>{html.escape(r["opponent"])}[{html.escape(r["venue"])}]</b>'
                         f'<span class="fdr-sep" aria-hidden="true">-</span>'
                         f'<span class="fdr-value">{metric_text("fdr", rating(r, mode))}</span></div>'
-                        f'<div class="cal-pl-sub"><span>{metric_text("goals", r["projected_goals"])}</span>'
-                        f'<span class="cal-sep">|</span>'
-                        f'<span>{metric_text("cs", r["cs_probability"])}</span></div>'
+                        f'<div class="cal-pl-sub"><span class="cal-xg"><small>xG </small>{metric_text("goals", r["projected_goals"])}</span>'
+                        f'<span class="cal-sep">·</span>'
+                        f'<span class="cal-cs">{metric_text("cs", r["cs_probability"])}</span></div>'
                         f'</div>'
                         for r in games
                     )
@@ -636,7 +637,7 @@ def _interactive_calendar_table(payload, weeks, assets, mode):
                     slot_attrs += f' data-c{idx}="{10 + gap_days:.1f}"'
                     tip = html.escape(f'{gap_days:.1f} days rest ({prev_lbl} -> {next_lbl})', quote=True)
                     cells_html.append(
-                        f'<td class="day cal-rest-td"><span class="rest-block {rest_cls}" title="{tip}">Rest {days_int} days</span></td>'
+                        f'<td class="day cal-rest-td"><span class="rest-block {rest_cls}" title="{tip}">{days_int}d Rest</span></td>'
                     )
                     continue
             slot_attrs += f' data-c{idx}=""'
@@ -647,7 +648,7 @@ def _interactive_calendar_table(payload, weeks, assets, mode):
             f'data-fdr="{avg_fdr if avg_fdr is not None else ""}" '
             f'data-goals="{avg_goals if avg_goals is not None else ""}" '
             f'data-cs="{avg_cs if avg_cs is not None else ""}"{slot_attrs}>'
-            f'<th class="team" scope="row"><span class="rank" aria-hidden="true"></span>{logo}<span>{name}</span></th>'
+            f'<th class="team" scope="row" title="{name}"><span class="rank" aria-hidden="true"></span>{logo}<span>{short_code}</span></th>'
             + ''.join(cells_html)
             + f'<td class="avg summary-start avg-plain">{metric_text("goals", avg_goals)}</td>'
             + f'<td class="avg avg-plain">{metric_text("cs", avg_cs)}</td>'

@@ -1024,7 +1024,7 @@ body:has(#fixtureinsights.active) .shell{max-width:1600px!important}
 #fixtureinsights :is(.rolling-grid,.date-grid) button[data-direction=asc]::after{content:' ↑';color:#9cf6ca}
 #fixtureinsights :is(.rolling-grid,.date-grid) button[data-direction=desc]::after{content:' ↓';color:#9cf6ca}
 #fixtureinsights :is(.rolling-grid,.date-grid) tbody tr{counter-increment:club-rank;height:38px}
-#fixtureinsights :is(.rolling-grid,.date-grid) .team{position:sticky;left:0;z-index:2;padding:3px 6px;text-align:left;background:#152d44;color:#f3f8ff;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-radius:3px}
+#fixtureinsights :is(.rolling-grid,.date-grid) .team{position:sticky;left:0;z-index:2;padding:3px 6px;text-align:center;background:#152d44;color:#f3f8ff;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-radius:3px}
 #fixtureinsights :is(.rolling-grid,.date-grid) tbody tr:nth-child(even) .team{background:#1d3852}
 #fixtureinsights :is(.rolling-grid,.date-grid) .team img{width:18px;height:18px;object-fit:contain;vertical-align:middle;margin:0 4px 0 2px}
 #fixtureinsights :is(.rolling-grid,.date-grid) .rank{color:#bdd4e6;margin-right:3px;font-size:11px}
@@ -1134,11 +1134,11 @@ body:has(#fixtureinsights.active) .shell{max-width:1600px!important}
 #pitch .vxDashMatches .vxDashPanelTools{display:flex;align-items:center;gap:4px}
 #pitch .vxDashMatches .vxDashPanelHead .btn{min-height:24px;font-size:12px}
 #pitch .vxDashMatches .vxDashPanelHead h3{white-space:nowrap}
-#pitch .vxHomeMarket{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,3fr);gap:4px;padding:2px 4px 3px;background:#0b131e;container-type:inline-size}
-#pitch .vxHomeMarket table{width:100%;min-width:0;table-layout:fixed;border-collapse:separate;border-spacing:0;text-align:center;color:#f3f8ff;font:750 clamp(10.5px,.84vw,12.5px)/1.06 var(--vx-font,system-ui,sans-serif);font-variant-numeric:tabular-nums}
-#pitch .vxHomeMarket caption{height:18px;padding:1px 4px;color:#81edf4;background:#111d2b;text-align:left;font-size:10px;line-height:16px;white-space:nowrap}
-#pitch .vxHomeMarket thead th{height:22px;padding:1px;background:#213c54;color:#eff7ff;font-size:9.5px;line-height:1.02}
-#pitch .vxHomeMarket tbody :is(th,td){padding:1px 2px;background:#111d2b;white-space:nowrap;font-size:inherit;text-align:center}
+#pitch .vxHomeMarket{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,3fr);gap:4px;padding:1px 4px 2px;background:#0b131e;container-type:inline-size}
+#pitch .vxHomeMarket table{width:100%;min-width:0;table-layout:fixed;border-collapse:separate;border-spacing:0;text-align:center;color:#f3f8ff;font:750 clamp(10.5px,.86vw,12.5px)/1.04 var(--vx-font,system-ui,sans-serif);font-variant-numeric:tabular-nums}
+#pitch .vxHomeMarket caption{height:16px;padding:0 4px;color:#81edf4;background:#111d2b;text-align:left;font-size:10px;line-height:16px;white-space:nowrap}
+#pitch .vxHomeMarket thead th{height:20px;padding:1px;background:#213c54;color:#eff7ff;font-size:9.5px;line-height:1.02}
+#pitch .vxHomeMarket tbody :is(th,td){padding:0 2px;background:#111d2b;white-space:nowrap;font-size:inherit;text-align:center}
 #pitch .vxHomeMarket tbody tr:nth-child(even) :is(th,td){background:#14283b}
 #pitch .vxMarketTeams thead th:nth-child(1){width:8%}
 #pitch .vxMarketTeams thead th:nth-child(2){width:49%}
@@ -1265,7 +1265,7 @@ CSS = r"""
 #pitch .homeSquad[data-home-view=list] .pCard .fix{border-radius:5px;margin-right:3px;width:auto}
 #pitch .homeSquad[data-home-view=list] .pCard .benchLabel{position:absolute;top:1px;left:1px;z-index:4}
 #pitch .homeSquad[data-home-view=list] .pCard .arm{left:40px;right:auto}
-#pitch .homeSquad:not([data-home-view=list]) .pitchWrap{border-color:#53ac5d!important;background:linear-gradient(120deg,#08f0ff,#6479ff 68%,#904cff)!important;box-shadow:none!important}
+#pitch .homeSquad:not([data-home-view=list]) .pitchWrap{border-color:#3d8d6f!important;background:radial-gradient(ellipse 88% 60% at 50% 6%,#1c4e43 0%,#0f2936 58%,#081724 100%)!important;box-shadow:none!important}
 #pitch .homeSquad:not([data-home-view=list]) .pitchWrap::before{inset:0;border:0;clip-path:polygon(14% 5%,86% 5%,100% 78%,100% 100%,0 100%,0 78%);background:linear-gradient(transparent 79%,#fffd 79% 79.4%,transparent 79.4%),repeating-linear-gradient(#5db867 0 10%,#53ac5d 10% 20%)}
 #pitch .homeSquad:not([data-home-view=list]) .pitchWrap::after,#pitch .homeSquad:not([data-home-view=list]) .centreCircle{display:none}
 #pitch .homeSquad:not([data-home-view=list]) :is(.boxTop,.boxBottom,.goalTop,.goalBottom){border-color:#fffd}
