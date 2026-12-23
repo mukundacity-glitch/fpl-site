@@ -516,8 +516,10 @@ async def manager_snapshot(mid):
            "out_player": player_visual(r.get("element_out"), pmap, tmap)} for r in tr]
     gw_tr = [x for x in tr_formatted if x["gw"] == pick_gw]
     tr_out = gw_tr + [x for x in tr_formatted if x["gw"] != pick_gw][:max(0, 40 - len(gw_tr))]
+    max_chip_gw = max(gw or 0, pick_gw or 0)
     chips = [{"name": r.get("name"), "gw": r.get("event")} for r in hist.get("chips", [])
-             if pick_gw and isinstance(r.get("event"), int) and r["event"] <= pick_gw]
+             if max_chip_gw and isinstance(r.get("event"), int) and r["event"] <= max_chip_gw]
+    chip_states = chip_states_summary(boot, hist, picks, gw, pick_gw)
     first = entry.get("started_event")
     ft_history = {"current":list(hist.get("current",[])), "chips":list(hist.get("chips",[]))}
     if pick_gw and eh.get("event")==pick_gw and type(eh.get("event_transfers")) is int and type(eh.get("event_transfers_cost")) is int:
@@ -621,13 +623,75 @@ async def manager_snapshot(mid):
         "next_ft": ft, "ft_gw":pick_gw+1 if ft is not None else None,
         "official_total": entry.get("summary_overall_points"), "rank_estimate":estimate,
         "live_gross":gross,"live_net":net,"live_total":total,
-        "final":finalized,"total_published":not finalized and calculated is None,"transfers": tr_out, "chips": chips,
+        "final":finalized,"total_published":not finalized and calculated is None,"transfers": tr_out, "chips": chips, "chip_states": chip_states,
         "history_current": history_current, "career": career,
         "past": [{"season": r.get("season_name"), "rank": r.get("rank"), "points": r.get("total_points")}
                  for r in hist.get("past", [])],
         "fresh": fresh, "oldest_source": min(stamps) if stamps and all(stamps) else None,
         "live_age": time.time() - live_stamp if live_stamp else None,
     }
+
+
+_CHIP_CODE_BY_NAME = {
+    "wildcard": "WC",
+    "bboost": "BB",
+    "freehit": "FH",
+    "3xc": "TC",
+}
+
+
+def chip_states_summary(boot, hist, picks, gw, pick_gw):
+    """Derive exact per-chip played/available state for this manager ID from official FPL chip windows."""
+    ref_gw = gw or pick_gw or 1
+    max_gw = max(gw or 0, pick_gw or 0, ref_gw)
+    played_events = {"WC": [], "BB": [], "FH": [], "TC": []}
+    for r in (hist or {}).get("chips", []):
+        code = _CHIP_CODE_BY_NAME.get(str(r.get("name") or "").lower())
+        ev = r.get("event")
+        if code and isinstance(ev, int) and 1 <= ev <= max_gw:
+            played_events[code].append(ev)
+    active_code = _CHIP_CODE_BY_NAME.get(str((picks or {}).get("active_chip") or "").lower())
+    if active_code and isinstance(pick_gw, int) and 1 <= pick_gw <= max_gw:
+        if pick_gw not in played_events[active_code]:
+            played_events[active_code].append(pick_gw)
+
+    windows_by_code = {"WC": [], "BB": [], "FH": [], "TC": []}
+    for c in (boot or {}).get("chips") or []:
+        code = _CHIP_CODE_BY_NAME.get(str(c.get("name") or "").lower())
+        s_ev, e_ev = c.get("start_event"), c.get("stop_event")
+        if code and isinstance(s_ev, int) and isinstance(e_ev, int):
+            windows_by_code[code].append((s_ev, e_ev))
+    for code in windows_by_code:
+        windows_by_code[code].sort()
+
+    out = []
+    for code in ("WC", "BB", "FH", "TC"):
+        wins = windows_by_code[code]
+        evs = sorted(played_events[code])
+        if wins:
+            active_win = next((w for w in wins if w[0] <= ref_gw <= w[1]), None)
+            if active_win is not None:
+                s_ev, e_ev = active_win
+                used_gw = next((g for g in reversed(evs) if s_ev <= g <= e_ev), None)
+                if used_gw is not None:
+                    out.append({"code": code, "played": True, "available": False, "state": "used", "used_gw": used_gw, "target_gw": used_gw, "window": [s_ev, e_ev]})
+                else:
+                    out.append({"code": code, "played": False, "available": True, "state": "available", "used_gw": None, "target_gw": pick_gw or ref_gw, "window": [s_ev, e_ev]})
+            else:
+                past_wins = [w for w in wins if w[1] < ref_gw]
+                used_gw = next((g for g in reversed(evs) if any(w[0] <= g <= w[1] for w in past_wins)), None)
+                if used_gw is not None:
+                    out.append({"code": code, "played": True, "available": False, "state": "used", "used_gw": used_gw, "target_gw": used_gw, "window": None})
+                else:
+                    next_win = next((w for w in wins if w[0] > ref_gw), None)
+                    out.append({"code": code, "played": False, "available": False, "state": "locked" if next_win else "expired", "used_gw": None, "target_gw": pick_gw or ref_gw, "window": list(next_win) if next_win else None})
+        else:
+            used_gw = next((g for g in reversed(evs) if (g <= 19) == (ref_gw <= 19)), None)
+            if used_gw is not None:
+                out.append({"code": code, "played": True, "available": False, "state": "used", "used_gw": used_gw, "target_gw": used_gw, "window": None})
+            else:
+                out.append({"code": code, "played": False, "available": True, "state": "available", "used_gw": None, "target_gw": pick_gw or ref_gw, "window": None})
+    return out
 
 
 _LADDER_CACHE = {}
@@ -840,23 +904,23 @@ html[data-theme=light] #rivals{--rv-mint:#059669;--rv-cyan:#0284c7;--rv-gold:#b4
 
 /* Watchlist Table: Exact 10 Columns */
 #rivals .rv-watch{width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--rv-border);border-radius:11px;background:var(--rv-surface)}
-#rivals .rv-watch-table{width:100%;border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabular-nums;min-width:860px}
+#rivals .rv-watch-table{width:100%;border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabular-nums;min-width:960px}
 #rivals .rv-watch-table thead th{background:var(--rv-elev);color:var(--rv-muted);font-size:10.5px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;padding:8px 6px;border-bottom:1px solid var(--rv-border);text-align:center;white-space:nowrap}
-#rivals .rv-watch-table thead th:first-child{text-align:left;padding-left:10px;width:17.5%}
-#rivals .rv-watch-table thead th:nth-child(2){width:13%}
-#rivals .rv-watch-table thead th:nth-child(3){width:6%}
-#rivals .rv-watch-table thead th:nth-child(4){width:10.5%}
-#rivals .rv-watch-table thead th:nth-child(5){width:7.5%}
-#rivals .rv-watch-table thead th:nth-child(6){width:6.5%}
-#rivals .rv-watch-table thead th:nth-child(7){width:15.5%;text-align:left}
+#rivals .rv-watch-table thead th:first-child{text-align:left;padding-left:10px;width:16%}
+#rivals .rv-watch-table thead th:nth-child(2){width:12.5%}
+#rivals .rv-watch-table thead th:nth-child(3){width:5.5%}
+#rivals .rv-watch-table thead th:nth-child(4){width:9.5%}
+#rivals .rv-watch-table thead th:nth-child(5){width:7%}
+#rivals .rv-watch-table thead th:nth-child(6){width:6%}
+#rivals .rv-watch-table thead th:nth-child(7){width:20%;text-align:left}
 #rivals .rv-watch-table thead th:nth-child(8){width:9.5%;text-align:left}
 #rivals .rv-watch-table thead th:nth-child(9){width:8.5%}
-#rivals .rv-watch-table thead th:nth-child(10){width:6%}
-#rivals .rv-watch-table tbody tr{border-bottom:1px solid var(--rv-border);transition:background-color 140ms ease}
+#rivals .rv-watch-table thead th:nth-child(10){width:5.5%}
+#rivals .rv-watch-table tbody tr{border-bottom:1px solid var(--rv-border);min-height:50px;transition:background-color 140ms ease}
 #rivals .rv-watch-table tbody tr:last-child{border-bottom:0}
 #rivals .rv-watch-table tbody tr:hover{background:var(--rv-hover)}
 #rivals .rv-watch-table tbody tr.rv-row-selected{background:rgba(56,189,248,.11);box-shadow:inset 3px 0 0 var(--rv-cyan)}
-#rivals .rv-watch-table tbody td{padding:6px 5px;font-size:12px;font-weight:600;color:var(--rv-text);text-align:center;vertical-align:middle;border-bottom:1px solid var(--rv-border)}
+#rivals .rv-watch-table tbody td{padding:8px 6px;font-size:12.5px;font-weight:600;color:var(--rv-text);text-align:center;vertical-align:middle;border-bottom:1px solid var(--rv-border)}
 #rivals .rv-watch-table tbody td:first-child{text-align:left;padding-left:10px}
 #rivals .rv-watch-table tbody td:nth-child(7),#rivals .rv-watch-table tbody td:nth-child(8){text-align:left}
 #rivals .rv-mgr-cell{display:flex;align-items:center;justify-content:space-between;gap:5px;min-width:0}
@@ -892,12 +956,14 @@ html[data-theme=light] #rivals .rv-chip-pill.rv-chip-avail[data-code="TC"]{backg
 #rivals .rv-flat{color:var(--rv-muted)}
 #rivals .rv-total-cell{display:inline-flex;align-items:center;justify-content:center;gap:4px;font-weight:800;font-size:12.5px}
 #rivals .rv-diff-cell{font-weight:800;font-size:12px}
-#rivals .rv-tr-list{display:flex;flex-direction:column;gap:2px;font-size:10.5px;line-height:1.2;min-width:0}
-#rivals .rv-tr-item{display:flex;align-items:center;gap:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#rivals .rv-tr-out{color:var(--rv-red);font-weight:650}
-#rivals .rv-tr-arr{color:var(--rv-muted);font-size:10px}
-#rivals .rv-tr-in{color:var(--rv-mint);font-weight:700}
-#rivals .rv-tr-none{color:var(--rv-muted);font-size:11px}
+#rivals .rv-tr-list{display:flex;flex-direction:column;gap:3px;font-size:12px;line-height:1.32;min-width:0}
+#rivals .rv-tr-item{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px;white-space:normal;word-break:keep-all}
+#rivals .rv-tr-out{color:var(--rv-red);font-weight:700}
+#rivals .rv-tr-arr{color:var(--rv-muted);font-size:11px;font-weight:700}
+#rivals .rv-tr-in{color:var(--rv-mint);font-weight:750}
+#rivals .rv-tr-none{color:var(--rv-muted);font-size:11.5px;font-weight:650}
+#rivals .rv-tr-more{background:none;border:0;padding:0;margin:0;color:var(--rv-cyan);font:inherit;font-size:11px;font-weight:750;text-align:left;cursor:pointer}
+#rivals .rv-tr-more:hover{text-decoration:underline}
 #rivals .rv-cap-cell{font-weight:700;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;display:block}
 #rivals .rv-cap-cell small{color:var(--rv-cyan);font-weight:800;margin-left:3px}
 #rivals .rv-ip-wrap{display:inline-flex;align-items:center;justify-content:center;gap:1px;background:var(--rv-elev);border:1px solid var(--rv-border-ctl);border-radius:7px;padding:2px 5px;font-weight:800;font-size:11.5px;white-space:nowrap}
@@ -992,7 +1058,17 @@ html[data-theme=light] .rv-site-pitch{background:repeating-linear-gradient(180de
 #rivals .rv-seg{display:inline-flex;background:var(--rv-surface);border:1px solid var(--rv-border-ctl);border-radius:7px;padding:2px;gap:2px}
 #rivals .rv-seg button{border:0;background:transparent;color:var(--rv-muted);font-size:11px;font-weight:750;padding:3px 9px;border-radius:5px;cursor:pointer;min-height:24px}
 #rivals .rv-seg button.on{background:var(--ds-cta-bg,#0ea5e9);color:var(--ds-cta-fg,#fff)}
-#rivals .rv-journey-svg{width:100%;height:175px;display:block;overflow:visible}
+#rivals .rv-chart-wrap{position:relative;width:100%}
+#rivals .rv-journey-svg{width:100%;height:175px;display:block;overflow:visible;touch-action:pan-y}
+#rivals .rv-chart-hit{cursor:pointer;outline:none}
+#rivals .rv-chart-tip{position:absolute;top:4px;z-index:8;min-width:162px;max-width:225px;padding:7px 9px;border-radius:9px;background:rgba(15,23,42,.96);border:1px solid var(--rv-cyan);color:#f8fafc;box-shadow:0 12px 26px rgba(0,0,0,.45);font-size:11.5px;line-height:1.35;pointer-events:none;font-variant-numeric:tabular-nums}
+html[data-theme=light] #rivals .rv-chart-tip{background:#fff;border-color:rgba(2,132,199,.5);color:#0f172a;box-shadow:0 10px 24px rgba(15,23,42,.16)}
+#rivals .rv-chart-tip-head{display:flex;align-items:center;justify-content:space-between;gap:6px;font-weight:800;margin-bottom:3px;padding-bottom:3px;border-bottom:1px solid rgba(148,163,184,.25)}
+#rivals .rv-chart-tip-chip{font-size:9.5px;padding:1px 5px;border-radius:4px;background:rgba(56,189,248,.18);color:var(--rv-cyan);font-weight:800}
+#rivals .rv-chart-tip-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#rivals .rv-chart-tip-row span{color:#94a3b8;font-size:10.5px;font-weight:650}
+html[data-theme=light] #rivals .rv-chart-tip-row span{color:#64748b}
+#rivals .rv-chart-tip-row b{font-weight:800}
 #rivals .rv-mini-grid-4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 #rivals .rv-mini-stat{background:var(--rv-surface);border:1px solid var(--rv-border);border-radius:8px;padding:7px 8px;min-width:0}
 #rivals .rv-mini-stat.clickable{cursor:pointer}
@@ -1198,15 +1274,38 @@ function rvChipName(name){return ({bboost:'Bench Boost',freehit:'Free Hit','3xc'
 function rvChipCode(name){const n=String(name||'').toLowerCase();if(n.includes('wild')||n==='wc')return 'WC';if(n.includes('bench')||n==='bb')return 'BB';if(n.includes('free')||n==='fh')return 'FH';if(n.includes('3xc')||n.includes('triple')||n==='tc')return 'TC';return ''}
 function rvChipStateList(d){
  const pickGw=Number(d?.pick_gw||d?.gw||1);
+ if(Array.isArray(d?.chip_states)&&d.chip_states.length){
+  return d.chip_states.map(c=>({
+   code:c.code,
+   usedGw:c.used_gw||null,
+   played:!!c.played,
+   available:!!c.available,
+   state:c.state||(c.played?'used':(c.available?'available':'locked')),
+   window:Array.isArray(c.window)?c.window:null,
+   targetGw:Number(c.target_gw||c.used_gw||pickGw),
+  }));
+ }
+ const refGw=Number(d?.gw||pickGw);
+ const maxGw=Math.max(refGw,pickGw);
  const used=new Map();
- const sameHalf=g=>Number.isInteger(g)&&g>=1&&g<=pickGw&&(g<=19)===(pickGw<=19);
+ const sameHalf=g=>Number.isInteger(g)&&g>=1&&g<=maxGw&&(g<=19)===(refGw<=19);
  for(const c of (d?.chips||[])){
   const code=rvChipCode(c?.name),g=Number(c?.gw);
   if(code&&sameHalf(g))used.set(code,g);
  }
  const activeCode=rvChipCode(d?.chip);
  if(activeCode&&sameHalf(pickGw))used.set(activeCode,pickGw);
- return ['WC','BB','FH','TC'].map(code=>({code,usedGw:used.get(code)||null,played:used.has(code),targetGw:used.get(code)||pickGw}));
+ return ['WC','BB','FH','TC'].map(code=>{
+  const played=used.has(code);
+  const startMin=(code==='WC'||code==='FH')?2:1;
+  const available=!played&&refGw>=startMin;
+  return {code,usedGw:used.get(code)||null,played,available,state:played?'used':(available?'available':'locked'),window:null,targetGw:used.get(code)||pickGw};
+ });
+}
+function rvChipTip(c){
+ if(c.played)return c.code+' played in GW '+c.usedGw+' · click to view GW '+c.usedGw+' squad';
+ if(c.available)return c.code+' available'+(c.window?' (GW '+c.window[0]+'–'+c.window[1]+')':'')+' · click to view current squad';
+ return c.code+(c.state==='locked'&&c.window?' opens GW '+c.window[0]:' not available this week');
 }
 
 function rvClub(p,cls='rv-club'){
@@ -1387,7 +1486,7 @@ function rvTransfersCompactHtml(d){
   return chip==='WC'||chip==='FH'?'<span class="rv-tr-none">'+chip+'</span>':'<span class="rv-tr-none">—</span>';
  }
  const shown=moves.slice(0,3).map(m=>'<div class="rv-tr-item" title="'+esc(m.out+' → '+m.in)+'"><span class="rv-tr-out">'+esc(m.out)+'</span><span class="rv-tr-arr">→</span><span class="rv-tr-in">'+esc(m.in)+'</span></div>').join('');
- const more=moves.length>3?'<span class="rv-tr-none" title="'+esc(moves.map(m=>m.out+' → '+m.in).join(', '))+'">+'+(moves.length-3)+' more</span>':'';
+ const more=moves.length>3?'<button type="button" class="rv-tr-more" onclick="rvOpenTransfersModal(RV.data.get(\''+Number(d.id)+'\'))" title="View all transfers">+'+(moves.length-3)+' more</button>':'';
  return '<div class="rv-tr-list">'+shown+more+'</div>';
 }
 
@@ -1460,6 +1559,59 @@ function rvMoveAnalysisHtml(d){
  '</div>';
 }
 
+function rvChartShow(hit,wrap){
+ const svg=wrap?.querySelector('.rv-journey-svg'),tip=wrap?.querySelector('.rv-chart-tip');
+ if(!svg||!tip||!hit)return;
+ const x=+hit.dataset.x,y=+hit.dataset.y,gw=+hit.dataset.gw;
+ const xl=svg.querySelector('.rv-chart-xline'),dot=svg.querySelector('.rv-chart-active-dot');
+ if(xl){xl.setAttribute('x1',x);xl.setAttribute('x2',x);xl.removeAttribute('hidden')}
+ if(dot){dot.setAttribute('cx',x);dot.setAttribute('cy',y);dot.removeAttribute('hidden')}
+ const chip=hit.dataset.chip||'',rank=hit.dataset.rank||'—',delta=hit.dataset.delta||'';
+ const dcls=hit.dataset.dcls||'rv-flat',net=hit.dataset.net||'—',cost=+hit.dataset.cost||0;
+ const avg=hit.dataset.avg||'',tot=hit.dataset.tot||'—';
+ const vsAvg=(avg&&hit.dataset.netnum!=='')?(Number(hit.dataset.netnum)-Number(avg)):null;
+ tip.innerHTML='<div class="rv-chart-tip-head"><span>Gameweek '+gw+'</span>'+(chip?'<span class="rv-chart-tip-chip">'+esc(chip)+'</span>':'')+'</div>'+
+  '<div class="rv-chart-tip-row"><span>Overall Rank</span><b>'+esc(rank)+(delta?' <em class="'+dcls+'" style="font-style:normal">'+esc(delta)+'</em>':'')+'</b></div>'+
+  '<div class="rv-chart-tip-row"><span>GW Points</span><b>'+esc(net)+' pts'+(cost>0?' (-'+cost+')':'')+'</b></div>'+
+  (vsAvg!=null?'<div class="rv-chart-tip-row"><span>vs GW Avg ('+esc(avg)+')</span><b class="'+(vsAvg>=0?'rv-up':'rv-down')+'">'+rvDiff(vsAvg)+'</b></div>':'')+
+  '<div class="rv-chart-tip-row"><span>Total Points</span><b>'+esc(tot)+'</b></div>';
+ tip.hidden=false;
+ const rect=svg.getBoundingClientRect();
+ const pct=Math.max(0,Math.min(1,x/540));
+ const tipW=tip.offsetWidth||172;
+ const leftPx=Math.max(4,Math.min((rect.width||300)-tipW-4,pct*(rect.width||300)-tipW/2));
+ const topPx=(y/165)*(rect.height||175)>85?6:Math.max(6,(y/165)*(rect.height||175)+10);
+ tip.style.left=leftPx.toFixed(0)+'px';
+ tip.style.top=topPx.toFixed(0)+'px';
+}
+function rvChartMove(e,wrap){
+ const svg=wrap?.querySelector('.rv-journey-svg');if(!svg)return;
+ const hits=[...svg.querySelectorAll('.rv-chart-hit')];if(!hits.length)return;
+ const r=svg.getBoundingClientRect();if(!r.width)return;
+ const ptX=((e.clientX-r.left)/r.width)*540;
+ let best=hits[0],bd=Math.abs(+hits[0].dataset.x-ptX);
+ for(const h of hits){const d=Math.abs(+h.dataset.x-ptX);if(d<bd){bd=d;best=h}}
+ rvChartShow(best,wrap);
+}
+function rvChartTouch(e,wrap){
+ const t=e.touches?.[0];if(t)rvChartMove(t,wrap);
+}
+function rvChartLeave(wrap){
+ const svg=wrap?.querySelector('.rv-journey-svg'),tip=wrap?.querySelector('.rv-chart-tip');
+ svg?.querySelector('.rv-chart-xline')?.setAttribute('hidden','');
+ svg?.querySelector('.rv-chart-active-dot')?.setAttribute('hidden','');
+ if(tip)tip.hidden=true;
+}
+function rvDrillJumpGw(gw){
+ const id=rvActiveDrillId(),d=RV.data.get(id);
+ if(!d||!Number.isInteger(gw))return;
+ const minGw=Number(d.started_event||1),maxGw=Number(d.gw||d.pick_gw||38);
+ const next=Math.max(minGw,Math.min(maxGw,gw));
+ RV.drillGw=next===Number(d.pick_gw)?null:next;
+ if(RV.drillGw&&!RV.gwCache.has(id+':'+next))rvLoadDrillGw(id,next);
+ rvDraw();
+}
+
 function rvRankJourneySvg(d){
  const rows=(d?.history_current||[]).filter(r=>Number.isInteger(r.gw));
  if(!rows.length)return '<p class="rv-sub">Gameweek journey unavailable.</p>';
@@ -1499,22 +1651,38 @@ function rvRankJourneySvg(d){
   '<line x1="'+PL+'" y1="'+t.y.toFixed(1)+'" x2="'+(W-PR)+'" y2="'+t.y.toFixed(1)+'" stroke="var(--rv-border)" stroke-opacity=".55"/>'+
   '<text x="'+(PL-5)+'" y="'+(t.y+3).toFixed(1)+'" text-anchor="end" fill="var(--rv-muted)" font-size="9.5" font-weight="700">'+esc(t.label)+'</text>'
  ).join('');
+ const sliceW=coords.length>1?PW/(coords.length-1):PW;
  const dots=coords.map((c,i)=>{
   const arrow=c.prev&&c.prev.overall_rank&&c.r.overall_rank?(c.r.overall_rank<c.prev.overall_rank?'up':c.r.overall_rank>c.prev.overall_rank?'dn':'eq'):'eq';
   const col=arrow==='up'?'var(--rv-mint)':arrow==='dn'?'var(--rv-red)':'var(--rv-muted)';
+  const dcls=arrow==='up'?'rv-up':arrow==='dn'?'rv-down':'rv-flat';
+  const rDiff=(c.prev&&c.prev.overall_rank&&c.r.overall_rank)?(c.prev.overall_rank-c.r.overall_rank):0;
+  const deltaTxt=rDiff>0?('▲ '+rvShortRank(rDiff)):rDiff<0?('▼ '+rvShortRank(Math.abs(rDiff))):'';
   const tri=arrow==='up'?'▲':arrow==='dn'?'▼':'–';
-  const tip='GW '+c.r.gw+' · '+rvNum(c.r.net)+' pts · Rank '+rvNum(c.r.overall_rank);
   const showLbl=rows.length<=12||i%2===0||i===rows.length-1;
-  return '<g><title>'+esc(tip)+'</title>'+
+  const chipCode=chipLabels[c.r.chip]||'';
+  const rx=Math.max(PL,c.x-sliceW/2),rw=Math.min(W-PR,c.x+sliceW/2)-rx;
+  return '<g>'+
    '<circle cx="'+c.x.toFixed(1)+'" cy="'+c.y.toFixed(1)+'" r="3.4" fill="var(--rv-surface)" stroke="var(--rv-cyan)" stroke-width="2"/>'+
    (showLbl?'<text x="'+c.x.toFixed(1)+'" y="'+(H-12)+'" text-anchor="middle" fill="var(--rv-muted)" font-size="8.8" font-weight="700">'+c.r.gw+'</text>':'')+
-   '<text x="'+c.x.toFixed(1)+'" y="'+(H-2)+'" text-anchor="middle" fill="'+col+'" font-size="7.5" font-weight="900">'+tri+'</text></g>';
+   '<text x="'+c.x.toFixed(1)+'" y="'+(H-2)+'" text-anchor="middle" fill="'+col+'" font-size="7.5" font-weight="900">'+tri+'</text>'+
+   '<rect class="rv-chart-hit" tabindex="0" x="'+rx.toFixed(1)+'" y="'+PT+'" width="'+Math.max(12,rw).toFixed(1)+'" height="'+(PH+18)+'" fill="transparent" '+
+   'data-x="'+c.x.toFixed(1)+'" data-y="'+c.y.toFixed(1)+'" data-gw="'+c.r.gw+'" data-chip="'+esc(chipCode)+'" '+
+   'data-rank="'+esc(rvNum(c.r.overall_rank))+'" data-delta="'+esc(deltaTxt)+'" data-dcls="'+dcls+'" '+
+   'data-net="'+esc(rvNum(c.r.net))+'" data-netnum="'+(c.r.net??'')+'" data-cost="'+(c.r.cost||0)+'" '+
+   'data-avg="'+(c.r.avg??'')+'" data-tot="'+esc(rvNum(c.r.total_points))+'" '+
+   'aria-label="GW '+c.r.gw+' Rank '+rvNum(c.r.overall_rank)+' Points '+rvNum(c.r.net)+'" '+
+   'onfocus="rvChartShow(this,this.closest(\'.rv-chart-wrap\'))" onblur="rvChartLeave(this.closest(\'.rv-chart-wrap\'))" onclick="rvDrillJumpGw('+c.r.gw+')"/></g>';
  }).join('');
  const endLbl=mode==='rank'?rvShortRank(last.r.overall_rank):rvNum(last.r.net??last.r.points);
- return '<svg class="rv-journey-svg" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Rank and points journey">'+
+ return '<div class="rv-chart-wrap" onmouseleave="rvChartLeave(this)" onmousemove="rvChartMove(event,this)" ontouchstart="rvChartTouch(event,this)" ontouchmove="rvChartTouch(event,this)">'+
+  '<div class="rv-chart-tip" hidden></div>'+
+  '<svg class="rv-journey-svg" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Rank and points journey">'+
   '<defs><linearGradient id="rvAreaGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--rv-cyan)" stop-opacity=".22"/><stop offset="100%" stop-color="var(--rv-cyan)" stop-opacity="0"/></linearGradient></defs>'+
-  grid+markers+'<path d="'+area+'" fill="url(#rvAreaGrad)"/><path d="'+path+'" fill="none" stroke="var(--rv-cyan)" stroke-width="2.2" stroke-linejoin="round"/>'+dots+
-  '<text x="'+Math.min(W-4,last.x).toFixed(1)+'" y="'+Math.max(12,last.y-8).toFixed(1)+'" text-anchor="middle" fill="var(--rv-text)" font-size="10.5" font-weight="850">'+esc(endLbl)+'</text></svg>';
+  grid+markers+'<line class="rv-chart-xline" x1="0" y1="'+PT+'" x2="0" y2="'+(PT+PH)+'" stroke="var(--rv-cyan)" stroke-width="1.2" stroke-dasharray="3 3" hidden/>'+
+  '<path d="'+area+'" fill="url(#rvAreaGrad)"/><path d="'+path+'" fill="none" stroke="var(--rv-cyan)" stroke-width="2.2" stroke-linejoin="round"/>'+dots+
+  '<circle class="rv-chart-active-dot" cx="0" cy="0" r="5.5" fill="var(--rv-cyan)" stroke="#fff" stroke-width="2" hidden/>'+
+  '<text x="'+Math.min(W-4,last.x).toFixed(1)+'" y="'+Math.max(12,last.y-8).toFixed(1)+'" text-anchor="middle" fill="var(--rv-text)" font-size="10.5" font-weight="850">'+esc(endLbl)+'</text></svg></div>';
 }
 
 function rvDrillStep(delta){
@@ -1591,7 +1759,7 @@ function rvDrilldownHtml(){
  const avgPerGw=h.length&&d.live_total!=null?(d.live_total/h.length).toFixed(1):'—';
  const si=RV.seasonCache.get(id),capSi=si?.captaincy,trSi=si?.transfers;
  const gwCap=(d.players||[]).find(p=>p.is_captain);
- const chipPills=rvChipStateList(d).map(c=>'<button type="button" class="rv-chip-pill '+(c.played?'rv-chip-used':'rv-chip-avail')+'" data-code="'+c.code+'" onclick="rvChipOpen('+Number(d.id)+','+Number(c.targetGw)+',\''+c.code+'\','+c.played+')">'+c.code+(c.usedGw?' '+c.usedGw:'')+'</button>').join('');
+ const chipPills=rvChipStateList(d).map(c=>'<button type="button" class="rv-chip-pill '+(c.available?'rv-chip-avail':'rv-chip-used')+'" data-code="'+c.code+'" onclick="rvChipOpen('+Number(d.id)+','+Number(c.targetGw)+',\''+c.code+'\','+c.played+')" title="'+esc(rvChipTip(c))+'">'+c.code+(c.usedGw?' '+c.usedGw:'')+'</button>').join('');
  const minGw=Number(d.started_event||1),maxGw=Number(d.gw||d.pick_gw||38);
  const leftKpi1=(gwObj?.live_net!=null)?rvNum(gwObj.live_net):'—';
  const leftBank=gwObj?.bank!=null?rvMoney(gwObj.bank):rvMoney(d.bank);
@@ -1683,7 +1851,7 @@ function rvDraw(){
   '</tr></thead><tbody>'+records.map(r=>{
    const d=r.d;
    const flag=d?.flag&&/^[A-Z]{3}$/.test(d.flag)?'<img class="rv-flag" alt="'+esc(d.region||'')+'" src="https://fantasy.premierleague.com/img/flags/'+d.flag+'.svg" onerror="this.hidden=true">':'';
-   const chipPills=d?rvChipStateList(d).map(c=>'<button type="button" class="rv-chip-pill '+(c.played?'rv-chip-used':'rv-chip-avail')+'" data-code="'+c.code+'" onclick="event.stopPropagation();rvChipOpen('+Number(r.id)+','+Number(c.targetGw)+',\''+c.code+'\','+c.played+')" title="'+esc(c.code+(c.played?' played GW '+c.usedGw:' available · click to view squad'))+'">'+c.code+'</button>').join(''):'<span class="rv-flat">—</span>';
+   const chipPills=d?rvChipStateList(d).map(c=>'<button type="button" class="rv-chip-pill '+(c.available?'rv-chip-avail':'rv-chip-used')+'" data-code="'+c.code+'" onclick="event.stopPropagation();rvChipOpen('+Number(r.id)+','+Number(c.targetGw)+',\''+c.code+'\','+c.played+')" title="'+esc(rvChipTip(c))+'">'+c.code+'</button>').join(''):'<span class="rv-flat">—</span>';
    const diff=(r.own)?'<span class="rv-you-tag">YOU</span>':(ownData?.live_total!=null&&d?.live_total!=null)?(()=>{const g=d.live_total-ownData.live_total;return '<span class="'+(g>0?'rv-down':g<0?'rv-up':'rv-flat')+'" title="'+esc(g>0?Math.abs(g)+' pts ahead of you':g<0?Math.abs(g)+' pts behind you':'Level on points')+'">'+rvDiff(g)+'</span>'})():'<span class="rv-flat">—</span>';
    const cap=(d?.players||[]).find(p=>p.is_captain);
    const capHtml=cap?'<span class="rv-cap-cell" title="'+esc(cap.name)+(cap.contribution!=null?' · '+cap.contribution+' pts':'')+'">'+esc(cap.name)+(cap.contribution!=null?'<small>'+cap.contribution+'</small>':'')+'</span>':'<span class="rv-flat">—</span>';
