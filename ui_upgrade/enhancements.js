@@ -547,6 +547,11 @@
             }
           }).catch(() => {});
         }
+        if (typeof window.ensureTeamMatrix === 'function') {
+          window.ensureTeamMatrix(false).then(() => {
+            if (typeof window.vxRenderStudio === 'function') window.vxRenderStudio();
+          }).catch(() => {});
+        }
         if (typeof window.homeFetch === 'function') {
           window.homeFetch(false);
         }
@@ -600,10 +605,11 @@
   function vxMiniPlayerCell(p) {
     const code = String(p.code || '').replace(/[^0-9]/g, '');
     const pic = code ? `https://resources.premierleague.com/premierleague25/photos/players/110x140/${code}.png` : '/silhouette.svg';
+    const meta = [p.position, p.team_short].filter(Boolean).join(' · ');
     return `<div class="vx-cell-player" role="button" tabindex="0" onclick="if(typeof mpProfile==='function')mpProfile(${Number(p.id)},'player')">
       <img class="vx-mini-pic" src="${vxEsc(pic)}" onerror="this.onerror=null;this.src='/silhouette.svg'" alt="" loading="lazy">
       ${vxCrestImg(p)}
-      <b>${vxEsc(p.name || p.web_name || '')}</b>
+      <div class="vx-cell-meta"><b>${vxEsc(p.name || p.web_name || '')}</b>${meta ? `<small class="vx-mini-sub">${vxEsc(meta)}</small>` : ''}</div>
     </div>`;
   }
 
@@ -714,7 +720,7 @@
         <div class="vx-compact-wrap">
           <table class="vx-compact-tbl">
             <thead><tr>
-              <th>#</th><th>Player</th><th>Pos</th><th>Club</th>
+              <th>#</th><th>Player</th><th class="vx-hide-sm">Pos</th><th class="vx-hide-sm">Club</th>
               ${thSort('price', 'Price')}${thSort('own', 'Own %')}${thSort('eo', 'EO est.')}${thSort('trend', 'Trend')}${thSort('xpts', 'xPts')}
             </tr></thead>
             <tbody>${shown.map((r, idx) => {
@@ -723,8 +729,8 @@
               return `<tr>
                 <td class="num">${rank}</td>
                 <td>${vxMiniPlayerCell(r.p)}</td>
-                <td><span class="vx-pill-tag pos-${vxEsc(r.p.position)}">${vxEsc(r.p.position)}</span></td>
-                <td>${vxEsc(r.p.team_short)}</td>
+                <td class="vx-hide-sm"><span class="vx-pill-tag pos-${vxEsc(r.p.position)}">${vxEsc(r.p.position)}</span></td>
+                <td class="vx-hide-sm">${vxEsc(r.p.team_short)}</td>
                 <td class="num">${vxMoney(r.price)}</td>
                 <td class="num"><b>${r.own.toFixed(1)}%</b></td>
                 <td class="num">${r.eo.toFixed(1)}%</td>
@@ -735,7 +741,7 @@
           </table>
         </div>
         <div class="vx-compact-foot">
-          <span>Official FPL API ownership &amp; trend; EO est. is ownership weighted by projected captaincy likelihood.</span>
+          <span>Official FPL · Sorted by Own %</span>
           <div class="vx-compact-pager">
             <button type="button" data-vx-own-pg="-1" ${st.page === 0 ? 'disabled' : ''}>‹ Prev</button>
             <span>Page ${st.page + 1} / ${pages}</span>
@@ -897,7 +903,7 @@
           ${renderHalf('Price Decrease', shownFallers, fallers.length, false)}
         </div>
         <div class="vx-compact-foot">
-          <span>VORTEX pressure measures transfer velocity relative to ownership; official price thresholds are hidden.</span>
+          <span>Live transfer velocity</span>
           <div class="vx-compact-pager">
             <button type="button" data-vx-pr-pg="-1" ${st.page === 0 ? 'disabled' : ''}>‹ Prev</button>
             <span>Page ${st.page + 1} / ${pages}</span>
@@ -966,9 +972,9 @@
         <div class="vx-compact-wrap">
           <table class="vx-compact-tbl">
             <thead><tr>
-              <th>Player</th><th>Pos</th><th>Club</th>
+              <th>Player</th><th class="vx-hide-sm">Pos</th><th class="vx-hide-sm">Club</th>
               <th class="num">Own %</th><th class="num">Chance</th><th class="num">xMins</th>
-              <th>Verdict</th><th>Official FPL News</th>
+              <th>Verdict</th><th>FPL Note</th>
             </tr></thead>
             <tbody>${shown.map(p => {
               const code = vxVerdictCode(p);
@@ -978,8 +984,8 @@
               const newsText = p.news || (p.status !== 'a' ? 'Flagged by status' : '—');
               return `<tr>
                 <td>${vxMiniPlayerCell(p)}</td>
-                <td><span class="vx-pill-tag pos-${vxEsc(p.position)}">${vxEsc(p.position)}</span></td>
-                <td>${vxEsc(p.team_short)}</td>
+                <td class="vx-hide-sm"><span class="vx-pill-tag pos-${vxEsc(p.position)}">${vxEsc(p.position)}</span></td>
+                <td class="vx-hide-sm">${vxEsc(p.team_short)}</td>
                 <td class="num">${(+p.selected_by_percent || 0).toFixed(1)}%</td>
                 <td class="num">${vxEsc(chance)}</td>
                 <td class="num">${xm}</td>
@@ -990,7 +996,7 @@
           </table>
         </div>
         <div class="vx-compact-foot">
-          <span>Sorted by FPL ownership. Click any player for full fixture breakdown.</span>
+          <span>Sorted by ownership · Tap player for detail</span>
           <div class="vx-compact-pager">
             <button type="button" data-vx-inj-pg="-1" ${st.page === 0 ? 'disabled' : ''}>‹ Prev</button>
             <span>Page ${st.page + 1} / ${pages}</span>
@@ -1026,7 +1032,7 @@
             <a target="_blank" rel="noopener noreferrer" href="${vxEsc(x.link)}">${vxEsc(x.title)}</a>
             <small>${vxEsc(x.source || 'Press')} · ${vxEsc(x.pubDate || '')}</small>
           </div>`).join('') || '<p class="tiny">No recent headlines returned for this club.</p>'}
-          <p class="tiny" style="margin-top:8px">Headlines are media context only; availability verdicts use Official FPL status &amp; VORTEX xMins.</p>
+          <p class="tiny" style="margin-top:8px">Media wire · Availability uses FPL status</p>
         </div>`;
       } catch (e) {
         box.innerHTML = `<div class="vx-press-wire"><h3>${vxEsc(name || short)} Press Wire</h3><p class="offline">${vxEsc(e.message)}</p></div>`;
@@ -1066,7 +1072,7 @@
       root.innerHTML = `<div class="vx-compact-panel">
         <div class="vx-compact-top">
           <h2>Press Room &amp; Team News</h2>
-          <span class="tiny">Official FPL status + club headlines</span>
+          <span class="tiny">FPL status + club wire</span>
         </div>
         <div class="vx-compact-bar">
           <div class="vx-compact-segs">
@@ -1084,7 +1090,7 @@
             <div class="vx-compact-wrap">
               <table class="vx-compact-tbl">
                 <thead><tr>
-                  <th>Player</th><th>Club</th><th class="num">xMins</th><th>Verdict</th><th>Update</th><th></th>
+                  <th>Player</th><th class="vx-hide-sm">Club</th><th class="num">xMins</th><th>Verdict</th><th>Update</th><th></th>
                 </tr></thead>
                 <tbody>${shown.map(p => {
                   const code = vxVerdictCode(p);
@@ -1092,7 +1098,7 @@
                   const fullTeam = (appState?.catalog?.teams || []).find(t => +t.id === +p.team_id || t.short_name === p.team_short)?.name || p.team || p.team_short;
                   return `<tr>
                     <td>${vxMiniPlayerCell(p)}</td>
-                    <td>${vxEsc(p.team_short)}</td>
+                    <td class="vx-hide-sm">${vxEsc(p.team_short)}</td>
                     <td class="num">${xm}</td>
                     <td><span class="vx-pill-tag ${vxSigClass(code)}" title="${vxEsc(vxVerdictReason(p))}">${vxEsc(code)}</span></td>
                     <td class="vx-news-cell" title="${vxEsc(p.news || 'No official update')}">${vxEsc(p.news || '—')}</td>
@@ -1102,7 +1108,7 @@
               </table>
             </div>
             <div class="vx-compact-foot">
-              <span>${rows.length} players · Flagged updates shown first</span>
+              <span>${rows.length} players · Flagged first</span>
               <div class="vx-compact-pager">
                 <button type="button" data-vx-ps-pg="-1" ${st.page === 0 ? 'disabled' : ''}>‹ Prev</button>
                 <span>Page ${st.page + 1} / ${pages}</span>
@@ -1113,7 +1119,7 @@
           <div id="pressHeadlines">
             <div class="vx-press-wire">
               <h3>Club Press Wire</h3>
-              <p class="tiny">Select any club's <b>Press</b> button or pick a team above to load recent media headlines.</p>
+              <p class="tiny">Select a club to load headlines.</p>
             </div>
           </div>
         </div>
@@ -5718,6 +5724,7 @@
     const wrappedHomeRender = function () {
       const out = origHomeRender.apply(this, arguments);
       enhanceHomeOverview();
+      if (typeof window.vxRenderStudio === 'function') window.vxRenderStudio();
       return out;
     };
     wrappedHomeRender._vxEnhanced = true;

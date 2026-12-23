@@ -18,19 +18,19 @@ RENDER_PAIRS = [
   ],
   [
     "let head=`${topSummary()}${idBar}${homePlanBanner()}${chipBar()}`;",
-    "let head=`<div class=\"vxHomeTop\"><div class=\"vxHomeHeadline\"><div><small>MY SQUAD</small><div class=\"vxDashNav\"><button type=\"button\" data-vx-gw-step=\"-1\" aria-label=\"Previous gameweek\" onclick=\"vxDashStep(-1)\">‹</button><h2 id=\"vxDashGw\">Gameweek ${esc(state.gw)}</h2><button type=\"button\" data-vx-gw-step=\"1\" aria-label=\"Next gameweek\" onclick=\"vxDashStep(1)\">›</button></div></div></div><div class=\"vxHomeActions\"></div><div class=\"vxHomeMetrics\">${topSummary()}${vxHomeChipBar(vxDashSelected())}</div></div>${homePlanBanner()}`;"
+    "let head=`<aside class=\"vxStudioLeft\"><div class=\"vxHomeTop\"><div class=\"vxHomeHeadline\"><small>MY TEAM</small><div class=\"vxDashNav\"><button type=\"button\" data-vx-gw-step=\"-1\" aria-label=\"Previous gameweek\" onclick=\"vxDashStep(-1)\">‹</button><h2 id=\"vxDashGw\">GW ${esc(state.gw)}</h2><button type=\"button\" data-vx-gw-step=\"1\" aria-label=\"Next gameweek\" onclick=\"vxDashStep(1)\">›</button></div></div><div class=\"vxHomeActions\"></div><div class=\"vxHomeMetrics\">${topSummary()}${vxHomeChipBar(vxDashSelected())}</div></div>${homePlanBanner()}<section class=\"card vxSpotlightCard\" id=\"vxHomeSpotlight\" aria-label=\"Player spotlight\"></section></aside>`;"
   ],
   [
     "<h2>MY PITCH</h2><div class=\"tools\"><button class=\"iconBtn loadBtn\" id=\"loadBtn\" onclick=\"loadAndRefresh()\">↻ LOAD</button><button class=\"iconBtn manualBtn\" onclick=\"openManualLineup()\">✎ MANUAL</button><button class=\"iconBtn swapBtn\" onclick=\"showTab('players')\">⇄ PLAYERS</button>${hasUndo?'<button class=\"iconBtn\" onclick=\"undoLastTransfer()\">↺ UNDO</button>':''}${state.managerId?'<button class=\"iconBtn\" onclick=\"resetToOfficialSquad()\">⟲ RESET TO OFFICIAL</button>':''}</div></div>",
-    "<div class=\"vxHomeIdentity\"><h2>STARTING XI</h2>${idBar}${vxHomeToolbar()}</div><div class=\"tools vxHomeResetTools\">${vxHomeLineupTools(hasUndo)}${state.managerId?'<button type=\"button\" class=\"iconBtn vxHomeReset\" onclick=\"resetToOfficialSquad()\">Reset</button>':''}</div></div>"
+    "<div class=\"vxHomeIdentity\"><h2>Starting XI</h2>${idBar}${vxHomeToolbar()}</div><div class=\"tools vxHomeResetTools\">${vxHomeLineupTools(hasUndo)}${state.managerId?'<button type=\"button\" class=\"iconBtn vxHomeReset\" onclick=\"resetToOfficialSquad()\">Reset</button>':''}</div></div>"
   ],
   [
     "${head}<div class=\"homeHero\"><section class=\"homeSquad\">${pitchHead}<div class=\"emptyPitch\">",
-    "${head}<div class=\"homeHero\"><section class=\"homeSquad\">${pitchHead}<div class=\"emptyPitch\">"
+    "<div class=\"homeHero vxStudioShell\" data-mobile-stage=\"${vxStudioMobileTab}\">${head}<section class=\"homeSquad\">${pitchHead}<div class=\"emptyPitch\">"
   ],
   [
     "${head}<div class=\"homeHero\"><section class=\"homeSquad\">${pitchHead}${pitch}<div class=\"benchBox\"><div class=\"benchRow\">${bench}</div></div>",
-    "${head}<div class=\"homeHero\"><section class=\"homeSquad\" data-home-view=\"${vxHomeMode}\">${pitchHead}${pitch}<div class=\"benchBox\"><h3 class=\"vxHomeBench\">Substitutes</h3><div class=\"benchRow\">${bench}</div></div>"
+    "<div class=\"homeHero vxStudioShell\" data-mobile-stage=\"${vxStudioMobileTab}\">${head}<section class=\"homeSquad\" data-home-view=\"${vxHomeMode}\">${pitchHead}${pitch}<div class=\"benchBox\"><h3 class=\"vxHomeBench\">Substitutes</h3><div class=\"benchRow\">${bench}</div></div>"
   ],
   [
     "${homeExtras()}`;setTimeout(()=>{vxFitMatrix();homeAfter()},0);return",
@@ -68,12 +68,13 @@ function vxDeadlineNext(events,now=Date.now()){
  return events.map(e=>({id:Number(e.id),at:Date.parse(e.deadline_time)})).filter(e=>Number.isInteger(e.id)&&e.id>=1&&e.id<=38&&Number.isFinite(e.at)&&e.at>now).sort((a,b)=>a.at-b.at)[0]||null
 }
 function vxDeadlineTick(now=Date.now()){
- const root=document.getElementById('vxDeadline'),label=document.getElementById('vxDeadlineTitle'),clock=document.getElementById('vxDeadlineClock');if(!root||!label||!clock)return;
+ const root=document.getElementById('vxDeadline'),label=document.getElementById('vxDeadlineTitle'),clock=document.getElementById('vxDeadlineClock');
  const next=now-vxDeadlineFetched<1800000?vxDeadlineNext(vxDeadlineEvents,now):null;
- if(!next){label.textContent='FPL DEADLINE';clock.textContent=vxDeadlineFetched?'UNAVAILABLE':'—';root.removeAttribute('title');return}
- const s=Math.max(0,Math.ceil((next.at-now)/1000)),fmt=n=>String(n).padStart(2,'0');
- label.textContent='GW '+next.id+' DEADLINE';clock.textContent=fmt(Math.floor(s/3600))+':'+fmt(Math.floor(s/60)%60)+':'+fmt(s%60);
- root.title='Official fantasy deadline: '+new Date(next.at).toLocaleString();root.dataset.gw=String(next.id)
+ if(root&&label&&clock){
+  if(!next){label.textContent='FPL DEADLINE';clock.textContent=vxDeadlineFetched?'UNAVAILABLE':'—';root.removeAttribute('title')}
+  else{const s=Math.max(0,Math.ceil((next.at-now)/1000)),fmt=n=>String(n).padStart(2,'0');label.textContent='GW '+next.id+' DEADLINE';clock.textContent=fmt(Math.floor(s/3600))+':'+fmt(Math.floor(s/60)%60)+':'+fmt(s%60);root.title='Official fantasy deadline: '+new Date(next.at).toLocaleString();root.dataset.gw=String(next.id)}
+ }
+ if(typeof vxRenderStudioDeadline==='function')vxRenderStudioDeadline(now);
 }
 async function vxDeadlineRefresh(){
  if(vxDeadlineBusy)return;vxDeadlineBusy=true;
@@ -260,10 +261,10 @@ function vxHomeChipCloseControl(squad,view,g,current){
  target.prepend(close);
 }
 function vxHomeChipBar(g){
- const labels={used:'Used',unused:'Unused',unknown:'Unknown'},cutoff=vxHomeChipCutoff(g);
- return '<div class="chipbar homeChipbar vxHomeChipStrip" role="group" aria-label="Chip history for gameweek '+Number(g)+'">'+['WC','BB','TC','FH'].map(c=>{
-  const status=vxHomeChipStatus(c,cutoff),url=VX_CHIP_IMAGES[c],label=labels[status],event=vxHomeChipTarget(c,g),tip=c+' · '+label+(event?' · View GW'+event:'');
-  return '<button type="button" class="homeChip '+status+'" data-chip="'+c+'" data-chip-status="'+status+'" title="'+tip+'" aria-label="'+tip+'"'+(event?' data-chip-gw="'+event+'" onclick="vxHomeChipJump(this.dataset.chip)"':' disabled')+'><img class="vxHomeChipImage" src="'+url+'" alt="'+c+'" width="1254" height="1254" decoding="async"><small>'+label+'</small></button>'
+ const labels={used:'Used',unused:'Avail',unknown:'—'},cutoff=vxHomeChipCutoff(g);
+ return '<div class="chipbar homeChipbar vxHomeChipStrip" role="group" aria-label="Chip history for gameweek '+Number(g)+'">'+['WC','BB','FH','TC'].map(c=>{
+  const status=vxHomeChipStatus(c,cutoff),url=VX_CHIP_IMAGES[c],label=labels[status],event=vxHomeChipTarget(c,g),shortStat=status==='used'?(event?'GW'+event:'Used'):status==='unused'?'✓':'—',tip=c+' · '+(status==='used'?'Used':status==='unused'?'Available':'Unknown')+(event?' · View GW'+event:'');
+  return '<button type="button" class="homeChip '+status+'" data-chip="'+c+'" data-chip-status="'+status+'" title="'+tip+'" aria-label="'+tip+'"'+(event?' data-chip-gw="'+event+'" onclick="vxHomeChipJump(this.dataset.chip)"':' disabled')+'><img class="vxHomeChipImage" src="'+url+'" alt="" width="1254" height="1254" decoding="async"><b class="vxHomeChipCode">'+c+'</b><small data-full="'+label+'">'+shortStat+'</small></button>'
  }).join('')+'</div>';
 }
 
@@ -292,6 +293,10 @@ DASH_JS = r"""
 
 let vxDashChipView=null;
 let vxDashWeek=null;
+let vxStudioMobileTab='pitch';
+let vxStudioRightTab=localStorage.getItem('vortex_studio_rtab')||'next5';
+let vxHomeMarketTab='teams';
+let vxSpotPlayerId=0;
 const vxDashHistory=new Map(),vxDashPending=new Set();
 const vxDashFixtureCache=new Map(),vxDashFixturePending=new Set();
 const vxHomeMarketCache=new Map(),vxHomeMarketPending=new Set();
@@ -776,13 +781,22 @@ function vxHomeMarketBoard(g,teams){
  const stamp=new Date(board.published_at);
  const editionDate=Number.isNaN(+stamp)?'':stamp.toLocaleDateString(undefined,{month:'short',day:'numeric'});
  const edition=editionDate?'GW'+g+' · '+editionDate+' edition':'GW'+g+' edition';
- const html='<div class="vxHomeMarket"><table class="vxMarketTeams" data-comparison="'+hasDelta+'"><caption>'+board.rows.length+' clubs / attack rank</caption><thead><tr>'+
-   '<th scope="col">#</th><th scope="col">Club / opponent</th><th scope="col">Proj.<br>goals</th><th scope="col">CS<br>odds</th>'+
-   (hasDelta?'<th scope="col">GW'+esc(board.comparison_gameweek)+' xG<br>vs market</th>':'')+
-   '</tr></thead><tbody>'+rows+'</tbody></table><table class="vxMarketScores"><caption>Most likely scorelines</caption>'+
+ const html='<div class="vxHomeMarket" data-mkt-tab="'+esc(vxHomeMarketTab)+'"><div class="vxMktSwitch" role="tablist" aria-label="Market view"><button type="button" role="tab" data-vx-mt="teams" aria-selected="'+(vxHomeMarketTab==='teams')+'" onclick="vxHomeSetMarketTab(\'teams\')">Club Odds</button><button type="button" role="tab" data-vx-mt="scores" aria-selected="'+(vxHomeMarketTab==='scores')+'" onclick="vxHomeSetMarketTab(\'scores\')">Scorelines</button></div><table class="vxMarketTeams" data-comparison="'+hasDelta+'"><caption>'+board.rows.length+' clubs / attack rank</caption><thead><tr>'+
+   '<th scope="col">#</th><th scope="col">Club</th><th scope="col">xG</th><th scope="col">CS%</th>'+
+   (hasDelta?'<th scope="col">Δ</th>':'')+
+   '</tr></thead><tbody>'+rows+'</tbody></table><table class="vxMarketScores"><caption>Projected scorelines</caption>'+
    '<thead><tr><th scope="col">Home</th><th scope="col">Score</th><th scope="col">Away</th></tr></thead><tbody>'+scores+'</tbody></table>'+
    '</div>';
  return {html,edition,stampTitle:Number.isNaN(+stamp)?'':stamp.toLocaleString()};
+}
+function vxHomeSetMarketTab(tab){
+ if(!['teams','scores'].includes(tab))return;
+ vxHomeMarketTab=tab;
+ const el=document.querySelector('#vxDashMatches .vxHomeMarket');
+ if(el){
+  el.dataset.mktTab=tab;
+  el.querySelectorAll('[data-vx-mt]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.vxMt===tab)));
+ }
 }
 const VX_YT_HIGHLIGHT_SVG='<svg viewBox="0 0 24 18" aria-hidden="true"><rect width="24" height="17" y=".5" rx="4.2" fill="#FF0033"/><path d="M9.7 5.1 16.3 9l-6.6 3.9V5.1z" fill="#fff"/></svg>';
 function vxDashYoutubeHighlight(f,teams,g){
@@ -930,10 +944,130 @@ function vxDashPitch(ps,star,bench,g,past,cap,vice,note,future=null){
  const badge=future?'<div class="vxFuturePoints" aria-label="Total projected points" title="'+esc('GW'+g+' projection including captaincy'+(future.chip?' · '+future.chip:'')+'; before transfer hits')+'"><small>TOTAL xPts</small><b>'+esc(mpFmt(future.score))+'</b></div>':'';
  return header+'<div class="pitchWrap">'+badge+'<div class="centreCircle"></div><div class="boxTop"></div><div class="boxBottom"></div><div class="goalTop"></div><div class="goalBottom"></div><div class="pitchRows">'+['GK','DEF','MID','FWD'].map(pos=>'<div class="pitchRow">'+cards(star.filter(id=>by.get(+id)?.position===pos),false)+'</div>').join('')+'</div></div><div class="benchBox"><h3 class="vxHomeBench">Substitutes</h3><div class="benchRow">'+cards(bench,true)+'</div></div>'
 }
+function vxStudioSetMobile(tab){
+ if(!['pitch','next5','fixtures'].includes(tab))return;
+ vxStudioMobileTab=tab;
+ const shell=document.querySelector('#pitch .vxStudioShell');
+ if(shell)shell.dataset.mobileStage=tab;
+ document.querySelectorAll('#pitch [data-vx-mtab]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.vxMtab===tab)));
+ if(tab==='next5')vxRenderNextFive();
+ requestAnimationFrame(()=>{if(typeof vxFitNames==='function')vxFitNames()});
+}
+function vxStudioSetRight(tab){
+ if(!['next5','fixtures'].includes(tab))return;
+ vxStudioRightTab=tab;
+ try{localStorage.setItem('vortex_studio_rtab',tab)}catch(_){}
+ const panel=document.querySelector('#pitch .vxRightPanel');
+ if(panel)panel.dataset.rightTab=tab;
+ document.querySelectorAll('#pitch [data-vx-rtab]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.vxRtab===tab)));
+ if(tab==='next5')vxRenderNextFive();
+}
+function vxStudioActiveLineup(){
+ const g=vxDashSelected(),current=Number(state.gw)||1;
+ if(g>current){
+  const f=vxDashFuture(g),by=new Map(f.ps.map(p=>[+p.id,p]));
+  const opt=vxDashOptimizeXi(f.ps,g,f.chip),optimized=!!opt&&vxDashOptimized.has(f.key);
+  const star=(optimized?opt.star:f.star).map(id=>by.get(+id)).filter(Boolean);
+  const bench=(optimized?opt.bench:f.bench).map(id=>by.get(+id)).filter(Boolean);
+  return {starters:star,bench,cap:optimized?opt.cap:f.cap,vice:optimized?opt.vice:f.vice,gw:g,past:false};
+ }
+ if(g<current){
+  const d=vxDashHistory.get(String(state.managerId||'')+':'+g);
+  if(d?.players?.length){
+   const ps=d.players.map(p=>{const existing=mpProfilePlayer(p.id,'home');return {...(existing||{}),...p,position:({1:'GK',2:'DEF',3:'MID',4:'FWD'})[p.type]||existing?.position||'?',team_short:p.team||existing?.team_short}});
+   return {starters:ps.filter(p=>+p.position<=11||ps.indexOf(p)<11).slice(0,11),bench:ps.slice(11),cap:ps.find(p=>p.is_captain)?.id||0,vice:ps.find(p=>p.is_vice)?.id||0,gw:g,past:true};
+  }
+ }
+ const L=currentLineup();
+ return {starters:L.starters||[],bench:L.bench||[],cap:capId(),vice:viceId(),gw:current,past:false};
+}
+function vxStudioStepSpot(dir){
+ const {starters,bench}=vxStudioActiveLineup();
+ const all=[...starters,...bench];if(!all.length)return;
+ const idx=all.findIndex(p=>+p.id===+vxSpotPlayerId);
+ const next=all[((idx>=0?idx:0)+dir+all.length)%all.length];
+ if(next){vxSpotPlayerId=+next.id;vxRenderSpotlight();}
+}
+function vxRenderStudioDeadline(now=Date.now()){
+ const box=document.getElementById('vxStudioDeadline');if(!box)return;
+ let next=now-vxDeadlineFetched<1800000?vxDeadlineNext(vxDeadlineEvents,now):null;
+ if(!next&&Array.isArray(HOME.data?.events)){next=vxDeadlineNext(HOME.data.events,now)}
+ if(!next){
+  const g=vxInsightsWeek()||Number(state.gw)||1;
+  box.innerHTML='<span class="vxDlWhen">GW '+esc(g)+' Deadline</span><span class="vxDlClock">—</span>';
+  return;
+ }
+ const dt=new Date(next.at);
+ const day=dt.toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'});
+ const hm=dt.toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit',hour12:false});
+ const diff=Math.max(0,Math.ceil((next.at-now)/1000)),days=Math.floor(diff/86400),hrs=Math.floor((diff%86400)/3600),mins=Math.floor((diff%3600)/60),secs=diff%60;
+ const fmt=n=>String(n).padStart(2,'0');
+ const clock=days>0?(days+'d '+fmt(hrs)+'h'):(fmt(hrs)+':'+fmt(mins)+':'+fmt(secs));
+ const markup='<span class="vxDlWhen">GW '+next.id+' · '+esc(day)+' · '+esc(hm)+'</span><span class="vxDlClock">'+esc(clock)+'</span>';
+ if(box._vxMarkup!==markup){box.innerHTML=markup;box._vxMarkup=markup}
+}
+function vxRenderSpotlight(){
+ const root=document.getElementById('vxHomeSpotlight');if(!root)return;
+ const {starters,bench,cap,vice,gw,past}=vxStudioActiveLineup();
+ const all=[...starters,...bench];
+ if(!all.length){root.innerHTML='<div class="vxSpotEmpty">Sync Manager ID to inspect players</div>';return}
+ const p=all.find(x=>+x.id===+vxSpotPlayerId)||all.find(x=>+x.id===+cap)||starters[0]||all[0];
+ vxSpotPlayerId=+p.id;
+ const role=+p.id===+cap?'C':+p.id===+vice?'V':'';
+ const fx=sharedFixtureWeek(p,gw)?.fixtures?.[0];
+ const fxLabel=fx?fx.opp_short+' ('+(fx.home?'H':'A')+')':(playerFixture(p)||'—');
+ const ownVal=p.selected_by_percent!=null&&p.selected_by_percent!==''?Number(p.selected_by_percent).toFixed(1)+'%':'—';
+ const li=!past&&gw===Number(state.gw)?liveInfo(p):null;
+ const ptsLbl=past||li&&state.liveStarted?'Pts':'xPts';
+ const ptsVal=past?(p.points??'—'):li&&state.liveStarted?String(li.pts+(li.pbonus||0)):((mpProjected(p,gw)??p.next_xpts)!=null?Number(mpProjected(p,gw)??p.next_xpts).toFixed(1):'—');
+ root.innerHTML='<div class="vxSpotStage"><div class="vxSpotNav"><button type="button" class="vxSpotStep" onclick="vxStudioStepSpot(-1)" aria-label="Previous player">‹</button><button type="button" class="vxSpotStep" onclick="vxStudioStepSpot(1)" aria-label="Next player">›</button></div><span class="vxSpotPos">'+esc(p.position||'MID')+'</span><button type="button" class="vxSpotImgBtn" onclick="vxHomeOpenProfile('+Number(p.id)+',this)" aria-label="Open player profile">'+imgTag(p,'vxSpotPhoto')+'</button><span class="vxSpotBadge">'+badgeTag(p)+'</span></div><div class="vxSpotBody"><button type="button" class="vxSpotName" onclick="vxHomeOpenProfile('+Number(p.id)+',this)"><span>'+esc(p.name||'Player')+'</span>'+(role?'<b class="vxSpotRole">'+role+'</b>':'')+'</button><div class="vxSpotStats"><div><small>Fixture</small><b>'+esc(fxLabel)+'</b></div><div><small>Price</small><b>'+esc(p.price_tenths?money(p.price_tenths):'—')+'</b></div><div><small>Picked</small><b>'+esc(ownVal)+'</b></div><div><small>'+ptsLbl+'</small><b>'+esc(ptsVal)+'</b></div></div></div>';
+}
+let vxStudioMatrixWait=false;
+function vxRenderNextFive(){
+ const root=document.getElementById('vxHomeNextFive');if(!root)return;
+ const {starters,bench}=vxStudioActiveLineup();
+ if(!starters.length){root.innerHTML='<p class="vxDashNotice">Connect a squad to view Next 5 fixtures.</p>';return}
+ const matrix=state.teamMatrix||HOME.tm;
+ if(!matrix&&!vxStudioMatrixWait){
+  vxStudioMatrixWait=true;
+  ensureTeamMatrix(false).then(d=>{if(d){state.teamMatrix=d;HOME.tm=d;vxRenderNextFive()}}).catch(()=>{}).finally(()=>{vxStudioMatrixWait=false});
+ }
+ const sampleWeeks=(matrix?.teams?.[0]?.weeks||starters[0]?.weeks||[]).slice(0,5);
+ const gws=sampleWeeks.map(w=>Number(w.gw)).filter(n=>Number.isInteger(n));
+ if(!gws.length){root.innerHTML='<p class="vxDashNotice" role="status">Loading next 5 fixtures…</p>';return}
+ const posOrder={GK:1,DEF:2,MID:3,FWD:4};
+ const xi=[...starters].sort((a,b)=>(posOrder[a.position]||9)-(posOrder[b.position]||9));
+ const cell=(p,gw)=>{
+  const w=sharedFixtureWeek(p,gw),fs=w?.fixtures||[];
+  if(!fs.length)return '<span class="vxN5Cell blank">—</span>';
+  const f=fs[0],v=vortexMetricRound(f.fdr,1);
+  const band=v===null?'unknown':v<=2.6?'green':v<=3.5?'cyan':v<=4?'grey':'red';
+  const extra=fs.length>1?'+':'';
+  return '<span class="vxN5Cell '+band+'" title="GW'+gw+' FDR '+(v??'—')+'"><b>'+esc(f.opp_short)+extra+'</b><small>'+(f.home?'(H)':'(A)')+'</small></span>';
+ };
+ const row=(p)=>'<button type="button" class="vxN5Row" onclick="vxHomeOpenProfile('+Number(p.id)+',this)"><span class="vxN5Player">'+badgeTag(p)+'<span>'+esc(p.name)+'</span></span>'+gws.map(gw=>cell(p,gw)).join('')+'</button>';
+ root.innerHTML='<div class="vxN5Head"><span>My team · Next five</span><div class="vxN5Gws">'+gws.map(g=>'<span>'+g+'</span>').join('')+'</div></div><div class="vxN5List">'+xi.map(row).join('')+'<div class="vxN5Divider"><span>Bench</span></div>'+bench.map(row).join('')+'</div>';
+}
+function vxRenderStudio(){
+ const shell=document.querySelector('#pitch .vxStudioShell');
+ const effRight=(state.squad||[]).length===15?vxStudioRightTab:'fixtures';
+ if(shell){
+  shell.dataset.mobileStage=vxStudioMobileTab;
+  shell.querySelectorAll('[data-vx-mtab]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.vxMtab===vxStudioMobileTab)));
+  const rpanel=shell.querySelector('.vxRightPanel');
+  if(rpanel){
+   rpanel.dataset.rightTab=effRight;
+   rpanel.querySelectorAll('[data-vx-rtab]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.vxRtab===effRight)));
+  }
+ }
+ vxRenderStudioDeadline();
+ vxRenderSpotlight();
+ vxRenderNextFive();
+}
 function vxDashPaint(){
  const root=document.getElementById('pitch'),title=document.getElementById('vxDashGw'),summary=root?.querySelector('.vxHomeTop .scorebar'),squad=root?.querySelector('.homeSquad'),view=document.getElementById('vxDashOther');if(!title||!summary||!squad||!view)return;
  const current=Number(state.gw)||1,[lo,hi]=vxDashBounds(),g=Math.max(lo,Math.min(hi,vxDashSelected())),was=squad.dataset.vxDashWeek;
- vxDashWeek=g===current?null:g;title.textContent='Gameweek '+g;
+ vxDashWeek=g===current?null:g;title.textContent='GW '+g;
  const chips=root.querySelector('.vxHomeChipStrip');if(chips){const focused=chips.contains(document.activeElement)?document.activeElement.dataset.chip:null;chips.outerHTML=vxHomeChipBar(g);if(focused)root.querySelector('.vxHomeChipStrip [data-chip="'+focused+'"]:not(:disabled)')?.focus({preventScroll:true})}
  for(const b of root.querySelectorAll('[data-vx-gw-step]'))b.disabled=+b.dataset.vxGwStep<0?g<=lo:g>=hi;
  const account=squad.querySelector('.vxHomeManager'),accountFocused=!!account?.contains(document.activeElement);
@@ -958,10 +1092,14 @@ function vxDashPaint(){
  }
  vxHomeMountManager(account,squad,view,g!==current,accountFocused);
  vxHomeChipCloseControl(squad,view,g,current);
- // Repaint a mounted safety table synchronously, not on the next polling tick.
  if(typeof vxTrackContext==='function'&&typeof vxTrackPaint==='function'){const ctx=vxTrackContext();if(ctx)vxTrackPaint(ctx)}
- vxDashDrawMatches();vxDashLoadMatches()
+ vxDashDrawMatches();vxDashLoadMatches();vxRenderStudio();
 }
+document.addEventListener('pointerenter',e=>{
+ const card=e.target?.closest?.('#pitch .homeSquad .pCard');if(!card||window.innerWidth<1120)return;
+ const m=(card.getAttribute('onclick')||'').match(/(\d+)/);if(!m)return;
+ const id=Number(m[1]);if(id&&id!==vxSpotPlayerId){vxSpotPlayerId=id;vxRenderSpotlight()}
+},true);
 
 """
 DASH_CSS = r"""
@@ -1439,7 +1577,24 @@ def apply(page):
     import re
     pattern = r'(</section>)(<section class="card matrixCard homeMatrix">.*?<div id="teamMatrix"></div></section>)(</div>)'
     matrices = re.findall(pattern, page)
-    page, count = re.subn(pattern, lambda m: m[1] + '<section class="card vxDashMatches" id="vxDashMatches"></section>' + m[3], page)
+    right_panel_html = (
+        '<aside class="vxStudioRight">'
+        '<div class="vxStudioDeadlineBar" id="vxStudioDeadline" aria-live="polite"></div>'
+        '<div class="vxStudioMobileTabs" role="tablist" aria-label="Home view switcher">'
+        '<button type="button" role="tab" data-vx-mtab="pitch" aria-selected="true" onclick="vxStudioSetMobile(\'pitch\')">Pitch</button>'
+        '<button type="button" role="tab" data-vx-mtab="next5" aria-selected="false" onclick="vxStudioSetMobile(\'next5\')">Next 5</button>'
+        '<button type="button" role="tab" data-vx-mtab="fixtures" aria-selected="false" onclick="vxStudioSetMobile(\'fixtures\')">Fixtures</button>'
+        '</div>'
+        '<section class="card vxRightPanel" data-right-tab="next5">'
+        '<div class="vxStudioRightHead"><div class="vxStudioRightTabs" role="tablist" aria-label="Fixtures or Next 5">'
+        '<button type="button" role="tab" data-vx-rtab="next5" aria-selected="true" onclick="vxStudioSetRight(\'next5\')">Next 5</button>'
+        '<button type="button" role="tab" data-vx-rtab="fixtures" aria-selected="false" onclick="vxStudioSetRight(\'fixtures\')">Fixtures</button>'
+        '</div></div>'
+        '<div class="vxDashMatches" id="vxDashMatches"></div>'
+        '<div class="vxHomeNextFive" id="vxHomeNextFive"></div>'
+        '</section></aside>'
+    )
+    page, count = re.subn(pattern, lambda m: m[1] + right_panel_html + m[3], page)
     if count != 2:
         raise RuntimeError("Home matches anchor changed")
     if matrices[0][1] != matrices[1][1]:
