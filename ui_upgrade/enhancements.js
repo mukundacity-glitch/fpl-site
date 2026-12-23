@@ -5724,12 +5724,555 @@
     upgradeMoreMenuDrawer();
   }
 
-  /* 15. Live Data Bootstrap */
+  /* ==========================================================================
+     15. Standardized Pitch Card Preview (Awaiting Approval Before Rollout)
+     ========================================================================== */
+  const previewCardState = {
+    mode: 'plan', // 'plan' | 'home' | 'standard'
+    mobileSim: false,
+    collapsed: false,
+    poolLoading: false,
+    poolLoaded: false,
+    pool: null,
+  };
+
+  function pcpNum(v) {
+    if (v === null || v === undefined || v === '') return null;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : null;
+  }
+
+  function pcpFdrClass(fdr) {
+    const r = pcpNum(fdr);
+    const rounded = r === null ? null : Math.round(r * 10) / 10;
+    if (typeof window !== 'undefined' && typeof window.fdrClassVal === 'function') {
+      return `vortex-fdr ${window.fdrClassVal(rounded)}`;
+    }
+    if (rounded === null) return 'vortex-fdr vfdrUnknown';
+    if (rounded <= 2.6) return 'vortex-fdr vfdrGreen';
+    if (rounded <= 3.5) return 'vortex-fdr vfdrCyan';
+    if (rounded <= 4.0) return 'vortex-fdr vfdrGrey';
+    return 'vortex-fdr vfdrRed';
+  }
+
+  function pcpFormatScore(val, mode) {
+    const n = pcpNum(val);
+    if (n === null) return '—';
+    if (mode === 'home') {
+      const rounded = Math.round(n * 10) / 10;
+      return Math.abs(rounded - Math.round(rounded)) < 0.05
+        ? String(Math.round(rounded))
+        : rounded.toFixed(1);
+    }
+    return n.toFixed(1);
+  }
+
+  function pcpResolveWeek(player, gw, teamMatrix) {
+    if (typeof window !== 'undefined') {
+      if (typeof window.mpMarketWeek === 'function') {
+        try {
+          const w = window.mpMarketWeek(player, gw);
+          if (w && Array.isArray(w.fixtures)) return w;
+        } catch (_e) {}
+      }
+      if (typeof window.sharedFixtureWeek === 'function') {
+        try {
+          const w = window.sharedFixtureWeek(player, gw);
+          if (w && Array.isArray(w.fixtures)) return w;
+        } catch (_e) {}
+      }
+    }
+    const pWk = (player?.weeks || []).find(x => +x.gw === +gw);
+    if (pWk && Array.isArray(pWk.fixtures)) return pWk;
+    const tWk = teamMatrix?.teams?.find(t => +t.id === +player?.team_id)?.weeks?.find(x => +x.gw === +gw);
+    return tWk || pWk || null;
+  }
+
+  function pcpResolveGwXpts(player, gw) {
+    if (typeof window !== 'undefined' && typeof window.mpMarketXp === 'function') {
+      try {
+        const xp = window.mpMarketXp(player, gw);
+        if (xp !== null && Number.isFinite(Number(xp))) return Number(xp);
+      } catch (_e) {}
+    }
+    const wk = (player?.weeks || []).find(x => +x.gw === +gw);
+    const wkXp = pcpNum(wk?.xpts);
+    if (wkXp !== null) return wkXp;
+    const fXp = wk?.fixtures?.reduce((acc, f) => {
+      const v = pcpNum(f?.xpts);
+      return v !== null ? (acc ?? 0) + v : acc;
+    }, null);
+    if (fXp !== null) return fXp;
+    return null;
+  }
+
+  function pcpBuildNextThreeGws(player, startGw, weekNumbers, getWeekFn, getXpFn) {
+    const baseGw = pcpNum(startGw) || pcpNum(weekNumbers?.[0]) || 17;
+    const list = Array.isArray(weekNumbers) && weekNumbers.length
+      ? weekNumbers.filter(g => Number(g) >= baseGw).slice(0, 3)
+      : [];
+    while (list.length < 3) {
+      const last = list.length ? list[list.length - 1] : baseGw - 1;
+      list.push(last + 1);
+    }
+
+    return list.map(gw => {
+      const wk = typeof getWeekFn === 'function' ? getWeekFn(player, gw) : null;
+      const fs = Array.isArray(wk?.fixtures) ? wk.fixtures : [];
+      const rawXp = typeof getXpFn === 'function' ? getXpFn(player, gw) : null;
+      const xpts = pcpNum(rawXp);
+      const xptsText = xpts !== null ? xpts.toFixed(1) : '—';
+
+      if (!fs.length) {
+        return {
+          gw,
+          oppFull: '—',
+          oppAbbr: '—',
+          fdr: null,
+          fdrClass: 'vortex-fdr vfdrUnknown',
+          xpts,
+          xptsText,
+          title: `GW${gw} · Blank`,
+        };
+      }
+
+      const first = fs[0];
+      const fdrList = fs.map(f => pcpNum(f?.fdr)).filter(v => v !== null);
+      const fdr = fdrList.length
+        ? fdrList.reduce((a, b) => a + b, 0) / fdrList.length
+        : null;
+      const fdrClass = pcpFdrClass(fdr);
+
+      const oppShort = String(first?.opp_short || first?.opponent_short || 'TBD').toUpperCase().slice(0, 3);
+      const ha = first?.home ? 'H' : 'A';
+      const oppFull = fs.length > 1
+        ? `${oppShort}+${fs.length - 1}`
+        : `${oppShort}(${ha})`;
+      const oppAbbr = fs.length > 1
+        ? `${oppShort}+`
+        : (first?.home ? oppShort.toUpperCase() : oppShort.toLowerCase());
+
+      const tipMatches = fs.map(f => `${String(f?.opp_short || 'TBD').toUpperCase()} (${f?.home ? 'H' : 'A'})`).join(' + ');
+      return {
+        gw,
+        oppFull,
+        oppAbbr,
+        fdr,
+        fdrClass,
+        xpts,
+        xptsText,
+        title: `GW${gw} · ${tipMatches}${xpts !== null ? ` · ${xpts.toFixed(1)} xPts` : ''}${fdr !== null ? ` · FDR ${fdr.toFixed(1)}` : ''}`,
+      };
+    });
+  }
+
+  function pcpBuildFormationFromPlayers(players, starIds = [], benchIds = [], capId = 0, viceId = 0) {
+    const byId = new Map(players.map(p => [+p.id, p]));
+    let xi = starIds.map(id => byId.get(+id)).filter(Boolean);
+    let bench = benchIds.map(id => byId.get(+id)).filter(Boolean);
+
+    if (xi.length !== 11 || bench.length !== 4) {
+      const gks = players.filter(p => p.position === 'GK');
+      const defs = players.filter(p => p.position === 'DEF');
+      const mids = players.filter(p => p.position === 'MID');
+      const fwds = players.filter(p => p.position === 'FWD');
+      xi = [
+        ...gks.slice(0, 1),
+        ...defs.slice(0, 4),
+        ...mids.slice(0, 4),
+        ...fwds.slice(0, 2),
+      ].filter(Boolean);
+      const chosen = new Set(xi.map(p => +p.id));
+      bench = [
+        ...gks.filter(p => !chosen.has(+p.id)).slice(0, 1),
+        ...players.filter(p => p.position !== 'GK' && !chosen.has(+p.id)),
+      ].slice(0, 4);
+    }
+
+    const xiByPos = {
+      GK: xi.filter(p => p.position === 'GK'),
+      DEF: xi.filter(p => p.position === 'DEF'),
+      MID: xi.filter(p => p.position === 'MID'),
+      FWD: xi.filter(p => p.position === 'FWD'),
+    };
+    const rankedAtt = [...xi].filter(p => p.position !== 'GK').sort((a, b) => (pcpNum(b.next_xpts ?? b.xpts) ?? 0) - (pcpNum(a.next_xpts ?? a.xpts) ?? 0));
+    const resolvedCap = byId.has(+capId) ? +capId : (+rankedAtt[0]?.id || +xi[0]?.id || 0);
+    const resolvedVice = (byId.has(+viceId) && +viceId !== resolvedCap)
+      ? +viceId
+      : (+rankedAtt.find(p => +p.id !== resolvedCap)?.id || +xi.find(p => +p.id !== resolvedCap)?.id || 0);
+
+    return { xi, xiByPos, bench, capId: resolvedCap, viceId: resolvedVice };
+  }
+
+  function pcpResolvePreviewSquad(st, mp, fallbackPool) {
+    const mpWeek = mp?.weeks?.[mp?.wi];
+    if (mpWeek && Array.isArray(mpWeek.players) && mpWeek.players.length >= 11) {
+      const weeksList = (mp.weeks || []).map(x => x.gw);
+      return {
+        gw: +mpWeek.gw || +st?.gw || 17,
+        weekNumbers: weeksList,
+        sourceLabel: `Plan GW${mpWeek.gw} Squad`,
+        ...pcpBuildFormationFromPlayers(mpWeek.players, mpWeek.star, mpWeek.bench, mpWeek.cap, mpWeek.vice),
+      };
+    }
+
+    if (Array.isArray(st?.squad) && st.squad.length >= 11) {
+      const picks = st.picks || {};
+      const starIds = Array.isArray(picks.star) ? picks.star : (Array.isArray(picks.starting_ids) ? picks.starting_ids : []);
+      const benchIds = Array.isArray(picks.bench) ? picks.bench : (Array.isArray(picks.bench_ids) ? picks.bench_ids : []);
+      const weekSet = new Set();
+      st.squad.forEach(p => (p?.weeks || []).forEach(wk => { if (wk?.gw) weekSet.add(+wk.gw); }));
+      const weekNumbers = [...weekSet].sort((a, b) => a - b);
+      const gw = +st.gw || weekNumbers[0] || 17;
+      return {
+        gw,
+        weekNumbers,
+        sourceLabel: st.entry?.name ? `${st.entry.name} (Home Squad)` : `Home GW${gw} Squad`,
+        ...pcpBuildFormationFromPlayers(st.squad, starIds, benchIds, picks.cap || picks.captain_id, picks.vice || picks.vice_id),
+      };
+    }
+
+    const pool = [
+      ...(Array.isArray(mp?.data?.candidates) ? mp.data.candidates : []),
+      ...(Array.isArray(st?.playerDb) ? st.playerDb : []),
+      ...(Array.isArray(fallbackPool) ? fallbackPool : []),
+    ];
+    if (pool.length >= 11) {
+      const dedup = new Map();
+      pool.forEach(p => { if (p?.id && !dedup.has(+p.id)) dedup.set(+p.id, p); });
+      const byScore = (a, b) => (pcpNum(b.next_xpts ?? b.xpts ?? b.ep_next ?? b.total_points) ?? 0) - (pcpNum(a.next_xpts ?? a.xpts ?? a.ep_next ?? a.total_points) ?? 0);
+      const all = [...dedup.values()].sort(byScore);
+      const pickPos = (pos, n) => all.filter(p => p.position === pos).slice(0, n);
+      const fifteen = [
+        ...pickPos('GK', 2),
+        ...pickPos('DEF', 5),
+        ...pickPos('MID', 5),
+        ...pickPos('FWD', 3),
+      ];
+      if (fifteen.length >= 11) {
+        const weekSet = new Set();
+        fifteen.forEach(p => (p?.weeks || []).forEach(wk => { if (wk?.gw) weekSet.add(+wk.gw); }));
+        const weekNumbers = [...weekSet].sort((a, b) => a - b);
+        const gw = +st?.gw || weekNumbers[0] || 17;
+        return {
+          gw,
+          weekNumbers,
+          sourceLabel: 'Live FPL Player Pool Preview',
+          ...pcpBuildFormationFromPlayers(fifteen),
+        };
+      }
+    }
+    return null;
+  }
+
+  if (typeof window !== 'undefined') {
+    window.__vxPitchCardModel = {
+      pcpFormatScore,
+      pcpFdrClass,
+      pcpBuildNextThreeGws,
+      pcpBuildFormationFromPlayers,
+      pcpResolvePreviewSquad,
+    };
+  }
+
+  function pcpPortraitHtml(p) {
+    const urls = typeof window.portraitUrls === 'function'
+      ? window.portraitUrls(p)
+      : (Array.isArray(p?.photo_urls) ? p.photo_urls : []);
+    const primary = urls[0] || '/silhouette.svg';
+    return `<img class="vx-std-photo" data-vortex-player="${Number(p?.id) || 0}" src="${vxEsc(primary)}" alt="${vxEsc(p?.web_name || p?.name || 'Player')}" data-key="${vxEsc(primary)}" data-urls="${vxEsc(JSON.stringify(urls))}" data-idx="0" data-fallback="${urls.length ? '0' : '1'}" loading="lazy" decoding="async" onload="if(typeof portraitLoaded==='function')portraitLoaded(this)" onerror="if(typeof portraitNext==='function')portraitNext(this)">`;
+  }
+
+  function pcpCrestHtml(p) {
+    const urls = typeof window.badgeUrlsFor === 'function'
+      ? window.badgeUrlsFor(p)
+      : (Array.isArray(p?.badge_urls) ? p.badge_urls : []);
+    const short = p?.team_short || 'ARS';
+    const src = urls[0] || `/api/jersey/${encodeURIComponent(short)}.svg`;
+    const fbChain = urls.map(u => `'${String(u).replaceAll("'", '%27')}'`).join(',');
+    return `<img class="vx-std-crest" src="${vxEsc(src)}" alt="${vxEsc(short)}" loading="lazy" decoding="async" onerror="if(typeof imgFallback==='function')imgFallback(this,[${fbChain}],'${vxEsc(short)}',1)">`;
+  }
+
+  function pcpCardScoreValue(p, gw, mode, st) {
+    if (mode === 'home') {
+      const homePts = pcpNum(p?.gw_points ?? p?.live_points ?? p?.event_points);
+      if (homePts !== null) return homePts;
+      const xpFallback = pcpResolveGwXpts(p, gw) ?? pcpNum(p?.next_xpts ?? p?.xpts ?? p?.ep_next ?? p?.total_points);
+      return xpFallback;
+    }
+    return pcpResolveGwXpts(p, gw) ?? pcpNum(p?.next_xpts ?? p?.xpts ?? p?.ep_next);
+  }
+
+  function pcpRenderCardHtml(p, options) {
+    const {
+      gw,
+      weekNumbers,
+      mode = 'plan',
+      isCap = false,
+      isVice = false,
+      teamMatrix = null,
+    } = options;
+    const armHtml = isCap
+      ? '<span class="vx-std-arm is-cap" title="Captain">C</span>'
+      : isVice
+        ? '<span class="vx-std-arm is-vice" title="Vice-Captain">V</span>'
+        : '';
+    const displayName = p?.web_name || p?.name || 'Player';
+    const scoreVal = pcpCardScoreValue(p, gw, mode);
+    const scoreText = pcpFormatScore(scoreVal, mode);
+    const showStrip = mode === 'plan' || mode === 'standard';
+    const showBottomXpts = mode === 'plan';
+
+    let stripHtml = '';
+    if (showStrip) {
+      const gws3 = pcpBuildNextThreeGws(
+        p,
+        gw,
+        weekNumbers,
+        (pl, g) => pcpResolveWeek(pl, g, teamMatrix),
+        (pl, g) => pcpResolveGwXpts(pl, g)
+      );
+      stripHtml = `<div class="vx-std-fdr3">${gws3.map(cell => `
+        <div class="vx-std-gwcell" title="${vxEsc(cell.title)}">
+          <div class="vx-std-fdrbox ${vxEsc(cell.fdrClass)}">
+            <span class="vx-opp-full">${vxEsc(cell.oppFull)}</span>
+            <span class="vx-opp-abbr">${vxEsc(cell.oppAbbr)}</span>
+          </div>
+          ${showBottomXpts ? `<div class="vx-std-gwxp">${vxEsc(cell.xptsText)}</div>` : ''}
+        </div>`).join('')}</div>`;
+    }
+
+    return `<button type="button" class="vx-std-card" data-vx-pcp-pid="${Number(p?.id) || 0}" aria-label="${vxEsc(displayName)} card preview">
+      <div class="vx-std-top">
+        ${pcpCrestHtml(p)}
+        ${armHtml}
+        ${pcpPortraitHtml(p)}
+      </div>
+      <div class="vx-std-name">${vxEsc(displayName)}</div>
+      <div class="vx-std-score">${vxEsc(scoreText)}</div>
+      ${stripHtml}
+    </button>`;
+  }
+
+  async function ensurePreviewPoolLoaded() {
+    if (previewCardState.poolLoaded || previewCardState.poolLoading) return;
+    previewCardState.poolLoading = true;
+    try {
+      const res = await fetch('/api/players?horizon=6');
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data?.players) && data.players.length) {
+          previewCardState.pool = data.players;
+          previewCardState.poolLoaded = true;
+          syncPitchCardPreview();
+        }
+      }
+    } catch (_e) {
+    } finally {
+      previewCardState.poolLoading = false;
+    }
+  }
+
+  function syncPitchCardPreview() {
+    const root = document.getElementById('manualplan');
+    if (!root) return;
+
+    const st = typeof window.state !== 'undefined' ? window.state : null;
+    const mp = typeof window.MP !== 'undefined' ? window.MP : null;
+    const resolved = pcpResolvePreviewSquad(st, mp, previewCardState.pool || window._vxCompactDb);
+
+    if (!resolved && !previewCardState.poolLoaded) {
+      void ensurePreviewPoolLoaded();
+    }
+
+    let host = document.getElementById('vxPitchCardPreview');
+    if (!host) {
+      host = document.createElement('section');
+      host.id = 'vxPitchCardPreview';
+      host.setAttribute('aria-label', 'Standardized Pitch Card Design Preview');
+    }
+    if (host.parentElement !== root || root.firstElementChild !== host) {
+      root.prepend(host);
+    }
+
+    const modeMeta = {
+      plan: {
+        title: 'Plan Tab Pitch (3-GW Color FDR + xPts)',
+        desc: 'Top strip: canonical color-filled FDR boxes · Bottom row: projected xPts for the next 3 GWs.',
+      },
+      home: {
+        title: 'Home Tab Pitch (Clean Points / Score Only)',
+        desc: 'Clean graphic with club badge, C/V armband, portrait, name, and score/points only.',
+      },
+      standard: {
+        title: 'Standard / Rival Tracker Card (3-GW Color FDR)',
+        desc: 'Displays xPts on the card with canonical color-filled 3-GW FDR cells directly below.',
+      },
+    };
+
+    const collapsed = previewCardState.collapsed;
+    if (!resolved) {
+      host.innerHTML = `<div class="vx-pcp-head">
+        <div class="vx-pcp-titlewrap">
+          <strong>Standardized Pitch Card Preview (Awaiting Approval)</strong>
+          <span>Loading live VORTEX player &amp; fixture feed…</span>
+        </div>
+        <div class="vx-pcp-tools">
+          <button type="button" class="vx-pcp-toggle" data-vx-pcp-collapse>${collapsed ? 'Show Card Preview' : 'Hide Preview'}</button>
+        </div>
+      </div>`;
+      host.querySelector('[data-vx-pcp-collapse]')?.addEventListener('click', () => {
+        previewCardState.collapsed = !previewCardState.collapsed;
+        syncPitchCardPreview();
+      });
+      return;
+    }
+
+    const tm = st?.teamMatrix || null;
+    const capPlayer = resolved.xi.find(p => +p.id === resolved.capId) || resolved.xi.find(p => p.position === 'FWD') || resolved.xi[0];
+    const vicePlayer = resolved.xi.find(p => +p.id === resolved.viceId) || resolved.xi.find(p => p.position === 'MID' && +p.id !== +capPlayer?.id) || resolved.xi[1] || capPlayer;
+    const thirdPlayer = resolved.xi.find(p => p.position === 'DEF' && +p.id !== +capPlayer?.id && +p.id !== +vicePlayer?.id) || resolved.xi[2] || capPlayer;
+
+    const benchLabels = ['GKP', '1', '2', '3'];
+    const rowsHtml = ['GK', 'DEF', 'MID', 'FWD'].map(pos => {
+      const list = resolved.xiByPos[pos] || [];
+      if (!list.length) return '';
+      return `<div class="vx-std-row">${list.map(pl => pcpRenderCardHtml(pl, {
+        gw: resolved.gw,
+        weekNumbers: resolved.weekNumbers,
+        mode: previewCardState.mode,
+        isCap: +pl.id === resolved.capId,
+        isVice: +pl.id === resolved.viceId,
+        teamMatrix: tm,
+      })).join('')}</div>`;
+    }).join('');
+
+    const benchHtml = resolved.bench.slice(0, 4).map((pl, idx) => `
+      <div class="vx-std-benchslot">
+        <span class="vx-std-benchlbl">${benchLabels[idx] || String(idx)}</span>
+        ${pcpRenderCardHtml(pl, {
+          gw: resolved.gw,
+          weekNumbers: resolved.weekNumbers,
+          mode: previewCardState.mode,
+          isCap: +pl.id === resolved.capId,
+          isVice: +pl.id === resolved.viceId,
+          teamMatrix: tm,
+        })}
+      </div>`).join('');
+
+    host.innerHTML = `
+      <div class="vx-pcp-head">
+        <div class="vx-pcp-titlewrap">
+          <strong>Standardized Pitch Card Design Preview (GW${vxEsc(resolved.gw)})</strong>
+          <span>${vxEsc(resolved.sourceLabel)} · ${vxEsc(modeMeta[previewCardState.mode]?.desc || '')}</span>
+        </div>
+        <div class="vx-pcp-tools">
+          <div class="vx-pcp-seg" role="tablist" aria-label="Pitch card mode">
+            <button type="button" class="${previewCardState.mode === 'plan' ? 'is-on' : ''}" data-vx-pcp-mode="plan">Plan (FDR + xPts)</button>
+            <button type="button" class="${previewCardState.mode === 'home' ? 'is-on' : ''}" data-vx-pcp-mode="home">Home (Score)</button>
+            <button type="button" class="${previewCardState.mode === 'standard' ? 'is-on' : ''}" data-vx-pcp-mode="standard">Rivals (3-GW FDR)</button>
+          </div>
+          <div class="vx-pcp-seg" role="group" aria-label="Pitch width preview">
+            <button type="button" class="${!previewCardState.mobileSim ? 'is-on' : ''}" data-vx-pcp-width="desktop">Desktop</button>
+            <button type="button" class="${previewCardState.mobileSim ? 'is-on' : ''}" data-vx-pcp-width="mobile">Mobile 390px</button>
+          </div>
+          <button type="button" class="vx-pcp-toggle" data-vx-pcp-collapse>${collapsed ? 'Show Card Preview' : 'Hide Preview'}</button>
+        </div>
+      </div>
+      ${collapsed ? '' : `
+      <div class="vx-pcp-body">
+        <div class="vx-pcp-trio">
+          <div class="vx-pcp-variant">
+            <div class="vx-pcp-vlabel"><b>1. Plan Card</b><span>3-GW Color FDR + xPts</span></div>
+            <div class="vx-pcp-turfchip">
+              ${pcpRenderCardHtml(capPlayer, { gw: resolved.gw, weekNumbers: resolved.weekNumbers, mode: 'plan', isCap: true, teamMatrix: tm })}
+            </div>
+          </div>
+          <div class="vx-pcp-variant">
+            <div class="vx-pcp-vlabel"><b>2. Home Card</b><span>Clean Score Only</span></div>
+            <div class="vx-pcp-turfchip">
+              ${pcpRenderCardHtml(vicePlayer, { gw: resolved.gw, weekNumbers: resolved.weekNumbers, mode: 'home', isVice: true, teamMatrix: tm })}
+            </div>
+          </div>
+          <div class="vx-pcp-variant">
+            <div class="vx-pcp-vlabel"><b>3. Standard / Rivals</b><span>xPts + 3-GW Color FDR</span></div>
+            <div class="vx-pcp-turfchip">
+              ${pcpRenderCardHtml(thirdPlayer, { gw: resolved.gw, weekNumbers: resolved.weekNumbers, mode: 'standard', teamMatrix: tm })}
+            </div>
+          </div>
+        </div>
+        <div class="vx-std-pitchwrap ${previewCardState.mobileSim ? 'is-mobile-sim' : ''}">
+          <div class="vx-std-pitch">
+            <div class="vx-std-pitch-lines" aria-hidden="true">
+              <div class="vx-std-box-top"></div>
+              <div class="vx-std-six-top"></div>
+              <div class="vx-std-half-line"></div>
+              <div class="vx-std-center-circle"></div>
+            </div>
+            ${rowsHtml}
+          </div>
+          <div class="vx-std-bench">${benchHtml}</div>
+        </div>
+      </div>`}`;
+
+    host.querySelectorAll('[data-vx-pcp-mode]').forEach(btn => btn.addEventListener('click', () => {
+      previewCardState.mode = btn.dataset.vxPcpMode || 'plan';
+      syncPitchCardPreview();
+    }));
+    host.querySelectorAll('[data-vx-pcp-width]').forEach(btn => btn.addEventListener('click', () => {
+      previewCardState.mobileSim = btn.dataset.vxPcpWidth === 'mobile';
+      syncPitchCardPreview();
+    }));
+    host.querySelector('[data-vx-pcp-collapse]')?.addEventListener('click', () => {
+      previewCardState.collapsed = !previewCardState.collapsed;
+      syncPitchCardPreview();
+    });
+    host.querySelectorAll('[data-vx-pcp-pid]').forEach(card => card.addEventListener('click', () => {
+      const pid = +card.dataset.vxPcpPid;
+      if (!pid) return;
+      if (typeof window.openPlayer === 'function') {
+        window.openPlayer(pid);
+      } else if (typeof window.mpProfile === 'function') {
+        window.mpProfile(pid, previewCardState.mode === 'home' ? 'home' : 'plan');
+      }
+    }));
+  }
+
+  function installPitchCardPreview() {
+    if (typeof window.renderManualPlan === 'function' && !window.renderManualPlan._vxPcpWrapped) {
+      const prevRenderManualPlan = window.renderManualPlan;
+      const wrappedRenderManualPlan = function () {
+        const res = prevRenderManualPlan.apply(this, arguments);
+        syncPitchCardPreview();
+        return res;
+      };
+      wrappedRenderManualPlan._vxPcpWrapped = true;
+      window.renderManualPlan = wrappedRenderManualPlan;
+    }
+
+    if (typeof window.showTab === 'function' && !window.showTab._vxPcpWrapped) {
+      const prevShowTab = window.showTab;
+      const wrappedShowTab = function (id) {
+        const res = prevShowTab.apply(this, arguments);
+        if (id === 'manualplan') syncPitchCardPreview();
+        return res;
+      };
+      wrappedShowTab._vxPcpWrapped = true;
+      window.showTab = wrappedShowTab;
+    }
+
+    if (document.getElementById('manualplan')) {
+      syncPitchCardPreview();
+    }
+  }
+
+  /* 16. Live Data Bootstrap */
   function init() {
     document.getElementById('ds-pulse-panel')?.remove();
     installCompactRenderers();
     installUnifiedPlayerModals();
     installPlanMarketPlayersUpgrade();
+    installPitchCardPreview();
     installVideosHub();
     buildDesktopSidebar();
     upgradeBottomDock();
@@ -5766,4 +6309,5 @@
     init();
   }
 })();
+
 
