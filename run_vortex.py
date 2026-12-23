@@ -55,8 +55,8 @@ _HEAD_INJECT = (
     '<link rel="preconnect" href="https://fonts.googleapis.com">'
     '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
     '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">'
-    '<link rel="stylesheet" href="/design-system.css?v=23">'
-    '<script src="/enhancements.js?v=21" defer></script>'
+    '<link rel="stylesheet" href="/design-system.css?v=25">'
+    '<script src="/enhancements.js?v=23" defer></script>'
 )
 
 
@@ -135,7 +135,7 @@ def _serve_crest(environ, start_response, code: int):
 
 def _inject_upgrade_layer(html_bytes: bytes) -> bytes:
     text = html_bytes.decode("utf-8", errors="replace")
-    text = text.replace('<meta name="theme-color" content="#061426">', '<meta name="theme-color" content="#091723">')
+    text = text.replace('<meta name="theme-color" content="#061426">', '<meta name="theme-color" content="#0A0E17">')
     if "</head>" in text and "/design-system.css" not in text:
         text = text.replace("</head>", _HEAD_INJECT + "</head>", 1)
     return text.encode("utf-8")

@@ -57,6 +57,7 @@
     solver: 'Solver',
     chips: 'Chips',
     insights: 'Insights',
+    videos: 'Videos',
     settings: 'Settings',
     __more__: 'More',
   };
@@ -76,6 +77,7 @@
     solver: 'Transfer Solver',
     chips: 'Chip Strategy Lab',
     insights: 'Season Insights',
+    videos: 'VORTEX Videos',
     settings: 'Workspace Settings',
   };
 
@@ -95,6 +97,7 @@
     solver: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v3M12 18v3M4.2 6.2l2.1 2.1M17.7 15.7l2.1 2.1M3 12h3M18 12h3M4.2 17.8l2.1-2.1M17.7 8.3l2.1-2.1"/><circle cx="12" cy="12" r="3.5"/></svg>`,
     chips: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3"/><path d="M9 9h6v6H9zM9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/></svg>`,
     insights: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><rect x="7" y="12" width="3" height="6" rx="0.8"/><rect x="12" y="8" width="3" height="10" rx="0.8"/><rect x="17" y="5" width="3" height="13" rx="0.8"/></svg>`,
+    videos: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4.5" width="19" height="15" rx="3"/><polygon points="10 9 16 12 10 15" fill="currentColor" stroke="none"/></svg>`,
     settings: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>`,
     __more__: `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="6" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="18" cy="12" r="2"/></svg>`,
   };
@@ -163,7 +166,7 @@
     };
 
     const primaryIds = PRIMARY_ORDER;
-    const secondaryIds = ['minileague', 'ownership', 'prices', 'injuries', 'press', 'solver', 'chips', 'insights', 'settings'];
+    const secondaryIds = ['videos', 'minileague', 'ownership', 'prices', 'injuries', 'press', 'solver', 'chips', 'insights', 'settings'];
 
     nav.appendChild(makeGroup('Workspace', primaryIds, true));
     nav.appendChild(makeGroup('Analytics & Tools', secondaryIds, false));
@@ -280,6 +283,30 @@
       }
       if (changedOrder) bar.appendChild(btn);
     });
+
+    let slider = bar.querySelector('.vx-dock-slider');
+    if (!slider) {
+      slider = document.createElement('span');
+      slider.className = 'vx-dock-slider';
+      slider.setAttribute('aria-hidden', 'true');
+      bar.prepend(slider);
+    }
+    const activeBtn = bar.querySelector('button.tab.active');
+    if (activeBtn && bar.offsetWidth > 0) {
+      const left = activeBtn.offsetLeft;
+      const width = activeBtn.offsetWidth;
+      if (slider.dataset.vxLeft !== String(left) || slider.dataset.vxWidth !== String(width) || slider.dataset.vxVis !== '1') {
+        slider.dataset.vxLeft = String(left);
+        slider.dataset.vxWidth = String(width);
+        slider.dataset.vxVis = '1';
+        slider.style.width = `${width}px`;
+        slider.style.transform = `translate3d(${left}px, 0, 0)`;
+        slider.style.opacity = '1';
+      }
+    } else if (slider.dataset.vxVis !== '0') {
+      slider.dataset.vxVis = '0';
+      slider.style.opacity = '0';
+    }
   }
 
   /* 6. Symbolic FDR & Refresh buttons right after ‹ Gameweek X › */
@@ -429,7 +456,10 @@
 
   /* 10. Keep enhancements alive across SPA re-renders */
   function observeUI() {
-    window.addEventListener('resize', syncPitchScheduleHeight, { passive: true });
+    window.addEventListener('resize', () => {
+      syncPitchScheduleHeight();
+      upgradeBottomDock();
+    }, { passive: true });
     setInterval(syncLiveNetRankTone, 1000);
     if (!('MutationObserver' in window)) return;
     let rafPending = false;
@@ -442,11 +472,13 @@
         running = true;
         try {
           upgradeBottomDock();
+          upgradeMoreMenuDrawer();
           injectNavSymbols();
           ensureHomeSharePlacement();
           syncWorkspaceState();
           syncLiveNetRankTone();
           syncPitchScheduleHeight();
+          enhanceHomeOverview();
         } finally {
           running = false;
         }
@@ -594,7 +626,18 @@
       if (st && !st.playerDb?.length) st.playerDb = vs.rows;
       return vs.rows;
     }
-    if (root) root.innerHTML = `<div class="vx-compact-panel"><p class="tiny">Loading official Premier League data…</p></div>`;
+    if (root) {
+      root.innerHTML = `<div class="vx-skel-panel" aria-busy="true" aria-label="Loading Premier League data">
+        <div class="vx-skeleton vx-skel-bar"></div>
+        ${Array.from({ length: 7 }, () => `<div class="vx-skel-row">
+          <i class="vx-skeleton is-circle"></i>
+          <i class="vx-skeleton"></i>
+          <i class="vx-skeleton"></i>
+          <i class="vx-skeleton"></i>
+          <i class="vx-skeleton"></i>
+        </div>`).join('')}
+      </div>`;
+    }
     let db = null;
     if (typeof window.ensurePlayerDb === 'function') {
       db = await window.ensurePlayerDb().catch(() => null);
@@ -3634,6 +3677,7 @@
                 <button type="button" class="vx-cmp-editbtn" id="vxCmpEditCustom">✎ Edit</button>
               </div>
 
+              ${vxBuildCompareRadarHtml(activeEntries, pos)}
               <div class="vx-cmp-stats">${statRowsHtml}</div>
               ${gwChartHtml}
               ${fixturesHtml}
@@ -3871,22 +3915,13 @@
 
         const statCards = getProfilePositionCards(p, profileData, statMode);
 
-        // Last 6 GW points chart
-        const last6 = history.slice(-6);
-        const maxBar = Math.max(1, ...last6.map(r => Math.abs(nVal(r.total_points) ?? 0)));
-        const chartHtml = last6.length
-          ? `<div class="vx-prof-chart">
-              ${last6.map(r => {
-                const pts = nVal(r.total_points) ?? 0;
-                const h = Math.max(8, Math.round((Math.abs(pts) / maxBar) * 86));
-                return `<div class="vx-prof-barcol">
-                  <span class="vx-prof-barval">${pts} pts</span>
-                  <div class="vx-prof-barfill ${pts < 0 ? 'is-neg' : ''}" style="height:${h}px"></div>
-                  <span class="vx-prof-barlbl">${vxEsc(r.round)}</span>
-                </div>`;
-              }).join('')}
-            </div>`
-          : `<p class="tiny" style="text-align:center;margin:28px 0">${loading ? 'Loading gameweek history…' : 'No recent gameweek match history returned'}</p>`;
+        // Interactive Last 8 GW Points + Form Trend SVG Chart
+        const lastSeries = history.slice(-8);
+        const chartHtml = lastSeries.length
+          ? vxBuildProfileTrendHtml(lastSeries)
+          : (loading
+            ? `<div class="vx-skeleton vx-skel-chart" aria-label="Loading gameweek form chart"></div>`
+            : `<p class="tiny" style="text-align:center;margin:28px 0">No recent gameweek match history returned</p>`);
 
         // GW Transfers card
         const trIn = nVal(profileData?.transfers_in ?? p.transfers_in_event) ?? 0;
@@ -4027,13 +4062,14 @@
                     <span>${fx.fdr != null ? Number(fx.fdr).toFixed(1) : '—'}</span>
                   </div>
                   <div class="vx-prof-fdrcard-opp">
-                    ${fx.oppShort ? `<img src="${vxEsc(getBadgeUrl(fx.oppShort))}" alt="">` : ''}
+                    ${fx.oppShort ? `<img src="${vxEsc(getBadgeUrl(fx.oppShort))}" alt="" loading="lazy" decoding="async">` : ''}
                     <span>${vxEsc(fx.oppShortLabel)}</span>
                   </div>
                   <div class="vx-prof-fdrcard-xp">xPts ${fx.xpts !== null ? fx.xpts.toFixed(1) : '—'}</div>
                 </div>
               `).join('') || '<p class="tiny" style="margin:6px 0">No upcoming fixtures loaded</p>'}
             </div>
+            ${upcoming.length ? vxBuildFdrBarStripHtml(upcoming) : ''}
           </div>
         `;
 
@@ -4077,6 +4113,7 @@
               <h3>MARKET &amp; PRICE TRENDS</h3>
               <span class="tiny">Price ${vxEsc(vxMoney(p.price_tenths))} · Owned ${p.selected_by_percent != null ? p.selected_by_percent.toFixed(1) + '%' : '—'}</span>
             </div>
+            ${history.length ? vxBuildMarketNetSvgHtml(history.slice(-10)) : (loading ? `<div class="vx-skeleton vx-skel-chart" style="margin-bottom:10px"></div>` : '')}
             <div class="vx-prof-tblwrap">
               <table class="vx-prof-tbl">
                 <thead><tr>
@@ -4133,6 +4170,7 @@
         `;
 
         wireImageFallbacks(card);
+        wireProfileChartTooltips(card);
         card.querySelector('[data-vx-close="profile"]')?.addEventListener('click', () => closeOverlayById('vxPlayerProfileOverlay'));
         card.querySelector('#vxProfToActions')?.addEventListener('click', () => {
           closeOverlayById('vxPlayerProfileOverlay');
@@ -5139,12 +5177,525 @@
     }
   }
 
-  /* 13. Live Data Bootstrap */
+  /* ==========================================================================
+     13. Theme-Aware Interactive SVG Charts & Sparklines
+     ========================================================================== */
+  function vxChartNum(v) {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : null;
+  }
+
+  function vxBuildProfileTrendHtml(series) {
+    const ptsArr = series.map(r => ({
+      gw: r.round,
+      pts: Number(r.total_points ?? 0) || 0,
+      mins: Number(r.minutes ?? 0) || 0,
+      opp: `${r.opponent || '—'} ${r.was_home ? '(H)' : '(A)'}`,
+      xgi: r.expected_goal_involvements != null ? Number(r.expected_goal_involvements).toFixed(2) : '—',
+    }));
+    const w = 320;
+    const h = 136;
+    const padL = 22;
+    const padR = 10;
+    const padT = 18;
+    const padB = 22;
+    const plotW = w - padL - padR;
+    const plotH = h - padT - padB;
+    const maxPts = Math.max(4, ...ptsArr.map(d => Math.abs(d.pts)));
+    const bw = Math.max(12, Math.min(24, plotW / Math.max(1, ptsArr.length) - 8));
+    const step = plotW / Math.max(1, ptsArr.length);
+
+    // 3-GW rolling trend polyline
+    const rollPoints = ptsArr.map((d, i) => {
+      const slice = ptsArr.slice(Math.max(0, i - 2), i + 1);
+      const avg = slice.reduce((a, b) => a + b.pts, 0) / slice.length;
+      const cx = padL + i * step + step / 2;
+      const cy = padT + plotH - (Math.max(0, avg) / maxPts) * plotH;
+      return `${cx.toFixed(1)},${cy.toFixed(1)}`;
+    }).join(' ');
+
+    const gridYs = [0, 0.5, 1].map(f => ({
+      y: padT + plotH - f * plotH,
+      lbl: Math.round(maxPts * f),
+    }));
+
+    return `<div class="vx-chart-wrap" data-vx-trend-wrap>
+      <div class="vx-svg-tooltip" data-vx-trend-tip></div>
+      <svg class="vx-svg-chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="Recent gameweek points and rolling trend">
+        <defs>
+          <linearGradient id="vxProfBarGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#22D3EE"/>
+            <stop offset="100%" stop-color="#0284C7"/>
+          </linearGradient>
+        </defs>
+        <g class="vx-svg-grid">
+          ${gridYs.map(g => `<line x1="${padL}" y1="${g.y.toFixed(1)}" x2="${w - padR}" y2="${g.y.toFixed(1)}"/>
+            <text class="vx-svg-label" x="${padL - 4}" y="${(g.y + 3).toFixed(1)}" text-anchor="end">${g.lbl}</text>`).join('')}
+        </g>
+        ${ptsArr.map((d, i) => {
+          const cx = padL + i * step + step / 2;
+          const barH = Math.max(4, (Math.max(0, d.pts) / maxPts) * plotH);
+          const x = cx - bw / 2;
+          const y = padT + plotH - barH;
+          const tip = `GW${d.gw} ${d.opp} · ${d.pts} pts (${d.mins}' · xGI ${d.xgi})`;
+          return `<g class="vx-svg-bar" tabindex="0" data-vx-tip="${vxEsc(tip)}">
+            <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${barH.toFixed(1)}" rx="5" fill="${d.pts >= 8 ? '#10B981' : d.pts <= 1 ? '#64748B' : 'url(#vxProfBarGrad)'}"/>
+            <text class="vx-svg-val" x="${cx.toFixed(1)}" y="${(y - 5).toFixed(1)}" text-anchor="middle">${d.pts}</text>
+            <text class="vx-svg-label" x="${cx.toFixed(1)}" y="${h - 6}" text-anchor="middle">${vxEsc(d.gw)}</text>
+          </g>`;
+        }).join('')}
+        ${ptsArr.length >= 2 ? `<polyline fill="none" stroke="#F59E0B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" points="${rollPoints}"/>` : ''}
+      </svg>
+    </div>`;
+  }
+
+  function vxBuildFdrBarStripHtml(upcoming) {
+    return `<div class="vx-fdr-bars" aria-label="Fixture difficulty intensity and projected points">
+      ${upcoming.slice(0, 5).map(fx => {
+        const fdr = vxChartNum(fx.fdr);
+        const pct = fdr !== null ? Math.max(18, Math.min(100, Math.round((fdr / 5) * 100))) : 25;
+        const fill = fdr === null ? '#64748B' : fdr <= 2.6 ? '#10B981' : fdr <= 3.5 ? '#0EA5E9' : fdr <= 4.0 ? '#94A3B8' : '#EF4444';
+        return `<div class="vx-fdr-barcell" title="GW${vxEsc(fx.gw)}: FDR ${fdr !== null ? fdr.toFixed(1) : '—'} · xPts ${fx.xpts !== null ? fx.xpts.toFixed(1) : '—'}">
+          <div class="vx-fdr-barrail"><div class="vx-fdr-barfill" style="height:${pct}%;background:${fill}"></div></div>
+          <small>GW${vxEsc(fx.gw)} · ${fx.xpts !== null ? fx.xpts.toFixed(1) : '—'}</small>
+        </div>`;
+      }).join('')}
+    </div>`;
+  }
+
+  function vxBuildMarketNetSvgHtml(history) {
+    const rows = history.map(r => ({ gw: r.round, net: Number(r.transfers_balance ?? 0) || 0 }));
+    if (!rows.length) return '';
+    const w = 520;
+    const h = 112;
+    const padX = 20;
+    const midY = 54;
+    const maxAbs = Math.max(100, ...rows.map(r => Math.abs(r.net)));
+    const step = (w - padX * 2) / Math.max(1, rows.length);
+    const bw = Math.max(12, Math.min(28, step - 8));
+    return `<div class="vx-chart-wrap" style="margin-bottom:10px">
+      <svg class="vx-svg-chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="Gameweek net transfers trend">
+        <g class="vx-svg-axis"><line x1="${padX}" y1="${midY}" x2="${w - padX}" y2="${midY}"/></g>
+        ${rows.map((r, i) => {
+          const cx = padX + i * step + step / 2;
+          const barH = Math.max(3, Math.round((Math.abs(r.net) / maxAbs) * 34));
+          const y = r.net >= 0 ? (midY - barH) : midY;
+          const fill = r.net >= 0 ? '#10B981' : '#FB7185';
+          const lbl = `${r.net >= 0 ? '+' : '-'}${Math.abs(r.net) >= 1000 ? Math.round(Math.abs(r.net) / 1000) + 'k' : Math.abs(r.net)}`;
+          return `<g>
+            <rect x="${(cx - bw / 2).toFixed(1)}" y="${y}" width="${bw.toFixed(1)}" height="${barH}" rx="4" fill="${fill}" opacity="0.9"/>
+            <text class="vx-svg-label" x="${cx.toFixed(1)}" y="${r.net >= 0 ? y - 4 : y + barH + 10}" text-anchor="middle">${lbl}</text>
+            <text class="vx-svg-label" x="${cx.toFixed(1)}" y="${h - 4}" text-anchor="middle">${vxEsc(r.gw)}</text>
+          </g>`;
+        }).join('')}
+      </svg>
+    </div>`;
+  }
+
+  function wireProfileChartTooltips(root) {
+    if (!root) return;
+    root.querySelectorAll('[data-vx-trend-wrap]').forEach(wrap => {
+      const tip = wrap.querySelector('[data-vx-trend-tip]');
+      if (!tip) return;
+      wrap.querySelectorAll('[data-vx-tip]').forEach(bar => {
+        const show = () => {
+          tip.textContent = bar.dataset.vxTip || '';
+          tip.classList.add('is-visible');
+          bar.classList.add('is-active');
+        };
+        const hide = () => {
+          tip.classList.remove('is-visible');
+          bar.classList.remove('is-active');
+        };
+        bar.addEventListener('mouseenter', show);
+        bar.addEventListener('focus', show);
+        bar.addEventListener('mouseleave', hide);
+        bar.addEventListener('blur', hide);
+      });
+    });
+  }
+
+  function vxBuildCompareRadarHtml(activeEntries, pos) {
+    if (!activeEntries || activeEntries.length < 2) return '';
+    const axes = pos === 'GK'
+      ? [
+          { key: 'total_points', label: 'Pts', get: a => a.total_points ?? 0 },
+          { key: 'saves', label: 'Saves', get: a => a.saves ?? 0 },
+          { key: 'clean_sheets', label: 'CS', get: a => a.clean_sheets ?? 0 },
+          { key: 'bonus', label: 'Bonus', get: a => a.bonus ?? 0 },
+          { key: 'total_xp5', label: '5GW xP', get: a => a.total_xp5 ?? 0 },
+        ]
+      : pos === 'DEF'
+        ? [
+            { key: 'total_points', label: 'Pts', get: a => a.total_points ?? 0 },
+            { key: 'clean_sheets', label: 'CS', get: a => a.clean_sheets ?? 0 },
+            { key: 'dc_actions', label: 'DefCon', get: a => a.dc_actions ?? 0 },
+            { key: 'expected_goal_involvements', label: 'xGI', get: a => a.expected_goal_involvements ?? 0 },
+            { key: 'total_xp5', label: '5GW xP', get: a => a.total_xp5 ?? 0 },
+          ]
+        : [
+            { key: 'total_points', label: 'Pts', get: a => a.total_points ?? 0 },
+            { key: 'expected_goal_involvements', label: 'xGI', get: a => a.expected_goal_involvements ?? 0 },
+            { key: 'threat', label: 'Threat', get: a => a.threat ?? 0 },
+            { key: 'creativity', label: 'Creativity', get: a => a.creativity ?? 0 },
+            { key: 'total_xp5', label: '5GW xP', get: a => a.total_xp5 ?? 0 },
+          ];
+
+    const cx = 128;
+    const cy = 108;
+    const rMax = 74;
+    const maxVals = axes.map(ax => Math.max(0.01, ...activeEntries.map(e => Math.max(0, Number(ax.get(e.agg)) || 0))));
+    const angleFor = (idx) => (-Math.PI / 2) + (idx * 2 * Math.PI) / axes.length;
+    const pointAt = (idx, ratio) => {
+      const ang = angleFor(idx);
+      const r = rMax * Math.max(0.08, Math.min(1, ratio));
+      return [cx + Math.cos(ang) * r, cy + Math.sin(ang) * r];
+    };
+
+    const rings = [0.33, 0.66, 1].map(ring => {
+      const pts = axes.map((_, i) => pointAt(i, ring).map(n => n.toFixed(1)).join(',')).join(' ');
+      return `<polygon points="${pts}" fill="none" stroke="var(--ds-chart-grid)" stroke-width="1"/>`;
+    }).join('');
+
+    const spokes = axes.map((ax, i) => {
+      const [px, py] = pointAt(i, 1);
+      const [lx, ly] = pointAt(i, 1.24);
+      return `<line x1="${cx}" y1="${cy}" x2="${px.toFixed(1)}" y2="${py.toFixed(1)}" stroke="var(--ds-chart-axis)" stroke-width="1"/>
+        <text class="vx-svg-label" x="${lx.toFixed(1)}" y="${(ly + 3).toFixed(1)}" text-anchor="middle">${vxEsc(ax.label)}</text>`;
+    }).join('');
+
+    const polys = activeEntries.map(e => {
+      const pts = axes.map((ax, i) => {
+        const val = Math.max(0, Number(ax.get(e.agg)) || 0);
+        return pointAt(i, val / maxVals[i]).map(n => n.toFixed(1)).join(',');
+      }).join(' ');
+      return `<polygon points="${pts}" fill="${e.accent}" fill-opacity="0.16" stroke="${e.accent}" stroke-width="2"/>`;
+    }).join('');
+
+    return `<div class="vx-radar-panel">
+      <svg class="vx-svg-chart" viewBox="0 0 256 216" role="img" aria-label="Normalized player radar profile">
+        ${rings}${spokes}${polys}
+      </svg>
+      <div class="vx-radar-legend">
+        ${activeEntries.map(e => `<div class="vx-radar-legrow">
+          <strong><i class="vx-cmp-valdot" style="background:${e.accent}"></i>${vxEsc(e.player.web_name || e.player.name)}</strong>
+          <span>${Math.round(Number(e.agg.total_points) || 0)} pts · ${e.agg.total_xp5 != null ? e.agg.total_xp5.toFixed(1) + ' xP5' : '—'}</span>
+        </div>`).join('')}
+      </div>
+    </div>`;
+  }
+
+  /* Add responsive Attack vs Clean Sheet summary chart inside #homeProj */
+  function enhanceHomeOverview() {
+    const homeProj = document.getElementById('homeProj');
+    if (!homeProj) return;
+    const hp = homeProj.querySelector('.hp');
+    if (!hp) return;
+    // Upgrade plain empty state with shimmer skeleton while bootstrapping
+    const empty = hp.querySelector('.hpEmpty');
+    if (empty && /loading live/i.test(empty.textContent || '') && !empty.dataset.vxSkel) {
+      empty.dataset.vxSkel = '1';
+      empty.innerHTML = `<div class="vx-skel-panel" style="border:none;padding:4px 0">
+        <div class="vx-skeleton vx-skel-chart"></div>
+      </div>`;
+      return;
+    }
+    if (hp.querySelector('.vx-home-chart-wrap')) return;
+    const rows = [...hp.querySelectorAll('.pgRow')].slice(0, 6);
+    if (!rows.length) return;
+    const parsed = rows.map(r => {
+      const club = r.querySelector('b')?.textContent?.trim() || '';
+      const rawVal = (r.querySelector('.v')?.textContent || '0').replace(/[^0-9.]/g, '');
+      return { club, val: Number(rawVal) || 0 };
+    }).filter(x => x.club && x.val > 0);
+    if (!parsed.length) return;
+    const maxV = Math.max(1, ...parsed.map(x => x.val));
+    const w = 360;
+    const h = 92;
+    const step = w / parsed.length;
+    const bw = Math.min(34, step - 12);
+    const chart = document.createElement('div');
+    chart.className = 'vx-home-chart-wrap';
+    chart.innerHTML = `<div class="vx-home-chart-title"><span>Top 6 GW Leaders</span><span>Visual Snapshot</span></div>
+      <svg class="vx-svg-chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="Top 6 teams chart">
+        <g class="vx-svg-grid"><line x1="8" y1="20" x2="${w - 8}" y2="20"/><line x1="8" y1="45" x2="${w - 8}" y2="45"/></g>
+        ${parsed.map((d, i) => {
+          const cx = i * step + step / 2;
+          const bh = Math.max(6, Math.round((d.val / maxV) * 52));
+          const y = 72 - bh;
+          return `<g>
+            <rect x="${(cx - bw / 2).toFixed(1)}" y="${y}" width="${bw.toFixed(1)}" height="${bh}" rx="5" fill="${i < 2 ? '#22D3EE' : '#0EA5E9'}" opacity="${i < 2 ? '0.95' : '0.78'}"/>
+            <text class="vx-svg-val" x="${cx.toFixed(1)}" y="${y - 4}" text-anchor="middle">${d.val % 1 === 0 ? d.val : d.val.toFixed(2)}</text>
+            <text class="vx-svg-label" x="${cx.toFixed(1)}" y="87" text-anchor="middle">${vxEsc(d.club)}</text>
+          </g>`;
+        }).join('')}
+      </svg>`;
+    const upd = hp.querySelector('.hpUpd');
+    if (upd) upd.insertAdjacentElement('afterend', chart);
+    else hp.appendChild(chart);
+  }
+
+  /* ==========================================================================
+     14. More Tab -> VORTEX Videos Hub (Lazy Click-to-Play Showcase)
+     ========================================================================== */
+  const VIDEO_GUIDE_CATALOG = [
+    {
+      title: 'Buy, Sell & Hold Breakdown: Navigating Double & Blank Fixtures',
+      category: 'Buy / Sell / Hold',
+      duration: '14:20',
+      published: 'Weekly Series',
+      desc: 'Evaluating transfer priorities using expected points, rolling FDR swings, and effective ownership leverage.',
+      url: 'https://www.youtube.com/@fplvortex/videos',
+    },
+    {
+      title: 'Gameweek Preview: Optimal Captaincy & Differential Targets',
+      category: 'GW Preview',
+      duration: '11:45',
+      published: 'Matchweek Brief',
+      desc: 'Final team selection walkthrough, clean-sheet odds vs attacking upside, and late team news checks.',
+      url: 'https://www.youtube.com/@fplvortex/videos',
+    },
+    {
+      title: 'Chip Strategy Blueprint: Wildcard, Bench Boost & Free Hit Windows',
+      category: 'Strategy & Chips',
+      duration: '16:10',
+      published: 'Strategy Guide',
+      desc: 'Mapping upcoming fixture turns to squeeze maximum value from your remaining chips without taking unnecessary hits.',
+      url: 'https://www.youtube.com/@fplvortex/videos',
+    },
+  ];
+
+  const videoHubState = {
+    category: 'All',
+    items: [],
+    loading: false,
+    loaded: false,
+    activeId: null,
+  };
+
+  function classifyVideoTitle(title) {
+    const t = String(title || '').toLowerCase();
+    if (/buy|sell|hold|transfer|target|differen/.test(t)) return 'Buy / Sell / Hold';
+    if (/wildcard|chip|bench boost|free hit|triple|strategy|guide/.test(t)) return 'Strategy & Chips';
+    return 'GW Preview';
+  }
+
+  function formatVideoDate(iso) {
+    if (!iso) return 'FPL VORTEX';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return String(iso);
+    return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+  }
+
+  async function ensureVideosLoaded(force = false) {
+    if (videoHubState.loading) return;
+    if (videoHubState.loaded && !force) return;
+    videoHubState.loading = true;
+    renderVideosHub();
+    try {
+      const res = await fetch('/api/youtube-latest' + (force ? '?refresh=1' : ''));
+      const json = res.ok ? await res.json() : null;
+      const apiList = Array.isArray(json?.videos) && json.videos.length
+        ? json.videos
+        : (json?.video_id ? [json] : []);
+      const valid = apiList
+        .filter(v => /^[A-Za-z0-9_-]{11}$/.test(String(v?.video_id || '')))
+        .map((v, idx) => ({
+          video_id: v.video_id,
+          title: v.title || 'FPL VORTEX Upload',
+          category: classifyVideoTitle(v.title),
+          duration: idx === 0 ? 'LATEST' : 'HD',
+          published: formatVideoDate(v.published),
+          desc: 'Official @fplvortex channel breakdown — click to stream right inside the workspace.',
+          url: `https://www.youtube.com/watch?v=${v.video_id}`,
+        }));
+      videoHubState.items = valid.length >= 3
+        ? valid
+        : [...valid, ...VIDEO_GUIDE_CATALOG.slice(0, Math.max(0, 6 - valid.length))];
+      videoHubState.loaded = true;
+    } catch (_e) {
+      videoHubState.items = [...VIDEO_GUIDE_CATALOG];
+      videoHubState.loaded = true;
+    } finally {
+      videoHubState.loading = false;
+      renderVideosHub();
+      upgradeMoreMenuDrawer();
+    }
+  }
+
+  function renderVideosHub() {
+    const root = document.getElementById('videos');
+    if (!root) return;
+
+    if (videoHubState.loading && !videoHubState.items.length) {
+      root.innerHTML = `<div class="vx-videos-shell">
+        <div class="vx-videos-hero"><div><span class="vx-videos-eyebrow">▶ FPL VORTEX CHANNEL</span><h1 class="vx-videos-title">VORTEX Video Breakdowns</h1><p class="vx-videos-sub">Buy/Sell/Hold reviews, Gameweek previews, and chip blueprints.</p></div></div>
+        <div class="vx-skel-grid">${Array.from({ length: 6 }, () => `<div class="vx-skeleton vx-skel-card"></div>`).join('')}</div>
+      </div>`;
+      return;
+    }
+
+    const cats = ['All', 'GW Preview', 'Buy / Sell / Hold', 'Strategy & Chips'];
+    const items = videoHubState.items.length ? videoHubState.items : VIDEO_GUIDE_CATALOG;
+    const filtered = videoHubState.category === 'All'
+      ? items
+      : items.filter(v => v.category === videoHubState.category);
+
+    const activeVideo = items.find(v => v.video_id && v.video_id === videoHubState.activeId) || null;
+    const stageHtml = activeVideo ? `
+      <div class="vx-videos-stage">
+        <div class="vx-videos-stage-head">
+          <strong>▶ ${vxEsc(activeVideo.title)}</strong>
+          <button type="button" class="btn" id="vxCloseVideoStage">✕ Close Player</button>
+        </div>
+        <div class="vx-videos-embed">
+          <iframe
+            src="https://www.youtube-nocookie.com/embed/${vxEsc(activeVideo.video_id)}?autoplay=1&rel=0"
+            title="${vxEsc(activeVideo.title)}"
+            loading="lazy"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+            allowfullscreen></iframe>
+        </div>
+      </div>` : '';
+
+    root.innerHTML = `<div class="vx-videos-shell">
+      <div class="vx-videos-hero">
+        <div>
+          <span class="vx-videos-eyebrow">● FPL VORTEX MEDIA HUB</span>
+          <h1 class="vx-videos-title">Buy / Sell / Hold &amp; Gameweek Videos</h1>
+          <p class="vx-videos-sub">Lightweight click-to-play video cards from @fplvortex — zero impact on initial page speed.</p>
+        </div>
+        <div class="vx-videos-actions">
+          <button type="button" class="btn" id="vxVideosRefresh">↻ Refresh Feed</button>
+          <a class="btn primary" href="https://www.youtube.com/@fplvortex/videos" target="_blank" rel="noopener noreferrer">Open YouTube ↗</a>
+        </div>
+      </div>
+
+      ${stageHtml}
+
+      <div class="vx-videos-filters" role="tablist" aria-label="Video categories">
+        ${cats.map(c => `<button type="button" class="vx-vcat-btn ${videoHubState.category === c ? 'is-on' : ''}" data-vx-vcat="${vxEsc(c)}">${vxEsc(c)}</button>`).join('')}
+      </div>
+
+      <div class="vx-videos-grid">
+        ${filtered.map((v, idx) => {
+          const hasId = /^[A-Za-z0-9_-]{11}$/.test(String(v.video_id || ''));
+          const playing = hasId && v.video_id === videoHubState.activeId;
+          const thumbSrc = hasId ? `https://i.ytimg.com/vi/${v.video_id}/hqdefault.jpg` : '';
+          return `<button type="button" class="vx-video-card ${playing ? 'is-playing' : ''}" ${hasId ? `data-vx-vid="${vxEsc(v.video_id)}"` : `data-vx-vurl="${vxEsc(v.url || 'https://www.youtube.com/@fplvortex/videos')}"`}>
+            <div class="vx-video-thumb">
+              <div class="vx-video-fallback"><b>FPL VORTEX</b><small>${vxEsc(v.category)}</small></div>
+              ${thumbSrc ? `<img src="${vxEsc(thumbSrc)}" alt="${vxEsc(v.title)}" loading="lazy" decoding="async" onerror="this.style.display='none'">` : ''}
+              <span class="vx-video-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span>
+              <span class="vx-video-dur">${vxEsc(v.duration || 'VIDEO')}</span>
+            </div>
+            <div class="vx-video-body">
+              <div class="vx-video-meta">
+                <span class="vx-video-cat">${vxEsc(v.category)}</span>
+                <span class="vx-video-date">${vxEsc(v.published || `#${idx + 1}`)}</span>
+              </div>
+              <h3 class="vx-video-name">${vxEsc(v.title)}</h3>
+              <p class="vx-video-desc">${vxEsc(v.desc)}</p>
+            </div>
+          </button>`;
+        }).join('')}
+      </div>
+    </div>`;
+
+    root.querySelector('#vxVideosRefresh')?.addEventListener('click', () => ensureVideosLoaded(true));
+    root.querySelector('#vxCloseVideoStage')?.addEventListener('click', () => {
+      videoHubState.activeId = null;
+      renderVideosHub();
+    });
+    root.querySelectorAll('[data-vx-vcat]').forEach(b => b.addEventListener('click', () => {
+      videoHubState.category = b.dataset.vxVcat;
+      renderVideosHub();
+    }));
+    root.querySelectorAll('[data-vx-vid]').forEach(card => card.addEventListener('click', () => {
+      videoHubState.activeId = card.dataset.vxVid;
+      renderVideosHub();
+      root.querySelector('.vx-videos-stage')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }));
+    root.querySelectorAll('[data-vx-vurl]').forEach(card => card.addEventListener('click', () => {
+      const url = card.dataset.vxVurl;
+      if (url) window.open(url, '_blank', 'noopener,noreferrer');
+    }));
+  }
+
+  function upgradeMoreMenuDrawer() {
+    const panel = document.getElementById('moreMenu');
+    if (!panel) return;
+    if (!panel.querySelector('[data-vx-more-feat]')) {
+      const feat = document.createElement('button');
+      feat.type = 'button';
+      feat.className = 'vx-more-video-feat';
+      feat.dataset.vxMoreFeat = '1';
+      feat.innerHTML = `<div class="vx-more-video-feat-left">
+          <span class="vx-more-video-play" aria-hidden="true">▶</span>
+          <div class="vx-more-video-copy">
+            <strong>VORTEX Videos &amp; Breakdowns</strong>
+            <small>Buy/Sell/Hold guides &amp; GW previews</small>
+          </div>
+        </div>
+        <span class="vx-more-video-arrow">Watch ›</span>`;
+      feat.addEventListener('click', () => activateTab('videos'));
+      panel.prepend(feat);
+    }
+    const latest = videoHubState.items[0];
+    const titleEl = panel.querySelector('.vx-more-video-copy strong');
+    if (latest?.title && titleEl && titleEl.textContent !== latest.title) {
+      titleEl.textContent = latest.title;
+    }
+    if (!panel.querySelector('[data-tab="videos"]')) {
+      const item = document.createElement('button');
+      item.type = 'button';
+      item.className = 'moreItem';
+      item.dataset.tab = 'videos';
+      item.setAttribute('aria-controls', 'videos');
+      item.textContent = 'Videos';
+      item.addEventListener('click', () => activateTab('videos'));
+      const firstMore = panel.querySelector('.moreItem');
+      if (firstMore) firstMore.before(item);
+      else panel.appendChild(item);
+    }
+  }
+
+  function installVideosHub() {
+    const main = document.querySelector('main.shell');
+    if (main && !document.getElementById('videos')) {
+      const sec = document.createElement('section');
+      sec.id = 'videos';
+      sec.className = 'page';
+      sec.setAttribute('aria-label', 'VORTEX Videos');
+      main.appendChild(sec);
+    }
+
+    if (typeof window.showTab === 'function' && !window.showTab._vxVideosWrapped) {
+      const origShowTab = window.showTab;
+      const wrapped = function (id) {
+        const res = origShowTab.apply(this, arguments);
+        if (id === 'videos') {
+          ensureVideosLoaded(false);
+          renderVideosHub();
+        }
+        syncWorkspaceState();
+        upgradeBottomDock();
+        return res;
+      };
+      wrapped._vxVideosWrapped = true;
+      window.showTab = wrapped;
+    }
+
+    upgradeMoreMenuDrawer();
+  }
+
+  /* 15. Live Data Bootstrap */
   function init() {
     document.getElementById('ds-pulse-panel')?.remove();
     installCompactRenderers();
     installUnifiedPlayerModals();
     installPlanMarketPlayersUpgrade();
+    installVideosHub();
     buildDesktopSidebar();
     upgradeBottomDock();
     injectNavSymbols();
@@ -5152,6 +5703,7 @@
     syncWorkspaceState();
     syncLiveNetRankTone();
     syncPitchScheduleHeight();
+    enhanceHomeOverview();
     attachKeyboardShortcuts();
     attachRipple();
     attachMetricMotion();
@@ -5159,6 +5711,17 @@
     observeUI();
     scheduleBackgroundPrefetch();
     registerServiceWorker();
+  }
+
+  if (typeof window.homeRender === 'function' && !window.homeRender._vxEnhanced) {
+    const origHomeRender = window.homeRender;
+    const wrappedHomeRender = function () {
+      const out = origHomeRender.apply(this, arguments);
+      enhanceHomeOverview();
+      return out;
+    };
+    wrappedHomeRender._vxEnhanced = true;
+    window.homeRender = wrappedHomeRender;
   }
 
   if (document.readyState === 'loading') {

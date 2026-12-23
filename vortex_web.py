@@ -138,16 +138,16 @@ PREMIUM_STYLE = r"""
    Data-cell fills, player photography, pitch art, status and action semantics
    retain their established component styles. No markup, data or JS changes. */
 :root {
-  --bg:#091723;
-  --panel:#102333;
-  --panel2:#142b3e;
-  --line:#294357;
-  --text:#f8fafc;
-  --muted:#a7bacb;
-  --vx-surface:#091723;
-  --vx-control:#142b3e;
-  --vx-control-edge:#35536a;
-  --vx-accent:#5ddce7;
+  --bg:#0A0E17;
+  --panel:#111827;
+  --panel2:#172033;
+  --line:rgba(255,255,255,0.09);
+  --text:#F1F5F9;
+  --muted:#94A3B8;
+  --vx-surface:#0A0E17;
+  --vx-control:#172033;
+  --vx-control-edge:rgba(255,255,255,0.16);
+  --vx-accent:#22D3EE;
   --vx-action:#087d60;
   --vx-blue:#205fb7;
   --vx-danger:#be2340;
@@ -155,25 +155,37 @@ PREMIUM_STYLE = r"""
   --vx-radius:10px;
   --vx-panel-radius:14px;
   --vx-gap:8px;
-  --vx-font:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;
+  --vx-font:'Plus Jakarta Sans',system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;
+}
+html[data-theme="light"]{
+  --bg:#F4F6FA;
+  --panel:#FFFFFF;
+  --panel2:#EEF2F7;
+  --line:rgba(15,23,42,0.10);
+  --text:#0F172A;
+  --muted:#475569;
+  --vx-surface:#F4F6FA;
+  --vx-control:#EEF2F7;
+  --vx-control-edge:rgba(15,23,42,0.18);
+  --vx-accent:#0284C7;
 }
 html,body{font-family:var(--vx-font);-webkit-font-smoothing:antialiased}
 body{line-height:1.4}
 button,input,select,textarea{font-family:inherit}
 button,summary,a,input,select,textarea{-webkit-tap-highlight-color:transparent}
-.top{background:var(--vx-surface);border-bottom:1px solid var(--line);box-shadow:0 4px 16px #0003}
+.top{background:var(--ds-header-bg,rgba(10,14,23,0.86));border-bottom:1px solid var(--line);box-shadow:0 4px 16px rgba(0,0,0,0.18);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
 .top .brand{align-items:center}
 .top .wordmark{letter-spacing:.055em!important;font-weight:900}
 .top .brandText small{letter-spacing:.12em!important;color:var(--muted)!important}
 .top .mp-top-title{color:var(--vx-accent);text-shadow:none}
 .top .themeSw{background:var(--vx-control);border-color:var(--vx-control-edge);border-radius:var(--vx-radius);gap:3px;padding:3px;box-shadow:none}
-html[data-theme=light] .top .themeSw{background:#edf3f7;border-color:#c0d1dd}
-html[data-theme=light] .top .themeSw button{color:#435c70}
-html[data-theme=light] .top .themeSw button.on{background:#d4e8ef;color:#105c73}
+html[data-theme=light] .top .themeSw{background:#EEF2F7;border-color:rgba(15,23,42,0.18)}
+html[data-theme=light] .top .themeSw button{color:#475569}
+html[data-theme=light] .top .themeSw button.on{background:#E0F2FE;color:#0284C7}
 .top .themeSw i{display:none}
 .top .themeSw button{display:grid;place-items:center;flex:0 0 auto;min-width:40px;width:40px;height:40px;padding:0;border-radius:8px;color:var(--muted);opacity:1;font-size:0;position:relative}
 .top .themeSw button svg{display:block;width:20px;height:20px;flex:none}
-.top #themeToggle{border:1px solid var(--vx-control-edge);border-radius:50%;background:var(--vx-control);box-shadow:0 1px 3px #0002}
+.top #themeToggle{border:1px solid var(--vx-control-edge);border-radius:50%;background:var(--vx-control);box-shadow:0 1px 3px rgba(0,0,0,0.16)}
 .top #themeToggle .vx-theme-moon{display:none}
 html[data-theme=light] .top #themeToggle .vx-theme-sun{display:none}
 html[data-theme=light] .top #themeToggle .vx-theme-moon{display:block}
@@ -185,11 +197,11 @@ html[data-theme=light] .top #themeToggle .vx-theme-moon{display:block}
  .footer #tabsBottom{display:grid;grid-template-columns:1fr 1fr 1.2fr 1.2fr 1.7fr 1fr;gap:2px}
  .footer #tabsBottom button.tab{min-width:0;padding-inline:0;text-transform:none;letter-spacing:0;font-size:clamp(8px,2.4vw,11px)!important}
 }
-.footer{background:var(--vx-surface);border-color:var(--line);box-shadow:0 -4px 18px #0003}
+.footer{background:var(--ds-dock-bg,rgba(17,24,39,0.88));border-color:var(--line);box-shadow:0 -4px 18px rgba(0,0,0,0.22);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
 .footer #tabsBottom .tab{background:var(--vx-control);border-color:var(--vx-control-edge);border-radius:var(--vx-radius);color:var(--text);font-weight:750;letter-spacing:.02em;box-shadow:none}
-.footer #tabsBottom .tab.active,.footer #tabsBottom .tab[data-tab=pitch].active{background:#164a49;border-color:var(--nav-accent,var(--vx-accent));box-shadow:inset 0 -3px var(--nav-accent,var(--vx-accent));color:#f4fff9}
+.footer #tabsBottom .tab.active,.footer #tabsBottom .tab[data-tab=pitch].active{background:var(--ds-cyan-soft,rgba(34,211,238,0.14));border-color:var(--nav-accent,var(--vx-accent));box-shadow:inset 0 -3px var(--nav-accent,var(--vx-accent));color:var(--vx-accent)}
 .page .card,#pitch .vxHomeGrid .hp,#pitch .homeSquad,#pitch .homeMatrix,#pitch .hpCard,#manualplan .mp-main,#manualplan .mp-market,#manualplan .mp-grid>.mp-fixturepanel,#players .vx-panel,#planner .tp90Landing,#planner .tp90Control,#planner .tp90Paths,#planner .tp90Market,#planner .tp90Draft,#rivals .rv-panel,#minileague .ml-panel{
-  background:var(--panel);border-color:var(--line);border-radius:var(--vx-panel-radius);box-shadow:0 3px 10px #0002
+  background:var(--panel);border-color:var(--line);border-radius:var(--vx-panel-radius);box-shadow:var(--shadow-sm,0 3px 10px rgba(0,0,0,0.16))
 }
 .page .card{padding:12px;margin-block:9px}
 .page .sectionHead,.page .hpHead,.page .mp-sectionbar,.page .vx-heading,.page .ml-heading{gap:var(--vx-gap)}
@@ -216,17 +228,17 @@ html[data-theme=light] .top #themeToggle .vx-theme-moon{display:block}
 .page .btn.primary:not(.mp-history),#rivals .btn.primary,#minileague .btn.primary{
   background:var(--vx-action);border:1px solid #2cac8a;color:#fff;box-shadow:none
 }
-#players .vx-btn.vx-on,.page .hpChip.on,.page .hpSeg button.on{background:#176f70;border-color:#57c5ca;color:#fff}
+#players .vx-btn.vx-on,.page .hpChip.on,.page .hpSeg button.on{background:var(--ds-cyan,#22D3EE);border-color:var(--ds-cyan,#22D3EE);color:#06121E}
 #manualplan .mp-plan-actions .mp-history{background:var(--vx-blue)!important;color:#fff!important}
 #manualplan .mp-plan-actions .mp-more summary{background:var(--vx-control);color:var(--text)}
-.page .btn:not(:disabled):hover,.page .iconBtn:not(:disabled):hover,#players .vx-btn:not(:disabled):hover{border-color:var(--vx-accent);box-shadow:0 0 0 1px #55dce71c}
+.page .btn:not(:disabled):hover,.page .iconBtn:not(:disabled):hover,#players .vx-btn:not(:disabled):hover{border-color:var(--vx-accent);box-shadow:0 0 0 1px var(--ds-cyan-soft,rgba(34,211,238,0.14))}
 .page .btn:disabled,.page .iconBtn:disabled,#players .vx-btn:disabled{cursor:not-allowed}
 .page .input,.page input:not([type]):not(.mp-search),.page input[type=text],.page input[type=number],.page input[type=search],.page select,.page textarea{
-  background:var(--vx-surface);color:var(--text);border-color:var(--vx-control-edge);border-radius:8px
+  background:var(--ds-bg-deep,#06090F);color:var(--text);border-color:var(--vx-control-edge);border-radius:8px
 }
 .page input::placeholder,.page textarea::placeholder{color:var(--muted)}
 .page input[type=checkbox],.page input[type=radio],.page input[type=range]{accent-color:var(--vx-accent)}
-.page .tableWrap,.page .mp-tablewrap,.page .rv-scroll,.page .ml-scroll,.page .vx-scroll{border-color:var(--line);scrollbar-color:#44657b var(--vx-surface)}
+.page .tableWrap,.page .mp-tablewrap,.page .rv-scroll,.page .ml-scroll,.page .vx-scroll{border-color:var(--line);scrollbar-color:var(--vx-control-edge) var(--vx-surface)}
 .page table{font-variant-numeric:tabular-nums}
 #pitch .vxHomeTable{font-family:var(--vx-font)}
 #pitch .vxHomeGrid .hpHead{background:var(--panel);border-color:var(--line)}
@@ -308,8 +320,8 @@ def apply_header_branding(page):
     css = """
 .top #liveBadge{display:none!important}
 .top .topActions{gap:5px!important;flex-wrap:nowrap!important;min-width:0}
-.top .vxDeadline{flex:0 0 auto;min-width:99px;box-sizing:border-box;display:grid;gap:2px;text-align:center;padding:5px 7px;border:1px solid #4ba5ae;border-radius:8px;background:linear-gradient(150deg,#193c4d,#102333);color:#f1f9ff;box-shadow:inset 0 1px 0 #ffffff22}
-.top .vxDeadline small{font-size:9px;line-height:1.05;font-weight:850;letter-spacing:.3px;color:#8debbf;white-space:nowrap}
+.top .vxDeadline{flex:0 0 auto;min-width:99px;box-sizing:border-box;display:grid;gap:2px;text-align:center;padding:5px 7px;border:1px solid var(--ds-border-control,rgba(255,255,255,0.16));border-radius:8px;background:var(--panel2);color:var(--text)}
+.top .vxDeadline small{font-size:9px;line-height:1.05;font-weight:850;letter-spacing:.3px;color:var(--ds-mint,#34D399);white-space:nowrap}
 .top .vxDeadline #vxDeadlineClock{font-size:15px;line-height:1.1;font-weight:900;font-variant-numeric:tabular-nums;white-space:nowrap}
 @media(max-width:400px){.top .vxDeadline{min-width:86px;padding:4px}.top .vxDeadline small{font-size:8px}.top .vxDeadline #vxDeadlineClock{font-size:12px}.top .topActions{gap:3px!important}}
 .top:has(.vxBrand){display:grid!important;grid-template-columns:minmax(0,225px) minmax(0,1fr) auto;grid-template-areas:"logo tagline actions";height:80px!important;min-height:0!important;padding-block:2px!important;padding-left:0!important;align-items:center;gap:6px!important;flex-wrap:nowrap!important}
@@ -590,8 +602,8 @@ function insXp(p,n){return horizonXP(p,n)}
         '<link rel="preconnect" href="https://fonts.googleapis.com">'
         '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
         '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">'
-        '<link rel="stylesheet" href="/design-system.css?v=24">'
-        '<script src="/enhancements.js?v=22" defer></script>'
+        '<link rel="stylesheet" href="/design-system.css?v=25">'
+        '<script src="/enhancements.js?v=23" defer></script>'
     )
     if '</head>' in page and '/design-system.css' not in page:
         page = page.replace('</head>', ui_head + '</head>', 1)
