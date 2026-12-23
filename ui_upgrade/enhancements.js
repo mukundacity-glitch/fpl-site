@@ -1866,7 +1866,9 @@
           closeOverlayById('vxPlayerActionOverlay');
           if (caps.mode === 'plan' && typeof window.mpReplace === 'function') {
             window.mpReplace(id);
-            setTimeout(() => document.getElementById('mpMarket')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+            if (window.innerWidth <= 1020) {
+              setTimeout(() => document.getElementById('mpMarket')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+            }
           } else if (caps.mode === 'home') {
             if (getActiveTabId() === 'players' && typeof window.beginReplace === 'function') window.beginReplace(id);
             else if (typeof window.openTransferCandidates === 'function') window.openTransferCandidates(id);
@@ -4234,6 +4236,8 @@
     function handleGlobalPlayerTrigger(target, event) {
       if (!(target instanceof Element)) return;
       if (target.closest('#vxPlayerActionOverlay, #vxPlayerProfileOverlay, #vxPlayerCompareOverlay, #vxCmpSubOverlay, #vxCmpShotOverlay')) return;
+      if (target.closest('.mp-vacant')) return;
+      if (window._vxMpLastCanceled && (Date.now() - window._vxMpLastCanceled.at) < 450 && target.closest('#manualplan .mp-pitch')) return;
       if (_getMP()?.subId && target.closest('#manualplan')) return;
       if (target.closest('button[onclick*="mpBuy"], tr[onclick*="mpBuy"], .mp-quick, .mp-add, button[onclick*="confirmReplacement"], button[onclick*="commitReplacement"], button[onclick*="tpTransferIn"], button[onclick*="applyStrategy"], a, input, select, textarea, summary, label')) return;
 
@@ -4306,7 +4310,6 @@
       sortDir: -1,
       minMins: '',
       availOnly: false,
-      limit: 40,
       statsPromise: null,
     };
 
@@ -4469,12 +4472,13 @@
     function renderGwFixtureCell(p, gw, st) {
       const wk = getMarketWeek(p, gw, st);
       const fs = wk?.fixtures || [];
-      if (!fs.length) return `<td class="vx-mp-fxcol"><span class="vx-mp-fxcell blank" title="GW${vxEsc(gw)} Blank">—</span></td>`;
+      if (!fs.length) return `<td class="vx-mp-fxcol"><span class="vx-mp-fxcell blank" title="GW${vxEsc(gw)} Blank"><span class="vx-mp-fxopp">—</span><span class="vx-mp-fxfdr">—</span></span></td>`;
       const chips = fs.map(f => {
         const r = typeof window.vortexMetricRound === 'function' ? window.vortexMetricRound(f.fdr, 1) : (num(f.fdr) !== null ? Math.round(num(f.fdr) * 10) / 10 : null);
         const opp = String(f.opp_short || '').toUpperCase();
         const ha = f.home ? 'H' : 'A';
-        return `<span class="vx-mp-fxcell ${getFdrBadgeClass(f.fdr)}" title="GW${vxEsc(gw)} · ${vxEsc(opp)} (${ha}) · FDR ${r !== null ? r.toFixed(1) : '—'}">${vxEsc(opp)}[${ha}]</span>`;
+        const fdrTxt = r !== null ? r.toFixed(1) : '—';
+        return `<span class="vx-mp-fxcell ${getFdrBadgeClass(f.fdr)}" title="GW${vxEsc(gw)} · ${vxEsc(opp)} (${ha}) · FDR ${vxEsc(fdrTxt)}"><span class="vx-mp-fxopp">${vxEsc(opp)} [${ha}]</span><span class="vx-mp-fxfdr">${vxEsc(fdrTxt)}</span></span>`;
       }).join('');
       return `<td class="vx-mp-fxcol">${chips}</td>`;
     }
@@ -4783,7 +4787,11 @@
         return (getNextGwXpts(b, w) ?? -1) - (getNextGwXpts(a, w) ?? -1);
       });
 
-      const shown = filtered.slice(0, ui.limit);
+      const pageSize = 40;
+      const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+      const currentPage = Math.max(0, Math.min(Number(mp.page) || 0, totalPages - 1));
+      mp.page = currentPage;
+      const shown = filtered.slice(currentPage * pageSize, (currentPage + 1) * pageSize);
 
       const arrowGlyph = (key) => {
         if (ui.sortKey !== key) return '<span class="vx-sort-arrow">⇅</span>';
@@ -4809,7 +4817,6 @@
         const blocked = Boolean(out && (isOwned || alreadySold || clubConflict));
         const flagIcon = p.status && p.status !== 'a' ? `<span class="vx-flag" title="${vxEsc(p.news || 'Flagged')}">⚠ </span>` : '';
         const priceFmt = p.price_tenths != null ? `£${(Number(p.price_tenths) / 10).toFixed(1)}` : '—';
-        const nxpVal = baseCols.next_xp.val(p);
         const avgVal = baseCols.fx_avg.val(p);
         const rowTitle = out
           ? (blocked ? 'Unavailable for this transfer' : `Select ${p.name} into GW${w.gw} pitch`)
@@ -4826,7 +4833,6 @@
             </div>
           </td>
           ${gws5.map(gw => renderGwFixtureCell(p, gw, st)).join('')}
-          <td class="vx-mp-statcell ${ui.sortKey === 'next_xp' ? 'vx-sorted' : ''}">${baseCols.next_xp.fmt(p, nxpVal)}</td>
           <td class="vx-mp-statcell ${ui.sortKey === 'fx_avg' ? 'vx-sorted' : ''}">${baseCols.fx_avg.fmt(p, avgVal)}</td>
           ${extraCols.map(ck => {
             const def = baseCols[ck];
@@ -4834,7 +4840,7 @@
             return `<td class="${ui.sortKey === ck ? 'vx-sorted' : ''}">${def ? def.fmt(p, v) : '—'}</td>`;
           }).join('')}
         </tr>`;
-      }).join('') || `<tr><td colspan="${3 + gws5.length + extraCols.length}" class="tiny" style="padding:18px;text-align:center">No matching players. Try resetting filters.</td></tr>`;
+      }).join('') || `<tr><td colspan="${2 + gws5.length + extraCols.length}" class="tiny" style="padding:18px;text-align:center">No matching players. Try resetting filters.</td></tr>`;
 
       const viewGroups = [
         { label: 'Players', items: ['Overview', 'Attack', 'Defence', 'Goalkeeping', 'Value'] },
@@ -4912,7 +4918,6 @@
                       <span class="vx-fx-arrow">${vxEsc(fxArrowLabel)}</span>
                     </button>
                   </th>
-                  ${thSingle('next_xp', 'xPts', `GW${w.gw}`, 'vx-mp-th-stat')}
                   ${thSingle('fx_avg', 'Avg', 'FDR', 'vx-mp-th-stat')}
                   ${extraCols.map(ck => thSingle(ck, baseCols[ck].label, baseCols[ck].sub)).join('')}
                 </tr>
@@ -4924,10 +4929,11 @@
             </table>
           </div>
 
-          ${filtered.length > shown.length || ui.limit > 40 ? `
-            <div class="vx-mp-loadmore">
-              ${filtered.length > shown.length ? `<button type="button" class="vx-btn primary" id="vxMpMore">Show 40 more (${filtered.length - shown.length} left)</button>` : ''}
-              ${ui.limit > 40 ? `<button type="button" class="vx-btn" id="vxMpCollapse" style="margin-left:6px">Top 40</button>` : ''}
+          ${filtered.length > 0 ? `
+            <div class="vx-mp-pager">
+              <button type="button" class="vx-btn vx-mp-pagebtn" id="vxMpPrev" aria-label="Previous page" ${currentPage <= 0 ? 'disabled' : ''}>‹</button>
+              <span class="vx-mp-pageind" aria-live="polite">${currentPage + 1}/${totalPages}</span>
+              <button type="button" class="vx-btn vx-mp-pagebtn" id="vxMpNext" aria-label="Next page" ${currentPage >= totalPages - 1 ? 'disabled' : ''}>›</button>
             </div>
           ` : ''}
         </div>
@@ -4955,7 +4961,7 @@
         mp.tab = ui.view === 'Price Changes' ? 'market' : ui.view === 'Injuries' ? 'injuries' : 'players';
         if (ui.view === 'Price Changes') { ui.sortKey = 'pressure'; ui.sortDir = -1; }
         else if (ui.view === 'Injuries') { ui.sortKey = 'next_xp'; ui.sortDir = -1; }
-        ui.limit = 40;
+        mp.page = 0;
         renderUpgradedMarket();
       });
 
@@ -4963,20 +4969,18 @@
         if (out) return;
         mp.pos = e.target.value;
         mp.page = 0;
-        ui.limit = 40;
         renderUpgradedMarket();
       });
 
       marketEl.querySelector('#vxMpTeam')?.addEventListener('change', (e) => {
         mp.team = e.target.value;
         mp.page = 0;
-        ui.limit = 40;
         renderUpgradedMarket();
       });
 
       marketEl.querySelector('#vxMpScope')?.addEventListener('change', (e) => {
         ui.scope = e.target.value;
-        ui.limit = 40;
+        mp.page = 0;
         renderUpgradedMarket();
       });
 
@@ -4993,7 +4997,7 @@
             ui.sortKey = k;
             ui.sortDir = (k === 'name' || k === 'news' || k === 'fx_avg') ? 1 : -1;
           }
-          ui.limit = 40;
+          mp.page = 0;
           renderUpgradedMarket();
         });
       });
@@ -5001,13 +5005,11 @@
       nextSearch?.addEventListener('input', () => {
         mp.q = nextSearch.value;
         mp.page = 0;
-        ui.limit = 40;
         renderUpgradedMarket();
       });
       marketEl.querySelector('#vxMpClearQ')?.addEventListener('click', () => {
         mp.q = '';
         mp.page = 0;
-        ui.limit = 40;
         renderUpgradedMarket();
       });
       marketEl.querySelector('#vxMpReset')?.addEventListener('click', () => {
@@ -5026,43 +5028,50 @@
         ui.availOnly = false;
         ui.sortKey = 'next_xp';
         ui.sortDir = -1;
-        ui.limit = 40;
         renderUpgradedMarket();
       });
       marketEl.querySelector('#vxMpMinMins')?.addEventListener('change', (e) => {
         ui.minMins = e.target.value;
-        ui.limit = 40;
+        mp.page = 0;
         renderUpgradedMarket();
       });
       marketEl.querySelector('#vxMpMaxPrice')?.addEventListener('change', (e) => {
         const val = num(e.target.value);
         mp.maxPrice = val !== null ? Math.round(val * 10) : 200;
-        ui.limit = 40;
+        mp.page = 0;
         renderUpgradedMarket();
       });
       marketEl.querySelector('#vxMpMaxOwn')?.addEventListener('change', (e) => {
         const val = num(e.target.value);
         mp.maxOwn = val !== null ? Math.max(0, Math.min(100, val)) : 100;
-        ui.limit = 40;
+        mp.page = 0;
         renderUpgradedMarket();
       });
       marketEl.querySelector('#vxMpAvailOnly')?.addEventListener('change', (e) => {
         ui.availOnly = e.target.checked;
-        ui.limit = 40;
+        mp.page = 0;
         renderUpgradedMarket();
       });
       marketEl.querySelector('#vxMpWithinBudget')?.addEventListener('change', (e) => {
         mp.withinBudget = e.target.checked;
-        ui.limit = 40;
+        mp.page = 0;
         renderUpgradedMarket();
       });
-      marketEl.querySelector('#vxMpMore')?.addEventListener('click', () => {
-        ui.limit += 40;
-        renderUpgradedMarket();
+      marketEl.querySelector('#vxMpPrev')?.addEventListener('click', () => {
+        if (mp.page > 0) {
+          mp.page -= 1;
+          renderUpgradedMarket();
+          const sc = marketEl.querySelector('.vx-mp-scroll');
+          if (sc) sc.scrollTop = 0;
+        }
       });
-      marketEl.querySelector('#vxMpCollapse')?.addEventListener('click', () => {
-        ui.limit = 40;
-        renderUpgradedMarket();
+      marketEl.querySelector('#vxMpNext')?.addEventListener('click', () => {
+        if (mp.page < totalPages - 1) {
+          mp.page += 1;
+          renderUpgradedMarket();
+          const sc = marketEl.querySelector('.vx-mp-scroll');
+          if (sc) sc.scrollTop = 0;
+        }
       });
 
       const activateRow = (row, e) => {

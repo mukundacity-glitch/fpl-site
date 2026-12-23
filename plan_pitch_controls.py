@@ -75,7 +75,7 @@ def apply(page):
     )
     once(
         '''${['WC','FH','BB','TC'].map(c=>{let unavailable=(locked[c]||[]).some(g=>(g<=19)===(w.gw<=19))||Object.entries(other).some(([g,s])=>+g!==w.gw&&(+g<=19)===(w.gw<=19)&&s.chip===c);return `<button class="btn ${w.chip===c?'primary':''}" ${unavailable?'disabled':''} onclick="mpChip('${c}')" title="${CHIP_NAMES[c]}">${c}</button>`}).join('')}</div><button class="btn" onclick="MP.pitchList=!MP.pitchList;renderManualPlan()" title="Toggle squad list">${MP.pitchList?'▦':'☰'}</button></div>''',
-        '''${['WC','FH','BB','TC'].map(c=>{let unavailable=(locked[c]||[]).some(g=>(g<=19)===(w.gw<=19))||Object.entries(other).some(([g,s])=>+g!==w.gw&&(+g<=19)===(w.gw<=19)&&s.chip===c);return `<button type="button" class="btn mp-chip-btn ${w.chip===c?'primary':''}" ${unavailable?'disabled':''} onclick="mpChip('${c}')" title="${CHIP_NAMES[c]}" aria-label="${CHIP_NAMES[c]}"><img class="mp-chip-icon" src="/assets/chips/${c}.png" alt="${c}" loading="lazy"></button>`}).join('')}</div><div class="mp-week-actions"><button type="button" class="btn mp-auto-opt-btn" onclick="mpAutoOptimize()" ${MP.loading?'disabled':''} title="Auto-optimize starting XI, captaincy and bench for GW${w.gw} using VORTEX xPts">⚡ Optimize</button><span class="mp-plan-share-slot"></span></div></div>''',
+        '''${['WC','FH','BB','TC'].map(c=>{let unavailable=(locked[c]||[]).some(g=>(g<=19)===(w.gw<=19))||Object.entries(other).some(([g,s])=>+g!==w.gw&&(+g<=19)===(w.gw<=19)&&s.chip===c);return `<button type="button" class="btn mp-chip-btn ${w.chip===c?'primary':''}" ${unavailable?'disabled':''} onclick="mpChip('${c}')" title="${CHIP_NAMES[c]}" aria-label="${CHIP_NAMES[c]}"><img class="mp-chip-icon" src="/assets/chips/${c}.png" alt="${c}" loading="lazy"></button>`}).join('')}</div><div class="mp-week-actions"><button type="button" class="btn mp-auto-opt-btn" onclick="mpAutoOptimize()" ${MP.loading?'disabled':''} title="Auto-optimize starting XI, captaincy and bench for GW${w.gw} using VORTEX xPts">⚡ OPTIMIZE</button><span class="mp-plan-share-slot"></span></div></div>''',
     )
 
     # Replace strip + source bar with crisp 4K GW strip & status ribbon.
@@ -146,12 +146,8 @@ def apply(page):
         + page[end:]
     )
 
-    # Transfer summary stays with pitch; full-width 5-game FDR panel spans bottom of workspace.
-    once("${mpTransferSummary(w)}${mpFixturePanel(w)}", "${mpTransferSummary(w)}")
-    once(
-        'onclick="mpPage(1)">Next ›</button></div></section></div></div>',
-        'onclick="mpPage(1)">Next ›</button></div></section>${mpFixturePanel(w)}</div></div>',
-    )
+    # Remove bottom pitch transfer summary and Fixture Table panel from Plan view.
+    once("${mpTransferSummary(w)}${mpFixturePanel(w)}", "")
 
     # Extend Home mode-tab styling to the Plan fixture header only.
     import re
@@ -222,10 +218,22 @@ CSS = r'''
 
 JS = r'''
 // Reuse original Plan pitch, imagery and swap/transfer logic.
-const mpOriginalCard=mpCard,mpOriginalPlayer=mpPlayer;
+const mpOriginalCard=mpCard,mpOriginalPlayer=mpPlayer,mpOriginalCancelReplace=mpCancelReplace,mpOriginalPitchTap=mpPitchTap;
+mpCancelReplace=function(){
+ const prevOut=MP.out;
+ window._vxMpLastCanceled=prevOut?{id:prevOut,at:Date.now()}:null;
+ if(typeof mpOriginalCancelReplace==='function')mpOriginalCancelReplace();
+};
+mpPitchTap=function(id){
+ if(window._vxMpLastCanceled&&window._vxMpLastCanceled.id===id&&(Date.now()-window._vxMpLastCanceled.at)<450)return;
+ return mpOriginalPitchTap(id);
+};
 mpCard=function(p,w,bench=-1){
+ if(MP.out===p.id){
+  return '<div class="mp-pitchslot"><button type="button" class="mp-person mp-vacant" data-mp-vacant="'+p.id+'" onclick="event.preventDefault();event.stopPropagation();mpCancelReplace()" ondblclick="event.preventDefault();event.stopPropagation();mpCancelReplace()" aria-label="Cancel transfer and restore '+esc(p.name)+'"><small>'+(bench>=0?'BENCH '+(bench+1):esc(p.position))+'</small><strong>＋</strong><span>'+esc(p.name)+'</span><small>Click to restore</small></button></div>';
+ }
  const card=mpOriginalCard(p,w,bench);
- if(MP.out===p.id||MP.subId)return card;
+ if(MP.subId)return card;
  return '<div class="mp-pitchslot">'+card+
  '<button type="button" class="mp-quick mp-quick-out" aria-label="Transfer out '+esc(p.name)+'" onclick="event.stopPropagation();mpReplace('+p.id+')">×</button>'+
  '<button type="button" class="mp-quick mp-quick-switch" aria-label="Switch '+esc(p.name)+'" onclick="event.stopPropagation();mpSwapMenu('+p.id+')">⇄</button></div>'
@@ -318,13 +326,7 @@ function mpMoveRow(m,kind,index){
  const transfer=kind==='transfer',label=transfer?'Undo transfer ':'Undo switch ';
  return '<div class="mp-transfer-row" data-mp-move="'+kind+'"><span class="mp-transfer-out">'+esc(m.out)+(transfer?' <span class="mp-transfer-price">'+money(m.out_price)+'</span>':'')+'</span><span aria-hidden="true">→</span><span class="mp-transfer-in">'+esc(m.in)+(transfer?' <span class="mp-transfer-price">'+money(m.in_price)+'</span>':'')+'</span><button type="button" class="mp-transfer-reset" aria-label="'+label+esc(m.out)+' to '+esc(m.in)+'" onclick="'+(transfer?'mpUndoTransfer('+m.out_id+')':'mpUndoSwitch('+index+')')+'">×</button></div>'
 }
-mpTransferSummary=function(w){
- const chains=mpTransferChains(w),step=MP.draft.steps[w.gw]||{},by=Object.fromEntries(w.players.map(p=>[p.id,p])),switches=(step.switches||[]).map((m,i)=>by[m.out]&&by[m.in]?mpMoveRow({out:by[m.out].name,in:by[m.in].name},'switch',i):'').join(''),changes=[step.xi&&!switches?'Lineup updated':'',step.cap!=null||step.vice!=null?'Captaincy updated':'',w.chip?CHIP_NAMES[w.chip]:''].filter(Boolean);
- const rows=chains.map(m=>mpMoveRow(m,'transfer')).join('')+switches;
- return '<section class="mp-moves mp-transfer-summary" aria-live="polite"><div class="mp-transfer-heading"><b>GW'+w.gw+' TRANSFERS &amp; SWITCHES</b><span class="'+(w.hits?'mp-hit':'mp-positive')+'">'+w.remainingFt+' FT left · '+w.nextFt+' next GW'+(w.hits?' · −'+4*w.hits+' pts':'')+'</span></div>'+
- (rows?'<div class="mp-transfer-pills">'+rows+'</div>':'<div class="mp-roll">'+(MP.out?'Replacement pending':w.chip==='WC'||w.chip==='FH'?'No transfers yet · chip active':'No transfers / roll')+'</div>')+
- (changes.length?'<small class="mp-plan-changes">'+esc(changes.join(' · '))+'</small>':'')+(w.chip==='FH'?'<small>Free Hit squad reverts next week.</small>':'')+'</section>'
-};
+mpTransferSummary=function(){return ''};
 document.addEventListener('click',e=>{
  if(!(e.target instanceof Element)||e.target.closest('.mp-infobtn'))return;
  const row=e.target.closest('#manualplan.active #mpRows tr[data-mp-buy]');
@@ -495,46 +497,19 @@ function mpFxHeader(key,label,w){
  const active=mpFxView.sort===key,dir=mpFxView.dir,asc=(dir==='easy')===(mpFxView.mode==='FDR'),aria=active?(asc?'ascending':'descending'):'none';
  return '<th scope="col" aria-sort="'+aria+'" class="'+(key===w.gw?'mp-current':'')+'"><button type="button" data-mp-fx-key="'+key+'" onclick="mpFxSort('+(key==='avg'?"'avg'":key)+')">'+label+' <span aria-hidden="true">'+(active?(asc?'↑':'↓'):'↕')+'</span></button></th>'
 }
-function mpFixturePanel(w){
- mpFxReset();
- const first=mpFxStart(),gws=Array.from({length:mpFxView.to-mpFxView.from+1},(_,i)=>mpFxView.from+i),mode=mpFxView.mode;
- const clubs=mpFxView.data?.teams||state.teamMatrix?.teams||state.catalog?.teams||[];
- const squad=new Set(w.players.map(p=>+p.team_id));
- const badgeMap=new Map((MP.data?.candidates||[]).map(p=>[+p.team_id,p.badge_urls||[]]));
- const scopes=[['all','All clubs'],['squad','My squad'],['other','Outside squad']];
- const filter='<select aria-label="Filter clubs" class="input" data-mp-fx-key="scope" onchange="mpFxView.scope=this.value;mpFxRedraw(this.dataset.mpFxKey)">'+scopes.map(([value,label])=>'<option value="'+value+'" '+(mpFxView.scope===value?'selected':'')+'>'+label+'</option>').join('')+'</select>';
- let rows=clubs.filter(c=>mpFxView.scope==='all'||squad.has(+c.id)===(mpFxView.scope==='squad')).map((club,index)=>({club,index,team:mpFxTeam(club.id,gws)}));
- if(mpFxView.sort!==null)rows.sort((a,b)=>mpFxCompare(a,b,mpFxView.sort,mpFxView.dir));
- else if(mode!=='FDR')rows.sort((a,b)=>mpFxCompare(a,b,'avg','easy'));
- const opts=(selected)=>Array.from({length:39-first},(_,i)=>first+i).map(g=>'<option value="'+g+'" '+(g===selected?'selected':'')+'>GW'+g+'</option>').join('');
- const modes='<div class="matrixModes" role="group" aria-label="Fixture metric">'+[['FDR','FDR'],['XG','Projected Goals'],['CS','Clean Sheet %']].map(([m,label])=>'<button type="button" class="matrixMode vxMatrixTab-'+m.toLowerCase()+(mode===m?' active':'')+'" data-mp-fx-key="mode:'+m+'" aria-pressed="'+(mode===m)+'" onclick="mpFxSetMode(\''+m+'\')">'+label+'</button>').join('')+'</div>';
- const table='<div class="mp-tablewrap mp-fixturewrap teamTable" tabindex="0" aria-label="Fixture difficulty table" style="--mp-fx-weeks:'+gws.length+'"><table class="mp-table" aria-label="Club fixtures GW'+gws[0]+' to GW'+gws.at(-1)+'"><colgroup><col class="mp-fx-name">'+gws.map(()=>'<col>').join('')+'<col class="mp-fx-avg"></colgroup><thead><tr><th scope="col">CLUB</th>'+gws.map(g=>mpFxHeader(g,'GW'+g,w)).join('')+mpFxHeader('avg','AVG',w)+'</tr></thead><tbody>'+rows.map(({club,team})=>{
-   const avg=mpFxModeAvg(team,mode);
-   const badgeUrl=(badgeMap.get(+club.id)||[])[0]||'';
-   const badgeImg=badgeUrl?'<img src="'+esc(badgeUrl)+'" alt="" width="18" height="18" loading="lazy">':'';
-   return '<tr data-mp-fx-team="'+club.id+'"><td><span class="mp-clubname" title="'+esc(club.name||club.short_name||'')+'">'+badgeImg+'<span>'+esc(club.short_name||club.name||'—')+'</span></span></td>'+team.weeks.map(week=>'<td>'+(week?mpCompactVenue(matrixCell(week,mode)):'<div class="matrixCell blank" title="Canonical fixture data unavailable">—</div>')+'</td>').join('')+'<td class="mp-fx-average">'+(avg===null?'—':avgText(team,mode))+'</td></tr>'
- }).join('')+'</tbody></table></div>';
- const status=mpFxView.pending?'Loading season fixtures…':mpFxView.error?esc(mpFxView.error)+' <button type="button" class="btn" onclick="mpFxEnsure(true)">Retry fixtures</button>':'';
- return '<section class="mp-fixturepanel"><div class="mp-sectionbar"><h3>Fixture Table · Next '+gws.length+' Games</h3><span class="mp-fx-sub">GW'+gws[0]+'–GW'+gws.at(-1)+'</span>'+modes+'</div><div class="mp-range"><label>FROM <select class="input" data-mp-fx-key="from" onchange="mpFxSetRange(\'from\',this.value)">'+opts(mpFxView.from)+'</select></label><label>THROUGH <select class="input" data-mp-fx-key="to" onchange="mpFxSetRange(\'to\',this.value)">'+opts(mpFxView.to)+'</select></label>'+filter+'</div>'+(status?'<div class="mp-range-status" role="status">'+status+'</div>':'')+table+'</section>'
-}
-function mpFxRedraw(focusKey){
- const old=document.querySelector('#manualplan .mp-fixturepanel'),w=MP.weeks[MP.wi];if(!old||!w)return;
- const scroll=old.querySelector('.mp-fixturewrap')?.scrollLeft||0;
- old.outerHTML=mpFixturePanel(w);
- const wrap=document.querySelector('#manualplan .mp-fixturewrap');if(wrap)wrap.scrollLeft=scroll;
- if(focusKey!=null)document.querySelector('#manualplan .mp-fixturepanel [data-mp-fx-key="'+focusKey+'"]')?.focus({preventScroll:true});
-}
+function mpFixturePanel(){return ''}
+function mpFxRedraw(){}
 async function mpFxEnsure(force=false){
  if(!MP.data||!MP.weeks.length||!document.querySelector('#manualplan.active'))return;
  mpFxReset();if(mpFxView.pending||(!force&&(mpFxView.data||mpFxView.error)))return;
- const key=mpFxView.key;mpFxView.pending=true;mpFxView.error='';mpFxRedraw();
+ const key=mpFxView.key;mpFxView.pending=true;mpFxView.error='';
  try{
    const data=await api('/api/plan-fixture-matrix',{timeout:45000,retries:0});
    if(mpFxView.key!==key)return;
    if(!Array.isArray(data.teams)||!data.teams.length||+data.gw!==+key||data.source!=='VORTEX canonical FDR')throw Error('Fixture source or gameweek changed; refresh Plan.');
    mpFxView.data=data
  }catch(e){if(mpFxView.key===key)mpFxView.error='Season fixtures unavailable; loaded Home data retained.'}
- finally{if(mpFxView.key===key){mpFxView.pending=false;mpFxRedraw();mpRefreshPitchForecasts();mpDrawMarket()}}
+ finally{if(mpFxView.key===key){mpFxView.pending=false;mpRefreshPitchForecasts();mpDrawMarket()}}
 }
 function mpAlignMarket(){
  const market=document.querySelector('#manualplan.active .mp-market'),mainCol=document.querySelector('#manualplan.active .mp-main');
@@ -544,17 +519,21 @@ function mpAlignMarket(){
  if(innerWidth<=1020||!mainCol){
   market.style.removeProperty('--mp-market-height');
   market.style.removeProperty('height');
+  market.style.removeProperty('max-height');
   wrap.style.removeProperty('max-height');
   return;
  }
  const mainRect=mainCol.getBoundingClientRect();
+ const totalH=Math.max(360,Math.round(mainRect.height));
+ market.style.setProperty('height',totalH+'px','important');
+ market.style.setProperty('max-height',totalH+'px','important');
  const wrapRect=wrap.getBoundingClientRect();
  const footer=market.querySelector('.vx-mp-loadmore')||wrap.nextElementSibling;
  const footerH=footer?footer.getBoundingClientRect().height:0;
- const available=mainRect.bottom-wrapRect.top-footerH-6;
- const h=Math.max(360,Math.floor(available));
+ const available=mainRect.bottom-wrapRect.top-footerH-2;
+ const h=Math.max(220,Math.floor(available));
  market.style.setProperty('--mp-market-height',h+'px');
- wrap.style.maxHeight=h+'px';
+ wrap.style.setProperty('max-height',h+'px','important');
 }
 const mpRenderBeforeRange=renderManualPlan;
 renderManualPlan=function(){
