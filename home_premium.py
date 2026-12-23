@@ -558,7 +558,7 @@ function vxInsightsFdr(){
  vxDashDrawFdr(root,week)
 }
 function vxInsightsOpen(){
- if(state.teamMatrix)renderTeamMatrix();
+ if(state.teamMatrix&&document.getElementById('teamMatrix'))renderTeamMatrix();
  homeRender();homeFetch(false)
 }
 window.addEventListener('resize',vxInsightsFdr);
@@ -725,10 +725,11 @@ function vxRenderInsightCards(players,teams,events){
 }
 async function vxFetchInsights(force){
  if(HOME.busy||(!force&&!document.querySelector('#fixtureinsights.active')))return;
- if(!force&&HOME.data&&HOME.tm&&HOME.gs&&Date.now()-HOME.at<1800000)return;
+ const hasCards=!!(document.getElementById('homeTop')||document.getElementById('homeTr')||document.getElementById('homePrice')||document.getElementById('homeHistory')||document.getElementById('homeInjuries'));
+ if(!force&&HOME.data&&HOME.tm&&(!hasCards||HOME.gs)&&Date.now()-HOME.at<1800000)return;
  HOME.busy=true;
  const matrix=ensureTeamMatrix(!!force).then(data=>{
-   HOME.tm=data;renderTeamMatrix();homeRender();
+   HOME.tm=data;if(document.getElementById('teamMatrix'))renderTeamMatrix();homeRender();
  }).catch(error=>{HOME.err=error.message});
  try{
    const boot=await api('/api/home-bootstrap?compact=1',{timeout:15000,retries:1});
@@ -737,14 +738,14 @@ async function vxFetchInsights(force){
    const event=boot.events.find(e=>e.is_current)??[...boot.events].reverse().find(e=>e.finished);
    HOME.gwLive=event?.id??0;
    homeRender();
-   if(HOME.gwLive){
+   if(HOME.gwLive&&hasCards){
      const stats=await api('/api/gw-stats?gw='+HOME.gwLive,{timeout:15000,retries:1});
      if(stats?.stats){HOME.gs=stats;homeRender()}
    }
    await matrix;
-   if(HOME.tm&&HOME.gs){HOME.at=Date.now();HOME.err=''}
+   if(HOME.tm&&(!hasCards||HOME.gs)){HOME.at=Date.now();HOME.err=''}
  }catch(error){HOME.err=error.message||'Official FPL data unavailable.'}
- finally{HOME.busy=false;homeRender();void vxFetchHistory(force)}
+ finally{HOME.busy=false;homeRender();if(document.getElementById('homeHistory'))void vxFetchHistory(force)}
 }
 
 function vxHomeMarketBoard(g,teams){
@@ -1005,7 +1006,7 @@ body:has(#fixtureinsights.active) .shell{max-width:1600px!important}
 #fixtureinsights .vxTransferPlayer{display:flex;align-items:center;gap:4px}
 #fixtureinsights .vxTransferPlayer>.vxInsightRank{flex:0 0 1.5em}
 #fixtureinsights .vxInsightCards .vxPager{margin-top:auto}
-#fixtureinsights #vxInsightsFdr{display:flex;flex-direction:column;min-width:0;padding:0;overflow:hidden;margin:0 0 12px;scroll-margin-top:86px}
+#fixtureinsights #vxInsightsFdr{display:flex;flex-direction:column;min-width:0;padding:0;overflow:hidden;margin:0;scroll-margin-top:86px}
 #fixtureinsights .vxDashPanelHead{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;padding:6px 12px;min-height:44px}
 #fixtureinsights .vxDashPanelHead h3{margin:0;text-align:center;text-transform:uppercase;font-size:clamp(18px,2.1vw,25px);font-weight:900;letter-spacing:.06em;line-height:1.1;background:linear-gradient(92deg,#38bdf8 0%,#a78bfa 50%,#34d399 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
 #fixtureinsights .vxDashPanelTools{display:flex;align-items:center;justify-content:flex-end;gap:6px;justify-self:end}
@@ -1129,24 +1130,24 @@ body:has(#fixtureinsights.active) .shell{max-width:1600px!important}
 #pitch .vxDashScore{display:flex;justify-content:center;align-items:center;gap:3px;background:var(--panel2);border-radius:5px;padding:3px 2px;text-align:center;font-variant-numeric:tabular-nums}
 #pitch .vxDashScore b{font-size:var(--vx-fixture-type);line-height:1.2;white-space:nowrap}
 #pitch .vxDashScore small{color:var(--muted);font-size:10px}
-#pitch .vxDashMatches .vxDashPanelHead h3{font-size:17px}
+#pitch .vxDashMatches .vxDashPanelHead h3{font-size:15px}
 #pitch .vxDashMatches .vxDashPanelTools{display:flex;align-items:center;gap:4px}
-#pitch .vxDashMatches .vxDashPanelHead .btn{min-height:40px;font-size:13px}
+#pitch .vxDashMatches .vxDashPanelHead .btn{min-height:24px;font-size:12px}
 #pitch .vxDashMatches .vxDashPanelHead h3{white-space:nowrap}
-#pitch .vxHomeMarket{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,3fr);gap:4px;padding:4px;background:#0b131e;container-type:inline-size}
-#pitch .vxHomeMarket table{width:100%;min-width:0;table-layout:fixed;border-collapse:separate;border-spacing:1px;text-align:center;color:#f3f8ff;font:750 clamp(11px,.95vw,14px)/1.12 var(--vx-font,system-ui,sans-serif);font-variant-numeric:tabular-nums}
-#pitch .vxHomeMarket caption{height:23px;padding:4px 3px;color:#81edf4;background:#111d2b;text-align:left;font-size:clamp(10px,.9vw,13px);line-height:1.15;white-space:nowrap}
-#pitch .vxHomeMarket thead th{height:32px;padding:1px;background:#213c54;color:#eff7ff;font-size:clamp(9px,.82vw,12px);line-height:1.05}
-#pitch .vxHomeMarket tbody :is(th,td){padding:2px 1px;background:#111d2b;white-space:nowrap;font-size:inherit;text-align:center}
+#pitch .vxHomeMarket{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,3fr);gap:4px;padding:2px 4px 3px;background:#0b131e;container-type:inline-size}
+#pitch .vxHomeMarket table{width:100%;min-width:0;table-layout:fixed;border-collapse:separate;border-spacing:0;text-align:center;color:#f3f8ff;font:750 clamp(10.5px,.84vw,12.5px)/1.06 var(--vx-font,system-ui,sans-serif);font-variant-numeric:tabular-nums}
+#pitch .vxHomeMarket caption{height:18px;padding:1px 4px;color:#81edf4;background:#111d2b;text-align:left;font-size:10px;line-height:16px;white-space:nowrap}
+#pitch .vxHomeMarket thead th{height:22px;padding:1px;background:#213c54;color:#eff7ff;font-size:9.5px;line-height:1.02}
+#pitch .vxHomeMarket tbody :is(th,td){padding:1px 2px;background:#111d2b;white-space:nowrap;font-size:inherit;text-align:center}
 #pitch .vxHomeMarket tbody tr:nth-child(even) :is(th,td){background:#14283b}
 #pitch .vxMarketTeams thead th:nth-child(1){width:8%}
 #pitch .vxMarketTeams thead th:nth-child(2){width:49%}
 #pitch .vxMarketTeams[data-comparison=true] thead th:nth-child(2){width:43%}
 #pitch .vxMarketTeams .vxMarketRank{font-size:.83em;color:#afc3d5}
-#pitch .vxMarketClub{display:flex;flex-wrap:wrap;align-items:center;gap:0 4px;justify-content:flex-start;padding-inline:3px;min-width:0;text-align:left}
+#pitch .vxMarketClub{display:flex;flex-wrap:nowrap;align-items:center;gap:3px;justify-content:flex-start;padding-inline:2px;min-width:0;overflow:hidden;white-space:nowrap;text-align:left}
 #pitch .vxMarketClub .vxDashClub{flex:none;flex-direction:row;font:inherit;gap:3px}
-#pitch .vxMarketClub .vxDashClub img{width:15px;height:15px}
-#pitch .vxMarketOpponent{white-space:normal;color:#c4d6e8;font-size:.86em}
+#pitch .vxMarketClub .vxDashClub img{width:13px;height:13px}
+#pitch .vxMarketOpponent{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#c4d6e8;font-size:.84em}
 #pitch .vxHomeMarket tbody td.green{background:#47df81;color:#091424}
 #pitch .vxHomeMarket tbody td.cyan{background:#61d9f1;color:#091424}
 #pitch .vxHomeMarket tbody td.grey{background:#d8dee9;color:#091424}
@@ -1156,14 +1157,6 @@ body:has(#fixtureinsights.active) .shell{max-width:1600px!important}
 #pitch .vxHomeMarket tbody td.vxMarketDelta.below{background:#351926;color:#ffb0bd}
 #pitch .vxMarketScores tbody td:nth-child(2){color:#ffda87}
 #pitch .vxHomeMarketNote{margin:0;padding:5px 8px;color:var(--muted);font-size:11px;font-weight:650}
-@media(min-width:850px) and (max-height:840px){
- #pitch .vxHomeMarket tbody :is(th,td){padding-block:0;border-bottom:0}
- #pitch .vxHomeMarket caption{height:21px}
- #pitch .vxHomeMarket thead th{height:28px}
-}
-@container(max-width:450px){
- #pitch .vxMarketClub{display:grid;gap:1px}
-}
 @media(max-width:410px){
  #pitch .vxMarketClub{gap:2px;padding-inline:1px}
  #pitch .vxMarketClub .vxDashClub img{width:12px;height:12px}
@@ -1460,17 +1453,9 @@ def apply(page):
     )])
     fixture_page = (
         '<section id="fixtureinsights" class="page" aria-labelledby="vxInsightsTitle">'
-        '<h2 id="vxInsightsTitle">Fixtures &amp; Insights</h2>'
+        '<h2 id="vxInsightsTitle">Fixtures</h2>'
         '<section class="card" id="vxInsightsFdr"><p class="vxDashNotice" role="status">Loading fixture projections…</p></section>'
-        '<div class="vxInsightTabs vxInsightCardPicker" role="group" aria-label="Insights cards">'
-        '<button type="button" data-card-view="homePrice" aria-controls="homePrice" aria-pressed="true" onclick="vxInsightSelectCard(this)">Price Watch</button>'
-        '<button type="button" data-card-view="homeTop" aria-controls="homeTop" aria-pressed="false" onclick="vxInsightSelectCard(this)">Top</button>'
-        '<button type="button" data-card-view="homeTr" aria-controls="homeTr" aria-pressed="false" onclick="vxInsightSelectCard(this)">Transfers</button></div>'
-        '<div class="vxInsightCards" data-mobile-view="homePrice"><section id="homePrice"></section><section id="homeTop"></section>'
-        '<section id="homeTr"></section></div>'
-        '<details class="vxInsightsMatrix"><summary>More insights</summary>'
-        '<div class="vxHomeGrid"><section id="homeInjuries"></section><section id="homeHistory"></section></div>'
-        + matrices[0][1] + '</details></section>'
+        '</section>'
     )
     anchors = {
         "managerId:localStorage.getItem('vortex_manager')||''": "managerId:vxReadManager()",
@@ -1503,7 +1488,7 @@ def apply(page):
     home_fetch = page.index("async function homeFetch(force){")
     line_end = page.index("\n", home_fetch)
     page = page[:home_fetch] + "function homeFetch(force){return vxFetchInsights(force)}" + page[line_end:]
-    page = page.replace("function homeRender(){", "function homeRender(){vxInsightsFdr();", 1)
+    page = page.replace("function homeRender(){", "function homeRender(){vxInsightsFdr();if(!document.getElementById('homeTop')&&!document.getElementById('homeTr')&&!document.getElementById('homePrice')&&!document.getElementById('homeHistory')&&!document.getElementById('homeInjuries'))return;", 1)
     start = page.index("let A=$('#homeProj'),B=$('#homeTop')", page.index("function homeRender(){"))
     end = page.index("  vxPriceClock();vxRenderHistory(players,tmap);", start)
     page = page[:start] + """const d=HOME.data;

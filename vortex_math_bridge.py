@@ -415,11 +415,15 @@ class _PublishedEditionBank:
     def __init__(self, doc, receipt, bootstrap, fixtures):
         meta = doc['metadata']
         start = int(meta['start_gameweek'])
+        settled = tuple(int(w) for w in meta.get('settled_history_gameweeks', ()))
         self.metadata = {
             'gameweek': start,
             'season': meta['season'],
             'calculated_at': receipt['calculated_at'],
             'provider_commit': receipt['provider_commit'],
+            'forecast_sha256': receipt.get('forecast_sha256'),
+            'settled_history_gameweeks': settled,
+            'history_through_gameweek': settled[-1] if settled else max(0, start - 1),
         }
         self._teams = defaultdict(list)
         self._player_weeks = {}
@@ -463,6 +467,10 @@ class _PublishedEditionBank:
             xm = r.get('expected_minutes')
             if xp is None or xm is None:
                 continue
+            pen_save_pts = float(r.get('penalty_save_points') or 0.0)
+            save_pts = float(r.get('save_points') or 0.0) + pen_save_pts
+            gc_deduction = float(r.get('goals_conceded_deduction') or 0.0)
+            neg_deduction = float(r.get('negative_event_deductions') or 0.0)
             self._player_fixtures[pid, gw].append({
                 'fixture_id': int(r['fixture_id']),
                 'xpts': float(xp),
@@ -473,14 +481,16 @@ class _PublishedEditionBank:
                 'goal_points': float(r.get('goal_points') or 0.0),
                 'assist_points': float(r.get('assist_points') or 0.0),
                 'clean_sheet_points': float(r.get('clean_sheet_points') or 0.0),
-                'save_points': float(r.get('save_points') or 0.0),
+                'save_points': save_pts,
+                'penalty_save_points': pen_save_pts,
                 'bonus_points': float(r.get('bonus_points') or 0.0),
                 'defcon_points': float(r.get('defcon_points') or 0.0),
-                'discipline_points': float(r.get('negative_event_deductions') or 0.0),
+                'goals_conceded_deduction': gc_deduction,
+                'discipline_points': neg_deduction + gc_deduction,
                 'appearance_probability': float(r.get('appearance_probability') or 0.0),
                 'clean_sheet_probability': float(r.get('player_clean_sheet_probability') or 0.0),
                 'minutes_confidence': r.get('minutes_confidence') or 'published',
-                'adjustments_in_xpts': 0.0,
+                'adjustments_in_xpts': True,
             })
 
         for r in doc['tables'].get('player_gameweek', []):
@@ -550,7 +560,7 @@ def clear_published_cache():
 
 
 def current_candidate(bootstrap, fixtures, *, now=None):
-    """Canonical edition reader with pure-stdlib verified-table fallback when numpy is absent."""
+    """Canonical edition reader with pure-stdlib verified-table fallback when numpy/pin is absent."""
     import time as _time
     now = now or datetime.now(timezone.utc)
     if _PUBLISHED_CACHE['edition'] is not None and (_time.time() - _PUBLISHED_CACHE['at']) < 600:
@@ -560,20 +570,19 @@ def current_candidate(bootstrap, fixtures, *, now=None):
         forecast = inputs['forecast']
         receipt = inputs['forecast_receipt']
         source_ref = inputs['source_ref']
-        raw = _decompressed(forecast, 100_000_000)
-        if receipt.get('schema_version') != 1 or _digest(raw) != receipt.get('forecast_sha256'):
-            raise EditionUnavailable('Invalid forecast receipt', code='RECEIPT_INVALID', source_ref=source_ref)
-        doc = _json(raw, 100_000_000)
         try:
             _verified_engine(source_ref)
-            full_inputs = fetch_inputs(include_archive=True)
-            edition = open_candidate(**full_inputs, bootstrap=bootstrap, fixtures=fixtures, now=now)
-            _PUBLISHED_CACHE.update(at=_time.time(), inputs=full_inputs, edition=edition)
-            return edition
-        except (EditionUnavailable, ImportError):
-            meta = doc['metadata']
-            gw = int(meta['start_gameweek'])
-            deadline = next((e['deadline_time'] for e in bootstrap['events'] if e['id'] == gw), meta.get('target_deadline', ''))
+        except (EditionUnavailable, ImportError) as eng_exc:
+            if isinstance(eng_exc, EditionUnavailable) and eng_exc.code != 'ENGINE_INVALID':
+                raise
+            doc, gw = _forecast_document(forecast, receipt, source_ref, bootstrap, now)
+            deadline = next((e['deadline_time'] for e in bootstrap['events'] if e['id'] == gw), doc['metadata'].get('target_deadline', ''))
+            changed = frozenset()
+            if receipt.get('planning_history') is True:
+                replay = doc['planning_history']
+                if deadline != next((e['deadline_time'] for e in replay['bootstrap']['events'] if e['id'] == gw), deadline):
+                    raise EditionUnavailable('Official planning deadline changed', code='STALE_EDITION', source_ref=source_ref)
+                changed = _check_replay_identity(replay, bootstrap, fixtures, gw, source_ref)
             bank = _PublishedEditionBank(doc, receipt, bootstrap, fixtures)
             edition = CandidateEdition(
                 bank,
@@ -581,10 +590,14 @@ def current_candidate(bootstrap, fixtures, *, now=None):
                 receipt['calculated_at'],
                 deadline,
                 {int(p['id']): p for p in bootstrap['elements']},
-                frozenset(),
+                changed,
                 {int(f['id']): f for f in fixtures},
             )
             _PUBLISHED_CACHE.update(at=_time.time(), inputs=inputs, edition=edition)
             return edition
+        full_inputs = fetch_inputs(include_archive=True)
+        edition = open_candidate(**full_inputs, bootstrap=bootstrap, fixtures=fixtures, now=now)
+        _PUBLISHED_CACHE.update(at=_time.time(), inputs=full_inputs, edition=edition)
+        return edition
     except (OSError, KeyError, ValueError, TypeError, OverflowError, ImportError) as exc:
         raise EditionUnavailable('Vortex FPL Data candidate unavailable') from exc

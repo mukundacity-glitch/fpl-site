@@ -1828,8 +1828,8 @@ header.top #liveBadge {
 }
 
 #pitch .vxDashPanelHead {
-  padding: 6px 12px !important;
-  min-height: 32px !important;
+  padding: 2px 10px !important;
+  min-height: 22px !important;
   background: var(--ds-surface) !important;
   border-bottom: 1px solid var(--ds-border) !important;
   flex-shrink: 0 !important;
@@ -1837,6 +1837,8 @@ header.top #liveBadge {
 
 #pitch .vxDashPanelHead h3 {
   margin: 0 !important;
+  font-size: clamp(13px, 1.05vw, 15px) !important;
+  line-height: 1.05 !important;
 }
 
 #pitch .vxDashHeadStack {
@@ -1851,10 +1853,10 @@ header.top #liveBadge {
 
 #pitch .vxDashEdition {
   font-family: var(--font-body);
-  font-size: var(--fs-meta);
+  font-size: clamp(10.5px, 0.85vw, 12px) !important;
   font-weight: 500;
   color: var(--ds-text-muted);
-  line-height: 1.2;
+  line-height: 1.05 !important;
   white-space: nowrap;
   text-align: right;
   flex-shrink: 0;
@@ -1952,15 +1954,15 @@ header.top #liveBadge {
   scrollbar-width: thin;
 }
 
-/* Compact Market Odds tables stretched to match full soccer pitch height */
+/* Compact Market Odds tables fitted to full soccer pitch height without scrolling */
 #pitch .vxHomeMarket {
   flex: 1 1 auto !important;
   height: 100% !important;
   min-height: 0 !important;
   display: grid !important;
-  grid-template-columns: minmax(0, 1.8fr) minmax(0, 1.15fr) !important;
-  gap: 6px !important;
-  padding: 4px 6px !important;
+  grid-template-columns: minmax(0, 1.82fr) minmax(0, 1.12fr) !important;
+  gap: 5px !important;
+  padding: 2px 5px 3px !important;
   background: var(--ds-bg-deep) !important;
   align-items: stretch !important;
 }
@@ -1969,18 +1971,19 @@ header.top #liveBadge {
   width: 100% !important;
   height: 100% !important;
   border-collapse: separate !important;
-  border-spacing: 0 1px !important;
+  border-spacing: 0 !important;
   color: var(--ds-text) !important;
-  font-size: clamp(11.5px, 0.92vw, 13.5px) !important;
-  line-height: 1.15 !important;
+  font-size: clamp(10.5px, 0.84vw, 12.5px) !important;
+  line-height: 1.06 !important;
 }
 
 #pitch .vxHomeMarket caption {
-  height: 22px !important;
-  padding: 3px 6px !important;
+  height: 18px !important;
+  padding: 1px 5px !important;
   background: var(--ds-surface-elevated) !important;
   color: var(--ds-cyan) !important;
-  font-size: var(--fs-micro) !important;
+  font-size: 10px !important;
+  line-height: 16px !important;
   font-weight: 700 !important;
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -1988,19 +1991,20 @@ header.top #liveBadge {
 }
 
 #pitch .vxHomeMarket thead th {
-  height: 26px !important;
-  padding: 2px 4px !important;
+  height: 22px !important;
+  padding: 1px 2px !important;
   background: var(--ds-surface-elevated) !important;
   color: var(--ds-text-muted) !important;
-  font-size: var(--fs-micro) !important;
+  font-size: 9.5px !important;
+  line-height: 1.02 !important;
   font-weight: 700 !important;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.04em;
 }
 
 #pitch .vxHomeMarket tbody tr {
   height: auto !important;
-  min-height: 20px !important;
+  min-height: 0 !important;
 }
 
 #pitch .vxHomeMarket tbody tr > :is(th, td) {
@@ -2008,7 +2012,8 @@ header.top #liveBadge {
   background: var(--ds-surface) !important;
   color: var(--ds-text) !important;
   border-bottom: 1px solid var(--ds-border) !important;
-  padding: 2px 4px !important;
+  padding: 1px 3px !important;
+  line-height: 1.06 !important;
   vertical-align: middle !important;
 }
 
@@ -2026,9 +2031,13 @@ header.top #liveBadge {
 
 #pitch .vxMarketClub {
   display: flex !important;
-  flex-wrap: wrap !important;
+  flex-wrap: nowrap !important;
   align-items: center !important;
-  gap: 2px 5px !important;
+  gap: 3px !important;
+  padding-inline: 2px !important;
+  min-width: 0 !important;
+  overflow: hidden !important;
+  white-space: nowrap !important;
 }
 
 #pitch .vxMarketClub .vxDashClub,
@@ -2037,16 +2046,17 @@ header.top #liveBadge {
   flex-direction: row !important;
   align-items: center !important;
   justify-content: center !important;
-  gap: 4px !important;
+  gap: 3px !important;
   color: var(--ds-text) !important;
   white-space: nowrap !important;
+  flex-shrink: 0 !important;
 }
 
 #pitch .vxMarketClub .vxDashClub img,
 #pitch .vxMarketScores .vxDashClub img {
   display: inline-block !important;
-  width: 15px !important;
-  height: 15px !important;
+  width: 13px !important;
+  height: 13px !important;
   object-fit: contain !important;
   flex: none !important;
   opacity: 1 !important;
@@ -2055,7 +2065,12 @@ header.top #liveBadge {
 
 #pitch .vxMarketOpponent {
   color: var(--ds-text-muted) !important;
-  font-size: var(--fs-micro) !important;
+  font-size: clamp(9.5px, 0.76vw, 10.5px) !important;
+  flex: 0 1 auto !important;
+  min-width: 0 !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
 }
 
 #pitch .vxMarketScores tbody td:nth-child(2) {
@@ -2514,7 +2529,7 @@ header.top #liveBadge {
   border-radius: var(--radius-lg) !important;
   border: 1px solid var(--ds-border) !important;
   background: var(--ds-surface) !important;
-  margin-bottom: 24px !important;
+  margin-bottom: 0 !important;
   overflow: hidden !important;
 }
 
@@ -5456,10 +5471,23 @@ html[data-theme="light"] #manualplan .mp-pitch .mp-bench {
   overflow: hidden !important;
 }
 
-#fixtureinsights table.vxDetailGrid td.avg-plain,
-#fixtureinsights table.vxDetailGrid td.avg.avg-fdr {
+#fixtureinsights table.vxDetailGrid thead th.avg {
+  text-align: center !important;
+}
+
+#fixtureinsights table.vxDetailGrid thead th.avg button[data-sort] {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  text-align: center !important;
+}
+
+#fixtureinsights table.vxDetailGrid tbody td.avg,
+#fixtureinsights table.vxDetailGrid tbody td.avg-plain,
+#fixtureinsights table.vxDetailGrid tbody td.avg.avg-fdr {
   padding: 1px 1px !important;
   font-size: clamp(9px, 0.8vw, 12.5px) !important;
+  text-align: center !important;
   overflow: hidden !important;
 }
 
