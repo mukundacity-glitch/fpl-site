@@ -1650,6 +1650,11 @@ def plan_multi_gw_transfers(
     gamma: float = DEFAULT_GAMMA,
     search_horizon: int | None = None,
     ft_hurdle_mult: float = 0.80,
+    hit_cost: float = 4.0,
+    avoid_team_ids: set[int] | None = None,
+    force_sell_ids: set[int] | None = None,
+    forced_moves: list[dict[str, Any]] | None = None,
+    chip_plan: dict[str, int] | None = None,
 ) -> dict[str, Any]:
     """Multi-period rolling-horizon transfer optimizer implementing Layer A + Layer B:
 
@@ -1673,6 +1678,30 @@ def plan_multi_gw_transfers(
     sale_init = {i: int((sale_prices or {}).get(i, (sale_prices or {}).get(str(i), pby[i]["price_tenths"]))) for i in current_ids}
     banned_ids = {int(x) for x in (banned_ids or ())}
     locked_ids = {int(x) for x in (locked_ids or ())}
+    avoid_team_ids = {int(x) for x in (avoid_team_ids or ())}
+    force_sell_ids = {int(x) for x in (force_sell_ids or ())}
+    hit_cost = max(0.0, min(12.0, float(hit_cost)))
+
+    forced_by_gw: dict[int, list[dict[str, int]]] = {}
+    for fm in (forced_moves or []):
+        try:
+            fgw = int(fm.get("gw") or 0)
+            fout = int(fm.get("out_id") or 0)
+            fin = int(fm.get("in_id") or 0)
+            if fgw > 0 and fout in pby and fin in pby and fout != fin:
+                forced_by_gw.setdefault(fgw, []).append({"out": fout, "in": fin})
+        except (TypeError, ValueError):
+            continue
+
+    chip_by_gw: dict[int, str] = {}
+    for code, cgw in (chip_plan or {}).items():
+        try:
+            gwi = int(cgw or 0)
+            ncode = str(code or "").upper()
+            if gwi > 0 and ncode in ("WC", "FH", "BB", "TC") and gwi not in chip_by_gw:
+                chip_by_gw[gwi] = ncode
+        except (TypeError, ValueError):
+            continue
 
     if eo_map is None:
         eo_map = build_eo_map(pool)["eo"]
@@ -1716,6 +1745,7 @@ def plan_multi_gw_transfers(
             if int(p["element_type"]) == pos
             and float(p.get("xmins") or 0.0) >= min_xmins
             and int(p["id"]) not in banned_ids
+            and int(p.get("team_id") or 0) not in avoid_team_ids
         ]
         by_h = sorted(elig, key=lambda p: decayed_rem_vals[int(p["id"])][0], reverse=True)
         by_v = sorted(elig, key=lambda p: (decayed_rem_vals[int(p["id"])][0] / max(38, int(p["price_tenths"]))), reverse=True)
@@ -1742,7 +1772,7 @@ def plan_multi_gw_transfers(
     def _raw(p: dict[str, Any], wi: int) -> float:
         return raw_week_vals[int(p["id"])][wi]
 
-    def _fast_counted_scores(skey: tuple[int, ...], wi: int) -> tuple[float, float]:
+    def _fast_counted_scores(skey: tuple[int, ...], wi: int, active_chip: str = "") -> tuple[float, float]:
         """Exact fast equivalent of counted_xi_eval returning (raw_score, util_score)."""
         gk = []; defs = []; mids = []; fwds = []
         for pid in skey:
@@ -1797,6 +1827,11 @@ def plan_multi_gw_transfers(
         ranked_r = sorted(xi, key=lambda x: (x[1], x[3]), reverse=True)
         cap_r, vice_r = ranked_r[0], ranked_r[1]
         p_cap = cap_r[2]
+        if active_chip == "BB":
+            bench_all = (gk[1:2] if len(gk) > 1 else []) + bench_out
+            tot_r = sum(x[1] for x in xi) + sum(x[1] for x in bench_all) + cap_r[1] + (1.0 - p_cap) * vice_r[1]
+            tot_u = sum(x[0] for x in xi) + sum(x[0] for x in bench_all) + cap_r[0] + (1.0 - p_cap) * vice_r[0]
+            return tot_r, tot_u
         # GK autosub
         gk_miss = 1.0 - gk0[2]
         gk_sub_r = gk_miss * gk[1][1] if len(gk) > 1 else 0.0
@@ -1832,8 +1867,9 @@ def plan_multi_gw_transfers(
             used_same = min(miss_same[bp], avail)
             miss_same[bp] -= used_same
             miss_flex = max(0.0, miss_flex - (avail - used_same))
-        tot_r = sum(x[1] for x in xi) + cap_r[1] + (1.0 - p_cap) * vice_r[1] + gk_sub_r + out_sub_r
-        tot_u = sum(x[0] for x in xi) + cap_r[0] + (1.0 - p_cap) * vice_r[0] + gk_sub_u + out_sub_u
+        cap_mult = 2.0 if active_chip == "TC" else 1.0
+        tot_r = sum(x[1] for x in xi) + cap_mult * (cap_r[1] + (1.0 - p_cap) * vice_r[1]) + gk_sub_r + out_sub_r
+        tot_u = sum(x[0] for x in xi) + cap_mult * (cap_r[0] + (1.0 - p_cap) * vice_r[0]) + gk_sub_u + out_sub_u
         return tot_r, tot_u
 
     def _top_xi_proxy(ids: list[int], wi: int) -> float:
@@ -1847,21 +1883,55 @@ def plan_multi_gw_transfers(
 
     for wi in range(horizon):
         nxt = []
-        lu_cache: dict[tuple[int, ...], tuple[float, float]] = {}
+        lu_cache: dict[tuple[tuple[int, ...], str], tuple[float, float]] = {}
         disc = float(gamma) ** wi
-        active_transfers_allowed = (wi < search_horizon)
+        gw_num = int(pool[0]["weeks"][wi]["gw"]) if pool and wi < len(pool[0].get("weeks") or []) else wi + 1
+        active_chip = chip_by_gw.get(gw_num, "")
+        chip_free_transfers = active_chip in ("WC", "FH")
+        req_moves = forced_by_gw.get(gw_num, [])
+        active_transfers_allowed = (wi < search_horizon) or chip_free_transfers or bool(req_moves)
 
         for d_obj, r_cum, _, ids_t, bnk, ft, sale_t, sold_hist, moves in states:
             ids = list(ids_t)
-            owned = set(ids)
             sale_map = dict(sale_t)
+            pre_ids = ids[:]
+            pre_bank = bnk
+            pre_sale = dict(sale_map)
+
+            # Apply any forced moves scheduled for this GW first if valid.
+            forced_applied: list[dict[str, int]] = []
+            if req_moves:
+                f_ids = ids[:]
+                f_bank = bnk
+                f_sale = dict(sale_map)
+                for fm in req_moves:
+                    oi, ii = fm["out"], fm["in"]
+                    if oi in f_ids and ii not in f_ids and p_pos_map.get(oi) == p_pos_map.get(ii):
+                        op, ip = pby[oi], pby[ii]
+                        sval = f_sale.get(oi, int(op["price_tenths"]))
+                        nb_f = f_bank + sval - int(ip["price_tenths"])
+                        if nb_f >= 0:
+                            test_ids = [ii if x == oi else x for x in f_ids]
+                            f_ids = test_ids
+                            f_bank = nb_f
+                            f_sale.pop(oi, None)
+                            f_sale[ii] = int(ip["price_tenths"])
+                            forced_applied.append({"out": oi, "in": ii})
+                if forced_applied and squad_ok(f_ids):
+                    ids = f_ids
+                    bnk = f_bank
+                    sale_map = f_sale
+                else:
+                    forced_applied = []
+
+            owned = set(ids)
             club_counts = Counter(int(pby[i]["team_id"]) for i in ids)
             legal_start = squad_ok(ids)
             recent_sold = {pid: gw_s for pid, gw_s in sold_hist if (wi - gw_s) <= 4}
 
-            options: list[tuple[list[int], int, list[dict[str, int]]]] = [(ids, bnk, [])]
+            options: list[tuple[list[int], int, list[dict[str, int]]]] = [(ids, bnk, list(forced_applied))]
 
-            if active_transfers_allowed:
+            if active_transfers_allowed and not forced_applied:
                 singles: list[tuple[float, int, list[int], int, list[dict[str, int]]]] = []
                 downgrades: list[tuple[int, int, int, list[int], int, dict[str, int]]] = []
                 for out_id in ids:
@@ -1870,6 +1940,7 @@ def plan_multi_gw_transfers(
                     outp = pby[out_id]
                     out_sale = sale_map.get(out_id, int(outp["price_tenths"]))
                     pos_out = p_pos_map[out_id]
+                    sell_bonus = 24.0 if out_id in force_sell_ids else 0.0
                     for inp in top_by_pos[pos_out]:
                         in_id = int(inp["id"])
                         if in_id in owned:
@@ -1882,7 +1953,7 @@ def plan_multi_gw_transfers(
                         new_ids = [in_id if x == out_id else x for x in ids]
                         if not legal_start and not squad_ok(new_ids):
                             continue
-                        gain = decayed_rem_vals[in_id][wi] - decayed_rem_vals[out_id][wi]
+                        gain = decayed_rem_vals[in_id][wi] - decayed_rem_vals[out_id][wi] + sell_bonus
                         freed = out_sale - int(inp["price_tenths"])
                         singles.append((gain, freed, new_ids, nb, [{"out": out_id, "in": in_id}]))
                         if freed >= 15:
@@ -1892,8 +1963,8 @@ def plan_multi_gw_transfers(
                 for _, _, ni, nb, mv in singles[:16]:
                     options.append((ni, nb, mv))
 
-                # Two-transfer structural pairs when FT >= 2 or hit allowed.
-                if ft >= 2 or max_hits >= 1:
+                # Two-transfer structural pairs when FT >= 2, hit allowed, or WC/FH active.
+                if ft >= 2 or max_hits >= 1 or chip_free_transfers:
                     tops = singles[:10]
                     for a in range(len(tops)):
                         for b in range(a + 1, len(tops)):
@@ -1944,6 +2015,28 @@ def plan_multi_gw_transfers(
                         for _, ids2, nb2, mv2 in reinvest_cands[:4]:
                             options.append((ids2, nb2, [mv1, mv2]))
 
+                # Triple-transfer option on Wildcard / Free Hit weeks for deeper restructuring.
+                if chip_free_transfers and len(singles) >= 3:
+                    tops3 = singles[:7]
+                    for a in range(len(tops3)):
+                        for b in range(a + 1, len(tops3)):
+                            for c in range(b + 1, len(tops3)):
+                                mv1, mv2, mv3 = tops3[a][4][0], tops3[b][4][0], tops3[c][4][0]
+                                if len({mv1["out"], mv2["out"], mv3["out"]}) < 3 or len({mv1["in"], mv2["in"], mv3["in"]}) < 3:
+                                    continue
+                                ids3 = ids[:]
+                                bank3 = bnk
+                                valid3 = True
+                                for mv in (mv1, mv2, mv3):
+                                    if mv["out"] not in ids3 or mv["in"] in ids3:
+                                        valid3 = False
+                                        break
+                                    op, ip = pby[mv["out"]], pby[mv["in"]]
+                                    bank3 += sale_map.get(mv["out"], int(op["price_tenths"])) - int(ip["price_tenths"])
+                                    ids3[ids3.index(mv["out"])] = mv["in"]
+                                if valid3 and bank3 >= 0 and squad_ok(ids3):
+                                    options.append((ids3, bank3, [mv1, mv2, mv3]))
+
             seen_opt: set[tuple[tuple[int, ...], int]] = set()
             for ni, nb, mv in options:
                 skey = tuple(sorted(ni))
@@ -1952,17 +2045,21 @@ def plan_multi_gw_transfers(
                     continue
                 seen_opt.add(opt_k)
                 ntr = len(mv)
-                hits = max(0, ntr - ft)
-                if hits > max_hits:
-                    continue
+                if chip_free_transfers:
+                    hits = 0
+                else:
+                    hits = max(0, ntr - ft)
+                    if hits > max_hits and not forced_applied:
+                        continue
 
-                if skey not in lu_cache:
-                    lu_cache[skey] = _fast_counted_scores(skey, wi)
-                sc_r, sc_u = lu_cache[skey]
+                ckey = (skey, active_chip)
+                if ckey not in lu_cache:
+                    lu_cache[ckey] = _fast_counted_scores(skey, wi, active_chip)
+                sc_r, sc_u = lu_cache[ckey]
 
                 pts_raw = sc_r - 4.0 * hits
-                pts_u = sc_u - 4.0 * hits
-                opt_pen = ft_option_cost(ft, ntr, wi, gamma=gamma, ft_hurdle_mult=ft_hurdle_mult)
+                pts_u = sc_u - hit_cost * hits
+                opt_pen = 0.0 if chip_free_transfers else ft_option_cost(ft, ntr, wi, gamma=gamma, ft_hurdle_mult=ft_hurdle_mult)
 
                 rev_pen = 0.0
                 new_sale = dict(sale_map)
@@ -1977,29 +2074,50 @@ def plan_multi_gw_transfers(
                     new_hist.append((oi, wi))
                     mv_named.append({"out_id": oi, "out": pby[oi]["name"], "in_id": ii, "in": pby[ii]["name"]})
 
-                nft = min(5, max(0, ft - ntr) + 1)
-                nd_obj = d_obj + disc * pts_u - opt_pen - rev_pen
+                # Penalize retaining any player flagged in force_sell_ids after transfer window opens.
+                sell_pen = 0.0
+                if force_sell_ids:
+                    still_held = len(force_sell_ids.intersection(skey))
+                    if still_held:
+                        sell_pen = still_held * (16.0 if wi >= min(1, search_horizon - 1) else 8.0) * disc
+
+                if chip_free_transfers:
+                    nft = ft
+                else:
+                    nft = min(5, max(0, ft - ntr) + 1)
+
+                # Free Hit reverts the squad after the gameweek concludes.
+                if active_chip == "FH":
+                    next_skey = tuple(sorted(pre_ids))
+                    next_bank = pre_bank
+                    next_sale_t = tuple(sorted(pre_sale.items()))
+                else:
+                    next_skey = skey
+                    next_bank = nb
+                    next_sale_t = tuple(sorted(new_sale.items()))
+
+                nd_obj = d_obj + disc * pts_u - opt_pen - rev_pen - sell_pen
                 nr_cum = r_cum + pts_raw
 
                 # Terminal FT flexibility value added once at horizon end (no idle-cash bribe!).
                 if wi == horizon - 1:
                     nd_obj += (gamma ** horizon) * 0.55 * cumulative_ft_value(nft)
 
-                rem_est = _top_xi_proxy(list(skey), wi + 1)
+                rem_est = _top_xi_proxy(list(next_skey), wi + 1)
                 heur = nd_obj + 0.35 * rem_est + (gamma ** horizon) * 0.45 * cumulative_ft_value(nft)
-                gw_num = int(pool[0]["weeks"][wi]["gw"]) if pool and wi < len(pool[0].get("weeks") or []) else wi + 1
                 nxt.append((
                     nd_obj,
                     nr_cum,
                     heur,
-                    skey,
-                    nb,
+                    next_skey,
+                    next_bank,
                     nft,
-                    tuple(sorted(new_sale.items())),
+                    next_sale_t,
                     tuple(new_hist[-12:]),
                     moves + [{
                         "gw_offset": wi,
                         "gw": gw_num,
+                        "active_chip": active_chip,
                         "moves": mv_named,
                         "hits": hits,
                         "score": round(pts_raw, 2),

@@ -603,8 +603,9 @@ function insXp(p,n){return horizonXP(p,n)}
         '<link rel="preconnect" href="https://fonts.googleapis.com">'
         '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
         '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">'
-        '<link rel="stylesheet" href="/design-system.css?v=27">'
+        '<link rel="stylesheet" href="/design-system.css?v=28">'
         '<script src="/enhancements.js?v=26" defer></script>'
+        '<script src="/optimize_tab.js?v=1" defer></script>'
     )
     if '</head>' in page and '/design-system.css' not in page:
         page = page.replace('</head>', ui_head + '</head>', 1)
@@ -799,6 +800,7 @@ def app(environ, start_response):
         _ui_map = {
             "/design-system.css": ("design-system.css", "text/css; charset=utf-8", "no-cache"),
             "/enhancements.js": ("enhancements.js", "application/javascript; charset=utf-8", "no-cache"),
+            "/optimize_tab.js": ("optimize_tab.js", "application/javascript; charset=utf-8", "no-cache"),
             "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json; charset=utf-8", "private, max-age=3600"),
             "/manifest.json": ("manifest.webmanifest", "application/manifest+json; charset=utf-8", "private, max-age=3600"),
             "/sw.js": ("sw.js", "application/javascript; charset=utf-8", "no-cache"),

@@ -655,7 +655,7 @@ def robustness(pool: list[dict], runs: int, week_indices: list[int], budget: int
     )
 
 
-def transfer_plan(pool: list[dict], current_ids: list[int], bank: int, horizon: int = 6, ft_start: int = 1, max_hits: int = 1, beam_width: int = 45, sale_prices: dict[int, int] | None = None, banned_ids: set[int] | None = None, min_xmins: int = 55, on_week=None, rank_mode: str = "balanced", eo_map: dict[int, float] | None = None, gamma: float = 0.90, search_horizon: int | None = None, locked_ids: set[int] | None = None) -> dict:
+def transfer_plan(pool: list[dict], current_ids: list[int], bank: int, horizon: int = 6, ft_start: int = 1, max_hits: int = 1, beam_width: int = 45, sale_prices: dict[int, int] | None = None, banned_ids: set[int] | None = None, min_xmins: int = 55, on_week=None, rank_mode: str = "balanced", eo_map: dict[int, float] | None = None, gamma: float = 0.90, search_horizon: int | None = None, locked_ids: set[int] | None = None, hit_cost: float = 4.0, avoid_team_ids: set[int] | None = None, force_sell_ids: set[int] | None = None, forced_moves: list[dict] | None = None, chip_plan: dict[str, int] | None = None) -> dict:
     """Multi-period stochastic-aware transfer optimizer consuming canonical MY-FPL-DATA forecasts."""
     pool=decision_pool(pool,range(horizon),required=current_ids)
     if eo_map is None:
@@ -667,6 +667,8 @@ def transfer_plan(pool: list[dict], current_ids: list[int], bank: int, horizon: 
         beam_width=beam_width, sale_prices=sale_prices, banned_ids=banned_ids,
         locked_ids=locked_ids, min_xmins=min_xmins, on_week=on_week,
         rank_mode=rank_mode, eo_map=eo_map, gamma=gamma, search_horizon=search_horizon,
+        hit_cost=hit_cost, avoid_team_ids=avoid_team_ids, force_sell_ids=force_sell_ids,
+        forced_moves=forced_moves, chip_plan=chip_plan,
     )
 
 
@@ -684,7 +686,7 @@ def _planner_valid_xi(players: list[dict]) -> bool:
     return len(players)==11 and counts.get(1,0)==1 and 3<=counts.get(2,0)<=5 and 2<=counts.get(3,0)<=5 and 1<=counts.get(4,0)<=3
 
 
-def _planner_path(pool: list[dict], initial_ids: list[int], bank: int, ft_start: int, sale_prices: dict[int, int], plan: dict, label: str, objective: str, style: str, horizon: int) -> dict:
+def _planner_path(pool: list[dict], initial_ids: list[int], bank: int, ft_start: int, sale_prices: dict[int, int], plan: dict, label: str, objective: str, style: str, horizon: int, chip_plan: dict[str, int] | None = None) -> dict:
     """Replay an optimiser plan so every GW includes its real legal squad/FT.
 
     It intentionally emits a row even when the recommendation is to roll the
@@ -693,11 +695,19 @@ def _planner_path(pool: list[dict], initial_ids: list[int], bank: int, ft_start:
     """
     pby={p["id"]:p for p in pool}; ids=[i for i in initial_ids if i in pby]
     by_week={int(x.get("gw_offset",0)):x for x in plan.get("moves",[])}
+    chip_by_gw={}
+    for code,cgw in (chip_plan or {}).items():
+        if str(code).upper() in ("WC","FH","BB","TC") and str(cgw).isdigit():
+            chip_by_gw[int(cgw)]=str(code).upper()
     current_sale={i:int(sale_prices.get(i,pby[i]["price_tenths"])) for i in ids}
     bank=max(0,int(bank)); ft=max(0,min(5,int(ft_start))); weeks=[]; all_moves=[]; net=0.0
     for wi in range(horizon):
+        gw_num=(pool[0].get("weeks",[{}])[wi].get("gw") if pool and wi<len(pool[0].get("weeks",[])) else wi+1)
         step=by_week.get(wi,{"moves":[]}); raw_moves=step.get("moves",[]) or []
-        named=[]; before_ft=ft; hits=max(0,len(raw_moves)-before_ft)
+        active_chip=step.get("active_chip") or chip_by_gw.get(gw_num,"")
+        chip_free=active_chip in ("WC","FH")
+        pre_ids=ids[:]; pre_bank=bank; pre_sale=dict(current_sale)
+        named=[]; before_ft=ft
         for mv in raw_moves:
             out_id=int(mv.get("out_id",0)); in_id=int(mv.get("in_id",0))
             if out_id not in ids or in_id not in pby or in_id in ids:
@@ -712,12 +722,22 @@ def _planner_path(pool: list[dict], initial_ids: list[int], bank: int, ft_start:
                 continue
             ids=next_ids; bank=next_bank; current_sale.pop(out_id,None); current_sale[in_id]=inp["price_tenths"]
             named.append({"out_id":out_id,"out":outp["name"],"in_id":in_id,"in":inp["name"]})
-        hits=max(0,len(named)-before_ft)
+        hits=0 if chip_free else max(0,len(named)-before_ft)
         lineup=vortex_agent.counted_xi_eval([pby[i] for i in ids],wi)
-        gross=float(lineup.get("score") or 0); net_week=gross-4*hits; net+=net_week
-        ft=min(5,max(0,before_ft-len(named))+1)
-        weeks.append({"wi":wi,"gw":(pool[0].get("weeks",[{}])[wi].get("gw") if pool and wi<len(pool[0].get("weeks",[])) else wi+1),"score":round(gross,2),"score_net":round(net_week,2),"hits":hits,"ft_before":before_ft,"ft_after":ft,"bank":bank,"transfers":named,"starters":[_planner_player_view(p) for p in lineup.get("starters",[])],"bench":[_planner_player_view(p) for p in lineup.get("bench",[])],"all_players":[_planner_player_view(pby[i]) | {"selling_price_tenths": current_sale.get(i,pby[i]["price_tenths"])} for i in ids],"captain_id":lineup.get("captain",{}).get("id") if lineup.get("captain") else 0,"vice_id":lineup.get("vice",{}).get("id") if lineup.get("vice") else 0,"base_xi":lineup.get("base_xi",0),"autosub_ev":lineup.get("autosub_ev",0),"bench_points":lineup.get("bench_points",0)})
-        all_moves.append({"gw":weeks[-1]["gw"],"transfers":named,"hits":hits,"ft_after":ft,"bank":bank})
+        gross=float(lineup.get("score") or 0)
+        if active_chip=="BB":
+            gross+=float(lineup.get("bench_points") or 0)
+        elif active_chip=="TC" and lineup.get("captain"):
+            cap_p=lineup["captain"]
+            cap_w=(cap_p.get("weeks") or [])
+            cap_xp=float(cap_w[wi].get("xpts") or 0) if wi<len(cap_w) and cap_w[wi].get("xpts") is not None else 0.0
+            gross+=cap_xp
+        net_week=gross-4*hits; net+=net_week
+        ft=before_ft if chip_free else min(5,max(0,before_ft-len(named))+1)
+        weeks.append({"wi":wi,"gw":gw_num,"active_chip":active_chip,"score":round(gross,2),"score_net":round(net_week,2),"hits":hits,"ft_before":before_ft,"ft_after":ft,"bank":bank,"transfers":named,"starters":[_planner_player_view(p) for p in lineup.get("starters",[])],"bench":[_planner_player_view(p) for p in lineup.get("bench",[])],"all_players":[_planner_player_view(pby[i]) | {"selling_price_tenths": current_sale.get(i,pby[i]["price_tenths"])} for i in ids],"captain_id":lineup.get("captain",{}).get("id") if lineup.get("captain") else 0,"vice_id":lineup.get("vice",{}).get("id") if lineup.get("vice") else 0,"base_xi":lineup.get("base_xi",0),"autosub_ev":lineup.get("autosub_ev",0),"bench_points":lineup.get("bench_points",0)})
+        all_moves.append({"gw":weeks[-1]["gw"],"active_chip":active_chip,"transfers":named,"hits":hits,"ft_after":ft,"bank":bank})
+        if active_chip=="FH":
+            ids=pre_ids; bank=pre_bank; current_sale=pre_sale
     return {"id":re.sub(r"[^a-z0-9]+","-",label.lower()).strip("-"),"label":label,"objective":objective,"style":style,"horizon_score":round(net,2),"gross_score":round(sum(w["score"] for w in weeks),2),"hits":sum(w["hits"] for w in weeks),"total_transfers":sum(len(w["transfers"]) for w in weeks),"bank_final":bank,"final_ids":ids,"weeks":weeks,"recommendations":all_moves}
 
 
@@ -784,6 +804,8 @@ async def planner_paths(data: dict, report=None) -> dict:
         ("Alternative path A","Alternative 6-GW active route under identical canonical xPts.",1,55,40,"balanced",min(horizon,6)),
         ("Alternative path B","Secondary differential route avoiding primary targets.",1,50,40,"chase",min(horizon,6)),
     ]
+    c_kwargs={}
+    c_chip_plan=None
     if custom_spec and not data.get("baseline_only"):
         c_hits = max(0, min(3, int(custom_spec.get("max_hits", 1))))
         c_xm = max(0, min(90, int(custom_spec.get("min_xmins", 55))))
@@ -791,9 +813,24 @@ async def planner_paths(data: dict, report=None) -> dict:
         if c_rmode not in ("protect", "balanced", "chase"):
             c_rmode = "balanced"
         c_sh = max(1, min(horizon, int(custom_spec.get("search_horizon") or horizon)))
+        c_gamma = max(0.70, min(1.00, float(custom_spec.get("gamma") or 0.90)))
+        c_hit_cost = max(2.0, min(10.0, float(custom_spec.get("hit_value") or 4.0)))
+        c_avoid_teams = {int(x) for x in (custom_spec.get("avoid_team_ids") or []) if str(x).isdigit()}
+        c_force_sell = {int(x) for x in (custom_spec.get("force_sell_ids") or []) if str(x).isdigit()}
+        c_forced_moves = [m for m in (custom_spec.get("forced_moves") or []) if isinstance(m, dict)]
+        raw_cp = custom_spec.get("chip_plan") if isinstance(custom_spec.get("chip_plan"), dict) else {}
+        c_chip_plan = {str(k).upper(): int(v) for k, v in raw_cp.items() if str(k).upper() in ("WC","FH","BB","TC") and str(v).isdigit() and int(v) > 0}
+        c_kwargs = {
+            "gamma": c_gamma,
+            "hit_cost": c_hit_cost,
+            "avoid_team_ids": c_avoid_teams or None,
+            "force_sell_ids": c_force_sell or None,
+            "forced_moves": c_forced_moves or None,
+            "chip_plan": c_chip_plan or None,
+        }
         specs = [(
             "Custom solver",
-            f"Custom {c_rmode} solver · max {c_hits} hit(s)/GW · min {c_xm}m · {c_sh}-GW horizon.",
+            f"Custom {c_rmode} solver · max {c_hits} hit(s)/GW · hit={c_hit_cost:g} · min {c_xm}m · {c_sh}-GW horizon.",
             c_hits, c_xm, 55, c_rmode, c_sh,
         )] + specs
     with _RANK_LOCK:
@@ -806,12 +843,13 @@ async def planner_paths(data: dict, report=None) -> dict:
                 fraction = (index + completed / horizon) / len(specs)
                 report(15 + int(80 * fraction), f"{label} · {completed}/{horizon} gameweeks checked")
         report_week(0)
+        is_custom = label.startswith("Custom")
         step_banned = (prior_in | banned_user_ids) if label.startswith("Alternative") else (banned_user_ids or None)
-        plan=transfer_plan(pool,ids,bank,horizon,ft,max_hits,width,sale_prices=sale_prices,banned_ids=step_banned,locked_ids=(locked_ids or None),min_xmins=min_xm,on_week=report_week if report else None,rank_mode=rmode,eo_map=_eo_info["eo"],search_horizon=sh)
+        plan=transfer_plan(pool,ids,bank,horizon,ft,max_hits,width,sale_prices=sale_prices,banned_ids=step_banned,locked_ids=(locked_ids or None),min_xmins=min_xm,on_week=report_week if report else None,rank_mode=rmode,eo_map=_eo_info["eo"],search_horizon=sh,**(c_kwargs if is_custom else {}))
         if plan.get("error"):
             plan={"moves":[],"final_ids":ids}
-        path=_planner_path(pool,ids,bank,ft,sale_prices,plan,label,objective,"safe" if label.startswith("Safe") else ("upside" if label.startswith("Upside") else "balanced"),horizon)
-        if not label.startswith("Custom"):
+        path=_planner_path(pool,ids,bank,ft,sale_prices,plan,label,objective,"safe" if label.startswith("Safe") else ("upside" if label.startswith("Upside") else "balanced"),horizon,chip_plan=(c_chip_plan if is_custom else None))
+        if not is_custom:
             for step in path["recommendations"]:
                 prior_in.update(int(m["in_id"]) for m in step.get("transfers",[]))
         signature=(tuple(path["final_ids"]),tuple((w["gw"],tuple((m["out_id"],m["in_id"]) for m in w["transfers"])) for w in path["weeks"]))
