@@ -1426,6 +1426,7 @@ def run_decision_backtest(
         "totals": {k: round(v, 1) for k, v in totals.items()},
         "net_edge_vs_ep_next": round(totals["vortex_agent"] - totals["fpl_ep_next"], 1),
         "external_compared": "external" in totals,
+        "regression": run_regression_suite(),
         "note": (
             "Evaluated on real repository GW actuals under identical MILP squad rules. "
             "Supply external_predictions={gw: {player_id: xpts}} to benchmark Solio or FPL Review side-by-side."
@@ -1433,3 +1434,877 @@ def run_decision_backtest(
         "gameweeks": results,
     }
     return summary
+
+
+# ---------------------------------------------------------------------------
+# 7. Multi-Period Stochastic-Aware Transfer Optimizer & Counterfactual Audit
+# ---------------------------------------------------------------------------
+
+FT_MARGINAL_VALUE: dict[int, float] = {1: 2.5, 2: 2.0, 3: 1.5, 4: 1.0, 5: 0.0}
+DEFAULT_GAMMA = 0.90
+
+
+def cumulative_ft_value(ft: int) -> float:
+    """Cumulative option value of carrying ``ft`` free transfers into future deadlines."""
+    ft_clamped = max(0, min(5, int(ft)))
+    return sum(FT_MARGINAL_VALUE.get(k, 0.0) for k in range(1, ft_clamped + 1))
+
+
+def ft_option_cost(ft_before: int, ntr: int, step_idx: int = 0, gamma: float = DEFAULT_GAMMA, ft_hurdle_mult: float = 0.80) -> float:
+    """Opportunity cost + execution uncertainty hurdle of spending ``ntr`` free transfers.
+
+    Uses the dynamic marginal schedule (1->2.5, 2->2.0, 3->1.5, 4->1.0, 5->0.0) so:
+    - Burning a 5th capped FT triggers only a minimal noise filter (0.45 pts)
+      instead of artificial blocking.
+    - Spending 1 FT when at 1 FT demands ~2.55 pts decayed incremental net gain,
+      preventing +0.0 / +0.1 / +0.7 lateral churn while valuing flexibility cleanly.
+    """
+    if ntr <= 0:
+        return 0.0
+    ft_b = max(0, min(5, int(ft_before)))
+    ft_used = min(ft_b, int(ntr))
+    disc = float(gamma) ** max(0, int(step_idx))
+    cost = 0.0
+    cur_ft = ft_b
+    for _ in range(ft_used):
+        marg = FT_MARGINAL_VALUE.get(cur_ft, 0.0)
+        if cur_ft == 5:
+            # 5th FT would burn if rolled; keep modest noise filter against bench-GK churn.
+            cost += 0.45
+        else:
+            cost += ft_hurdle_mult * marg + 0.55
+        cur_ft = max(0, cur_ft - 1)
+    # Extra uncertainty/execution hurdle on multi-transfer churn beyond 1 FT.
+    if ntr >= 2:
+        cost += 0.25 * (ntr - 1)
+    return round(disc * cost, 4)
+
+
+def _player_app_prob(p: dict[str, Any], wi: int) -> float:
+    """Appearance probability in week index ``wi`` derived strictly from canonical inputs."""
+    weeks = p.get("weeks") or []
+    if wi < len(weeks):
+        fxs = weeks[wi].get("fixtures") or []
+        if not fxs:
+            # Blank gameweek -> zero appearance probability.
+            cov = str(weeks[wi].get("coverage") or "").lower()
+            if cov == "blank" or float(weeks[wi].get("xpts") or 0.0) == 0.0:
+                return 0.0
+        probs = [float(f["appearance_probability"]) for f in fxs if f.get("appearance_probability") is not None]
+        if probs:
+            # Independent across DGW fixtures: 1 - prod(1 - p_f).
+            miss = 1.0
+            for pr in probs:
+                miss *= max(0.0, min(1.0, 1.0 - pr))
+            return max(0.0, min(1.0, 1.0 - miss))
+        xm_w = weeks[wi].get("xmins")
+        if xm_w is not None:
+            return max(0.0, min(0.98, float(xm_w) / 72.0))
+    xm = float(p.get("xmins") or 0.0)
+    return max(0.0, min(0.98, xm / 72.0))
+
+
+def counted_xi_eval(
+    squad: list[dict[str, Any]],
+    wi: int,
+    *,
+    util_fn=None,
+    raw_fn=None,
+) -> dict[str, Any]:
+    """Exact FPL scoring XI + Captain/Vice fallback + probabilistic autosub EV.
+
+    Canonical ``xpts`` already includes ``P(play)`` for each starter; this computes:
+    1. Optimal legal XI (1 GK + 3..5 DEF + 2..5 MID + 1..3 FWD) under ``util_fn``.
+    2. Captaincy bonus + Vice-captain fallback ``(1 - p_play(cap)) * u(vice)``.
+    3. Probabilistic outfield & GK autosub expectation weighted by starter no-show
+       probabilities ``(1 - p_play)`` and legal minimum formation constraints.
+    """
+    if util_fn is None:
+        util_fn = lambda p, w: float((p.get("weeks") or [{}])[w].get("xpts") or 0.0) if w < len(p.get("weeks") or []) else 0.0
+    if raw_fn is None:
+        raw_fn = lambda p, w: float((p.get("weeks") or [{}])[w].get("xpts") or 0.0) if w < len(p.get("weeks") or []) else 0.0
+
+    gk = sorted([p for p in squad if int(p["element_type"]) == 1], key=lambda p: util_fn(p, wi), reverse=True)
+    defs = sorted([p for p in squad if int(p["element_type"]) == 2], key=lambda p: util_fn(p, wi), reverse=True)
+    mids = sorted([p for p in squad if int(p["element_type"]) == 3], key=lambda p: util_fn(p, wi), reverse=True)
+    fwds = sorted([p for p in squad if int(p["element_type"]) == 4], key=lambda p: util_fn(p, wi), reverse=True)
+
+    if not gk:
+        return {"score": 0.0, "util_score": 0.0, "base_xi": 0.0, "autosub_ev": 0.0, "starters": [], "bench": squad, "captain": None, "vice": None, "formation": "—"}
+
+    best_u = -1e18
+    best_xi: list[dict[str, Any]] = []
+    best_fmt = "—"
+    for nd in range(3, min(5, len(defs)) + 1):
+        for nm in range(2, min(5, len(mids)) + 1):
+            nf = 10 - nd - nm
+            if not (1 <= nf <= 3) or nf > len(fwds):
+                continue
+            xi = [gk[0]] + defs[:nd] + mids[:nm] + fwds[:nf]
+            base_u = sum(util_fn(p, wi) for p in xi)
+            ranked_c = sorted(xi, key=lambda p: (util_fn(p, wi) * (max(50.0, float(p.get("xmins") or 0.0)) / 90.0), util_fn(p, wi)), reverse=True)
+            cap = ranked_c[0]
+            vice = ranked_c[1] if len(ranked_c) > 1 else cap
+            p_cap = _player_app_prob(cap, wi)
+            cap_ev = util_fn(cap, wi) + (1.0 - p_cap) * util_fn(vice, wi)
+            # Include small autosub proxy inside formation check so risky starters are covered cleanly.
+            sub_proxy = sum((1.0 - _player_app_prob(s, wi)) for s in xi if int(s["element_type"]) != 1)
+            val = base_u + cap_ev + 0.15 * min(1.5, sub_proxy)
+            if val > best_u:
+                best_u = val
+                best_xi = xi
+                best_fmt = f"{nd}-{nm}-{nf}"
+
+    if not best_xi:
+        return {"score": 0.0, "util_score": 0.0, "base_xi": 0.0, "autosub_ev": 0.0, "starters": [], "bench": squad, "captain": None, "vice": None, "formation": "—"}
+
+    xi_ids = {int(p["id"]) for p in best_xi}
+    bench_gk = [p for p in gk if int(p["id"]) not in xi_ids]
+    bench_out = sorted([p for p in squad if int(p["id"]) not in xi_ids and int(p["element_type"]) != 1], key=lambda p: util_fn(p, wi), reverse=True)
+    bench = bench_gk + bench_out
+
+    # Captain & Vice ranking by expected points + minutes reliability.
+    ranked_raw = sorted(best_xi, key=lambda p: (raw_fn(p, wi), float(p.get("xmins") or 0.0)), reverse=True)
+    captain = ranked_raw[0]
+    vice = ranked_raw[1] if len(ranked_raw) > 1 else captain
+    p_cap = _player_app_prob(captain, wi)
+
+    # Exact probabilistic autosub computation (respecting FPL 3 DEF / 2 MID / 1 FWD floors).
+    pos_counts = Counter(int(p["element_type"]) for p in best_xi)
+    gk_sub_prob = 1.0 - _player_app_prob(gk[0], wi)
+    gk_autosub_raw = gk_sub_prob * raw_fn(bench_gk[0], wi) if bench_gk else 0.0
+    gk_autosub_u = gk_sub_prob * util_fn(bench_gk[0], wi) if bench_gk else 0.0
+
+    # Outfield starter expected miss slots eligible for each bench position.
+    pos_floors = {2: 3, 3: 2, 4: 1}
+    miss_mass = defaultdict(float)
+    any_miss = 0.0
+    for s in best_xi:
+        pos = int(s["element_type"])
+        if pos == 1:
+            continue
+        pm = max(0.0, 1.0 - _player_app_prob(s, wi))
+        any_miss += pm
+        if pos_counts[pos] > pos_floors[pos]:
+            miss_mass[0] += pm
+        else:
+            miss_mass[pos] += pm
+
+    out_autosub_raw = 0.0
+    out_autosub_u = 0.0
+    rem_flex = miss_mass[0]
+    rem_same = {2: miss_mass[2], 3: miss_mass[3], 4: miss_mass[4]}
+    for b in bench_out[:3]:
+        b_prob = _player_app_prob(b, wi)
+        if b_prob <= 0.02:
+            continue
+        bp = int(b["element_type"])
+        avail = min(1.0, rem_same[bp] + rem_flex)
+        if avail <= 1e-6:
+            continue
+        take = avail * b_prob
+        out_autosub_raw += take * raw_fn(b, wi)
+        out_autosub_u += take * util_fn(b, wi)
+        used_same = min(rem_same[bp], avail)
+        rem_same[bp] -= used_same
+        rem_flex = max(0.0, rem_flex - (avail - used_same))
+
+    base_xi_raw = sum(raw_fn(p, wi) for p in best_xi)
+    cap_bonus_raw = raw_fn(captain, wi) + (1.0 - p_cap) * raw_fn(vice, wi)
+    autosub_raw = gk_autosub_raw + out_autosub_raw
+    total_raw = base_xi_raw + cap_bonus_raw + autosub_raw
+
+    base_xi_u = sum(util_fn(p, wi) for p in best_xi)
+    cap_bonus_u = util_fn(captain, wi) + (1.0 - p_cap) * util_fn(vice, wi)
+    total_u = base_xi_u + cap_bonus_u + gk_autosub_u + out_autosub_u
+
+    return {
+        "score": round(total_raw, 2),
+        "util_score": total_u,
+        "base_xi": round(base_xi_raw, 2),
+        "autosub_ev": round(autosub_raw, 2),
+        "bench_points": round(sum(raw_fn(p, wi) for p in bench), 2),
+        "starters": best_xi,
+        "bench": bench,
+        "captain": captain,
+        "vice": vice,
+        "formation": best_fmt,
+    }
+
+
+def plan_multi_gw_transfers(
+    pool: list[dict[str, Any]],
+    current_ids: list[int],
+    bank: int,
+    horizon: int = 10,
+    ft_start: int = 1,
+    max_hits: int = 1,
+    beam_width: int = 45,
+    sale_prices: dict[int, int] | None = None,
+    banned_ids: set[int] | None = None,
+    locked_ids: set[int] | None = None,
+    min_xmins: int = 55,
+    on_week=None,
+    rank_mode: str = "balanced",
+    eo_map: dict[int, float] | None = None,
+    gamma: float = DEFAULT_GAMMA,
+    search_horizon: int | None = None,
+    ft_hurdle_mult: float = 0.80,
+) -> dict[str, Any]:
+    """Multi-period rolling-horizon transfer optimizer implementing Layer A + Layer B:
+
+    - Maximizes time-decayed counted FPL points (XI + captaincy fallback + probabilistic autosubs - hits)
+    - Applies dynamic Free Transfer opportunity costs + uncertainty hurdle + terminal FT flexibility value
+    - Penalizes short-window round-trip transfer reversals
+    - Explicitly pairs premium downgrades with budget reinvestment upgrades across all positions
+    - Tracks dynamic per-path selling prices cleanly
+    """
+    pby = {int(p["id"]): p for p in pool}
+    current_ids = [int(i) for i in current_ids if int(i) in pby]
+    if len(current_ids) != 15:
+        return {"error": "Transfer planner needs exactly 15 valid current players."}
+
+    horizon = max(1, min(int(horizon), max((len(p.get("weeks") or []) for p in pby.values()), default=1)))
+    if search_horizon is None:
+        search_horizon = min(horizon, 8)
+    else:
+        search_horizon = max(1, min(horizon, int(search_horizon)))
+
+    sale_init = {i: int((sale_prices or {}).get(i, (sale_prices or {}).get(str(i), pby[i]["price_tenths"]))) for i in current_ids}
+    banned_ids = {int(x) for x in (banned_ids or ())}
+    locked_ids = {int(x) for x in (locked_ids or ())}
+
+    if eo_map is None:
+        eo_map = build_eo_map(pool)["eo"]
+
+    # Precompute rank-adjusted, raw weekly values, and appearance probabilities (zero dict parsing inside beam!).
+    adj_week_vals: dict[int, list[float]] = {}
+    raw_week_vals: dict[int, list[float]] = {}
+    app_week_probs: dict[int, list[float]] = {}
+    decayed_rem_vals: dict[int, list[float]] = {}
+    p_pos_map: dict[int, int] = {}
+    p_cap_mult_map: dict[int, float] = {}
+    for pid, p in pby.items():
+        p_pos_map[pid] = int(p["element_type"])
+        xm = float(p.get("xmins") or 0.0)
+        p_cap_mult_map[pid] = max(50.0, xm) / 90.0
+        eo = eo_map.get(pid, min(1.0, float(p.get("selected_by_percent") or 0.0) / 100.0))
+        weeks = p.get("weeks") or []
+        adjs = []
+        raws = []
+        apps = []
+        for wi in range(horizon):
+            raw_xp = float(weeks[wi].get("xpts") or 0.0) if wi < len(weeks) and weeks[wi].get("xpts") is not None else 0.0
+            std_p = math.sqrt(max(0.25, raw_xp * 1.85))
+            u = rank_adjusted_score(raw_xp, std_p, raw_xp + 1.45 * std_p, eo, rank_mode)
+            adjs.append(u)
+            raws.append(raw_xp)
+            apps.append(_player_app_prob(p, wi))
+        adj_week_vals[pid] = adjs
+        raw_week_vals[pid] = raws
+        app_week_probs[pid] = apps
+        decayed_rem_vals[pid] = [
+            sum((gamma ** (w - wi)) * adjs[w] for w in range(wi, horizon))
+            for wi in range(horizon + 1)
+        ]
+
+    # Candidate pools per position (horizon xPts + value picks so mid-price upgrades aren't pruned out).
+    top_by_pos: dict[int, list[dict[str, Any]]] = {}
+    for pos in (1, 2, 3, 4):
+        elig = [
+            p for p in pool
+            if int(p["element_type"]) == pos
+            and float(p.get("xmins") or 0.0) >= min_xmins
+            and int(p["id"]) not in banned_ids
+        ]
+        by_h = sorted(elig, key=lambda p: decayed_rem_vals[int(p["id"])][0], reverse=True)
+        by_v = sorted(elig, key=lambda p: (decayed_rem_vals[int(p["id"])][0] / max(38, int(p["price_tenths"]))), reverse=True)
+        seen_c: set[int] = set()
+        merged: list[dict[str, Any]] = []
+        for p in by_h[:18] + by_v[:6]:
+            pid = int(p["id"])
+            if pid not in seen_c:
+                seen_c.add(pid)
+                merged.append(p)
+        top_by_pos[pos] = merged
+
+    def squad_ok(ids: list[int]) -> bool:
+        if len(ids) != 15 or len(set(ids)) != 15:
+            return False
+        ps = [pby[i] for i in ids]
+        if Counter(p_pos_map[i] for i in ids) != Counter({1: 2, 2: 5, 3: 5, 4: 3}):
+            return False
+        return max(Counter(int(p["team_id"]) for p in ps).values()) <= 3
+
+    def _util(p: dict[str, Any], wi: int) -> float:
+        return adj_week_vals[int(p["id"])][wi]
+
+    def _raw(p: dict[str, Any], wi: int) -> float:
+        return raw_week_vals[int(p["id"])][wi]
+
+    def _fast_counted_scores(skey: tuple[int, ...], wi: int) -> tuple[float, float]:
+        """Exact fast equivalent of counted_xi_eval returning (raw_score, util_score)."""
+        gk = []; defs = []; mids = []; fwds = []
+        for pid in skey:
+            u = adj_week_vals[pid][wi]
+            r = raw_week_vals[pid][wi]
+            ap = app_week_probs[pid][wi]
+            cm = p_cap_mult_map[pid]
+            row = (u, r, ap, u * cm, pid)
+            pos = p_pos_map[pid]
+            if pos == 1:
+                gk.append(row)
+            elif pos == 2:
+                defs.append(row)
+            elif pos == 3:
+                mids.append(row)
+            else:
+                fwds.append(row)
+        if not gk:
+            return 0.0, 0.0
+        gk.sort(reverse=True)
+        defs.sort(reverse=True)
+        mids.sort(reverse=True)
+        fwds.sort(reverse=True)
+        gk0 = gk[0]
+        best_u = -1e18
+        best_fmt = (3, 4, 3)
+        for nd in range(3, min(5, len(defs)) + 1):
+            ds = defs[:nd]
+            du = sum(x[0] for x in ds)
+            miss_d = sum(1.0 - x[2] for x in ds)
+            for nm in range(2, min(5, len(mids)) + 1):
+                nf = 10 - nd - nm
+                if not (1 <= nf <= 3) or nf > len(fwds):
+                    continue
+                ms = mids[:nm]
+                fs = fwds[:nf]
+                base_u = gk0[0] + du + sum(x[0] for x in ms) + sum(x[0] for x in fs)
+                cands = [gk0] + ds + ms + fs
+                cands.sort(key=lambda x: (x[3], x[0]), reverse=True)
+                cap = cands[0]
+                vice = cands[1]
+                cap_ev = cap[0] + (1.0 - cap[2]) * vice[0]
+                sub_proxy = miss_d + sum(1.0 - x[2] for x in ms) + sum(1.0 - x[2] for x in fs)
+                val = base_u + cap_ev + 0.15 * min(1.5, sub_proxy)
+                if val > best_u:
+                    best_u = val
+                    best_fmt = (nd, nm, nf)
+        nd, nm, nf = best_fmt
+        xi = [gk0] + defs[:nd] + mids[:nm] + fwds[:nf]
+        bench_out = sorted(defs[nd:] + mids[nm:] + fwds[nf:], reverse=True)
+        # Captain & vice by raw xpts + xmins
+        ranked_r = sorted(xi, key=lambda x: (x[1], x[3]), reverse=True)
+        cap_r, vice_r = ranked_r[0], ranked_r[1]
+        p_cap = cap_r[2]
+        # GK autosub
+        gk_miss = 1.0 - gk0[2]
+        gk_sub_r = gk_miss * gk[1][1] if len(gk) > 1 else 0.0
+        gk_sub_u = gk_miss * gk[1][0] if len(gk) > 1 else 0.0
+        # Outfield autosub respecting 3/2/1 floors
+        miss_flex = 0.0
+        miss_same = {2: 0.0, 3: 0.0, 4: 0.0}
+        if nd > 3:
+            miss_flex += sum(1.0 - x[2] for x in defs[:nd])
+        else:
+            miss_same[2] = sum(1.0 - x[2] for x in defs[:nd])
+        if nm > 2:
+            miss_flex += sum(1.0 - x[2] for x in mids[:nm])
+        else:
+            miss_same[3] = sum(1.0 - x[2] for x in mids[:nm])
+        if nf > 1:
+            miss_flex += sum(1.0 - x[2] for x in fwds[:nf])
+        else:
+            miss_same[4] = sum(1.0 - x[2] for x in fwds[:nf])
+        out_sub_r = 0.0
+        out_sub_u = 0.0
+        for b in bench_out[:3]:
+            bp_prob = b[2]
+            if bp_prob <= 0.02:
+                continue
+            bp = p_pos_map[b[4]]
+            avail = min(1.0, miss_same[bp] + miss_flex)
+            if avail <= 1e-6:
+                continue
+            take = avail * bp_prob
+            out_sub_r += take * b[1]
+            out_sub_u += take * b[0]
+            used_same = min(miss_same[bp], avail)
+            miss_same[bp] -= used_same
+            miss_flex = max(0.0, miss_flex - (avail - used_same))
+        tot_r = sum(x[1] for x in xi) + cap_r[1] + (1.0 - p_cap) * vice_r[1] + gk_sub_r + out_sub_r
+        tot_u = sum(x[0] for x in xi) + cap_r[0] + (1.0 - p_cap) * vice_r[0] + gk_sub_u + out_sub_u
+        return tot_r, tot_u
+
+    def _top_xi_proxy(ids: list[int], wi: int) -> float:
+        rem = sorted((decayed_rem_vals[i][wi] for i in ids), reverse=True)
+        return sum(rem[:11]) + 0.12 * sum(rem[11:15])
+
+    init_sale_t = tuple(sorted(sale_init.items()))
+    states: list[tuple[Any, ...]] = [
+        (0.0, 0.0, 0.0, tuple(sorted(current_ids)), int(bank), max(0, min(5, int(ft_start))), init_sale_t, (), [])
+    ]
+
+    for wi in range(horizon):
+        nxt = []
+        lu_cache: dict[tuple[int, ...], tuple[float, float]] = {}
+        disc = float(gamma) ** wi
+        active_transfers_allowed = (wi < search_horizon)
+
+        for d_obj, r_cum, _, ids_t, bnk, ft, sale_t, sold_hist, moves in states:
+            ids = list(ids_t)
+            owned = set(ids)
+            sale_map = dict(sale_t)
+            club_counts = Counter(int(pby[i]["team_id"]) for i in ids)
+            legal_start = squad_ok(ids)
+            recent_sold = {pid: gw_s for pid, gw_s in sold_hist if (wi - gw_s) <= 4}
+
+            options: list[tuple[list[int], int, list[dict[str, int]]]] = [(ids, bnk, [])]
+
+            if active_transfers_allowed:
+                singles: list[tuple[float, int, list[int], int, list[dict[str, int]]]] = []
+                downgrades: list[tuple[int, int, int, list[int], int, dict[str, int]]] = []
+                for out_id in ids:
+                    if out_id in locked_ids:
+                        continue
+                    outp = pby[out_id]
+                    out_sale = sale_map.get(out_id, int(outp["price_tenths"]))
+                    pos_out = p_pos_map[out_id]
+                    for inp in top_by_pos[pos_out]:
+                        in_id = int(inp["id"])
+                        if in_id in owned:
+                            continue
+                        nb = bnk + out_sale - int(inp["price_tenths"])
+                        if nb < 0:
+                            continue
+                        if legal_start and int(inp["team_id"]) != int(outp["team_id"]) and club_counts[int(inp["team_id"])] >= 3:
+                            continue
+                        new_ids = [in_id if x == out_id else x for x in ids]
+                        if not legal_start and not squad_ok(new_ids):
+                            continue
+                        gain = decayed_rem_vals[in_id][wi] - decayed_rem_vals[out_id][wi]
+                        freed = out_sale - int(inp["price_tenths"])
+                        singles.append((gain, freed, new_ids, nb, [{"out": out_id, "in": in_id}]))
+                        if freed >= 15:
+                            downgrades.append((freed, out_id, in_id, new_ids, nb, {"out": out_id, "in": in_id}))
+
+                singles.sort(key=lambda x: x[0], reverse=True)
+                for _, _, ni, nb, mv in singles[:16]:
+                    options.append((ni, nb, mv))
+
+                # Two-transfer structural pairs when FT >= 2 or hit allowed.
+                if ft >= 2 or max_hits >= 1:
+                    tops = singles[:10]
+                    for a in range(len(tops)):
+                        for b in range(a + 1, len(tops)):
+                            mv1, mv2 = tops[a][4][0], tops[b][4][0]
+                            if mv1["out"] == mv2["out"] or mv1["in"] == mv2["in"]:
+                                continue
+                            ids2 = ids[:]
+                            bank2 = bnk
+                            valid = True
+                            for mv in (mv1, mv2):
+                                if mv["out"] not in ids2 or mv["in"] in ids2:
+                                    valid = False
+                                    break
+                                op, ip = pby[mv["out"]], pby[mv["in"]]
+                                bank2 += sale_map.get(mv["out"], int(op["price_tenths"])) - int(ip["price_tenths"])
+                                ids2[ids2.index(mv["out"])] = mv["in"]
+                            if valid and bank2 >= 0 and squad_ok(ids2):
+                                options.append((ids2, bank2, [mv1, mv2]))
+
+                    # Explicit Premium Downgrade + Budget Reinvestment pairs.
+                    downgrades.sort(key=lambda x: x[0], reverse=True)
+                    for freed, out1, in1, ids1, nb1, mv1 in downgrades[:3]:
+                        club1 = Counter(int(pby[i]["team_id"]) for i in ids1)
+                        owned1 = set(ids1)
+                        reinvest_cands: list[tuple[float, list[int], int, dict[str, int]]] = []
+                        for out2 in ids1:
+                            if out2 == in1 or out2 in locked_ids:
+                                continue
+                            op2 = pby[out2]
+                            s2 = sale_map.get(out2, int(op2["price_tenths"]))
+                            for ip2 in top_by_pos[p_pos_map[out2]][:10]:
+                                in2 = int(ip2["id"])
+                                if in2 in owned1:
+                                    continue
+                                if int(ip2["price_tenths"]) <= s2 + 5:
+                                    continue
+                                nb2 = nb1 + s2 - int(ip2["price_tenths"])
+                                if nb2 < 0:
+                                    continue
+                                if int(ip2["team_id"]) != int(op2["team_id"]) and club1[int(ip2["team_id"])] >= 3:
+                                    continue
+                                g2 = decayed_rem_vals[in2][wi] - decayed_rem_vals[out2][wi]
+                                if g2 > 0:
+                                    ids2 = [in2 if x == out2 else x for x in ids1]
+                                    if squad_ok(ids2):
+                                        reinvest_cands.append((g2, ids2, nb2, {"out": out2, "in": in2}))
+                        reinvest_cands.sort(key=lambda x: x[0], reverse=True)
+                        for _, ids2, nb2, mv2 in reinvest_cands[:4]:
+                            options.append((ids2, nb2, [mv1, mv2]))
+
+            seen_opt: set[tuple[tuple[int, ...], int]] = set()
+            for ni, nb, mv in options:
+                skey = tuple(sorted(ni))
+                opt_k = (skey, nb)
+                if opt_k in seen_opt:
+                    continue
+                seen_opt.add(opt_k)
+                ntr = len(mv)
+                hits = max(0, ntr - ft)
+                if hits > max_hits:
+                    continue
+
+                if skey not in lu_cache:
+                    lu_cache[skey] = _fast_counted_scores(skey, wi)
+                sc_r, sc_u = lu_cache[skey]
+
+                pts_raw = sc_r - 4.0 * hits
+                pts_u = sc_u - 4.0 * hits
+                opt_pen = ft_option_cost(ft, ntr, wi, gamma=gamma, ft_hurdle_mult=ft_hurdle_mult)
+
+                rev_pen = 0.0
+                new_sale = dict(sale_map)
+                new_hist = list(sold_hist)
+                mv_named = []
+                for mm in mv:
+                    oi, ii = mm["out"], mm["in"]
+                    if ii in recent_sold:
+                        rev_pen += 2.5 * disc
+                    new_sale.pop(oi, None)
+                    new_sale[ii] = int(pby[ii]["price_tenths"])
+                    new_hist.append((oi, wi))
+                    mv_named.append({"out_id": oi, "out": pby[oi]["name"], "in_id": ii, "in": pby[ii]["name"]})
+
+                nft = min(5, max(0, ft - ntr) + 1)
+                nd_obj = d_obj + disc * pts_u - opt_pen - rev_pen
+                nr_cum = r_cum + pts_raw
+
+                # Terminal FT flexibility value added once at horizon end (no idle-cash bribe!).
+                if wi == horizon - 1:
+                    nd_obj += (gamma ** horizon) * 0.55 * cumulative_ft_value(nft)
+
+                rem_est = _top_xi_proxy(list(skey), wi + 1)
+                heur = nd_obj + 0.35 * rem_est + (gamma ** horizon) * 0.45 * cumulative_ft_value(nft)
+                gw_num = int(pool[0]["weeks"][wi]["gw"]) if pool and wi < len(pool[0].get("weeks") or []) else wi + 1
+                nxt.append((
+                    nd_obj,
+                    nr_cum,
+                    heur,
+                    skey,
+                    nb,
+                    nft,
+                    tuple(sorted(new_sale.items())),
+                    tuple(new_hist[-12:]),
+                    moves + [{
+                        "gw_offset": wi,
+                        "gw": gw_num,
+                        "moves": mv_named,
+                        "hits": hits,
+                        "score": round(pts_raw, 2),
+                        "ft_before": ft,
+                        "ft_after": nft,
+                        "ft_option_cost": round(opt_pen, 2),
+                        "reversal_penalty": round(rev_pen, 2),
+                        "bank": nb,
+                    }],
+                ))
+
+        nxt.sort(key=lambda s: s[2], reverse=True)
+        states = []
+        unique: set[tuple[tuple[int, ...], int, int]] = set()
+        for cand in nxt:
+            uk = (cand[3], cand[4], cand[5])
+            if uk in unique:
+                continue
+            unique.add(uk)
+            states.append(cand)
+            if len(states) >= beam_width:
+                break
+        if on_week is not None:
+            on_week(wi + 1)
+
+    if not states:
+        return {"error": "No valid transfer path found."}
+
+    best = max(states, key=lambda s: s[0])
+    final_squad = [pby[i] for i in best[3]]
+    lu0 = counted_xi_eval(final_squad, 0, util_fn=_util, raw_fn=_raw)
+    mc = simulate_lineup(lu0.get("starters", []), lu0.get("captain"), lu0.get("vice"), wi=0, n=600, risk=rank_mode, bench=lu0.get("bench", []))
+
+    return {
+        "score": round(best[1], 2),
+        "decayed_objective": round(best[0], 2),
+        "gamma": gamma,
+        "search_horizon": search_horizon,
+        "bank": best[4],
+        "ft": best[5],
+        "moves": best[8],
+        "final_ids": list(best[3]),
+        "final_squad_ids": list(best[3]),
+        "rank_mode": rank_mode,
+        "mc_gw1": mc,
+        "engine": "multi-period stochastic-aware counted-XI transfer optimizer (Layer A+B)",
+    }
+
+
+def evaluate_path_counterfactuals(
+    pool: list[dict[str, Any]],
+    initial_ids: list[int],
+    bank: int,
+    ft_start: int,
+    sale_prices: dict[int, int],
+    weeks_data: list[dict[str, Any]],
+    baseline_weeks: list[dict[str, Any]],
+    gamma: float = DEFAULT_GAMMA,
+    ft_hurdle_mult: float = 0.80,
+) -> dict[str, Any]:
+    """Compute exact per-GW counterfactual metrics comparing Action vs Same-State Roll.
+
+    For every GW t:
+    - ``gw_gain``: Week t counted-XI net score minus week t score if Rolling from exact pre-GW-t state (0.0 on Roll).
+    - ``horizon_gain``: Remaining decayed horizon score delta vs Rolling at GW t (0.0 on Roll).
+    - ``net_gain``: Horizon gain after hits (0.0 on Roll).
+    - ``decision_value``: Net gain minus FT opportunity cost & reversal penalty (0.0 on Roll).
+    - ``cum_vs_hold``: Week t net score minus frozen GW0 baseline week t score (labeled separately!).
+    """
+    pby = {int(p["id"]): p for p in pool}
+    horizon = len(weeks_data)
+    ids = [int(i) for i in initial_ids if int(i) in pby]
+    recent_sold: dict[int, int] = {}
+    rev_count = 0
+    total_dec_val = 0.0
+
+    for wi, wrow in enumerate(weeks_data):
+        pre_ids = ids[:]
+        ft_before = int(wrow.get("ft_before") or 1)
+        transfers = wrow.get("transfers") or []
+        hits = int(wrow.get("hits") or 0)
+
+        # Post-transfer squad in this GW.
+        post_ids = [int(x["id"]) for x in (wrow.get("all_players") or [])] or pre_ids[:]
+        b_score = float(baseline_weeks[wi]["score_net"]) if wi < len(baseline_weeks) else float(wrow.get("score_net") or 0.0)
+        cum_vs_hold = round(float(wrow.get("score_net") or 0.0) - b_score, 2)
+
+        if not transfers:
+            wrow["gw_gain"] = 0.0
+            wrow["horizon_gain"] = 0.0
+            wrow["net_gain"] = 0.0
+            wrow["decision_value"] = 0.0
+            wrow["ft_cost"] = 0.0
+            wrow["cum_vs_hold"] = cum_vs_hold
+            wrow["delta_baseline"] = cum_vs_hold
+            ids = post_ids
+            continue
+
+        rev_here = any(int(t["in_id"]) in recent_sold and (wi - recent_sold[int(t["in_id"])]) <= 4 for t in transfers)
+        if rev_here:
+            rev_count += 1
+        for t in transfers:
+            recent_sold[int(t["out_id"])] = wi
+
+        pre_sq = [pby[i] for i in pre_ids if i in pby]
+        post_sq = [pby[i] for i in post_ids if i in pby]
+        roll_w = float(counted_xi_eval(pre_sq, wi)["score"])
+        act_w = float(wrow.get("score") or counted_xi_eval(post_sq, wi)["score"])
+        gw_gain = round((act_w - 4.0 * hits) - roll_w, 2)
+
+        # Counterfactual remaining horizon: holding pre_ids vs holding post_ids over wi..H-1.
+        h_delta = 0.0
+        for w2 in range(wi, horizon):
+            s_post = float(counted_xi_eval(post_sq, w2)["score"])
+            s_pre = float(counted_xi_eval(pre_sq, w2)["score"])
+            h_delta += (gamma ** (w2 - wi)) * (s_post - s_pre)
+        horizon_gain = round(h_delta, 2)
+        net_gain = round(horizon_gain - 4.0 * hits, 2)
+        opt_c = round(ft_option_cost(ft_before, len(transfers), wi, gamma=gamma, ft_hurdle_mult=ft_hurdle_mult), 2)
+        rev_pen = round(2.5 * (gamma ** wi), 2) if rev_here else 0.0
+        dec_val = round(net_gain - opt_c - rev_pen, 2)
+        total_dec_val += dec_val
+
+        wrow["gw_gain"] = gw_gain
+        wrow["horizon_gain"] = horizon_gain
+        wrow["net_gain"] = net_gain
+        wrow["decision_value"] = dec_val
+        wrow["ft_cost"] = opt_c
+        wrow["reversal_flag"] = rev_here
+        wrow["cum_vs_hold"] = cum_vs_hold
+        wrow["delta_baseline"] = cum_vs_hold
+        ids = post_ids
+
+    n_weeks = max(1, horizon)
+    active_gws = sum(1 for w in weeks_data if (w.get("transfers") or []))
+    return {
+        "reversals": rev_count,
+        "active_gw_pct": round(100.0 * active_gws / n_weeks, 1),
+        "total_decision_value": round(total_dec_val, 2),
+        "final_bank": int(weeks_data[-1].get("bank") or 0) if weeks_data else int(bank),
+    }
+
+
+def compare_premium_strategies(
+    pool: list[dict[str, Any]],
+    current_ids: list[int],
+    bank: int,
+    horizon: int = 10,
+    ft_start: int = 1,
+    max_hits: int = 1,
+    sale_prices: dict[int, int] | None = None,
+    min_xmins: int = 55,
+    rank_mode: str = "balanced",
+    eo_map: dict[int, float] | None = None,
+) -> dict[str, Any]:
+    """Compare Premium Retention (lock >=£11.5m star e.g. Haaland) vs Flexible restructuring."""
+    pby = {int(p["id"]): p for p in pool}
+    owned_premiums = sorted(
+        [pby[i] for i in current_ids if i in pby and int(pby[i].get("price_tenths") or 0) >= 115],
+        key=lambda p: (int(p.get("price_tenths") or 0), float(p.get("horizon_xpts") or 0.0)),
+        reverse=True,
+    )
+    if not owned_premiums:
+        return {"available": False, "reason": "No premium asset (£11.5m+) in starting squad."}
+
+    prem = owned_premiums[0]
+    prem_id = int(prem["id"])
+
+    retained = plan_multi_gw_transfers(
+        pool, current_ids, bank, horizon=horizon, ft_start=ft_start, max_hits=max_hits,
+        beam_width=30, sale_prices=sale_prices, locked_ids={prem_id},
+        min_xmins=min_xmins, rank_mode=rank_mode, eo_map=eo_map,
+    )
+    flexible = plan_multi_gw_transfers(
+        pool, current_ids, bank, horizon=horizon, ft_start=ft_start, max_hits=max_hits,
+        beam_width=30, sale_prices=sale_prices, locked_ids=None,
+        min_xmins=min_xmins, rank_mode=rank_mode, eo_map=eo_map,
+    )
+    sold_in_flex = any(int(m["out_id"]) == prem_id for step in (flexible.get("moves") or []) for m in (step.get("moves") or []))
+    return {
+        "available": True,
+        "premium_player": prem.get("name"),
+        "premium_id": prem_id,
+        "premium_price": round(float(prem.get("price_tenths") or 0) / 10.0, 1),
+        "retained": {
+            "score": retained.get("score"),
+            "decayed_objective": retained.get("decayed_objective"),
+            "bank_final": retained.get("bank"),
+            "transfers": sum(len(s.get("moves") or []) for s in (retained.get("moves") or [])),
+            "mc_gw1_mean": (retained.get("mc_gw1") or {}).get("mean"),
+        },
+        "flexible": {
+            "score": flexible.get("score"),
+            "decayed_objective": flexible.get("decayed_objective"),
+            "bank_final": flexible.get("bank"),
+            "transfers": sum(len(s.get("moves") or []) for s in (flexible.get("moves") or [])),
+            "sold_premium": sold_in_flex,
+            "mc_gw1_mean": (flexible.get("mc_gw1") or {}).get("mean"),
+        },
+        "verdict": (
+            f"Retain {prem.get('name')}"
+            if (retained.get("decayed_objective") or -1e9) >= (flexible.get("decayed_objective") or -1e9) - 0.5 or not sold_in_flex
+            else f"Restructuring {prem.get('name')} improves decayed objective by {round((flexible.get('decayed_objective') or 0) - (retained.get('decayed_objective') or 0), 2)} pts"
+        ),
+    }
+
+
+# ---------------------------------------------------------------------------
+# 8. Production Regression Suite (Zero-Gain Roll, Autosubs, FT Cap, Reversals)
+# ---------------------------------------------------------------------------
+
+def run_regression_suite() -> dict[str, Any]:
+    """Deterministic unit/regression checks required by the VORTEX optimizer audit."""
+    def mk(pid, pos, team, price, xps, app=0.95):
+        return {
+            "id": pid, "name": f"P{pid}", "element_type": pos, "team_id": team,
+            "price_tenths": price, "xmins": 85 if app > 0.5 else 0, "selected_by_percent": 15.0,
+            "horizon_xpts": sum(xps),
+            "weeks": [
+                {
+                    "gw": 17 + i, "coverage": "complete" if xp > 0 else "blank",
+                    "xpts": xp, "xmins": 85 if app > 0.5 else 0,
+                    "fixtures": ([{"appearance_probability": app, "xpts": xp}] if xp > 0 else []),
+                }
+                for i, xp in enumerate(xps)
+            ],
+        }
+
+    # Build a minimal legal 15-player squad + upgrade/lateral candidates.
+    base_sq = [
+        mk(1, 1, 1, 50, [4.5]*10), mk(2, 1, 2, 40, [0.0]*10, app=0.0),  # starting GK + bench GK
+        mk(3, 2, 3, 50, [4.2]*10), mk(4, 2, 4, 50, [4.2]*10), mk(5, 2, 5, 50, [4.2]*10),
+        mk(6, 2, 6, 45, [3.5]*10), mk(7, 2, 7, 45, [3.0]*10),
+        mk(8, 3, 8, 70, [5.5]*10), mk(9, 3, 9, 70, [5.4]*10), mk(10, 3, 10, 70, [5.3]*10),
+        mk(11, 3, 11, 60, [4.8]*10), mk(12, 3, 12, 50, [2.8]*10),
+        mk(13, 4, 13, 120, [7.0]*10), mk(14, 4, 14, 70, [5.0]*10), mk(15, 4, 15, 55, [2.5]*10),
+    ]
+    # Bench GK lateral (+0.1 pts) & zero-gain outfielder (+0.0 pts)
+    lat_gk = mk(201, 1, 16, 40, [3.5]*10, app=0.90)
+    zero_def = mk(202, 2, 17, 45, [3.0]*10)
+    # Genuine big upgrade
+    big_mid = mk(203, 3, 18, 60, [7.2]*10)
+    # Blank GW player
+    blank_p = mk(204, 3, 19, 60, [0.0] + [5.0]*9, app=0.0)
+    # DGW player (fixture aggregation check)
+    dgw_p = {
+        "id": 205, "name": "DGWStar", "element_type": 3, "team_id": 20, "price_tenths": 60,
+        "xmins": 85, "selected_by_percent": 15.0, "horizon_xpts": 11.0,
+        "weeks": [{"gw": 17, "coverage": "complete", "xpts": 11.0, "xmins": 170, "fixtures": [{"appearance_probability": 0.95, "xpts": 5.5}, {"appearance_probability": 0.95, "xpts": 5.5}]}],
+    }
+
+    checks: dict[str, bool] = {}
+
+    # 1. Zero-gain & bench-GK lateral transfers must Roll.
+    tp_zero = plan_multi_gw_transfers(base_sq + [lat_gk, zero_def], [p["id"] for p in base_sq], bank=10, horizon=5, ft_start=1, max_hits=0)
+    first_moves = (tp_zero.get("moves") or [{}])[0].get("moves") or []
+    checks["zero_gain_and_bench_gk_roll"] = (len(first_moves) == 0)
+
+    # 2. Genuine high-EV upgrade still acts cleanly.
+    tp_upg = plan_multi_gw_transfers(base_sq + [big_mid], [p["id"] for p in base_sq], bank=10, horizon=5, ft_start=1, max_hits=0)
+    moves_upg = [m for s in (tp_upg.get("moves") or []) for m in (s.get("moves") or [])]
+    checks["positive_ev_upgrade_acts"] = any(m["in_id"] == 203 for m in moves_upg)
+
+    # 3. FT accumulation caps strictly at 5.
+    tp_cap = plan_multi_gw_transfers(base_sq, [p["id"] for p in base_sq], bank=10, horizon=6, ft_start=4, max_hits=0)
+    checks["ft_cap_at_5"] = all(int(s.get("ft_after") or 0) <= 5 for s in (tp_cap.get("moves") or []))
+
+    # 4. Captaincy counted & probabilistic autosub active when starter misses.
+    injured_star = mk(10, 3, 10, 70, [0.5]*10, app=0.10)
+    sq_inj = [injured_star if p["id"] == 10 else p for p in base_sq]
+    ev_inj = counted_xi_eval(sq_inj, 0)
+    checks["probabilistic_autosub_active"] = (ev_inj["autosub_ev"] > 0.5 and ev_inj["captain"]["id"] == 13)
+
+    # 5. Blank GW produces zero appearance probability.
+    checks["blank_gw_zero_app"] = (_player_app_prob(blank_p, 0) == 0.0)
+
+    # 6. DGW aggregation reflects combined probability.
+    checks["dgw_fixture_aggregation"] = (_player_app_prob(dgw_p, 0) > 0.99 and counted_xi_eval([dgw_p if p["id"] == 10 else p for p in base_sq], 0)["score"] > 60.0)
+
+    # 7. Identical counterfactual Roll produces 0.0 gw_gain / horizon_gain / decision_value.
+    cf = evaluate_path_counterfactuals(
+        base_sq, [p["id"] for p in base_sq], 10, 1, {},
+        [{"gw": 17 + i, "score": 60.0, "score_net": 60.0, "ft_before": min(5, 1 + i), "transfers": [], "hits": 0, "bank": 10} for i in range(4)],
+        [{"gw": 17 + i, "score_net": 60.0} for i in range(4)],
+    )
+    checks["baseline_identical_zero_delta"] = (cf["total_decision_value"] == 0.0 and cf["reversals"] == 0)
+
+    # 8. Horizon boundary: no late-week artificial flip on small diff in GW26.
+    late_diff = [mk(206, 4, 21, 55, [2.5]*9 + [4.8])]
+    tp_hb = plan_multi_gw_transfers(base_sq + late_diff, [p["id"] for p in base_sq], bank=10, horizon=10, ft_start=1, max_hits=0)
+    last_gw_moves = (tp_hb.get("moves") or [])[-1].get("moves") or []
+    checks["horizon_boundary_no_churn"] = (len(last_gw_moves) == 0)
+
+    # 9. Reversal friction prevents selling & buying back inside 4 GWs.
+    whipsaw_mid = mk(207, 3, 22, 70, [1.0, 9.0, 2.0, 2.0, 2.0])
+    tp_rev = plan_multi_gw_transfers(base_sq + [whipsaw_mid], [p["id"] for p in base_sq], bank=10, horizon=5, ft_start=1, max_hits=0)
+    all_rev_in = [m["in_id"] for s in (tp_rev.get("moves") or []) for m in (s.get("moves") or [])]
+    all_rev_out = [m["out_id"] for s in (tp_rev.get("moves") or []) for m in (s.get("moves") or [])]
+    checks["no_roundtrip_reversal"] = not any(i in all_rev_out and i in all_rev_in for i in set(all_rev_in))
+
+    passed = sum(1 for v in checks.values() if v)
+    return {
+        "passed": passed,
+        "total": len(checks),
+        "all_passed": passed == len(checks),
+        "checks": checks,
+    }
+

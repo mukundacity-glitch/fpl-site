@@ -655,122 +655,19 @@ def robustness(pool: list[dict], runs: int, week_indices: list[int], budget: int
     )
 
 
-def transfer_plan(pool: list[dict], current_ids: list[int], bank: int, horizon: int = 6, ft_start: int = 1, max_hits: int = 1, beam_width: int = 70, sale_prices: dict[int, int] | None = None, banned_ids: set[int] | None = None, min_xmins: int = 55, on_week=None, rank_mode: str = "balanced", eo_map: dict[int, float] | None = None) -> dict:
-    """Portable rolling-transfer search.
-
-    ``sale_prices`` is deliberately separate from live prices: a public FPL
-    pick exposes its selling price, while a locally-entered player is valued at
-    the current price until the user supplies a known sale value.  This avoids
-    silently pretending we know historic purchase prices.
-    """
+def transfer_plan(pool: list[dict], current_ids: list[int], bank: int, horizon: int = 6, ft_start: int = 1, max_hits: int = 1, beam_width: int = 45, sale_prices: dict[int, int] | None = None, banned_ids: set[int] | None = None, min_xmins: int = 55, on_week=None, rank_mode: str = "balanced", eo_map: dict[int, float] | None = None, gamma: float = 0.90, search_horizon: int | None = None, locked_ids: set[int] | None = None) -> dict:
+    """Multi-period stochastic-aware transfer optimizer consuming canonical MY-FPL-DATA forecasts."""
     pool=decision_pool(pool,range(horizon),required=current_ids)
-    pby = {p["id"]: p for p in pool}
-    current_ids = [i for i in current_ids if i in pby]
-    sale_prices = {int(k): int(v) for k, v in (sale_prices or {}).items()}
-    banned_ids = set(banned_ids or ())
-    if len(current_ids) != 15:
-        return {"error": "Transfer planner needs exactly 15 valid current players."}
-    top_by_pos = {}
-    for pos in (1,2,3,4):
-        arr = [p for p in pool if p["element_type"] == pos and p["xmins"] >= min_xmins and p["id"] not in banned_ids]
-        arr.sort(key=lambda p: p["horizon_xpts"], reverse=True)
-        top_by_pos[pos] = arr[:26]
-
-    def squad_ok(ids):
-        ps = [pby[i] for i in ids]
-        return len(ids)==15 and Counter(p["element_type"] for p in ps)==Counter({1:2,2:5,3:5,4:3}) and max(Counter(p["team_id"] for p in ps).values()) <= 3
-    # Reuse fixture totals and lineup scores across branches of the same week.
     if eo_map is None:
         with _RANK_LOCK:
             samples = dict(RANK_SAMPLES)
         eo_map = vortex_agent.build_eo_map(pool, samples)["eo"]
-    future_points = {}
-    for pid, p in pby.items():
-        eo = eo_map.get(pid, min(1.0, float(p.get("selected_by_percent") or 0.0) / 100.0))
-        adj_weeks = []
-        for w in p["weeks"][:horizon]:
-            raw_xp = float(w["xpts"])
-            std_p = math.sqrt(max(0.25, raw_xp * 1.85))
-            adj_weeks.append(vortex_agent.rank_adjusted_score(raw_xp, std_p, raw_xp + 1.45 * std_p, eo, rank_mode))
-        future_points[pid] = [sum(adj_weeks[wi:horizon]) for wi in range(horizon + 1)]
-    def remaining_value(ids, wi):
-        return sum(future_points[i][wi] for i in ids)
-
-    # state: score, heuristic, ids tuple, bank, ft, moves
-    states = [(0.0, 0.0, tuple(sorted(current_ids)), int(bank), int(ft_start), [])]
-    for wi in range(horizon):
-        nxt = []
-        lineup_scores = {}
-        for cum, _, ids_t, bnk, ft, moves in states:
-            ids = list(ids_t); owned = set(ids)
-            club_counts = Counter(pby[i]["team_id"] for i in ids)
-            legal_start = squad_ok(ids)
-            options: list[tuple[list[int], int, list[dict]]] = [(ids, bnk, [])]
-            singles = []
-            for out_id in ids:
-                outp = pby[out_id]
-                for inp in top_by_pos[outp["element_type"]]:
-                    if inp["id"] in owned: continue
-                    nb = bnk + sale_prices.get(out_id, outp["price_tenths"]) - inp["price_tenths"]
-                    if nb < 0: continue
-                    if legal_start and inp["team_id"] != outp["team_id"] and club_counts[inp["team_id"]] >= 3:
-                        continue
-                    new_ids = [inp["id"] if x==out_id else x for x in ids]
-                    if not legal_start and not squad_ok(new_ids):
-                        continue
-                    gain = future_points[inp["id"]][wi] - future_points[out_id][wi]
-                    singles.append((gain,new_ids,nb,[{"out":out_id,"in":inp["id"]}]))
-            singles.sort(key=lambda x:x[0], reverse=True)
-            for _,ni,nb,mv in singles[:28]: options.append((ni,nb,mv))
-            # Pair moves from top singles, useful for structure changes.
-            if max_hits >= 1 or ft >= 2:
-                tops = singles[:16]
-                for a in range(len(tops)):
-                    for b in range(a+1, len(tops)):
-                        mv1, mv2 = tops[a][3][0], tops[b][3][0]
-                        if mv1["out"]==mv2["out"] or mv1["in"]==mv2["in"]: continue
-                        ids2 = ids[:]; bank2 = bnk
-                        valid=True
-                        for mv in (mv1,mv2):
-                            if mv["out"] not in ids2 or mv["in"] in ids2: valid=False; break
-                            op, ip = pby[mv["out"]], pby[mv["in"]]
-                            bank2 += sale_prices.get(mv["out"], op["price_tenths"]) - ip["price_tenths"]
-                            ids2[ids2.index(mv["out"])] = mv["in"]
-                        if valid and bank2>=0 and squad_ok(ids2): options.append((ids2,bank2,[mv1,mv2]))
-            # De-duplicate by resulting squad+bank.
-            seen=set()
-            for ni,nb,mv in options:
-                key=(tuple(sorted(ni)),nb)
-                if key in seen: continue
-                seen.add(key)
-                ntr=len(mv); hits=max(0,ntr-ft)
-                if hits>max_hits: continue
-                squad_key = tuple(sorted(ni))
-                if squad_key not in lineup_scores:
-                    lineup_scores[squad_key] = lineup_for_week([pby[i] for i in ni], wi)["score"]
-                pts=lineup_scores[squad_key]-4*hits
-                nft=min(5,max(0,ft-ntr)+1)
-                ncum=cum+pts
-                heur=ncum + 0.3*remaining_value(ni,wi+1)   # 0.3 (was 0.05): keeps 'buy now for a good run' moves alive in the beam
-                mv_named=[]
-                for mm in mv:
-                    mv_named.append({"out_id":mm["out"],"out":pby[mm["out"]]["name"],"in_id":mm["in"],"in":pby[mm["in"]]["name"]})
-                nxt.append((ncum,heur,tuple(sorted(ni)),nb,nft,moves+[{"gw_offset":wi,"gw":pool[0]["weeks"][wi]["gw"] if pool and wi<len(pool[0]["weeks"]) else wi+1,"moves":mv_named,"hits":hits,"score":round(pts,2),"ft_after":nft,"bank":nb}]))
-        nxt.sort(key=lambda s:s[1], reverse=True)
-        states=[]; unique=set()
-        for candidate in nxt:
-            key=(candidate[2],candidate[3],candidate[4])
-            if key in unique: continue
-            unique.add(key); states.append(candidate)
-            if len(states)>=beam_width: break
-        if on_week is not None:
-            on_week(wi + 1)
-    if not states: return {"error":"No valid transfer path found."}
-    best=max(states,key=lambda s:s[0])
-    final_squad = [pby[i] for i in best[2]]
-    lu0 = lineup_for_week(final_squad, 0)
-    mc = vortex_agent.simulate_lineup(lu0.get("starters", []), lu0.get("captain"), lu0.get("vice"), wi=0, n=500, risk=rank_mode, bench=lu0.get("bench", []))
-    return {"score":round(best[0],2),"bank":best[3],"ft":best[4],"moves":best[5],"final_ids":list(best[2]),"rank_mode":rank_mode,"mc_gw1":mc}
+    return vortex_agent.plan_multi_gw_transfers(
+        pool, current_ids, bank, horizon=horizon, ft_start=ft_start, max_hits=max_hits,
+        beam_width=beam_width, sale_prices=sale_prices, banned_ids=banned_ids,
+        locked_ids=locked_ids, min_xmins=min_xmins, on_week=on_week,
+        rank_mode=rank_mode, eo_map=eo_map, gamma=gamma, search_horizon=search_horizon,
+    )
 
 
 def _planner_player_view(p: dict) -> dict:
@@ -816,10 +713,10 @@ def _planner_path(pool: list[dict], initial_ids: list[int], bank: int, ft_start:
             ids=next_ids; bank=next_bank; current_sale.pop(out_id,None); current_sale[in_id]=inp["price_tenths"]
             named.append({"out_id":out_id,"out":outp["name"],"in_id":in_id,"in":inp["name"]})
         hits=max(0,len(named)-before_ft)
-        lineup=lineup_for_week([pby[i] for i in ids],wi)
+        lineup=vortex_agent.counted_xi_eval([pby[i] for i in ids],wi)
         gross=float(lineup.get("score") or 0); net_week=gross-4*hits; net+=net_week
         ft=min(5,max(0,before_ft-len(named))+1)
-        weeks.append({"wi":wi,"gw":(pool[0].get("weeks",[{}])[wi].get("gw") if pool and wi<len(pool[0].get("weeks",[])) else wi+1),"score":round(gross,2),"score_net":round(net_week,2),"hits":hits,"ft_before":before_ft,"ft_after":ft,"bank":bank,"transfers":named,"starters":[_planner_player_view(p) for p in lineup.get("starters",[])],"bench":[_planner_player_view(p) for p in lineup.get("bench",[])],"all_players":[_planner_player_view(pby[i]) | {"selling_price_tenths": current_sale.get(i,pby[i]["price_tenths"])} for i in ids],"captain_id":lineup.get("captain",{}).get("id") if lineup.get("captain") else 0,"vice_id":lineup.get("vice",{}).get("id") if lineup.get("vice") else 0,"base_xi":lineup.get("base_xi",0),"bench_points":lineup.get("bench_points",0)})
+        weeks.append({"wi":wi,"gw":(pool[0].get("weeks",[{}])[wi].get("gw") if pool and wi<len(pool[0].get("weeks",[])) else wi+1),"score":round(gross,2),"score_net":round(net_week,2),"hits":hits,"ft_before":before_ft,"ft_after":ft,"bank":bank,"transfers":named,"starters":[_planner_player_view(p) for p in lineup.get("starters",[])],"bench":[_planner_player_view(p) for p in lineup.get("bench",[])],"all_players":[_planner_player_view(pby[i]) | {"selling_price_tenths": current_sale.get(i,pby[i]["price_tenths"])} for i in ids],"captain_id":lineup.get("captain",{}).get("id") if lineup.get("captain") else 0,"vice_id":lineup.get("vice",{}).get("id") if lineup.get("vice") else 0,"base_xi":lineup.get("base_xi",0),"autosub_ev":lineup.get("autosub_ev",0),"bench_points":lineup.get("bench_points",0)})
         all_moves.append({"gw":weeks[-1]["gw"],"transfers":named,"hits":hits,"ft_after":ft,"bank":bank})
     return {"id":re.sub(r"[^a-z0-9]+","-",label.lower()).strip("-"),"label":label,"objective":objective,"style":style,"horizon_score":round(net,2),"gross_score":round(sum(w["score"] for w in weeks),2),"hits":sum(w["hits"] for w in weeks),"total_transfers":sum(len(w["transfers"]) for w in weeks),"bank_final":bank,"final_ids":ids,"weeks":weeks,"recommendations":all_moves}
 
@@ -878,27 +775,26 @@ async def planner_paths(data: dict, report=None) -> dict:
     empty={"moves":[],"final_ids":ids}
     base=_planner_path(pool,ids,bank,ft,sale_prices,empty,"Baseline","Hold current squad; roll free transfers where the model finds no legal edge.","baseline",horizon)
     specs=[
-        ("Safe path","High-minutes, zero-hit route (rank protect).",0,72,100,"protect"),
-        ("Balanced path","xPts and fixture run, with one optional hit per GW.",1,55,120,"balanced"),
-        ("Upside path","Allows a second hit + differential upside when projected net return clears cost.",2,45,135,"chase"),
-        ("Alternative path A","Alternative candidate set using the same FDR-adjusted xPts.",1,55,145,"balanced"),
-        ("Alternative path B","Additional differential candidate diversity.",1,50,115,"chase"),
+        ("Safe path","High-minutes, zero-hit route (5-GW active search, rank protect).",0,72,40,"protect",min(horizon,5)),
+        ("Balanced path","Counted XI + autosubs + dynamic FT option value (gamma=0.90).",1,55,50,"balanced",min(horizon,8)),
+        ("Upside path","Differential upside + structural reinvestment pairs when net EV clears hurdles.",2,45,45,"chase",min(horizon,8)),
+        ("Alternative path A","Alternative 6-GW active route under identical canonical xPts.",1,55,40,"balanced",min(horizon,6)),
+        ("Alternative path B","Secondary differential route avoiding primary targets.",1,50,40,"chase",min(horizon,6)),
     ]
     with _RANK_LOCK:
         _samples = dict(RANK_SAMPLES)
     _eo_info = vortex_agent.build_eo_map(pool, _samples)
     paths=[base]; prior_in=set(); seen={(tuple(base["final_ids"]),tuple((w["gw"],tuple()) for w in base["weeks"]))}
-    for index,(label,objective,max_hits,min_xm,width,rmode) in enumerate([] if data.get("baseline_only") else specs):
+    for index,(label,objective,max_hits,min_xm,width,rmode,sh) in enumerate([] if data.get("baseline_only") else specs):
         def report_week(completed):
             if report:
                 fraction = (index + completed / horizon) / len(specs)
                 report(15 + int(80 * fraction), f"{label} · {completed}/{horizon} gameweeks checked")
         report_week(0)
-        plan=transfer_plan(pool,ids,bank,horizon,ft,max_hits,width,sale_prices=sale_prices,banned_ids=prior_in,min_xmins=min_xm,on_week=report_week if report else None,rank_mode=rmode,eo_map=_eo_info["eo"])
+        plan=transfer_plan(pool,ids,bank,horizon,ft,max_hits,width,sale_prices=sale_prices,banned_ids=prior_in,min_xmins=min_xm,on_week=report_week if report else None,rank_mode=rmode,eo_map=_eo_info["eo"],search_horizon=sh)
         if plan.get("error"):
             plan={"moves":[],"final_ids":ids}
         path=_planner_path(pool,ids,bank,ft,sale_prices,plan,label,objective,"safe" if label.startswith("Safe") else ("upside" if label.startswith("Upside") else "balanced"),horizon)
-        # Ask later routes to explore another incoming player when possible.
         for step in path["recommendations"]:
             prior_in.update(int(m["in_id"]) for m in step.get("transfers",[]))
         signature=(tuple(path["final_ids"]),tuple((w["gw"],tuple((m["out_id"],m["in_id"]) for m in w["transfers"])) for w in path["weeks"]))
@@ -906,11 +802,13 @@ async def planner_paths(data: dict, report=None) -> dict:
             path["objective"] += " This route currently resolves to the same legal hold/transfer schedule; refresh near deadline for new information."
         seen.add(signature); paths.append(path)
     if report:
-        report(97, "Preparing lineups and recommendations")
+        report(97, "Preparing counterfactual diagnostics and Monte Carlo simulation")
     candidates=sorted(pool,key=lambda p:(p.get("horizon_xpts",0),p.get("xmins",0)),reverse=True)
     for path in paths:
-        for w,b in zip(path['weeks'],base['weeks']):
-            w['delta_baseline']=round(w['score_net']-b['score_net'],2)
+        cf = vortex_agent.evaluate_path_counterfactuals(pool, ids, bank, ft, sale_prices, path['weeks'], base['weeks'])
+        path['reversals'] = cf['reversals']
+        path['active_gw_pct'] = cf['active_gw_pct']
+        path['total_decision_value'] = cf['total_decision_value']
         path['delta_baseline']=round(path['horizon_score']-base['horizon_score'],2)
         if path.get('weeks'):
             w0 = path['weeks'][0]
@@ -920,8 +818,9 @@ async def planner_paths(data: dict, report=None) -> dict:
             vice_id = int(w0.get('vice_id') or 0)
             st_objs = [pby[i] for i in st_ids if i in pby]
             bn_objs = [pby[i] for i in bn_ids if i in pby]
-            path['mc_gw1'] = vortex_agent.simulate_lineup(st_objs, pby.get(cap_id), pby.get(vice_id), wi=0, n=400, bench=bn_objs)
-    return {"ok":True,"gw":gw,"horizon":horizon,"model":{"name":XPTS_MODEL,"method":"Exact MILP + FDR-adjusted canonical xPts/xMins, legal squad rules, rolling free transfers, EO/rank objective, and correlated Monte Carlo path evaluation.","rank_goal":f"Points improvement versus hold (EO source: {_eo_info['source']}).","limits":"Joint chip scheduling available in Chips tab.","source":source_info},"paths":paths,"candidates":[_planner_player_view(p) for p in candidates]}
+            path['mc_gw1'] = vortex_agent.simulate_lineup(st_objs, pby.get(cap_id), pby.get(vice_id), wi=0, n=500, bench=bn_objs)
+    prem_comp = {} if data.get("baseline_only") else vortex_agent.compare_premium_strategies(pool, ids, bank, horizon=horizon, ft_start=ft, max_hits=1, sale_prices=sale_prices, eo_map=_eo_info["eo"])
+    return {"ok":True,"gw":gw,"horizon":horizon,"premium_comparison":prem_comp,"ft_valuation_schedule":{"1":2.5,"2":2.0,"3":1.5,"4":1.0,"5":0.0,"gamma":0.90},"model":{"name":XPTS_MODEL,"method":"Multi-period counted-XI + probabilistic autosubs, dynamic FT option pricing (gamma=0.90), counterfactual same-state Roll diagnostics, EO/rank objective, and correlated Monte Carlo path evaluation.","rank_goal":f"Points improvement versus same-state counterfactual roll & static hold (EO source: {_eo_info['source']}).","limits":"Joint chip scheduling available in Chips tab.","source":source_info},"paths":paths,"candidates":[_planner_player_view(p) for p in candidates]}
 
 
 def _chip_half(gw: int) -> int:
@@ -3310,13 +3209,13 @@ function tp90SetFT(v){localStorage.setItem(PLANNER_FT_KEY,String(Math.max(0,Math
 function tp90Back(){state.tp90Entered=false;renderPlanner()}
 function tp90Reset(){let t=state.teamPlanner;if(!t)return;tpSaveHistory();t.manual={};t.selected='baseline';t.wi=0;t.replaceOutId=0;tpSave();renderPlanner()}
 function tp90Landing(){let d=tpSaved(),ready=(state.squad||[]).length===15;return `<section class="tp90Landing"><div class="tp90Hero"><img src="/logo-icon.png" alt="VORTEX"><div><small>VORTEX / STRATEGY LAB</small><h2>Plan your next ten.</h2><p>Build your transfer route, captaincy and squad week by week. Your draft stays on this device.</p></div></div><div class="tp90Draft"><div><small>${d.savedAt?'SAVED DRAFT':'YOUR SQUAD'}</small><h3>${d.savedAt?'Continue your plan':'Start from your current team'}</h3><p>${ready?(d.gw?'GW'+esc(d.gw)+' draft · ':'')+'15 players · '+money(state.bank||0)+' in bank':'Load a legal 15-player squad on Home first.'}</p></div><button class="tp90Optimize" onclick="${ready?'tp90Start(false)':'showTab(\'pitch\')'}">${ready?'Continue →':'Open Home →'}</button></div>${ready?'<div class="tp90LandingActions"><button class="btn" onclick="tp90Start(true)">＋ New plan</button></div>':''}</section>`}
-function tp90Moves(){let p=tpPath(),t=state.teamPlanner;if(!p)return '';return `<section class="tpRecs"><div class="sectionHead"><h3>TRANSFER TIMELINE</h3><span class="tiny">Select a week to update the pitch</span></div>${p.weeks.map((w,i)=>{let e=i===t.wi?tpEffective():w,ms=e.transfers||[],delta=e.score_net-(t.data.paths[0]?.weeks?.[i]?.score_net??e.score_net);return `<button class="tpRec ${i===t.wi?'active':''}" onclick="tpGoWeek(${i})"><b>GW${e.gw}</b><span>${ms.length?ms.map(m=>esc(m.out)+' → '+esc(m.in)).join(' · '):'Roll transfer'}</span><small>${e.ft_before} FT · ${e.ft_after} next · ${money(e.bank)} bank · ${e.hits?'-'+e.hits*4:'0'} hit · ${delta>=0?'+':''}${delta.toFixed(1)} vs hold</small></button>`}).join('')}</section>`}
+function tp90Moves(){let p=tpPath(),t=state.teamPlanner;if(!p)return '';let prem=t.data.premium_comparison;let premBar=prem?.available?`<div class="tiny" style="margin:4px 0 8px"><b>${esc(prem.verdict)}</b> · Retain ${esc(prem.premium_player)}: ${(prem.retained?.score||0).toFixed(1)} pts (${prem.retained?.transfers||0} moves, ${money(prem.retained?.bank_final||0)} bank) vs Flex: ${(prem.flexible?.score||0).toFixed(1)} pts (${prem.flexible?.transfers||0} moves, ${money(prem.flexible?.bank_final||0)} bank)</div>`:'';return `<section class="tpRecs"><div class="sectionHead"><h3>TRANSFER TIMELINE</h3><span class="tiny">${p.total_transfers||0} moves · ${p.active_gw_pct||0}% active GWs · ${p.reversals||0} reversals</span></div>${premBar}${p.weeks.map((w,i)=>{let e=i===t.wi?tpEffective():w,ms=e.transfers||[],cum=e.cum_vs_hold??(e.score_net-(t.data.paths[0]?.weeks?.[i]?.score_net??e.score_net)),gwG=e.gw_gain??0,hG=e.horizon_gain??0,nG=e.net_gain??0,dV=e.decision_value??0;let metrics=ms.length?`GW ${gwG>=0?'+':''}${gwG.toFixed(1)} · Horizon ${hG>=0?'+':''}${hG.toFixed(1)} · Net ${nG>=0?'+':''}${nG.toFixed(1)} · Decision ${dV>=0?'+':''}${dV.toFixed(1)}`:`GW +0.0 · Decision +0.0`;return `<button class="tpRec ${i===t.wi?'active':''}" onclick="tpGoWeek(${i})"><b>GW${e.gw}</b><span>${ms.length?ms.map(m=>esc(m.out)+' → '+esc(m.in)).join(' · '):'Roll transfer'}</span><small>${e.ft_before} FT · ${e.ft_after} next · ${money(e.bank)} bank · ${e.hits?'-'+e.hits*4:'0'} hit · ${metrics} · (${cum>=0?'+':''}${cum.toFixed(1)} cum vs hold)</small></button>`}).join('')}</section>`}
 function tp90Price(){let rows=state.teamPlanner?.data?.candidates||[];let top=(key)=>rows.filter(p=>p[key]!=null).sort((a,b)=>+b[key]-+a[key]).slice(0,3).map(p=>`${esc(p.name)} (${Number(p[key]).toLocaleString()})`).join(' · ')||'Unavailable';return `<div class="tp90Market"><h3>Transfer activity</h3><small>Official FPL gameweek transfer counts; not predicted price changes.</small><p>↑ ${top('transfers_in_event')}</p><p>↓ ${top('transfers_out_event')}</p></div>`}
 function renderPlanner(){const root=$('#planner');if(!root)return;let focus=document.activeElement?.id,selection=document.activeElement?.selectionStart;
 if(!state.tp90Entered&&!state.tpRun){root.innerHTML=tp90Landing();return}
 if(!state.teamPlanner){root.innerHTML=tpOptimizationPanel()+chipPlanCard()+(state.tpError?`<div class="plannerError" role="alert">${esc(state.tpError)}</div><button class="btn" onclick="tp90Start(false)">Retry</button>`:'');if(state.tpRun)tpUpdateProgress(state.tpRun);return}
 let t=state.teamPlanner,p=tpPath(),w=p?.weeks||[],v=tpEffective(),m=t.data.model?.source||{},busy=!!state.tpRun;
-root.innerHTML=`<div class="tpShell tp90"><header class="tp90Head"><img src="/logo-icon.png" alt="VORTEX"><div><small>VORTEX STRATEGY LAB</small><h2>Optimization</h2><p>${esc(m.status||'VORTEX Estimated')} · ${w.length} gameweeks · ${m.forecast_at?esc(m.forecast_at.slice(0,16).replace('T',' '))+' UTC':'No verified advanced snapshot'}</p></div><button class="btn" onclick="tp90Back()" ${busy?'disabled':''}>Drafts</button></header><div class="tpStrip">${w.map((x,i)=>`<button class="${i===t.wi?'active':''}" onclick="tpGoWeek(${i})"><b>GW${x.gw}</b><span>${(+x.score_net||0).toFixed(1)}</span><small>${x.ft_before} FT</small></button>`).join('')}</div><div class="tp90Grid"><div class="tp90Left"><div class="tpKpis"><div><b>${money(v.bank)}</b><small>BANK</small></div><div><b>${v.ft_before} → ${v.ft_after}</b><small>FREE TRANSFERS</small></div><div><b>${v.score_net.toFixed(1)}</b><small>NET xPTS</small></div><div><b>${v.hits?'-'+v.hits*4:'0'}</b><small>HIT COST</small></div></div><div class="tpPitchHead"><h3>GW${v.gw} · STARTING XI</h3><span class="tiny">Player photos</span></div>${tpPitch(v)}<div class="tp90LandingActions"><button class="btn" onclick="tp90Reset()" ${busy?'disabled':''}>Reset squad</button><button class="btn" onclick="tpUndo()" ${!t.undo?.length||busy?'disabled':''}>Undo</button><button class="btn" onclick="tpRedo()" ${!t.redo?.length||busy?'disabled':''}>Redo</button></div></div><div class="tp90Right"><div class="tp90Control"><div class="tp90ControlTitle"><div><small>TRANSFER INTELLIGENCE</small><h3>Optimize your route</h3></div><span>${w.length} GW</span></div><label class="tp90FT">Starting free transfers <select class="input" ${busy?'disabled':''} onchange="tp90SetFT(this.value)">${[0,1,2,3,4,5].map(n=>`<option value="${n}" ${plannerWallet().ft===n?'selected':''}>${n}</option>`).join('')}</select></label><button class="tp90Optimize" onclick="tpLoad(false)" ${busy?'disabled':''}>${busy?'Analyzing…':'✦ OPTIMIZE · Suggest transfers'}</button>${busy?tpOptimizationPanel():''}${state.tpError?`<p class="plannerError" role="alert">${esc(state.tpError)}</p>`:''}<p class="tiny">${esc(m.fdr_source||'FPL fixture ratings')} · ${m.advanced_count||0} original next-GW forecasts</p><details><summary>Analysis scope</summary><p>${esc(m.future_note||'Portable predictions')} Confirm the starting free transfers against your FPL account; public FPL does not provide the private wallet. The search compares projected net points, not simulated rank. Chips and league comparisons are separate.</p></details></div>${chipPlanCard()}${t.data.paths.length>1?`<div class="tp90Paths"><h3>Choose a route</h3>${t.data.paths.map(r=>`<button class="${r.id===p.id?'active':''}" onclick="tpSelectPath('${r.id}')"><span>${esc(r.label)}<small>${r.total_transfers} moves · ${r.hits*4} hit points</small></span><b>${r.delta_baseline>=0?'+':''}${(+r.delta_baseline||0).toFixed(1)}</b></button>`).join('')}</div>`:''}${tp90Moves()}${tp90Price()}</div></div>${tpCandidateRows()}<p class="tpFoot">${esc(t.data.model?.method||'')} ${esc(t.data.model?.limits||'')} Manual changes apply to the selected week only. Reopening an optimized draft recalculates the route from the current squad.</p></div>`;
+root.innerHTML=`<div class="tpShell tp90"><header class="tp90Head"><img src="/logo-icon.png" alt="VORTEX"><div><small>VORTEX STRATEGY LAB</small><h2>Optimization</h2><p>${esc(m.status||'VORTEX Estimated')} · ${w.length} gameweeks · ${m.forecast_at?esc(m.forecast_at.slice(0,16).replace('T',' '))+' UTC':'No verified advanced snapshot'}</p></div><button class="btn" onclick="tp90Back()" ${busy?'disabled':''}>Drafts</button></header><div class="tpStrip">${w.map((x,i)=>`<button class="${i===t.wi?'active':''}" onclick="tpGoWeek(${i})"><b>GW${x.gw}</b><span>${(+x.score_net||0).toFixed(1)}</span><small>${x.ft_before} FT</small></button>`).join('')}</div><div class="tp90Grid"><div class="tp90Left"><div class="tpKpis"><div><b>${money(v.bank)}</b><small>BANK</small></div><div><b>${v.ft_before} → ${v.ft_after}</b><small>FREE TRANSFERS</small></div><div><b>${v.score_net.toFixed(1)}</b><small>NET xPTS</small></div><div><b>${v.hits?'-'+v.hits*4:'0'}</b><small>HIT COST</small></div></div><div class="tpPitchHead"><h3>GW${v.gw} · STARTING XI</h3><span class="tiny">Player photos</span></div>${tpPitch(v)}<div class="tp90LandingActions"><button class="btn" onclick="tp90Reset()" ${busy?'disabled':''}>Reset squad</button><button class="btn" onclick="tpUndo()" ${!t.undo?.length||busy?'disabled':''}>Undo</button><button class="btn" onclick="tpRedo()" ${!t.redo?.length||busy?'disabled':''}>Redo</button></div></div><div class="tp90Right"><div class="tp90Control"><div class="tp90ControlTitle"><div><small>TRANSFER INTELLIGENCE</small><h3>Optimize your route</h3></div><span>${w.length} GW</span></div><label class="tp90FT">Starting free transfers <select class="input" ${busy?'disabled':''} onchange="tp90SetFT(this.value)">${[0,1,2,3,4,5].map(n=>`<option value="${n}" ${plannerWallet().ft===n?'selected':''}>${n}</option>`).join('')}</select></label><button class="tp90Optimize" onclick="tpLoad(false)" ${busy?'disabled':''}>${busy?'Analyzing…':'✦ OPTIMIZE · Suggest transfers'}</button>${busy?tpOptimizationPanel():''}${state.tpError?`<p class="plannerError" role="alert">${esc(state.tpError)}</p>`:''}<p class="tiny">${esc(m.fdr_source||'FPL fixture ratings')} · ${m.advanced_count||0} original next-GW forecasts</p><details><summary>Analysis scope</summary><p>${esc(m.future_note||'Portable predictions')} Confirm the starting free transfers against your FPL account; public FPL does not provide the private wallet. The search evaluates counted scoring XI + captaincy + probabilistic autosubs with time decay (γ=0.90) and dynamic FT opportunity costs (2.5→0.0 pts).</p></details></div>${chipPlanCard()}${t.data.paths.length>1?`<div class="tp90Paths"><h3>Choose a route</h3>${t.data.paths.map(r=>`<button class="${r.id===p.id?'active':''}" onclick="tpSelectPath('${r.id}')"><span>${esc(r.label)}<small>${r.total_transfers} moves · ${r.hits*4} hit pts · ${r.reversals||0} rev · Decision ${(r.total_decision_value||0)>=0?'+':''}${(r.total_decision_value||0).toFixed(1)}</small></span><b>${r.delta_baseline>=0?'+':''}${(+r.delta_baseline||0).toFixed(1)}</b></button>`).join('')}</div>`:''}${tp90Moves()}${tp90Price()}</div></div>${tpCandidateRows()}<p class="tpFoot">${esc(t.data.model?.method||'')} ${esc(t.data.model?.limits||'')} Manual changes apply to the selected week only. Reopening an optimized draft recalculates the route from the current squad.</p></div>`;
 if(busy)tpUpdateProgress(state.tpRun);if(focus==='tpSearch'){let el=$('#tpSearch');if(el){el.focus();try{el.setSelectionRange(selection,selection)}catch(e){}}}}
 
 /* VORTEX manual workspace: independent replayable local draft, no official writes. */
