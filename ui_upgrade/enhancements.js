@@ -63,22 +63,22 @@
   };
 
   const PAGE_TITLES = {
-    pitch: 'Squad & Matchday',
-    fixtureinsights: 'Fixtures & Insights',
-    manualplan: 'Gameweek Planner',
-    rivals: 'Rival Tracker',
-    minileague: 'Mini-League Intelligence',
-    players: 'Players Explorer',
-    planner: 'Squad Optimizer',
-    ownership: 'Ownership & EO',
-    press: 'Press & Team News',
-    prices: 'Price Changes',
-    injuries: 'Injury Monitor',
-    solver: 'Transfer Solver',
-    chips: 'Chip Strategy Lab',
-    insights: 'Season Insights',
-    videos: 'VORTEX Videos',
-    settings: 'Workspace Settings',
+    pitch: 'SQUAD & MATCHDAY',
+    fixtureinsights: 'FIXTURES & INSIGHTS',
+    manualplan: 'GAMEWEEK PLANNER',
+    rivals: 'RIVAL TRACKER',
+    minileague: 'MINI-LEAGUE INTELLIGENCE',
+    players: 'PLAYERS EXPLORER',
+    planner: 'SQUAD OPTIMIZER',
+    ownership: 'OWNERSHIP & EO',
+    press: 'PRESS & TEAM NEWS',
+    prices: 'PRICE CHANGES',
+    injuries: 'INJURY MONITOR',
+    solver: 'TRANSFER SOLVER',
+    chips: 'CHIP STRATEGY LAB',
+    insights: 'SEASON INSIGHTS',
+    videos: 'VORTEX VIDEOS',
+    settings: 'WORKSPACE SETTINGS',
   };
 
   /* Crisp geometric icons (stroke-based for sidebar & mobile dock) */
@@ -129,7 +129,7 @@
     brand.className = 'vx-sb-head';
     brand.innerHTML = `
       <a href="#pitch" class="vx-sb-brand" aria-label="Home">
-        <img src="/1.png" alt="FPL VORTEX" class="vx-sb-banner" width="2172" height="724" decoding="async">
+        <img src="/assets/aistudio/logo_988005b6.png" alt="FPL VORTEX" class="vx-sb-banner" width="2172" height="724" decoding="async">
       </a>
       <button type="button" class="vx-sb-collapse" id="vxSidebarToggle" title="Toggle sidebar" aria-label="Collapse sidebar">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
@@ -216,7 +216,7 @@
       const lockup = header.querySelector('.vxBrandLockup');
       if (lockup && lockup.dataset.vxUpgraded !== '1') {
         lockup.dataset.vxUpgraded = '1';
-        lockup.innerHTML = `<img class="vx-mobile-banner" src="/1.png" alt="FPL VORTEX" width="2172" height="724" decoding="async">`;
+        lockup.innerHTML = `<img class="vx-mobile-banner" src="/assets/aistudio/logo_988005b6.png" alt="FPL VORTEX" width="2172" height="724" decoding="async">`;
       }
       let ctx = document.getElementById('vxWorkspaceTitle');
       if (!ctx) {
@@ -227,11 +227,12 @@
         if (actions) header.insertBefore(ctx, actions);
         else header.appendChild(ctx);
       }
-      const nextTitle = PAGE_TITLES[activeId] || NAV_LABELS[activeId] || 'Home';
+      const nextTitle = (PAGE_TITLES[activeId] || NAV_LABELS[activeId] || 'HOME').toUpperCase();
       if (ctx.textContent !== nextTitle) ctx.textContent = nextTitle;
       const fdrTitle = document.getElementById('vxTopFdrTitle');
+      const onFixtures = activeId === 'fixtureinsights';
+      ctx.hidden = !!(fdrTitle && onFixtures);
       if (fdrTitle) {
-        const onFixtures = activeId === 'fixtureinsights';
         if (fdrTitle.hidden !== !onFixtures) fdrTitle.hidden = !onFixtures;
         if (ctx.nextElementSibling !== fdrTitle) {
           ctx.insertAdjacentElement('afterend', fdrTitle);
@@ -1796,7 +1797,7 @@
         card.innerHTML = `
           <div class="vx-umodal-head">
             <div class="vx-umodal-brand">
-              <img class="vx-umodal-logo" src="/logo.png" alt="FPL VORTEX">
+              <img class="vx-umodal-logo" src="/assets/aistudio/logo_988005b6.png" alt="FPL VORTEX">
               <h2 class="vx-umodal-title">${vxEsc(p.name)} <span class="vx-price-dot">•</span> ${vxEsc(priceTxt)}</h2>
             </div>
             <div class="vx-umodal-head-right">
@@ -2434,7 +2435,7 @@
       ctx.fillRect(0, 0, W, H * 0.5);
 
       const [logoIconImg, ...assets] = await Promise.all([
-        loadFirstBadgeImage(['/logo-icon.png', '/logo.png', '/1.png']),
+        loadFirstBadgeImage(['/assets/aistudio/logo_988005b6.png', '/logo.png', '/1.png']),
         ...activeEntries.map(async e => ({
           pic: await loadFirstCanvasImage(getPortraitCandidates(e.player), 2400),
           badge: await loadFirstBadgeImage(getBadgeCandidates(e.player)),
@@ -2496,32 +2497,26 @@
         ctx.restore();
       };
 
-      // 1. Top Brand Header (Our FPL VORTEX Logo + COMPARE badge + Headline + Subtitle)
+      // 1. Top Brand Header (HD Logo only — channel name is inside the logo)
       let curY = topPad;
-      const logoSize = Math.round(brandBarH * 0.78);
+      const logoSize = Math.round(brandBarH * 0.94);
       const logoX = padX;
       const logoY = curY + Math.round((brandBarH - logoSize) / 2);
       if (logoIconImg && (logoIconImg.naturalWidth || logoIconImg.width) > 0) {
         const iw = logoIconImg.naturalWidth || logoIconImg.width;
         const ih = logoIconImg.naturalHeight || logoIconImg.height;
         const drawW = iw > ih * 1.4 ? Math.round((iw / ih) * logoSize) : logoSize;
+        ctx.save();
+        ctx.shadowColor = isLight ? 'rgba(15, 23, 42, 0.25)' : 'rgba(0, 0, 0, 0.55)';
+        ctx.shadowBlur = isLight ? 4 : 8;
+        ctx.shadowOffsetY = 2;
         try { ctx.drawImage(logoIconImg, logoX, logoY, drawW, logoSize); } catch (_e) {}
-        const textX = logoX + drawW + 12;
-        ctx.fillStyle = pal.fg;
-        ctx.font = '800 21px "Plus Jakarta Sans", Inter, system-ui, sans-serif';
-        ctx.textAlign = 'left';
-        ctx.fillText('FPL VORTEX', textX, curY + 26);
-        ctx.fillStyle = pal.muted;
-        ctx.font = '600 13.5px "Plus Jakarta Sans", Inter, system-ui, sans-serif';
-        ctx.fillText('Live Premier League Intelligence', textX, curY + 46);
+        ctx.restore();
       } else {
         ctx.fillStyle = pal.fg;
         ctx.font = '800 21px "Plus Jakarta Sans", Inter, system-ui, sans-serif';
         ctx.textAlign = 'left';
-        ctx.fillText('FPL VORTEX', logoX, curY + 26);
-        ctx.fillStyle = pal.muted;
-        ctx.font = '600 13.5px "Plus Jakarta Sans", Inter, system-ui, sans-serif';
-        ctx.fillText('Live Premier League Intelligence', logoX, curY + 46);
+        ctx.fillText('LIVE INTELLIGENCE', logoX, curY + 32);
       }
 
       // Centered "COMPARE" Badge
@@ -3008,26 +3003,24 @@
         fy += fxRowH;
       }
 
-      // 6. Branded Footer with Official FPL VORTEX Logo
+      // 6. Branded Footer with HD Logo
       const footY = H - Math.round(footerH * 0.56);
-      const footText = 'FPL VORTEX · Live Official Premier League Intelligence';
-      ctx.font = '700 16px "Plus Jakarta Sans", Inter, system-ui, sans-serif';
-      const footTextW = ctx.measureText(footText).width;
-      const footLogoSz = 26;
+      const footLogoSz = 34;
       let footLogoW = 0;
       if (logoIconImg && (logoIconImg.naturalWidth || logoIconImg.width) > 0) {
         const iw = logoIconImg.naturalWidth || logoIconImg.width;
         const ih = logoIconImg.naturalHeight || logoIconImg.height;
-        footLogoW = iw > ih * 1.4 ? Math.min(78, Math.round((iw / ih) * footLogoSz)) : footLogoSz;
+        footLogoW = iw > ih * 1.4 ? Math.min(110, Math.round((iw / ih) * footLogoSz)) : footLogoSz;
       }
-      const combinedFootW = footLogoW ? footLogoW + 10 + footTextW : footTextW;
-      const footStartX = Math.round(W / 2 - combinedFootW / 2);
       if (footLogoW > 0) {
-        try { ctx.drawImage(logoIconImg, footStartX, footY - footLogoSz / 2 - 4, footLogoW, footLogoSz); } catch (_e) {}
+        const footStartX = Math.round(W / 2 - footLogoW / 2);
+        try { ctx.drawImage(logoIconImg, footStartX, footY - footLogoSz / 2 - 2, footLogoW, footLogoSz); } catch (_e) {}
+      } else {
+        ctx.fillStyle = pal.muted;
+        ctx.font = '700 15px "Plus Jakarta Sans", Inter, system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('Live Official Premier League Intelligence', Math.round(W / 2), footY + 4);
       }
-      ctx.fillStyle = pal.muted;
-      ctx.textAlign = 'left';
-      ctx.fillText(footText, footStartX + (footLogoW ? footLogoW + 10 : 0), footY + 4);
 
       return new Promise((resolve) => {
         const fallbackFromDataUrl = () => {
@@ -3277,7 +3270,7 @@
             shotCard.innerHTML = `
               <div class="vx-umodal-head">
                 <div class="vx-umodal-brand">
-                  <img class="vx-umodal-logo" src="/logo-icon.png" alt="FPL VORTEX">
+                  <img class="vx-umodal-logo" src="/assets/aistudio/logo_988005b6.png" alt="FPL VORTEX">
                   <div>
                     <h2 class="vx-umodal-title">2:3 Export Preview <span class="vx-price-dot">•</span> ${width}×${height}</h2>
                   </div>
@@ -3622,7 +3615,7 @@
         card.innerHTML = `
           <div class="vx-umodal-head">
             <div class="vx-umodal-brand">
-              <img class="vx-umodal-logo" src="/logo.png" alt="FPL VORTEX">
+              <img class="vx-umodal-logo" src="/assets/aistudio/logo_988005b6.png" alt="FPL VORTEX">
               <div>
                 <h2 class="vx-umodal-title">Compare <span class="vx-price-dot">•</span> ${vxEsc(POS_FULL[pos] || pos)}</h2>
                 <span class="vx-cmp-head-sub">${n}/4 players · ${vxEsc(tfLabel)}</span>
@@ -4154,7 +4147,7 @@
         card.innerHTML = `
           <div class="vx-prof-topbanner">
             <div class="vx-umodal-brand">
-              <img class="vx-umodal-logo" src="/logo.png" alt="FPL VORTEX">
+              <img class="vx-umodal-logo" src="/assets/aistudio/logo_988005b6.png" alt="FPL VORTEX">
               ${currentGw ? `<span class="vx-prof-gwbadge">GW${vxEsc(currentGw)}</span>` : ''}
             </div>
             <div class="vx-prof-tagline">THE NUMBERS BEHIND THE POINTS</div>

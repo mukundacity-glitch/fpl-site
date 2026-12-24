@@ -313,9 +313,9 @@ def apply_shared_theme_toggle(page):
 
 
 def apply_header_branding(page):
-    """Use the original logo as the sole wordmark, with a readable compact lockup."""
+    """Use the HD logo as the sole wordmark, with a compact lockup and no duplicate channel text."""
     old = '<div class="brand"><img class="brandLogo" src="/logo.png" alt="FPL VORTEX logo"><div class="brandText"><h1 class="wordmark">FPL VORTEX</h1><small>LIVE SQUAD INTELLIGENCE</small></div></div>'
-    new = '<div class="brand vxBrand"><div class="vxBrandLockup"><img class="brandLogo" src="/1.png" alt="FPL VORTEX" width="2172" height="724" decoding="async" fetchpriority="high"></div></div><h1 class="vxBrandTagline">LIVE SQUAD INTELLIGENCE</h1>'
+    new = '<div class="brand vxBrand"><div class="vxBrandLockup"><img class="brandLogo" src="/assets/aistudio/logo_988005b6.png" alt="FPL VORTEX" width="2172" height="724" decoding="async" fetchpriority="high"></div></div>'
     page = _replace_once(page, old, new)
     page = _replace_once(page, '<button id="installBtn"', '<div id="vxDeadline" class="vxDeadline" aria-label="Official FPL deadline"><small id="vxDeadlineTitle">FPL DEADLINE</small><div id="vxDeadlineClock">—</div></div><button id="installBtn"')
     css = """
@@ -603,9 +603,9 @@ function insXp(p,n){return horizonXP(p,n)}
         '<link rel="preconnect" href="https://fonts.googleapis.com">'
         '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
         '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">'
-        '<link rel="stylesheet" href="/design-system.css?v=28">'
-        '<script src="/enhancements.js?v=26" defer></script>'
-        '<script src="/optimize_tab.js?v=1" defer></script>'
+        '<link rel="stylesheet" href="/design-system.css?v=30">'
+        '<script src="/enhancements.js?v=27" defer></script>'
+        '<script src="/optimize_tab.js?v=3" defer></script>'
     )
     if '</head>' in page and '/design-system.css' not in page:
         page = page.replace('</head>', ui_head + '</head>', 1)
@@ -811,19 +811,27 @@ def app(environ, start_response):
             _fpath = _ui_dir / _fname
             if _fpath.is_file():
                 return _response(environ, start_response, 200, _fpath.read_bytes(), _ctype, cache_control=_cc)
-        if path in ("/1.png", "/logo.png", "/public/assets/aistudio/1_f8d802d1.png", "/assets/aistudio/1_f8d802d1.png"):
+        if path in (
+            "/1.png",
+            "/logo.png",
+            "/logo-icon.png",
+            "/public/assets/aistudio/logo_988005b6.png",
+            "/assets/aistudio/logo_988005b6.png",
+            "/public/assets/aistudio/1_f8d802d1.png",
+            "/assets/aistudio/1_f8d802d1.png",
+        ):
             _root = Path(__file__).resolve().parent
-            _logo_path = _root / "public" / "assets" / "aistudio" / "1_f8d802d1.png"
+            _logo_path = _root / "public" / "assets" / "aistudio" / "logo_988005b6.png"
+            if not _logo_path.is_file():
+                _logo_path = _root / "public" / "assets" / "aistudio" / "1_f8d802d1.png"
             if not _logo_path.is_file():
                 _logo_path = _root / "1.png"
-            return _response(environ, start_response, 200, _logo_path.read_bytes(), "image/png")
+            return _response(environ, start_response, 200, _logo_path.read_bytes(), "image/png", cache_control="public, max-age=3600")
         if path in home_premium.home_chip_images().values() and method in ("GET", "HEAD"):
             image = Path(__file__).resolve().parent / "assets" / "chips" / path.rsplit("/", 1)[-1]
             if not image.is_file():
                 return err(404, "Chip artwork unavailable.")
             return _response(environ, start_response, 200, image.read_bytes(), "image/png", cache_control="private, max-age=86400")
-        if path == "/logo-icon.png":
-            return _response(environ, start_response, 200, vortex.LOGO_ICON_PNG, "image/png")
     _cache_ttl = _CACHEABLE_TTL.get(path) if method in ("GET", "HEAD") else None
     _cache_key = None
     if _cache_ttl is not None and "refresh=1" not in query:

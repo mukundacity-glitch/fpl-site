@@ -5,10 +5,10 @@
    - Never caches POST requests or non-200 responses
    ========================================================================== */
 
-const CACHE_NAME = 'fpl-vortex-static-v7';
+const CACHE_NAME = 'fpl-vortex-static-v8';
 const STATIC_ASSETS = [
   '/manifest.webmanifest',
-  '/logo-icon.png',
+  '/assets/aistudio/logo_988005b6.png',
   '/icons/maskable-icon.svg',
 ];
 
@@ -38,7 +38,7 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
 
   // Cache-first for immutable design-system, crest & PWA assets
-  if (STATIC_ASSETS.includes(url.pathname) || url.pathname === '/1.png' || url.pathname.startsWith('/crest/')) {
+  if (STATIC_ASSETS.includes(url.pathname) || url.pathname === '/1.png' || url.pathname === '/logo.png' || url.pathname === '/logo-icon.png' || url.pathname.startsWith('/crest/')) {
     event.respondWith(
       caches.match(request).then((cached) => {
         if (cached) return cached;

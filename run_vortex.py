@@ -32,14 +32,21 @@ if _fdr_env and not Path(_fdr_env).is_file():
 import vortex_web  # noqa: E402
 
 UI_DIR = Path(__file__).resolve().parent / "ui_upgrade"
+LOGO_FILE = Path(__file__).resolve().parent / "public" / "assets" / "aistudio" / "logo_988005b6.png"
 
 _STATIC_FILES = {
     "/design-system.css": (UI_DIR / "design-system.css", "text/css; charset=utf-8", "no-cache"),
     "/enhancements.js": (UI_DIR / "enhancements.js", "application/javascript; charset=utf-8", "no-cache"),
+    "/optimize_tab.js": (UI_DIR / "optimize_tab.js", "application/javascript; charset=utf-8", "no-cache"),
     "/manifest.webmanifest": (UI_DIR / "manifest.webmanifest", "application/manifest+json; charset=utf-8", "public, max-age=3600"),
     "/manifest.json": (UI_DIR / "manifest.webmanifest", "application/manifest+json; charset=utf-8", "public, max-age=3600"),
     "/sw.js": (UI_DIR / "sw.js", "application/javascript; charset=utf-8", "no-cache"),
     "/icons/maskable-icon.svg": (UI_DIR / "maskable-icon.svg", "image/svg+xml; charset=utf-8", "public, max-age=86400"),
+    "/assets/aistudio/logo_988005b6.png": (LOGO_FILE, "image/png", "public, max-age=86400"),
+    "/public/assets/aistudio/logo_988005b6.png": (LOGO_FILE, "image/png", "public, max-age=86400"),
+    "/1.png": (LOGO_FILE, "image/png", "no-cache"),
+    "/logo.png": (LOGO_FILE, "image/png", "no-cache"),
+    "/logo-icon.png": (LOGO_FILE, "image/png", "no-cache"),
 }
 
 _HEAD_INJECT = (
@@ -55,8 +62,9 @@ _HEAD_INJECT = (
     '<link rel="preconnect" href="https://fonts.googleapis.com">'
     '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
     '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">'
-    '<link rel="stylesheet" href="/design-system.css?v=27">'
-    '<script src="/enhancements.js?v=26" defer></script>'
+    '<link rel="stylesheet" href="/design-system.css?v=30">'
+    '<script src="/enhancements.js?v=27" defer></script>'
+    '<script src="/optimize_tab.js?v=3" defer></script>'
 )
 
 
