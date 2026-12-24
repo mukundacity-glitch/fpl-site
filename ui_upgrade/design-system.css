@@ -14119,3 +14119,132 @@ html[data-theme="light"] #planner .tp-edit-row {
   color: var(--ds-text-muted, #94A3B8);
   text-align: center;
 }
+
+/* ==========================================================================
+   HOME TAB (#pitch) SOCCER PITCH VIEW — COMPACT 1-VIEWPORT PROPORTIONS
+   Adjusts ONLY the soccer pitch width & height on the Home tab desktop view.
+   All other tabs and surrounding Home panels/columns remain unchanged.
+   ========================================================================== */
+@media (min-width: 1024px) {
+  #pitch .homeSquad:not([data-home-view="list"]) .pitchWrap,
+  html[data-theme="light"] #pitch .homeSquad:not([data-home-view="list"]) .pitchWrap {
+    width: 100% !important;
+    max-width: 560px !important;
+    margin: 2px auto 0 !important;
+    padding: 10px 8px 10px !important;
+  }
+
+  #pitch .homeSquad:not([data-home-view="list"]) .pitchRows,
+  #pitch .homeSquad:not([data-home-view="list"]) #vxDashOther .pitchRows {
+    gap: 6px !important;
+  }
+
+  #pitch .homeSquad:not([data-home-view="list"]) .pitchRow {
+    gap: 5px !important;
+  }
+
+  #pitch .homeSquad:not([data-home-view="list"]) .pitchRows .pCard,
+  #pitch .homeSquad:not([data-home-view="list"]) .benchRow .pCard {
+    width: calc((100% - 20px) / 5) !important;
+    max-width: 100px !important;
+    flex: 0 1 100px !important;
+    padding: 2px 2px 3px !important;
+    border-radius: 8px !important;
+  }
+
+  #pitch .homeSquad:not([data-home-view="list"]) .pCard .vxHomePortrait {
+    height: 46px !important;
+  }
+
+  #pitch .homeSquad:not([data-home-view="list"]) .pCard .vxHomePortrait .photo {
+    height: 44px !important;
+    max-height: 44px !important;
+  }
+
+  #pitch .homeSquad:not([data-home-view="list"]) .pCard .vxHomePortrait .badge {
+    width: 14px !important;
+    height: 14px !important;
+    top: 2px !important;
+    left: 2px !important;
+  }
+
+  #pitch .homeSquad:not([data-home-view="list"]) .pCard .vxHomePortrait .stat {
+    font-size: 9.5px !important;
+    padding: 1px 4px !important;
+    min-width: 20px !important;
+    right: 2px !important;
+    bottom: 2px !important;
+  }
+
+  #pitch .homeSquad:not([data-home-view="list"]) .pCard .arm {
+    width: 15px !important;
+    height: 15px !important;
+    min-width: 15px !important;
+    font-size: 8.5px !important;
+    top: 3px !important;
+    right: 3px !important;
+  }
+
+  #pitch .homeSquad:not([data-home-view="list"]) .pCard .nm {
+    font-size: 10px !important;
+    line-height: 1.15 !important;
+    padding: 2px 2px 1.5px !important;
+  }
+
+  #pitch .homeSquad:not([data-home-view="list"]) .pCard .fix {
+    min-height: 15px !important;
+    padding: 1.5px 1px 0 !important;
+    font-size: 8.5px !important;
+  }
+
+  #pitch .homeSquad:not([data-home-view="list"]) .pCard .fix > .vxHomeFixture {
+    padding: 1.5px 2px !important;
+    font-size: 8.5px !important;
+    line-height: 1.1 !important;
+  }
+
+  #pitch .homeSquad:not([data-home-view="list"]) .benchBox,
+  html[data-theme="light"] #pitch .homeSquad:not([data-home-view="list"]) .benchBox {
+    width: 100% !important;
+    max-width: 560px !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    margin: 0 auto !important;
+    padding: 6px 8px 8px !important;
+  }
+
+  #pitch .homeSquad:not([data-home-view="list"]) .benchBox .vxHomeBench {
+    margin: 0 0 4px !important;
+    font-size: 9.5px !important;
+    line-height: 1.15 !important;
+  }
+
+  #pitch .homeSquad:not([data-home-view="list"]) .benchRow {
+    gap: 6px !important;
+  }
+
+  #pitch .homeSquad:not([data-home-view="list"]) .benchRow .pCard {
+    width: 100% !important;
+    max-width: 100px !important;
+    flex: none !important;
+  }
+
+  #pitch .homeSquad:not([data-home-view="list"]) .benchRow .pCard .vxHomePortrait {
+    height: 38px !important;
+  }
+
+  #pitch .homeSquad:not([data-home-view="list"]) .benchRow .pCard .vxHomePortrait .photo {
+    height: 36px !important;
+    max-height: 36px !important;
+  }
+
+  #pitch .homeSquad:not([data-home-view="list"]) .benchLabel {
+    margin: 0 0 1px !important;
+    padding: 0.5px 0 !important;
+    font-size: 8.5px !important;
+    line-height: 1.1 !important;
+  }
+}
+
+
