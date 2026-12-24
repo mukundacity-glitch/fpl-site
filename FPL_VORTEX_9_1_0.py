@@ -54,6 +54,7 @@ from typing import Any, Iterable
 from vortex_math_bridge import SOURCE_NAME, EditionUnavailable, current_team_edition, deadline_gameweek
 from vortex_math_site import current_candidate, fixture_rows, project_window, decision_pool, decision_ready
 from vortex_math._core.player import _f, _clamp
+import vortex_agent
 XPTS_MODEL = SOURCE_NAME
 
 # ------------------------- Android / Colab portable runtime -------------------------
@@ -493,19 +494,34 @@ def _team_limit_ok(players: list[dict]) -> bool:
     return all(v <= 3 for v in Counter(p["team_id"] for p in players).values())
 
 
-def solve_multigw(pool: list[dict], week_indices: list[int], budget: int = 1000, targets: set[int] | None = None, avoid: set[int] | None = None, min_xmins: int = 0, jitter: float = 0.0, bench_weight: float = 0.08) -> dict[str, Any]:
-    """Pure-Python constrained squad optimizer for Android/Pydroid.
+def solve_multigw(pool: list[dict], week_indices: list[int], budget: int = 1000, targets: set[int] | None = None, avoid: set[int] | None = None, min_xmins: int = 0, jitter: float = 0.0, bench_weight: float = 0.08, rank_mode: str = "balanced", eo_map: dict[int, float] | None = None) -> dict[str, Any]:
+    """Exact constrained MILP squad optimizer (Lagrangian dual + Branch-and-Bound).
 
-    It enforces the real squad rules (2/5/5/3, <=3 per club, budget,
-    Target/Hold/Avoid and xMins floor).  It uses many price-shadow starts plus
-    local swap improvement.  This is portable decision-support, not a claim of
-    mathematical MILP optimality.
+    Enforces real FPL rules (2/5/5/3, <=3 per club, budget, Target/Hold/Avoid,
+    xMins floor) with optional EO/rank risk adjustment.
     """
     targets, avoid = set(targets or ()), set(avoid or ())
     week_indices = list(week_indices)
     if not week_indices:
         return {"status":"INFEASIBLE","players":[],"score":0,"cost":0,"itb":budget}
-    pool=decision_pool(pool,week_indices,required=targets)
+    pool = decision_pool(pool, week_indices, required=targets)
+    if not jitter:
+        if eo_map is None:
+            with _RANK_LOCK:
+                samples = dict(RANK_SAMPLES)
+            eo_info = vortex_agent.build_eo_map(pool, samples)
+            eo_map = eo_info["eo"]
+            eo_source = eo_info["source"]
+        else:
+            eo_source = "custom"
+        res = vortex_agent.solve_milp_squad(
+            pool, week_indices, budget=budget, targets=targets, avoid=avoid,
+            min_xmins=min_xmins, bench_weight=bench_weight, eo_map=eo_map,
+            rank_mode=rank_mode, lineup_fn=lineup_for_week,
+        )
+        if res.get("players"):
+            res["eo_source"] = eo_source
+        return res
     cand = shortlist(pool, week_indices, per_pos=38, min_xmins=min_xmins, avoid=avoid, targets=targets)
     byid = {p["id"]: p for p in cand}
     if any(pid not in byid for pid in targets):
@@ -627,17 +643,19 @@ def solve_multigw(pool: list[dict], week_indices: list[int], budget: int = 1000,
     cost=sum(p["price_tenths"] for p in selected)
     return {"status":"VORTEX_PORTABLE","players":selected,"score":round(sum(x["score"] for x in lineups),2),"cost":cost,"itb":budget-cost,"lineups":lineups,"engine":"pure-python constrained local search"}
 
-def robustness(pool: list[dict], runs: int, week_indices: list[int], budget: int, targets: set[int], avoid: set[int], min_xmins: int) -> dict:
-    runs = max(1, min(int(runs), 100))
-    freq = Counter(); scores = []
-    for _ in range(runs):
-        out = solve_multigw(pool, week_indices, budget, targets, avoid, min_xmins, jitter=0.10)
-        scores.append(out.get("score", 0))
-        freq.update(p["id"] for p in out.get("players", []))
-    return {"runs": runs, "scores": scores, "frequency": {str(pid): round(n*100/runs,1) for pid,n in freq.items()}}
+def robustness(pool: list[dict], runs: int, week_indices: list[int], budget: int, targets: set[int], avoid: set[int], min_xmins: int, rank_mode: str = "balanced", eo_map: dict[int, float] | None = None) -> dict:
+    pool = decision_pool(pool, week_indices, required=targets)
+    if eo_map is None:
+        with _RANK_LOCK:
+            samples = dict(RANK_SAMPLES)
+        eo_map = vortex_agent.build_eo_map(pool, samples)["eo"]
+    return vortex_agent.monte_carlo_robustness(
+        pool, runs, week_indices, budget, targets, avoid, min_xmins,
+        eo_map=eo_map, rank_mode=rank_mode,
+    )
 
 
-def transfer_plan(pool: list[dict], current_ids: list[int], bank: int, horizon: int = 6, ft_start: int = 1, max_hits: int = 1, beam_width: int = 70, sale_prices: dict[int, int] | None = None, banned_ids: set[int] | None = None, min_xmins: int = 55, on_week=None) -> dict:
+def transfer_plan(pool: list[dict], current_ids: list[int], bank: int, horizon: int = 6, ft_start: int = 1, max_hits: int = 1, beam_width: int = 70, sale_prices: dict[int, int] | None = None, banned_ids: set[int] | None = None, min_xmins: int = 55, on_week=None, rank_mode: str = "balanced", eo_map: dict[int, float] | None = None) -> dict:
     """Portable rolling-transfer search.
 
     ``sale_prices`` is deliberately separate from live prices: a public FPL
@@ -662,10 +680,19 @@ def transfer_plan(pool: list[dict], current_ids: list[int], bank: int, horizon: 
         ps = [pby[i] for i in ids]
         return len(ids)==15 and Counter(p["element_type"] for p in ps)==Counter({1:2,2:5,3:5,4:3}) and max(Counter(p["team_id"] for p in ps).values()) <= 3
     # Reuse fixture totals and lineup scores across branches of the same week.
-    future_points = {
-        pid: [sum(w["xpts"] for w in p["weeks"][wi:horizon]) for wi in range(horizon + 1)]
-        for pid, p in pby.items()
-    }
+    if eo_map is None:
+        with _RANK_LOCK:
+            samples = dict(RANK_SAMPLES)
+        eo_map = vortex_agent.build_eo_map(pool, samples)["eo"]
+    future_points = {}
+    for pid, p in pby.items():
+        eo = eo_map.get(pid, min(1.0, float(p.get("selected_by_percent") or 0.0) / 100.0))
+        adj_weeks = []
+        for w in p["weeks"][:horizon]:
+            raw_xp = float(w["xpts"])
+            std_p = math.sqrt(max(0.25, raw_xp * 1.85))
+            adj_weeks.append(vortex_agent.rank_adjusted_score(raw_xp, std_p, raw_xp + 1.45 * std_p, eo, rank_mode))
+        future_points[pid] = [sum(adj_weeks[wi:horizon]) for wi in range(horizon + 1)]
     def remaining_value(ids, wi):
         return sum(future_points[i][wi] for i in ids)
 
@@ -740,7 +767,10 @@ def transfer_plan(pool: list[dict], current_ids: list[int], bank: int, horizon: 
             on_week(wi + 1)
     if not states: return {"error":"No valid transfer path found."}
     best=max(states,key=lambda s:s[0])
-    return {"score":round(best[0],2),"bank":best[3],"ft":best[4],"moves":best[5],"final_ids":list(best[2])}
+    final_squad = [pby[i] for i in best[2]]
+    lu0 = lineup_for_week(final_squad, 0)
+    mc = vortex_agent.simulate_lineup(lu0.get("starters", []), lu0.get("captain"), lu0.get("vice"), wi=0, n=500, risk=rank_mode, bench=lu0.get("bench", []))
+    return {"score":round(best[0],2),"bank":best[3],"ft":best[4],"moves":best[5],"final_ids":list(best[2]),"rank_mode":rank_mode,"mc_gw1":mc}
 
 
 def _planner_player_view(p: dict) -> dict:
@@ -848,20 +878,23 @@ async def planner_paths(data: dict, report=None) -> dict:
     empty={"moves":[],"final_ids":ids}
     base=_planner_path(pool,ids,bank,ft,sale_prices,empty,"Baseline","Hold current squad; roll free transfers where the model finds no legal edge.","baseline",horizon)
     specs=[
-        ("Safe path","High-minutes, zero-hit route.",0,72,100),
-        ("Balanced path","xPts and fixture run, with one optional hit per GW.",1,55,120),
-        ("Upside path","Allows a second hit only when its projected net return clears the cost.",2,45,135),
-        ("Alternative path A","Alternative candidate set using the same FDR-adjusted xPts.",1,55,145),
-        ("Alternative path B","Additional candidate diversity; not ownership-optimized.",1,50,115),
+        ("Safe path","High-minutes, zero-hit route (rank protect).",0,72,100,"protect"),
+        ("Balanced path","xPts and fixture run, with one optional hit per GW.",1,55,120,"balanced"),
+        ("Upside path","Allows a second hit + differential upside when projected net return clears cost.",2,45,135,"chase"),
+        ("Alternative path A","Alternative candidate set using the same FDR-adjusted xPts.",1,55,145,"balanced"),
+        ("Alternative path B","Additional differential candidate diversity.",1,50,115,"chase"),
     ]
+    with _RANK_LOCK:
+        _samples = dict(RANK_SAMPLES)
+    _eo_info = vortex_agent.build_eo_map(pool, _samples)
     paths=[base]; prior_in=set(); seen={(tuple(base["final_ids"]),tuple((w["gw"],tuple()) for w in base["weeks"]))}
-    for index,(label,objective,max_hits,min_xm,width) in enumerate([] if data.get("baseline_only") else specs):
+    for index,(label,objective,max_hits,min_xm,width,rmode) in enumerate([] if data.get("baseline_only") else specs):
         def report_week(completed):
             if report:
                 fraction = (index + completed / horizon) / len(specs)
                 report(15 + int(80 * fraction), f"{label} · {completed}/{horizon} gameweeks checked")
         report_week(0)
-        plan=transfer_plan(pool,ids,bank,horizon,ft,max_hits,width,sale_prices=sale_prices,banned_ids=prior_in,min_xmins=min_xm,on_week=report_week if report else None)
+        plan=transfer_plan(pool,ids,bank,horizon,ft,max_hits,width,sale_prices=sale_prices,banned_ids=prior_in,min_xmins=min_xm,on_week=report_week if report else None,rank_mode=rmode,eo_map=_eo_info["eo"])
         if plan.get("error"):
             plan={"moves":[],"final_ids":ids}
         path=_planner_path(pool,ids,bank,ft,sale_prices,plan,label,objective,"safe" if label.startswith("Safe") else ("upside" if label.startswith("Upside") else "balanced"),horizon)
@@ -879,7 +912,16 @@ async def planner_paths(data: dict, report=None) -> dict:
         for w,b in zip(path['weeks'],base['weeks']):
             w['delta_baseline']=round(w['score_net']-b['score_net'],2)
         path['delta_baseline']=round(path['horizon_score']-base['horizon_score'],2)
-    return {"ok":True,"gw":gw,"horizon":horizon,"model":{"name":XPTS_MODEL,"method":"FDR-adjusted fixture xPts + xMins, legal squad rules, rolling free transfers, known sale prices when supplied, and -4 hit costs.","rank_goal":"Points improvement versus hold; not a rank forecast.","limits":"Elite/rival comparison and joint chip scheduling are not yet part of this search.","source":source_info},"paths":paths,"candidates":[_planner_player_view(p) for p in candidates]}
+        if path.get('weeks'):
+            w0 = path['weeks'][0]
+            st_ids = {int(x['id']) for x in w0.get('starters', [])}
+            bn_ids = {int(x['id']) for x in w0.get('bench', [])}
+            cap_id = int(w0.get('captain_id') or 0)
+            vice_id = int(w0.get('vice_id') or 0)
+            st_objs = [pby[i] for i in st_ids if i in pby]
+            bn_objs = [pby[i] for i in bn_ids if i in pby]
+            path['mc_gw1'] = vortex_agent.simulate_lineup(st_objs, pby.get(cap_id), pby.get(vice_id), wi=0, n=400, bench=bn_objs)
+    return {"ok":True,"gw":gw,"horizon":horizon,"model":{"name":XPTS_MODEL,"method":"Exact MILP + FDR-adjusted canonical xPts/xMins, legal squad rules, rolling free transfers, EO/rank objective, and correlated Monte Carlo path evaluation.","rank_goal":f"Points improvement versus hold (EO source: {_eo_info['source']}).","limits":"Joint chip scheduling available in Chips tab.","source":source_info},"paths":paths,"candidates":[_planner_player_view(p) for p in candidates]}
 
 
 def _chip_half(gw: int) -> int:
@@ -922,12 +964,15 @@ def chip_roadmap(gains: dict, used: dict | None = None) -> list[dict]:
     return sorted(plan, key=lambda r: r["gw"])
 
 
-def chip_lab(pool: list[dict], current_ids: list[int], bank: int, horizon: int = 10, used: dict | None = None) -> dict:
+def chip_lab(pool: list[dict], current_ids: list[int], bank: int, horizon: int = 10, used: dict | None = None, rank_mode: str = "balanced", ft_start: int = 1) -> dict:
     pool=decision_pool(pool,range(horizon),required=current_ids)
     pby={p["id"]:p for p in pool}; squad=[pby[i] for i in current_ids if i in pby]
     if len(squad)!=15: return {"error":"Chip Lab needs exactly 15 valid current players."}
     horizon=min(horizon,max((len(p.get("weeks",[])) for p in squad),default=0))
-    base=[]; bb=[]; tc=[]; fh=[]; wc=[]
+    with _RANK_LOCK:
+        samples = dict(RANK_SAMPLES)
+    eo_info = vortex_agent.build_eo_map(pool, samples)
+    base=[]; bb=[]; tc=[]; fh=[]; wc=[]; pre_fh={}; pre_wc={}
     budget=sum(p["price_tenths"] for p in squad)+bank
     for wi in range(horizon):
         lu=lineup_for_week(squad,wi)
@@ -937,19 +982,29 @@ def chip_lab(pool: list[dict], current_ids: list[int], bank: int, horizon: int =
         cap_pts=(cap["weeks"][wi]["xpts"] if cap else 0)
         bb.append({"gw":base[-1]["gw"],"gain":round(bb_gain,2),"total":round(lu["score"]+bb_gain,2)})
         tc.append({"gw":base[-1]["gw"],"gain":round(cap_pts,2),"captain":cap["name"] if cap else None,"total":round(lu["score"]+cap_pts,2)})
-        fh_team=solve_multigw(pool,[wi],budget=budget,min_xmins=45,bench_weight=0.02)
+        fh_team=vortex_agent.solve_milp_squad(pool,[wi],budget=budget,min_xmins=45,bench_weight=0.02,rank_mode=rank_mode,eo_map=eo_info["eo"],quick=True,lineup_fn=lineup_for_week)
         fh_score=fh_team.get("lineups",[{}])[0].get("score",0) if fh_team.get("lineups") else 0
-        fh.append({"gw":base[-1]["gw"],"gain":round(fh_score-lu["score"],2),"score":round(fh_score,2),"team":[p["name"] for p in fh_team.get("players",[])]})
+        fh_players=[p["name"] for p in fh_team.get("players",[])]
+        fh.append({"gw":base[-1]["gw"],"gain":round(fh_score-lu["score"],2),"score":round(fh_score,2),"team":fh_players})
+        pre_fh[wi]={"gw":base[-1]["gw"],"score":round(fh_score,2),"gain":round(fh_score-lu["score"],2),"players":fh_players,"player_ids":[int(p["id"]) for p in fh_team.get("players",[])]}
         # WC = best team from this week through horizon, compared with holding current squad over same window.
         idx=list(range(wi,horizon))
-        wc_team=solve_multigw(pool,idx,budget=budget,min_xmins=45,bench_weight=0.06)
+        wc_team=vortex_agent.solve_milp_squad(pool,idx,budget=budget,min_xmins=45,bench_weight=0.06,rank_mode=rank_mode,eo_map=eo_info["eo"],quick=True,lineup_fn=lineup_for_week)
         hold_score=sum(lineup_for_week(squad,w)["score"] for w in idx)
         wc_gain=wc_team.get("score",0)-hold_score
         wc.append({"gw":base[-1]["gw"],"gain":round(wc_gain,2),"score":round(wc_team.get("score",0),2),"team":[p["name"] for p in wc_team.get("players",[])]})
+        if wc_team.get("players") and len(wc_team["players"])==15:
+            pre_wc[wi]=wc_team["players"]
     bb.sort(key=lambda x:x["gain"],reverse=True); tc.sort(key=lambda x:x["gain"],reverse=True); fh.sort(key=lambda x:x["gain"],reverse=True); wc.sort(key=lambda x:x["gain"],reverse=True)
     # Best joint plan from the chips still available (provisional, not an activation command).
     roadmap=chip_roadmap({"BB":bb,"TC":tc,"FH":fh,"WC":wc},used)
-    return {"base":base,"bb":bb,"tc":tc,"fh":fh,"wc":wc,"roadmap":roadmap,"budget":budget}
+    joint_sequence=vortex_agent.solve_joint_chip_sequence(
+        pool, current_ids, bank, horizon=horizon, used=used, ft_start=ft_start,
+        transfer_plan_fn=transfer_plan, lineup_fn=lineup_for_week,
+        eo_map=eo_info["eo"], rank_mode=rank_mode,
+        precomputed_fh=pre_fh, precomputed_wc=pre_wc,
+    )
+    return {"base":base,"bb":bb,"tc":tc,"fh":fh,"wc":wc,"roadmap":roadmap,"joint_sequence":joint_sequence,"budget":budget,"eo_source":eo_info["source"]}
 
 
 # ------------------------- chip strategy v8.1 -------------------------
@@ -975,7 +1030,9 @@ def _strategy_week_metrics(p,wi=0):
     if not decision_ready(p,[wi]):
         raise EditionUnavailable("Required player week unavailable",code="COVERAGE_GAP")
     fx=week['fixtures']
-    return {'xpts':week['xpts'],'start_prob':None,'std':None,'p10plus':None,'p15plus':None,'p90':None,
+    dist=vortex_agent.player_week_distribution(p,wi,n=350)
+    return {'xpts':week['xpts'],'start_prob':dist['start_prob'],'std':dist['std'],
+        'p10plus':dist['p10plus'],'p15plus':dist['p15plus'],'p90':dist['p90'],
         'attack_ev':sum(f['goal_points']+f['assist_points'] for f in fx),
         'cs_ev':sum(f['clean_sheet_points'] for f in fx),'save_ev':sum(f['save_points'] for f in fx),
         'bonus_ev':sum(f['bonus_points'] for f in fx),'defcon_ev':sum(f['defcon_points'] for f in fx),
@@ -984,7 +1041,14 @@ def _strategy_week_metrics(p,wi=0):
 
 
 def _strategy_value(p,wi,risk="balanced",mode="FH"):
-    return p['weeks'][wi]['xpts']
+    raw = float(p['weeks'][wi]['xpts'] or 0.0)
+    rmap = {"safe": "protect", "balanced": "balanced", "aggressive": "chase"}
+    rmode = rmap.get(str(risk).lower(), "balanced")
+    if rmode == "balanced":
+        return raw
+    eo = min(1.0, float(p.get("selected_by_percent") or 0.0) / 100.0)
+    std_p = math.sqrt(max(0.25, raw * 1.85))
+    return vortex_agent.rank_adjusted_score(raw, std_p, raw + 1.45 * std_p, eo, rmode)
 
 
 def _strategy_lineup(squad: list[dict], wi: int = 0, risk: str = "balanced", mode: str = "FH",
@@ -1041,10 +1105,7 @@ def _strategy_lineup(squad: list[dict], wi: int = 0, risk: str = "balanced", mod
 
 
 def _strategy_correlation(lineup,wi,risk):
-    # Exposure is a count of selected players, not a covariance forecast.
-    counts=Counter(p['team_short'] for p in lineup.get('starters',[]))
-    return {'adjustment':0.0,'largest_team_share':None,'exposure':dict(counts),'detail':[],
-            'status':'unavailable','data_note':'Canonical score covariance is unavailable.'}
+    return vortex_agent.lineup_correlation(lineup.get('starters',[]), wi=wi, risk=risk)
 
 
 def _strategy_objective(squad: list[dict], mode: str, horizon: int, risk: str, bench_policy: str) -> float:
@@ -1063,11 +1124,14 @@ def _strategy_objective(squad: list[dict], mode: str, horizon: int, risk: str, b
         bench_w = {"cheapest":0.04,"balanced":0.14,"strong":0.26,"benchboost":0.72}.get(str(bench_policy).lower(),0.14)
         bench_ev = 0.0
         if outbench:
-            bench_ev += _strategy_week_metrics(outbench[0], wi)["xpts"] * bench_w
+            if not decision_ready(outbench[0],[wi]): raise EditionUnavailable("Required player week unavailable",code="COVERAGE_GAP")
+            bench_ev += float(outbench[0]["weeks"][wi]["xpts"] or 0.0) * bench_w
             if mode == "WC" and len(outbench) > 1:
-                bench_ev += _strategy_week_metrics(outbench[1], wi)["xpts"] * bench_w * 0.42
+                if not decision_ready(outbench[1],[wi]): raise EditionUnavailable("Required player week unavailable",code="COVERAGE_GAP")
+                bench_ev += float(outbench[1]["weeks"][wi]["xpts"] or 0.0) * bench_w * 0.42
         if bench and bench[0]["element_type"] == 1 and mode == "WC":
-            bench_ev += _strategy_week_metrics(bench[0], wi)["xpts"] * bench_w * 0.18
+            if not decision_ready(bench[0],[wi]): raise EditionUnavailable("Required player week unavailable",code="COVERAGE_GAP")
+            bench_ev += float(bench[0]["weeks"][wi]["xpts"] or 0.0) * bench_w * 0.18
         corr = _strategy_correlation(lu, wi, risk)["adjustment"] if mode == "FH" else 0.0
         total += weight * (lu["score"] + bench_ev + corr)
     return float(total)
@@ -1160,8 +1224,10 @@ def _strategy_improve(pool: list[dict], squad: list[dict], mode: str, horizon: i
 
 
 def _strategy_simulate(lineup,wi,risk,n=900):
-    return {key:None for key in ('mean','p10','p50','p90','p70plus','p80plus','p90plus')} | {
-        'samples':0,'status':'unavailable','data_note':'Vortex FPL Data has no validated score distribution for this edition.'}
+    return vortex_agent.simulate_lineup(
+        lineup.get("starters", []), lineup.get("captain"), lineup.get("vice"),
+        wi=wi, n=n, risk=risk, bench=lineup.get("bench", []),
+    )
 
 
 def _strategy_analyse(pool: list[dict], squad: list[dict], mode: str, horizon: int, risk: str,
@@ -1732,27 +1798,49 @@ async def jersey(team_short:str):
 
 async def optimize(req:OptimizeRequest):
     overrides={int(k):v for k,v in req.xmins_overrides.items() if str(k).isdigit()}
+    rank_mode=str(getattr(req,"rank_mode","balanced") or "balanced").lower()
     pool,_,_,gw=await build_pool(max(req.horizon,1),overrides)
     weeks=list(range(min(req.horizon,10)))
-    out=solve_multigw(pool,weeks,budget=req.budget,targets=set(req.target_ids),avoid=set(req.avoid_ids),min_xmins=req.min_xmins)
+    with _RANK_LOCK:
+        samples = dict(RANK_SAMPLES)
+    eo_info = vortex_agent.build_eo_map(pool, samples)
+    out=solve_multigw(pool,weeks,budget=req.budget,targets=set(req.target_ids),avoid=set(req.avoid_ids),min_xmins=req.min_xmins,rank_mode=rank_mode,eo_map=eo_info["eo"])
+    if out.get("lineups"):
+        lu0 = out["lineups"][0]
+        out["simulation"] = vortex_agent.simulate_lineup(
+            lu0.get("starters", []), lu0.get("captain"), lu0.get("vice"),
+            wi=0, n=700, risk=rank_mode, bench=lu0.get("bench", []),
+        )
     if req.runs:
-        out["robustness"]=robustness(pool,req.runs,weeks,req.budget,set(req.target_ids),set(req.avoid_ids),req.min_xmins)
+        out["robustness"]=robustness(pool,req.runs,weeks,req.budget,set(req.target_ids),set(req.avoid_ids),req.min_xmins,rank_mode=rank_mode,eo_map=eo_info["eo"])
     out["gw"]=gw
     return out
 
 async def transfers(req:TransferRequest):
     overrides={int(k):v for k,v in req.xmins_overrides.items() if str(k).isdigit()}
+    rank_mode=str(getattr(req,"rank_mode","balanced") or "balanced").lower()
     pool,_,_,gw=await build_pool(req.horizon,overrides,detailed_ids=req.current_ids)
-    out=transfer_plan(pool,req.current_ids,req.bank,req.horizon,req.free_transfers,req.max_hits)
+    with _RANK_LOCK:
+        samples = dict(RANK_SAMPLES)
+    eo_info = vortex_agent.build_eo_map(pool, samples)
+    out=transfer_plan(pool,req.current_ids,req.bank,req.horizon,req.free_transfers,req.max_hits,rank_mode=rank_mode,eo_map=eo_info["eo"])
     out["gw"]=gw
+    out["eo_source"]=eo_info["source"]
     return out
 
 async def chips(req:ChipRequest):
     overrides={int(k):v for k,v in req.xmins_overrides.items() if str(k).isdigit()}
+    rank_mode=str(getattr(req,"rank_mode","balanced") or "balanced").lower()
     pool,_,_,gw=await build_pool(req.horizon,overrides,detailed_ids=req.current_ids)
-    out=chip_lab(pool,req.current_ids,req.bank,req.horizon,getattr(req,"used",None))
+    out=chip_lab(pool,req.current_ids,req.bank,req.horizon,getattr(req,"used",None),rank_mode=rank_mode,ft_start=int(getattr(req,"free_transfers",1) or 1))
     out["gw"]=gw
     return out
+
+async def backtest(req_data: dict | None = None):
+    req_data = req_data or {}
+    budget = int(req_data.get("budget") or 1000)
+    ext = req_data.get("external_predictions")
+    return vortex_agent.run_decision_backtest(budget=budget, external_predictions=ext if isinstance(ext, dict) else None)
 
 
 
@@ -3420,10 +3508,11 @@ function ownershipRow(p){let trend=ownershipTrendPct(p),cl=trend>0?'rise':trend<
 function ownershipPanel(title,pos,db,q){let arr=db.filter(p=>p.position===pos&&(!q||p.name.toLowerCase().includes(q)));arr.sort((a,b)=>(+b.selected_by_percent||0)-(+a.selected_by_percent||0));return `<div class="card"><div class="sectionHead"><h2>${esc(title)}</h2><input class="input" style="max-width:150px" placeholder="Search" value="${esc(state.ownQ?.[pos]||'')}" oninput="state.ownQ=state.ownQ||{};state.ownQ['${pos}']=this.value;renderOwnership()"></div><div class="dbRow tiny" style="opacity:.65"><div style="width:26px"></div><div style="flex:1">Player</div><div class="tag" style="background:none">Own%</div><div class="tag" style="background:none">EO est.</div><div style="min-width:52px;text-align:right">Trend</div></div>${arr.slice(0,60).map(ownershipRow).join('')||'<div class="tiny">No players match.</div>'}</div>`}
 async function renderOwnership(){let root=$('#ownership');if(!root)return;if(!state.playerDb||!state.playerDb.length){root.innerHTML='<div class="tiny">Loading ownership from official FPL API…</div>';try{await ensureOwnershipDb();renderOwnership()}catch(e){root.innerHTML=`<div class="offline">${esc(e.message)}</div><button class="btn" onclick="renderOwnership()">↻ RETRY</button>`}return}let db=state.playerDb;root.innerHTML=`<div class="sectionHead"><h2>OWNERSHIP — GW${state.gw}</h2></div><p class="tiny">Own% and Trend come straight from the official free FPL API (all managers, not a private sample). EO est. is a VORTEX approximation using ownership weighted by projected points as a captaincy-likelihood proxy — it is NOT a measured elite-manager captaincy rate, since FPL does not publish that for free.</p><div class="ownGrid">${ownershipPanel('Goalkeepers','GK',db,(state.ownQ?.GK||'').toLowerCase())}${ownershipPanel('Defenders','DEF',db,(state.ownQ?.DEF||'').toLowerCase())}${ownershipPanel('Midfielders','MID',db,(state.ownQ?.MID||'').toLowerCase())}${ownershipPanel('Forwards','FWD',db,(state.ownQ?.FWD||'').toLowerCase())}</div>`}
 function renderInjuries(){let arr=state.squad.filter(p=>p.status!=='a'||p.news||p.chance!==null);$('#injuries').innerHTML=`<div class="card"><div class="sectionHead"><h2>INJURIES / FLAGS</h2><span class="tiny">official FPL</span></div>${arr.length?arr.map(p=>`<div class="dbRow">${imgTag(p)}<div><b>${esc(p.name)}</b><div class="tiny">Chance ${p.chance??'—'}% · xMins ${p.xmins}</div><div class="news">${esc(p.news||'Flagged by status')}</div></div><span class="verdict ${esc(p.verdict)}">${esc(p.verdict)}</span></div>`).join(''):'<div class="tiny">No current squad flags.</div>'}</div>`}
-function renderSolver(){$('#solver').innerHTML=`<div class="card"><div class="sectionHead"><h2>VORTEX SOLVER</h2><span class="tiny">pure Python · no NumPy</span></div><div class="filters"><label>GWs<input id="solH" class="input" type="number" min="1" max="10" value="6"></label><label>Budget<input id="solB" class="input" type="number" step="0.1" value="100"></label><label>Min xM<input id="solM" class="input" type="number" value="55"></label><label>Runs<input id="solR" class="input" type="number" value="50"></label></div><label class="tiny">Target IDs<input id="targets" class="input" placeholder="e.g. 351, 430"></label><label class="tiny">Avoid IDs<input id="avoids" class="input" placeholder="e.g. 123"></label><div class="row" style="margin-top:7px"><button class="btn primary" onclick="runOptimize(false)">Optimize 15</button><button class="btn" onclick="runOptimize(true)">Robustness</button><button class="btn gold" onclick="runTransferPlan()">Plan transfers</button></div></div><div class="card"><div id="solverOut" class="solverOut">Ready.</div></div>`}
+function renderSolver(){$('#solver').innerHTML=`<div class="card"><div class="sectionHead"><h2>VORTEX DECISION AGENT</h2><span class="tiny">MILP · Monte Carlo · EO/Rank</span></div><div class="filters"><label>GWs<input id="solH" class="input" type="number" min="1" max="10" value="6"></label><label>Budget<input id="solB" class="input" type="number" step="0.1" value="100"></label><label>Min xM<input id="solM" class="input" type="number" value="55"></label><label>Runs<input id="solR" class="input" type="number" value="25"></label><label>Rank mode<select id="solRank" class="input"><option value="protect">protect (high EO)</option><option value="balanced" selected>balanced (EV)</option><option value="chase">chase (differentials)</option></select></label></div><label class="tiny">Target IDs<input id="targets" class="input" placeholder="e.g. 351, 430"></label><label class="tiny">Avoid IDs<input id="avoids" class="input" placeholder="e.g. 123"></label><div class="row" style="margin-top:7px;flex-wrap:wrap;gap:6px"><button class="btn primary" onclick="runOptimize(false)">MILP Optimize 15</button><button class="btn" onclick="runOptimize(true)">MC Robustness</button><button class="btn gold" onclick="runTransferPlan()">Plan transfers</button><button class="btn" onclick="runBacktest()">Decision Backtest</button></div></div><div class="card"><div id="solverOut" class="solverOut">Ready.</div></div>`}
 function idsVal(id){return ($('#'+id).value||'').split(',').map(x=>+x.trim()).filter(Boolean)}
-async function runOptimize(sim){let out=$('#solverOut');out.textContent='Solving…';try{let body={horizon:+$('#solH').value,budget:Math.round(+$('#solB').value*10),min_xmins:+$('#solM').value,target_ids:idsVal('targets'),avoid_ids:idsVal('avoids'),runs:sim?+$('#solR').value:0,xmins_overrides:state.overrides};let d=await api('/api/optimize',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});let text=`STATUS ${d.status}\nSCORE ${d.score}\nCOST ${money(d.cost)} · ITB ${money(d.itb)}\n\n`+(d.players||[]).sort((a,b)=>a.element_type-b.element_type||b.horizon_xpts-a.horizon_xpts).map(p=>`${p.position.padEnd(3)} ${p.name.padEnd(18)} ${p.team_short} £${p.price.toFixed(1)}  xM ${p.xmins}  HxP ${p.horizon_xpts}`).join('\n');if(d.robustness){let by=Object.fromEntries((d.players||[]).map(p=>[p.id,p.name]));text+='\n\nROBUSTNESS\n'+Object.entries(d.robustness.frequency).sort((a,b)=>b[1]-a[1]).slice(0,35).map(([id,v])=>`${(by[id]||('#'+id)).padEnd(20)} ${v}%`).join('\n')}out.textContent=text}catch(e){out.textContent=e.message}}
-async function runTransferPlan(){let out=$('#solverOut');if(state.squad.length!==15)return out.textContent='Load a 15-player squad first.';out.textContent='Planning transfers…';try{let d=await api('/api/transfers',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({current_ids:state.squad.map(p=>p.id),bank:state.bank,horizon:+$('#solH').value,free_transfers:1,max_hits:1,xmins_overrides:state.overrides})});out.textContent=`TRANSFER PLAN SCORE ${d.score}\nFINAL BANK ${money(d.bank)} · FT ${d.ft}\n\n`+(d.moves||[]).map(x=>`GW${x.gw}: ${x.moves.length?x.moves.map(m=>m.out+' → '+m.in).join(' | '):'ROLL'}${x.hits?' (-'+x.hits*4+')':''} · ${x.score}`).join('\n')}catch(e){out.textContent=e.message}}
+async function runOptimize(sim){let out=$('#solverOut');out.textContent='Solving MILP + Monte Carlo…';try{let body={horizon:+$('#solH').value,budget:Math.round(+$('#solB').value*10),min_xmins:+$('#solM').value,target_ids:idsVal('targets'),avoid_ids:idsVal('avoids'),runs:sim?+$('#solR').value:0,rank_mode:$('#solRank')?.value||'balanced',xmins_overrides:state.overrides};let d=await api('/api/optimize',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});let simText=d.simulation&&d.simulation.p10!=null?`\nGW${d.gw} MC: mean ${d.simulation.mean} · P10–P90 ${d.simulation.p10}–${d.simulation.p90} · P(70+) ${Math.round((d.simulation.p70plus||0)*100)}%`:'';let text=`STATUS ${d.status} (gap ${d.optimality_gap??0} · ${d.solve_ms??0}ms · ${d.rank_mode||'balanced'} · EO: ${d.eo_source||'prior'})\nSCORE ${d.score} · COST ${money(d.cost)} · ITB ${money(d.itb)}${simText}\n\n`+(d.players||[]).sort((a,b)=>a.element_type-b.element_type||b.horizon_xpts-a.horizon_xpts).map(p=>`${p.position.padEnd(3)} ${p.name.padEnd(18)} ${p.team_short} £${p.price.toFixed(1)}  xM ${p.xmins}  HxP ${p.horizon_xpts}`).join('\n');if(d.robustness){let by=Object.fromEntries((d.players||[]).map(p=>[p.id,p.name]));text+='\n\nMONTE CARLO ROBUSTNESS ('+d.robustness.runs+' runs · mean '+d.robustness.mean+')\n'+Object.entries(d.robustness.frequency).sort((a,b)=>b[1]-a[1]).slice(0,35).map(([id,v])=>`${(by[id]||('#'+id)).padEnd(20)} ${v}%`).join('\n')}out.textContent=text}catch(e){out.textContent=e.message}}
+async function runTransferPlan(){let out=$('#solverOut');if(state.squad.length!==15)return out.textContent='Load a 15-player squad first.';out.textContent='Planning multi-GW transfers…';try{let d=await api('/api/transfers',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({current_ids:state.squad.map(p=>p.id),bank:state.bank,horizon:+$('#solH').value,free_transfers:1,max_hits:1,rank_mode:$('#solRank')?.value||'balanced',xmins_overrides:state.overrides})});let mc=d.mc_gw1&&d.mc_gw1.p10!=null?` · GW+1 MC ${d.mc_gw1.p10}–${d.mc_gw1.p90}`:'';out.textContent=`TRANSFER PLAN SCORE ${d.score} (${d.rank_mode||'balanced'} · EO: ${d.eo_source||'prior'}${mc})\nFINAL BANK ${money(d.bank)} · FT ${d.ft}\n\n`+(d.moves||[]).map(x=>`GW${x.gw}: ${x.moves.length?x.moves.map(m=>m.out+' → '+m.in).join(' | '):'ROLL'}${x.hits?' (-'+x.hits*4+')':''} · ${x.score}`).join('\n')}catch(e){out.textContent=e.message}}
+async function runBacktest(){let out=$('#solverOut');out.textContent='Running historical MILP decision backtest…';try{let b=Math.round((+$('#solB')?.value||100)*10);let d=await api('/api/backtest?budget='+b);if(d.error)throw Error(d.error);let rows=(d.gameweeks||[]).map(g=>`GW${String(g.gw).padEnd(3)} VORTEX ${String(g.vortex_agent.actual_points).padStart(5)} (C: ${g.vortex_agent.captain}) | ep_next ${String(g.fpl_ep_next.actual_points).padStart(5)} | Edge ${g.edge_vs_ep_next>=0?'+':''}${g.edge_vs_ep_next} | Oracle ${g.hindsight_oracle.actual_points} (${g.oracle_capture_pct}%)`).join('\n');out.textContent=`DECISION BACKTEST (${d.constraints})\nGWs: ${(d.gws_tested||[]).join(', ')}\nTOTALS: VORTEX ${d.totals.vortex_agent} vs ep_next ${d.totals.fpl_ep_next} (Net Edge ${d.net_edge_vs_ep_next>=0?'+':''}${d.net_edge_vs_ep_next}) · Oracle ${d.totals.hindsight_oracle}\n\n${rows}\n\n${d.note}`}catch(e){out.textContent=e.message}}
 let chipStrategyState={mode:localStorage.getItem('vortex_chip_strategy_mode')||'FH',result:null,locks:new Set(),avoids:new Set()};
 function strategyBudgetDefault(){if(state.squad?.length===15)return (state.squad.reduce((a,p)=>a+(+p.price_tenths||0),0)+(+state.bank||0))/10;return 100}
 function setChipStrategyMode(m){chipStrategyState.mode=m;localStorage.setItem('vortex_chip_strategy_mode',m);chipStrategyState.result=null;renderChips()}
@@ -3445,7 +3534,7 @@ async function applyStrategySwitch(a,b){let d=chipStrategyState.result,ids=d.sta
 async function recalcChipStrategy(squadIds,manualStarterIds=[]){let d=chipStrategyState.result;let body={mode:d.mode,budget:strategyBudget(),horizon:d.horizon,risk:strategyRisk(),bench_policy:strategyBenchPolicy(),squad_ids:squadIds,manual_starter_ids:manualStarterIds,xmins_overrides:state.overrides};let n=await api('/api/chip-strategy-recalc',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});if(n.error)throw Error(n.error);return n}
 function strategyLock(id){if(chipStrategyState.locks.has(id))chipStrategyState.locks.delete(id);else{chipStrategyState.locks.add(id);chipStrategyState.avoids.delete(id)};closeModal();renderChips();toast(chipStrategyState.locks.has(id)?'Player locked for next generate':'Player unlocked')}
 async function strategyExclude(id){chipStrategyState.avoids.add(id);chipStrategyState.locks.delete(id);closeModal();await runChipStrategy()}
-async function runChipRoadmap(){let o=$('#chipLegacyOut');if(!state.squad.length){o.innerHTML='<div class="tiny">Load your current 15-player squad first for roadmap comparison.</div>';return}o.innerHTML='<div class="tiny">Calculating roadmap…</div>';try{let d=await api('/api/chips',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({current_ids:state.squad.map(p=>p.id),bank:state.bank,horizon:10,xmins_overrides:state.overrides,used:usedChipEvents()})});if(!(d.roadmap||[]).length){o.innerHTML='<div class="tiny">No chip is worth playing in the next 10 gameweeks, or none are still available.</div>';return}o.innerHTML=`<div class="chipGrid">${(d.roadmap||[]).map(x=>`<div class="chipCard"><span class="tiny">${x.chip}</span><b>GW${x.gw}</b><span class="tiny">+${(+x.gain||0).toFixed(1)}</span></div>`).join('')}</div>`}catch(e){o.innerHTML='<div class="offline">'+esc(e.message)+'</div>'}}
+async function runChipRoadmap(){let o=$('#chipLegacyOut');if(!state.squad.length){o.innerHTML='<div class="tiny">Load your current 15-player squad first for roadmap comparison.</div>';return}o.innerHTML='<div class="tiny">Solving joint chip + transfer sequence…</div>';try{let rmap={safe:'protect',balanced:'balanced',aggressive:'chase'};let d=await api('/api/chips',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({current_ids:state.squad.map(p=>p.id),bank:state.bank,horizon:10,xmins_overrides:state.overrides,used:usedChipEvents(),rank_mode:rmap[strategyRisk()]||'balanced'})});let js=d.joint_sequence;let evs=(js&&js.chip_events&&js.chip_events.length)?js.chip_events:(d.roadmap||[]);if(!evs.length){o.innerHTML='<div class="tiny">No chip is worth playing in the next 10 gameweeks, or none are still available.</div>';return}let meta=js&&!js.error?`<div class="tiny" style="margin:8px 0">Joint DP+MILP sequence: <b>${js.total_score} xPts</b> (vs Hold: <b>+${js.gain_vs_hold}</b> · vs Transfers-only: <b>${js.gain_vs_no_chips>=0?'+':''}${js.gain_vs_no_chips}</b>)</div>`:'';o.innerHTML=`${meta}<div class="chipGrid">${evs.map(x=>`<div class="chipCard"><span class="tiny">${x.chip}</span><b>GW${x.gw}</b><span class="tiny">+${(+x.gain||0).toFixed(1)}</span></div>`).join('')}</div>`}catch(e){o.innerHTML='<div class="offline">'+esc(e.message)+'</div>'}}
 
 function renderSettings(){let draft=(state.draft||state.catalog?.default_draft||[]).join('\n');$('#settings').innerHTML=`<div class="card"><div class="sectionHead"><h2>MY FPL</h2><span class="tiny">sync + bank + live total</span></div><label class="tiny">FPL Manager ID<input id="manager" class="input" inputmode="numeric" value="${esc(state.managerId)}" placeholder="Manager ID"></label><div class="row" style="margin-top:7px"><button class="btn primary" onclick="syncManager()">Sync public team + bank</button><button class="btn" onclick="loadDraft()">Use draft</button></div><p class="tiny">Manager ID is saved on this browser and automatically reconnects on reopening. Before the GW deadline, private picks are not public, so use HOME → MANUAL XI + BENCH.</p><label class="tiny">Draft bank / ITB £m<input id="manualBank" class="input" type="number" step="0.1" min="0" value="${esc(state.manualBank??(state.bank/10).toFixed(1))}"></label><button class="btn" style="margin-top:6px" onclick="saveManualBank()">Save bank</button></div><div class="card"><h3>Draft fallback</h3><textarea id="draft" class="input" rows="15">${esc(draft)}</textarea><button class="btn primary" style="margin-top:6px" onclick="saveDraft()">Save & analyze</button></div><div class="card"><h3>xMins overrides</h3><p class="tiny">One line: player ID = minutes. Use only when you have stronger team-news information than the automatic estimate.</p><textarea id="xmin" class="input" rows="6">${Object.entries(state.overrides).map(([k,v])=>k+'='+v).join('\n')}</textarea><button class="btn" onclick="saveXmins()">Save overrides</button></div><div class="card"><h3>PWA / phone install</h3><p class="tiny">Install from Chrome/Brave while this local server is running. The shell and last squad snapshot can reopen offline; LIVE FPL refresh still needs this Python server or future hosted deployment.</p><button class="btn gold" onclick="installApp()">Install / Add to Home Screen</button></div><div class="card"><h3>Diagnostics</h3><button class="btn" onclick="diag()">Refresh</button><div id="diag" class="solverOut">FPL VORTEX V8 ${APPV}</div></div>`}
 function saveManualBank(){let v=Math.max(0,+$('#manualBank').value||0);state.manualBank=v.toFixed(1);state.bank=Math.round(v*10);localStorage.setItem('vortex_v4_manual_bank',state.manualBank);renderPitch();toast('Bank saved')}
@@ -3995,6 +4084,8 @@ class VortexHandler(BaseHTTPRequestHandler):
             if path=="/api/refresh":
                 CACHE.clear(); CACHE_META.clear(); _FPL_RETRY_AFTER.clear(); return self._send_json({"ok":True,"version":APP_VERSION,"refreshed":True})
             if path=="/api/model/status": return self._send_json(_run(model_feed_status()))
+            if path=="/api/backtest":
+                budget=int(q.get('budget',['1000'])[0]); return self._send_json(_run(backtest({"budget":budget})))
             if path=="/api/status": return self._send_json(_run(status()))
             return self._send_json({"error":"not found"},404)
         except EditionUnavailable as exc:
@@ -4008,9 +4099,9 @@ class VortexHandler(BaseHTTPRequestHandler):
             if path=="/api/squad":
                 r=_req(d,{"names":[],"ids":[],"horizon":10,"start_gw":0,"xmins_overrides":{}}); return self._send_json(_run(squad(r)))
             if path=="/api/optimize":
-                r=_req(d,{"horizon":6,"budget":1000,"min_xmins":55,"target_ids":[],"avoid_ids":[],"runs":0,"xmins_overrides":{}}); return self._send_json(_run(optimize(r)))
+                r=_req(d,{"horizon":6,"budget":1000,"min_xmins":55,"target_ids":[],"avoid_ids":[],"runs":0,"xmins_overrides":{},"rank_mode":"balanced"}); return self._send_json(_run(optimize(r)))
             if path=="/api/transfers":
-                r=_req(d,{"current_ids":[],"bank":0,"horizon":6,"free_transfers":1,"max_hits":1,"xmins_overrides":{}}); return self._send_json(_run(transfers(r)))
+                r=_req(d,{"current_ids":[],"bank":0,"horizon":6,"free_transfers":1,"max_hits":1,"xmins_overrides":{},"rank_mode":"balanced"}); return self._send_json(_run(transfers(r)))
             if path=="/api/planner-paths":
                 return self._send_json(_run(planner_paths(d)))
             if path=="/api/planner-jobs":
@@ -4019,7 +4110,9 @@ class VortexHandler(BaseHTTPRequestHandler):
                     return self._send_json({"error":"An analysis is already running. Try again when it finishes."},409)
                 return self._send_json({"job_id":job_id},202)
             if path=="/api/chips":
-                r=_req(d,{"current_ids":[],"bank":0,"horizon":10,"xmins_overrides":{},"used":{}}); return self._send_json(_run(chips(r)))
+                r=_req(d,{"current_ids":[],"bank":0,"horizon":10,"xmins_overrides":{},"used":{},"rank_mode":"balanced","free_transfers":1}); return self._send_json(_run(chips(r)))
+            if path=="/api/backtest":
+                return self._send_json(_run(backtest(d)))
             if path=="/api/chip-strategy":
                 r=_req(d,{"mode":"FH","budget":1000,"horizon":6,"risk":"balanced","bench_policy":"balanced","lock_ids":[],"avoid_ids":[],"xmins_overrides":{}}); return self._send_json(_run(chip_strategy(r)))
             if path=="/api/chip-strategy-recalc":

@@ -107,7 +107,7 @@ def _send_precompressed(environ, start_response, code, raw_body, gz_body, conten
 
 _MAX_BODY = 128 * 1024
 _POST = {"/api/squad", "/api/optimize", "/api/transfers", "/api/planner-paths",
-         "/api/chips", "/api/chip-strategy", "/api/chip-strategy-recalc", "/api/chip-candidates"}
+         "/api/chips", "/api/chip-strategy", "/api/chip-strategy-recalc", "/api/chip-candidates", "/api/backtest"}
 _INSIGHT_PLAYER_FIELDS = frozenset("""
 id code photo first_name second_name web_name team element_type status removed
 now_cost cost_change_event selected_by_percent chance_of_playing_next_round news news_added
@@ -664,14 +664,16 @@ def _validate_payload(data):
     for key, value in data.items():
         if isinstance(value, list) and len(value) > 100:
             raise ValueError("Too many list entries")
-        if isinstance(value, dict) and len(value) > 100:
+        if key != "external_predictions" and isinstance(value, dict) and len(value) > 100:
             raise ValueError("Too many mapping entries")
-    bounds = {"horizon": (1,10), "start_gw": (0,38), "runs": (0,20),
+    bounds = {"horizon": (1,10), "start_gw": (0,38), "runs": (0,50),
               "budget": (0,2000), "bank": (0,2000), "free_transfers": (0,5),
               "max_hits": (0,2), "min_xmins": (0,90)}
     for key, (lo,hi) in bounds.items():
         if key in data and (type(data[key]) is not int or not lo <= data[key] <= hi):
             raise ValueError("Invalid " + key)
+    if "rank_mode" in data and str(data["rank_mode"]).lower() not in ("protect", "balanced", "chase", "safe", "aggressive", "shield", "upside"):
+        raise ValueError("Invalid rank_mode")
     return data
 
 

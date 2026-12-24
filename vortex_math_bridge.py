@@ -537,6 +537,60 @@ class _PublishedEditionBank:
                 'expected_assists': None,
                 'fixtures': (),
             }
+        if minutes_override is not None and fixtures:
+            from vortex_math._core.player import _appearance_components, _clamp
+            ov = _clamp(float(minutes_override), 0.0, 90.0)
+            adj_fixtures = []
+            tot_xp = 0.0
+            tot_xg = 0.0
+            tot_xa = 0.0
+            new_app, new_pplay, new_p60 = _appearance_components(ov)
+            for fx in fixtures:
+                orig_xm = max(1.0, float(fx.get('xmins') or xm or 60.0))
+                ratio = ov / orig_xm if ov > 0 else 0.0
+                _, _, old_p60 = _appearance_components(orig_xm)
+                p60_ratio = (new_p60 / old_p60) if old_p60 > 0.02 else ratio
+                g_pts = float(fx['goal_points']) * ratio
+                a_pts = float(fx['assist_points']) * ratio
+                cs_pts = float(fx['clean_sheet_points']) * p60_ratio
+                sv_pts = float(fx['save_points']) * ratio
+                b_pts = float(fx['bonus_points']) * ratio
+                dc_pts = float(fx['defcon_points']) * p60_ratio
+                gc_pts = float(fx['goals_conceded_deduction']) * p60_ratio
+                disc_pts = float(fx['discipline_points']) * ratio
+                fx_xp = max(0.0, new_app + g_pts + a_pts + cs_pts + sv_pts + b_pts + dc_pts + disc_pts)
+                tot_xp += fx_xp
+                tot_xg += float(fx['expected_goals']) * ratio
+                tot_xa += float(fx['expected_assists']) * ratio
+                adj_fixtures.append({
+                    **fx,
+                    'xpts': fx_xp,
+                    'xmins': ov,
+                    'expected_goals': float(fx['expected_goals']) * ratio,
+                    'expected_assists': float(fx['expected_assists']) * ratio,
+                    'appearance_points': new_app,
+                    'goal_points': g_pts,
+                    'assist_points': a_pts,
+                    'clean_sheet_points': cs_pts,
+                    'save_points': sv_pts,
+                    'bonus_points': b_pts,
+                    'defcon_points': dc_pts,
+                    'goals_conceded_deduction': gc_pts,
+                    'discipline_points': disc_pts,
+                    'appearance_probability': new_pplay,
+                    'minutes_confidence': 'manual',
+                })
+            return {
+                'player_id': pid,
+                'team_id': tid,
+                'gameweek': gw,
+                'coverage': cov,
+                'xpts': tot_xp,
+                'xmins': ov * len(adj_fixtures),
+                'expected_goals': tot_xg,
+                'expected_assists': tot_xa,
+                'fixtures': tuple(adj_fixtures),
+            }
         return {
             'player_id': pid,
             'team_id': tid,
