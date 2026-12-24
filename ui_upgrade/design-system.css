@@ -14121,130 +14121,212 @@ html[data-theme="light"] #planner .tp-edit-row {
 }
 
 /* ==========================================================================
-   HOME TAB (#pitch) SOCCER PITCH VIEW — COMPACT 1-VIEWPORT PROPORTIONS
-   Adjusts ONLY the soccer pitch width & height on the Home tab desktop view.
-   All other tabs and surrounding Home panels/columns remain unchanged.
+   HOME TAB (#pitch) — PLAYER CARD SIZE & BALANCED PITCH WIDTH / HEIGHT
    ========================================================================== */
-@media (min-width: 1024px) {
-  #pitch .homeSquad:not([data-home-view="list"]) .pitchWrap,
-  html[data-theme="light"] #pitch .homeSquad:not([data-home-view="list"]) .pitchWrap {
-    width: 100% !important;
-    max-width: 560px !important;
-    margin: 2px auto 0 !important;
-    padding: 10px 8px 10px !important;
-  }
+#pitch .homeSquad:not([data-home-view="list"]) {
+  --vx-home-portrait-h: 84px;
+  --vx-home-bench-portrait-h: 76px;
+}
 
-  #pitch .homeSquad:not([data-home-view="list"]) .pitchRows,
-  #pitch .homeSquad:not([data-home-view="list"]) #vxDashOther .pitchRows {
-    gap: 6px !important;
-  }
+#pitch .homeSquad:not([data-home-view="list"]) .pitchWrap,
+html[data-theme="light"] #pitch .homeSquad:not([data-home-view="list"]) .pitchWrap,
+#pitch .homeSquad:not([data-home-view="list"]) .benchBox,
+html[data-theme="light"] #pitch .homeSquad:not([data-home-view="list"]) .benchBox {
+  width: 100% !important;
+  max-width: 860px !important;
+  margin-inline: auto !important;
+}
 
-  #pitch .homeSquad:not([data-home-view="list"]) .pitchRow {
-    gap: 5px !important;
-  }
+#pitch .homeSquad:not([data-home-view="list"]) .pitchWrap,
+html[data-theme="light"] #pitch .homeSquad:not([data-home-view="list"]) .pitchWrap {
+  padding: 12px 10px 14px !important;
+  height: auto !important;
+}
 
-  #pitch .homeSquad:not([data-home-view="list"]) .pitchRows .pCard,
-  #pitch .homeSquad:not([data-home-view="list"]) .benchRow .pCard {
-    width: calc((100% - 20px) / 5) !important;
-    max-width: 100px !important;
-    flex: 0 1 100px !important;
-    padding: 2px 2px 3px !important;
-    border-radius: 8px !important;
-  }
+#pitch .homeSquad:not([data-home-view="list"]) .pitchRows,
+#pitch .homeSquad:not([data-home-view="list"]) #vxDashOther .pitchRows {
+  gap: 10px !important;
+}
 
-  #pitch .homeSquad:not([data-home-view="list"]) .pCard .vxHomePortrait {
-    height: 46px !important;
-  }
+#pitch .homeSquad:not([data-home-view="list"]) .pitchRow {
+  gap: 8px !important;
+}
 
-  #pitch .homeSquad:not([data-home-view="list"]) .pCard .vxHomePortrait .photo {
-    height: 44px !important;
-    max-height: 44px !important;
-  }
+#pitch .homeSquad:not([data-home-view="list"]) .pitchRows .pCard {
+  width: calc((100% - 32px) / 5) !important;
+  max-width: 124px !important;
+  flex: 0 1 124px !important;
+  padding: 3px 3px 4px !important;
+}
 
-  #pitch .homeSquad:not([data-home-view="list"]) .pCard .vxHomePortrait .badge {
-    width: 14px !important;
-    height: 14px !important;
-    top: 2px !important;
-    left: 2px !important;
-  }
+#pitch .homeSquad:not([data-home-view="list"]) .benchRow {
+  gap: 10px !important;
+}
 
-  #pitch .homeSquad:not([data-home-view="list"]) .pCard .vxHomePortrait .stat {
-    font-size: 9.5px !important;
-    padding: 1px 4px !important;
-    min-width: 20px !important;
-    right: 2px !important;
-    bottom: 2px !important;
-  }
+#pitch .homeSquad:not([data-home-view="list"]) .benchRow .pCard {
+  width: 100% !important;
+  max-width: 124px !important;
+  padding: 3px 3px 4px !important;
+}
 
-  #pitch .homeSquad:not([data-home-view="list"]) .pCard .arm {
-    width: 15px !important;
-    height: 15px !important;
-    min-width: 15px !important;
-    font-size: 8.5px !important;
-    top: 3px !important;
-    right: 3px !important;
-  }
+#pitch .homeSquad:not([data-home-view="list"]) .pCard .vxHomePortrait {
+  height: var(--vx-home-portrait-h) !important;
+}
 
-  #pitch .homeSquad:not([data-home-view="list"]) .pCard .nm {
-    font-size: 10px !important;
-    line-height: 1.15 !important;
-    padding: 2px 2px 1.5px !important;
-  }
+#pitch .homeSquad:not([data-home-view="list"]) .benchRow .pCard .vxHomePortrait {
+  height: var(--vx-home-bench-portrait-h) !important;
+}
 
-  #pitch .homeSquad:not([data-home-view="list"]) .pCard .fix {
-    min-height: 15px !important;
-    padding: 1.5px 1px 0 !important;
-    font-size: 8.5px !important;
-  }
+#pitch .homeSquad:not([data-home-view="list"]) .pCard .vxHomePortrait .photo {
+  height: calc(var(--vx-home-portrait-h) - 2px) !important;
+  max-height: calc(var(--vx-home-portrait-h) - 2px) !important;
+  width: auto !important;
+  max-width: 96% !important;
+}
 
-  #pitch .homeSquad:not([data-home-view="list"]) .pCard .fix > .vxHomeFixture {
-    padding: 1.5px 2px !important;
-    font-size: 8.5px !important;
-    line-height: 1.1 !important;
-  }
+#pitch .homeSquad:not([data-home-view="list"]) .benchRow .pCard .vxHomePortrait .photo {
+  height: calc(var(--vx-home-bench-portrait-h) - 2px) !important;
+  max-height: calc(var(--vx-home-bench-portrait-h) - 2px) !important;
+}
 
-  #pitch .homeSquad:not([data-home-view="list"]) .benchBox,
-  html[data-theme="light"] #pitch .homeSquad:not([data-home-view="list"]) .benchBox {
-    width: 100% !important;
-    max-width: 560px !important;
-    height: auto !important;
-    min-height: 0 !important;
-    max-height: none !important;
-    margin: 0 auto !important;
-    padding: 6px 8px 8px !important;
-  }
+#pitch .homeSquad:not([data-home-view="list"]) .pCard .vxHomePortrait .badge {
+  width: 18px !important;
+  height: 18px !important;
+  top: 4px !important;
+  left: 4px !important;
+}
 
-  #pitch .homeSquad:not([data-home-view="list"]) .benchBox .vxHomeBench {
-    margin: 0 0 4px !important;
-    font-size: 9.5px !important;
-    line-height: 1.15 !important;
-  }
+#pitch .homeSquad:not([data-home-view="list"]) .pCard .arm {
+  width: 19px !important;
+  height: 19px !important;
+  min-width: 19px !important;
+  top: 4px !important;
+  right: 4px !important;
+  font-size: 10px !important;
+}
 
-  #pitch .homeSquad:not([data-home-view="list"]) .benchRow {
-    gap: 6px !important;
-  }
+#pitch .homeSquad:not([data-home-view="list"]) .pCard .vxHomePortrait .stat {
+  font-size: 11px !important;
+  padding: 2px 5.5px !important;
+  right: 4px !important;
+  bottom: 4px !important;
+}
 
-  #pitch .homeSquad:not([data-home-view="list"]) .benchRow .pCard {
-    width: 100% !important;
-    max-width: 100px !important;
-    flex: none !important;
-  }
+#pitch .homeSquad:not([data-home-view="list"]) .pCard .nm {
+  font-size: 11.5px !important;
+  font-weight: 800 !important;
+  padding: 3px 3px 2px !important;
+}
 
-  #pitch .homeSquad:not([data-home-view="list"]) .benchRow .pCard .vxHomePortrait {
-    height: 38px !important;
-  }
+#pitch .homeSquad:not([data-home-view="list"]) .pCard .fix > .vxHomeFixture {
+  font-size: 9.5px !important;
+  padding: 2.5px 2px !important;
+}
 
-  #pitch .homeSquad:not([data-home-view="list"]) .benchRow .pCard .vxHomePortrait .photo {
-    height: 36px !important;
-    max-height: 36px !important;
-  }
+#pitch .homeSquad:not([data-home-view="list"]) .benchBox,
+html[data-theme="light"] #pitch .homeSquad:not([data-home-view="list"]) .benchBox {
+  padding: 8px 10px 10px !important;
+}
 
-  #pitch .homeSquad:not([data-home-view="list"]) .benchLabel {
-    margin: 0 0 1px !important;
-    padding: 0.5px 0 !important;
-    font-size: 8.5px !important;
-    line-height: 1.1 !important;
+@media (min-width: 850px) and (max-width: 1119px) {
+  #pitch .vxStudioShell {
+    grid-template-columns: minmax(0, 1.42fr) minmax(290px, 0.9fr) !important;
+  }
+  #pitch .homeSquad:not([data-home-view="list"]) {
+    --vx-home-portrait-h: 76px;
+    --vx-home-bench-portrait-h: 68px;
   }
 }
 
+@media (min-width: 1120px) {
+  body:has(#pitch.active) header.top {
+    margin-bottom: 6px !important;
+  }
+  body:has(#pitch.active) .shell {
+    max-width: 1640px !important;
+    padding: 0 14px 20px !important;
+  }
+  #pitch .vxStudioShell {
+    grid-template-columns: 232px minmax(0, 1fr) 306px !important;
+    gap: 10px !important;
+  }
+  #pitch .vxN5Head,
+  #pitch .vxN5Row {
+    grid-template-columns: minmax(82px, 1fr) repeat(5, 36px) !important;
+    padding-inline: 7px !important;
+  }
+  #pitch .homeSquad:not([data-home-view="list"]) {
+    --vx-home-portrait-h: clamp(68px, calc((100dvh - 385px) / 5.5), 88px);
+    --vx-home-bench-portrait-h: clamp(62px, calc((100dvh - 385px) / 6.1), 78px);
+  }
+}
+
+@media (min-width: 1360px) {
+  #pitch .vxStudioShell {
+    grid-template-columns: 244px minmax(0, 1fr) 318px !important;
+    gap: 12px !important;
+  }
+  #pitch .vxN5Head,
+  #pitch .vxN5Row {
+    grid-template-columns: minmax(86px, 1fr) repeat(5, 38px) !important;
+  }
+}
+
+@media (min-width: 1520px) {
+  #pitch .vxStudioShell {
+    grid-template-columns: 256px minmax(0, 1fr) 332px !important;
+    gap: 14px !important;
+  }
+}
+
+@media (min-width: 1120px) and (min-height: 940px) {
+  #pitch .homeSquad:not([data-home-view="list"]) {
+    --vx-home-portrait-h: 92px;
+    --vx-home-bench-portrait-h: 82px;
+  }
+}
+
+@media (max-width: 849px) {
+  #pitch .homeSquad:not([data-home-view="list"]) {
+    --vx-home-portrait-h: 80px;
+    --vx-home-bench-portrait-h: 72px;
+  }
+}
+
+@media (max-width: 639px) {
+  #pitch .homeSquad:not([data-home-view="list"]) {
+    --vx-home-portrait-h: 64px;
+    --vx-home-bench-portrait-h: 58px;
+  }
+  #pitch .homeSquad:not([data-home-view="list"]) .pitchWrap,
+  html[data-theme="light"] #pitch .homeSquad:not([data-home-view="list"]) .pitchWrap {
+    padding: 10px 4px 12px !important;
+  }
+  #pitch .homeSquad:not([data-home-view="list"]) .pitchRows,
+  #pitch .homeSquad:not([data-home-view="list"]) #vxDashOther .pitchRows {
+    gap: 8px !important;
+  }
+  #pitch .homeSquad:not([data-home-view="list"]) .pitchRow {
+    gap: 3px !important;
+  }
+  #pitch .homeSquad:not([data-home-view="list"]) .pitchRows .pCard {
+    width: calc((100% - 12px) / 5) !important;
+    max-width: 96px !important;
+    padding: 2px 2px 3px !important;
+  }
+  #pitch .homeSquad:not([data-home-view="list"]) .benchRow {
+    gap: 4px !important;
+  }
+  #pitch .homeSquad:not([data-home-view="list"]) .benchRow .pCard {
+    max-width: 96px !important;
+    padding: 2px 2px 3px !important;
+  }
+  #pitch .homeSquad:not([data-home-view="list"]) .pCard .nm {
+    font-size: 9.5px !important;
+  }
+  #pitch .homeSquad:not([data-home-view="list"]) .pCard .fix > .vxHomeFixture {
+    font-size: 8.5px !important;
+    padding: 2px 1px !important;
+  }
+}
 
