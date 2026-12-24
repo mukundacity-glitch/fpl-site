@@ -762,6 +762,9 @@ async def planner_paths(data: dict, report=None) -> dict:
     bank=max(0,int(data.get("bank") or 0)); ft=max(0,min(5,int(data.get("free_transfers",1))))
     start_gw=int(data.get("start_gw") or 0) or None
     overrides={int(k):max(0,min(90,float(v))) for k,v in (data.get("xmins_overrides") or {}).items() if str(k).isdigit()}
+    locked_ids = {int(x) for x in (data.get("locked_ids") or []) if str(x).isdigit()}
+    banned_user_ids = {int(x) for x in (data.get("banned_ids") or []) if str(x).isdigit()}
+    custom_spec = data.get("custom_solver") if isinstance(data.get("custom_solver"), dict) else None
     if report:
         report(3, "Loading fixtures and player projections")
     pool,gw,horizon,source_info=await planner_source_pool(horizon,overrides,ids,start_gw)
@@ -781,6 +784,18 @@ async def planner_paths(data: dict, report=None) -> dict:
         ("Alternative path A","Alternative 6-GW active route under identical canonical xPts.",1,55,40,"balanced",min(horizon,6)),
         ("Alternative path B","Secondary differential route avoiding primary targets.",1,50,40,"chase",min(horizon,6)),
     ]
+    if custom_spec and not data.get("baseline_only"):
+        c_hits = max(0, min(3, int(custom_spec.get("max_hits", 1))))
+        c_xm = max(0, min(90, int(custom_spec.get("min_xmins", 55))))
+        c_rmode = str(custom_spec.get("rank_mode") or "balanced")
+        if c_rmode not in ("protect", "balanced", "chase"):
+            c_rmode = "balanced"
+        c_sh = max(1, min(horizon, int(custom_spec.get("search_horizon") or horizon)))
+        specs = [(
+            "Custom solver",
+            f"Custom {c_rmode} solver · max {c_hits} hit(s)/GW · min {c_xm}m · {c_sh}-GW horizon.",
+            c_hits, c_xm, 55, c_rmode, c_sh,
+        )] + specs
     with _RANK_LOCK:
         _samples = dict(RANK_SAMPLES)
     _eo_info = vortex_agent.build_eo_map(pool, _samples)
@@ -791,12 +806,14 @@ async def planner_paths(data: dict, report=None) -> dict:
                 fraction = (index + completed / horizon) / len(specs)
                 report(15 + int(80 * fraction), f"{label} · {completed}/{horizon} gameweeks checked")
         report_week(0)
-        plan=transfer_plan(pool,ids,bank,horizon,ft,max_hits,width,sale_prices=sale_prices,banned_ids=prior_in,min_xmins=min_xm,on_week=report_week if report else None,rank_mode=rmode,eo_map=_eo_info["eo"],search_horizon=sh)
+        step_banned = (prior_in | banned_user_ids) if label.startswith("Alternative") else (banned_user_ids or None)
+        plan=transfer_plan(pool,ids,bank,horizon,ft,max_hits,width,sale_prices=sale_prices,banned_ids=step_banned,locked_ids=(locked_ids or None),min_xmins=min_xm,on_week=report_week if report else None,rank_mode=rmode,eo_map=_eo_info["eo"],search_horizon=sh)
         if plan.get("error"):
             plan={"moves":[],"final_ids":ids}
         path=_planner_path(pool,ids,bank,ft,sale_prices,plan,label,objective,"safe" if label.startswith("Safe") else ("upside" if label.startswith("Upside") else "balanced"),horizon)
-        for step in path["recommendations"]:
-            prior_in.update(int(m["in_id"]) for m in step.get("transfers",[]))
+        if not label.startswith("Custom"):
+            for step in path["recommendations"]:
+                prior_in.update(int(m["in_id"]) for m in step.get("transfers",[]))
         signature=(tuple(path["final_ids"]),tuple((w["gw"],tuple((m["out_id"],m["in_id"]) for m in w["transfers"])) for w in path["weeks"]))
         if signature in seen:
             path["objective"] += " This route currently resolves to the same legal hold/transfer schedule; refresh near deadline for new information."
@@ -3075,23 +3092,150 @@ function tpRedo(){let t=state.teamPlanner;if(!t?.redo?.length)return toast('No T
 function tpManual(){let t=state.teamPlanner,w=tpWeek(),k=tpKey();if(!t.manual)t.manual={};if(!t.manual[k])t.manual[k]={players:tpClone(w.all_players||[]),starters:(w.starters||[]).map(p=>p.id),bench:(w.bench||[]).map(p=>p.id),captain_id:w.captain_id,vice_id:w.vice_id,bank:w.bank,transfers:tpClone(w.transfers||[]),hits:w.hits,score_net:w.score_net};return t.manual[k]}
 function tpCommit(fn){let t=state.teamPlanner;if(!t)return;tpSaveHistory();let m=tpManual();fn(m);tpSave();renderPlanner()}
 function tpLegalXi(ids,players){let by=Object.fromEntries((players||[]).map(p=>[p.id,p])),ps=ids.map(id=>by[id]).filter(Boolean),c={GK:0,DEF:0,MID:0,FWD:0};ps.forEach(p=>c[p.position]=(c[p.position]||0)+1);return ps.length===11&&new Set(ids).size===11&&c.GK===1&&c.DEF>=3&&c.DEF<=5&&c.MID>=2&&c.MID<=5&&c.FWD>=1&&c.FWD<=3}
-function tpCard(p,benchIndex=-1){let w=(p.weeks||[])[state.teamPlanner?.wi||0]||{},fs=w.fixtures||[],arm=p.id===tpEffective()?.captain_id?'C':p.id===tpEffective()?.vice_id?'V':'';let kit=imgTag(p,'photo');return `<button class="pCard tp-player" onclick="mpProfile(${p.id},'optimization')">${arm?`<span class="arm">${arm}</span>`:''}${badgeTag(p)}${kit}<div class="nm">${esc(p.name||'')}</div><div class="fix">${esc(fs.map(f=>f.opp_short+' '+(f.home?'H':'A')).join(' / ')||'Blank')} · ${p.xmins}m</div><div class="stat">${(+w.xpts||0).toFixed(1)} xPts</div>${benchIndex>=0?`<div class="plannerCardTag">${benchIndex===0?'GK':'B'+benchIndex}</div>`:''}</button>`}
-function tpPitch(s){let xi=s?.starters||[],grp=pos=>xi.filter(p=>p.position===pos);return `<div class="tpPitch"><div class="pitchWrap"><div class="centreCircle"></div><div class="boxTop"></div><div class="boxBottom"></div><div class="goalTop"></div><div class="goalBottom"></div><div class="pitchRows"><div class="pitchRow">${grp('GK').map(p=>tpCard(p)).join('')}</div><div class="pitchRow">${grp('DEF').map(p=>tpCard(p)).join('')}</div><div class="pitchRow">${grp('MID').map(p=>tpCard(p)).join('')}</div><div class="pitchRow">${grp('FWD').map(p=>tpCard(p)).join('')}</div></div></div><div class="benchBox"><div class="benchRow">${(s?.bench||[]).map((p,i)=>tpCard(p,i)).join('')}</div></div></div>`}
+function tpCard(p,benchIndex=-1){
+  let t=state.teamPlanner,eff=tpEffective(),wi=t?.wi||0,w=(p.weeks||[])[wi]||{},arm=+p.id===+eff?.captain_id?'C':+p.id===+eff?.vice_id?'V':'';
+  if(t?.replaceOutId===p.id){
+    const inner=`<button type="button" class="mp-person mp-vacant" onclick="tpCancelReplace()"><small>${benchIndex>=0?(benchIndex===0?'GK':'B'+benchIndex):p.position}</small><strong>＋</strong><span>Replace ${esc(p.name||'')}</span><small>Tap to cancel</small></button>`;
+    return benchIndex>=0?`<div class="mp-pitchslot"><small class="mp-slot">${benchIndex===0?'GK':'B'+benchIndex}</small>${inner}</div>`:inner;
+  }
+  const xp=mpNum(w.xpts),xpText=xp===null?'—':xp.toFixed(1),risk=p.xmins!=null&&+p.xmins<65?' is-risk':'',outCls=(p.status&&p.status!=='a')?' is-out':'';
+  const cells=(p.weeks||[]).slice(wi,wi+3).map(wk=>{
+    const fs=wk.fixtures||[],f=fs[0],fv=f?vortexMetricRound(f.fdr,1):null,fx=fs.length?(fs.length>1?`${f.opp_short}+`:`${f.opp_short} (${f.home?'H':'A'})`):'—',wxp=mpNum(wk.xpts);
+    return `<div class="mp-gwcell"><span class="mp-fdrbox vortex-fdr ${fv===null?'vfdrUnknown':fdrClassVal(fv)}" title="GW${wk.gw} · FDR ${fv===null?'—':fv.toFixed(1)}">${esc(fx)}</span><span class="mp-gwxp">${wxp===null?'—':wxp.toFixed(1)}</span></div>`;
+  }).join('');
+  const nameHtml=typeof vxName==='function'?vxName(p):`<span class="vxOneName">${esc(p.name||'')}</span>`;
+  const card=`<button type="button" class="mp-person${risk}${outCls}" data-tpid="${p.id}" onclick="mpProfile(${p.id},'optimization')" aria-label="Edit ${esc(p.name||'player')}"><div class="mp-portrait">${badgeTag(p)}${imgTag(p,'mp-photo')}${arm?`<span class="mp-arm ${arm==='C'?'is-cap':'is-vice'}">${arm}</span>`:''}</div><div class="mp-name">${nameHtml}</div><div class="mp-card-xpts">${xpText}</div><div class="mp-cardforecasts">${cells}</div></button>`;
+  return benchIndex>=0?`<div class="mp-pitchslot"><small class="mp-slot">${benchIndex===0?'GK':'B'+benchIndex}</small>${card}</div>`:card;
+}
+function tpPitch(s){
+  let xi=s?.starters||[],grp=pos=>xi.filter(p=>p.position===pos);
+  return `<div class="tpPitch"><div class="mp-pitch"><div class="mp-field"><div class="centreCircle"></div><div class="boxTop"></div><div class="goalTop"></div><div class="mp-lines">${['GK','DEF','MID','FWD'].map(pos=>`<div class="mp-line">${grp(pos).map(p=>tpCard(p)).join('')}</div>`).join('')}</div></div><div class="mp-bench"><div class="mp-benchrow">${(s?.bench||[]).map((p,i)=>tpCard(p,i)).join('')}</div></div></div></div>`;
+}
 function tpFdr(p){return (p.weeks||[]).slice(0,10).map(w=>sharedFixtureChip(p,w.gw,'fdrDot')).join('')}
-function tpCandidateRows(){let t=state.teamPlanner,s=tpEffective(),outId=t.replaceOutId,q=(t.q||'').toLowerCase().trim(),pos=t.pos||'ALL',team=t.team||'ALL',owned=new Set((s?.all_players||[]).map(p=>p.id)),out=(s?.all_players||[]).find(p=>p.id===outId),list=(t.data?.candidates||[]).filter(p=>(!q||[p.name,p.team_short,p.position].join(' ').toLowerCase().includes(q))&&(pos==='ALL'||p.position===pos)&&(team==='ALL'||p.team_short===team)).filter(p=>!owned.has(p.id)).sort((a,b)=>(+b.horizon_xpts||0)-(+a.horizon_xpts||0)).slice(0,36);let teams=[...new Set((t.data?.candidates||[]).map(p=>p.team_short).filter(Boolean))].sort();let filters=`<div class="tpFilters"><input id="tpSearch" class="input" placeholder="Search player" value="${esc(t.q||'')}" oninput="state.teamPlanner.q=this.value;renderPlanner()"><select class="input" onchange="state.teamPlanner.pos=this.value;renderPlanner()">${['ALL','GK','DEF','MID','FWD'].map(x=>`<option ${pos===x?'selected':''}>${x}</option>`).join('')}</select><select class="input" onchange="state.teamPlanner.team=this.value;renderPlanner()"><option ${team==='ALL'?'selected':''}>ALL</option>${teams.map(x=>`<option ${team===x?'selected':''}>${x}</option>`).join('')}</select></div>`;let rows=list.map(p=>{let legal=!!out&&p.element_type===out.element_type&&+p.price_tenths<=+(s.bank||0)+ +(out.selling_price_tenths||out.price_tenths||0)&&((s.all_players||[]).filter(x=>x.id!==out.id&&+x.team_id===+p.team_id).length<3),why=!out?'SELECT OUT':p.element_type!==out.element_type?'POSITION':+p.price_tenths>+(s.bank||0)+ +(out.selling_price_tenths||out.price_tenths||0)?'BUDGET':!legal?'3/CLUB':'';return `<div class="tpCand">${imgTag(p)}<div class="grow"><b>${esc(p.name)}</b><div class="tiny">${p.team_short} · ${p.position} · ${money(p.price_tenths)} · xM ${p.xmins} · ${(+p.horizon_xpts||0).toFixed(1)} xPts · ${p.selected_by_percent??"—"}% owned</div><div class="tiny">GW xPts ${(+p.weeks?.[t.wi]?.xpts||0).toFixed(1)} · ${esc(p.forecast_source||"VORTEX Estimated")} · ${p.price_tenths>0?((+p.horizon_xpts||0)/(p.price_tenths/10)).toFixed(1):"—"} horizon xPts/£m</div><div class="fdrStrip">${tpFdr(p)}</div></div><button class="btn ${legal?'primary':''}" ${legal?'':'disabled'} onclick="tpTransferIn(${p.id})">${legal?'IN':why}</button></div>`}).join('');return `<div class="tpCandidates"><div class="sectionHead"><h3>SEARCH & TRANSFER</h3><span class="tiny">${out?'Replace '+esc(out.name):'Choose a player on the pitch to transfer out'}</span></div>${filters}<div class="tpCandList">${rows||'<div class="tiny">No matching candidates.</div>'}</div></div>`}
-function tpPathTable(){let t=state.teamPlanner,paths=(t.data?.paths||[]).slice(0,t.visible||4),gws=(t.data?.paths||[])[0]?.weeks||[];return `<div class="tpRoutes"><div class="sectionHead"><h3>PATHS · 10 GW</h3><span class="tiny">tap a row to load XI, bench & transfers</span></div><div class="tpTableWrap"><table class="tpTable"><thead><tr><th>ROUTE</th>${gws.map(w=>`<th>GW${w.gw}</th>`).join('')}<th>NET</th><th>TR/FT</th></tr></thead><tbody>${paths.map(p=>`<tr class="${p.id===t.selected?'selected':''}" onclick="tpSelectPath('${p.id}')"><td><b>${esc(p.label)}</b><small>${esc(p.objective)}</small></td>${p.weeks.map(w=>`<td><b>${(+w.score_net||0).toFixed(1)}</b><small>${(w.transfers||[]).length?'T'+(w.transfers||[]).length:'ROLL'} · ${w.ft_after}FT</small></td>`).join('')}<td><b>${(+p.horizon_score||0).toFixed(1)}</b><small>net xPts</small></td><td><b>${p.total_transfers}</b><small>${p.hits?'-'+p.hits*4:'0'} hit</small></td></tr>`).join('')}</tbody></table></div>${t.visible<(t.data?.paths||[]).length?`<button class="btn tpNew" onclick="tpAddPath()">＋ NEW PATH</button>`:''}</div>`}
+function tpCancelReplace(){if(state.teamPlanner){state.teamPlanner.replaceOutId=0;renderPlanner()}}
+function tpProjNum(x){return x==null||x===''||!Number.isFinite(Number(x))?null:Number(x)}
+function tpHeatStyle(v){
+  const n=tpProjNum(v);if(n===null)return '';
+  if(n>=7.5)return 'tp-heat-4';if(n>=5.5)return 'tp-heat-3';if(n>=3.8)return 'tp-heat-2';if(n>=2.0)return 'tp-heat-1';return 'tp-heat-0';
+}
+function tpSortProj(key){
+  const cur=state.tpProjSort||{key:'horizon',dir:-1};
+  state.tpProjSort={key,dir:cur.key===key?-cur.dir:(key==='name'?1:-1)};
+  state.tpProjPage=0;renderPlanner();
+}
+function tpSetTab(tab){state.tpTab=tab;renderPlanner()}
+function tpSetSubTab(sub){state.tpSubTab=sub;renderPlanner()}
+function tpSetEditTab(sub){state.tpEditTab=sub;if(sub!=='xmins'&&!state.teamMatrix)ensureTeamMatrix().then(()=>renderPlanner()).catch(()=>{});renderPlanner()}
+function tpToggleLock(id){
+  const cfg=state.tpSolverCfg||(state.tpSolverCfg={max_hits:1,rank_mode:'balanced',min_xmins:55,horizon:10,locks:[],bans:[],banQ:''});
+  cfg.locks=cfg.locks||[];const i=cfg.locks.indexOf(+id);
+  if(i>=0)cfg.locks.splice(i,1);else cfg.locks.push(+id);
+  renderPlanner();
+}
+function tpToggleBan(id){
+  const cfg=state.tpSolverCfg||(state.tpSolverCfg={max_hits:1,rank_mode:'balanced',min_xmins:55,horizon:10,locks:[],bans:[],banQ:''});
+  cfg.bans=cfg.bans||[];const i=cfg.bans.indexOf(+id);
+  if(i>=0)cfg.bans.splice(i,1);else cfg.bans.push(+id);
+  renderPlanner();
+}
+async function tpRunCustomSolver(){
+  if((state.squad||[]).length!==15)return toast('Load a 15-player squad on Home first');
+  const cfg=state.tpSolverCfg||{max_hits:1,rank_mode:'balanced',min_xmins:55,horizon:10,locks:[],bans:[]};
+  let sales={};state.squad.forEach(p=>sales[p.id]=Math.max(1,Math.round(Number(p.selling_price_tenths??p.price_tenths)||0)));
+  let wallet=plannerWallet();
+  await tpFetch({
+    ids:state.squad.map(p=>Math.round(Number(p.id))).filter(n=>Number.isInteger(n)&&n>0),
+    bank:Math.max(0,Math.min(2000,Math.round(Number(state.bank)||0))),
+    free_transfers:Math.max(0,Math.min(5,Math.round(Number(wallet.ft)||1))),
+    horizon:Math.max(5,Math.min(10,Number(cfg.horizon)||10)),
+    baseline_only:false,
+    sale_prices:sales,
+    xmins_overrides:state.overrides,
+    locked_ids:(cfg.locks||[]).map(Number).filter(n=>n>0),
+    banned_ids:(cfg.bans||[]).map(Number).filter(n=>n>0),
+    custom_solver:{max_hits:+cfg.max_hits||0,rank_mode:cfg.rank_mode||'balanced',min_xmins:+cfg.min_xmins||55,search_horizon:+cfg.horizon||10}
+  },'Custom 10-GW route ready');
+}
+function tpSetOverride(id,val){
+  const n=Math.max(0,Math.min(90,Math.round(Number(val))));
+  if(!Number.isFinite(n))return;
+  state.overrides=state.overrides||{};
+  state.overrides[String(id)]=n;
+  try{localStorage.setItem('vortex_v4_xmins',JSON.stringify(state.overrides))}catch(_){}
+  renderPlanner();
+}
+function tpClearOverride(id){
+  if(!state.overrides)return;
+  if(id==null)state.overrides={};else delete state.overrides[String(id)];
+  try{localStorage.setItem('vortex_v4_xmins',JSON.stringify(state.overrides))}catch(_){}
+  toast(id==null?'All xMins overrides cleared':'Override removed');
+  renderPlanner();
+}
+function tpApplyOverridesAndRun(){
+  toast('Re-optimizing with updated xMins…');
+  tpLoad(false);
+}
+function tpCandidateRows(){
+  let t=state.teamPlanner,s=tpEffective(),outId=t.replaceOutId,q=(t.q||'').toLowerCase().trim(),pos=t.pos||'ALL',team=t.team||'ALL';
+  let allCands=t.data?.candidates||[],owned=new Set((s?.all_players||[]).map(p=>p.id)),out=(s?.all_players||[]).find(p=>p.id===outId);
+  let afford=out?(+(s.bank||0)+ +(out.selling_price_tenths||out.price_tenths||0)):9999;
+  let mode=state.tpProjMode||'summary',sortSt=state.tpProjSort||{key:'horizon',dir:-1},availOnly=!!state.tpProjAvail,exclOwned=!!state.tpProjExcludeOwned;
+  let list=allCands.filter(p=>(!q||[p.name,p.first_name,p.second_name,p.team_short,p.position].join(' ').toLowerCase().includes(q))&&((out?out.position:pos)==='ALL'||p.position===(out?out.position:pos))&&(team==='ALL'||p.team_short===team)&&(!availOnly||p.status==='a')&&(!exclOwned||!owned.has(p.id)));
+  if(out){
+    list=list.filter(p=>!owned.has(p.id));
+    if(state.tpProjWithinBudget)list=list.filter(p=>+p.price_tenths<=afford);
+  }
+  const gwList=tpPath()?.weeks||t.data?.paths?.[0]?.weeks||[];
+  const valFor=(p,k)=>{
+    if(k==='name')return String(p.name||'');
+    if(k==='price')return +p.price_tenths||0;
+    if(k==='own')return tpProjNum(p.selected_by_percent)??-1;
+    if(k==='xm')return tpProjNum(p.xmins)??-1;
+    if(k==='next')return tpProjNum(p.weeks?.[t.wi]?.xpts)??-1;
+    if(k==='5')return (p.weeks||[]).slice(0,5).reduce((a,w)=>a+(+w.xpts||0),0);
+    if(k==='val')return p.price_tenths>0?((+p.horizon_xpts||0)/(p.price_tenths/10)):-1;
+    if(k.startsWith('gw:')){const gi=+k.slice(3);return tpProjNum(p.weeks?.[gi]?.xpts)??-1;}
+    return tpProjNum(p.horizon_xpts)??-1;
+  };
+  list.sort((a,b)=>{
+    if(out){
+      const la=+a.price_tenths<=afford&&((s.all_players||[]).filter(x=>x.id!==out.id&&+x.team_id===+a.team_id).length<3)?1:0;
+      const lb=+b.price_tenths<=afford&&((s.all_players||[]).filter(x=>x.id!==out.id&&+x.team_id===+b.team_id).length<3)?1:0;
+      if(la!==lb)return lb-la;
+    }
+    const av=valFor(a,sortSt.key),bv=valFor(b,sortSt.key);
+    return sortSt.dir*(typeof av==='string'?av.localeCompare(String(bv)):(av-bv));
+  });
+  let pageSize=25,pages=Math.max(1,Math.ceil(list.length/pageSize)),page=Math.max(0,Math.min(pages-1,state.tpProjPage||0));
+  state.tpProjPage=page;
+  const slice=list.slice(page*pageSize,page*pageSize+pageSize);
+  const teams=[...new Set(allCands.map(p=>p.team_short).filter(Boolean))].sort();
+  const sortHdr=(k,lbl)=>`<button type="button" class="tp-thbtn ${sortSt.key===k?'is-sorted':''}" onclick="tpSortProj('${k}')">${lbl}${sortSt.key===k?(sortSt.dir>0?' ↑':' ↓'):''}</button>`;
+  const replaceBanner=out?`<div class="tp-replace-banner"><div><small>SELECT REPLACEMENT FOR GW${s.gw}</small><strong>${esc(out.name)} (${out.position} · ${esc(out.team_short)}) · Available ${money(afford)}</strong></div><div class="tp-replace-actions"><label class="tp-chk"><input type="checkbox" ${state.tpProjWithinBudget?'checked':''} onchange="state.tpProjWithinBudget=this.checked;state.tpProjPage=0;renderPlanner()"> Within budget</label><button type="button" class="btn" onclick="tpCancelReplace()">Cancel</button></div></div>`:'';
+  const bodyRows=slice.map(p=>{
+    const isOwned=owned.has(p.id),legal=!!out&&p.element_type===out.element_type&&+p.price_tenths<=afford&&((s.all_players||[]).filter(x=>x.id!==out.id&&+x.team_id===+p.team_id).length<3);
+    const why=!out?'':+p.price_tenths>afford?'Budget':!legal?'3/Club':'IN';
+    const nextXp=tpProjNum(p.weeks?.[t.wi]?.xpts),xp5=(p.weeks||[]).slice(0,5).reduce((a,w)=>a+(+w.xpts||0),0),hx=tpProjNum(p.horizon_xpts),val=(p.price_tenths>0&&hx!==null)?(hx/(p.price_tenths/10)):null;
+    const clubTxt=typeof vxTeamText==='function'?vxTeamText(p.team_id??p.team_short,p.team_short):esc(p.team_short);
+    return `<tr class="${isOwned?'is-owned':''} ${out&&!legal?'is-over':''}"><td><button type="button" class="tp-proj-player" onclick="${legal?`tpTransferIn(${p.id})`:`mpProfile(${p.id},'optimization')`}">${imgTag(p,'tp-proj-pic')}<span class="tp-proj-meta"><b>${esc(p.name)}</b><small>${badgeTag(p)}${clubTxt} · ${p.position} · ${money(p.price_tenths)}${isOwned?' · Owned':''}</small></span></button></td><td class="num">${p.selected_by_percent??'—'}%</td><td class="num">${p.xmins==null?'—':p.xmins+'m'}</td>${mode==='gw'?gwList.map((_,gi)=>{const xv=tpProjNum(p.weeks?.[gi]?.xpts);return `<td class="num ${tpHeatStyle(xv)}">${xv===null?'—':xv.toFixed(1)}</td>`}).join(''):`<td class="num"><div class="tp-proj-fdr">${(p.weeks||[]).slice(t.wi,t.wi+3).map(wk=>sharedFixtureChip(p,wk.gw,'tp-fdrchip')).join('')}</div></td><td class="num"><b>${nextXp===null?'—':nextXp.toFixed(1)}</b></td><td class="num">${xp5.toFixed(1)}</td><td class="num">${val===null?'—':val.toFixed(1)}</td>`}<td class="num tp-total-cell"><b>${hx===null?'—':hx.toFixed(1)}</b></td><td class="num">${out?`<button type="button" class="btn ${legal?'primary':''}" ${legal?'':'disabled'} onclick="tpTransferIn(${p.id})">${legal?'IN':why}</button>`:isOwned?'<span class="tp-in-squad">XI/Sub</span>':`<button type="button" class="btn" onclick="mpProfile(${p.id},'optimization')">View</button>`}</td></tr>`;
+  }).join('')||`<tr><td colspan="${mode==='gw'?gwList.length+6:9}" class="tp-empty-cell">No matching players. Adjust filters.</td></tr>`;
+  return `<div class="tpCandidates">${replaceBanner}<div class="tp-proj-controls"><div class="tp-proj-searchrow"><input id="tpSearch" class="input" placeholder="Search player, club or position…" value="${esc(t.q||'')}" oninput="state.teamPlanner.q=this.value;state.tpProjPage=0;renderPlanner()"><select class="input" onchange="state.teamPlanner.team=this.value;state.tpProjPage=0;renderPlanner()"><option value="ALL" ${team==='ALL'?'selected':''}>All Clubs</option>${teams.map(x=>`<option value="${x}" ${team===x?'selected':''}>${x}</option>`).join('')}</select><div class="tp-seg"><button type="button" class="${mode==='summary'?'active':''}" onclick="state.tpProjMode='summary';renderPlanner()">Summary</button><button type="button" class="${mode==='gw'?'active':''}" onclick="state.tpProjMode='gw';renderPlanner()">10-GW Grid</button></div></div><div class="tp-proj-filterrow"><div class="tp-pos-pills">${['ALL','GK','DEF','MID','FWD'].map(x=>`<button type="button" class="${(out?out.position:pos)===x?'active':''}" ${out&&x!==out.position?'disabled':''} onclick="state.teamPlanner.pos='${x}';state.tpProjPage=0;renderPlanner()">${x}</button>`).join('')}</div><div class="tp-proj-checks"><label class="tp-chk"><input type="checkbox" ${availOnly?'checked':''} onchange="state.tpProjAvail=this.checked;state.tpProjPage=0;renderPlanner()"> Available only</label><label class="tp-chk"><input type="checkbox" ${exclOwned?'checked':''} onchange="state.tpProjExcludeOwned=this.checked;state.tpProjPage=0;renderPlanner()"> Hide owned</label></div></div></div><div class="tpTableWrap tp-proj-wrap"><table class="tpTable tp-proj-table"><thead><tr><th>${sortHdr('name','Player')}</th><th class="num">${sortHdr('own','Own%')}</th><th class="num">${sortHdr('xm','xM')}</th>${mode==='gw'?gwList.map((wk,gi)=>`<th class="num">${sortHdr('gw:'+gi,'GW'+wk.gw)}</th>`).join(''):`<th>Next 3</th><th class="num">${sortHdr('next','GW'+s.gw)}</th><th class="num">${sortHdr('5','5-GW')}</th><th class="num">${sortHdr('val','xP/£m')}</th>`}<th class="num">${sortHdr('horizon','10-GW')}</th><th class="num">Action</th></tr></thead><tbody>${bodyRows}</tbody></table></div><div class="tp-proj-foot"><span class="tiny">${list.length} players · Page ${page+1}/${pages}</span><div class="tp-pager-btns"><button type="button" class="btn" ${page===0?'disabled':''} onclick="state.tpProjPage=${page-1};renderPlanner()">‹ Prev</button><button type="button" class="btn" ${page>=pages-1?'disabled':''} onclick="state.tpProjPage=${page+1};renderPlanner()">Next ›</button></div></div></div>`;
+}
+function tpPathTable(){
+  let t=state.teamPlanner,paths=t.data?.paths||[],gws=paths[0]?.weeks||[];
+  return `<div class="tpRoutes"><div class="sectionHead"><h3>10-GW ROUTE MATRIX</h3><span class="tiny">Click any route row to inspect XI, bench & transfers</span></div><div class="tpTableWrap"><table class="tpTable"><thead><tr><th>Route</th>${gws.map(w=>`<th class="num">GW${w.gw}</th>`).join('')}<th class="num">Net</th><th class="num">Moves</th></tr></thead><tbody>${paths.map(p=>`<tr class="${p.id===t.selected?'selected':''}" onclick="tpSelectPath('${p.id}')"><td><b>${esc(p.label)}</b><small>${esc(p.objective)}</small></td>${p.weeks.map(w=>`<td class="num"><b>${(+w.score_net||0).toFixed(1)}</b><small>${(w.transfers||[]).length?'T'+(w.transfers||[]).length:'Roll'} · ${w.ft_after}FT</small></td>`).join('')}<td class="num"><b>${(+p.horizon_score||0).toFixed(1)}</b><small>${p.delta_baseline>=0?'+':''}${(+p.delta_baseline||0).toFixed(1)}</small></td><td class="num"><b>${p.total_transfers}</b><small>${p.hits?'-'+p.hits*4:'0'} hit</small></td></tr>`).join('')}</tbody></table></div></div>`;
+}
 function tpPlayerById(id){let t=state.teamPlanner,d=t?.data;if(!d)return null;let f=(d.candidates||[]).find(p=>+p.id===+id);if(f)return f;for(let pa of d.paths||[])for(let w of pa.weeks||[]){f=(w.all_players||[]).find(p=>+p.id===+id);if(f)return f}return null}
 function tpWhy(r,i){let ms=r?.transfers||[];if(!ms.length)return '';let n=Math.max(1,Math.min(5,((tpPath()?.weeks||[]).length)-i)),xp=(p,a)=>(p?.weeks||[]).slice(a,a+n).reduce((s,w)=>s+(+w.xpts||0),0),gain=0,known=0;let rows=ms.map(m=>{let a=tpPlayerById(m.in_id),b=tpPlayerById(m.out_id);if(!a||!b)return '';let g=xp(a,i)-xp(b,i);gain+=g;known++;return `<span>${esc(m.in)} ${g>=0?'+':''}${g.toFixed(1)}</span>`}).filter(Boolean);if(!known)return '';let hit=4*(+r.hits||0),net=gain-hit;return `<small class="tpWhy" title="Projected xPts of the incoming player minus the outgoing player over the next ${n} gameweeks"><b class="${net>=0?'tpWhyUp':'tpWhyDown'}">${net>=0?'+':''}${net.toFixed(1)} xPts net over ${n} GW</b> ${rows.join(' · ')}${hit?` · hit −${hit}`:''}</small>`}
-function tpRecommendations(){let p=tpPath(),s=tpEffective(),t=state.teamPlanner;if(!p)return '';return `<div class="tpRecs"><div class="sectionHead"><h3>10-WEEK RECOMMENDATIONS</h3><span class="tiny">Each GW states roll/no transfer when applicable</span></div>${p.recommendations.map((r,i)=>{let now=i===t.wi&&s?{...r,transfers:s.transfers,hits:s.hits,bank:s.bank,ft_after:s.ft_after}:r,m=now.transfers||[];return `<button class="tpRec ${i===t.wi?'active':''}" onclick="tpGoWeek(${i})"><b>GW${now.gw}</b><span>${m.length?m.map(x=>esc(x.out)+' → '+esc(x.in)).join(' · '):'ROLL — no transfer'}</span><small>${m.length} transfer${m.length===1?'':'s'} · ${now.ft_after} FT next · ${money(now.bank)} ITB${now.hits?' · -'+now.hits*4+' hit':''}</small>${tpWhy(now,i)}</button>`}).join('')}</div>`}
+function tpRecommendations(){return tp90Moves()}
 function tpUpdateProgress(run) {
   const bar = $('#tpProgress');
   if (!bar) return;
   bar.value = run.percent;
   $('#tpPercent').textContent = run.percent + '%';
   const stage = $('#tpStage');
-  if (stage.textContent !== run.message) stage.textContent = run.message;
+  if (stage && stage.textContent !== run.message) stage.textContent = run.message;
 }
-
 function chipPlanCard(){
   const c=state.chipPlan||{},ready=(state.squad||[]).length===15;
   const row=(l,r)=>'<div style="display:flex;justify-content:space-between;gap:8px;padding:4px 0">'+l+r+'</div>';
@@ -3108,7 +3252,7 @@ function chipPlanCard(){
       +[['bb','BB'],['tc','TC'],['fh','FH'],['wc','WC']].map(([k,code])=>{const top=(d[k]||[]).filter(x=>x.gain>0).slice(0,3);return top.length?row('<span>'+esc(CHIP_NAMES[code])+'</span>','<span class="tiny">'+top.map(x=>'GW'+esc(x.gw)+' +'+(+x.gain).toFixed(1)).join(' · ')+'</span>'):''}).join('')
       +'</details>';
   }
-  return '<div class="card tpChipPlan"><h3>Chip plan</h3><p class="tiny">Tests Bench Boost, Triple Captain, Free Hit and Wildcard in each of the next 10 gameweeks and picks the best set of chips you still have, never two in one week. Same xPts as the rest of VORTEX.</p>'+body+'<button class="btn primary" onclick="chipPlanRun()" '+(ready&&!c.loading?'':'disabled')+'>'+(c.data?'Re-run chip plan':'Plan my chips')+'</button></div>';
+  return '<div class="card tpChipPlan"><div class="tp-chip-head"><div><h3>Chip Roadmap</h3><p class="tiny">Optimal BB, TC, FH & WC timing across 10 GWs.</p></div><button class="btn primary" onclick="chipPlanRun()" '+(ready&&!c.loading?'':'disabled')+'>'+(c.data?'Re-run':'Plan chips')+'</button></div>'+body+'</div>';
 }
 async function chipPlanRun(){
   if(state.chipPlan?.loading||(state.squad||[]).length!==15)return;
@@ -3119,27 +3263,25 @@ async function chipPlanRun(){
   }catch(e){state.chipPlan={error:e.message||'Chip plan failed'}}
   renderPlanner();
 }
-
 function tpOptimizationPanel() {
   const run = state.tpRun;
   if (run) return '<div class="card tpRun">'
     + '<div class="tpOrb" aria-hidden="true"><img src="/logo-icon.png" alt=""></div>'
     + '<h2>VORTEX is analyzing</h2>'
-    + '<p class="tiny">You can browse other tabs while analysis runs.</p>'
+    + '<p class="tiny">Evaluating multi-GW transfer paths across the 10-GW horizon.</p>'
     + '<p id="tpStage" role="status"></p>'
     + '<progress id="tpProgress" class="tpRunProgress" max="100" value="0" aria-label="Analysis progress"></progress>'
     + '<b id="tpPercent">0%</b></div>';
   const ready = (state.squad || []).length === 15;
   const description = ready
-    ? 'Compare five optimized paths with your current team over 10 gameweeks.'
+    ? 'Optimize 10-GW transfer routes with your current squad and official forecasts.'
     : 'Load a 15-player squad on Home to start.';
   const action = ready
-    ? '<button class="btn primary" onclick="tpLoad()">Start Analysis</button>'
+    ? '<button class="btn primary" onclick="tpLoad()">Optimize 10 GW</button>'
     : '<button class="btn" onclick="showTab(\'pitch\')">Go to Home</button>';
   return '<div class="card tpOptimize"><div><h2>Optimization</h2><p class="tiny">'
     + description + '</p></div>' + action + '</div>';
 }
-
 async function tpFetch(body, notice='Team Planner paths ready', fromSelectedWeek=false) {
   if (state.tpRun) return;
   const run = {percent:0, message:'Starting analysis'};
@@ -3175,14 +3317,17 @@ async function tpFetch(body, notice='Team Planner paths ready', fromSelectedWeek
     const oldDraft = tpSaved();
     const saved = +oldDraft.gw===+data.gw ? oldDraft : {};
     const paths = data.paths || [];
-    const selected = body.baseline_only ? 'baseline' : (data.paths||[]).slice().sort((a,b)=>b.horizon_score-a.horizon_score)[0]?.id;
+    const customPath = body.custom_solver ? paths.find(x => x.id === 'custom-solver') : null;
+    const selected = body.baseline_only ? 'baseline' : (customPath ? customPath.id : (data.paths||[]).slice().sort((a,b)=>b.horizon_score-a.horizon_score)[0]?.id);
     const weekCount = paths[0]?.weeks?.length || 1;
     state.teamPlanner = {
       data, draftKey:tpDraftKey(), selected:paths.some(p => p.id === selected) ? selected : 'baseline',
       wi:fromSelectedWeek ? 0 : Math.max(0, Math.min(weekCount - 1, +saved.wi || 0)),
-      visible:Math.max(4, +saved.visible || 4), manual:body.baseline_only?(saved.manual||{}):{},
+      visible:Math.max(paths.length, +saved.visible || 6), manual:body.baseline_only?(saved.manual||{}):{},
       undo:[], redo:[], q:'', pos:'ALL', team:'ALL', replaceOutId:0
     };
+    if(!state.tpTab)state.tpTab='planner';
+    if(body.custom_solver)state.tpTab='planner';
     tpSave();
     if ($('#planner').classList.contains('active')) toast(notice);
   } catch (error) {
@@ -3192,31 +3337,104 @@ async function tpFetch(body, notice='Team Planner paths ready', fromSelectedWeek
     renderPlanner();
   }
 }
-async function tpLoad(baselineOnly=false){if((state.squad||[]).length!==15)return $('#planner').innerHTML='<div class="plannerError">Load or enter a legal 15-player team on Home first.</div><button class="btn" onclick="showTab(\'pitch\')">GO TO HOME</button>';let sales={};state.squad.forEach(p=>sales[p.id]=Math.max(1,Math.round(Number(p.selling_price_tenths??p.price_tenths)||0)));let wallet=plannerWallet();return tpFetch({ids:state.squad.map(p=>Math.round(Number(p.id))).filter(n=>Number.isInteger(n)&&n>0),bank:Math.max(0,Math.min(2000,Math.round(Number(state.bank)||0))),free_transfers:Math.max(0,Math.min(5,Math.round(Number(wallet.ft)||1))),horizon:10,baseline_only:baselineOnly,sale_prices:sales,xmins_overrides:state.overrides},baselineOnly?'Current squad loaded':'10-GW paths ready')}
+async function tpLoad(baselineOnly=false){if((state.squad||[]).length!==15)return $('#planner').innerHTML='<div class="plannerError">Load or enter a legal 15-player team on Home first.</div><button class="btn" onclick="showTab(\'pitch\')">GO TO HOME</button>';let sales={};state.squad.forEach(p=>sales[p.id]=Math.max(1,Math.round(Number(p.selling_price_tenths??p.price_tenths)||0)));let wallet=plannerWallet();return tpFetch({ids:state.squad.map(p=>Math.round(Number(p.id))).filter(n=>Number.isInteger(n)&&n>0),bank:Math.max(0,Math.min(2000,Math.round(Number(state.bank)||0))),free_transfers:Math.max(0,Math.min(5,Math.round(Number(wallet.ft)||1))),horizon:10,baseline_only:baselineOnly,sale_prices:sales,xmins_overrides:state.overrides},baselineOnly?'Current squad loaded':'10-GW optimization paths ready')}
 function tpSelectPath(id){if(state.tpRun)return;let t=state.teamPlanner;t.selected=id;t.wi=0;t.replaceOutId=0;tpSave();renderPlanner()}
 function tpGoWeek(i){if(state.tpRun)return;state.teamPlanner.wi=i;state.teamPlanner.replaceOutId=0;tpSave();renderPlanner()}
-function tpAddPath(){state.teamPlanner.visible=Math.min((state.teamPlanner.data.paths||[]).length,(state.teamPlanner.visible||4)+1);tpSave();renderPlanner()}
+function tpAddPath(){state.teamPlanner.visible=(state.teamPlanner.data.paths||[]).length;tpSave();renderPlanner()}
 function tpOpenPlayer(id){if(state.tpRun)return;let s=tpEffective(),p=(s?.all_players||[]).find(x=>x.id===id);if(!p)return;let starter=(s.starters||[]).some(x=>x.id===id),isC=+s.captain_id===+id,isV=+s.vice_id===+id;$('#modalBody').innerHTML=`<div class="row">${imgTag(p)}<div class="grow"><h2 class="sheetTitle">${esc(p.name)}</h2><div class="sheetSub">GW${s.gw} · ${p.team_short} · ${p.position} · ${money(p.price_tenths)} · xM ${p.xmins}</div></div></div><div class="fdrStrip">${tpFdr(p)}</div><div class="detailGrid"><div class="detailStat"><b>${(+((p.weeks||[])[state.teamPlanner.wi]?.xpts)||0).toFixed(1)}</b><span>GW xPts</span></div><div class="detailStat"><b>${(+p.horizon_xpts||0).toFixed(1)}</b><span>10-GW xPts</span></div></div><div class="actionChoice"><button class="btn primary" onclick="tpChooseOut(${id})">⇄ TRANSFER OUT</button><button class="btn" onclick="tpSwitchMenu(${id})">${starter?'BENCH':'START'} / SWAP</button>${starter?`<button class="btn ${isC?'gold':''}" onclick="tpCaptain(${id})">${isC?'CAPTAIN':'MAKE C'}</button><button class="btn ${isV?'gold':''}" onclick="tpVice(${id})">${isV?'VICE':'MAKE V'}</button>`:''}<button class="btn red" onclick="closeModal()">CLOSE</button></div><p class="tiny">Planner edits are saved locally. They never submit transfers to official FPL.</p>`;$('#modal').classList.add('show')}
-function tpChooseOut(id){state.teamPlanner.replaceOutId=id;state.teamPlanner.pos=(tpEffective()?.all_players||[]).find(p=>p.id===id)?.position||'ALL';state.teamPlanner.team='ALL';state.teamPlanner.q='';closeModal();renderPlanner();document.querySelector('.tpCandidates')?.scrollIntoView({behavior:'smooth',block:'start'});toast('Choose an eligible replacement below')}
+function tpChooseOut(id){state.teamPlanner.replaceOutId=id;state.teamPlanner.pos=(tpEffective()?.all_players||[]).find(p=>p.id===id)?.position||'ALL';state.teamPlanner.team='ALL';state.teamPlanner.q='';state.tpTab='projections';state.tpProjPage=0;closeModal();renderPlanner();document.querySelector('.tp-right-pane')?.scrollIntoView({behavior:'smooth',block:'start'});toast('Choose an eligible replacement in Projections')}
 function tpSwitchMenu(id){let s=tpEffective(),p=(s.all_players||[]).find(x=>x.id===id),star=(s.starters||[]).map(x=>x.id),bench=(s.bench||[]).map(x=>x.id),isStar=star.includes(id),pool=(isStar?s.bench:s.starters).filter(x=>(p.position==='GK')===(x.position==='GK')).filter(x=>{let nx=isStar?star.map(z=>z===id?x.id:z):star.map(z=>z===x.id?id:z);return tpLegalXi(nx,s.all_players)});$('#modalBody').innerHTML=`<div class="sectionHead"><h2>SWAP ${esc(p.name)}</h2><span class="tiny">legal XI only</span></div>${pool.map(x=>`<div class="subRow">${imgTag(x)}<div class="grow"><b>${esc(x.name)}</b><div class="tiny">${x.position} · ${x.team_short}</div></div><button class="btn primary" onclick="tpSwap(${id},${x.id})">SWAP</button></div>`).join('')||'<div class="tiny">No legal swap.</div>'}<button class="btn" onclick="tpOpenPlayer(${id})">Back</button>`}
 function tpSwap(a,b){let s=tpEffective(),star=(s.starters||[]).map(x=>x.id),bench=(s.bench||[]).map(x=>x.id),aStar=star.includes(a),next=aStar?star.map(x=>x===a?b:x):star.map(x=>x===b?a:x);if(!tpLegalXi(next,s.all_players))return toast('That creates an illegal starting XI');tpCommit(m=>{m.starters=next;m.bench=aStar?bench.map(x=>x===b?a:x):bench.map(x=>x===a?b:x);if(!m.starters.includes(m.captain_id))m.captain_id=0;if(!m.starters.includes(m.vice_id))m.vice_id=0});closeModal();toast('XI and bench updated')}
 function tpCaptain(id){let s=tpEffective();if(!(s.starters||[]).some(p=>p.id===id))return toast('Captain must start');tpCommit(m=>{m.captain_id=id;if(+m.vice_id===+id)m.vice_id=0});closeModal()}
 function tpVice(id){let s=tpEffective();if(!(s.starters||[]).some(p=>p.id===id))return toast('Vice must start');tpCommit(m=>{m.vice_id=id;if(+m.captain_id===+id)m.captain_id=0});closeModal()}
 function tpTransferIn(inId){if(state.tpRun)return;let s=tpEffective(),out=(s.all_players||[]).find(p=>p.id===state.teamPlanner.replaceOutId),inp=(state.teamPlanner.data.candidates||[]).find(p=>p.id===inId);if(!out||!inp)return;let sale=+out.selling_price_tenths||+out.price_tenths,newBank=+s.bank+sale-(+inp.price_tenths||0),team=(s.all_players||[]).filter(x=>x.id!==out.id&&+x.team_id===+inp.team_id).length;if(out.element_type!==inp.element_type)return toast('Same position required');if(newBank<0)return toast('Not enough bank');if(team>=3)return toast('Maximum three players from one club');let transfer={out_id:out.id,out:out.name,in_id:inp.id,in:inp.name};tpCommit(m=>{m.players=m.players.map(p=>p.id===out.id?{...inp,selling_price_tenths:inp.price_tenths}:p);m.starters=m.starters.map(id=>id===out.id?inp.id:id);m.bench=m.bench.map(id=>id===out.id?inp.id:id);if(+m.captain_id===+out.id)m.captain_id=inp.id;if(+m.vice_id===+out.id)m.vice_id=inp.id;m.bank=newBank;m.transfers=[...(m.transfers||[]).filter(x=>x.out_id!==out.id),transfer];m.hits=Math.max(0,m.transfers.length-(+s.ft_before||1));m.score_net=(+s.score||0)-4*m.hits});state.teamPlanner.replaceOutId=0;toast(`${out.name} → ${inp.name} saved locally`) }
 async function tpOptimizeHere(){let s=tpEffective();if(!s)return;let sales={};(s.all_players||[]).forEach(p=>sales[p.id]=Math.max(1,Math.round(Number(p.selling_price_tenths??p.price_tenths)||0)));let now=state.teamPlanner;let body={ids:(s.all_players||[]).map(p=>Math.round(Number(p.id))).filter(n=>Number.isInteger(n)&&n>0),bank:Math.max(0,Math.min(2000,Math.round(Number(s.bank)||0))),free_transfers:Math.max(0,Math.min(5,Math.round(Number(s.ft_before)||1))),horizon:Math.min(10,10-now.wi),start_gw:s.gw,sale_prices:sales,xmins_overrides:state.overrides};await tpFetch(body,'Re-optimised from selected GW',true)}
-function tp90Start(fresh=false){if(fresh){localStorage.removeItem(tpDraftKey());sessionStorage.removeItem('vortex_planner_job');state.teamPlanner=null}state.tp90Entered=true;if(state.teamPlanner?.draftKey===tpDraftKey()){renderPlanner();return}state.teamPlanner=null;let saved=tpSaved();tpLoad(!saved.optimized)}
+function tp90Start(fresh=false){if(fresh){localStorage.removeItem(tpDraftKey());sessionStorage.removeItem('vortex_planner_job');state.teamPlanner=null}state.tpLandingManual=false;state.tp90Entered=true;if(state.teamPlanner?.draftKey===tpDraftKey()){renderPlanner();return}state.teamPlanner=null;let saved=tpSaved();tpLoad(!saved.optimized)}
 function tp90SetFT(v){localStorage.setItem(PLANNER_FT_KEY,String(Math.max(0,Math.min(5,+v||0))));tpLoad(true)}
-function tp90Back(){state.tp90Entered=false;renderPlanner()}
+function tp90Back(){state.tpLandingManual=true;state.tp90Entered=false;renderPlanner()}
 function tp90Reset(){let t=state.teamPlanner;if(!t)return;tpSaveHistory();t.manual={};t.selected='baseline';t.wi=0;t.replaceOutId=0;tpSave();renderPlanner()}
 function tp90Landing(){let d=tpSaved(),ready=(state.squad||[]).length===15;return `<section class="tp90Landing"><div class="tp90Hero"><img src="/logo-icon.png" alt="VORTEX"><div><small>VORTEX / STRATEGY LAB</small><h2>Plan your next ten.</h2><p>Build your transfer route, captaincy and squad week by week. Your draft stays on this device.</p></div></div><div class="tp90Draft"><div><small>${d.savedAt?'SAVED DRAFT':'YOUR SQUAD'}</small><h3>${d.savedAt?'Continue your plan':'Start from your current team'}</h3><p>${ready?(d.gw?'GW'+esc(d.gw)+' draft · ':'')+'15 players · '+money(state.bank||0)+' in bank':'Load a legal 15-player squad on Home first.'}</p></div><button class="tp90Optimize" onclick="${ready?'tp90Start(false)':'showTab(\'pitch\')'}">${ready?'Continue →':'Open Home →'}</button></div>${ready?'<div class="tp90LandingActions"><button class="btn" onclick="tp90Start(true)">＋ New plan</button></div>':''}</section>`}
-function tp90Moves(){let p=tpPath(),t=state.teamPlanner;if(!p)return '';let prem=t.data.premium_comparison;let premBar=prem?.available?`<div class="tiny" style="margin:4px 0 8px"><b>${esc(prem.verdict)}</b> · Retain ${esc(prem.premium_player)}: ${(prem.retained?.score||0).toFixed(1)} pts (${prem.retained?.transfers||0} moves, ${money(prem.retained?.bank_final||0)} bank) vs Flex: ${(prem.flexible?.score||0).toFixed(1)} pts (${prem.flexible?.transfers||0} moves, ${money(prem.flexible?.bank_final||0)} bank)</div>`:'';return `<section class="tpRecs"><div class="sectionHead"><h3>TRANSFER TIMELINE</h3><span class="tiny">${p.total_transfers||0} moves · ${p.active_gw_pct||0}% active GWs · ${p.reversals||0} reversals</span></div>${premBar}${p.weeks.map((w,i)=>{let e=i===t.wi?tpEffective():w,ms=e.transfers||[],cum=e.cum_vs_hold??(e.score_net-(t.data.paths[0]?.weeks?.[i]?.score_net??e.score_net)),gwG=e.gw_gain??0,hG=e.horizon_gain??0,nG=e.net_gain??0,dV=e.decision_value??0;let metrics=ms.length?`GW ${gwG>=0?'+':''}${gwG.toFixed(1)} · Horizon ${hG>=0?'+':''}${hG.toFixed(1)} · Net ${nG>=0?'+':''}${nG.toFixed(1)} · Decision ${dV>=0?'+':''}${dV.toFixed(1)}`:`GW +0.0 · Decision +0.0`;return `<button class="tpRec ${i===t.wi?'active':''}" onclick="tpGoWeek(${i})"><b>GW${e.gw}</b><span>${ms.length?ms.map(m=>esc(m.out)+' → '+esc(m.in)).join(' · '):'Roll transfer'}</span><small>${e.ft_before} FT · ${e.ft_after} next · ${money(e.bank)} bank · ${e.hits?'-'+e.hits*4:'0'} hit · ${metrics} · (${cum>=0?'+':''}${cum.toFixed(1)} cum vs hold)</small></button>`}).join('')}</section>`}
-function tp90Price(){let rows=state.teamPlanner?.data?.candidates||[];let top=(key)=>rows.filter(p=>p[key]!=null).sort((a,b)=>+b[key]-+a[key]).slice(0,3).map(p=>`${esc(p.name)} (${Number(p[key]).toLocaleString()})`).join(' · ')||'Unavailable';return `<div class="tp90Market"><h3>Transfer activity</h3><small>Official FPL gameweek transfer counts; not predicted price changes.</small><p>↑ ${top('transfers_in_event')}</p><p>↓ ${top('transfers_out_event')}</p></div>`}
-function renderPlanner(){const root=$('#planner');if(!root)return;let focus=document.activeElement?.id,selection=document.activeElement?.selectionStart;
-if(!state.tp90Entered&&!state.tpRun){root.innerHTML=tp90Landing();return}
-if(!state.teamPlanner){root.innerHTML=tpOptimizationPanel()+chipPlanCard()+(state.tpError?`<div class="plannerError" role="alert">${esc(state.tpError)}</div><button class="btn" onclick="tp90Start(false)">Retry</button>`:'');if(state.tpRun)tpUpdateProgress(state.tpRun);return}
-let t=state.teamPlanner,p=tpPath(),w=p?.weeks||[],v=tpEffective(),m=t.data.model?.source||{},busy=!!state.tpRun;
-root.innerHTML=`<div class="tpShell tp90"><header class="tp90Head"><img src="/logo-icon.png" alt="VORTEX"><div><small>VORTEX STRATEGY LAB</small><h2>Optimization</h2><p>${esc(m.status||'VORTEX Estimated')} · ${w.length} gameweeks · ${m.forecast_at?esc(m.forecast_at.slice(0,16).replace('T',' '))+' UTC':'No verified advanced snapshot'}</p></div><button class="btn" onclick="tp90Back()" ${busy?'disabled':''}>Drafts</button></header><div class="tpStrip">${w.map((x,i)=>`<button class="${i===t.wi?'active':''}" onclick="tpGoWeek(${i})"><b>GW${x.gw}</b><span>${(+x.score_net||0).toFixed(1)}</span><small>${x.ft_before} FT</small></button>`).join('')}</div><div class="tp90Grid"><div class="tp90Left"><div class="tpKpis"><div><b>${money(v.bank)}</b><small>BANK</small></div><div><b>${v.ft_before} → ${v.ft_after}</b><small>FREE TRANSFERS</small></div><div><b>${v.score_net.toFixed(1)}</b><small>NET xPTS</small></div><div><b>${v.hits?'-'+v.hits*4:'0'}</b><small>HIT COST</small></div></div><div class="tpPitchHead"><h3>GW${v.gw} · STARTING XI</h3><span class="tiny">Player photos</span></div>${tpPitch(v)}<div class="tp90LandingActions"><button class="btn" onclick="tp90Reset()" ${busy?'disabled':''}>Reset squad</button><button class="btn" onclick="tpUndo()" ${!t.undo?.length||busy?'disabled':''}>Undo</button><button class="btn" onclick="tpRedo()" ${!t.redo?.length||busy?'disabled':''}>Redo</button></div></div><div class="tp90Right"><div class="tp90Control"><div class="tp90ControlTitle"><div><small>TRANSFER INTELLIGENCE</small><h3>Optimize your route</h3></div><span>${w.length} GW</span></div><label class="tp90FT">Starting free transfers <select class="input" ${busy?'disabled':''} onchange="tp90SetFT(this.value)">${[0,1,2,3,4,5].map(n=>`<option value="${n}" ${plannerWallet().ft===n?'selected':''}>${n}</option>`).join('')}</select></label><button class="tp90Optimize" onclick="tpLoad(false)" ${busy?'disabled':''}>${busy?'Analyzing…':'✦ OPTIMIZE · Suggest transfers'}</button>${busy?tpOptimizationPanel():''}${state.tpError?`<p class="plannerError" role="alert">${esc(state.tpError)}</p>`:''}<p class="tiny">${esc(m.fdr_source||'FPL fixture ratings')} · ${m.advanced_count||0} original next-GW forecasts</p><details><summary>Analysis scope</summary><p>${esc(m.future_note||'Portable predictions')} Confirm the starting free transfers against your FPL account; public FPL does not provide the private wallet. The search evaluates counted scoring XI + captaincy + probabilistic autosubs with time decay (γ=0.90) and dynamic FT opportunity costs (2.5→0.0 pts).</p></details></div>${chipPlanCard()}${t.data.paths.length>1?`<div class="tp90Paths"><h3>Choose a route</h3>${t.data.paths.map(r=>`<button class="${r.id===p.id?'active':''}" onclick="tpSelectPath('${r.id}')"><span>${esc(r.label)}<small>${r.total_transfers} moves · ${r.hits*4} hit pts · ${r.reversals||0} rev · Decision ${(r.total_decision_value||0)>=0?'+':''}${(r.total_decision_value||0).toFixed(1)}</small></span><b>${r.delta_baseline>=0?'+':''}${(+r.delta_baseline||0).toFixed(1)}</b></button>`).join('')}</div>`:''}${tp90Moves()}${tp90Price()}</div></div>${tpCandidateRows()}<p class="tpFoot">${esc(t.data.model?.method||'')} ${esc(t.data.model?.limits||'')} Manual changes apply to the selected week only. Reopening an optimized draft recalculates the route from the current squad.</p></div>`;
-if(busy)tpUpdateProgress(state.tpRun);if(focus==='tpSearch'){let el=$('#tpSearch');if(el){el.focus();try{el.setSelectionRange(selection,selection)}catch(e){}}}}
+function tp90Moves(){
+  let p=tpPath(),t=state.teamPlanner;if(!p)return '';
+  let prem=t.data.premium_comparison;
+  let premBar=prem?.available?`<div class="tp-prem-callout"><strong>${esc(prem.verdict)}</strong><span>Retain ${esc(prem.premium_player)}: <b>${(prem.retained?.score||0).toFixed(1)}</b> (${prem.retained?.transfers||0} moves, ${money(prem.retained?.bank_final||0)} ITB) vs Flex: <b>${(prem.flexible?.score||0).toFixed(1)}</b> (${prem.flexible?.transfers||0} moves, ${money(prem.flexible?.bank_final||0)} ITB)</span></div>`:'';
+  const rows=p.weeks.map((w,i)=>{
+    let e=i===t.wi?tpEffective():w,ms=e.transfers||[],cum=e.cum_vs_hold??(e.score_net-(t.data.paths[0]?.weeks?.[i]?.score_net??e.score_net)),gwG=e.gw_gain??0,nG=e.net_gain??0,dV=e.decision_value??0;
+    const movesHtml=ms.length?ms.map(m=>`<span class="tp-move-pair"><span class="tp-out">${esc(m.out)}</span><span aria-hidden="true">→</span><span class="tp-in">${esc(m.in)}</span></span>`).join(''):'<span class="tp-roll-pill">Roll transfer</span>';
+    return `<button type="button" class="tpRec ${i===t.wi?'active':''}" onclick="tpGoWeek(${i})"><div class="tp-rec-gw"><b>GW${e.gw}</b><small>${(+e.score_net||0).toFixed(1)} xP</small></div><div class="tp-rec-main"><div class="tp-rec-moves">${movesHtml}</div><small class="tp-rec-meta">${e.ft_before}→${e.ft_after} FT · ${money(e.bank)} ITB${e.hits?` · <b class="tp-hit-txt">-${e.hits*4} hit</b>`:''}${ms.length?` · GW ${gwG>=0?'+':''}${gwG.toFixed(1)} · Net ${nG>=0?'+':''}${nG.toFixed(1)} · EV ${dV>=0?'+':''}${dV.toFixed(1)}`:''}</small></div><div class="tp-rec-cum ${cum>=0?'is-pos':'is-neg'}"><b>${cum>=0?'+':''}${cum.toFixed(1)}</b><small>vs hold</small></div></button>`;
+  }).join('');
+  return `<section class="tpRecs"><div class="sectionHead"><h3>10-GW TRANSFER TIMELINE</h3><span class="tiny">${p.total_transfers||0} moves · ${p.active_gw_pct||0}% active GWs · ${p.reversals||0} reversals</span></div>${premBar}<div class="tp-rec-list">${rows}</div></section>`;
+}
+function tp90Price(){
+  let t=state.teamPlanner,rows=t?.data?.candidates||[],s=tpEffective();
+  let top=key=>rows.filter(p=>p[key]!=null&&+p[key]>0).sort((a,b)=>+b[key]-+a[key]).slice(0,5);
+  const renderList=(arr,key,sign)=>`<div class="tp-mkt-col"><h4>${sign>0?'Most Transferred In':'Most Transferred Out'}</h4>${arr.map(p=>`<button type="button" class="tp-mkt-row" onclick="mpProfile(${p.id},'optimization')">${imgTag(p,'tp-mini-pic')}<span><b>${esc(p.name)}</b><small>${esc(p.team_short)} · ${money(p.price_tenths)}</small></span><b class="${sign>0?'is-pos':'is-neg'}">${sign>0?'+':''}${Number(p[key]).toLocaleString()}</b></button>`).join('')||'<p class="tiny">No data available.</p>'}</div>`;
+  const sqRows=(s?.all_players||[]).map(p=>{
+    const cur=+p.price_tenths||0,sell=+(p.selling_price_tenths??cur);
+    return `<tr><td>${esc(p.name)}</td><td class="num">${money(cur)}</td><td class="num">${money(sell)}</td><td class="num">${sell<cur?'-'+money(cur-sell):'£0.0m'}</td></tr>`;
+  }).join('');
+  return `<div class="tp90Market"><div class="tp-mkt-grid">${renderList(top('transfers_in_event'),'transfers_in_event',1)}${renderList(top('transfers_out_event'),'transfers_out_event',-1)}</div><div class="tp-sell-box"><h4>Current Squad Selling Values</h4><table class="tpTable"><thead><tr><th>Player</th><th class="num">Now</th><th class="num">Sell</th><th class="num">Spread</th></tr></thead><tbody>${sqRows}</tbody></table></div></div>`;
+}
+function tpRenderRiskTab(){
+  const t=state.teamPlanner,p=tpPath(),s=tpEffective(),m=t.data?.model||{},mc=p?.mc_gw1;
+  const flags=(s?.all_players||[]).filter(x=>(x.xmins!=null&&+x.xmins<75)||(x.status&&x.status!=='a'));
+  const flagRows=flags.map(x=>`<button type="button" class="tp-flag-row" onclick="mpProfile(${x.id},'optimization')">${imgTag(x,'tp-mini-pic')}<div><b>${esc(x.name)} (${esc(x.team_short)})</b><small>${esc(x.news||x.status||'Minutes monitor')}</small></div><span class="tp-flag-xm">${x.xmins==null?'—':x.xmins+'m'}</span></button>`).join('');
+  return `<div class="tp-risk-panel"><div class="tp-risk-grid"><div class="tp-risk-stat"><span>10-GW EV Gain</span><b>${(p.total_decision_value||0)>=0?'+':''}${(p.total_decision_value||0).toFixed(1)}</b><small>Counterfactual decision EV</small></div><div class="tp-risk-stat"><span>Active GWs</span><b>${p.active_gw_pct||0}%</b><small>${p.total_transfers||0} total transfers</small></div><div class="tp-risk-stat"><span>Reversals</span><b>${p.reversals||0}</b><small>Round-trip churn</small></div><div class="tp-risk-stat"><span>GW+1 Range</span><b>${mc&&mc.p10!=null?`${mc.p10}–${mc.p90}`:'—'}</b><small>${mc&&mc.p70plus!=null?`${Math.round(mc.p70plus*100)}% P(70+)`:'Monte Carlo P10–P90'}</small></div></div><div class="tp-risk-section"><h4>Minutes & Availability Watchlist</h4>${flagRows||'<p class="tiny">All 15 squad players are currently projected ≥75m with clean availability.</p>'}</div><div class="tp-risk-section"><h4>Engine Specification</h4><p class="tiny">${esc(m.method||'')}</p><p class="tiny">${esc(m.rank_goal||'')}</p></div></div>`;
+}
+function tpRenderPlannerTab(){
+  const t=state.teamPlanner,p=tpPath(),paths=t.data?.paths||[],sub=state.tpSubTab||'transfers',matOpen=state.tpMatrixOpen!==false;
+  const routeCards=paths.map(r=>`<button type="button" class="tp-route-card ${r.id===p.id?'active':''}" onclick="tpSelectPath('${r.id}')"><div class="tp-rc-top"><b>${esc(r.label)}</b><span class="${(r.delta_baseline||0)>=0?'is-pos':'is-neg'}">${(r.delta_baseline||0)>=0?'+':''}${(+r.delta_baseline||0).toFixed(1)}</span></div><div class="tp-rc-pts">${(+r.horizon_score||0).toFixed(1)} <small>net xP</small></div><div class="tp-rc-meta">${r.total_transfers} moves · ${r.hits?'-'+r.hits*4:'0'} hit · EV ${(r.total_decision_value||0)>=0?'+':''}${(r.total_decision_value||0).toFixed(1)}</div></button>`).join('');
+  return `<div class="tp-planner-pane"><div class="tp-section-bar"><h3>Route Comparison · ${paths[0]?.weeks?.length||10} GW</h3><button type="button" class="btn" onclick="state.tpMatrixOpen=${!matOpen};renderPlanner()">${matOpen?'Hide Matrix':'Show Matrix'}</button></div><div class="tp-route-cards">${routeCards}</div>${matOpen?tpPathTable():''}<div class="tp-subtabs-inline">${[['transfers','Transfers'],['prices','Prices & Activity'],['risk','Risk & EV']].map(([k,l])=>`<button type="button" class="${sub===k?'active':''}" onclick="tpSetSubTab('${k}')">${l}</button>`).join('')}</div>${sub==='transfers'?tp90Moves():sub==='prices'?tp90Price():tpRenderRiskTab()}</div>`;
+}
+function tpRenderSolverTab(){
+  const t=state.teamPlanner,s=tpEffective(),cands=t.data?.candidates||[],busy=!!state.tpRun;
+  const cfg=state.tpSolverCfg||(state.tpSolverCfg={max_hits:1,rank_mode:'balanced',min_xmins:55,horizon:10,locks:[],bans:[],banQ:''});
+  const locks=new Set(cfg.locks||[]),bans=new Set(cfg.bans||[]);
+  const banQ=(cfg.banQ||'').toLowerCase().trim();
+  const banList=banQ?cands.filter(p=>!bans.has(p.id)&&[p.name,p.team_short].join(' ').toLowerCase().includes(banQ)).slice(0,8):[];
+  const banChips=(cfg.bans||[]).map(id=>tpPlayerById(id)).filter(Boolean).map(p=>`<button type="button" class="tp-tag is-ban" onclick="tpToggleBan(${p.id})">${esc(p.name)} ✕</button>`).join('');
+  return `<div class="tp-solver-pane"><div class="tp-solver-head"><div><small>VORTEX MILP + BEAM SEARCH</small><h3>Custom 10-GW Solver</h3></div><button type="button" class="btn" onclick="state.tpSolverCfg={max_hits:1,rank_mode:'balanced',min_xmins:55,horizon:10,locks:[],bans:[],banQ:''};renderPlanner()">Reset</button></div><div class="tp-solver-grid"><label class="tp-field"><span>Starting Free Transfers</span><select class="input" ${busy?'disabled':''} onchange="tp90SetFT(this.value)">${[0,1,2,3,4,5].map(n=>`<option value="${n}" ${plannerWallet().ft===n?'selected':''}>${n} FT</option>`).join('')}</select></label><label class="tp-field"><span>Rank / Risk Profile</span><select class="input" onchange="state.tpSolverCfg.rank_mode=this.value">${[['protect','Protect Rank (Safe)'],['balanced','Balanced EV'],['chase','Chase Upside (EO Differential)']].map(([k,l])=>`<option value="${k}" ${cfg.rank_mode===k?'selected':''}>${l}</option>`).join('')}</select></label><label class="tp-field"><span>Max Transfer Hits / GW</span><select class="input" onchange="state.tpSolverCfg.max_hits=+this.value">${[[0,'0 hits (No -4s)'],[1,'Up to 1 hit (-4)'],[2,'Up to 2 hits (-8)'],[3,'Up to 3 hits (-12)']].map(([k,l])=>`<option value="${k}" ${+cfg.max_hits===k?'selected':''}>${l}</option>`).join('')}</select></label><label class="tp-field"><span>Min Target xMins</span><select class="input" onchange="state.tpSolverCfg.min_xmins=+this.value">${[45,55,65,75].map(m=>`<option value="${m}" ${+cfg.min_xmins===m?'selected':''}>${m}+ mins</option>`).join('')}</select></label><label class="tp-field"><span>Optimization Horizon</span><select class="input" onchange="state.tpSolverCfg.horizon=+this.value">${[6,8,10].map(h=>`<option value="${h}" ${+cfg.horizon===h?'selected':''}>${h} Gameweeks</option>`).join('')}</select></label></div><div class="tp-solver-block"><h4>Lock / Keep Players (${locks.size} locked)</h4><p class="tiny">Tap any squad player to prevent the solver from selling them.</p><div class="tp-lock-grid">${(s?.all_players||[]).map(p=>`<button type="button" class="tp-lock-pill ${locks.has(p.id)?'active':''}" onclick="tpToggleLock(${p.id})">${imgTag(p,'tp-micro-pic')}<span>${esc(p.name)}</span></button>`).join('')}</div></div><div class="tp-solver-block"><h4>Exclude / Avoid Targets (${bans.size} excluded)</h4><input id="tpBanSearch" class="input" placeholder="Search player to exclude from suggestions…" value="${esc(cfg.banQ||'')}" oninput="state.tpSolverCfg.banQ=this.value;renderPlanner()">${banList.length?`<div class="tp-ban-results">${banList.map(p=>`<button type="button" class="btn" onclick="state.tpSolverCfg.banQ='';tpToggleBan(${p.id})">＋ Exclude ${esc(p.name)} (${esc(p.team_short)})</button>`).join('')}</div>`:''}<div class="tp-tag-list">${banChips||'<span class="tiny">No excluded players.</span>'}</div></div><div class="tp-solver-cta"><button type="button" class="tp90Optimize tp-run-btn" onclick="tpRunCustomSolver()" ${busy?'disabled':''}>${busy?'Solving 10-GW Horizon…':'✦ OPTIMIZE · SOLVE CUSTOM 10-GW ROUTE'}</button>${busy?tpOptimizationPanel():''}</div></div>`;
+}
+function tpRenderEditTab(){
+  const t=state.teamPlanner,s=tpEffective(),sub=state.tpEditTab||'xmins',ov=state.overrides||{};
+  if(sub==='xmins'){
+    const q=(state.tpEditQ||'').toLowerCase().trim(),owned=new Set((s?.all_players||[]).map(p=>p.id));
+    const pool=[...(s?.all_players||[]),...(t.data?.candidates||[]).filter(p=>!owned.has(p.id)).slice(0,45)];
+    const shown=pool.filter(p=>!q||[p.name,p.team_short,p.position].join(' ').toLowerCase().includes(q)).slice(0,30);
+    const rows=shown.map(p=>{
+      const has=ov[String(p.id)]!==undefined,val=has?ov[String(p.id)]:(p.xmins??90);
+      return `<div class="tp-edit-row ${has?'is-edited':''}"><div class="tp-edit-id">${imgTag(p,'tp-proj-pic')}<div><b>${esc(p.name)}</b><small>${badgeTag(p)}${esc(p.team_short)} · ${p.position}${owned.has(p.id)?' · Squad':''}</small></div></div><div class="tp-edit-ctrls">${[0,60,75,90].map(m=>`<button type="button" class="tp-xm-preset ${+val===m?'active':''}" onclick="tpSetOverride(${p.id},${m})">${m}</button>`).join('')}<input type="number" class="input tp-xm-input" min="0" max="90" value="${esc(val)}" onchange="tpSetOverride(${p.id},this.value)">${has?`<button type="button" class="btn" title="Reset override" onclick="tpClearOverride(${p.id})">✕</button>`:''}</div></div>`;
+    }).join('');
+    return `<div class="tp-edit-pane"><div class="tp-subtabs-inline">${[['xmins','Player xMins'],['teams','Team Strengths'],['fixtures','10-GW Fixtures']].map(([k,l])=>`<button type="button" class="${sub===k?'active':''}" onclick="tpSetEditTab('${k}')">${l}</button>`).join('')}</div><div class="tp-edit-toolbar"><input class="input" placeholder="Search squad or top players…" value="${esc(state.tpEditQ||'')}" oninput="state.tpEditQ=this.value;renderPlanner()"><button type="button" class="btn" onclick="tpClearOverride(null)">Reset All</button><button type="button" class="btn primary" onclick="tpApplyOverridesAndRun()">Apply & Optimize</button></div><div class="tp-edit-list">${rows}</div></div>`;
+  }
+  const matrix=state.teamMatrix?.teams||[];
+  if(sub==='teams'){
+    const sorted=[...matrix].sort((a,b)=>matrixEasyCompare(a,b,'FDR'));
+    return `<div class="tp-edit-pane"><div class="tp-subtabs-inline">${[['xmins','Player xMins'],['teams','Team Strengths'],['fixtures','10-GW Fixtures']].map(([k,l])=>`<button type="button" class="${sub===k?'active':''}" onclick="tpSetEditTab('${k}')">${l}</button>`).join('')}</div>${sorted.length?`<div class="tpTableWrap"><table class="tpTable"><thead><tr><th>Club</th><th class="num">10-GW FDR</th><th class="num">Avg xG</th><th class="num">Avg CS%</th></tr></thead><tbody>${sorted.map(tm=>`<tr><td><div class="teamName">${teamBadge(tm)}<b>${esc(tm.short_name||tm.name)}</b></div></td><td class="num"><span class="tp-fdr-pill vortex-fdr ${fdrClassVal(modeAvg(tm,'FDR'))}">${avgText(tm,'FDR')}</span></td><td class="num"><b>${avgText(tm,'XG')}</b></td><td class="num"><b>${avgText(tm,'CS')}</b></td></tr>`).join('')}</tbody></table></div>`:'<p class="tiny">Loading canonical team strengths…</p>'}</div>`;
+  }
+  const gws=matrix[0]?.weeks||[];
+  return `<div class="tp-edit-pane"><div class="tp-subtabs-inline">${[['xmins','Player xMins'],['teams','Team Strengths'],['fixtures','10-GW Fixtures']].map(([k,l])=>`<button type="button" class="${sub===k?'active':''}" onclick="tpSetEditTab('${k}')">${l}</button>`).join('')}</div>${matrix.length?`<div class="tpTableWrap teamTable"><table class="tpTable"><thead><tr><th class="stickyTeam">Team</th>${gws.map(w=>`<th class="num">GW${w.gw}</th>`).join('')}<th class="num">AVG</th></tr></thead><tbody>${[...matrix].sort((a,b)=>matrixEasyCompare(a,b,'FDR')).map(tm=>`<tr><td class="stickyTeam"><div class="teamName">${teamBadge(tm)}<b>${esc(tm.short_name)}</b></div></td>${tm.weeks.map(w=>`<td>${matrixCell(w,'FDR')}</td>`).join('')}<td class="num"><b>${avgText(tm,'FDR')}</b></td></tr>`).join('')}</tbody></table></div>`:'<p class="tiny">Loading canonical 10-GW fixture difficulty schedule…</p>'}</div>`;
+}
+function renderPlanner(){
+  const root=$('#planner');if(!root)return;
+  let focus=document.activeElement?.id,selection=document.activeElement?.selectionStart;
+  if(!state.tp90Entered&&!state.tpRun){
+    if(!state.tpLandingManual&&!state.tpError&&(state.squad||[]).length===15){state.tp90Entered=true;tp90Start(false);return;}
+    root.innerHTML=tp90Landing();return;
+  }
+  if(!state.teamPlanner){
+    root.innerHTML=tpOptimizationPanel()+chipPlanCard()+(state.tpError?`<div class="plannerError" role="alert">${esc(state.tpError)}</div><button class="btn" onclick="tp90Start(false)">Retry</button>`:'');
+    if(state.tpRun)tpUpdateProgress(state.tpRun);return;
+  }
+  let t=state.teamPlanner,p=tpPath(),w=p?.weeks||[],v=tpEffective(),m=t.data.model?.source||{},busy=!!state.tpRun;
+  let tab=state.tpTab||'planner',ms=v.transfers||[],horizonNet=p.weeks.reduce((a,x,idx)=>a+(idx===t.wi?(+v.score_net||0):(+x.score_net||0)),0);
+  let deltaHold=p.id==='baseline'?0:(horizonNet-(t.data.paths[0]?.horizon_score||horizonNet));
+  let gwHeaderMoves=ms.length?ms.map(x=>`<span class="tp-move-pair"><span class="tp-out">${esc(x.out)}</span>→<span class="tp-in">${esc(x.in)}</span></span>`).join(''):'<span class="tp-roll-pill">Roll transfer</span>';
+  let rightBody=tab==='planner'?tpRenderPlannerTab():tab==='projections'?tpCandidateRows():tab==='solver'?tpRenderSolverTab():tpRenderEditTab();
+  root.innerHTML=`<div class="tpShell tp90 tp-pro-shell"><header class="tp-pro-head"><div class="tp-pro-brand"><img src="/logo-icon.png" alt="VORTEX"><div><small>VORTEX STRATEGY LAB · 10-GW PRO HORIZON</small><h2>Transfer Optimization</h2><p>${esc(m.status||'Vortex FPL Data')} · GW${w[0]?.gw||'—'}–GW${w[w.length-1]?.gw||'—'}${m.forecast_at?' · '+esc(m.forecast_at.slice(0,16).replace('T',' '))+' UTC':''}</p></div></div><div class="tp-head-actions"><label class="tp-ft-inline"><span>Start FT</span><select class="input" ${busy?'disabled':''} onchange="tp90SetFT(this.value)">${[0,1,2,3,4,5].map(n=>`<option value="${n}" ${plannerWallet().ft===n?'selected':''}>${n}</option>`).join('')}</select></label><button type="button" class="btn" onclick="tp90Back()" ${busy?'disabled':''}>Drafts</button><button type="button" class="tp90Optimize tp-head-opt" onclick="tpLoad(false)" ${busy?'disabled':''}>${busy?'Optimizing…':'✦ Optimize 10 GW'}</button></div></header>${busy?tpOptimizationPanel():''}${state.tpError?`<div class="plannerError" role="alert">${esc(state.tpError)}</div>`:''}<div class="tp-gw-strip" role="tablist" aria-label="10-GW Optimization Horizon">${w.map((x,i)=>{const moves=(x.transfers||[]).length;return `<button type="button" role="tab" aria-selected="${i===t.wi}" class="tp-gw-pill ${i===t.wi?'active':''}" onclick="tpGoWeek(${i})"><div class="tp-gw-top"><b>GW${x.gw}</b>${moves?`<span class="tp-gw-tag">${moves}T</span>`:'<span class="tp-gw-tag is-roll">Roll</span>'}</div><div class="tp-gw-xp">${(+x.score_net||0).toFixed(1)}</div><small>${x.ft_before} FT${x.hits?` · -${x.hits*4}`:''}</small></button>`}).join('')}</div><div class="tp-pro-grid"><section class="tp-left-pane"><div class="tp-kpis"><div class="tp-kpi"><span>BANK</span><b>${money(v.bank)}</b></div><div class="tp-kpi"><span>FREE TRANSFERS</span><b>${v.ft_before} → ${v.ft_after}</b></div><div class="tp-kpi"><span>GW${v.gw} NET xPTS</span><b>${v.score_net.toFixed(1)}</b></div><div class="tp-kpi"><span>10-GW NET</span><b>${horizonNet.toFixed(1)}</b><small class="${deltaHold>=0?'is-pos':'is-neg'}">${deltaHold>=0?'+':''}${deltaHold.toFixed(1)} vs hold${v.hits?` · -${v.hits*4} hit`:''}</small></div></div><div class="tp-gw-bar"><div class="tp-gw-bar-left"><span class="tiny">GW${v.gw} PLAN (${esc(p.label)})</span><div class="tp-gw-bar-moves">${gwHeaderMoves}</div></div><div class="tp-gw-bar-actions"><button type="button" class="btn" onclick="tpOptimizeHere()" ${busy?'disabled':''} title="Re-optimize remaining weeks from this squad">Re-opt GW${v.gw}+</button><button type="button" class="btn" onclick="tp90Reset()" ${busy?'disabled':''}>Reset</button><button type="button" class="btn" onclick="tpUndo()" ${!t.undo?.length||busy?'disabled':''} aria-label="Undo">↶</button><button type="button" class="btn" onclick="tpRedo()" ${!t.redo?.length||busy?'disabled':''} aria-label="Redo">↷</button></div></div>${tpPitch(v)}${chipPlanCard()}</section><section class="tp-right-pane"><nav class="tp-main-tabs" role="tablist" aria-label="Optimization tools">${[['planner','Planner'],['projections','Projections'],['solver','Solver'],['edit','Edit']].map(([k,l])=>`<button type="button" role="tab" aria-selected="${tab===k}" class="${tab===k?'active':''}" onclick="tpSetTab('${k}')">${l}</button>`).join('')}</nav><div class="tp-right-body">${rightBody}</div></section></div><p class="tpFoot">${esc(t.data.model?.method||'')} · All 10 gameweeks unlocked using canonical VORTEX forecasts.</p></div>`;
+  if(busy)tpUpdateProgress(state.tpRun);
+  if(focus==='tpSearch'||focus==='tpBanSearch'){let el=$('#'+focus);if(el){el.focus();try{el.setSelectionRange(selection,selection)}catch(e){}}}
+}
 
 /* VORTEX manual workspace: independent replayable local draft, no official writes. */
 const MP={data:null,key:'',draft:null,weeks:[],wi:0,loading:false,error:'',q:'',pos:'ALL',maxPrice:200,maxOwn:100,out:0,undo:[],redo:[],page:0,sort:'xp',tab:'players',detail:true,subId:0,withinBudget:false,profile:null,profileTab:'results',profileMetric:'price',profileCache:{},menuId:0};
