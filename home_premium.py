@@ -781,7 +781,7 @@ function vxHomeMarketBoard(g,teams){
  const stamp=new Date(board.published_at);
  const editionDate=Number.isNaN(+stamp)?'':stamp.toLocaleDateString(undefined,{month:'short',day:'numeric'});
  const edition=editionDate?'GW'+g+' · '+editionDate+' edition':'GW'+g+' edition';
- const html='<div class="vxHomeMarket" data-mkt-tab="'+esc(vxHomeMarketTab)+'"><div class="vxMktSwitch" role="tablist" aria-label="Market view"><button type="button" role="tab" data-vx-mt="teams" aria-selected="'+(vxHomeMarketTab==='teams')+'" onclick="vxHomeSetMarketTab(\'teams\')">Club Odds</button><button type="button" role="tab" data-vx-mt="scores" aria-selected="'+(vxHomeMarketTab==='scores')+'" onclick="vxHomeSetMarketTab(\'scores\')">Scorelines</button></div><table class="vxMarketTeams" data-comparison="'+hasDelta+'"><caption>'+board.rows.length+' clubs / attack rank</caption><thead><tr>'+
+ const html='<div class="vxHomeMarket"><table class="vxMarketTeams" data-comparison="'+hasDelta+'"><caption>'+board.rows.length+' clubs / attack rank</caption><thead><tr>'+
    '<th scope="col">#</th><th scope="col">Club</th><th scope="col">xG</th><th scope="col">CS%</th>'+
    (hasDelta?'<th scope="col">Δ</th>':'')+
    '</tr></thead><tbody>'+rows+'</tbody></table><table class="vxMarketScores"><caption>Projected scorelines</caption>'+
