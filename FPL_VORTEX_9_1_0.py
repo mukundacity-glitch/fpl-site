@@ -874,8 +874,24 @@ async def planner_paths(data: dict, report=None) -> dict:
             st_objs = [pby[i] for i in st_ids if i in pby]
             bn_objs = [pby[i] for i in bn_ids if i in pby]
             path['mc_gw1'] = vortex_agent.simulate_lineup(st_objs, pby.get(cap_id), pby.get(vice_id), wi=0, n=500, bench=bn_objs)
+            mc_std = float((path['mc_gw1'] or {}).get('std') or 0.0)
+            wk_vars = []
+            for wi_idx, wk in enumerate(path['weeks']):
+                st_ids_w = [int(x['id']) for x in wk.get('starters', [])]
+                cap_w = int(wk.get('captain_id') or 0)
+                w_var = 0.0
+                for pid_w in st_ids_w:
+                    p_obj = pby.get(pid_w)
+                    wks_p = (p_obj.get('weeks') or []) if p_obj else []
+                    xp_w = float(wks_p[wi_idx].get('xpts') or 0.0) if wi_idx < len(wks_p) and wks_p[wi_idx].get('xpts') is not None else 0.0
+                    mult_w = 2.0 if pid_w == cap_w else 1.0
+                    w_var += (mult_w ** 2) * max(0.25, xp_w * 1.85)
+                wk_vars.append(w_var)
+            v0 = wk_vars[0] if wk_vars else 1.0
+            scale = (mc_std ** 2) / max(1.0, v0) if mc_std > 0 else 1.0
+            path['horizon_std'] = round(math.sqrt(max(0.0, sum(wk_vars) * scale)), 1)
     prem_comp = {} if data.get("baseline_only") else vortex_agent.compare_premium_strategies(pool, ids, bank, horizon=horizon, ft_start=ft, max_hits=1, sale_prices=sale_prices, eo_map=_eo_info["eo"])
-    return {"ok":True,"gw":gw,"horizon":horizon,"premium_comparison":prem_comp,"ft_valuation_schedule":{"1":2.5,"2":2.0,"3":1.5,"4":1.0,"5":0.0,"gamma":0.90},"model":{"name":XPTS_MODEL,"method":"Multi-period counted-XI + probabilistic autosubs, dynamic FT option pricing (gamma=0.90), counterfactual same-state Roll diagnostics, EO/rank objective, and correlated Monte Carlo path evaluation.","rank_goal":f"Points improvement versus same-state counterfactual roll & static hold (EO source: {_eo_info['source']}).","limits":"Joint chip scheduling available in Chips tab.","source":source_info},"paths":paths,"candidates":[_planner_player_view(p) for p in candidates]}
+    return {"ok":True,"gw":gw,"horizon":horizon,"eo_source":_eo_info["source"],"eo_map":{str(k):round(v*100,1) for k,v in _eo_info["eo"].items()},"premium_comparison":prem_comp,"ft_valuation_schedule":{"1":2.5,"2":2.0,"3":1.5,"4":1.0,"5":0.0,"gamma":0.90},"model":{"name":XPTS_MODEL,"method":"Multi-period counted-XI + probabilistic autosubs, dynamic FT option pricing (gamma=0.90), counterfactual same-state Roll diagnostics, EO/rank objective, and correlated Monte Carlo path evaluation.","rank_goal":f"Points improvement versus same-state counterfactual roll & static hold (EO source: {_eo_info['source']}).","limits":"Joint chip scheduling available in Chips tab.","source":source_info},"paths":paths,"candidates":[_planner_player_view(p) for p in candidates]}
 
 
 def _chip_half(gw: int) -> int:

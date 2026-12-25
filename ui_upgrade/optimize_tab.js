@@ -43,6 +43,17 @@
         expandLower: false,
         pricesScope: 'team',      // 'team' | 'all'
         pricesQ: '',
+        pricesPos: 'ALL',         // 'ALL' | 'GK' | 'DEF' | 'MID' | 'FWD'
+        pricesDir: 'all',         // 'all' | 'rise' | 'fall'
+        pricesFilterOpen: false,
+        pricesSortKey: 'pressure', // '24h' | 'pressure' | 'outlook'
+        pricesSortDir: -1,
+        riskBaseline: 'field',    // 'field' | 'current'
+        riskScope: 'gw',          // 'gw' | 'horizon'
+        riskDiffSortDir: -1,      // -1 desc | 1 asc
+        riskThreatSortDir: -1,    // -1 desc | 1 asc
+        solveExpanded: {},        // { [pathId]: bool }
+        solveTargetDraft: 'auto', // 'auto' | draftId | 'new'
         projPos: 'ALL',           // 'ALL' | 'GK' | 'DEF' | 'MID' | 'FWD'
         projPriceMax: 200,        // tenths
         projMetric: 'xpts',       // 'xpts' | 'per90' | 'xmins'
@@ -698,6 +709,8 @@
     }, '10-GW SOLVE COMPLETE');
     const t = state.teamPlanner;
     if (t && (t.data?.paths || []).some(x => x.id === 'custom-solver')) {
+      state.tpTab = 'planner';
+      state.tpSubTab = 'solve_output';
       if (prevDraftId) {
         const drafts = getSavedDrafts();
         const found = drafts.find(d => d.id === prevDraftId);
@@ -812,17 +825,40 @@
     const score = Number(pp.score || 0);
     const ti = Number(p.transfers_in_event || 0);
     const to = Number(p.transfers_out_event || 0);
-    const net = ti - to;
+    const net = Number(pp.net ?? (ti - to));
     const slope = Math.max(-1, Math.min(1, (score ? score / 100 : net / 80000)));
     const pts = [0, 0.25, 0.52, 0.78, 1].map((t, i) => {
-      const y = 16 - slope * 11 * Math.pow(t, 0.85);
-      return `${2 + i * 16},${Math.max(2, Math.min(22, y)).toFixed(1)}`;
+      const y = 14 - slope * 9 * Math.pow(t, 0.85);
+      return `${2 + i * 13},${Math.max(2, Math.min(18, y)).toFixed(1)}`;
     });
-    const stroke = slope >= 0.15 ? 'var(--ds-mint, #34D399)' : (slope <= -0.15 ? '#FB7185' : 'var(--ds-text-muted, #94A3B8)');
-    return `<svg class="tp-spark" viewBox="0 0 68 24" width="68" height="24" aria-hidden="true">`
-      + `<line x1="0" y1="16" x2="68" y2="16" stroke="currentColor" stroke-opacity="0.18" stroke-dasharray="2 2"/>`
-      + `<polyline fill="none" stroke="${stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" points="${pts.join(' ')}"/>`
+    const stroke = slope >= 0.12 ? 'var(--ds-mint, #34D399)' : (slope <= -0.12 ? '#FB7185' : 'var(--ds-text-muted, #94A3B8)');
+    return `<svg class="tp-spark" viewBox="0 0 56 20" width="56" height="20" aria-hidden="true">`
+      + `<line x1="0" y1="14" x2="56" y2="14" stroke="currentColor" stroke-opacity="0.18" stroke-dasharray="2 2"/>`
+      + `<polyline fill="none" stroke="${stroke}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" points="${pts.join(' ')}"/>`
       + `</svg>`;
+  }
+
+  window.tpOptSortPrices = function (key) {
+    const o = optState();
+    if (o.pricesSortKey === key) o.pricesSortDir = -(o.pricesSortDir || -1);
+    else {
+      o.pricesSortKey = key;
+      o.pricesSortDir = -1;
+    }
+    renderPlanner();
+  };
+
+  function priceMetrics(p) {
+    const pp = p.price_pressure || {};
+    const ti = Number(p.transfers_in_event || 0);
+    const to = Number(p.transfers_out_event || 0);
+    const net = Number(pp.net ?? (ti - to));
+    const score = pp.score != null ? Number(pp.score) : Math.max(-150, Math.min(150, Math.round(net / 900)));
+    const label = String(pp.label || (score >= 90 ? 'HOT RISE' : score >= 40 ? 'RISE WATCH' : score <= -90 ? 'HOT FALL' : score <= -40 ? 'FALL WATCH' : 'STABLE')).toUpperCase();
+    const netTxt = Math.abs(net) >= 1000
+      ? `${net >= 0 ? '+' : ''}${(net / 1000).toFixed(1)}K`
+      : `${net >= 0 ? '+' : ''}${Math.round(net)}`;
+    return { net, score, label, netTxt };
   }
 
   function renderPricesSubtab() {
@@ -831,119 +867,364 @@
     const s = tpEffective();
     const q = (o.pricesQ || '').toLowerCase().trim();
     const ownedIds = new Set((s?.all_players || []).map(p => +p.id));
-    const source = o.pricesScope === 'all' ? (t?.data?.candidates || []) : (s?.all_players || []);
-    const rows = source.filter(p => !q || [p.name, p.team_short, p.position].join(' ').toLowerCase().includes(q))
-      .slice()
-      .sort((a, b) => {
-        const as = Math.abs(Number(a.price_pressure?.score || ((a.transfers_in_event || 0) - (a.transfers_out_event || 0)) / 1000));
-        const bs = Math.abs(Number(b.price_pressure?.score || ((b.transfers_in_event || 0) - (b.transfers_out_event || 0)) / 1000));
-        return bs - as;
-      })
-      .slice(0, 40);
+    const sortKey = o.pricesSortKey || 'pressure';
+    const sortDir = o.pricesSortDir || -1;
 
-    const body = rows.map(p => {
-      const pp = p.price_pressure || {};
-      const ti = Number(p.transfers_in_event || 0);
-      const to = Number(p.transfers_out_event || 0);
-      const net = Number(pp.net ?? (ti - to));
-      const pctRaw = pp.score != null ? Number(pp.score) : Math.max(-100, Math.min(100, Math.round(net / 900)));
-      const pctAbs = Math.min(100, Math.abs(pctRaw));
-      const dirCls = pctRaw >= 0 ? 'is-pos' : 'is-neg';
-      const netTxt = net >= 0 ? `+${Math.round(net / 100) / 10}k` : `${Math.round(net / 100) / 10}k`;
+    const sorter = (a, b) => {
+      const ma = priceMetrics(a);
+      const mb = priceMetrics(b);
+      let av = 0;
+      let bv = 0;
+      if (sortKey === '24h') {
+        av = ma.net;
+        bv = mb.net;
+      } else if (sortKey === 'outlook') {
+        av = ma.score;
+        bv = mb.score;
+      } else {
+        av = Math.abs(ma.score);
+        bv = Math.abs(mb.score);
+      }
+      if (av === bv) return Math.abs(mb.net) - Math.abs(ma.net);
+      return sortDir * (av - bv);
+    };
+
+    const renderRow = (p, showOwnedTag) => {
+      const m = priceMetrics(p);
+      const dirCls = m.score > 12 ? 'is-pos' : (m.score < -12 ? 'is-neg' : 'is-flat');
       const own = ownedIds.has(+p.id);
-      return `<tr class="${own ? 'is-owned' : ''}">`
-        + `<td><button type="button" class="tp-proj-player" onclick="mpProfile(${p.id},'optimization')">${imgTag(p, 'tp-mini-pic')}<span class="tp-proj-meta"><b>${optEsc(p.name)}</b><small>${badgeTag(p)}${optEsc(p.team_short)} · ${p.position} · ${money(p.price_tenths)}${own ? ' · Squad' : ''}</small></span></button></td>`
-        + `<td class="num">${p.selected_by_percent ?? '—'}%</td>`
-        + `<td class="num ${dirCls}"><b>${optEsc(netTxt)}</b></td>`
-        + `<td><div class="tp-prog-cell"><div class="tp-prog-track"><div class="tp-prog-fill ${dirCls}" style="width:${pctAbs}%"></div></div><span class="${dirCls}">${pctRaw >= 0 ? '+' : ''}${Math.round(pctRaw)}%</span></div></td>`
-        + `<td class="num">${renderPriceSparkline(p)}</td>`
+      const outlookCls = m.label.includes('RISE') ? 'is-rise' : (m.label.includes('FALL') ? 'is-fall' : 'is-flat');
+      return `<tr class="${own && showOwnedTag ? 'is-owned' : ''}" onclick="mpProfile(${p.id},'optimization')">`
+        + `<td><div class="tp-pr-player">${imgTag(p, 'tp-mini-pic')}<div class="tp-pr-meta"><b>${optEsc(p.name)}</b><small>${optEsc(p.team_short)} · ${optEsc(p.position)} · ${money(p.price_tenths)}${own && showOwnedTag ? ' · XI' : ''}</small></div></div></td>`
+        + `<td class="num tp-pr-flow"><div class="tp-pr-flowbox">${renderPriceSparkline(p)}<small class="${dirCls}">${optEsc(m.netTxt)}</small></div></td>`
+        + `<td class="num"><span class="tp-pr-pct ${dirCls}">${m.score >= 0 ? '+' : ''}${m.score.toFixed(1)}%</span></td>`
+        + `<td class="num"><span class="tp-pr-outlook ${outlookCls}">${optEsc(m.label)}</span></td>`
         + `</tr>`;
-    }).join('') || `<tr><td colspan="5" class="tp-empty-cell">No matching price movement records.</td></tr>`;
+    };
 
-    return `<div class="tp-prices-pane">`
-      + `<div class="tp-subtoolbar"><div class="tp-seg"><button type="button" class="${o.pricesScope === 'team' ? 'active' : ''}" onclick="state.tpOpt.pricesScope='team';renderPlanner()">My team</button><button type="button" class="${o.pricesScope === 'all' ? 'active' : ''}" onclick="state.tpOpt.pricesScope='all';renderPlanner()">All players</button></div><input id="tpPriceQ" class="input tp-sub-search" placeholder="Filter player or club…" value="${optEsc(o.pricesQ)}" oninput="state.tpOpt.pricesQ=this.value;renderPlanner()"></div>`
-      + `<div class="tpTableWrap tp-sub-table-wrap"><table class="tpTable"><thead><tr><th>Player</th><th class="num">Own</th><th class="num">24h</th><th>Progress</th><th class="num">Forecast</th></tr></thead><tbody>${body}</tbody></table></div>`
+    const squadList = (s?.all_players || []).slice().sort(sorter);
+    const posFilter = o.pricesPos || 'ALL';
+    const dirFilter = o.pricesDir || 'all';
+    const marketList = (t?.data?.candidates || [])
+      .filter(p => {
+        if (q && ![p.name, p.first_name, p.second_name, p.team_short, p.position].join(' ').toLowerCase().includes(q)) return false;
+        if (posFilter !== 'ALL' && p.position !== posFilter) return false;
+        const m = priceMetrics(p);
+        if (dirFilter === 'rise' && m.score <= 0) return false;
+        if (dirFilter === 'fall' && m.score >= 0) return false;
+        return true;
+      })
+      .slice()
+      .sort(sorter)
+      .slice(0, 45);
+
+    const thSort = (key, label) => `<button type="button" class="tp-thbtn ${sortKey === key ? 'is-sorted' : ''}" onclick="tpOptSortPrices('${key}')">${label}${sortKey === key ? (sortDir > 0 ? ' ↑' : ' ↓') : ' ⌄'}</button>`;
+
+    const squadBody = squadList.map(p => renderRow(p, false)).join('') || `<tr><td colspan="4" class="tp-empty-cell">NO SQUAD PRICE RECORDS.</td></tr>`;
+    const marketBody = marketList.map(p => renderRow(p, true)).join('') || `<tr><td colspan="4" class="tp-empty-cell">NO MATCHING MARKET MOVERS.</td></tr>`;
+
+    return `<div class="tp-prices-split">`
+      + `<div class="tp-pr-pane">`
+      + `<div class="tp-pr-head"><h4>MY SQUAD</h4><span class="tp-pr-sub">${squadList.length} PLAYERS</span></div>`
+      + `<div class="tpTableWrap tp-pr-wrap"><table class="tpTable tp-pr-table"><thead><tr><th>PLAYER</th><th class="num">${thSort('24h', 'FLOW')}</th><th class="num">${thSort('pressure', 'PRESSURE')}</th><th class="num">${thSort('outlook', 'OUTLOOK')}</th></tr></thead><tbody>${squadBody}</tbody></table></div>`
+      + `</div>`
+      + `<div class="tp-pr-pane">`
+      + `<div class="tp-pr-head"><h4>MARKET RADAR</h4><div class="tp-pr-tools"><input id="tpPriceQ" class="input tp-pr-search" placeholder="SEARCH PLAYER…" value="${optEsc(o.pricesQ)}" oninput="state.tpOpt.pricesQ=this.value;renderPlanner()"><button type="button" class="tp-pr-filtbtn ${o.pricesFilterOpen || posFilter !== 'ALL' || dirFilter !== 'all' ? 'active' : ''}" onclick="state.tpOpt.pricesFilterOpen=!state.tpOpt.pricesFilterOpen;renderPlanner()" title="Filter market" aria-label="Filter market"><svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 5h14M6 10h8M8 15h4"/></svg></button></div></div>`
+      + (o.pricesFilterOpen ? `<div class="tp-pr-filterbar"><div class="tp-seg">${['ALL', 'GK', 'DEF', 'MID', 'FWD'].map(pos => `<button type="button" class="${posFilter === pos ? 'active' : ''}" onclick="state.tpOpt.pricesPos='${pos}';renderPlanner()">${pos}</button>`).join('')}</div><div class="tp-seg">${[['all', 'ALL'], ['rise', 'RISERS'], ['fall', 'FALLERS']].map(([k, l]) => `<button type="button" class="${dirFilter === k ? 'active' : ''}" onclick="state.tpOpt.pricesDir='${k}';renderPlanner()">${l}</button>`).join('')}</div></div>` : '')
+      + `<div class="tpTableWrap tp-pr-wrap"><table class="tpTable tp-pr-table"><thead><tr><th>PLAYER</th><th class="num">${thSort('24h', 'FLOW')}</th><th class="num">${thSort('pressure', 'PRESSURE')}</th><th class="num">${thSort('outlook', 'OUTLOOK')}</th></tr></thead><tbody>${marketBody}</tbody></table></div>`
+      + `</div>`
       + `</div>`;
   }
 
-  function renderRiskSubtab() {
+  function playerEoPct(p, eoMap) {
+    const serverEo = eoMap && eoMap[String(p.id)];
+    if (serverEo != null && Number.isFinite(Number(serverEo))) return Number(serverEo);
+    if (typeof ownershipEoEstimate === 'function') return Number(ownershipEoEstimate(p)) || 0;
+    return Number(p.selected_by_percent || 0);
+  }
+
+  function playerRiskSwingPts(p, wi, isHorizon, weeksCount) {
+    const wks = p.weeks || [];
+    if (!isHorizon) return Number(wks[wi]?.xpts ?? p.next_xpts ?? 0);
+    let sum = 0;
+    for (let i = wi; i < Math.min(wks.length, wi + weeksCount); i++) {
+      sum += Number(wks[i]?.xpts || 0);
+    }
+    return sum;
+  }
+
+  function renderRiskSubtab(activeEntry) {
+    const o = optState();
     const t = state.teamPlanner;
     const p = tpPath();
     const s = tpEffective();
-    const mc = p?.mc_gw1;
+    const wi = t?.wi || 0;
+    const scope = o.riskScope === 'horizon' ? 'horizon' : 'gw';
+    const isHorizon = scope === 'horizon';
+    const baselineMode = o.riskBaseline === 'current' ? 'current' : 'field';
+    const weeks = activeEntry?.weeks || p?.weeks || [];
+    const curW = weeks[wi] || s || {};
+    const gwNum = curW.gw || s?.gw || '';
+    const horizonLen = Math.max(1, weeks.length - wi);
+    const eoMap = t?.data?.eo_map || {};
+
+    const baseWeeks = (t?.data?.paths?.[0]?.weeks) || [];
+    const baseCurW = baseWeeks[wi] || {};
+    const baseOwnedMap = new Map();
+    if (baselineMode === 'current') {
+      (baseCurW.starters || []).forEach(bp => baseOwnedMap.set(+bp.id, +bp.id === +baseCurW.captain_id ? 200 : 100));
+    }
+
     const allSq = s?.all_players || [];
     const ownedIds = new Set(allSq.map(x => +x.id));
-    const risks = allSq.slice().sort((a, b) => {
-      const as = (a.status && a.status !== 'a' ? -100 : 0) + (+a.xmins ?? 90);
-      const bs = (b.status && b.status !== 'a' ? -100 : 0) + (+b.xmins ?? 90);
-      return as - bs;
-    });
-    const flagRows = risks.map(x => {
-      const xm = Math.round(Number(x.xmins ?? 90));
-      const isFlagged = Boolean(x.status && x.status !== 'a');
-      const badgeText = isFlagged
-        ? String(x.status === 'i' ? 'INJURED' : x.status === 's' ? 'SUSPENDED' : x.status === 'u' ? 'UNAVAIL' : 'DOUBT')
-        : (xm < 70 ? `ROTATION · ${xm}'` : `FIT · ${xm}'`);
-      const badgeCls = isFlagged ? 'is-danger' : (xm < 70 ? 'is-warn' : 'is-ok');
-      return `<button type="button" class="tp-flag-row" onclick="mpProfile(${x.id},'optimization')" title="${optEsc(x.news || `${xm}' EXPECTED`)}">`
-        + `${imgTag(x, 'tp-mini-pic')}`
-        + `<div class="tp-flag-info"><b>${optEsc(x.name)}</b><small>${optEsc(x.team_short)} | ${xm}' · ${optEsc(x.position)}</small></div>`
-        + `<span class="tp-risk-badge ${badgeCls}">${optEsc(badgeText)}</span>`
-        + `</button>`;
-    }).join('');
+    const starterIds = new Set((s?.starters || []).map(x => +x.id));
+    const capId = +(s?.captain_id || 0);
+    const viceId = +(s?.vice_id || 0);
 
-    const wi = t?.wi || 0;
-    const fieldThreats = (t?.data?.candidates || [])
+    const diffItems = allSq.map(x => {
+      const isStarter = starterIds.has(+x.id);
+      const isCap = +x.id === capId;
+      const isVice = +x.id === viceId;
+      const myEo = isCap ? 200 : (isStarter ? 100 : 0);
+      const refEo = baselineMode === 'current'
+        ? (baseOwnedMap.get(+x.id) || 0)
+        : playerEoPct(x, eoMap);
+      const netEo = myEo - refEo;
+      const xp = playerRiskSwingPts(x, wi, isHorizon, horizonLen);
+      const swing = Math.abs(netEo / 100) * xp;
+      return { p: x, eo: playerEoPct(x, eoMap), refEo, netEo, swing, isCap, isVice, isBench: !isStarter };
+    })
+      .filter(it => it.netEo >= 0 || !it.isBench)
+      .sort((a, b) => (o.riskDiffSortDir || -1) * (a.swing - b.swing));
+
+    const maxDiffNet = Math.max(25, ...diffItems.map(x => Math.abs(x.netEo)));
+    const diffRows = diffItems.map(it => {
+      const x = it.p;
+      const tag = it.isCap ? '<span class="tp-rk-tag is-c">C</span>' : (it.isVice ? '<span class="tp-rk-tag is-v">V</span>' : (it.isBench ? '<span class="tp-rk-tag is-b">BENCH</span>' : ''));
+      const barPct = Math.min(100, Math.round((Math.abs(it.netEo) / maxDiffNet) * 100));
+      const netSign = it.netEo >= 0 ? '+' : '';
+      return `<button type="button" class="tp-rk-row" onclick="mpProfile(${x.id},'optimization')">`
+        + `<div class="tp-rk-p">${imgTag(x, 'tp-mini-pic')}<div class="tp-rk-meta"><b>${optEsc(x.name)}${tag}</b><small>${optEsc(x.team_short)} · ${optEsc(x.position)} · EO ${Math.round(it.eo)}%</small></div></div>`
+        + `<div class="tp-rk-net"><div class="tp-rk-track"><div class="tp-rk-bar is-pos" style="width:${barPct}%"></div></div><span class="${it.netEo >= 0 ? 'is-pos' : 'is-neg'}">${netSign}${Math.round(it.netEo)}%</span></div>`
+        + `<div class="tp-rk-swing">±${it.swing.toFixed(1)}</div>`
+        + `</button>`;
+    }).join('') || `<p class="tp-empty-cell">NO DIFFERENTIAL DATA AVAILABLE.</p>`;
+
+    const threatItems = (t?.data?.candidates || [])
       .filter(c => !ownedIds.has(+c.id))
       .map(c => {
-        const ownPct = Number(c.selected_by_percent || 0);
-        const eo = typeof ownershipEoEstimate === 'function' ? Number(ownershipEoEstimate(c)) : ownPct;
-        const gwXp = Number(c.weeks?.[wi]?.xpts ?? c.next_xpts ?? 0);
-        const threat = (eo / 100) * gwXp;
-        return { p: c, eo, gwXp, threat };
+        const eo = playerEoPct(c, eoMap);
+        const refEo = baselineMode === 'current' ? (baseOwnedMap.get(+c.id) || eo * 0.5) : eo;
+        const netEo = -refEo;
+        const xp = playerRiskSwingPts(c, wi, isHorizon, horizonLen);
+        const swing = (Math.abs(netEo) / 100) * xp;
+        return { p: c, eo, netEo, swing };
       })
-      .sort((a, b) => b.threat - a.threat)
-      .slice(0, 12);
+      .filter(it => it.swing >= 0.05)
+      .sort((a, b) => (o.riskThreatSortDir || -1) * (a.swing - b.swing))
+      .slice(0, 18);
 
-    const threatRows = fieldThreats.map(({ p: fp, eo, gwXp, threat }) =>
-      `<button type="button" class="tp-flag-row" onclick="mpProfile(${fp.id},'optimization')">`
-      + `${imgTag(fp, 'tp-mini-pic')}`
-      + `<div class="tp-flag-info"><b>${optEsc(fp.name)}</b><small>${optEsc(fp.team_short)} · ${optEsc(fp.position)} | EO ${Math.round(eo)}% · ${gwXp.toFixed(1)} XP</small></div>`
-      + `<span class="tp-threat-val"><b>${threat.toFixed(1)}</b><small>THREAT</small></span>`
-      + `</button>`
-    ).join('');
+    const maxThreatNet = Math.max(25, ...threatItems.map(x => Math.abs(x.netEo)));
+    const threatRows = threatItems.map(it => {
+      const fp = it.p;
+      const barPct = Math.min(100, Math.round((Math.abs(it.netEo) / maxThreatNet) * 100));
+      return `<button type="button" class="tp-rk-row" onclick="mpProfile(${fp.id},'optimization')">`
+        + `<div class="tp-rk-p">${imgTag(fp, 'tp-mini-pic')}<div class="tp-rk-meta"><b>${optEsc(fp.name)}</b><small>${optEsc(fp.team_short)} · ${optEsc(fp.position)} · EO ${Math.round(it.eo)}%</small></div></div>`
+        + `<div class="tp-rk-net"><div class="tp-rk-track"><div class="tp-rk-bar is-neg" style="width:${barPct}%"></div></div><span class="is-neg">${Math.round(it.netEo)}%</span></div>`
+        + `<div class="tp-rk-swing">±${it.swing.toFixed(1)}</div>`
+        + `</button>`;
+    }).join('') || `<p class="tp-empty-cell">NO HIGH-EO FIELD THREATS DETECTED.</p>`;
 
-    const evVal = Number(p?.total_decision_value || 0);
-    const evStr = `${evVal >= 0 ? '+' : ''}${evVal.toFixed(1)}`;
-    const activePct = Math.round(Number(p?.active_gw_pct || 0));
-    const movesCount = Math.round(Number(p?.total_transfers || 0));
-    const revCount = Math.round(Number(p?.reversals || 0));
-    const rangeStr = mc && mc.p10 != null && mc.p90 != null
-      ? `${Number(mc.p10).toFixed(1)}–${Number(mc.p90).toFixed(1)}`
-      : '—';
-    const p70Str = mc && mc.p70plus != null ? `${Math.round(Number(mc.p70plus) * 100)}% 70+` : 'P10–P90';
+    const mc = p?.mc_gw1;
+    const gwEv = Number(curW.score_net ?? curW.score ?? 0);
+    const gwSd = mc && mc.std != null ? Number(mc.std) : Math.sqrt(Math.max(4, gwEv * 1.15));
+    const horEv = Number(activeEntry?.evalScore ?? p?.horizon_score ?? 0);
+    const horSd = p?.horizon_std != null ? Number(p.horizon_std) : Number(activeEntry?.relRisk ?? Math.max(gwSd, gwSd * Math.sqrt(Math.max(1, weeks.length) * 0.45)));
+    const mode = String(optSolverCfg().rank_mode || p?.style || 'balanced').toLowerCase();
+    const stanceLabel = mode === 'protect' || mode === 'safe'
+      ? 'SHIELD'
+      : (mode === 'chase' || mode === 'upside' ? 'ATTACKING' : 'BALANCED');
+    const activeCell = mode === 'protect' || mode === 'safe' ? 3 : (mode === 'chase' || mode === 'upside' ? 7 : 5);
+    const stanceNote = `GW${gwNum}: ${p?.label || 'VORTEX XI'}`;
+
+    const spectrumHtml = Array.from({ length: 11 }, (_, idx) => {
+      const cls = idx === activeCell ? 'is-active' : (idx < 4 ? 'is-low' : (idx > 6 ? 'is-high' : 'is-mid'));
+      return `<span class="tp-rk-tick ${cls}"></span>`;
+    }).join('');
+
+    const eoLabel = isHorizon ? 'HORIZON NET EO' : `GW${gwNum} NET EO`;
 
     return `<div class="tp-risk-panel">`
-      + `<div class="tp-risk-grid">`
-      + `<div class="tp-risk-stat"><span class="tp-rk-top">10-GW EV</span><b class="tp-rk-val ${evVal >= 0 ? 'is-pos' : 'is-neg'}">${evStr}</b><small class="tp-rk-sub">NET GAIN</small></div>`
-      + `<div class="tp-risk-stat"><span class="tp-rk-top">ACTIVE</span><b class="tp-rk-val">${activePct}%</b><small class="tp-rk-sub">${movesCount} MOVES</small></div>`
-      + `<div class="tp-risk-stat"><span class="tp-rk-top">CHURN</span><b class="tp-rk-val">${revCount}</b><small class="tp-rk-sub">REVERSALS</small></div>`
-      + `<div class="tp-risk-stat"><span class="tp-rk-top">GW+1</span><b class="tp-rk-val tp-rk-range">${rangeStr}</b><small class="tp-rk-sub">${p70Str}</small></div>`
+      + `<div class="tp-rk-benchbar">`
+      + `<div class="tp-rk-bench-left">`
+      + `<select class="input tp-rk-sel" aria-label="Risk comparison baseline" onchange="state.tpOpt.riskBaseline=this.value;renderPlanner()">`
+      + `<option value="field" ${baselineMode === 'field' ? 'selected' : ''}>VS FIELD EO</option>`
+      + `<option value="current" ${baselineMode === 'current' ? 'selected' : ''}>VS CURRENT XI</option>`
+      + `</select>`
+      + `<div class="tp-rk-kpis">`
+      + `<div class="tp-rk-krow"><span>GW${gwNum}</span><b>${gwEv.toFixed(1)}</b><small>EV</small><span class="tp-rk-dot">·</span><b>±${gwSd.toFixed(1)}</b><small>SD</small></div>`
+      + `<div class="tp-rk-krow"><span>HORIZON</span><b>${horEv.toFixed(1)}</b><small>VORTEX</small><span class="tp-rk-dot">·</span><b>±${horSd.toFixed(1)}</b><small>SD</small></div>`
       + `</div>`
-      + `<div class="tp-risk-split">`
-      + `<div class="tp-risk-section"><h4>MIN | AVA | RISK</h4><div class="tp-flag-list">${flagRows}</div></div>`
-      + `<div class="tp-risk-section"><h4>THREATS</h4><div class="tp-flag-list">${threatRows || '<p class="tiny">NO HIGH-EO THREATS DETECTED.</p>'}</div></div>`
+      + `</div>`
+      + `<div class="tp-rk-bench-right">`
+      + `<div class="tp-seg tp-rk-scope"><button type="button" class="${!isHorizon ? 'active' : ''}" onclick="state.tpOpt.riskScope='gw';renderPlanner()">GW${gwNum}</button><button type="button" class="${isHorizon ? 'active' : ''}" onclick="state.tpOpt.riskScope='horizon';renderPlanner()">HORIZON</button></div>`
+      + `<div class="tp-rk-stance"><div class="tp-rk-stance-txt"><b>${stanceLabel}</b><small>${optEsc(stanceNote)}</small></div><div class="tp-rk-spectrum" aria-label="Risk stance">${spectrumHtml}</div></div>`
+      + `</div>`
+      + `</div>`
+      + `<div class="tp-risk-split tp-rk-split2">`
+      + `<div class="tp-risk-section tp-rk-col">`
+      + `<div class="tp-rk-colhead"><h4>SQUAD DIFFERENTIALS <span>(${diffItems.length})</span></h4></div>`
+      + `<div class="tp-rk-tblhead"><span>PLAYER</span><span>${eoLabel}</span><button type="button" class="tp-thbtn is-sorted" onclick="state.tpOpt.riskDiffSortDir=-(state.tpOpt.riskDiffSortDir||-1);renderPlanner()">SWING ${(o.riskDiffSortDir || -1) > 0 ? '↑' : '↓'}</button></div>`
+      + `<div class="tp-rk-list">${diffRows}</div>`
+      + `</div>`
+      + `<div class="tp-risk-section tp-rk-col">`
+      + `<div class="tp-rk-colhead"><h4>FIELD THREATS <span>(${threatItems.length})</span></h4></div>`
+      + `<div class="tp-rk-tblhead"><span>PLAYER</span><span>${eoLabel}</span><button type="button" class="tp-thbtn is-sorted" onclick="state.tpOpt.riskThreatSortDir=-(state.tpOpt.riskThreatSortDir||-1);renderPlanner()">SWING ${(o.riskThreatSortDir || -1) > 0 ? '↑' : '↓'}</button></div>`
+      + `<div class="tp-rk-list">${threatRows}</div>`
+      + `</div>`
       + `</div></div>`;
+  }
+
+  window.tpOptApplyRouteToDraft = function (pathId, explicitTarget = null) {
+    const t = state.teamPlanner;
+    if (!t || state.tpRun) return;
+    const o = optState();
+    const paths = t.data?.paths || [];
+    const chosen = paths.find(x => x.id === pathId);
+    if (!chosen) return;
+    let drafts = getSavedDrafts();
+    let target = explicitTarget || o.solveTargetDraft || 'auto';
+    if (target === 'auto') {
+      target = o.activeDraftId || (drafts[0]?.id || 'new');
+    }
+    if (target === 'new' || !drafts.some(d => d.id === target)) {
+      const idx = drafts.length + 1;
+      const item = {
+        id: 'draft-' + Date.now(),
+        name: `DRAFT ${idx}`,
+        savedAt: Date.now(),
+        selected: chosen.id,
+        manual: {},
+        chipPlan: tpClone(o.chipPlan || {}),
+      };
+      drafts.push(item);
+      putSavedDrafts(drafts.slice(0, 12));
+      o.activeDraftId = item.id;
+      o.solveTargetDraft = item.id;
+      t.selected = chosen.id;
+      t.manual = {};
+      tpSave();
+      toast(`APPLIED TO ${item.name}`);
+      renderPlanner();
+      return;
+    }
+    const found = drafts.find(d => d.id === target);
+    found.selected = chosen.id;
+    found.manual = {};
+    found.savedAt = Date.now();
+    found.chipPlan = tpClone(o.chipPlan || {});
+    putSavedDrafts(drafts);
+    o.activeDraftId = found.id;
+    t.selected = chosen.id;
+    t.manual = {};
+    tpSave();
+    toast(`APPLIED TO ${String(found.name || 'DRAFT').toUpperCase()}`);
+    renderPlanner();
+  };
+
+  function renderSolveOutputSubtab() {
+    const t = state.teamPlanner;
+    const o = optState();
+    const cfg = optSolverCfg();
+    const paths = t?.data?.paths || [];
+    const basePath = paths.find(x => x.id === 'baseline') || paths[0];
+    const drafts = getSavedDrafts();
+    const activeDraft = drafts.find(d => d.id === o.activeDraftId);
+    const baseLabel = activeDraft ? String(activeDraft.name || 'DRAFT').toUpperCase() : 'CURRENT TEAM';
+    const gw0 = basePath?.weeks?.[0]?.gw || state.gw || '';
+    const depth = cfg.transfer_depth || cfg.horizon || 10;
+    const stanceTxt = cfg.rank_mode === 'protect' ? 'SHIELD' : (cfg.rank_mode === 'chase' ? 'AGGRESSIVE' : 'BALANCED');
+    const gamma = Math.max(0.75, Math.min(0.98, +cfg.gamma || 0.90));
+
+    const solvedCandidates = paths.filter(x => x.id !== 'baseline');
+    const baseEval = (basePath?.weeks || []).reduce((a, w, wi) => a + (+w.score_net || 0) * Math.pow(gamma, wi), 0);
+
+    // Resolve default apply target draft label matching buildDraftMatrixEntries()
+    const hasSolvedRow = !!(o.showSolvedRow && paths.some(x => x.id === 'custom-solver'));
+    const solvedOffset = hasSolvedRow ? 1 : 0;
+    let targetDraftId = o.solveTargetDraft || 'auto';
+    if (targetDraftId === 'auto') targetDraftId = activeDraft?.id || drafts[0]?.id || 'new';
+    const targetDraftIdx = drafts.findIndex(d => d.id === targetDraftId);
+    const targetLetter = targetDraftIdx >= 0
+      ? String.fromCharCode(66 + solvedOffset + targetDraftIdx)
+      : String.fromCharCode(66 + solvedOffset + drafts.length);
+
+    const routeRowsHtml = solvedCandidates.map((path, idx) => {
+      const weeks = path.weeks || [];
+      const evalScore = weeks.reduce((a, w, wi) => a + (+w.score_net || 0) * Math.pow(gamma, wi), 0);
+      const delta = evalScore - baseEval;
+      const mc = path.mc_gw1;
+      const relRisk = path.horizon_std != null
+        ? Number(path.horizon_std)
+        : (mc && mc.p90 != null && mc.p10 != null ? Math.max(4.0, (Number(mc.p90) - Number(mc.p10)) / 2) : 15.6);
+
+      const firstWk = weeks[0] || {};
+      const firstMoves = firstWk.transfers || [];
+      const firstHtml = firstMoves.length
+        ? firstMoves.map(m => `<span class="tp-so-pair"><b class="tp-out">${optEsc(m.out)}</b><span class="tp-arrow">→</span><b class="tp-in">${optEsc(m.in)}</b></span>`).join(', ')
+        : `<b class="tp-so-roll">${firstWk.active_chip ? `${firstWk.active_chip} ACTIVE` : 'ROLL TRANSFER'}</b>`;
+
+      const laterSteps = weeks.slice(1).filter(w => (w.transfers || []).length > 0 || w.active_chip);
+      const laterLine = laterSteps.slice(0, 3).map(w => {
+        const mTxt = (w.transfers || []).length
+          ? w.transfers.map(m => `${m.out} → ${m.in}`).join(', ')
+          : `${w.active_chip} CHIP`;
+        return `<span class="tp-so-later-step"><b>GW${w.gw}</b> ${optEsc(mTxt)}</span>`;
+      }).join(' · ');
+
+      const isExp = !!o.solveExpanded?.[path.id];
+      const timelineHtml = isExp
+        ? `<tr class="tp-so-detail-row"><td colspan="5"><div class="tp-so-timeline">${weeks.map(w => {
+            const ms = w.transfers || [];
+            const act = ms.length
+              ? ms.map(m => `<span class="tp-out">${optEsc(m.out)}</span> → <span class="tp-in">${optEsc(m.in)}</span>`).join(', ')
+              : (w.active_chip ? `${w.active_chip} ACTIVE` : 'ROLL TRANSFER');
+            return `<div class="tp-so-tl-item"><b>GW${w.gw}</b><span>${act}</span><small>${(+w.score_net || 0).toFixed(1)} XP · FT ${w.ft_before}→${w.ft_after} · ${money(w.bank)}</small></div>`;
+          }).join('')}</div></td></tr>`
+        : '';
+
+      return `<tr class="tp-so-row">`
+        + `<td class="tp-so-rank"><button type="button" class="tp-so-exp" onclick="state.tpOpt.solveExpanded['${optEsc(path.id)}']=!state.tpOpt.solveExpanded['${optEsc(path.id)}'];renderPlanner()" aria-expanded="${isExp}" title="Toggle route timeline"><span>${isExp ? '⌄' : '›'}</span><b>${idx + 1}</b></button></td>`
+        + `<td class="tp-so-path">`
+        + `<div class="tp-so-mainline"><span class="tp-so-gw">GW${firstWk.gw || gw0}</span><span class="tp-so-sep">|</span><div class="tp-so-moves">${firstHtml}</div><span class="tp-so-tag">${optEsc(path.label)}</span></div>`
+        + (laterLine ? `<div class="tp-so-subline">${laterLine}</div>` : `<div class="tp-so-subline">NO FOLLOW-UP MOVES SCHEDULED</div>`)
+        + `</td>`
+        + `<td class="num tp-so-eval"><b>${evalScore.toFixed(1)}</b><small class="${delta >= 0 ? 'is-pos' : 'is-neg'}">${delta >= 0 ? '+' : ''}${delta.toFixed(1)}</small></td>`
+        + `<td class="num tp-so-risk">±${relRisk.toFixed(1)}</td>`
+        + `<td class="num tp-so-save"><div class="tp-so-applygrp"><button type="button" class="tp-so-applybtn" onclick="tpOptApplyRouteToDraft('${optEsc(path.id)}')">APPLY TO ${targetLetter}</button><select class="tp-so-applysel" aria-label="Choose target draft" onchange="state.tpOpt.solveTargetDraft=this.value;if(this.value!=='__pick')tpOptApplyRouteToDraft('${optEsc(path.id)}',this.value)"><option value="__pick" selected>▾</option>${drafts.map((d, di) => `<option value="${optEsc(d.id)}">DRAFT ${String.fromCharCode(66 + solvedOffset + di)} (${optEsc(d.name)})</option>`).join('')}<option value="new">+ NEW DRAFT</option></select></div></td>`
+        + `</tr>`
+        + timelineHtml;
+    }).join('');
+
+    const emptyNotice = !solvedCandidates.length
+      ? `<div class="tp-so-empty"><p>RUN THE VORTEX SOLVER TO GENERATE RANKED MULTI-GW TRANSFER ROUTES.</p><button type="button" class="tp-act-solve" onclick="tpRunCustomSolver()"><span>&gt;_</span> RUN SOLVE NOW</button></div>`
+      : `<div class="tpTableWrap tp-so-wrap"><table class="tpTable tp-so-table"><thead><tr><th>#</th><th>SUGGESTED ROUTE</th><th class="num">VORTEX</th><th class="num">RISK</th><th class="num">SAVE TO DRAFT</th></tr></thead><tbody>${routeRowsHtml}</tbody></table></div>`;
+
+    return `<div class="tp-solve-pane">`
+      + `<div class="tp-so-head">`
+      + `<div class="tp-so-meta"><span>FROM <b>GW${gw0}</b></span><span>·</span><span>BASE: <b>${optEsc(baseLabel)}</b></span><span>·</span><span>STANCE: <b>${stanceTxt}</b></span><span>·</span><span>${depth}-GW DEPTH</span><span>·</span><button type="button" class="tp-so-settings-link" onclick="tpSetTab('solver')">SOLVER SETTINGS →</button></div>`
+      + `<div class="tp-so-note"><span class="tp-so-dot" aria-hidden="true"></span><span>PREVIEW ROUTES · APPLY TO SAVE INTO A DRAFT</span></div>`
+      + `</div>`
+      + emptyNotice
+      + `</div>`;
   }
 
   function renderTransfersSubtab(activeEntry) {
     const t = state.teamPlanner;
     const byId = id => tpPlayerById(id);
     const weeks = activeEntry?.weeks || [];
-    const totalMoves = weeks.reduce((acc, w) => acc + ((w.transfers || []).length) + (w.active_chip ? 1 : 0), 0);
-
-    if (totalMoves === 0) {
-      return `<div class="tp-empty-transfers"><p>NO PLANNED TRANSFERS IN THIS VIEW.</p></div>`;
+    if (!weeks.length) {
+      return `<div class="tp-empty-transfers"><p>NO GAMEWEEK SCHEDULE AVAILABLE.</p></div>`;
     }
 
     const baseWeeks = t.data?.paths?.[0]?.weeks || [];
@@ -956,16 +1237,18 @@
         ? ms.map(m => {
             const po = byId(m.out_id) || { id: m.out_id, name: m.out };
             const pi = byId(m.in_id) || { id: m.in_id, name: m.in };
-            return `<div class="tp-move-chip">${imgTag(po, 'tp-micro-pic')}<span class="tp-out">${optEsc(m.out)}</span><span class="tp-arrow">→</span>${imgTag(pi, 'tp-micro-pic')}<span class="tp-in">${optEsc(m.in)}</span></div>`;
+            return `<span class="tp-move-chip">${imgTag(po, 'tp-micro-pic')}<span class="tp-out">${optEsc(m.out)}</span><span class="tp-arrow">→</span>${imgTag(pi, 'tp-micro-pic')}<span class="tp-in">${optEsc(m.in)}</span></span>`;
           }).join('')
-        : `<span class="tp-roll-pill">${chip === 'WC' ? 'WILDCARD SQUAD ACTIVE' : (chip === 'FH' ? 'FREE HIT SQUAD ACTIVE' : (chip ? `${CHIP_LABELS[chip] || chip} ACTIVE` : 'ROLL TRANSFER'))}</span>`;
-      return `<button type="button" class="tpRec ${i === t.wi ? 'active' : ''}" onclick="tpGoWeek(${i})">`
-        + `<div class="tp-rec-gw"><b>GW${w.gw}</b>${chip ? `<span class="tp-chip-tag">${chip}</span>` : ''}<small>${(+w.score_net || 0).toFixed(1)} XP</small></div>`
-        + `<div class="tp-rec-main"><div class="tp-rec-moves">${movesHtml}</div><small class="tp-rec-meta">FT ${w.ft_before}→${w.ft_after} · ${money(w.bank)} ITB${w.hits ? ` · <b class="tp-hit-txt">-${w.hits * 4} HIT</b>` : ''}</small></div>`
-        + `<div class="tp-rec-cum ${cum >= 0 ? 'is-pos' : 'is-neg'}"><b>${cum >= 0 ? '+' : ''}${cum.toFixed(1)}</b><small>VS HOLD</small></div>`
+        : `<span class="tp-roll-pill">${chip === 'WC' ? 'WILDCARD ACTIVE' : (chip === 'FH' ? 'FREE HIT ACTIVE' : (chip ? `${CHIP_LABELS[chip] || chip} ACTIVE` : 'ROLL TRANSFER'))}</span>`;
+      const metaHtml = `FT ${w.ft_before}→${w.ft_after} · ${money(w.bank)} ITB${w.hits ? ` · <b class="tp-hit-txt">-${w.hits * 4} HIT</b>` : ''}`;
+      return `<button type="button" class="tpRec tpRec-1line ${i === t.wi ? 'active' : ''}" onclick="tpGoWeek(${i})">`
+        + `<span class="tp-rec-gw-1"><b>GW ${w.gw}</b>${chip ? `<em class="tp-chip-tag">${chip}</em>` : ''}<small>${(+w.score_net || 0).toFixed(1)} XP</small></span>`
+        + `<span class="tp-rec-act-1">${movesHtml}</span>`
+        + `<span class="tp-rec-meta-1">${metaHtml}</span>`
+        + `<span class="tp-rec-cum-1 ${cum >= 0 ? 'is-pos' : 'is-neg'}"><b>${cum >= 0 ? '+' : ''}${cum.toFixed(1)}</b><small>HOLD</small></span>`
         + `</button>`;
     }).join('');
-    return `<div class="tp-rec-list">${rows}</div>`;
+    return `<div class="tp-rec-list tp-rec-zebra">${rows}</div>`;
   }
 
   function buildDraftMatrixEntries() {
@@ -1118,8 +1401,8 @@
 
     const subTabs = `<div class="tp-lower-head">`
       + `<div class="tp-lower-tabs" role="tablist">`
-      + [['transfers', 'TRANSFERS'], ['prices', 'PRICES'], ['risk', 'RISK']].map(([k, l]) =>
-          `<button type="button" role="tab" aria-selected="${sub === k}" class="${sub === k ? 'active' : ''}" onclick="tpSetSubTab('${k}')">${l}</button>`
+      + [['transfers', 'TRANSFERS'], ['prices', 'PRICES'], ['risk', 'RISK'], ['solve_output', 'SOLVER OUTPUT']].map(([k, l]) =>
+          `<button type="button" role="tab" aria-selected="${sub === k}" class="${sub === k ? 'active' : ''} ${k === 'solve_output' ? 'tp-tab-solveout' : ''}" onclick="tpSetSubTab('${k}')">${l}</button>`
         ).join('')
       + `</div>`
       + `<button type="button" class="tp-expand-btn" onclick="state.tpOpt.expandLower=!state.tpOpt.expandLower;renderPlanner()" title="${o.expandLower ? 'RESTORE SPLIT HEIGHT' : 'EXPAND DETAILS'}" aria-label="Toggle expand panel">⤢</button>`
@@ -1127,7 +1410,9 @@
 
     const subBody = sub === 'transfers'
       ? renderTransfersSubtab(activeEntry)
-      : (sub === 'prices' ? renderPricesSubtab() : renderRiskSubtab());
+      : (sub === 'prices'
+        ? renderPricesSubtab()
+        : (sub === 'solve_output' ? renderSolveOutputSubtab() : renderRiskSubtab(activeEntry)));
 
     const lowerCard = `<div class="tp-card tp-lower-card ${o.expandLower ? 'is-expanded' : ''}">`
       + subTabs
