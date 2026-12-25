@@ -58,6 +58,13 @@ LAST_GOOD_CANDIDATE_INPUTS = None
 LAST_GOOD_TEAM_INPUTS = None
 _CANDIDATE_LOCK = threading.Lock()
 _TEAM_LOCK = threading.Lock()
+_FAST_TTL_SECONDS = 120.0
+_HEAD_SHA_CACHE = {'sha': None, 'checked_at': 0.0}
+_INPUTS_BY_SHA = {}
+_SCENARIOS_BY_SHA = {}
+_CANDIDATE_MEM_CACHE = None
+_TEAM_MEM_CACHE = None
+_TEAM_ROWS_MEM_CACHE = None
 RULED_OUT_STATUS = frozenset({'i', 's', 'u'})
 CACHE_DIR = Path(os.environ.get('VORTEX_FPL_DATA_CACHE', '/tmp/vortex-fpl-data-cache'))
 ARCHIVE = 'independent_data/archive/latest.json.gz'
@@ -220,9 +227,16 @@ def load_scenarios(source_ref, fetch=_get):
     """Read scenarios.json from the same hub commit. Missing files fall back cleanly."""
     if not re.fullmatch(r'[0-9a-f]{40}', source_ref or ''):
         return None
+    if fetch is _get and source_ref in _SCENARIOS_BY_SHA:
+        return _SCENARIOS_BY_SHA[source_ref]
     url = 'https://raw.githubusercontent.com/' + REPOSITORY + '/' + source_ref + '/' + SCENARIOS
     try:
-        return validate_scenarios(_json(fetch(url, MAX_SCENARIOS_BYTES), MAX_SCENARIOS_BYTES))
+        doc = validate_scenarios(_json(fetch(url, MAX_SCENARIOS_BYTES), MAX_SCENARIOS_BYTES))
+        if fetch is _get:
+            if len(_SCENARIOS_BY_SHA) > 4:
+                _SCENARIOS_BY_SHA.clear()
+            _SCENARIOS_BY_SHA[source_ref] = doc
+        return doc
     except (OSError, ValueError, TypeError, KeyError):
         return None
 
@@ -239,25 +253,49 @@ def published_player_rows(forecast):
             out[row['player_id'], row['gameweek']] = row
     return out
 
+def _head_sha(fetch=_get):
+    now_m = time.monotonic()
+    if fetch is _get and _HEAD_SHA_CACHE['sha'] and (now_m - _HEAD_SHA_CACHE['checked_at']) < _FAST_TTL_SECONDS:
+        return _HEAD_SHA_CACHE['sha']
+    ref = _json(fetch('https://api.github.com/repos/' + REPOSITORY + '/git/ref/heads/main', MAX_GITHUB_JSON_BYTES), MAX_GITHUB_JSON_BYTES)
+    sha = ref['object']['sha']
+    if ref['ref'] != 'refs/heads/main' or ref['object']['type'] != 'commit' or not re.fullmatch(r'[0-9a-f]{40}', sha):
+        raise ValueError('Invalid canonical Git ref')
+    if fetch is _get:
+        _HEAD_SHA_CACHE['sha'] = sha
+        _HEAD_SHA_CACHE['checked_at'] = now_m
+    return sha
+
 def fetch_inputs_at(sha, fetch=_get, *, include_archive=True):
     """Fetch one immutable hub commit."""
     if not re.fullmatch(r'[0-9a-f]{40}', sha or ''):
         raise ValueError('Invalid canonical Git ref')
+    if fetch is _get:
+        cached = _INPUTS_BY_SHA.get(sha)
+        if cached and (not include_archive or cached.get('archive') is not None or cached['forecast_receipt'].get('planning_history')):
+            return cached
+        for kind in ('candidate', 'team'):
+            disk = load_last_good(kind)
+            if disk and disk.get('source_ref') == sha:
+                if not include_archive or disk.get('archive') is not None or disk['forecast_receipt'].get('planning_history'):
+                    _INPUTS_BY_SHA.clear()
+                    _INPUTS_BY_SHA[sha] = disk
+                    return disk
     base = 'https://raw.githubusercontent.com/' + REPOSITORY + '/' + sha + '/'
     result = dict(source_ref=sha, forecast=fetch(base+FORECAST, MAX_FORECAST_COMPRESSED_BYTES),
                   forecast_receipt=_json(fetch(base+FORECAST_RECEIPT, MAX_RECEIPT_BYTES), MAX_RECEIPT_BYTES))
     if include_archive and not result['forecast_receipt'].get('planning_history'):
         result.update(archive=fetch(base+ARCHIVE, MAX_ARCHIVE_COMPRESSED_BYTES),
                       archive_receipt=_json(fetch(base+ARCHIVE_RECEIPT, MAX_RECEIPT_BYTES), MAX_RECEIPT_BYTES))
+    if fetch is _get:
+        _INPUTS_BY_SHA.clear()
+        _INPUTS_BY_SHA[sha] = result
     return result
 
 
 def fetch_inputs(fetch=_get, *, include_archive=True):
     """Resolve one hub commit; fetch player history only for player replay."""
-    ref = _json(fetch('https://api.github.com/repos/' + REPOSITORY + '/git/ref/heads/main', MAX_GITHUB_JSON_BYTES), MAX_GITHUB_JSON_BYTES)
-    sha = ref['object']['sha']
-    if ref['ref'] != 'refs/heads/main' or ref['object']['type'] != 'commit' or not re.fullmatch(r'[0-9a-f]{40}', sha):
-        raise ValueError('Invalid canonical Git ref')
+    sha = _head_sha(fetch)
     return fetch_inputs_at(sha, fetch, include_archive=include_archive)
 
 
@@ -389,10 +427,26 @@ def _published_team_side(record, side):
     }
 
 
+_FIXTURE_KEEP_KEYS = (
+    'fixture_id', 'player_id', 'team_id', 'gameweek', 'opponent_team_id',
+    'home', 'venue', 'start_probability', 'goals_conceded_deduction',
+    'penalty_save_points', 'congestion_factor', 'congestion_flags',
+    'rest_days', 'set_piece_role', 'calculation_status', 'decision_ready',
+    'model_version', 'xpts_reconciled', 'forecast_timestamp',
+    'minutes_bins', 'p_min_0', 'p_min_1_59', 'p_min_60_89', 'p_min_90',
+)
+
+_GAMEWEEK_KEEP_KEYS = (
+    'player_id', 'team_id', 'gameweek', 'minutes_bins', 'p_min_0', 'p_min_1_59',
+    'p_min_60_89', 'p_min_90', 'congestion_factor', 'rest_days', 'congestion_flags',
+    'set_piece_role', 'price_change_signal',
+)
+
+
 def _map_player_fixture(row):
     appear = row.get('appearance_probability', row.get('p_appear'))
     sixty = row.get('sixty_probability', row.get('sixty_minute_probability', row.get('p_60+')))
-    mapped = dict(row)
+    mapped = {k: row[k] for k in _FIXTURE_KEEP_KEYS if k in row}
     mapped.update(
         xpts=row.get('xpts', row.get('fixture_expected_points', row.get('analytical_xpts'))),
         xmins=row.get('xmins', row.get('expected_minutes')),
@@ -423,7 +477,7 @@ def _map_player_fixture(row):
 
 
 def _map_player_gameweek(row, fixtures):
-    mapped = dict(row)
+    mapped = {k: row[k] for k in _GAMEWEEK_KEEP_KEYS if k in row}
     mapped.update(
         xpts=row.get('xpts', row.get('gameweek_expected_points', row.get('analytical_xpts'))),
         xmins=row.get('xmins', row.get('expected_minutes')),
@@ -679,18 +733,72 @@ def _retain_team(edition, *, reason):
     return edition
 
 
+def _boot_sig(bootstrap, fixtures):
+    clubs = tuple(sorted((t.get('id'), t.get('code')) for t in bootstrap.get('teams', ())))
+    fxs = tuple((f.get('id'), f.get('event'), f.get('kickoff_time'), bool(f.get('started')), bool(f.get('finished'))) for f in fixtures)
+    return (clubs, len(bootstrap.get('elements', ())), fxs)
+
+
+def _team_sig(bootstrap, fixtures):
+    clubs = tuple(sorted((t.get('id'), t.get('code')) for t in bootstrap.get('teams', ())))
+    fxs = tuple((f.get('id'), f.get('event'), f.get('kickoff_time'), bool(f.get('started')), bool(f.get('finished'))) for f in fixtures)
+    return (clubs, fxs)
+
+
+def _team_edition_from_candidate(candidate):
+    bank = getattr(candidate, 'bank', None)
+    if isinstance(bank, PublishedBank):
+        rows = defaultdict(list)
+        for (tid, gw), items in bank._teams.items():
+            for item in items:
+                fx = candidate.fixtures.get(item['fixture_id'])
+                if not fx:
+                    continue
+                home = bool(item['home'])
+                opp = fx['team_a'] if home else fx['team_h']
+                row = dict(item)
+                row.update(opponent_id=opp, source=SOURCE_NAME, source_ref=candidate.source_ref)
+                rows[tid, gw].append(row)
+        edition = TeamEdition(candidate.source_ref, candidate.calculated_at, candidate.gameweek, rows)
+        object.__setattr__(edition, 'stale', candidate.stale)
+        object.__setattr__(edition, 'stale_diagnostic', candidate.stale_diagnostic)
+        return edition
+    return None
+
+
 def current_team_edition(bootstrap, fixtures, *, now=None, fetch=_get):
-    global LAST_GOOD_TEAM, LAST_GOOD_TEAM_INPUTS
+    global LAST_GOOD_TEAM, LAST_GOOD_TEAM_INPUTS, _TEAM_MEM_CACHE
     with _TEAM_LOCK:
+        if fetch is _get and now is None:
+            tsig = _team_sig(bootstrap, fixtures)
+            if _TEAM_MEM_CACHE is not None:
+                c_sha, c_sig, c_at, c_ed = _TEAM_MEM_CACHE
+                if c_sig == tsig and (time.monotonic() - c_at) < _FAST_TTL_SECONDS:
+                    return c_ed
+            if _CANDIDATE_MEM_CACHE is not None:
+                cand_sha, _, cand_at, cand_ed = _CANDIDATE_MEM_CACHE
+                if (time.monotonic() - cand_at) < _FAST_TTL_SECONDS:
+                    derived = _team_edition_from_candidate(cand_ed)
+                    if derived is not None:
+                        _TEAM_MEM_CACHE = (cand_sha, tsig, time.monotonic(), derived)
+                        LAST_GOOD_TEAM = derived
+                        return derived
         errors = []
         attempted = []
         try:
             data = fetch_inputs(fetch, include_archive=False)
             attempted.append(data.get('source_ref'))
+            if fetch is _get and now is None and _TEAM_MEM_CACHE is not None:
+                c_sha, c_sig, _, c_ed = _TEAM_MEM_CACHE
+                if c_sha == data.get('source_ref') and c_sig == _team_sig(bootstrap, fixtures):
+                    _TEAM_MEM_CACHE = (c_sha, c_sig, time.monotonic(), c_ed)
+                    return c_ed
             edition = open_team_edition(**data, bootstrap=bootstrap, fixtures=fixtures, now=now)
             LAST_GOOD_TEAM = edition
             LAST_GOOD_TEAM_INPUTS = data
             persist_last_good('team', data)
+            if fetch is _get and now is None:
+                _TEAM_MEM_CACHE = (data.get('source_ref'), _team_sig(bootstrap, fixtures), time.monotonic(), edition)
             return edition
         except (OSError, KeyError, ValueError, TypeError, OverflowError, ImportError, EditionUnavailable) as exc:
             errors.append(exc)
@@ -700,7 +808,10 @@ def current_team_edition(bootstrap, fixtures, *, now=None, fetch=_get):
                 edition = open_team_edition(**cached, bootstrap=bootstrap, fixtures=fixtures, now=now)
                 LAST_GOOD_TEAM = edition
                 LAST_GOOD_TEAM_INPUTS = cached
-                return _retain_team(edition, reason='A refresh failed. The last verified FPL Data team edition is retained with an explicit stale diagnostic.')
+                retained = _retain_team(edition, reason='A refresh failed. The last verified FPL Data team edition is retained with an explicit stale diagnostic.')
+                if fetch is _get and now is None:
+                    _TEAM_MEM_CACHE = (cached.get('source_ref'), _team_sig(bootstrap, fixtures), time.monotonic(), retained)
+                return retained
             except (OSError, KeyError, ValueError, TypeError, OverflowError, ImportError, EditionUnavailable) as exc:
                 errors.append(exc)
         if LAST_GOOD_TEAM is not None:
@@ -712,7 +823,10 @@ def current_team_edition(bootstrap, fixtures, *, now=None, fetch=_get):
                 LAST_GOOD_TEAM = edition
                 LAST_GOOD_TEAM_INPUTS = data
                 persist_last_good('team', data)
-                return _retain_team(edition, reason='The latest FPL Data edition could not be loaded. A prior verified FPL Data team edition is retained with an explicit stale diagnostic.')
+                retained = _retain_team(edition, reason='The latest FPL Data edition could not be loaded. A prior verified FPL Data team edition is retained with an explicit stale diagnostic.')
+                if fetch is _get and now is None:
+                    _TEAM_MEM_CACHE = (data.get('source_ref'), _team_sig(bootstrap, fixtures), time.monotonic(), retained)
+                return retained
             except (OSError, KeyError, ValueError, TypeError, OverflowError, ImportError, EditionUnavailable) as exc:
                 errors.append(exc)
         if not errors:
@@ -1080,7 +1194,11 @@ def _check_replay_identity(replay, bootstrap, fixtures, gameweek, source_ref):
 
 def _attach_published(edition, inputs, fetch=_get):
     object.__setattr__(edition, 'scenarios', load_scenarios(inputs['source_ref'], fetch=fetch))
-    object.__setattr__(edition, 'published_rows', published_player_rows(inputs['forecast']))
+    bank = getattr(edition, 'bank', None)
+    if isinstance(bank, PublishedBank):
+        object.__setattr__(edition, 'published_rows', bank._gameweeks)
+    else:
+        object.__setattr__(edition, 'published_rows', published_player_rows(inputs['forecast']))
     return edition
 
 
@@ -1094,26 +1212,45 @@ def _retain_candidate(edition, bootstrap, *, reason):
 def clear_published_cache():
     """Drop retained editions so the hosted refresh endpoint reloads FPL Data."""
     global LAST_GOOD_CANDIDATE, LAST_GOOD_TEAM, LAST_GOOD_CANDIDATE_INPUTS, LAST_GOOD_TEAM_INPUTS
+    global _CANDIDATE_MEM_CACHE, _TEAM_MEM_CACHE
     LAST_GOOD_CANDIDATE = None
     LAST_GOOD_TEAM = None
     LAST_GOOD_CANDIDATE_INPUTS = None
     LAST_GOOD_TEAM_INPUTS = None
+    _HEAD_SHA_CACHE['sha'] = None
+    _HEAD_SHA_CACHE['checked_at'] = 0.0
+    _INPUTS_BY_SHA.clear()
+    _SCENARIOS_BY_SHA.clear()
+    _CANDIDATE_MEM_CACHE = None
+    _TEAM_MEM_CACHE = None
 
 
 def current_candidate(bootstrap, fixtures, *, now=None, fetch=_get):
     """Open the current FPL Data edition, retaining the last verified edition on a late refresh."""
-    global LAST_GOOD_CANDIDATE, LAST_GOOD_CANDIDATE_INPUTS
+    global LAST_GOOD_CANDIDATE, LAST_GOOD_CANDIDATE_INPUTS, _CANDIDATE_MEM_CACHE
     with _CANDIDATE_LOCK:
+        bsig = _boot_sig(bootstrap, fixtures) if (fetch is _get and now is None) else None
+        if fetch is _get and now is None and _CANDIDATE_MEM_CACHE is not None:
+            c_sha, c_sig, c_at, c_ed = _CANDIDATE_MEM_CACHE
+            if c_sig == bsig and (time.monotonic() - c_at) < _FAST_TTL_SECONDS:
+                return c_ed
         errors = []
         attempted = []
         try:
             inputs = fetch_inputs(fetch)
             attempted.append(inputs.get('source_ref'))
+            if fetch is _get and now is None and _CANDIDATE_MEM_CACHE is not None:
+                c_sha, c_sig, _, c_ed = _CANDIDATE_MEM_CACHE
+                if c_sha == inputs.get('source_ref') and c_sig == bsig:
+                    _CANDIDATE_MEM_CACHE = (c_sha, c_sig, time.monotonic(), c_ed)
+                    return c_ed
             edition = open_candidate(**inputs,bootstrap=bootstrap,fixtures=fixtures,now=now)
             _attach_published(edition, inputs, fetch=fetch)
             LAST_GOOD_CANDIDATE = edition
             LAST_GOOD_CANDIDATE_INPUTS = inputs
             persist_last_good('candidate', inputs)
+            if fetch is _get and now is None:
+                _CANDIDATE_MEM_CACHE = (inputs.get('source_ref'), bsig, time.monotonic(), edition)
             return edition
         except (OSError, KeyError, ValueError, TypeError, OverflowError, ImportError, EditionUnavailable) as exc:
             errors.append(exc)
@@ -1124,7 +1261,10 @@ def current_candidate(bootstrap, fixtures, *, now=None, fetch=_get):
                 _attach_published(edition, cached, fetch=fetch)
                 LAST_GOOD_CANDIDATE = edition
                 LAST_GOOD_CANDIDATE_INPUTS = cached
-                return _retain_candidate(edition, bootstrap, reason='A refresh failed. The last verified FPL Data edition is retained with an explicit stale diagnostic.')
+                retained = _retain_candidate(edition, bootstrap, reason='A refresh failed. The last verified FPL Data edition is retained with an explicit stale diagnostic.')
+                if fetch is _get and now is None:
+                    _CANDIDATE_MEM_CACHE = (cached.get('source_ref'), bsig, time.monotonic(), retained)
+                return retained
             except (OSError, KeyError, ValueError, TypeError, OverflowError, ImportError, EditionUnavailable) as exc:
                 errors.append(exc)
         if LAST_GOOD_CANDIDATE is not None:
@@ -1137,7 +1277,10 @@ def current_candidate(bootstrap, fixtures, *, now=None, fetch=_get):
                 LAST_GOOD_CANDIDATE = edition
                 LAST_GOOD_CANDIDATE_INPUTS = inputs
                 persist_last_good('candidate', inputs)
-                return _retain_candidate(edition, bootstrap, reason='The latest FPL Data edition could not be loaded. A prior verified FPL Data edition is retained with an explicit stale diagnostic.')
+                retained = _retain_candidate(edition, bootstrap, reason='The latest FPL Data edition could not be loaded. A prior verified FPL Data edition is retained with an explicit stale diagnostic.')
+                if fetch is _get and now is None:
+                    _CANDIDATE_MEM_CACHE = (inputs.get('source_ref'), bsig, time.monotonic(), retained)
+                return retained
             except (OSError, KeyError, ValueError, TypeError, OverflowError, ImportError, EditionUnavailable) as exc:
                 errors.append(exc)
         if not errors:

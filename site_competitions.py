@@ -173,27 +173,52 @@ async def _canonical_payload(boot, fixtures, teams, start, horizon, *, include_s
     # Supplemental cup/European schedule is observational, not a competing
     # forecast. Preserve it where independently fresh; never use its FDR rows.
     if include_supplemental:
+        import time as _time
+        cache_key = (
+            min((r.get('kickoff') or '') for r in rows if r.get('kickoff'))[:10] if rows else '',
+            max((r.get('kickoff') or '') for r in rows if r.get('kickoff'))[:10] if rows else '',
+        )
+        sup_cache = getattr(_canonical_payload, '_sup_cache', None)
+        if sup_cache is None:
+            sup_cache = {}
+            _canonical_payload._sup_cache = sup_cache
+        cached_sup = sup_cache.get(cache_key)
+        if cached_sup and (_time.monotonic() - cached_sup[0]) < 300.0:
+            data['supplemental_schedule'] = cached_sup[1]
+            return data, verified
+
         events = []
         coverage = []
-        try:
-            extras = await asyncio.to_thread(site_fdr._remote_payload)
+
+        async def _get_remote():
+            try:
+                return await asyncio.wait_for(asyncio.to_thread(site_fdr._remote_payload), timeout=3.5)
+            except Exception:
+                return {}
+
+        async def _get_espn():
+            kickoffs = [instant(r['kickoff']) for r in rows if r.get('kickoff')]
+            if not kickoffs:
+                return []
+            span_start = min(kickoffs) - timedelta(days=5)
+            span_end = max(kickoffs) + timedelta(days=5)
+            try:
+                return await asyncio.wait_for(
+                    asyncio.to_thread(fetch_espn_competitions, list(teams.values()), span_start, span_end),
+                    timeout=4.0,
+                )
+            except Exception:
+                return []
+
+        extras, live_events = await asyncio.gather(_get_remote(), _get_espn())
+        if isinstance(extras, dict):
             rem_sched = extras.get('supplemental_schedule')
             if isinstance(rem_sched, dict):
                 events.extend(rem_sched.get('events') or [])
                 coverage.extend(rem_sched.get('complete_club_coverage') or [])
-        except (OSError, ValueError, KeyError, TypeError):
-            pass
-        kickoffs = [instant(r['kickoff']) for r in rows if r.get('kickoff')]
-        if kickoffs:
-            span_start = min(kickoffs) - timedelta(days=5)
-            span_end = max(kickoffs) + timedelta(days=5)
-            try:
-                live_events = await asyncio.to_thread(
-                    fetch_espn_competitions, list(teams.values()), span_start, span_end
-                )
-                events.extend(live_events)
-            except Exception:
-                pass
+        if isinstance(live_events, list):
+            events.extend(live_events)
+
         deduped = []
         seen_keys = set()
         for ev in events:
@@ -201,9 +226,12 @@ async def _canonical_payload(boot, fixtures, teams, start, horizon, *, include_s
             if key not in seen_keys:
                 seen_keys.add(key)
                 deduped.append(ev)
-        data['supplemental_schedule'] = {
+        sup_doc = {
             'as_of_utc': datetime.now(timezone.utc).isoformat(),
             'events': deduped,
             'complete_club_coverage': coverage,
         }
+        sup_cache.clear()
+        sup_cache[cache_key] = (_time.monotonic(), sup_doc)
+        data['supplemental_schedule'] = sup_doc
     return data,verified

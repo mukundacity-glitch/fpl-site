@@ -9,6 +9,7 @@ import gzip
 import os
 import secrets
 import socketserver
+import threading
 from base64 import b64encode
 from pathlib import Path
 from wsgiref.simple_server import WSGIRequestHandler, WSGIServer, make_server
@@ -88,20 +89,38 @@ class QuietHandler(WSGIRequestHandler):
         pass
 
 
+_STATIC_CACHE: dict[str, tuple[bytes, bytes | None, str, str]] = {}
+_STATIC_LOCK = threading.Lock()
+
+
 def _serve_static(environ, start_response, path):
     entry = _STATIC_FILES.get(path)
     if not entry:
         return None
     file_path, content_type, cache_control = entry
-    if not file_path.is_file():
-        return None
-    body = file_path.read_bytes()
+    cached = _STATIC_CACHE.get(path)
+    if cached is None:
+        with _STATIC_LOCK:
+            cached = _STATIC_CACHE.get(path)
+            if cached is None:
+                if not file_path.is_file():
+                    return None
+                raw = file_path.read_bytes()
+                compressible = any(t in content_type for t in ("text/", "javascript", "json", "svg"))
+                gz = gzip.compress(raw, compresslevel=4) if compressible and len(raw) > 1024 else None
+                cached = (raw, gz, content_type, cache_control)
+                _STATIC_CACHE[path] = cached
+    raw, gz, content_type, cache_control = cached
+    accept_gz = gz is not None and "gzip" in environ.get("HTTP_ACCEPT_ENCODING", "").lower()
+    body = gz if accept_gz else raw
     headers = [
         ("Content-Type", content_type),
         ("Cache-Control", cache_control),
         ("X-Content-Type-Options", "nosniff"),
-        ("Content-Length", str(len(body))),
     ]
+    if accept_gz:
+        headers.extend([("Content-Encoding", "gzip"), ("Vary", "Accept-Encoding")])
+    headers.append(("Content-Length", str(len(body))))
     start_response("200 OK", headers)
     return [b"" if environ.get("REQUEST_METHOD") == "HEAD" else body]
 
@@ -161,7 +180,6 @@ def _inject_upgrade_layer(html_bytes: bytes) -> bytes:
 
 import asyncio
 import json
-import threading
 import time
 from urllib.parse import parse_qs
 
@@ -222,6 +240,10 @@ def _handle_live_refresh(environ, start_response):
     return [b"" if environ.get("REQUEST_METHOD") == "HEAD" else payload]
 
 
+_ROOT_HTML_CACHE = {}
+_ROOT_HTML_LOCK = threading.Lock()
+
+
 def wrapped_app(environ, start_response):
     # Internal WSGI marker, not a client header. This runner owns a persistent
     # background worker; serverless Vercel does not.
@@ -260,38 +282,52 @@ def wrapped_app(environ, start_response):
         environ = dict(environ)
         environ["HTTP_AUTHORIZATION"] = _LOCAL_PREVIEW_AUTH
 
-    if method == "GET" and path == "/":
-        captured = {}
+    if method in ("GET", "HEAD") and path == "/":
+        accept_gz = "gzip" in environ.get("HTTP_ACCEPT_ENCODING", "").lower()
+        cached = _ROOT_HTML_CACHE.get("page")
+        if cached is None:
+            with _ROOT_HTML_LOCK:
+                cached = _ROOT_HTML_CACHE.get("page")
+                if cached is None:
+                    captured = {}
 
-        def capture_start(status, response_headers, exc_info=None):
-            captured["status"] = status
-            captured["headers"] = [(k, v) for k, v in response_headers if k.lower() != "x-frame-options"]
-            captured["exc_info"] = exc_info
+                    def capture_start(status, response_headers, exc_info=None):
+                        captured["status"] = status
+                        captured["headers"] = [(k, v) for k, v in response_headers if k.lower() != "x-frame-options"]
+                        captured["exc_info"] = exc_info
 
-        chunks = list(vortex_web.app(environ, capture_start))
-        status = captured.get("status", "200 OK")
-        headers = captured.get("headers", [])
-        body = b"".join(chunks)
-
-        if status.startswith("200"):
-            is_gzip = any(k.lower() == "content-encoding" and v.lower() == "gzip" for k, v in headers)
-            if is_gzip:
-                try:
-                    body = gzip.decompress(body)
-                except OSError:
-                    is_gzip = False
-            body = _inject_upgrade_layer(body)
-            headers = [(k, v) for k, v in headers if k.lower() not in ("content-length", "content-encoding")]
-            if is_gzip:
-                body = gzip.compress(body, compresslevel=3)
-                headers.append(("Content-Encoding", "gzip"))
-            headers.append(("Content-Length", str(len(body))))
-
-        if captured.get("exc_info") is not None:
-            start_response(status, headers, captured["exc_info"])
+                    get_env = dict(environ, REQUEST_METHOD="GET", HTTP_ACCEPT_ENCODING="")
+                    chunks = list(vortex_web.app(get_env, capture_start))
+                    status = captured.get("status", "200 OK")
+                    headers = captured.get("headers", [])
+                    body = b"".join(chunks)
+                    if status.startswith("200"):
+                        is_gzip = any(k.lower() == "content-encoding" and v.lower() == "gzip" for k, v in headers)
+                        if is_gzip:
+                            try:
+                                body = gzip.decompress(body)
+                            except OSError:
+                                pass
+                        raw_body = _inject_upgrade_layer(body)
+                        gz_body = gzip.compress(raw_body, compresslevel=3)
+                        base_headers = [(k, v) for k, v in headers if k.lower() not in ("content-length", "content-encoding", "vary")]
+                        cached = (status, base_headers, raw_body, gz_body)
+                        _ROOT_HTML_CACHE["page"] = cached
+                    else:
+                        if captured.get("exc_info") is not None:
+                            start_response(status, headers, captured["exc_info"])
+                        else:
+                            start_response(status, headers)
+                        return [b"" if method == "HEAD" else body]
+        status, base_headers, raw_body, gz_body = cached
+        if accept_gz:
+            out_body = gz_body
+            out_headers = base_headers + [("Content-Encoding", "gzip"), ("Vary", "Accept-Encoding"), ("Content-Length", str(len(out_body)))]
         else:
-            start_response(status, headers)
-        return [body]
+            out_body = raw_body
+            out_headers = base_headers + [("Content-Length", str(len(out_body)))]
+        start_response(status, out_headers)
+        return [b"" if method == "HEAD" else out_body]
 
     def iframe_safe_start_response(status, response_headers, exc_info=None):
         filtered = [(k, v) for k, v in response_headers if k.lower() != "x-frame-options"]
@@ -321,12 +357,26 @@ def _warm_cache_entry(path: str, query: str = ""):
 
 
 def _background_prewarm():
-    time.sleep(0.35)
+    from concurrent.futures import ThreadPoolExecutor
+    time.sleep(0.05)
+    try:
+        for _ in wrapped_app({
+            "REQUEST_METHOD": "GET",
+            "PATH_INFO": "/",
+            "QUERY_STRING": "",
+            "HTTP_ACCEPT_ENCODING": "gzip",
+            "SERVER_NAME": "127.0.0.1",
+            "SERVER_PORT": os.environ.get("PORT", "3000"),
+            "wsgi.url_scheme": "http",
+        }, lambda _s, _h, _e=None: None):
+            pass
+    except Exception:
+        pass
     gws = []
     try:
         import FPL_VORTEX_9_1_0 as vortex
-        boot = asyncio.run(vortex.bootstrap())
-        gw = vortex.current_or_next_gw(boot)
+        boot, _ = asyncio.run(_warm_fpl_feeds(vortex))
+        gw = vortex.next_planning_gw(boot)
         if isinstance(gw, int) and 1 <= gw <= 38:
             gws.append(gw)
         for ev in (boot.get("events") or []):
@@ -334,15 +384,28 @@ def _background_prewarm():
                 gws.append(ev["id"])
     except Exception:
         pass
-    endpoints = [
+    # Warm lightweight FPL metadata & single shared candidate edition first
+    # so subsequent endpoints hit in-memory caches immediately.
+    first_wave = [
         ("/api/catalog", ""),
         ("/api/home-bootstrap", "compact=1"),
         ("/api/home-fixtures", ""),
-        ("/api/team-matrix", ""),
-        ("/api/rivals-market", ""),
         ("/api/players", "horizon=6"),
-        ("/api/player-stats", ""),
+    ]
+    for ep_path, ep_query in first_wave:
+        _warm_cache_entry(ep_path, ep_query)
+
+    endpoints = [
+        ("/api/home-bootstrap", ""),
+        ("/api/team-matrix", ""),
+        ("/api/team-matrix", "horizon=10"),
+        ("/api/rivals-market", ""),
+        ("/api/rivals/rank-ladder", ""),
+        ("/api/fantasy-deadlines", ""),
+        ("/api/gw-stats", ""),
+        ("/api/home-history", ""),
         ("/api/plan-fixture-matrix", ""),
+        ("/api/player-stats", ""),
     ]
     for target_gw in gws:
         endpoints.extend([
@@ -352,8 +415,8 @@ def _background_prewarm():
             ("/api/home-rotation-fdr", f"gw={target_gw}&view=market"),
             ("/api/home-rotation-fdr", f"gw={target_gw}&view=home"),
         ])
-    for ep_path, ep_query in endpoints:
-        _warm_cache_entry(ep_path, ep_query)
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        list(pool.map(lambda item: _warm_cache_entry(item[0], item[1]), endpoints))
     try:
         import FPL_VORTEX_9_1_0 as vortex
         res = asyncio.run(vortex.player_stats_database())
@@ -362,6 +425,10 @@ def _background_prewarm():
                 vortex._player_job.update(status="complete", result=res, updated=time.time(), error=None)
     except Exception:
         pass
+
+
+async def _warm_fpl_feeds(vortex):
+    return await asyncio.gather(vortex.bootstrap(), vortex.fixtures())
 
 
 def main():
