@@ -5,7 +5,8 @@ from decision_hybrid import (
     predict_rival, rival_interaction,
 )
 from decision_optimizer import (
-    Policy, bench_gk_expected_points, week_sixty_prob, week_zero_prob,
+    Policy, bench_gk_expected_points, minutes_week_scenarios, week_appearance,
+    week_sixty_prob, week_zero_prob,
 )
 from test_canonical_decision_integrity import pool
 
@@ -25,6 +26,18 @@ class KeeperBudgetTests(unittest.TestCase):
         week = gk_week(5.2, 90, 0.97, 0.93, {"0": 0.03})
         self.assertEqual(week_zero_prob(week), 0.03)
         self.assertGreater(week_sixty_prob(week), 0.85)
+        bins = {"minutes_bins": {"0": 0.04, "1-59": 0.06, "60-89": 0.10, "90": 0.80},
+                "xmins": 82, "xpts": 5.0, "fixtures": []}
+        self.assertAlmostEqual(week_zero_prob(bins), 0.04)
+        self.assertAlmostEqual(week_appearance(bins), 0.96)
+        self.assertAlmostEqual(week_sixty_prob(bins), 0.90)
+        older = {"xmins": 80, "fixtures": [{"appearance_probability": 0.91, "sixty_probability": 0.77, "xmins": 80}]}
+        self.assertAlmostEqual(week_appearance(older), 0.91)
+        self.assertAlmostEqual(week_sixty_prob(older), 0.77)
+        draws, status = minutes_week_scenarios(
+            [{"id": 1, "weeks": [dict(bins, gw=17)]}], 0, samples=24)
+        self.assertEqual(status, "minutes_derived_scenarios")
+        self.assertTrue(all(draw[1][0] in (0, 30, 75, 90) for draw in draws))
 
     def test_nailed_raya_does_not_upgrade_cheap_bench_keeper(self):
         items, mk = pool()

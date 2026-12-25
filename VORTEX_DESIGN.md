@@ -122,3 +122,4 @@ Scope: presentation only. `ui_upgrade/design-system.css` gains a marked "UI/UX U
 - Expensive bench-keeper upgrades are blocked unless the starter is absent or the counted EV edge is clear.
 - Continuity penalties reduce day-to-day plan flip-flops. Rank posture and mini-league rivals adjust the top plans; missing rivals fall back to FPL Data rank-tier EO.
 - Compare Plans shows rival interaction when rival squads are loaded.
+- The FPL Data bridge reads 4-bin minutes, congestion, set-piece role, and `price_change_signal` when a snapshot includes them, and falls back to appearance and 60+ probabilities otherwise.

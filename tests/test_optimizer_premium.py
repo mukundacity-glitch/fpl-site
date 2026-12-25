@@ -145,6 +145,11 @@ class IntegrityTests(unittest.TestCase):
         missing = app.price_pressure({"transfers_in_event": 10, "transfers_out_event": 2, "cost_change_event": 0})
         self.assertFalse(missing["calibrated"])
         self.assertEqual(missing["label"], "UNAVAILABLE")
+        signal = app.price_pressure({"transfers_in_event": 10, "transfers_out_event": 2,
+                                     "price_change_percent": -80, "price_change_signal": "RISE",
+                                     "cost_change_event": 0})
+        self.assertEqual(signal["label"], "RISE")
+        self.assertEqual(signal["source"], "FPL Data price_change_signal")
 
     def test_fallback_player_db_does_not_invent_forecasts(self):
         self.assertIn("FPL Data forecasts unavailable", app.HTML)

@@ -248,17 +248,32 @@ def price_pressure(player: dict) -> dict[str, Any]:
     tins = _f(player.get("transfers_in_event"))
     tout = _f(player.get("transfers_out_event"))
     net = tins - tout
+    signal = player.get("price_change_signal")
     official_pct = player.get("price_change_percent")
     projections = player.get("price_change_projections") or []
     likelihood = None
     if isinstance(projections, list) and projections:
         first = projections[0] if isinstance(projections[0], dict) else {}
         likelihood = first.get("likelihood")
+    if isinstance(signal, dict):
+        official_pct = signal.get("percent", signal.get("price_change_percent", official_pct))
+        likelihood = signal.get("label", signal.get("likelihood", likelihood))
+        signal_label = signal.get("label")
+    elif type(signal) in (int, float) and math.isfinite(float(signal)):
+        official_pct = float(signal)
+        signal_label = None
+    elif isinstance(signal, str) and signal.strip():
+        signal_label = signal.strip().upper()
+        official_pct = {"RISE": 100, "RISE WATCH": 50, "STABLE": 0, "FALL WATCH": -50, "FALL": -100}.get(signal_label, official_pct)
+    else:
+        signal_label = None
     if type(official_pct) in (int, float) and math.isfinite(float(official_pct)):
         score = float(official_pct)
-        source = "Official FPL price_change_percent"
+        source = "FPL Data price_change_signal" if signal not in (None, "") else "Official FPL price_change_percent"
         calibrated = True
-        if score >= 100: label = "RISE"
+        if signal_label in {"RISE", "RISE WATCH", "STABLE", "FALL WATCH", "FALL"}:
+            label = signal_label
+        elif score >= 100: label = "RISE"
         elif score <= -100: label = "FALL"
         elif score >= 50: label = "RISE WATCH"
         elif score <= -50: label = "FALL WATCH"
@@ -371,7 +386,12 @@ async def build_pool(horizon: int = 10, overrides: dict[int, float] | None = Non
                                   minutes_override=overrides.get(pid),diagnostic=diagnostic)
         xm=projection["xmins"];conf=projection["xmins_confidence"]
         recent=[h.get("minutes") for h in smap.get(pid,{}).get("history",[])[-6:]]
-        pp = price_pressure(p)
+        price_row = dict(p)
+        if projection.get("weeks"):
+            signal = projection["weeks"][0].get("price_change_signal")
+            if signal is not None:
+                price_row["price_change_signal"] = signal
+        pp = price_pressure(price_row)
         row = {
             "id": pid, "name": p.get("web_name"), "first_name": p.get("first_name"), "second_name": p.get("second_name"),
             "team_id": int(p["team"]), "team": team.get("name"), "team_short": team.get("short_name"),
@@ -393,6 +413,14 @@ async def build_pool(horizon: int = 10, overrides: dict[int, float] | None = Non
             "defensive_contribution": p.get("defensive_contribution", p.get("defensive_contributions")),
             "transfers_in_event": p.get("transfers_in_event"), "transfers_out_event": p.get("transfers_out_event"),
             "price_pressure": pp, "verdict": player_verdict(p, xm), "xpts_model": XPTS_MODEL,
+            "set_piece_role": (projection.get("weeks") or [{}])[0].get("set_piece_role") or {
+                "penalties_order": p.get("penalties_order"),
+                "direct_freekicks_order": p.get("direct_freekicks_order"),
+                "corners_and_indirect_freekicks_order": p.get("corners_and_indirect_freekicks_order"),
+            },
+            "congestion_factor": (projection.get("weeks") or [{}])[0].get("congestion_factor"),
+            "rest_days": (projection.get("weeks") or [{}])[0].get("rest_days"),
+            "congestion_flags": (projection.get("weeks") or [{}])[0].get("congestion_flags"),
             "code": p.get("code"), "photo": p.get("photo"), "has_temporary_code": p.get("has_temporary_code"),
             "photo_urls": player_asset_candidates(p), "badge_urls": badge_candidates(team),
         }

@@ -2021,14 +2021,25 @@ html[data-theme="light"] #fixtureinsights .sectionHead {
 .top .vxBrandTagline,
 body:has(#pitch.active) .top .vxBrandTagline {
   font-size: 12px !important;
-  line-height: 1.25 !important;
+  line-height: 1.15 !important;
 }
 .top #themeToggle,
-.top .themeSw button {
+.top .themeSw button,
+body:has(#pitch.active) .top .themeSw button,
+body:has(#pitch.active) .top #themeToggle {
   width: 40px !important;
   height: 40px !important;
   min-width: 40px !important;
   min-height: 40px !important;
+  flex: 0 0 40px !important;
+}
+@media (max-width: 650px) {
+  .top:has(.vxBrand) .vxBrandTagline,
+  body:has(#pitch.active) .top:has(.vxBrand) .vxBrandTagline {
+    align-self: center !important;
+    line-height: 1.15 !important;
+    overflow: visible;
+  }
 }
 html[data-theme="light"] #teamMatrix .teamTable thead,
 html[data-theme="light"] #teamMatrix .teamTable th,
@@ -2036,7 +2047,31 @@ html[data-theme="light"] #fixtureinsights .teamTable thead,
 html[data-theme="light"] #fixtureinsights .teamTable th,
 html[data-theme="light"] .homeMatrix .teamTable th,
 html[data-theme="light"] #fixtureinsights .vxDashCalendarScroll,
-html[data-theme="light"] #fixtureinsights .rolling-grid thead {
+html[data-theme="light"] #fixtureinsights .rolling-grid thead,
+html[data-theme="light"] #fixtureinsights .rolling-grid th,
+html[data-theme="light"] #fixtureinsights .rolling-grid th[scope="colgroup"],
+html[data-theme="light"] #teamMatrix .stickyTeam,
+html[data-theme="light"] #teamMatrix .teamTable td.stickyTeam,
+html[data-theme="light"] .teamTable .stickyTeam {
   background: var(--ds-surface-elevated) !important;
   color: var(--ds-text) !important;
+}
+html[data-theme="light"] #fixtureinsights .rolling-grid th.avg {
+  background: #fff4cc !important;
+  color: #6b3f00 !important;
+}
+html[data-theme="light"] #fixtureinsights .rolling-grid .team,
+html[data-theme="light"] #fixtureinsights .rolling-grid tbody tr:nth-child(even) .team,
+html[data-theme="light"] #fixtureinsights .vxBoardFixture,
+html[data-theme="light"] #fixtureinsights .vxBoardBlank {
+  background: #f8fafc !important;
+  color: #0f172a !important;
+}
+html[data-theme="light"] #fixtureinsights .rolling-grid .rank,
+html[data-theme="light"] #fixtureinsights .vxBoardFixture > b {
+  color: #0f172a !important;
+}
+html[data-theme="light"] #fixtureinsights .rolling-grid .blank {
+  background: #e2e8f0 !important;
+  color: #0f172a !important;
 }

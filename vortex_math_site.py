@@ -77,10 +77,18 @@ def project_window(edition, player_id, team_id, start, horizon, teams, *, minute
                     "def_contrib":model["defcon_points"],"discipline":model["discipline_points"],
                     "p_play":model["appearance_probability"],"cs_prob":model["clean_sheet_probability"],
                     "adjustments_in_xpts":model["adjustments_in_xpts"]}))
+        extra={}
+        for key in ("minutes_bins","p_min_0","p_min_1_59","p_min_60_89","p_min_90",
+                    "congestion_factor","rest_days","congestion_flags","set_piece_role",
+                    "price_change_signal","p_appear","appearance_probability","sixty_probability"):
+            if key in rows and rows.get(key) is not None:
+                extra[key]=rows[key]
+            elif items and items[0].get(key) is not None:
+                extra[key]=items[0][key]
         weeks.append(dict(gw=gw,coverage=rows["coverage"],xpts=rows["xpts"],xmins=rows["xmins"],
             expected_goals=rows["expected_goals"],expected_assists=rows["expected_assists"],fixtures=items,
             joint_minute_risk_available=False,minute_event_violations=sum(not f["minute_events_coherent"] for f in items),
-            diagnostics=rows.get("diagnostics",[])))
+            diagnostics=rows.get("diagnostics",[]), **extra))
     first=weeks[0]
     pending=any(w["coverage"]=="pending" for w in weeks)
     confidences=[f["minutes_confidence"] for f in first["fixtures"]]

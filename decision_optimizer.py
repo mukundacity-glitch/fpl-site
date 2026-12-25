@@ -108,22 +108,88 @@ def paired_delta(action,roll,weights=None):
     return {"net_ev":fsum(x*m for x,m in zip(values,w)),"probability_beats_roll":fsum(m for x,m in zip(values,w) if x>0),
             "interval80":[q(.1),q(.9)],"scenario_count":len(values)}
 
+def _prob(value):
+    if type(value) in (int, float) and isfinite(value):
+        return min(1.0, max(0.0, float(value)))
+    return None
+
+def read_minutes_bins(row):
+    """Read FPL Data 4-bin minutes when present. Older snapshots return None."""
+    if not isinstance(row, dict):
+        return None
+    bins = row.get("minutes_bins")
+    values = {}
+    if isinstance(bins, dict):
+        values = {
+            "0": bins.get("0", bins.get(0)),
+            "1-59": bins.get("1-59", bins.get("1_59")),
+            "60-89": bins.get("60-89", bins.get("60_89")),
+            "90": bins.get("90", bins.get(90)),
+        }
+    values = {
+        "0": values.get("0", row.get("p_min_0")),
+        "1-59": values.get("1-59", row.get("p_min_1_59")),
+        "60-89": values.get("60-89", row.get("p_min_60_89")),
+        "90": values.get("90", row.get("p_min_90")),
+    }
+    parsed = {key: _prob(val) for key, val in values.items()}
+    if any(val is None for val in parsed.values()):
+        return None
+    total = sum(parsed.values())
+    if total <= 0:
+        return None
+    if abs(total - 1.0) > 0.02:
+        parsed = {key: val / total for key, val in parsed.items()}
+    return parsed
+
+def _week_bins(week):
+    direct = read_minutes_bins(week)
+    if direct:
+        return direct
+    fixtures = week.get("fixtures") or []
+    rows = [read_minutes_bins(fixture) for fixture in fixtures]
+    rows = [row for row in rows if row]
+    if not rows:
+        return None
+    if len(rows) == 1:
+        return rows[0]
+    # Double gameweek: independent fixture bins, appearance if any fixture is played.
+    zero = 1.0
+    for row in rows:
+        zero *= row["0"]
+    appear = 1.0 - zero
+    sixty = 1.0
+    for row in rows:
+        sixty *= 1.0 - (row["60-89"] + row["90"])
+    sixty = 1.0 - sixty
+    return {"0": zero, "1-59": max(0.0, appear - sixty), "60-89": sixty, "90": 0.0}
+
 def week_appearance(week):
-    """Appearance probability from FPL Data fixtures, else a coherent minutes map."""
+    """Appearance probability from FPL Data bins, else p_appear / appearance_probability."""
+    bins = _week_bins(week)
+    if bins:
+        return 1.0 - bins["0"]
     fixtures=week.get("fixtures") or []
     miss=1.0; seen=False
     for fixture in fixtures:
-        p=fixture.get("appearance_probability")
-        if type(p) in (int,float) and isfinite(p):
-            miss*=1-min(1.0,max(0.0,float(p))); seen=True
+        p=fixture.get("appearance_probability", fixture.get("p_appear"))
+        parsed=_prob(p)
+        if parsed is not None:
+            miss*=1-parsed; seen=True
     if seen: return 1-miss
+    parsed=_prob(week.get("appearance_probability", week.get("p_appear")))
+    if parsed is not None:
+        return parsed
     xmins=week.get("xmins")
     if type(xmins) not in (int,float) or not isfinite(xmins) or xmins<=0: return 0.0
     if xmins>=89: return 1.0
     return min(1.0, float(xmins)/60.0)
 
 def week_zero_prob(week):
-    """P(M==0) from an FPL Data minutes distribution, else 1-appearance."""
+    """P(M==0) from FPL Data 4-bin minutes, else 1-appearance."""
+    bins=_week_bins(week)
+    if bins:
+        return bins["0"]
     dist=week.get("minutes_distribution") or week.get("minutes_pmf")
     if isinstance(dist, dict):
         for key in (0, "0", "m0", "zero"):
@@ -137,14 +203,21 @@ def week_zero_prob(week):
     return 1.0-week_appearance(week)
 
 def week_sixty_prob(week):
-    """P(M>=60) from FPL Data fixtures, else a coherent minutes map."""
+    """P(M>=60) from FPL Data 4-bin minutes, else p_60+ / sixty_probability."""
+    bins=_week_bins(week)
+    if bins:
+        return min(1.0, bins["60-89"] + bins["90"])
     fixtures=week.get("fixtures") or []
     miss=1.0; seen=False
     for fixture in fixtures:
-        p=fixture.get("sixty_probability")
-        if type(p) in (int, float) and isfinite(p):
-            miss*=1-min(1.0, max(0.0, float(p))); seen=True
+        p=fixture.get("sixty_probability", fixture.get("p_60", fixture.get("p_60+")))
+        parsed=_prob(p)
+        if parsed is not None:
+            miss*=1-parsed; seen=True
     if seen: return 1-miss
+    parsed=_prob(week.get("sixty_probability", week.get("p_60")))
+    if parsed is not None:
+        return parsed
     xmins=week.get("xmins")
     if type(xmins) not in (int, float) or not isfinite(xmins) or xmins<=0: return 0.0
     if xmins>=80: return min(1.0, 0.55+0.45*(float(xmins)-80)/10)
@@ -287,7 +360,22 @@ def minutes_week_scenarios(players, wi, samples=48, seed=17):
         for p in players:
             week=p["weeks"][wi]
             appear=week_appearance(week)
-            plays=_unit(seed, s, p["id"], gw) < appear
+            bins=_week_bins(week)
+            draw_u=_unit(seed, s, p["id"], gw)
+            if bins:
+                if draw_u < bins["0"]:
+                    draw[p["id"]]=(0, 0.0)
+                    continue
+                if draw_u < bins["0"] + bins["1-59"]:
+                    mins=30
+                elif draw_u < bins["0"] + bins["1-59"] + bins["60-89"]:
+                    mins=75
+                else:
+                    mins=90
+                cond=_conditional_points(week["xpts"], appear if appear>1e-12 else 1.0)
+                draw[p["id"]]=(mins, cond)
+                continue
+            plays=draw_u < appear
             if plays:
                 cond=_conditional_points(week["xpts"], appear if appear>1e-12 else 1.0)
                 mins=max(1, int(round(week["xmins"] or 1)))

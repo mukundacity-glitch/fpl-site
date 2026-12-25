@@ -11,14 +11,19 @@ Finalize the FPL optimizer and web app on `vercel-python-preview`, backed by FPL
 - Plans use CVaR, continuity/hysteresis, rank posture, and mini-league rival modeling with rank-tier EO fallback.
 - Compare Plans shows rival swing, gain/hold probability, CVaR, captain coverage, and differential coverage when rivals are loaded.
 - Unit tests: 178 passed, 19 skipped.
+- Solver reads FPL Data 4-bin minutes when present and falls back to appearance / 60+ probabilities on older snapshots.
+- Price outlook uses FPL Data `price_change_signal` when present. Congestion and set-piece fields are passed through without a local xPts rewrite.
+- An edition older than 8 hours stays available with an explicit stale diagnostic.
+- Unit tests: 178 passed, 19 skipped. Rival Tracker browser smoke passed locally.
 
 ## Open items
-1. Live protected preview still needs a matching READY deployment check after merge.
-2. Forecast accuracy is not backtested on the owner's real team.
-3. FPL Data engine pin remains the previously verified commit; new hub distribution/EO fields are consumed when present.
+1. Confirm GitHub preview and candidate-parity checks after this push.
+2. Live protected preview still needs a matching READY deployment check after merge.
+3. Forecast accuracy is not backtested on the owner's real team.
+4. The follow-up MY-FPL-DATA export is not merged yet; the site reads the new fields only when a snapshot includes them.
 
 ## Next step
-Review the pull request against `vercel-python-preview`, then verify the protected preview after deploy.
+Push the data-bridge and CI fixes, then confirm PR #85 checks.
 
 ## Decisions and notes
 - Work on `vercel-python-preview`; follow AGENTS.md.
@@ -28,11 +33,28 @@ Review the pull request against `vercel-python-preview`, then verify the protect
 
 ## Auto log
 <!-- AUTO -->
-Updated: 2026-12-25 13:30 UTC on `cursor/fpl-optimizer-premium-a722`
+Updated: 2026-12-25 13:29 UTC on `cursor/fpl-optimizer-premium-a722`
 
 Files in this commit:
-- pending
+- FPL_VORTEX_9_1_0.py
+- VORTEX_DESIGN.md
+- decision_optimizer.py
+- home_premium.py
+- tests/rival_browser.cjs
+- tests/test_optimizer_premium.py
+- tests/test_owner_decision_requirements.py
+- tests/test_vortex_math_candidate.py
+- ui_upgrade/design-system.css
+- vortex_math_site.py
+- vortex_web.py
 
 Previous commits:
+- a9dd577 feat: finish FPL optimizer, FPL Data integrity, and rival-aware plans
 - 789770c chore: incorporate owner handoff and transfer-search shortlist
+- 1c7c247 Merge tested VORTEX optimizer research and decision safeguards
+- f86096b Guard keeper moves and stress-test transfer policy against FT opportunity costs
+- c3e448f Freeze first prospective GW17 decision-policy shadow receipt
+- 1c21e62 Build research-only counted-squad transfer and chip decision policy
+- b4c3ecc Merge verified website mathematical integrity fixes (backend only)
+- e370e84 Validate canonical forecast inputs and correct website decision math
 <!-- /AUTO -->
