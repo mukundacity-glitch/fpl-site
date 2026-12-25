@@ -274,7 +274,7 @@ function vxLoadHomeMarket(g,force=false){
  vxHomeMarketPending.add(g);
  vxDashDrawMatches();
  api('/api/home-rotation-fdr?view=market&gw='+g,{timeout:12000,retries:0}).then(result=>{
-   if(result.gameweek!==g||!(result.source==='FPL FDR'||(result.source==='Vortex FPL Data'&&result.market_status==='unavailable'&&/^[a-f0-9]{40}$/.test(result.source_ref)))||!Array.isArray(result.rows)||!Array.isArray(result.matches))throw Error('Invalid market board');
+   if(result.gameweek!==g||!(result.source==='FPL FDR'||(['FPL Data','Vortex FPL Data'].includes(result.source)&&result.market_status==='unavailable'&&/^[a-f0-9]{40}$/.test(result.source_ref)))||!Array.isArray(result.rows)||!Array.isArray(result.matches))throw Error('Invalid market board');
    vxHomeMarketCache.set(g,{at:Date.now(),data:result});
  }).catch(()=>vxHomeMarketCache.set(g,{at:Date.now()-105000})).finally(()=>{
    vxHomeMarketPending.delete(g);
@@ -653,7 +653,7 @@ async function vxDashOptimize(reset=false){
    const refs=new Set();
    const updated=base.ps.map(p=>{
     const candidate=by.get(+p.id),row=candidate?.weeks?.find(w=>+w.gw===g);
-    if(candidate?.forecast_source!=='Vortex FPL Data'||!candidate.source_ref||row?.coverage==='pending'||!Number.isFinite(row?.xpts))return null;
+    if(!['FPL Data','Vortex FPL Data'].includes(candidate?.forecast_source)||!candidate.source_ref||row?.coverage==='pending'||!Number.isFinite(row?.xpts))return null;
     refs.add(candidate.source_ref);
     return {...p,_fallback:false,weeks:[...(p.weeks||[]).filter(w=>+w.gw!==g),row]}
    });
@@ -1079,7 +1079,7 @@ CSS = r"""
  body:has(#pitch.active) .top .brandText small{display:none!important}
  body:has(#pitch.active) .top .topActions{flex-wrap:nowrap!important;gap:3px!important;flex:none}
  body:has(#pitch.active) .top .themeSw{padding:2px!important;gap:1px!important}
- body:has(#pitch.active) .top .themeSw button{width:26px!important;min-width:26px!important;height:28px!important}
+ body:has(#pitch.active) .top .themeSw button{width:40px!important;min-width:40px!important;height:40px!important}
  body:has(#pitch.active) .top .livepill{font-size:8px!important;padding:3px 4px!important}
  body:has(#pitch.active) .footer #tabsBottom .tab{min-height:44px!important;font-size:clamp(8px,2.25vw,11px)!important;letter-spacing:0;text-transform:none}
  #pitch .homeSquad{--vx-home-card-width:clamp(50px,17vw,84px);--vx-home-card-height:clamp(76px,22vw,101px);padding:3px}

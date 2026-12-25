@@ -179,9 +179,10 @@ class CandidateTests(unittest.TestCase):
         rollover = dict(inputs, forecast=gzip.compress(prior_raw), forecast_receipt=prior_receipt)
         self.assertEqual(open_candidate(**rollover).project(1,target), edition.project(1,target))
         self.assertEqual(open_team_edition(**rollover).gameweek,target)
-        with self.assertRaises(EditionUnavailable) as stale:
-            open_candidate(**dict(rollover, now=captured+timedelta(hours=8)))
-        self.assertEqual(stale.exception.code,'STALE_EDITION')
+        stale = open_candidate(**dict(rollover, now=captured+timedelta(hours=8)))
+        self.assertTrue(stale.stale)
+        self.assertEqual(stale.stale_diagnostic['code'], 'STALE_EDITION')
+        self.assertEqual(stale.project(1, target)['xpts'], edition.project(1, target)['xpts'])
 
     def test_manual_scenario_and_unavailable(self):
         default=self.edition.project(1,16)
@@ -197,12 +198,14 @@ class CandidateTests(unittest.TestCase):
         variants=[
             dict(archive_receipt={**self.inputs['archive_receipt'],'sha256':'0'*64}),
             dict(forecast_receipt={**self.inputs['forecast_receipt'],'run_id':'different'}),
-            dict(now=self.inputs['now']+timedelta(hours=13)),
             dict(fixtures=[dict(f,kickoff_time='2026-12-25T12:00:00Z') if f['event']==16 else f for f in self.inputs['fixtures']]),
         ]
         for change in variants:
             with self.subTest(keys=list(change)),self.assertRaises(EditionUnavailable):
                 open_candidate(**{**self.inputs,**change})
+        aged=open_candidate(**{**self.inputs,'now':self.inputs['now']+timedelta(hours=13)})
+        self.assertTrue(aged.stale)
+        self.assertEqual(aged.stale_diagnostic['code'],'STALE_EDITION')
 
     def test_provider_mismatch_has_actionable_diagnostic(self):
         receipt=dict(self.inputs['archive_receipt'],source_commit='f'*40)

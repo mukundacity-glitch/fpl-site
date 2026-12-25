@@ -115,6 +115,15 @@ PREMIUM_STYLE = r"""
   --vx-gap:8px;
   --vx-font:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;
 }
+:root{
+  --bg:var(--ds-bg,#091723);
+  --panel:var(--ds-surface,#102333);
+  --panel2:var(--ds-surface-elevated,#142b3e);
+  --line:var(--ds-border,#294357);
+  --text:var(--ds-text,#f8fafc);
+  --muted:var(--ds-text-muted,#a7bacb);
+  --vx-accent:var(--ds-cyan,#5ddce7);
+}
 html,body{font-family:var(--vx-font);-webkit-font-smoothing:antialiased}
 body{line-height:1.4}
 button,input,select,textarea{font-family:inherit}
@@ -278,13 +287,13 @@ html[data-theme=light] .top .vxBrandLockup{height:auto;background:#111b30;border
 .top .vxBrandTagline{grid-area:tagline;justify-self:start;display:block;max-width:100%;margin:0!important;padding:0;background:transparent;color:var(--muted)!important;font-size:10px!important;font-weight:850;letter-spacing:.025em!important;text-align:left;white-space:normal;line-height:1.2!important}
 .top:has(.vxBrand)>.topActions{grid-area:actions;justify-self:end}
 @media(max-width:650px){
- .top:has(.vxBrand){grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;grid-template-areas:"logo tagline" "logo actions";height:60px!important;gap:1px 5px!important;align-content:center}
+ .top:has(.vxBrand){grid-template-columns:minmax(0,1fr) auto;grid-template-rows:18px 44px;grid-template-areas:"logo tagline" "logo actions";height:68px!important;gap:2px 5px!important;align-content:center}
  .top .vxBrand .brandLogo{max-width:165px!important}
- .top .vxBrandTagline{justify-self:end;align-self:end;text-align:right;font-size:8px!important;white-space:nowrap}
- .top:has(.vxBrand)>.topActions{align-self:start}
+ .top .vxBrandTagline{justify-self:end;align-self:center;text-align:right;font-size:12px!important;line-height:1.15!important;white-space:nowrap}
+ .top:has(.vxBrand)>.topActions{align-self:center}
 }
-@media(max-width:350px){.top:has(.vxBrand){height:58px!important}.top .vxBrand .brandLogo{max-width:156px!important}.top .vxBrandTagline{font-size:7px!important}}
-@media(max-width:650px){body:has(#pitch.active) .top:has(.vxBrand){height:48px!important;padding-block:1px!important}body:has(#pitch.active) .top .vxBrand .brandLogo{max-width:132px!important}body:has(#pitch.active) .top .vxBrandTagline{font-size:7px!important}}
+@media(max-width:350px){.top:has(.vxBrand){height:68px!important}.top .vxBrand .brandLogo{max-width:156px!important}.top .vxBrandTagline{font-size:12px!important}}
+@media(max-width:650px){body:has(#pitch.active) .top:has(.vxBrand){height:68px!important;min-height:68px!important;padding-block:3px!important;overflow:visible!important;grid-template-rows:18px 44px!important}body:has(#pitch.active) .top .vxBrand .brandLogo{max-width:132px!important}body:has(#pitch.active) .top .vxBrandTagline{font-size:12px!important;line-height:1.15!important;align-self:center!important}}
 
 """
     return _replace_once(page, "</style></head>", css + "\n</style></head>")
@@ -406,8 +415,15 @@ def apply_navigation_accessibility(page):
 
 def apply_forecast_availability(page):
     """Use verified player forecasts in the hosted views and preserve missing values."""
-    page = _replace_between(page, "function fallbackPlayerDb(){", "function teamCountAfterOut(",
-        """let vxPlayersRequest=null,vxPlayersAt=0;
+    page = _replace_between(page, "function sellingPriceTenths(", "function teamCountAfterOut(",
+        """function sellingPriceTenths(p){
+ if(!p)return null;
+ if(Number.isInteger(p.selling_price_tenths))return p.selling_price_tenths;
+ const current=+p.price_tenths, purchase=p.purchase_price_tenths;
+ if(!Number.isInteger(current)||current<0||!Number.isInteger(purchase)||purchase<0)return null;
+ return current>=purchase?Math.min(current,purchase+Math.floor((current-purchase)/2)):current;
+}
+let vxPlayersRequest=null,vxPlayersAt=0;
 async function ensurePlayerDb(force=false){
  if(vxPlayersRequest)return vxPlayersRequest;
  if(!force&&state.playerDb?.length&&Date.now()-vxPlayersAt<60000)return state.playerDb;
@@ -418,7 +434,7 @@ async function ensurePlayerDb(force=false){
    return state.playerDb;
  });
  try{return await vxPlayersRequest}
- catch(error){state.playerDb=null;throw error}
+ catch(error){state.playerDb=null;state.forecastDiagnostic='FPL Data forecasts unavailable. Player xPts and xMins are withheld.';throw error}
  finally{vxPlayersRequest=null}
 }
 """)
@@ -534,7 +550,7 @@ function insXp(p,n){return horizonXP(p,n)}
         '<link rel="preconnect" href="https://fonts.googleapis.com">'
         '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
         '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" media="print" onload="this.media=&quot;all&quot;">'
-        '<link rel="stylesheet" href="/design-system.css?v=7">'
+        '<link rel="stylesheet" href="/design-system.css?v=10">'
         '<script src="/enhancements.js?v=7" defer></script>'
     )
     if '</head>' in page and '/design-system.css' not in page:

@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const {execFileSync}=require('node:child_process');
 (async()=>{
  const html=execFileSync('python3',['-c','from vortex_web import web_html; print(web_html())'],{encoding:'utf8',maxBuffer:4*1024*1024});
- const rotationFixture=(start,count)=>JSON.parse(execFileSync('python3',['-c',"import json, sys\nfrom fpl_fdr.render import insights_table\nteams = [dict(id=i, name=name) for i, name in enumerate((\"Arsenal\", \"Liverpool\", \"Long Club Name Test\"), 1)]\nstart, count = map(int, sys.argv[1:3])\nweeks = list(range(start, min(start+count, 39)))\nrows = [dict(team_id=i, gameweek=w, team=teams[i-1][\"name\"], opponent=\"TOT\", venue=\"H\",\n             overall_fdr=rating, attack_fdr=rating, defence_fdr=rating, projected_goals=goals,\n             projected_goals_against=1.1, cs_probability=cs, win_probability=.5,\n             draw_probability=.25, loss_probability=.25, status=\"test fixture\", kickoff=None)\n        for w in weeks for i, rating, goals, cs in ((1, 2, 1.4, .4), (2, 3, 1.9, .5))]\nprint(json.dumps(dict(weeks=weeks, source=\"Vortex FPL Data\", source_ref=\"a\"*40,\n                      html=insights_table(dict(teams=teams, rows=rows), weeks, {\"badges\": {}}))))\n",String(start),String(count)],{encoding:'utf8'}));
+ const rotationFixture=(start,count)=>JSON.parse(execFileSync('python3',['-c',"import json, sys\nfrom fpl_fdr.render import insights_table\nteams = [dict(id=i, name=name) for i, name in enumerate((\"Arsenal\", \"Liverpool\", \"Long Club Name Test\"), 1)]\nstart, count = map(int, sys.argv[1:3])\nweeks = list(range(start, min(start+count, 39)))\nrows = [dict(team_id=i, gameweek=w, team=teams[i-1][\"name\"], opponent=\"TOT\", venue=\"H\",\n             overall_fdr=rating, attack_fdr=rating, defence_fdr=rating, projected_goals=goals,\n             projected_goals_against=1.1, cs_probability=cs, win_probability=.5,\n             draw_probability=.25, loss_probability=.25, status=\"test fixture\", kickoff=None)\n        for w in weeks for i, rating, goals, cs in ((1, 2, 1.4, .4), (2, 3, 1.9, .5))]\nprint(json.dumps(dict(weeks=weeks, source=\"FPL Data\", source_ref=\"a\"*40,\n                      html=insights_table(dict(teams=teams, rows=rows), weeks, {\"badges\": {}}))))\n",String(start),String(count)],{encoding:'utf8'}));
  const browser=await chromium.launch({channel:'chrome',headless:true,args:['--no-sandbox']});
  try{
   const page=await browser.newPage({viewport:{width:1440,height:900}});
@@ -86,7 +86,7 @@ const {execFileSync}=require('node:child_process');
         return {left:Math.abs(lr.left-hr.left)<=2,ratio:Math.abs(lr.width/lr.height-logo.naturalWidth/logo.naturalHeight)<.02,size:lr.width,height:hr.height,home:document.querySelector('#pitch').classList.contains('active'),inside:[lr,tr,ar].every(r=>r.left>=hr.left-1&&r.right<=hr.right+1&&r.top>=hr.top-1&&r.bottom<=hr.bottom+1),overlap:overlap(lr,tr)||overlap(lr,ar)||overlap(tr,ar)};
       });
       assert(layout.left&&layout.ratio&&layout.inside&&!layout.overlap,'header geometry '+theme+' '+width+' '+JSON.stringify(layout));
-      assert(layout.height<=(width<=650&&layout.home?48:width<=350?58:width<=650?60:80)+1,'header grew '+width);
+      assert(layout.height<=(width<=650?68:80)+1,'header grew '+width);
       assert(layout.size>(width<=650&&layout.home?110:width<=350?125:width<=650?132:180),'logo not enlarged '+width);
     }
   }
@@ -218,7 +218,7 @@ const {execFileSync}=require('node:child_process');
   await page.locator('#mpProfile').waitFor();
   await page.evaluate(()=>mpCloseProfile());
   await page.evaluate(()=>document.documentElement.dataset.theme='light');
-  assert(await page.locator('#rivals .rv-pitch').first().evaluate(e=>getComputedStyle(e).filter!=='none'));
+  assert.equal(await page.locator('#rivals .rv-pitch').first().evaluate(e=>getComputedStyle(e).filter),'none');
   await page.evaluate(()=>document.documentElement.dataset.theme='dark');
   assert.equal(await page.locator('#rivals .rv-pitches').evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(' ').length),2);
   assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('vortex_rivals_v1'))),['179777']);

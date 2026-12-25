@@ -244,8 +244,6 @@ document.addEventListener('click',e=>{
 # Plan-only half-page club fixture matrix; retain the canonical palette.
 FIXTURE_CSS=r'''
 
-html[data-theme=light] #manualplan .mp-pitch{filter:hue-rotate(180deg) invert(1)}
-html[data-theme=light] #manualplan .mp-pitch img{filter:none}
 #manualplan .mp-pitch .mp-pitchbrand{padding-right:48px}
 #manualplan .mp-pitch .mp-name .vxOneName{white-space:normal;overflow-wrap:anywhere;overflow:visible;font-size:clamp(9px,13cqi,15px)}
 #manualplan .mp-field .mp-line:first-child{position:relative}
@@ -681,7 +679,7 @@ body:has(#manualplan.active) .mp-top-title{display:block;flex:1 1 auto;min-width
 #mpResetDialog .mp-reset-cancel{background:var(--vx-danger,#be2340)!important;color:#fff!important;border:1px solid #e05a72}
 #mpResetDialog .mp-reset-ok{background:var(--vx-confirm,#43df8c)!important;color:#000!important;border:1px solid var(--vx-confirm,#43df8c)}
 #mpResetDialog button:focus-visible{outline:2px solid #72caff;outline-offset:3px}
-html[data-theme=light] #mpResetDialog{filter:none}
+html[data-theme=light] #mpResetDialog{background:var(--ds-surface,#fff);color:var(--ds-text,#0f172a)}
 @media(max-width:700px){body:has(#manualplan.active) .mp-top-title{flex:1 1 120px;font-size:17px}#manualplan .mp-week-controls .mp-chip-controls{margin-left:0}}
 @media(max-width:420px){body:has(#manualplan.active) .top{row-gap:4px}body:has(#manualplan.active) .mp-top-title{order:1;flex:1 0 100%;font-size:18px}#manualplan .mp-week-controls .mp-plan-actions .btn{font-size:12px}}
 '''

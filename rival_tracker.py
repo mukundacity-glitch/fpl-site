@@ -615,7 +615,7 @@ CSS = r'''
 html[data-theme=light] #rivals{--rv-gold:#805400;--rv-mint:#086944;--rv-blue:#145e99;--rv-violet:#6240a0;--rv-ink:var(--text);--rv-muted:var(--muted)}
 #rivals .rv-panel{padding:clamp(12px,1.5vw,24px);border-radius:18px;background:linear-gradient(145deg,var(--panel2),var(--panel));box-shadow:0 8px 24px #0002;margin:15px 0}
 #rivals h2{font-size:clamp(29px,4vw,48px);font-weight:950;letter-spacing:.045em;line-height:1.15;color:var(--rv-mint);margin:0 0 10px;text-transform:uppercase}
-@supports(background-clip:text){#rivals h2{background:linear-gradient(100deg,var(--rv-gold),var(--rv-mint) 45%,var(--rv-blue) 85%);background-clip:text;color:transparent}}
+#rivals h2{color:var(--rv-mint);-webkit-text-fill-color:var(--rv-mint)}
 #rivals h3{font-size:clamp(19px,2.1vw,26px);font-weight:900;line-height:1.25;color:var(--rv-blue);letter-spacing:.035em;text-transform:uppercase;margin:0 0 12px}
 #rivals h3.rv-history-heading{color:var(--rv-gold);border-bottom:2px solid var(--rv-gold);padding-bottom:12px}
 #rivals h3.rv-subheading{font-size:clamp(18px,1.6vw,23px);margin:22px 0 10px;color:var(--rv-mint)}
@@ -819,11 +819,7 @@ html[data-theme=light] #rivals{--rv-gold:#805400;--rv-mint:#086944;--rv-blue:#14
 #rivals .rv-market-pair p{grid-column:1/-1;margin:0;font-size:14px}
 #rivals .rv-chip{cursor:pointer;font-size:16px}
 #rivals .rv-chip:hover,#rivals .rv-chip-gw:hover{outline:1px solid var(--rv-blue)}
-/* The existing Home sun mode uses a document-wide inversion. Keep the same
-   pre-inversion tokens; cancel inversion only for green pitches and their photos. */
-html[data-theme=light] #rivals{--rv-gold:#ffcf69;--rv-mint:#67f4c0;--rv-blue:#83caff;--rv-violet:#c8b2ff;--rv-ink:#eaf5ff;--rv-muted:#b8cfe1}
-html[data-theme=light] #rivals .rv-pitch,html[data-theme=light] .rv-history-dialog .rv-pitch{filter:hue-rotate(180deg) invert(1)}
-html[data-theme=light] #rivals .rv-pitch img,html[data-theme=light] .rv-history-dialog .rv-pitch img{filter:none}
+html[data-theme=light] #rivals{--rv-gold:#805400;--rv-mint:#086944;--rv-blue:#145e99;--rv-violet:#6240a0;--rv-ink:var(--text);--rv-muted:var(--muted)}
 .rv-history-dialog{width:min(92vw,760px);max-height:90vh;overflow:auto;border:1px solid var(--line);border-radius:16px;background:var(--panel);color:var(--text);padding:12px}
 .rv-history-dialog::backdrop{background:#020913be}
 .rv-history-dialog header{display:flex;align-items:center;gap:12px;justify-content:space-between}
@@ -948,15 +944,8 @@ html[data-theme=light] #rivals .rv-pitch img,html[data-theme=light] .rv-history-
 @media(max-width:500px){#rivals .rv-threat-row{font-size:12px}#rivals .rv-threat-head{font-size:10px}#rivals .rv-loss-cell small{font-size:10px}}
 
 
-/* Native dialog top-layer is outside the root filter compositing group.
-   Do not apply the document's portrait counter-filter again inside it. */
-html[data-theme=light] .rv-playing-dialog img,
-html[data-theme=light] .rv-history-dialog img,
-html[data-theme=light] .rv-history-dialog .rv-pitch{filter:none!important}
 html[data-theme=light] .rv-playing-dialog,
 html[data-theme=light] .rv-history-dialog{color:#142c3e;background:#f4f8fc;border-color:#b6cddd;--panel:#fff;--panel2:#e8f0f7;--text:#142c3e;--muted:#435d70;--line:#c6d7e4;--cyan:#12618d}
-html[data-theme=light] #rivals img{filter:hue-rotate(180deg) invert(1)}
-html[data-theme=light] #rivals .rv-pitch img{filter:none}
 
 
 .rv-history-dialog .ml-team-transfer{display:grid;grid-template-columns:minmax(0,1fr) auto auto minmax(0,1fr) auto;gap:5px;align-items:center;padding:4px;border-bottom:1px solid var(--line);font-weight:800}

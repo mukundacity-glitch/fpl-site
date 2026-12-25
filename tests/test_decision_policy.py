@@ -15,7 +15,8 @@ class DecisionPolicyTests(unittest.TestCase):
         p=self.policy([self.mk(16,1,2)]);r=p.search(self.ids,0,1,self.prices)
         self.assertEqual(r["decision"]["verdict"],"ROLL")
         self.assertEqual(r["decision"]["net_ev"],0)
-        self.assertIsNone(r["decision"]["probability_beats_roll"])
+        self.assertIsNotNone(r["decision"]["probability_beats_roll"])
+        self.assertIsNotNone(r["decision"]["interval80"])
     def test_real_upgrade_and_hit_cost(self):
         p=self.policy([self.mk(16,4,12)],h=1)
         r=p.search(self.ids,0,0,self.prices)
@@ -80,7 +81,7 @@ class DecisionPolicyTests(unittest.TestCase):
         self.assertEqual(s["decision"]["verdict"],"TRANSFER")
         self.assertEqual(s["decision"]["sensitivity"]["status"],"stable_verdict")
     def test_keeper_floor_blocks_sideways_not_injury_or_material_upgrade(self):
-        p=self.policy([self.mk(16,1,5.5),self.mk(17,1,8)],h=1)
+        p=self.policy([self.mk(16,1,5.5),self.mk(17,1,9)],h=1)
         state=State(self.ids,0,5,tuple(sorted(self.prices.items())),frozenset(),0)
         self.assertIsNone(p._transition(state,0,((1,16),)))
         self.assertIsNotNone(p._transition(state,0,((1,17),)))
@@ -107,15 +108,17 @@ class DecisionPolicyTests(unittest.TestCase):
     def test_shared_scenario_scoring_everyone_plays_and_backups(self):
         # All players play; actual scenario mean exactly matches deterministic XI.
         outcome={p["id"]:(90,p["weeks"][0]["xpts"]) for p in self.players}
-        det=score_squad(self.players,0);same=score_squad(self.players,0,scenarios=[outcome])
+        played=[dict(p, weeks=[dict(w, xmins=90) for w in p["weeks"]]) for p in self.players]
+        outcome={p["id"]:(90,p["weeks"][0]["xpts"]) for p in played}
+        det=score_squad(played,0);same=score_squad(played,0,scenarios=[outcome])
         self.assertAlmostEqual(same["score"],det["score"])
         self.assertEqual(same["autosub_ev"],0)
         # Same-team correlation is expressed in the supplied joint outcomes.
         # A missed starter and fit reserve can only count via the GK slot.
         absent=dict(outcome);absent[1]=(0,0);absent[2]=(90,1)
-        active=score_squad(self.players,0,scenarios=[outcome,absent])
+        active=score_squad(played,0,scenarios=[outcome,absent])
         self.assertGreater(active["autosub_ev"],0)
-        bb=score_squad(self.players,0,scenarios=[outcome,absent],chip="BB")
+        bb=score_squad(played,0,scenarios=[outcome,absent],chip="BB")
         self.assertEqual(bb["autosub_ev"],0)
         self.assertAlmostEqual(bb["score"]-active["score"],active["bench_points"]-active["autosub_ev"])
     def test_planner_route_preserves_response_contract_and_selects_verdict(self):

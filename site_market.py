@@ -163,11 +163,11 @@ async def home_market_board(gameweek):
     from site_competitions import _canonical_payload
 
     boot, fixtures = await asyncio.gather(vortex.bootstrap(), vortex.fixtures())
+    if [e["id"] for e in boot["events"] if e.get("is_next")] != [gameweek]:
+        raise ValueError("Market odds are available for the next gameweek only")
     try:
-        return await asyncio.to_thread(board_for_week, gameweek, boot, fixtures)
-    except (OSError, KeyError, TypeError, ValueError):
-        if [e["id"] for e in boot["events"] if e.get("is_next")] != [gameweek]:
-            raise ValueError("Market odds are available for the next gameweek only")
         _, teams = vortex.maps(boot)
         payload, verified = await _canonical_payload(boot, fixtures, teams, gameweek, 1)
         return _model_board(gameweek, boot, fixtures, payload, verified)
+    except (OSError, KeyError, TypeError, ValueError):
+        return await asyncio.to_thread(board_for_week, gameweek, boot, fixtures)
