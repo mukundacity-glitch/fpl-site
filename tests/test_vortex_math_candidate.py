@@ -180,7 +180,7 @@ class CandidateTests(unittest.TestCase):
         self.assertEqual(open_candidate(**rollover).project(1,target), edition.project(1,target))
         self.assertEqual(open_team_edition(**rollover).gameweek,target)
         with self.assertRaises(EditionUnavailable) as stale:
-            open_candidate(**dict(rollover, now=captured+timedelta(hours=12)))
+            open_candidate(**dict(rollover, now=captured+timedelta(hours=8)))
         self.assertEqual(stale.exception.code,'STALE_EDITION')
 
     def test_manual_scenario_and_unavailable(self):

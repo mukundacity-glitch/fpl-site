@@ -36,6 +36,7 @@ _ENGINE_FILES = {
     'metrics.py': '7465162337f2cd4dfaeaaf37d6612eb7e422cdc547ebbdb8161f3d6eeb2851f6',
 }
 SOURCE_NAME = 'Vortex FPL Data'
+MAX_FORECAST_AGE = timedelta(hours=8)
 ARCHIVE = 'independent_data/archive/latest.json.gz'
 ARCHIVE_RECEIPT = 'independent_data/archive/status.json'
 FORECAST = 'exports/metrics_current/current-predictions.json.gz'
@@ -174,7 +175,7 @@ def _forecast_document(forecast, receipt, source_ref, bootstrap, clock):
     if (type(start) is not int or not 1 <= start <= 38 or receipt['through_gameweek'] != 38
             or (active != start and not rolling)
             or receipt['season'] != f'{year}-{(year+1)%100:02d}' or instant(events[start]['deadline_time']) != deadline
-            or not checked < deadline or not checked <= clock < checked + timedelta(hours=12)):
+            or not checked < deadline or not checked <= clock < checked + MAX_FORECAST_AGE):
         raise EditionUnavailable('Wrong team forecast window', code='STALE_EDITION', source_ref=source_ref)
     if ('planning_history' in doc) != replay:
         raise EditionUnavailable('Planning history receipt disagrees', code='RECEIPT_INVALID', source_ref=source_ref)
@@ -195,6 +196,12 @@ def open_team_edition(*, forecast, forecast_receipt, source_ref, bootstrap, fixt
         receipt = forecast_receipt
         doc, start = _forecast_document(forecast, receipt, source_ref, bootstrap, now or datetime.now(timezone.utc))
         clubs = _identity(bootstrap['teams'], ('code',))
+        if receipt.get('planning_history') is True:
+            replay=doc['planning_history']
+            if replay.get('source_snapshot_at')!=receipt['calculated_at']:
+                raise EditionUnavailable('Team snapshot timestamp differs',code='RECEIPT_INVALID',source_ref=source_ref)
+            if clubs!=_identity(replay['bootstrap']['teams'], ('code',)):
+                raise EditionUnavailable('Official club identities changed',code='ROSTER_CHANGED',source_ref=source_ref)
         scheduled = [f for f in fixtures if f.get('event') is not None and f['event'] >= start and f.get('kickoff_time')]
         official = {f['id']: f for f in scheduled}
         forecasts = [r for r in doc['tables']['team_fixture'] if r['gameweek'] >= start]
@@ -337,6 +344,9 @@ def open_candidate(*, forecast, forecast_receipt, source_ref, bootstrap, fixture
         if archive_receipt['source_commit'] != forecast_receipt['provider_commit']:
             raise EditionUnavailable('Archive/forecast provider mismatch', code='PROVIDER_MISMATCH', source_ref=source_ref)
         archive_doc = _json(_decompressed(archive, 25_000_000), 25_000_000)
+        captured=instant(archive_doc['source_snapshot_at'])
+        if not captured<=now<captured+MAX_FORECAST_AGE:
+            raise EditionUnavailable('Settled archive snapshot stale',code='STALE_EDITION',source_ref=source_ref)
         if archive_doc['source_commit'] != forecast_receipt['provider_commit']:
             raise EditionUnavailable('Wrong gameweek, deadline, season, or freshness', code='STALE_EDITION', source_ref=source_ref)
         if archive_doc['review_confirmed'] is not True or not review_complete:
