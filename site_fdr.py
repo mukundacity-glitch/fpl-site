@@ -75,14 +75,18 @@ def number(value, minimum, maximum):
         raise ValueError("Invalid forecast value")
     return value
 
-def validated_rows(payload, fixtures, teams, now=None):
+def validated_rows(payload, fixtures, teams, now=None, *, allow_stale=False):
     """Reject stale/replay data, wrong season, changed fixtures and incomplete pairs."""
     now = now or datetime.now(timezone.utc)
-    if not isinstance(payload, dict) or payload.get("execution_mode") != "live" or payload.get("stale") is not False:
+    if not isinstance(payload, dict) or payload.get("execution_mode") != "live":
+        raise ValueError("Not a fresh live export")
+    if payload.get("stale") is not False and not allow_stale:
         raise ValueError("Not a fresh live export")
     for key in ("as_of_utc", "prediction_as_of_utc", "generated_at_utc"):
         stamp = instant(payload[key])
-        if stamp > now + timedelta(minutes=5) or now - stamp > MAX_AGE:
+        if stamp > now + timedelta(minutes=5):
+            raise ValueError("Forecast timestamp outside freshness window")
+        if now - stamp > MAX_AGE and not allow_stale:
             raise ValueError("Forecast timestamp outside freshness window")
     expected = {int(t["id"]): int(t["code"]) for t in teams.values()}
     observed = {int(t["id"]): int(t["code"]) for t in payload["teams"]}
@@ -129,10 +133,110 @@ def validated_rows(payload, fixtures, teams, now=None):
             if key[0] not in invalid and all((key[0], int(fixtures_by_id[key[0]][side])) in rows
                                              for side in ("team_h", "team_a"))}
 
-def load_rows(fixtures, teams):
+def _local_payload():
+    path = os.environ.get("VORTEX_FDR_FILE") or DEFAULT_FEED
+    return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+def load_payload(*, allow_stale=False):
     path = os.environ.get("VORTEX_FDR_FILE")
+    errors = []
+    if path:
+        try:
+            return json.loads(Path(path).read_text(encoding="utf-8"))
+        except (OSError, ValueError, TypeError) as exc:
+            errors.append(exc)
+    else:
+        try:
+            return _remote_payload()
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            errors.append(exc)
+        try:
+            return _local_payload()
+        except (OSError, ValueError, TypeError) as exc:
+            errors.append(exc)
+    raise FDRUnavailable("Fresh VORTEX FDR unavailable; no substitute ratings used") from (errors[0] if errors else None)
+
+
+def load_rows(fixtures, teams, *, allow_stale=False):
     try:
-        payload = json.loads(Path(path).read_text(encoding="utf-8")) if path else _remote_payload()
-        return validated_rows(payload, fixtures, teams)
-    except (OSError, ValueError, KeyError, TypeError, OverflowError) as exc:
+        payload = load_payload(allow_stale=allow_stale)
+        return validated_rows(payload, fixtures, teams, allow_stale=allow_stale)
+    except (OSError, ValueError, KeyError, TypeError, OverflowError, FDRUnavailable) as exc:
         raise FDRUnavailable("Fresh VORTEX FDR unavailable; no substitute ratings used") from exc
+
+
+class BundledTeamEdition:
+    """Last verified bundled/canonical FDR rows, used when the live team edition cannot open."""
+
+    def __init__(self, rows, source_ref, calculated_at, gameweek, stale=False, stale_diagnostic=None):
+        self.rows = rows
+        self.source_ref = source_ref
+        self.calculated_at = calculated_at
+        self.gameweek = gameweek
+        self.stale = stale
+        self.stale_diagnostic = stale_diagnostic
+
+    def team_rows(self, team_id, gameweek):
+        return self.rows.get((team_id, gameweek), ())
+
+
+def bundled_team_edition(bootstrap, fixtures, *, now=None):
+    """Build a team edition from the last verified data/fdr export."""
+    now = now or datetime.now(timezone.utc)
+    payload = load_payload(allow_stale=True)
+    teams = {int(t["id"]): t for t in bootstrap.get("teams") or []}
+    verified = validated_rows(payload, fixtures, teams, now, allow_stale=True)
+    if not verified:
+        raise FDRUnavailable("Bundled canonical FDR has no current fixture rows")
+    by_id = {int(f["id"]): f for f in fixtures if f.get("id") is not None}
+    grouped = {}
+    for (fixture_id, team_id), row in verified.items():
+        fixture = by_id[fixture_id]
+        home = int(fixture["team_h"]) == int(team_id)
+        opponent = int(fixture["team_a"] if home else fixture["team_h"])
+        win = row.get("win_probability")
+        draw = None
+        loss = None
+        source_row = next((r for r in payload.get("rows") or []
+                           if int(r.get("fixture_id") or 0) == fixture_id and int(r.get("team_id") or 0) == team_id), {})
+        if source_row:
+            draw = source_row.get("draw_probability")
+            loss = source_row.get("loss_probability")
+            if win is None:
+                win = source_row.get("win_probability")
+        grouped.setdefault((team_id, int(fixture["event"])), []).append({
+            "fixture_id": fixture_id,
+            "opponent_id": opponent,
+            "home": home,
+            "gameweek": int(fixture["event"]),
+            "attack_fdr": row["attack_fdr"],
+            "defence_fdr": row["defence_fdr"],
+            "overall_fdr": row["overall_fdr"],
+            "projected_goals": row["xg"],
+            "clean_sheet_probability": row["cs_probability"],
+            "odds": {
+                "home_win_probability": win if home else loss,
+                "draw_probability": draw if draw is not None else 0.0,
+                "away_win_probability": loss if home else win,
+            },
+            "source": SOURCE,
+            "source_ref": payload.get("source_ref") or "bundled-fdr",
+        })
+    age = now - instant(payload["as_of_utc"])
+    stale = age > MAX_AGE or payload.get("stale") is True
+    diagnostic = None
+    if stale:
+        diagnostic = {
+            "code": "STALE_EDITION",
+            "reason": "The last verified canonical FDR export is aged. Fixture difficulty remains available with an explicit stale diagnostic.",
+            "source": SOURCE,
+            "source_ref": payload.get("source_ref") or "bundled-fdr",
+            "consumer": "fpl-site",
+            "action": "refresh the canonical FDR feed; keep using this verified export until a newer one is published",
+            "blocking": False,
+            "age_hours": round(age.total_seconds() / 3600.0, 2),
+        }
+    gameweek = min((gw for _, gw in grouped), default=1)
+    return BundledTeamEdition(grouped, payload.get("source_ref") or "bundled-fdr",
+                              payload.get("as_of_utc"), gameweek, stale, diagnostic)

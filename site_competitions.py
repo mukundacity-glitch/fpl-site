@@ -145,7 +145,10 @@ async def _canonical_payload(boot, fixtures, teams, start, horizon, *, include_s
     import asyncio
     from vortex_math_site import fixture_rows
     from vortex_math_bridge import SOURCE_NAME, current_team_edition
-    edition=await asyncio.to_thread(current_team_edition,boot,fixtures)
+    try:
+        edition=await asyncio.to_thread(current_team_edition,boot,fixtures)
+    except Exception:
+        edition=await asyncio.to_thread(site_fdr.bundled_team_edition,boot,fixtures)
     horizon=min(horizon,39-start)
     index=fixture_rows(edition,fixtures,teams,start,horizon)
     byid={f['id']:f for f in fixtures}

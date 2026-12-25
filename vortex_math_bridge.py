@@ -18,6 +18,8 @@ import os
 from pathlib import Path
 import re
 from tempfile import TemporaryDirectory
+import threading
+import time
 from urllib.request import Request, urlopen
 
 REPOSITORY = 'mukundacity-glitch/MY-FPL-DATA'
@@ -43,6 +45,8 @@ LAST_GOOD_CANDIDATE = None
 LAST_GOOD_TEAM = None
 LAST_GOOD_CANDIDATE_INPUTS = None
 LAST_GOOD_TEAM_INPUTS = None
+_CANDIDATE_LOCK = threading.Lock()
+_TEAM_LOCK = threading.Lock()
 RULED_OUT_STATUS = frozenset({'i', 's', 'u'})
 CACHE_DIR = Path(os.environ.get('VORTEX_FPL_DATA_CACHE', '/tmp/vortex-fpl-data-cache'))
 ARCHIVE = 'independent_data/archive/latest.json.gz'
@@ -155,13 +159,25 @@ def _decompressed(raw, limit):
 def _get(url, limit):
     request = Request(url, headers={'User-Agent': 'Vortex-FPL-Data-candidate',
                                     'Accept': 'application/vnd.github+json' if url.startswith('https://api.github.com/') else 'application/octet-stream'})
-    with urlopen(request, timeout=15) as response:
-        if response.geturl() != url:
-            raise ValueError('Unexpected response redirect')
-        content = response.read(limit + 1)
-    if len(content) > limit:
-        raise ValueError('Response exceeds declared byte limit')
-    return content
+    last_error = None
+    for attempt in range(3):
+        try:
+            with urlopen(request, timeout=20) as response:
+                final = response.geturl()
+                if final != url and not (
+                        url.startswith('https://raw.githubusercontent.com/')
+                        and final.startswith('https://raw.githubusercontent.com/')):
+                    raise ValueError('Unexpected response redirect')
+                content = response.read(limit + 1)
+            if len(content) > limit:
+                raise ValueError('Response exceeds declared byte limit')
+            return content
+        except (OSError, TimeoutError, ValueError) as exc:
+            last_error = exc
+            if attempt == 2:
+                break
+            time.sleep(0.4 * (attempt + 1))
+    raise last_error
 
 
 def validate_scenarios(doc):
@@ -271,6 +287,11 @@ def load_last_good(kind):
 
 
 def _verified_engine(source_ref):
+    """Return the optional local engine when it matches the historical pin.
+
+    Published MY-FPL-DATA tables are the website source of truth. A missing or
+    drifted package must never block verified forecasts.
+    """
     spec = find_spec('vortex_math')
     if spec is None or not spec.origin:
         raise EditionUnavailable('Pinned package missing', code='ENGINE_INVALID', source_ref=source_ref)
@@ -284,6 +305,223 @@ def _verified_engine(source_ref):
     if not re.fullmatch(r'[0-9a-f]{40}', source_ref) or metrics.VERSION != '6.0.0':
         raise EditionUnavailable('Unexpected source or engine identity', code='ENGINE_INVALID', source_ref=source_ref)
     return metrics
+
+
+def _optional_engine(source_ref):
+    try:
+        return _verified_engine(source_ref)
+    except (EditionUnavailable, ImportError, ModuleNotFoundError, OSError, ValueError):
+        return None
+
+
+def _manual_minutes(value):
+    if value is None:
+        return None
+    if type(value) not in (int, float) or not _finite(value) or not 0 <= value <= 90:
+        raise ValueError('Manual expected minutes must be finite and between 0 and 90 per fixture')
+    return int(round(value))
+
+
+def _published_team_side(record, side):
+    home = side == 'home'
+    opponent = 'away' if home else 'home'
+    return {
+        'team_id': record[side + '_team_id'],
+        'home': home,
+        'gameweek': record['gameweek'],
+        'fixture_id': record['fixture_id'],
+        'projected_goals': record['model_lambda_' + side],
+        'attack_fdr': record['attack_fdr_' + side],
+        'defence_fdr': record['defence_fdr_' + side],
+        'overall_fdr': record['overall_fdr_' + side],
+        'clean_sheet_probability': record[side + '_clean_sheet_probability'],
+        'odds': {
+            'home_win_probability': record['home_win_probability'],
+            'draw_probability': record['draw_probability'],
+            'away_win_probability': record['away_win_probability'],
+            side + '_win_probability': record[side + '_win_probability'],
+            opponent + '_win_probability': record[opponent + '_win_probability'],
+        },
+    }
+
+
+def _map_player_fixture(row):
+    appear = row.get('appearance_probability', row.get('p_appear'))
+    sixty = row.get('sixty_probability', row.get('sixty_minute_probability', row.get('p_60+')))
+    mapped = dict(row)
+    mapped.update(
+        xpts=row.get('xpts', row.get('fixture_expected_points', row.get('analytical_xpts'))),
+        xmins=row.get('xmins', row.get('expected_minutes')),
+        expected_goals=row.get('expected_goals'),
+        expected_assists=row.get('expected_assists'),
+        appearance_probability=appear,
+        p_appear=appear,
+        sixty_probability=sixty if not (_finite(appear) and _finite(sixty) and sixty > appear) else appear,
+        sixty_minute_probability=sixty if not (_finite(appear) and _finite(sixty) and sixty > appear) else appear,
+        clean_sheet_probability=row.get(
+            'clean_sheet_probability',
+            row.get('player_clean_sheet_probability', row.get('team_clean_sheet_probability'))),
+        appearance_points=row.get('appearance_points', 0.0),
+        goal_points=row.get('goal_points', 0.0),
+        assist_points=row.get('assist_points', 0.0),
+        clean_sheet_points=row.get('clean_sheet_points', 0.0),
+        save_points=row.get('save_points', row.get('gk_save_points', 0.0)),
+        bonus_points=row.get('bonus_points', 0.0),
+        defcon_points=row.get('defcon_points', 0.0),
+        discipline_points=row.get('discipline_points', row.get('negative_event_deductions', 0.0)),
+        adjustments_in_xpts=bool(row.get('adjustments_in_xpts', row.get('xpts_reconciled', True))),
+        minutes_confidence=row.get('minutes_confidence', 'published'),
+    )
+    bins = _read_bins(mapped)
+    if bins:
+        _write_bins(mapped, bins)
+    return mapped
+
+
+def _map_player_gameweek(row, fixtures):
+    mapped = dict(row)
+    mapped.update(
+        xpts=row.get('xpts', row.get('gameweek_expected_points', row.get('analytical_xpts'))),
+        xmins=row.get('xmins', row.get('expected_minutes')),
+        expected_goals=row.get('expected_goals'),
+        expected_assists=row.get('expected_assists'),
+        coverage=row.get('coverage') or ('complete' if fixtures else 'blank'),
+        fixtures=fixtures,
+        appearance_probability=row.get('appearance_probability', row.get('appearance_any_probability', row.get('p_appear'))),
+        sixty_probability=row.get('sixty_probability', row.get('sixty_any_probability', row.get('sixty_minute_probability'))),
+    )
+    bins = _read_bins(mapped)
+    if bins:
+        _write_bins(mapped, bins)
+    return mapped
+
+
+class PublishedBank:
+    """Serve verified MY-FPL-DATA tables without replaying a pinned engine."""
+
+    def __init__(self, doc, metadata):
+        tables = doc.get('tables') or {}
+        self.metadata = dict(metadata)
+        self._players = {}
+        self._gameweeks = {}
+        self._fixtures = defaultdict(list)
+        self._teams = defaultdict(list)
+        self._ids = set()
+        for row in tables.get('player_gameweek') or []:
+            pid, gw = row.get('player_id'), row.get('gameweek')
+            if type(pid) is int and type(gw) is int:
+                self._gameweeks[pid, gw] = row
+                self._ids.add(pid)
+                if type(row.get('team_id')) is int:
+                    self._players[pid] = {'id': pid, 'team': row['team_id']}
+        for row in tables.get('player_fixture') or []:
+            pid, gw = row.get('player_id'), row.get('gameweek')
+            if type(pid) is int and type(gw) is int:
+                self._fixtures[pid, gw].append(row)
+                self._ids.add(pid)
+                if pid not in self._players and type(row.get('team_id')) is int:
+                    self._players[pid] = {'id': pid, 'team': row['team_id']}
+        for record in tables.get('team_fixture') or []:
+            if type(record.get('gameweek')) is not int:
+                continue
+            for side in ('home', 'away'):
+                mapped = _published_team_side(record, side)
+                self._teams[mapped['team_id'], mapped['gameweek']].append(mapped)
+        self.player_ids = tuple(sorted(self._ids))
+
+    def team(self, team_id, gameweek):
+        start = self.metadata['gameweek']
+        if not start <= gameweek <= 38:
+            raise KeyError((team_id, gameweek))
+        return tuple(self._teams.get((team_id, gameweek), ()))
+
+    def player(self, player_id, gameweek, *, minutes_override=None):
+        minutes_override = _manual_minutes(minutes_override)
+        if player_id not in self._players and player_id not in self._ids:
+            raise KeyError(player_id)
+        start = self.metadata['gameweek']
+        if not start <= gameweek <= 38:
+            raise ValueError('Gameweek outside candidate edition')
+        team_id = (self._players.get(player_id) or {}).get('team')
+        fixtures = [_map_player_fixture(row) for row in self._fixtures.get((player_id, gameweek), ())]
+        source = self._gameweeks.get((player_id, gameweek))
+        if source is None and not fixtures:
+            row = dict(player_id=player_id, team_id=team_id, gameweek=gameweek, coverage='blank',
+                       xpts=0, xmins=0, expected_goals=0.0, expected_assists=0.0, fixtures=[])
+        elif source is None:
+            row = dict(player_id=player_id, team_id=team_id, gameweek=gameweek,
+                       coverage='complete' if fixtures else 'blank',
+                       xpts=sum(float(f['xpts']) for f in fixtures if _finite(f.get('xpts'))),
+                       xmins=sum(float(f['xmins']) for f in fixtures if _finite(f.get('xmins'))),
+                       expected_goals=sum(float(f['expected_goals']) for f in fixtures if _finite(f.get('expected_goals'))),
+                       expected_assists=sum(float(f['expected_assists']) for f in fixtures if _finite(f.get('expected_assists'))),
+                       fixtures=fixtures)
+        else:
+            row = _map_player_gameweek(source, fixtures)
+            row.setdefault('player_id', player_id)
+            row.setdefault('team_id', team_id)
+            row.setdefault('gameweek', gameweek)
+        if minutes_override is None:
+            return row
+        return _apply_minutes_override(row, minutes_override)
+
+
+def _apply_minutes_override(row, minutes_override):
+    updated = deepcopy(row)
+    fixtures = updated.get('fixtures') or []
+    if minutes_override == 0:
+        _zero_minutes_row(updated)
+        updated['scenario'] = 'manual_minutes'
+        updated['scenario_minutes_per_fixture'] = 0
+        return updated
+    published = updated.get('xmins')
+    if not fixtures:
+        updated['xmins'] = float(minutes_override)
+        updated['scenario'] = 'manual_minutes'
+        updated['scenario_minutes_per_fixture'] = minutes_override
+        return updated
+    for fixture in fixtures:
+        current = fixture.get('xmins')
+        if _finite(current) and current > 0:
+            _scale_minutes_row(fixture, min(1.0, minutes_override / 90.0), implied_availability(fixture) or 1.0)
+            factor = minutes_override / float(current)
+            fixture['xmins'] = float(minutes_override)
+            for key in ('xpts', 'expected_goals', 'expected_assists',
+                        'appearance_points', 'goal_points', 'assist_points', 'clean_sheet_points',
+                        'save_points', 'bonus_points', 'defcon_points', 'discipline_points'):
+                _scale_metric(fixture, key, factor)
+        else:
+            fixture['xmins'] = float(minutes_override)
+    if fixtures and all(_finite(f.get('xpts')) and _finite(f.get('xmins')) for f in fixtures):
+        updated['xpts'] = sum(float(f['xpts']) for f in fixtures)
+        updated['xmins'] = sum(float(f['xmins']) for f in fixtures)
+        updated['expected_goals'] = sum(float(f.get('expected_goals') or 0.0) for f in fixtures)
+        updated['expected_assists'] = sum(float(f.get('expected_assists') or 0.0) for f in fixtures)
+    elif _finite(published) and published > 0:
+        factor = (minutes_override * max(1, len(fixtures))) / float(published)
+        for key in ('xpts', 'xmins', 'expected_goals', 'expected_assists'):
+            _scale_metric(updated, key, factor)
+    updated['scenario'] = 'manual_minutes'
+    updated['scenario_minutes_per_fixture'] = minutes_override
+    updated['fixtures'] = fixtures
+    return updated
+
+
+def _published_metadata(doc, receipt, planning):
+    history = list((doc.get('metadata') or {}).get('settled_history_gameweeks') or [])
+    through = history[-1] if history else max(0, planning - 1)
+    return dict(version='published-tables', season=receipt['season'], gameweek=planning,
+                forecast_sha256=receipt['forecast_sha256'],
+                settled_history_gameweeks=tuple(history),
+                history_through_gameweek=through,
+                engine_commit=receipt.get('engine_commit'))
+
+
+def _open_published_bank(doc, receipt, planning):
+    tables = doc.get('tables') or {}
+    if not tables.get('player_gameweek') or not tables.get('team_fixture'):
+        raise EditionUnavailable('Published forecast tables missing', code='INPUT_UNAVAILABLE')
+    return PublishedBank(doc, _published_metadata(doc, receipt, planning))
 
 
 @dataclass(frozen=True)
@@ -351,9 +589,8 @@ def deadline_gameweek(events, *, now=None):
 
 
 def open_team_edition(*, forecast, forecast_receipt, source_ref, bootstrap, fixtures, now=None):
-    """Replay current team rows using the pinned library and official future fixtures."""
+    """Open verified published team-fixture rows against official future fixtures."""
     try:
-        engine = _verified_engine(source_ref)
         receipt = forecast_receipt
         clock = now or datetime.now(timezone.utc)
         doc, start, planning, stale, age_hours = _forecast_document(forecast, receipt, source_ref, bootstrap, clock)
@@ -378,13 +615,15 @@ def open_team_edition(*, forecast, forecast_receipt, source_ref, bootstrap, fixt
                     or instant(f['kickoff_time']) != instant(record['kickoff_time'])):
                 raise EditionUnavailable('Team forecast fixture identity changed', code='FIXTURE_CHANGED', source_ref=source_ref)
             for side, tid, opponent in (('home', home, away), ('away', away, home)):
-                result = _plain(engine._team(record, side))
+                result = _published_team_side(record, side)
                 result.update(opponent_id=opponent, source=SOURCE_NAME, source_ref=source_ref)
                 rows[tid, f['event']].append(result)
         edition = TeamEdition(source_ref, receipt['calculated_at'], planning, rows)
         object.__setattr__(edition, 'stale', stale)
         object.__setattr__(edition, 'stale_diagnostic', stale_diagnostic(source_ref, age_hours=age_hours) if stale else None)
         return edition
+    except EditionUnavailable:
+        raise
     except (OSError, KeyError, ValueError, TypeError, OverflowError, ImportError) as exc:
         raise EditionUnavailable('Invalid canonical team forecast input', code='RECEIPT_INVALID', source_ref=source_ref) from exc
 
@@ -398,31 +637,32 @@ def _retain_team(edition, *, reason):
 
 def current_team_edition(bootstrap, fixtures, *, now=None):
     global LAST_GOOD_TEAM, LAST_GOOD_TEAM_INPUTS
-    errors = []
-    try:
-        data = fetch_inputs(include_archive=False)
-        edition = open_team_edition(**data, bootstrap=bootstrap, fixtures=fixtures, now=now)
-        LAST_GOOD_TEAM = edition
-        LAST_GOOD_TEAM_INPUTS = data
-        persist_last_good('team', data)
-        return edition
-    except (OSError, KeyError, ValueError, TypeError, OverflowError, ImportError, EditionUnavailable) as exc:
-        errors.append(exc)
-    cached = LAST_GOOD_TEAM_INPUTS or load_last_good('team')
-    if cached is not None:
+    with _TEAM_LOCK:
+        errors = []
         try:
-            edition = open_team_edition(**cached, bootstrap=bootstrap, fixtures=fixtures, now=now)
+            data = fetch_inputs(include_archive=False)
+            edition = open_team_edition(**data, bootstrap=bootstrap, fixtures=fixtures, now=now)
             LAST_GOOD_TEAM = edition
-            LAST_GOOD_TEAM_INPUTS = cached
-            return _retain_team(edition, reason='A refresh failed. The last verified FPL Data team edition is retained with an explicit stale diagnostic.')
+            LAST_GOOD_TEAM_INPUTS = data
+            persist_last_good('team', data)
+            return edition
         except (OSError, KeyError, ValueError, TypeError, OverflowError, ImportError, EditionUnavailable) as exc:
             errors.append(exc)
-    if LAST_GOOD_TEAM is not None:
-        return _retain_team(LAST_GOOD_TEAM, reason='A refresh failed. The last verified FPL Data team edition is retained with an explicit stale diagnostic.')
-    exc = errors[0]
-    if isinstance(exc, EditionUnavailable):
-        raise exc
-    raise EditionUnavailable('Canonical team forecast unavailable') from exc
+        cached = LAST_GOOD_TEAM_INPUTS or load_last_good('team')
+        if cached is not None:
+            try:
+                edition = open_team_edition(**cached, bootstrap=bootstrap, fixtures=fixtures, now=now)
+                LAST_GOOD_TEAM = edition
+                LAST_GOOD_TEAM_INPUTS = cached
+                return _retain_team(edition, reason='A refresh failed. The last verified FPL Data team edition is retained with an explicit stale diagnostic.')
+            except (OSError, KeyError, ValueError, TypeError, OverflowError, ImportError, EditionUnavailable) as exc:
+                errors.append(exc)
+        if LAST_GOOD_TEAM is not None:
+            return _retain_team(LAST_GOOD_TEAM, reason='A refresh failed. The last verified FPL Data team edition is retained with an explicit stale diagnostic.')
+        exc = errors[0]
+        if isinstance(exc, EditionUnavailable):
+            raise exc
+        raise EditionUnavailable('Canonical team forecast unavailable') from exc
 
 
 def _identity(rows, fields):
@@ -659,18 +899,38 @@ class CandidateEdition:
 
 def open_candidate(*, forecast, forecast_receipt, source_ref, bootstrap, fixtures,
                    archive=None, archive_receipt=None, now=None):
-    """Verify both artifacts and live fixture/roster identity; open the canonical player bank."""
+    """Verify the published edition and serve player/team forecasts from its tables."""
     try:
-        metrics = _verified_engine(source_ref)
         now = now or datetime.now(timezone.utc)
         doc, start, gw, stale, age_hours = _forecast_document(forecast, forecast_receipt, source_ref, bootstrap, now)
         planning_deadline = next(e['deadline_time'] for e in bootstrap['events'] if e['id']==gw)
         diagnostic = stale_diagnostic(source_ref, age_hours=age_hours) if stale else None
+        changed = frozenset()
+        tables = doc.get('tables') or {}
+        published_ready = bool(tables.get('player_gameweek') and tables.get('player_fixture') and tables.get('team_fixture'))
         if forecast_receipt.get('planning_history') is True:
             replay = doc['planning_history']
             if planning_deadline != next(e['deadline_time'] for e in replay['bootstrap']['events'] if e['id']==gw):
                 raise EditionUnavailable('Official planning deadline changed', code='STALE_EDITION', source_ref=source_ref)
             changed = _check_replay_identity(replay, bootstrap, fixtures, gw, source_ref)
+        elif archive is not None and archive_receipt is not None:
+            archive_receipt = dict(archive_receipt)
+            if archive_receipt.get('sha256') != _digest(archive):
+                raise EditionUnavailable('Archive/forecast receipt invalid', code='RECEIPT_INVALID', source_ref=source_ref)
+            archive_doc = _json(_decompressed(archive, 25_000_000), 25_000_000)
+            changed = _check_replay_identity(archive_doc, bootstrap, fixtures, gw, source_ref)
+        if published_ready:
+            bank = _open_published_bank(doc, forecast_receipt, gw)
+            edition = CandidateEdition(bank, source_ref, forecast_receipt['calculated_at'],
+                                    planning_deadline,{p['id']:p for p in bootstrap['elements']},
+                                    changed,{f['id']:f for f in fixtures}, stale, diagnostic)
+            object.__setattr__(edition, 'planning_gameweek', gw)
+            return edition
+
+        metrics = _optional_engine(source_ref)
+        if metrics is None:
+            raise EditionUnavailable('Published forecast tables missing', code='INPUT_UNAVAILABLE', source_ref=source_ref)
+        if forecast_receipt.get('planning_history') is True:
             start_deadline = next(e['deadline_time'] for e in bootstrap['events'] if e['id']==start)
             open_gw = gw if gw in (start, start + 1) else start
             open_deadline = planning_deadline if open_gw == gw else start_deadline
@@ -707,8 +967,6 @@ def open_candidate(*, forecast, forecast_receipt, source_ref, bootstrap, fixture
         if archive_doc['source_commit'] != forecast_receipt['provider_commit']:
             raise EditionUnavailable('Wrong gameweek, deadline, season, or freshness', code='STALE_EDITION', source_ref=source_ref)
         if archive_doc['review_confirmed'] is not True or not review_complete:
-            # A partial archive can supply the same settled prefix the forecast
-            # used. The engine independently checks every included round.
             period = archive_doc.get('period') or {}
             pending = archive_receipt.get('pending_fixture_ids')
             if (archive_doc['review_confirmed'] is not False or period.get('provisional') is not True
@@ -741,6 +999,8 @@ def open_candidate(*, forecast, forecast_receipt, source_ref, bootstrap, fixture
                                 changed,{f['id']:f for f in fixtures}, stale, diagnostic)
         object.__setattr__(edition, 'planning_gameweek', gw)
         return edition
+    except EditionUnavailable:
+        raise
     except (OSError, KeyError, ValueError, TypeError, OverflowError) as exc:
         raise EditionUnavailable('Vortex FPL Data candidate inputs unavailable or invalid: '+str(exc)) from exc
 
@@ -785,30 +1045,33 @@ def clear_published_cache():
 def current_candidate(bootstrap, fixtures, *, now=None):
     """Open the current FPL Data edition, retaining the last verified edition on a late refresh."""
     global LAST_GOOD_CANDIDATE, LAST_GOOD_CANDIDATE_INPUTS
-    errors = []
-    try:
-        inputs = fetch_inputs()
-        edition = open_candidate(**inputs,bootstrap=bootstrap,fixtures=fixtures,now=now)
-        _attach_published(edition, inputs)
-        LAST_GOOD_CANDIDATE = edition
-        LAST_GOOD_CANDIDATE_INPUTS = inputs
-        persist_last_good('candidate', inputs)
-        return edition
-    except (OSError, KeyError, ValueError, TypeError, OverflowError, ImportError, EditionUnavailable) as exc:
-        errors.append(exc)
-    cached = LAST_GOOD_CANDIDATE_INPUTS or load_last_good('candidate')
-    if cached is not None:
+    with _CANDIDATE_LOCK:
+        errors = []
         try:
-            edition = open_candidate(**cached,bootstrap=bootstrap,fixtures=fixtures,now=now)
-            _attach_published(edition, cached)
+            inputs = fetch_inputs()
+            edition = open_candidate(**inputs,bootstrap=bootstrap,fixtures=fixtures,now=now)
+            _attach_published(edition, inputs)
             LAST_GOOD_CANDIDATE = edition
-            LAST_GOOD_CANDIDATE_INPUTS = cached
-            return _retain_candidate(edition, bootstrap, reason='A refresh failed. The last verified FPL Data edition is retained with an explicit stale diagnostic.')
+            LAST_GOOD_CANDIDATE_INPUTS = inputs
+            persist_last_good('candidate', inputs)
+            return edition
         except (OSError, KeyError, ValueError, TypeError, OverflowError, ImportError, EditionUnavailable) as exc:
             errors.append(exc)
-    if LAST_GOOD_CANDIDATE is not None:
-        return _retain_candidate(LAST_GOOD_CANDIDATE, bootstrap, reason='A refresh failed. The last verified FPL Data edition is retained with an explicit stale diagnostic.')
-    exc = errors[0]
-    if isinstance(exc, EditionUnavailable):
-        raise exc
-    raise EditionUnavailable('FPL Data candidate unavailable') from exc
+        cached = LAST_GOOD_CANDIDATE_INPUTS or load_last_good('candidate')
+        if cached is not None:
+            try:
+                edition = open_candidate(**cached,bootstrap=bootstrap,fixtures=fixtures,now=now)
+                _attach_published(edition, cached)
+                LAST_GOOD_CANDIDATE = edition
+                LAST_GOOD_CANDIDATE_INPUTS = cached
+                return _retain_candidate(edition, bootstrap, reason='A refresh failed. The last verified FPL Data edition is retained with an explicit stale diagnostic.')
+            except (OSError, KeyError, ValueError, TypeError, OverflowError, ImportError, EditionUnavailable) as exc:
+                errors.append(exc)
+        if LAST_GOOD_CANDIDATE is not None:
+            return _retain_candidate(LAST_GOOD_CANDIDATE, bootstrap, reason='A refresh failed. The last verified FPL Data edition is retained with an explicit stale diagnostic.')
+        if not errors:
+            raise EditionUnavailable('FPL Data candidate unavailable')
+        exc = errors[0]
+        if isinstance(exc, EditionUnavailable):
+            raise exc
+        raise EditionUnavailable('FPL Data candidate unavailable') from exc
