@@ -533,16 +533,17 @@ function mpAlignMarket(){
  market.style.setProperty('height',totalH+'px','important');
  market.style.setProperty('max-height',totalH+'px','important');
  const wrapRect=wrap.getBoundingClientRect();
- const footer=market.querySelector('.vx-mp-loadmore')||wrap.nextElementSibling;
+ const footer=market.querySelector('.vx-mp-loadmore')||market.querySelector('.vx-mp-pager')||wrap.nextElementSibling;
  const footerH=footer?footer.getBoundingClientRect().height:0;
- const available=mainRect.bottom-wrapRect.top-footerH-2;
- const h=Math.max(220,Math.floor(available));
+ const available=mainRect.bottom-wrapRect.top-footerH;
+ const h=Math.max(200,Math.floor(available));
  market.style.setProperty('--mp-market-height',h+'px');
  wrap.style.setProperty('max-height',h+'px','important');
 }
 const mpRenderBeforeRange=renderManualPlan;
 renderManualPlan=function(){
  mpRenderBeforeRange();mpAlignMarket();
+ if(typeof requestAnimationFrame==='function')requestAnimationFrame(mpAlignMarket);
  const mainCol=document.querySelector('#manualplan.active .mp-main');
  if(mpFxView.observer)mpFxView.observer.disconnect();
  if(mainCol&&typeof ResizeObserver!=='undefined'){mpFxView.observer=new ResizeObserver(mpAlignMarket);mpFxView.observer.observe(mainCol)}
@@ -550,7 +551,7 @@ renderManualPlan=function(){
 };
 const mpLoadBeforeRange=mpLoad;
 mpLoad=async function(){mpFxView.data=null;mpFxView.error='';await mpLoadBeforeRange();mpFxEnsure()};
-window.addEventListener('resize',()=>{if(document.querySelector('#manualplan.active'))mpAlignMarket()});
+window.addEventListener('resize',()=>{if(document.querySelector('#manualplan.active')){mpAlignMarket();if(typeof requestAnimationFrame==='function')requestAnimationFrame(mpAlignMarket)}});
 '''
 
 

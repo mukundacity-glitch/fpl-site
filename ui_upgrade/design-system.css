@@ -141,141 +141,151 @@ html[data-sidebar-collapsed="true"] {
 @media (prefers-color-scheme: light) {
   html:not([data-theme="dark"]) {
     filter: none !important;
-    background: #F4F6FA !important;
-    color: #0F172A !important;
+    background: #EEF2F7 !important;
+    color: #090D16 !important;
     color-scheme: light !important;
 
-    --ds-bg: #F4F6FA;
-    --ds-bg-deep: #EAEFF6;
-    --ds-sidebar: rgba(255, 255, 255, 0.96);
+    --ds-bg: #EEF2F7;
+    --ds-bg-deep: #E2E8F0;
+    --ds-sidebar: rgba(255, 255, 255, 0.98);
     --ds-surface: #FFFFFF;
-    --ds-surface-elevated: #F1F5F9;
-    --ds-surface-hover: #E2E8F0;
-    --ds-header-bg: rgba(255, 255, 255, 0.88);
-    --ds-dock-bg: rgba(255, 255, 255, 0.92);
-    --ds-glass-bg: rgba(255, 255, 255, 0.88);
-    --ds-glass-border: rgba(15, 23, 42, 0.10);
+    --ds-surface-elevated: #F4F7FB;
+    --ds-surface-hover: #E6EDF6;
+    --ds-header-bg: rgba(255, 255, 255, 0.94);
+    --ds-dock-bg: rgba(255, 255, 255, 0.96);
+    --ds-glass-bg: rgba(255, 255, 255, 0.94);
+    --ds-glass-border: rgba(15, 23, 42, 0.12);
 
-    --ds-border: rgba(15, 23, 42, 0.10);
-    --ds-border-control: rgba(15, 23, 42, 0.17);
-    --ds-border-focus: #0284C7;
+    --ds-border: rgba(15, 23, 42, 0.12);
+    --ds-border-control: rgba(15, 23, 42, 0.22);
+    --ds-border-focus: #0369A1;
 
-    --ds-text: #0F172A;
-    --ds-text-muted: #475569;
-    --ds-text-subtle: #64748B;
+    --ds-text: #090D16;
+    --ds-text-muted: #334155;
+    --ds-text-subtle: #475569;
 
-    --ds-cyan: #0284C7;
-    --ds-cyan-soft: rgba(2, 132, 199, 0.11);
-    --ds-cyan-strong: #0369A1;
-    --ds-cta-bg: #0EA5E9;
-    --ds-cta-hover: #38BDF8;
-    --ds-cta-fg: #041016;
-    --ds-violet: #6D28D9;
-    --ds-violet-soft: rgba(109, 40, 217, 0.10);
-    --ds-mint: #059669;
-    --ds-mint-soft: rgba(5, 150, 105, 0.12);
-    --ds-heading-gradient: linear-gradient(92deg, #0284C7 0%, #6D28D9 52%, #059669 100%);
+    --ds-cyan: #0369A1;
+    --ds-cyan-soft: rgba(3, 105, 161, 0.11);
+    --ds-cyan-strong: #075985;
+    --ds-cta-bg: #0369A1;
+    --ds-cta-hover: #075985;
+    --ds-cta-fg: #FFFFFF;
+    --ds-violet: #5B21B6;
+    --ds-violet-soft: rgba(91, 33, 182, 0.10);
+    --ds-mint: #047857;
+    --ds-mint-soft: rgba(4, 120, 87, 0.12);
+    --ds-success: #047857;
+    --ds-danger: #BE123C;
+    --ds-danger-soft: #FFE4E6;
+    --ds-warning: #B45309;
+    --ds-warning-soft: #FEF3C7;
+    --ds-heading-gradient: none;
 
     --ds-delta-up-bg: #DCFCE7;
-    --ds-delta-up-fg: #166534;
+    --ds-delta-up-fg: #14532D;
     --ds-delta-dn-bg: #FFE4E6;
     --ds-delta-dn-fg: #9F1239;
 
-    --ds-chart-grid: rgba(15, 23, 42, 0.08);
-    --ds-chart-axis: rgba(15, 23, 42, 0.18);
-    --ds-chart-label: #475569;
-    --ds-chart-tip-bg: rgba(255, 255, 255, 0.96);
-    --ds-chart-tip-border: rgba(2, 132, 199, 0.30);
+    --ds-chart-grid: rgba(15, 23, 42, 0.09);
+    --ds-chart-axis: rgba(15, 23, 42, 0.28);
+    --ds-chart-label: #334155;
+    --ds-chart-tip-bg: rgba(255, 255, 255, 0.98);
+    --ds-chart-tip-border: rgba(3, 105, 161, 0.36);
     --ds-skel-base: rgba(15, 23, 42, 0.06);
     --ds-skel-shine: rgba(15, 23, 42, 0.11);
 
-    --bg: #F4F6FA;
+    --bg: #EEF2F7;
     --panel: #FFFFFF;
-    --panel2: #F1F5F9;
-    --line: rgba(15, 23, 42, 0.10);
-    --text: #0F172A;
-    --muted: #475569;
-    --vx-surface: #F4F6FA;
-    --vx-control: #F1F5F9;
-    --vx-control-edge: rgba(15, 23, 42, 0.17);
-    --vx-accent: #0284C7;
-    --cyan: #0284C7;
-    --green: #059669;
-    --red: #E11D48;
+    --panel2: #F4F7FB;
+    --line: rgba(15, 23, 42, 0.12);
+    --text: #090D16;
+    --muted: #334155;
+    --vx-surface: #EEF2F7;
+    --vx-control: #F4F7FB;
+    --vx-control-edge: rgba(15, 23, 42, 0.22);
+    --vx-accent: #0369A1;
+    --cyan: #0369A1;
+    --green: #047857;
+    --red: #BE123C;
 
-    --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
-    --shadow-md: 0 6px 18px rgba(15, 23, 42, 0.08);
-    --shadow-lg: 0 16px 34px rgba(15, 23, 42, 0.12);
+    --shadow-sm: 0 2px 6px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(15, 23, 42, 0.04);
+    --shadow-md: 0 8px 20px rgba(15, 23, 42, 0.08);
+    --shadow-lg: 0 18px 38px rgba(15, 23, 42, 0.13);
   }
 }
 
 html[data-theme="light"] {
   filter: none !important;
-  background: #F4F6FA !important;
-  color: #0F172A !important;
+  background: #EEF2F7 !important;
+  color: #090D16 !important;
   color-scheme: light !important;
 
-  --ds-bg: #F4F6FA;
-  --ds-bg-deep: #EAEFF6;
-  --ds-sidebar: rgba(255, 255, 255, 0.96);
+  --ds-bg: #EEF2F7;
+  --ds-bg-deep: #E2E8F0;
+  --ds-sidebar: rgba(255, 255, 255, 0.98);
   --ds-surface: #FFFFFF;
-  --ds-surface-elevated: #F1F5F9;
-  --ds-surface-hover: #E2E8F0;
-  --ds-header-bg: rgba(255, 255, 255, 0.88);
-  --ds-dock-bg: rgba(255, 255, 255, 0.92);
-  --ds-glass-bg: rgba(255, 255, 255, 0.88);
-  --ds-glass-border: rgba(15, 23, 42, 0.10);
+  --ds-surface-elevated: #F4F7FB;
+  --ds-surface-hover: #E6EDF6;
+  --ds-header-bg: rgba(255, 255, 255, 0.94);
+  --ds-dock-bg: rgba(255, 255, 255, 0.96);
+  --ds-glass-bg: rgba(255, 255, 255, 0.94);
+  --ds-glass-border: rgba(15, 23, 42, 0.12);
 
-  --ds-border: rgba(15, 23, 42, 0.10);
-  --ds-border-control: rgba(15, 23, 42, 0.17);
-  --ds-border-focus: #0284C7;
+  --ds-border: rgba(15, 23, 42, 0.12);
+  --ds-border-control: rgba(15, 23, 42, 0.22);
+  --ds-border-focus: #0369A1;
 
-  --ds-text: #0F172A;
-  --ds-text-muted: #475569;
-  --ds-text-subtle: #64748B;
+  --ds-text: #090D16;
+  --ds-text-muted: #334155;
+  --ds-text-subtle: #475569;
 
-  --ds-cyan: #0284C7;
-  --ds-cyan-soft: rgba(2, 132, 199, 0.11);
-  --ds-cyan-strong: #0369A1;
-  --ds-cta-bg: #0EA5E9;
-  --ds-cta-hover: #38BDF8;
-  --ds-cta-fg: #041016;
-  --ds-violet: #6D28D9;
-  --ds-violet-soft: rgba(109, 40, 217, 0.10);
-  --ds-mint: #059669;
-  --ds-mint-soft: rgba(5, 150, 105, 0.12);
-  --ds-heading-gradient: linear-gradient(92deg, #0284C7 0%, #6D28D9 52%, #059669 100%);
+  --ds-cyan: #0369A1;
+  --ds-cyan-soft: rgba(3, 105, 161, 0.11);
+  --ds-cyan-strong: #075985;
+  --ds-cta-bg: #0369A1;
+  --ds-cta-hover: #075985;
+  --ds-cta-fg: #FFFFFF;
+  --ds-violet: #5B21B6;
+  --ds-violet-soft: rgba(91, 33, 182, 0.10);
+  --ds-mint: #047857;
+  --ds-mint-soft: rgba(4, 120, 87, 0.12);
+  --ds-success: #047857;
+  --ds-danger: #BE123C;
+  --ds-danger-soft: #FFE4E6;
+  --ds-warning: #B45309;
+  --ds-warning-soft: #FEF3C7;
+  --ds-heading-gradient: none;
 
   --ds-delta-up-bg: #DCFCE7;
-  --ds-delta-up-fg: #166534;
+  --ds-delta-up-fg: #14532D;
   --ds-delta-dn-bg: #FFE4E6;
   --ds-delta-dn-fg: #9F1239;
 
-  --ds-chart-grid: rgba(15, 23, 42, 0.08);
-  --ds-chart-axis: rgba(15, 23, 42, 0.18);
-  --ds-chart-label: #475569;
-  --ds-chart-tip-bg: rgba(255, 255, 255, 0.96);
-  --ds-chart-tip-border: rgba(2, 132, 199, 0.30);
+  --ds-chart-grid: rgba(15, 23, 42, 0.09);
+  --ds-chart-axis: rgba(15, 23, 42, 0.28);
+  --ds-chart-label: #334155;
+  --ds-chart-tip-bg: rgba(255, 255, 255, 0.98);
+  --ds-chart-tip-border: rgba(3, 105, 161, 0.36);
   --ds-skel-base: rgba(15, 23, 42, 0.06);
   --ds-skel-shine: rgba(15, 23, 42, 0.11);
 
-  --bg: #F4F6FA;
+  --bg: #EEF2F7;
   --panel: #FFFFFF;
-  --panel2: #F1F5F9;
-  --line: rgba(15, 23, 42, 0.10);
-  --text: #0F172A;
-  --muted: #475569;
-  --vx-surface: #F4F6FA;
-  --vx-control: #F1F5F9;
-  --vx-control-edge: rgba(15, 23, 42, 0.17);
-  --vx-accent: #0284C7;
-  --cyan: #0284C7;
-  --green: #059669;
-  --red: #E11D48;
+  --panel2: #F4F7FB;
+  --line: rgba(15, 23, 42, 0.12);
+  --text: #090D16;
+  --muted: #334155;
+  --vx-surface: #EEF2F7;
+  --vx-control: #F4F7FB;
+  --vx-control-edge: rgba(15, 23, 42, 0.22);
+  --vx-accent: #0369A1;
+  --cyan: #0369A1;
+  --green: #047857;
+  --red: #BE123C;
 
-  --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
-  --shadow-md: 0 6px 18px rgba(15, 23, 42, 0.08);
-  --shadow-lg: 0 16px 34px rgba(15, 23, 42, 0.12);
+  --shadow-sm: 0 2px 6px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-md: 0 8px 20px rgba(15, 23, 42, 0.08);
+  --shadow-lg: 0 18px 38px rgba(15, 23, 42, 0.13);
 }
 
 /* Neutralize ALL legacy invert(1) counter-filters so white-bg mode never inverts text/badges/pitches */
@@ -411,15 +421,18 @@ html[data-theme="light"] .wordmark {
 
 html[data-theme="light"] #rivals {
   --rv-gold: #9A3412;
-  --rv-mint: #059669;
-  --rv-blue: #0284C7;
-  --rv-violet: #6D28D9;
-  --rv-ink: #0F172A;
-  --rv-muted: #475569;
+  --rv-mint: #047857;
+  --rv-blue: #0369A1;
+  --rv-violet: #5B21B6;
+  --rv-ink: #090D16;
+  --rv-text: #090D16;
+  --rv-muted: #334155;
+  --rv-cyan: #0369A1;
+  --rv-red: #BE123C;
 }
 
 html[data-theme="light"] #rivals .rv-bench .rv-player {
-  color: #0F172A !important;
+  color: #090D16 !important;
 }
 
 html[data-theme="light"] .socIc svg,
@@ -4708,24 +4721,25 @@ html[data-theme="light"] .vx-umodal-brand img.vx-umodal-logo {
 }
 
 html[data-theme="light"] #fixtureinsights .vxDashPanelHead h3 {
-  background: linear-gradient(95deg, #B45309 0%, #059669 36%, #0284C7 68%, #BE185D 100%) !important;
-  -webkit-background-clip: text !important;
-  background-clip: text !important;
-  -webkit-text-fill-color: transparent !important;
+  background: none !important;
+  -webkit-background-clip: initial !important;
+  background-clip: initial !important;
+  -webkit-text-fill-color: currentColor !important;
+  color: #090D16 !important;
 }
 
 html[data-theme="light"] #fixtureinsights .vxDashCalendarScroll {
-  background: #F8FAFC !important;
-  border: 1px solid #E2E8F0 !important;
+  background: #F4F7FB !important;
+  border: 1px solid rgba(15, 23, 42, 0.12) !important;
 }
 
 html[data-theme="light"] #fixtureinsights :is(.rolling-grid, .date-grid) thead th {
-  background: #EEF2F7 !important;
-  color: #0F172A !important;
+  background: #F1F5F9 !important;
+  color: #090D16 !important;
 }
 
 html[data-theme="light"] #fixtureinsights :is(.rolling-grid, .date-grid) thead th small {
-  color: #475569 !important;
+  color: #334155 !important;
 }
 
 html[data-theme="light"] #fixtureinsights :is(.rolling-grid, .date-grid) thead th.avg-plain-head {
@@ -15515,6 +15529,492 @@ html[data-theme="light"] #pitch .homeSquad:not([data-home-view="list"]) .benchBo
 }
 
 /* ==========================================================================
+   PLAN TAB (#manualplan) — EXACT 1-PAGE VIEWPORT FIT & PREMIUM WORKSPACE POLISH
+   ========================================================================== */
+#manualplan .mp-topbar {
+  background: linear-gradient(180deg, rgba(20, 29, 48, 0.96) 0%, rgba(13, 20, 34, 0.96) 100%) !important;
+  border: 1px solid rgba(148, 163, 184, 0.2) !important;
+  box-shadow: 0 6px 20px rgba(2, 6, 23, 0.28) !important;
+}
+
+html[data-theme="light"] #manualplan .mp-topbar {
+  background: linear-gradient(180deg, #FFFFFF 0%, #F8FAFC 100%) !important;
+  border-color: rgba(15, 23, 42, 0.12) !important;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06) !important;
+}
+
+#manualplan .mp-draft-tabs {
+  padding: 2px !important;
+  gap: 3px !important;
+  border-radius: 10px !important;
+}
+
+#manualplan .mp-draft-pill {
+  padding: 1px !important;
+  border-radius: 8px !important;
+}
+
+#manualplan .mp-draft-pill.active {
+  background: linear-gradient(180deg, rgba(16, 185, 129, 0.18), rgba(16, 185, 129, 0.08)) !important;
+  border: 1px solid rgba(16, 185, 129, 0.72) !important;
+  box-shadow: 0 2px 8px rgba(16, 185, 129, 0.16) !important;
+}
+
+html[data-theme="light"] #manualplan .mp-draft-pill.active {
+  background: linear-gradient(180deg, #ECFDF5, #D1FAE5) !important;
+  border-color: #10B981 !important;
+}
+
+#manualplan .mp-horizon-bar {
+  border-radius: 11px !important;
+  background: linear-gradient(90deg, rgba(16, 185, 129, 0.09) 0%, var(--ds-surface) 38%, rgba(56, 189, 248, 0.07) 100%) !important;
+  border: 1px solid rgba(148, 163, 184, 0.18) !important;
+}
+
+html[data-theme="light"] #manualplan .mp-horizon-bar {
+  background: linear-gradient(90deg, #F0FDF4 0%, #FFFFFF 42%, #F0F9FF 100%) !important;
+  border-color: rgba(15, 23, 42, 0.12) !important;
+}
+
+#manualplan .mp-shell .mp-strip button {
+  transition: transform 0.14s ease, border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease !important;
+}
+
+#manualplan .mp-shell .mp-strip button.on {
+  border: 1.5px solid #10B981 !important;
+  box-shadow: 0 4px 14px rgba(16, 185, 129, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+}
+
+#manualplan .mp-main,
+#manualplan .mp-market.vx-mp-upgraded .vx-mp-panel {
+  border-radius: 14px !important;
+  border: 1px solid rgba(148, 163, 184, 0.2) !important;
+  box-shadow: 0 10px 28px rgba(2, 6, 23, 0.24) !important;
+}
+
+html[data-theme="light"] #manualplan .mp-main,
+html[data-theme="light"] #manualplan .mp-market.vx-mp-upgraded .vx-mp-panel {
+  border-color: rgba(15, 23, 42, 0.13) !important;
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.07) !important;
+}
+
+#manualplan .mp-week-controls,
+#manualplan .vx-mp-headrow {
+  background: linear-gradient(180deg, rgba(30, 41, 59, 0.52) 0%, rgba(15, 23, 42, 0.34) 100%) !important;
+}
+
+html[data-theme="light"] #manualplan .mp-week-controls,
+html[data-theme="light"] #manualplan .vx-mp-headrow {
+  background: linear-gradient(180deg, #F8FAFC 0%, #F1F5F9 100%) !important;
+}
+
+@media (min-width: 1021px) {
+  body:has(#manualplan.active) header.top {
+    margin-bottom: 5px !important;
+  }
+
+  body:has(#manualplan.active) .shell {
+    max-width: 1680px !important;
+    padding: 0 12px 6px !important;
+    margin-bottom: 0 !important;
+  }
+
+  #manualplan .mp-shell {
+    --mp-portrait-h: clamp(36px, calc((100dvh - 595px) / 5.1), 62px);
+    --mp-bench-portrait-h: clamp(33px, calc((100dvh - 595px) / 5.6), 56px);
+    display: flex !important;
+    flex-direction: column !important;
+    height: calc(100dvh - 67px) !important;
+    min-height: 615px !important;
+    gap: 5px !important;
+    padding-bottom: 0 !important;
+    max-width: 100% !important;
+  }
+
+  #manualplan .mp-topbar {
+    flex: 0 0 auto !important;
+    padding: 4px 10px !important;
+    margin-bottom: 0 !important;
+    min-height: 40px !important;
+    gap: 8px !important;
+    border-radius: 12px !important;
+  }
+
+  #manualplan .mp-crumb {
+    font-size: 13.5px !important;
+  }
+
+  #manualplan .mp-crumb .mp-home-back,
+  #manualplan .mp-compare-btn,
+  #manualplan .mp-mgr-pill,
+  #manualplan .mp-plan-actions .mp-history,
+  #manualplan .mp-more summary {
+    min-height: 30px !important;
+    height: 30px !important;
+    font-size: 12px !important;
+  }
+
+  #manualplan .mp-draft-btn {
+    padding: 3px 9px !important;
+    font-size: 12px !important;
+  }
+
+  #manualplan .mp-horizon-bar {
+    flex: 0 0 auto !important;
+    margin: 0 !important;
+    padding: 3px 12px !important;
+    min-height: 26px !important;
+    gap: 10px !important;
+  }
+
+  #manualplan .mp-horizon {
+    font-size: 12px !important;
+    gap: 10px !important;
+  }
+
+  #manualplan .mp-horizon strong {
+    font-size: 14.5px !important;
+  }
+
+  #manualplan .mp-source-pill {
+    font-size: 11px !important;
+  }
+
+  #manualplan .mp-shell .mp-strip {
+    flex: 0 0 auto !important;
+    padding: 1px 0 2px !important;
+    gap: 5px !important;
+    scrollbar-width: none !important;
+  }
+
+  #manualplan .mp-shell .mp-strip::-webkit-scrollbar {
+    display: none !important;
+  }
+
+  #manualplan .mp-shell .mp-strip button {
+    flex: 1 0 84px !important;
+    min-width: 82px !important;
+    padding: 4px 7px !important;
+    gap: 2px !important;
+    border-radius: 9px !important;
+  }
+
+  #manualplan .mp-shell .mp-strip .mp-strip-top {
+    font-size: 12px !important;
+    line-height: 1.15 !important;
+  }
+
+  #manualplan .mp-shell .mp-strip .mp-strip-sub {
+    font-size: 11px !important;
+    line-height: 1.15 !important;
+  }
+
+  #manualplan .mp-meter {
+    height: 2.5px !important;
+  }
+
+  #manualplan .mp-grid {
+    flex: 1 1 0 !important;
+    min-height: 0 !important;
+    height: 100% !important;
+    grid-template-columns: minmax(0, 1.02fr) minmax(0, 1.08fr) !important;
+    gap: 10px !important;
+    align-items: stretch !important;
+  }
+
+  #manualplan .mp-main {
+    align-self: stretch !important;
+    height: 100% !important;
+    min-height: 0 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    scrollbar-width: none !important;
+  }
+
+  #manualplan .mp-main::-webkit-scrollbar {
+    display: none !important;
+  }
+
+  #manualplan .mp-week-controls {
+    flex: 0 0 auto !important;
+    padding: 4px 10px !important;
+    min-height: 37px !important;
+  }
+
+  #manualplan .mp-nav-btn {
+    width: 26px !important;
+    height: 26px !important;
+    font-size: 15px !important;
+  }
+
+  #manualplan .mp-gw-nav b {
+    font-size: 13.5px !important;
+  }
+
+  #manualplan .mp-chip-btn {
+    width: 30px !important;
+    min-width: 30px !important;
+    height: 28px !important;
+    min-height: 28px !important;
+  }
+
+  #manualplan .mp-chip-btn .mp-chip-icon {
+    width: 21px !important;
+    height: 21px !important;
+  }
+
+  #manualplan .mp-auto-opt-btn {
+    height: 28px !important;
+    padding: 0 10px !important;
+    font-size: 11.5px !important;
+  }
+
+  #manualplan .mp-week-actions .vxPitchShare {
+    width: 28px !important;
+    height: 28px !important;
+    min-width: 28px !important;
+  }
+
+  #manualplan .mp-kpis {
+    flex: 0 0 auto !important;
+    padding: 4px 8px !important;
+    gap: 4px !important;
+  }
+
+  #manualplan .mp-kpis > div {
+    padding: 2px 6px !important;
+  }
+
+  #manualplan .mp-kpis b {
+    font-size: clamp(14px, 1.25vw, 18px) !important;
+    line-height: 1.1 !important;
+    margin-bottom: 1px !important;
+  }
+
+  #manualplan .mp-kpis small {
+    font-size: 9px !important;
+    letter-spacing: 0.05em !important;
+  }
+
+  #manualplan .mp-pitch,
+  html[data-theme="light"] #manualplan .mp-pitch {
+    flex: 1 1 0 !important;
+    min-height: 0 !important;
+    height: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+  }
+
+  #manualplan .mp-field,
+  html[data-theme="light"] #manualplan .mp-field {
+    flex: 1 1 0 !important;
+    min-height: 0 !important;
+    padding: clamp(4px, 0.55dvh, 9px) 8px !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: center !important;
+  }
+
+  #manualplan .mp-field .mp-lines {
+    flex: 1 1 auto !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: space-evenly !important;
+    gap: clamp(3px, 0.5dvh, 7px) !important;
+  }
+
+  #manualplan .mp-field .mp-line {
+    gap: 6px !important;
+  }
+
+  #manualplan .mp-field .mp-pitchslot,
+  #manualplan .mp-field .mp-line > .mp-person {
+    max-width: 108px !important;
+    flex: 0 1 108px !important;
+  }
+
+  #manualplan .mp-pitch .mp-person {
+    max-width: 108px !important;
+    padding: 2px 2px 2.5px !important;
+    border-radius: 8px !important;
+  }
+
+  #manualplan .mp-pitch .mp-person.mp-vacant {
+    min-height: 100px !important;
+    padding: 6px 4px !important;
+  }
+
+  #manualplan .mp-pitch .mp-portrait {
+    height: var(--mp-portrait-h) !important;
+  }
+
+  #manualplan .mp-pitch .mp-photo {
+    height: calc(var(--mp-portrait-h) - 3px) !important;
+    max-height: calc(var(--mp-portrait-h) - 3px) !important;
+  }
+
+  #manualplan .mp-pitch .mp-bench .mp-portrait {
+    height: var(--mp-bench-portrait-h) !important;
+  }
+
+  #manualplan .mp-pitch .mp-bench .mp-photo {
+    height: calc(var(--mp-bench-portrait-h) - 3px) !important;
+    max-height: calc(var(--mp-bench-portrait-h) - 3px) !important;
+  }
+
+  #manualplan .mp-pitch .mp-portrait > .badge {
+    width: 15px !important;
+    height: 15px !important;
+    top: 3px !important;
+    left: 3px !important;
+  }
+
+  #manualplan .mp-pitch .mp-portrait .mp-arm {
+    width: 16px !important;
+    height: 16px !important;
+    min-width: 16px !important;
+    top: 3px !important;
+    right: 3px !important;
+    font-size: 9px !important;
+  }
+
+  #manualplan .mp-pitch .mp-person .mp-name {
+    font-size: 10.5px !important;
+    line-height: 1.12 !important;
+    padding: 1.5px 2px 1px !important;
+  }
+
+  #manualplan .mp-pitch .mp-person .mp-card-xpts {
+    font-size: clamp(13px, 1.15vw, 15.5px) !important;
+    line-height: 1.02 !important;
+    padding: 1.5px 2px 1px !important;
+  }
+
+  #manualplan .mp-pitch .mp-cardforecasts {
+    padding: 2px 1px 0 !important;
+    gap: 1.5px !important;
+  }
+
+  #manualplan .mp-pitch .mp-gwcell {
+    gap: 1px !important;
+  }
+
+  #manualplan .mp-pitch .mp-fdrbox {
+    padding: 1px 1px !important;
+    font-size: 8px !important;
+    line-height: 1.1 !important;
+    border-radius: 3px !important;
+  }
+
+  #manualplan .mp-pitch .mp-gwxp {
+    padding: 1px 0 !important;
+    font-size: 8.5px !important;
+    line-height: 1.1 !important;
+    border-radius: 2.5px !important;
+  }
+
+  #manualplan .mp-pitch .mp-bench,
+  html[data-theme="light"] #manualplan .mp-pitch .mp-bench {
+    flex: 0 0 auto !important;
+    padding: clamp(4px, 0.5dvh, 7px) 8px clamp(5px, 0.6dvh, 8px) !important;
+  }
+
+  #manualplan .mp-pitch .mp-bench .mp-pitchslot,
+  #manualplan .mp-pitch .mp-bench .mp-benchrow > .mp-person {
+    max-width: 108px !important;
+    gap: 2px !important;
+  }
+
+  #manualplan .mp-pitch .mp-slot {
+    font-size: 9.5px !important;
+    line-height: 1.05 !important;
+  }
+
+  /* Right Market Panel exact height alignment & compact row density */
+  #manualplan .mp-market.vx-mp-upgraded {
+    height: 100% !important;
+    min-height: 0 !important;
+  }
+
+  #manualplan .vx-mp-headrow {
+    padding: 7px 12px !important;
+    min-height: 37px !important;
+  }
+
+  #manualplan .vx-mp-headrow h2 {
+    font-size: 16px !important;
+  }
+
+  #manualplan .vx-mp-panel .vx-toolbar {
+    padding: 6px 10px !important;
+  }
+
+  #manualplan .vx-mp-table tbody tr.vx-mp-row,
+  #manualplan .vx-mp-table tbody tr.vx-mp-row td {
+    height: 44px !important;
+    min-height: 44px !important;
+  }
+
+  #manualplan .vx-mp-pager {
+    padding: 6px 12px !important;
+    min-height: 37px !important;
+  }
+}
+
+@media (min-width: 1360px) {
+  #manualplan .mp-grid {
+    grid-template-columns: minmax(0, 0.98fr) minmax(0, 1.12fr) !important;
+    gap: 12px !important;
+  }
+}
+
+@media (min-width: 1021px) and (max-height: 830px) {
+  #manualplan .mp-shell {
+    --mp-portrait-h: clamp(34px, calc((100dvh - 555px) / 5.1), 46px);
+    --mp-bench-portrait-h: clamp(31px, calc((100dvh - 555px) / 5.6), 42px);
+    gap: 4px !important;
+  }
+
+  #manualplan .mp-topbar {
+    min-height: 36px !important;
+    padding: 3px 8px !important;
+  }
+
+  #manualplan .mp-horizon-bar {
+    min-height: 23px !important;
+    padding: 2px 10px !important;
+  }
+
+  #manualplan .mp-shell .mp-strip button {
+    padding: 3px 6px !important;
+  }
+
+  #manualplan .mp-week-controls {
+    min-height: 34px !important;
+    padding: 3px 8px !important;
+  }
+
+  #manualplan .mp-kpis {
+    padding: 3px 6px !important;
+  }
+
+  #manualplan .mp-pitch .mp-person .mp-name {
+    font-size: 10px !important;
+    padding: 1px 2px !important;
+  }
+
+  #manualplan .mp-pitch .mp-person .mp-card-xpts {
+    font-size: 12.5px !important;
+    padding: 1px 2px !important;
+  }
+}
+
+
+/* ==========================================================================
    HOME RIGHT RAIL — EXACT PITCH HEIGHT PARITY & SIDE-BY-SIDE MARKET + SCORELINES
    ========================================================================== */
 #pitch .vxMktSwitch {
@@ -15725,5 +16225,666 @@ html[data-theme="light"] #pitch .vxHomeMarket .vxMarketScores tbody td:nth-child
     padding: 6px 4px !important;
   }
 }
+
+/* ==========================================================================
+   PREMIUM LIGHT MODE & UNIFORM TYPOGRAPHY CLARITY
+   - Inspired by crisp FPL Focal Light palette: pure #FFFFFF cards on #EEF2F7
+     canvas, razor-sharp #090D16 primary ink, readable #334155 secondary ink,
+     deep #047857 emerald, #BE123C crimson, #0369A1 blue, #B45309 amber.
+   - Fixes every invisible/low-contrast pale or dark-hardcoded element in Light
+     view and normalizes headline & content font sizes cleanly.
+   - Preserves canonical FDR scales, Home/Plan/Optimize pitches, compact header,
+     workspace title green, LIVE NET red/green trend, and 1-page desktop fits.
+   ========================================================================== */
+
+/* 1. Uniform, Clear Typography Hierarchy Across Workspaces */
+:is(
+  #pitch .vxDashPanelHead h3,
+  #pitch .vxHomeGrid .hpHead h3,
+  #fixtureinsights .vxDashPanelHead h3,
+  #manualplan .mp-sectionbar h3,
+  #manualplan .vx-mp-headrow h2,
+  #planner .tp90ControlTitle h3,
+  #planner .tp90Paths h3,
+  #planner .tp90Market h3,
+  #planner .tp-card > h3,
+  #minileague h3,
+  #rivals h3:not(.rv-history-heading)
+):not(.vxMatrixHeading *):not(#teamMatrix *):not(#vxInsightsFdr *) {
+  font-family: var(--font-heading) !important;
+  font-size: 15px !important;
+  font-weight: 800 !important;
+  line-height: 1.25 !important;
+  letter-spacing: -0.015em !important;
+  font-style: normal !important;
+  text-transform: none !important;
+}
+
+:is(
+  .page .sectionHead > h2,
+  .page .card > h2,
+  #players .vx-heading h2,
+  #fixtureinsights #vxInsightsTitle,
+  #rivals h2,
+  #minileague h2,
+  .vx-compact-top h2,
+  #planner .tp90Head h2,
+  #planner .tp90Hero h2
+):not(.pitchHead *):not(#vxDashGw):not(#teamMatrix *):not(#vxInsightsFdr *) {
+  font-family: var(--font-heading) !important;
+  font-size: 18px !important;
+  font-weight: 800 !important;
+  line-height: 1.24 !important;
+  letter-spacing: -0.02em !important;
+  font-style: normal !important;
+  text-transform: none !important;
+}
+
+html[data-theme="light"] body {
+  font-weight: 550;
+  color: #090D16 !important;
+  background: #EEF2F7 !important;
+}
+
+html[data-theme="light"] :is(
+  h1, h2, h3,
+  .sectionHead h2, .card > h2, .card > h3,
+  .hpHead h3, .vxDashPanelHead h3,
+  .vx-compact-top h2, #players .vx-heading h2,
+  #fixtureinsights #vxInsightsTitle,
+  #manualplan .mp-head h2, #manualplan .mp-sectionbar h3, #manualplan .vx-mp-headrow h2,
+  #planner .tp90Head h2, #planner .tp90Hero h2, #planner .tp90ControlTitle h3, #planner .tp90Paths h3, #planner .tp90Market h3,
+  #rivals h2, #rivals h3,
+  #minileague h2, #minileague h3
+):not(#teamMatrix *):not(#vxInsightsFdr *):not(.matrix *):not(.vortex-fdr *):not(.fdrStrip *):not([class*="fdr" i]):not(.vxMatrixHeading *) {
+  background: none !important;
+  -webkit-background-clip: initial !important;
+  background-clip: initial !important;
+  -webkit-text-fill-color: currentColor !important;
+  color: #090D16 !important;
+}
+
+html[data-theme="light"] #pitch .homeMatrix .vxMatrixHeading h3 span:first-child {
+  color: #047857 !important;
+}
+
+html[data-theme="light"] #pitch .homeMatrix .vxMatrixHeading h3 span:last-child {
+  color: #0369A1 !important;
+}
+
+html[data-theme="light"] :is(
+  p, li, td, th, label,
+  .news, .subRow, .dbRow,
+  .vx-compact-tbl td, .vx-table td, .rv-watch-table td, #minileague td
+):not(.fdr):not([class*="fdr" i]):not(.matrixCell *):not(.vortex-fdr *):not(.vxMarketDelta):not(.is-pos):not(.is-neg):not(.vx-num-pos):not(.vx-num-neg):not(.vxPos):not(.vxNeg) {
+  color: #090D16;
+  font-weight: 600;
+}
+
+html[data-theme="light"] :is(
+  .tiny, .vx-subtitle, .vx-compact-sub, .vx-note, .vx-swipe-hint,
+  .matrixNote, .lvFoot, .lvSub, .lvFoot *, .candMeta, .sheetSub,
+  .rv-sub, .ml-sub, .hpUpd, .hpEmpty, .vxHomeMarketNote,
+  #players .vx-coverage, #players .vx-heading small, #players .vx-bottom,
+  #players .vx-person small, #manualplan .mp-source, #manualplan .mp-roll,
+  #manualplan .mp-plan-changes, #manualplan .mp-replace-head small,
+  #fixtureinsights :is(.rolling-grid, .date-grid) .rank,
+  .vx-compact-tbl thead th, .vx-table thead th, #minileague thead th
+) {
+  color: #334155 !important;
+  font-weight: 650 !important;
+}
+
+/* Uniform minimum clarity for body & meta text (skip tight pitch cards & FDR cells) */
+html[data-theme="light"] :is(.tiny, .lvFoot, .vx-note, .vx-subtitle, .vx-compact-sub, .ml-sub, .rv-sub) {
+  font-size: 12px !important;
+  line-height: 1.45 !important;
+}
+
+/* 2. Cards, Surfaces & Elevation (Premium Light Polish — hairline borders, soft depth) */
+html[data-theme="light"] :is(
+  .page .card,
+  #pitch .vxHomeGrid .hp,
+  #pitch .homeSquad,
+  #pitch .homeMatrix,
+  #pitch .hpCard,
+  #pitch .vxDashMatches,
+  #manualplan .mp-main,
+  #manualplan .mp-market,
+  #manualplan .mp-market.vx-mp-upgraded .vx-mp-panel,
+  #players .vx-panel,
+  #planner .tp90Landing,
+  #planner .tp90Control,
+  #planner .tp90Paths,
+  #planner .tp90Market,
+  #planner .tp90Draft,
+  #planner .tp-card,
+  #rivals .rv-panel,
+  #rivals .rv-drill,
+  #minileague .ml-panel,
+  .vx-compact-panel,
+  .vx-pr-half
+) {
+  background: #FFFFFF !important;
+  border: 1px solid rgba(15, 23, 42, 0.12) !important;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(15, 23, 42, 0.04) !important;
+  color: #090D16 !important;
+}
+
+html[data-theme="light"] :is(
+  .vx-compact-head, .vx-compact-tbl thead th, .vx-pr-halfHead,
+  #players .vx-table th, #players .vx-table th:first-child,
+  #minileague thead th, #rivals .rv-watch-table thead th,
+  #pitch .vxDashMatches .vxDashPanelHead, #pitch .vxHomeGrid .hpHead,
+  #pitch .vxHomeTable th, #pitch .vxHomeMarket .vxMarketTeams thead th
+) {
+  background: #F4F7FB !important;
+  color: #090D16 !important;
+  border-color: rgba(15, 23, 42, 0.12) !important;
+}
+
+html[data-theme="light"] :is(
+  .vx-compact-tbl tbody tr:nth-child(even) td,
+  #players .vx-table tr:nth-child(even) td,
+  #minileague tbody tr:nth-child(even)
+) {
+  background: #F8FAFC !important;
+}
+
+/* 3. Buttons, Active Pills, Inputs & Selects */
+html[data-theme="light"] :is(
+  #players .vx-btn.vx-on,
+  .vx-compact-segs button.is-on,
+  .vx-compact-btn.is-primary,
+  .page .hpChip.on,
+  .page .hpSeg button.on,
+  .page .btn.primary:not(.mp-history):not(.mp-auto-opt-btn):not(.tp90Optimize),
+  #rivals .btn.primary,
+  #minileague .btn.primary,
+  #minileague .ml-active,
+  #planner .tp-main-tabs button.active,
+  #planner .tp-subtabs-inline button.active,
+  #planner .tp-xm-preset.active
+) {
+  background: #0369A1 !important;
+  border-color: #0369A1 !important;
+  color: #FFFFFF !important;
+  -webkit-text-fill-color: #FFFFFF !important;
+}
+
+html[data-theme="light"] :is(
+  .page input:not([type]),
+  .page input[type="text"],
+  .page input[type="number"],
+  .page input[type="search"],
+  .page select,
+  .page textarea,
+  #players .vx-tools input,
+  #players .vx-tools select,
+  #players .vx-bottom select,
+  .vx-compact-search,
+  .vx-compact-select
+) {
+  background: #FFFFFF !important;
+  color: #090D16 !important;
+  border: 1px solid rgba(15, 23, 42, 0.22) !important;
+}
+
+html[data-theme="light"] :is(input, textarea)::placeholder {
+  color: #475569 !important;
+  opacity: 1 !important;
+}
+
+/* 4. Semantic Accents (Emerald, Crimson, Blue, Amber) on Light Surfaces */
+html[data-theme="light"] :is(
+  .vx-num-pos, .vxPos, .vx-mkt-in,
+  #manualplan .mp-transfer-in, #manualplan .mp-pressure-top.rise,
+  #manualplan .mp-saved-tag, #manualplan .mp-cmp-delta.up, #manualplan .mp-cmp-diff .in,
+  .vx-pr-half.is-rise .vx-pr-halfHead h3, .vx-pr-prog.is-rise .vx-pr-statTop,
+  #players .vx-good, #players .vx-good summary,
+  #planner .tpRec .tpWhyUp, #planner .tp-in, #planner .is-pos,
+  #rivals .rv-up, #rivals .rv-tr-in,
+  #minileague .ml-pos, #minileague .ml-cap-points, #minileague .ml-c-rank,
+  #minileague .ml-kpi b, #minileague .ml-match strong,
+  .mp-profsect h4, .mp-transfernums b:first-child,
+  .vx-prof-trnet.is-pos, .vx-prof-trsplit .is-in, .vx-cmp-statval.is-best, .vx-cmp-fxxp.is-best,
+  .lvUp
+) {
+  color: #047857 !important;
+}
+
+html[data-theme="light"] :is(
+  .vx-num-neg, .vxNeg, .vx-mkt-out,
+  #manualplan .mp-transfer-out, #manualplan .mp-hit,
+  #manualplan .mp-pressure-top.fall, #manualplan .mp-cmp-delta.dn,
+  #manualplan .mp-cmp-diff .out, #manualplan .mp-overprice td:first-child small,
+  .vx-pr-half.is-fall .vx-pr-halfHead h3, .vx-pr-prog.is-fall .vx-pr-statTop,
+  #planner .tpRec .tpWhyDown, #planner .tp-out, #planner .is-neg,
+  #planner .tp-mx-table thead th.is-cur-gw, #planner .tp-act-solve,
+  #rivals .rv-down, #rivals .rv-tr-out,
+  #minileague .ml-neg,
+  .mp-transfernums b:last-child,
+  .vx-prof-trnet.is-neg, .vx-prof-trsplit .is-out,
+  .lvDown
+) {
+  color: #BE123C !important;
+}
+
+html[data-theme="light"] :is(
+  #manualplan .mp-transfer-heading b,
+  #manualplan .mp-infobtn,
+  #manualplan .vx-mp-table thead th .vx-fx-arrow,
+  #manualplan .vx-mp-table thead .vx-sort-arrow.is-active,
+  #manualplan .vx-mp-filterdrop[open] summary,
+  #players .vx-person,
+  #players .vx-table td.vx-sorted,
+  #players .vx-table th.vx-sorted,
+  #minileague .ml-link,
+  #minileague .ml-c-play,
+  .vx-pill-tag.pos-DEF,
+  .vx-pr-pos.pos-DEF,
+  .vx-prof-gwhead span,
+  .tp90Hero small, .tp90Head small, .tp90Control small, .tp90Draft small,
+  #planner .tp90Paths button b
+) {
+  color: #0369A1 !important;
+}
+
+html[data-theme="light"] :is(.vx-pill-tag.pos-GK, .vx-pr-pos.pos-GK) {
+  color: #92400E !important;
+}
+
+html[data-theme="light"] .vx-pill-tag.pos-GK {
+  background: #FEF3C7 !important;
+  border: 1px solid #FDE68A !important;
+}
+
+html[data-theme="light"] :is(.vx-pill-tag.sig-doubt, .vx-pill-tag.sig-risk, .vx-pill-tag.sig-watch) {
+  background: #FEF3C7 !important;
+  color: #92400E !important;
+  border: 1px solid #FCD34D !important;
+}
+
+/* 5. Tab-Specific Light Contrast & Surface Fixes */
+
+/* Header & Sidebar */
+html[data-theme="light"] .top .wordmark {
+  color: #090D16 !important;
+  -webkit-text-fill-color: #090D16 !important;
+}
+
+html[data-theme="light"] .vx-sidebar {
+  background: #FFFFFF !important;
+  border-right: 1px solid rgba(15, 23, 42, 0.12) !important;
+}
+
+html[data-theme="light"] .vx-sb-btn {
+  color: #334155 !important;
+}
+
+html[data-theme="light"] .vx-sb-btn.active {
+  background: #E0F2FE !important;
+  color: #075985 !important;
+  border-color: rgba(3, 105, 161, 0.28) !important;
+}
+
+/* Home (#pitch) */
+html[data-theme="light"] #pitch .vxHomeTop .scorebar .miniK:not([data-rank-trend="up"]):not([data-rank-trend="down"]) {
+  background: #FFFFFF !important;
+  border-color: rgba(15, 23, 42, 0.12) !important;
+}
+
+html[data-theme="light"] #pitch .vxHomeTop .scorebar .miniK:not([data-rank-trend="up"]):not([data-rank-trend="down"]) b {
+  color: #090D16 !important;
+}
+
+html[data-theme="light"] #pitch .vxHomeTop .scorebar .miniK:not([data-rank-trend="up"]):not([data-rank-trend="down"]) span {
+  color: #334155 !important;
+}
+
+html[data-theme="light"] #pitch .vxDashDay {
+  background: #EEF2F7 !important;
+  color: #090D16 !important;
+  border-top: 1px solid rgba(15, 23, 42, 0.10) !important;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.10) !important;
+}
+
+html[data-theme="light"] #pitch .vxDashClub,
+html[data-theme="light"] #pitch .vxDashScore b {
+  color: #090D16 !important;
+}
+
+html[data-theme="light"] #pitch .vxDashScore {
+  background: #F1F5F9 !important;
+  border: 1px solid rgba(15, 23, 42, 0.10) !important;
+}
+
+html[data-theme="light"] #pitch .vxHomeMarket {
+  background: #F4F7FB !important;
+}
+
+html[data-theme="light"] #pitch .vxHomeMarket .vxMarketTeams tbody :is(th, td):not(.green):not(.cyan):not(.grey):not(.red):not(.unknown):not(.vxMarketDelta) {
+  background: #FFFFFF !important;
+  color: #090D16 !important;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.08) !important;
+}
+
+html[data-theme="light"] #pitch .vxHomeMarket .vxMarketTeams tbody tr:nth-child(even) :is(th, td):not(.green):not(.cyan):not(.grey):not(.red):not(.unknown):not(.vxMarketDelta) {
+  background: #F8FAFC !important;
+}
+
+html[data-theme="light"] #pitch .vxHomeMarket .vxMarketTeams .vxMarketRank {
+  color: #475569 !important;
+}
+
+html[data-theme="light"] #pitch .vxHomeMarket .vxMarketOpponent {
+  color: #334155 !important;
+}
+
+html[data-theme="light"] #pitch .vxHomeMarket tbody td.vxMarketDelta.above {
+  background: #DCFCE7 !important;
+  color: #14532D !important;
+}
+
+html[data-theme="light"] #pitch .vxHomeMarket tbody td.vxMarketDelta.below {
+  background: #FFE4E6 !important;
+  color: #9F1239 !important;
+}
+
+html[data-theme="light"] #pitch .vxN5Head {
+  background: #F4F7FB !important;
+  color: #334155 !important;
+  border-color: rgba(15, 23, 42, 0.12) !important;
+}
+
+html[data-theme="light"] #pitch .vxN5Row {
+  border-bottom-color: rgba(15, 23, 42, 0.09) !important;
+}
+
+html[data-theme="light"] #pitch .vxN5Row .vxN5Name {
+  color: #090D16 !important;
+}
+
+/* Fixture Insights (#fixtureinsights) */
+html[data-theme="light"] #fixtureinsights .vxDashFdrControls {
+  background: #F4F7FB !important;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.12) !important;
+  color: #090D16 !important;
+}
+
+html[data-theme="light"] #fixtureinsights .vxDashFdrControls > div,
+html[data-theme="light"] #fixtureinsights .vxDashFdrControls label {
+  color: #090D16 !important;
+}
+
+html[data-theme="light"] #fixtureinsights .vxDashFdrControls select {
+  background: #FFFFFF !important;
+  color: #090D16 !important;
+  border: 1px solid rgba(15, 23, 42, 0.22) !important;
+}
+
+html[data-theme="light"] #fixtureinsights :is(.rolling-grid, .date-grid) thead th.cup-slot-head {
+  background: #FEF3C7 !important;
+  color: #92400E !important;
+}
+
+html[data-theme="light"] #fixtureinsights :is(.rolling-grid, .date-grid) thead th.cup-slot-head small {
+  color: #B45309 !important;
+}
+
+html[data-theme="light"] #fixtureinsights :is(.rolling-grid, .date-grid) thead th.avg-plain-head {
+  background: #E2E8F0 !important;
+  color: #090D16 !important;
+}
+
+html[data-theme="light"] #fixtureinsights .calendar-grid .rest-block.rest4 {
+  background: #FEF3C7 !important;
+  color: #92400E !important;
+  box-shadow: inset 0 0 0 1px rgba(180, 83, 9, 0.28) !important;
+}
+
+html[data-theme="light"] #fixtureinsights #homePrice .vxStatus.flat {
+  background: #E2E8F0 !important;
+  color: #334155 !important;
+}
+
+/* Plan Tab (#manualplan) */
+html[data-theme="light"] #manualplan .mp-transfer-summary {
+  background: #F8FAFC !important;
+  border-color: rgba(15, 23, 42, 0.12) !important;
+}
+
+html[data-theme="light"] #manualplan .mp-subbar {
+  background: #E0F2FE !important;
+  color: #090D16 !important;
+  border-bottom: 1px solid rgba(3, 105, 161, 0.25) !important;
+}
+
+html[data-theme="light"] #manualplan .mp-injury-pill {
+  background: #FFE4E6 !important;
+  color: #9F1239 !important;
+  border-color: #FDA4AF !important;
+}
+
+html[data-theme="light"] #manualplan .mp-injury-pill.doubt {
+  background: #FEF3C7 !important;
+  color: #92400E !important;
+  border-color: #FCD34D !important;
+}
+
+html[data-theme="light"] #manualplan .mp-cost-delta.rise {
+  background: #DCFCE7 !important;
+  color: #14532D !important;
+}
+
+html[data-theme="light"] #manualplan .mp-cost-delta.fall {
+  background: #FFE4E6 !important;
+  color: #9F1239 !important;
+}
+
+html[data-theme="light"] .mp-cmp-badge.best {
+  background: #DCFCE7 !important;
+  color: #14532D !important;
+  border-color: #86EFAC !important;
+}
+
+html[data-theme="light"] .mp-cmp-badge.active {
+  background: #E0F2FE !important;
+  color: #075985 !important;
+  border-color: #7DD3FC !important;
+}
+
+/* Optimize Tab (#planner) */
+html[data-theme="light"] #planner .tp-gw-mini-badge {
+  background: #E0F2FE !important;
+  color: #075985 !important;
+}
+
+html[data-theme="light"] #planner .tp-tag.is-ban {
+  background: #FFE4E6 !important;
+  border-color: #FDA4AF !important;
+  color: #9F1239 !important;
+}
+
+html[data-theme="light"] #planner .tp-lock-pill.active,
+html[data-theme="light"] #planner .tp-team-pill.active {
+  background: #D1FAE5 !important;
+  border-color: #059669 !important;
+  color: #064E3B !important;
+}
+
+html[data-theme="light"] #planner .tp-lock-pill.is-sell.active {
+  background: #FFE4E6 !important;
+  border-color: #E11D48 !important;
+  color: #9F1239 !important;
+}
+
+html[data-theme="light"] #planner .tp-pos-pills button:not(.active),
+html[data-theme="light"] #planner .tp-lock-pill:not(.active),
+html[data-theme="light"] #planner .tp-team-pill:not(.active),
+html[data-theme="light"] #planner .tp-ban-cand,
+html[data-theme="light"] #planner .tp-xm-preset:not(.active),
+html[data-theme="light"] #planner .tp-btn-xs {
+  background: #F4F7FB !important;
+  border-color: rgba(15, 23, 42, 0.18) !important;
+  color: #090D16 !important;
+}
+
+html[data-theme="light"] #planner .tp-mx-pill:not(.is-row-sel) {
+  background: #EEF2F7 !important;
+  border-color: rgba(15, 23, 42, 0.2) !important;
+  color: #090D16 !important;
+}
+
+/* Mini League (#minileague) */
+html[data-theme="light"] #minileague {
+  --ml-blue: #0369A1 !important;
+  --ml-green: #047857 !important;
+  --ml-gold: #B45309 !important;
+}
+
+html[data-theme="light"] #minileague .ml-live {
+  background: #E0F2FE !important;
+  color: #075985 !important;
+}
+
+html[data-theme="light"] #minileague .ml-c-value {
+  color: #5B21B6 !important;
+}
+
+html[data-theme="light"] #minileague .ml-c-total {
+  color: #090D16 !important;
+}
+
+html[data-theme="light"] #minileague .ml-standings tbody tr:hover td {
+  background-color: #EEF2F7 !important;
+}
+
+html[data-theme="light"] #minileague .ml-own td {
+  background-color: #ECFDF5 !important;
+  box-shadow: inset 0 -2px #059669 !important;
+}
+
+html[data-theme="light"] #minileague .ml-match {
+  background: #F8FAFC !important;
+  color: #090D16 !important;
+}
+
+html[data-theme="light"] #minileague .ml-chip {
+  background: #37003C !important;
+  border-color: #37003C !important;
+  color: #FFFFFF !important;
+}
+
+/* Rivals (#rivals), Press (#press), Live (#live), Chips (#chips) */
+html[data-theme="light"] #rivals .rv-badge-live {
+  background: #DCFCE7 !important;
+  color: #14532D !important;
+}
+
+html[data-theme="light"] #press .vx-press-link {
+  color: #090D16 !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="light"] #press .vx-press-link:hover {
+  color: #0369A1 !important;
+  text-decoration: underline !important;
+}
+
+html[data-theme="light"] #live .lvWarnChip {
+  display: inline-block;
+  margin-top: 6px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: #FEF3C7 !important;
+  color: #92400E !important;
+  border: 1px solid #FCD34D !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="light"] .vxSafetyCalc {
+  background: #FFFFFF !important;
+  color: #090D16 !important;
+  border: 1px solid rgba(15, 23, 42, 0.16) !important;
+  box-shadow: 0 18px 42px rgba(15, 23, 42, 0.18) !important;
+}
+
+html[data-theme="light"] .vxSafetyCalcHead button {
+  background: #F1F5F9 !important;
+  color: #090D16 !important;
+  border-color: rgba(15, 23, 42, 0.2) !important;
+}
+
+html[data-theme="light"] .vxSafetyCalcRow {
+  border-top-color: rgba(15, 23, 42, 0.10) !important;
+}
+
+html[data-theme="light"] #chips .strategyBadge {
+  background: #F1F5F9 !important;
+  color: #090D16 !important;
+  border: 1px solid rgba(15, 23, 42, 0.14) !important;
+}
+
+html[data-theme="light"] #chips .strategyBadge.good {
+  background: #DCFCE7 !important;
+  color: #14532D !important;
+  border-color: #86EFAC !important;
+}
+
+html[data-theme="light"] #chips .strategyBadge.warn {
+  background: #FEF3C7 !important;
+  color: #92400E !important;
+  border-color: #FCD34D !important;
+}
+
+/* Share Graphic Dialog */
+html[data-theme="light"] #vxShareDialog {
+  background: #FFFFFF !important;
+  color: #090D16 !important;
+  border: 1px solid rgba(15, 23, 42, 0.14) !important;
+  box-shadow: 0 22px 54px rgba(15, 23, 42, 0.22) !important;
+}
+
+html[data-theme="light"] #vxShareDialog .vxShareClose {
+  color: #334155 !important;
+}
+
+html[data-theme="light"] #vxShareDialog .vxShareClose:hover {
+  color: #090D16 !important;
+}
+
+html[data-theme="light"] #vxShareDialog .vxShareCapHead label {
+  color: #0369A1 !important;
+}
+
+html[data-theme="light"] #vxShareDialog .vxShareNextQ,
+html[data-theme="light"] #vxShareDialog .vxShareSubBtns button {
+  background: #F4F7FB !important;
+  color: #090D16 !important;
+  border-color: rgba(15, 23, 42, 0.18) !important;
+}
+
+html[data-theme="light"] #vxShareDialog textarea {
+  background: #FFFFFF !important;
+  color: #090D16 !important;
+  border-color: rgba(15, 23, 42, 0.22) !important;
+}
+
+/* Player Profile Overlay */
+html[data-theme="light"] .mp-profile {
+  background: rgba(15, 23, 42, 0.56) !important;
+  color: #090D16 !important;
+}
+
+html[data-theme="light"] .mp-profileinner {
+  background: #FFFFFF !important;
+  color: #090D16 !important;
+}
+
+html[data-theme="light"] .mp-profsect h4 span {
+  color: #334155 !important;
+}
+
 
 

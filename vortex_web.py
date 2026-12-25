@@ -159,16 +159,16 @@ PREMIUM_STYLE = r"""
   --vx-font:'Plus Jakarta Sans',system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;
 }
 html[data-theme="light"]{
-  --bg:#F4F6FA;
+  --bg:#EEF2F7;
   --panel:#FFFFFF;
-  --panel2:#EEF2F7;
-  --line:rgba(15,23,42,0.10);
-  --text:#0F172A;
-  --muted:#475569;
-  --vx-surface:#F4F6FA;
-  --vx-control:#EEF2F7;
-  --vx-control-edge:rgba(15,23,42,0.18);
-  --vx-accent:#0284C7;
+  --panel2:#F4F7FB;
+  --line:rgba(15,23,42,0.12);
+  --text:#090D16;
+  --muted:#334155;
+  --vx-surface:#EEF2F7;
+  --vx-control:#F4F7FB;
+  --vx-control-edge:rgba(15,23,42,0.20);
+  --vx-accent:#0369A1;
 }
 html,body{font-family:var(--vx-font);-webkit-font-smoothing:antialiased}
 body{line-height:1.4}
@@ -180,9 +180,9 @@ button,summary,a,input,select,textarea{-webkit-tap-highlight-color:transparent}
 .top .brandText small{letter-spacing:.12em!important;color:var(--muted)!important}
 .top .mp-top-title{color:var(--vx-accent);text-shadow:none}
 .top .themeSw{background:var(--vx-control);border-color:var(--vx-control-edge);border-radius:var(--vx-radius);gap:3px;padding:3px;box-shadow:none}
-html[data-theme=light] .top .themeSw{background:#EEF2F7;border-color:rgba(15,23,42,0.18)}
-html[data-theme=light] .top .themeSw button{color:#475569}
-html[data-theme=light] .top .themeSw button.on{background:#E0F2FE;color:#0284C7}
+html[data-theme=light] .top .themeSw{background:#F4F7FB;border-color:rgba(15,23,42,0.18)}
+html[data-theme=light] .top .themeSw button{color:#334155}
+html[data-theme=light] .top .themeSw button.on{background:#E0F2FE;color:#0369A1}
 .top .themeSw i{display:none}
 .top .themeSw button{display:grid;place-items:center;flex:0 0 auto;min-width:40px;width:40px;height:40px;padding:0;border-radius:8px;color:var(--muted);opacity:1;font-size:0;position:relative}
 .top .themeSw button svg{display:block;width:20px;height:20px;flex:none}
@@ -230,6 +230,7 @@ html[data-theme=light] .top #themeToggle .vx-theme-moon{display:block}
   background:var(--vx-action);border:1px solid #2cac8a;color:#fff;box-shadow:none
 }
 #players .vx-btn.vx-on,.page .hpChip.on,.page .hpSeg button.on{background:var(--ds-cyan,#22D3EE);border-color:var(--ds-cyan,#22D3EE);color:#06121E}
+html[data-theme="light"] #players .vx-btn.vx-on,html[data-theme="light"] .page .hpChip.on,html[data-theme="light"] .page .hpSeg button.on{background:#0369A1;border-color:#0369A1;color:#FFFFFF}
 #manualplan .mp-plan-actions .mp-history{background:var(--vx-blue)!important;color:#fff!important}
 #manualplan .mp-plan-actions .mp-more summary{background:var(--vx-control);color:var(--text)}
 .page .btn:not(:disabled):hover,.page .iconBtn:not(:disabled):hover,#players .vx-btn:not(:disabled):hover{border-color:var(--vx-accent);box-shadow:0 0 0 1px var(--ds-cyan-soft,rgba(34,211,238,0.14))}

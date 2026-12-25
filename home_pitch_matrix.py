@@ -99,7 +99,7 @@ function vxProfileFixtureTable(p){let weeks=p.weeks||[];if(!weeks.length)return 
 PROFILE_CSS = """
 /* Player profile only. Preserve the canonical FDR cells and model. */
 .mp-profile .mp-profsect h4,.mp-profile #mpProfileDetail h3{color:#55efab!important;font-size:18px!important;font-weight:850;line-height:1.3;letter-spacing:.025em}
-html[data-theme=light] .mp-profile .mp-profsect h4,html[data-theme=light] .mp-profile #mpProfileDetail h3{color:#087b34!important;filter:hue-rotate(180deg) invert(1)}
+html[data-theme=light] .mp-profile .mp-profsect h4,html[data-theme=light] .mp-profile #mpProfileDetail h3{color:#047857!important;filter:none!important}
 .mp-profile .mp-profsect h4 span{font-size:16px!important}
 .mp-profile .mp-transfernums{font-size:16px!important}
 .mp-profile .mp-chart>div{min-height:115px;flex:1 0 32px}

@@ -212,7 +212,7 @@ document.getElementById('vxCommunityStrip').innerHTML=homeSocial();"""
 CSS=r'''
 #rivals .ml-launch,#minileague .ml-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 #rivals .ml-launch-btn{background:#08a34f;color:white;border:1px solid #8cfac3;border-radius:10px;font-size:clamp(17px,2vw,30px);font-weight:950;padding:8px 18px;cursor:pointer;letter-spacing:.035em}
-html[data-theme=light] #rivals .ml-launch-btn{filter:hue-rotate(180deg) invert(1)}
+html[data-theme=light] #rivals .ml-launch-btn{background:#047857;color:#ffffff;border-color:#065f46;filter:none}
 #minileague{font-size:16px;min-width:0;--ml-blue:#83caff;--ml-green:#67f4c0;--ml-gold:#ffcf69}
 #minileague .ml-panel{background:linear-gradient(145deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:15px;padding:clamp(8px,1.1vw,16px);margin:8px 0;min-width:0}
 #minileague h2{font-size:clamp(29px,3.5vw,43px);color:var(--ml-green);font-weight:950;margin:0;line-height:1.15}
@@ -309,7 +309,7 @@ html[data-theme=light] #rivals .ml-launch-btn{filter:hue-rotate(180deg) invert(1
 .vx-chip-mark[data-chip="FH"]{background:#235ca1;border-color:#9bd1ff}
 .vx-chip-mark[data-chip="WC"]{background:#87511d;border-color:#ffc981}
 .chipGlyph .vx-chip-mark{margin:0}
-html[data-theme=light] .vx-chip-mark{filter:hue-rotate(180deg) invert(1)}
+html[data-theme=light] .vx-chip-mark{filter:none}
 html[data-theme=light] dialog .vx-chip-mark{filter:none}
 
 '''
