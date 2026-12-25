@@ -215,14 +215,13 @@ class CandidateTests(unittest.TestCase):
         self.assertIn('different provider commits',failure.exception.diagnostic['reason'])
         self.assertEqual(failure.exception.diagnostic['source_ref'],self.inputs['source_ref'])
 
-    def test_changed_availability_is_partial_not_legacy_fallback(self):
+    def test_changed_availability_keeps_verified_forecast_for_live_overlay(self):
         boot=dict(self.inputs['bootstrap'])
         boot['elements']=[dict(p,status='i' if p['status']!='i' else 'a') if p['id']==1 else p for p in boot['elements']]
         edition=open_candidate(**{**self.inputs,'bootstrap':boot})
         row=edition.project(1,16)
-        self.assertEqual(row['coverage'],'pending')
-        self.assertIsNone(row['xpts'])
-        self.assertEqual(row['diagnostics'][0]['code'],'STALE_EDITION')
+        self.assertEqual(row['coverage'],'complete')
+        self.assertIsNotNone(row['xpts'])
         self.assertEqual(edition.project(2,16),self.edition.project(2,16))
 
 

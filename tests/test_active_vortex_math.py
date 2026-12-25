@@ -13,7 +13,7 @@ import FPL_VORTEX_9_1_0 as app
 import site_fdr
 import vortex_math_bridge
 from vortex_web import app as web_app
-from vortex_math_bridge import EditionUnavailable, SOURCE_NAME
+from vortex_math_bridge import EditionUnavailable, SOURCE_NAME, overlay_live_availability
 from vortex_math_site import project_window, decision_pool
 import test_vortex_math_candidate as fixture
 
@@ -64,10 +64,12 @@ class ActiveVortexMathTests(unittest.TestCase):
         for p in pool:
             self.assertEqual(p["forecast_source"],SOURCE_NAME)
             self.assertEqual(p["source_ref"],self.edition.source_ref)
+            live=next(e for e in self.boot["elements"] if e["id"]==p["id"])
             for week in p["weeks"]:
                 canonical=self.edition.project(p["id"],week["gw"])
+                expected=overlay_live_availability(canonical, live) if week["gw"]==p["weeks"][0]["gw"] else canonical
                 self.assertEqual((week["xpts"],week["xmins"],week["coverage"]),
-                                 (canonical["xpts"],canonical["xmins"],canonical["coverage"]))
+                                 (expected["xpts"],expected["xmins"],expected["coverage"]))
         matrix=asyncio.run(app.team_matrix(10))
         self.assertEqual(matrix["source_ref"],self.edition.source_ref)
         for team in matrix["teams"]:

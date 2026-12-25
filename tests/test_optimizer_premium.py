@@ -143,13 +143,24 @@ class IntegrityTests(unittest.TestCase):
         self.assertTrue(official["calibrated"])
         self.assertEqual(official["label"], "RISE WATCH")
         missing = app.price_pressure({"transfers_in_event": 10, "transfers_out_event": 2, "cost_change_event": 0})
-        self.assertFalse(missing["calibrated"])
-        self.assertEqual(missing["label"], "UNAVAILABLE")
+        self.assertTrue(missing["calibrated"])
+        self.assertEqual(missing["label"], "STABLE")
+        self.assertEqual(missing["source"], "Official FPL cost_change_event")
+        flow = app.price_pressure({"transfers_in_event": 10, "transfers_out_event": 2})
+        self.assertFalse(flow["calibrated"])
+        self.assertEqual(flow["label"], "RISE WATCH")
+        self.assertEqual(flow["source"], "Official FPL transfers_in_event/transfers_out_event")
         signal = app.price_pressure({"transfers_in_event": 10, "transfers_out_event": 2,
                                      "price_change_percent": -80, "price_change_signal": "RISE",
                                      "cost_change_event": 0})
-        self.assertEqual(signal["label"], "RISE")
-        self.assertEqual(signal["source"], "FPL Data price_change_signal")
+        self.assertEqual(signal["label"], "FALL WATCH")
+        self.assertEqual(signal["source"], "Official FPL price_change_percent")
+        live = app.price_pressure({"transfers_in_event": 40, "transfers_out_event": 3,
+                                   "cost_change_event": 1, "now_cost": 76})
+        self.assertEqual(live["in"], 40)
+        self.assertEqual(live["out"], 3)
+        self.assertEqual(live["cost_change_event"], 0.1)
+        self.assertEqual(live["label"], "RISE")
 
     def test_fallback_player_db_does_not_invent_forecasts(self):
         self.assertIn("FPL Data forecasts unavailable", app.HTML)

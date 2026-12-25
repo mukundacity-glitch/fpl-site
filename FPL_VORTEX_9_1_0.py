@@ -244,40 +244,37 @@ def current_deadline(boot: dict[str, Any], gw: int) -> str | None:
 # ------------------------- models -------------------------
 
 def price_pressure(player: dict) -> dict[str, Any]:
-    """Official FPL price fields first; transfer flow is labelled context only."""
+    """Live official FPL price and transfer fields always drive the signal."""
     tins = _f(player.get("transfers_in_event"))
     tout = _f(player.get("transfers_out_event"))
     net = tins - tout
-    signal = player.get("price_change_signal")
     official_pct = player.get("price_change_percent")
     projections = player.get("price_change_projections") or []
     likelihood = None
     if isinstance(projections, list) and projections:
         first = projections[0] if isinstance(projections[0], dict) else {}
         likelihood = first.get("likelihood")
-    if isinstance(signal, dict):
-        official_pct = signal.get("percent", signal.get("price_change_percent", official_pct))
-        likelihood = signal.get("label", signal.get("likelihood", likelihood))
-        signal_label = signal.get("label")
-    elif type(signal) in (int, float) and math.isfinite(float(signal)):
-        official_pct = float(signal)
-        signal_label = None
-    elif isinstance(signal, str) and signal.strip():
-        signal_label = signal.strip().upper()
-        official_pct = {"RISE": 100, "RISE WATCH": 50, "STABLE": 0, "FALL WATCH": -50, "FALL": -100}.get(signal_label, official_pct)
-    else:
-        signal_label = None
+    signal_label = None
     if type(official_pct) in (int, float) and math.isfinite(float(official_pct)):
         score = float(official_pct)
-        source = "FPL Data price_change_signal" if signal not in (None, "") else "Official FPL price_change_percent"
+        source = "Official FPL price_change_percent"
         calibrated = True
-        if signal_label in {"RISE", "RISE WATCH", "STABLE", "FALL WATCH", "FALL"}:
-            label = signal_label
-        elif score >= 100: label = "RISE"
+        if score >= 100: label = "RISE"
         elif score <= -100: label = "FALL"
         elif score >= 50: label = "RISE WATCH"
         elif score <= -50: label = "FALL WATCH"
         else: label = "STABLE"
+    elif player.get("cost_change_event") not in (None, ""):
+        change = _f(player.get("cost_change_event"))
+        score = 100.0 if change > 0 else (-100.0 if change < 0 else 0.0)
+        source = "Official FPL cost_change_event"
+        calibrated = True
+        label = "RISE" if change > 0 else ("FALL" if change < 0 else "STABLE")
+    elif tins or tout:
+        score = None
+        label = "RISE WATCH" if net > 0 else ("FALL WATCH" if net < 0 else "STABLE")
+        source = "Official FPL transfers_in_event/transfers_out_event"
+        calibrated = False
     else:
         score = None
         label = "UNAVAILABLE"
@@ -373,8 +370,9 @@ async def build_pool(horizon: int = 10, overrides: dict[int, float] | None = Non
     if pmap:
         try:
             edition=await asyncio.to_thread(current_candidate,boot,fx)
-            if edition.gameweek!=upcoming:
+            if edition.gameweek>upcoming or edition.bank.metadata['gameweek']>upcoming:
                 raise EditionUnavailable("Wrong canonical gameweek",code="STALE_EDITION")
+            diagnostic=getattr(edition,'stale_diagnostic',None)
         except EditionUnavailable as exc:
             edition=None;diagnostic=exc.diagnostic
     detailed_ids=list(dict.fromkeys(int(x) for x in detailed_ids))
@@ -383,14 +381,10 @@ async def build_pool(horizon: int = 10, overrides: dict[int, float] | None = Non
     for pid,p in pmap.items():
         team=tmap[int(p["team"])]
         projection=project_window(edition,pid,int(p["team"]),gw,horizon,tmap,
-                                  minutes_override=overrides.get(pid),diagnostic=diagnostic)
+                                  minutes_override=overrides.get(pid),diagnostic=diagnostic,live_player=p)
         xm=projection["xmins"];conf=projection["xmins_confidence"]
         recent=[h.get("minutes") for h in smap.get(pid,{}).get("history",[])[-6:]]
         price_row = dict(p)
-        if projection.get("weeks"):
-            signal = projection["weeks"][0].get("price_change_signal")
-            if signal is not None:
-                price_row["price_change_signal"] = signal
         pp = price_pressure(price_row)
         row = {
             "id": pid, "name": p.get("web_name"), "first_name": p.get("first_name"), "second_name": p.get("second_name"),
@@ -1245,7 +1239,10 @@ async def catalog():
 async def player_database(horizon:int=3,start_gw:int|None=None):
     horizon=max(1,min(int(horizon),10))
     pool,_,_,gw=await build_pool(horizon,start_gw=start_gw)
-    return {"gw":gw,"count":len(pool),"horizon":horizon,"players":pool,"model":XPTS_MODEL}
+    diagnostic=next((note for p in pool for note in (p.get("diagnostics") or []) if note.get("code")=="STALE_EDITION"), None)
+    return {"gw":gw,"count":len(pool),"horizon":horizon,"players":pool,"model":XPTS_MODEL,
+            "stale":bool(diagnostic),"stale_diagnostic":diagnostic,
+            "status":"stale" if diagnostic else "ok"}
 
 
 
@@ -1513,12 +1510,15 @@ async def player_stats_database():
     summary={'advanced_count':matched,'estimated_count':len(pool)-matched,
              'forecast_at':forecast_meta.get('forecast_at') if matched else None,
              'estimated_at':datetime.now(timezone.utc).isoformat(), 'fpl_fetched_at':fetched}
+    stale_note=next((note for p in pool for note in (p.get("diagnostics") or []) if note.get("code")=="STALE_EDITION"), None)
     diagnostics={'gameweek':gw,'forecast_status':status,'matrix_source':matrix.get('source'),
                  'forecast_metadata':forecast_meta,'summary':summary,'actuals_coverage':coverage,
+                 'stale':bool(stale_note),'stale_diagnostic':stale_note,
                  'note':'A missing forecast remains unavailable; no substitute mathematics.'}
     global PLAYER_FORECAST_DIAGNOSTICS
     PLAYER_FORECAST_DIAGNOSTICS=diagnostics
-    return {'gw':gw,'players':pool,'forecast_summary':summary,'matrix':matrix,'actuals_coverage':coverage}
+    return {'gw':gw,'players':pool,'forecast_summary':summary,'matrix':matrix,'actuals_coverage':coverage,
+            'stale':bool(stale_note),'stale_diagnostic':stale_note}
 
 
 async def manual_plan_profile(pid: int):
@@ -1694,6 +1694,10 @@ async def optimize(req:OptimizeRequest):
     if req.runs:
         out["robustness"]=robustness(pool,req.runs,weeks,req.budget,set(req.target_ids),set(req.avoid_ids),req.min_xmins)
     out["gw"]=gw
+    diagnostic=next((note for p in pool for note in (p.get("diagnostics") or []) if note.get("code")=="STALE_EDITION"), None)
+    if diagnostic:
+        out["stale"]=True
+        out["stale_diagnostic"]=diagnostic
     return out
 
 async def transfers(req:TransferRequest):
@@ -1707,6 +1711,10 @@ async def transfers(req:TransferRequest):
                       previous_plan=getattr(req,"previous_plan",None), rank_posture=getattr(req,"rank_posture","balanced"),
                       rivals=getattr(req,"rivals",None), user_points=getattr(req,"user_points",None))
     out["gw"]=gw
+    diagnostic=next((note for p in pool for note in (p.get("diagnostics") or []) if note.get("code")=="STALE_EDITION"), None)
+    if diagnostic:
+        out["stale"]=True
+        out["stale_diagnostic"]=diagnostic
     return out
 
 async def chips(req:ChipRequest):
@@ -1714,6 +1722,10 @@ async def chips(req:ChipRequest):
     pool,_,_,gw=await build_pool(req.horizon,overrides,detailed_ids=req.current_ids)
     out=chip_lab(pool,req.current_ids,req.bank,req.horizon,getattr(req,"used",None),getattr(req,"free_transfers",1),getattr(req,"sale_prices",None))
     out["gw"]=gw
+    diagnostic=next((note for p in pool for note in (p.get("diagnostics") or []) if note.get("code")=="STALE_EDITION"), None)
+    if diagnostic:
+        out["stale"]=True
+        out["stale_diagnostic"]=diagnostic
     return out
 
 
@@ -1774,15 +1786,19 @@ async def model_feed_status():
     gw=next_planning_gw(boot);count=len(boot.get('elements',[]))
     try:
         edition=await asyncio.to_thread(current_candidate,boot,fx)
-        projected=[edition.project(int(p['id']),gw) for p in boot['elements']]
+        from vortex_math_bridge import overlay_live_availability
+        projected=[overlay_live_availability(edition.project(int(p['id']),gw), p) for p in boot['elements']]
         verified=sum(p['coverage']!='pending' for p in projected)
         minute_violations=sum(not coherent_minute_events(f) for p in projected for f in p['fixtures'])
         weeks=list(range(gw,min(gw+10,39)))
+        diagnostic=getattr(edition,'stale_diagnostic',None)
         return {'target_gw':gw,'source':SOURCE_NAME,'verified_player_count':verified,'total_players':count,
                 'verified_player_forecast_gameweeks':[gw],'fdr_record_gameweeks':weeks,
                 'metadata':{'source_ref':edition.source_ref,'forecast_at':edition.calculated_at,
                             'history_through_gameweek':edition.bank.metadata['history_through_gameweek']},
-                'status':'ok' if verified==count else 'partial','message':SOURCE_NAME,
+                'status':'stale' if diagnostic else ('ok' if verified==count else 'partial'),
+                'message':(diagnostic or {}).get('reason') or SOURCE_NAME,
+                'stale':bool(diagnostic),'stale_diagnostic':diagnostic,
                 'full_10gw_advanced_available':False,'release_status':'candidate_not_production',
                 'joint_minute_risk_available':False,'minute_event_violations':minute_violations,
                 'note':'Vortex Math research candidate; missing coverage is never substituted. Joint risk is unvalidated.'}
@@ -3363,7 +3379,7 @@ async function renderPlayers(quiet=false,force=false){
 }
 setInterval(()=>{if(document.visibilityState==='visible'&&$('#players')?.classList.contains('active')&&!vxStats.replaceMode&&!document.activeElement?.matches('input, select, textarea'))renderPlayers(true)},120000);
 function vxInsightHtml(p){let src=p.original_xpts!=null?'VORTEX Advanced':'VORTEX Estimated';return `<div class="vx-player-insights"><span class="vx-source ${p.original_xpts!=null?'vx-good':'vx-est'}">${src}</span>${(p.insights||[]).map(i=>`<details class="vx-insight vx-${esc(i.tone)}"><summary>${esc(i.label)}</summary><small>${esc(i.reason)}</small></details>`).join('')}</div>`}
-function vxForecastHeader(v){let m=v.meta?.forecast_summary||{},a=m.advanced_count||0,e=m.estimated_count||0,fmt=t=>{if(!t)return 'Unavailable';let d=new Date(t);return Number.isNaN(+d)?'Unavailable':d.toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'})};return `<div class="vx-forecast-head"><span>GW ${esc(v.meta?.gw??'—')}</span>${a?`<span class="vx-good">VORTEX Advanced · ${a}</span>`:''}${e?`<span class="vx-est">VORTEX Estimated · ${e}</span>`:''}</div><small>${a?'Original forecast: '+esc(fmt(m.forecast_at))+' · ':''}${e?'Estimates calculated: '+esc(fmt(m.estimated_at))+' · ':''}FPL last fetched: ${esc(fmt(m.fpl_fetched_at))}</small>`}
+function vxForecastHeader(v){let m=v.meta?.forecast_summary||{},a=m.advanced_count||0,e=m.estimated_count||0,fmt=t=>{if(!t)return 'Unavailable';let d=new Date(t);return Number.isNaN(+d)?'Unavailable':d.toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'})};let stale=state.forecastDiagnostic?`<span class="vx-est" role="status">STALE_EDITION · ${esc(state.forecastDiagnostic)}</span>`:'';return `<div class="vx-forecast-head"><span>GW ${esc(v.meta?.gw??'—')}</span>${a?`<span class="vx-good">VORTEX Advanced · ${a}</span>`:''}${e?`<span class="vx-est">VORTEX Estimated · ${e}</span>`:''}${stale}</div><small>${a?'Original forecast: '+esc(fmt(m.forecast_at))+' · ':''}${e?'Estimates calculated: '+esc(fmt(m.estimated_at))+' · ':''}FPL last fetched: ${esc(fmt(m.fpl_fetched_at))}</small>`}
 function drawPlayerDb(){let root=$('#players'),v=vxStats,scroll=root?.querySelector('.vx-scroll'),sx=scroll?.scrollLeft||0,sy=scroll?.scrollTop||0,focus=document.activeElement?.id,sel=document.activeElement?.selectionStart,arr=vxFiltered(),cols=vxActiveCols(),pages=Math.max(1,Math.ceil(arr.length/v.size));v.page=Math.min(v.page,pages-1);let shown=arr.slice(v.page*v.size,(v.page+1)*v.size),out=v.replaceMode?state.squad.find(p=>p.id===state.replaceOutId):null,afford=out?state.bank+out.price_tenths:0;let teams=[...new Set(v.rows.map(p=>p.team_short))].filter(Boolean).sort(),opt=(a,val)=>a.map(([x,l])=>`<option value="${esc(x)}" ${String(val)===String(x)?'selected':''}>${esc(l)}</option>`).join(''),btn=(label,code,active=false)=>`<button type="button" class="vx-btn ${active?'vx-on':''}" onclick="${code}">${label}</button>`,group=(k,items)=>items.map(([x,l])=>btn(l,`vxChange('${k}','${x}')`,v[k]===x)).join('');let maxes={};for(let k of cols){let values=arr.map(vxCols[k][1]).filter(x=>typeof x==='number').sort((a,b)=>a-b);maxes[k]=values[Math.floor(values.length*.9)]||Infinity}let head=cols.map(k=>`<th class="${v.sort===k?'vx-sorted':''}" aria-sort="${v.sort===k?(v.dir===-1?'descending':'ascending'):'none'}"><button onclick="vxSort('${k}')">${vxCols[k][0]} ${v.sort===k?(v.dir===-1?'↓':'↑'):'↕'}<small>${vxCols[k][2]==='rate'?(v.mode==='90'?'per 90':'total'):k==='mins'?(v.mode==='90'?'per app':'total'):k==='apps'?'(starts)':vxCols[k][2]}</small></button></th>`).join('');let body=shown.map(p=>`<tr><td class="vx-player"><button class="vx-person" onclick="mpProfile(${p.id},'player')">${imgTag(p,'vx-photo')}<span><strong>${p.status&&p.status!=='a'?'<span class="vx-flag">⚠ </span>':''}${esc(p.name)}</strong><small>${badgeTag(p)} ${esc(p.position)} · ${money(p.price_tenths)}</small></span></button><details class="vx-row-insights"><summary>Insights</summary>${vxInsightHtml(p)}</details></td><td class="vx-fixtures">${vxFixtures(p)}</td>${cols.map(k=>{let x=vxCols[k][1](p),hot=['pts','goals','assists','xgi','bonus','xp','xm','value','haul','conf'].includes(k)&&x!=null&&x>0&&x>=maxes[k];return `<td data-stat="${esc(vxCols[k][0])}" class="${v.sort===k?'vx-sorted':''}"><span class="${hot?'vx-hot':''}">${esc(vxFormat(k,p))}</span></td>`}).join('')}${out?`<td><button class="vx-btn" ${p.price_tenths>afford||teamCountAfterOut(p.team_id,out.id)>=3?'disabled':''} onclick="confirmReplacement(${p.id})">IN</button></td>`:''}</tr>`).join('');let chartKey=vxCols[v.sort]&&v.sort!=='src'?v.sort:'xp',chartRows=arr.slice().filter(p=>typeof vxCols[chartKey][1](p)==='number').sort((a,b)=>vxCols[chartKey][1](b)-vxCols[chartKey][1](a)).slice(0,15),max=Math.max(1,...chartRows.map(p=>vxCols[chartKey][1](p)));let chart=`<div class="vx-chart"><h3>Top 15 · ${vxCols[chartKey][0]}</h3>${chartRows.map(p=>`<div class="vx-bar"><b>${esc(p.name)}</b><span><i style="width:${Math.max(0,vxCols[chartKey][1](p)/max*100)}%"></i></span><strong>${esc(vxFormat(chartKey,p))}</strong></div>`).join('')||'No numeric data.'}</div>`;root.innerHTML=`<div class="vx-panel"><div class="vx-heading"><div><h2><span class="vx-mark"></span> Player Statistics</h2><div class="vx-subtitle">VORTEX player intelligence</div>${vxForecastHeader(v)}</div>${btn('↻ Refresh','renderPlayers(false,true)')}</div>${v.refreshMessage?`<div class="vx-notice" role="status">${esc(v.refreshMessage)}</div>`:''}<details class="vx-coverage"><summary>Data coverage</summary><div class="vx-kpi"><div><small>Players loaded</small><b>${v.rows.length}</b></div><div><small>Original forecasts</small><b>${v.rows.filter(p=>p.original_xpts!=null).length}</b></div><div><small>With recent history</small><b>${v.rows.filter(p=>p.recent_history?.length).length}</b></div></div></details><div class="vx-toolbar"><div class="vx-tabs">${Object.keys(vxTabs).map(t=>btn(t,`vxTab('${t}')`,v.tab===t)).join('')}</div><div class="vx-tools"><input id="vxSearch" aria-label="Search players" placeholder="⌕ Search players" value="${esc(v.q)}" oninput="vxChange('q',this.value)"><select aria-label="Position" onchange="vxChange('pos',this.value)">${opt([['ALL','Position: All'],...['GK','DEF','MID','FWD'].map(x=>[x,x])],v.pos)}</select><select aria-label="Teams" onchange="vxChange('team',this.value)">${opt([['ALL','Teams: All'],...teams.map(x=>[x,x])],v.team)}</select><select aria-label="Players" onchange="vxChange('scope',this.value)">${opt([['all','Players: All'],['squad','My squad'],['other','Not owned by me']],v.scope)}</select>${btn('Reset filters','vxReset()')}${btn('☷ Filters',"vxStats.filters=!vxStats.filters;drawPlayerDb()",v.filters)}<select class="vx-mobile-sort" aria-label="Sort statistics" onchange="vxSort(this.value)">${opt(Object.entries(vxCols).map(([k,c])=>[k,'Sort: '+c[0]]),v.sort)}</select><div class="vx-seg">${group('mode',[['90','Per 90'],['total','Totals']])}</div><span class="vx-space"></span><div class="vx-seg">${group('view',[['table','▤ Table'],['chart','▥ Charts']])}</div>${btn('↓ Export CSV','vxExport()')}${btn('⚙ Customize',"vxStats.customOpen=!vxStats.customOpen;drawPlayerDb()",v.customOpen)}</div>${v.filters?`<div class="vx-tools vx-extra"><label>Minimum season minutes <input id="vxMin" type="number" min="0" value="${esc(v.min)}" onchange="vxChange('min',this.value)"></label><label>Max price (£m) <input type="number" min="0" step=".1" value="${esc(v.max)}" onchange="vxChange('max',this.value)"></label><label>Max ownership (%) <input type="number" min="0" max="100" value="${esc(v.owned)}" onchange="vxChange('owned',this.value)"></label><label><input type="checkbox" ${v.avail?'checked':''} onchange="vxChange('avail',this.checked)"> Available only</label></div>`:''}${v.customOpen?`<div class="vx-overlay" onclick="if(event.target===this){vxStats.customOpen=false;drawPlayerDb()}"><section class="vx-custom" role="dialog" aria-modal="true" aria-label="Customize columns"><div class="vx-modalhead"><h3>Customize columns</h3>${btn('×',"vxStats.customOpen=false;drawPlayerDb()")}</div><p>Choose the statistics visible in your table.</p><div class="vx-custom-actions">${btn('Select all',"vxStats.custom=Object.keys(vxCols);drawPlayerDb()")}${btn('Deselect all',"vxStats.custom=[];drawPlayerDb()")}</div><div class="vx-checklist">${Object.entries(vxCols).map(([k,c])=>`<label><input type="checkbox" ${cols.includes(k)?'checked':''} onchange="vxToggleCol('${k}',this.checked)"> ${c[0]}</label>`).join('')}</div><div class="vx-custom-actions">${btn('Reset columns','vxStats.custom=null;drawPlayerDb()')}${btn('Done',"vxStats.customOpen=false;drawPlayerDb()",true)}</div></section></div>`:''}</div>${out?`<div class="vx-notice">Replacing ${esc(out.name)} · max ${money(afford)} ${btn('Cancel','state.replaceOutId=null;vxStats.replaceMode=false;vxReset()')}</div>`:''}${v.view==='table'?`<div class="vx-swipe-hint">Swipe across for more stats · Tap a heading to sort</div><div class="vx-scroll" tabindex="0" aria-label="Scrollable player statistics"><table class="vx-table"><thead><tr><th>Player</th><th>Next fixtures</th>${head}${out?'<th>Action</th>':''}</tr></thead><tbody>${body||`<tr><td colspan="${cols.length+2}">No players match your filters. <button class="vx-btn" onclick="vxReset()">Reset filters</button></td></tr>`}</tbody></table></div>`:chart}<div class="vx-bottom"><label>Rows per page <select onchange="vxChange('size',+this.value)">${opt([25,50,100].map(x=>[x,x]),v.size)}</select></label><span>${arr.length} players</span><span class="vx-space"></span><span>Page ${v.page+1} of ${pages}</span><button class="vx-btn" ${v.page===0?'disabled':''} onclick="vxStats.page--;drawPlayerDb()">‹ Prev</button><button class="vx-btn" ${v.page>=pages-1?'disabled':''} onclick="vxStats.page++;drawPlayerDb()">Next ›</button></div><div class="vx-note">Actuals: FPL. Forecasts are estimates. Tap an insight for its evidence. Five-GW xPts uses FPL Data; FDR matches Home. Apps (starts) counts match appearances and starts. DC total counts defensive actions; DC Hits counts matches reaching the position threshold. 0 means a reported zero; N/A means not applicable; — means data not verified. Model details are in Settings → Diagnostics.</div></div><div id="dbDetail"></div><details class="card"><summary>Squad editor · Bank ${money(state.bank)}</summary>${state.squad.map(p=>`<div class="dbRow">${imgTag(p)}<div>${esc(p.name)} · ${money(p.price_tenths)}</div><button class="btn" onclick="beginReplace(${p.id})">Out</button></div>`).join('')||'No squad loaded.'}</details>`;let nextScroll=root.querySelector('.vx-scroll');if(nextScroll){nextScroll.scrollLeft=sx;nextScroll.scrollTop=sy}if(focus){let e=document.getElementById(focus);if(e){e.focus({preventScroll:true});if(typeof sel==='number'&&e.type==='text')e.setSelectionRange(sel,sel)}}}
 
 async function commitReplacement(inId){let out=state.squad.find(x=>x.id===state.replaceOutId),cand=(state.playerDb||[]).find(x=>x.id===inId);if(!out||!cand)return;if(cand.element_type!==out.element_type)return alert('Same position required.');let sale=sellingPriceTenths(out);if(sale==null)return alert('Selling price is unverified. Sync your team or enter the official selling price.');let newBank=state.bank+sale-cand.price_tenths;if(newBank<0)return alert('Not enough bank.');if(teamCountAfterOut(cand.team_id,out.id)>=3)return alert('Maximum 3 players from one club.');snapshotBeforeTransfer();let ids=state.squad.map(p=>p.id===out.id?cand.id:p.id);let idx=state.squad.findIndex(p=>p.id===out.id);if(idx>=0)state.squad[idx]={...cand,badge_urls:badgeUrlsFor(cand)};if(state.manualStarterIds?.includes(out.id))state.manualStarterIds=state.manualStarterIds.map(id=>id===out.id?cand.id:id);if(state.manualBenchIds?.includes(out.id))state.manualBenchIds=state.manualBenchIds.map(id=>id===out.id?cand.id:id);if(state.captainId===out.id)state.captainId=cand.id;if(state.viceId===out.id)state.viceId=cand.id;state.bank=newBank;state.draftIds=ids;state.draft=state.squad.map(p=>p.name);state.replaceOutId=null;vxStats.replaceMode=false;localStorage.setItem('vortex_v4_starters',JSON.stringify(state.manualStarterIds||[]));localStorage.setItem('vortex_v4_bench',JSON.stringify(state.manualBenchIds||[]));localStorage.setItem('vortex_v4_draft_ids',JSON.stringify(ids));localStorage.setItem('vortex_v4_draft',JSON.stringify(state.draft));closeModal();saveSnapshot();renderPitch();toast(out.name+' → '+cand.name+' · tap UNDO on Home to revert');try{await analyzeIds(ids,newBank)}catch(e){/* local replacement already succeeded */}}
