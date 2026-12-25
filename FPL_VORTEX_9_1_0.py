@@ -331,7 +331,7 @@ async def summaries(ids: Iterable[int], limit: int = 8) -> dict[int, dict]:
                 return pid, {"history": [], "fixtures": []}
     return dict(await asyncio.gather(*(one(i) for i in ids)))
 
-async def build_pool(horizon: int = 10, overrides: dict[int, float] | None = None, detailed_ids: Iterable[int] = (), start_gw: int | None = None) -> tuple[list[dict], dict, dict, int]:
+async def build_pool(horizon: int = 10, overrides: dict[int, float] | None = None, detailed_ids: Iterable[int] = (), start_gw: int | None = None, *, strict_forecast: bool = False) -> tuple[list[dict], dict, dict, int]:
     overrides = overrides or {}
     boot, fx = await asyncio.gather(bootstrap(), fixtures())
     pmap, tmap = maps(boot)
@@ -349,6 +349,7 @@ async def build_pool(horizon: int = 10, overrides: dict[int, float] | None = Non
             if edition.gameweek!=upcoming:
                 raise EditionUnavailable("Wrong canonical gameweek",code="STALE_EDITION")
         except EditionUnavailable as exc:
+            if strict_forecast:raise
             edition=None;diagnostic=exc.diagnostic
     detailed_ids=list(dict.fromkeys(int(x) for x in detailed_ids))
     smap=await summaries(detailed_ids) if detailed_ids else {}
@@ -726,17 +727,38 @@ def apply_recent_minutes(p, raw, history, fx, override=None):
     p['recent_minutes']=[h['minutes'] for h in recent]
 
 
-async def planner_source_pool(horizon, overrides, ids, start_gw=None):
-    boot=await bootstrap();upcoming=next_planning_gw(boot);gw=int(start_gw or upcoming)
+async def planner_source_pool(horizon, overrides, ids, start_gw=None, *, include_history=False):
+    """One canonical edition per solve; ordinary counted-XI needs no extra
+    per-player summaries or full season history requests.
+    """
+    boot,fx=await asyncio.gather(bootstrap(),fixtures())
+    upcoming=next_planning_gw(boot);gw=int(start_gw or upcoming)
     horizon=min(horizon,max(1,39-gw))
-    pool,pmap,tmap,gw=await build_pool(horizon,overrides,detailed_ids=ids,start_gw=gw)
-    pool=decision_pool(pool,range(horizon),required=ids)
-    fx=await fixtures()
-    matrix,(history,season,_)=await asyncio.gather(team_matrix(10),season_player_actuals(boot,upcoming,fx))
-    for p in pool:
-        raw=pmap[p['id']]
-        enrich_actuals(p,raw,season.get(p['id'],[]))
-        apply_recent_minutes(p,raw,history.get(p['id'],[]),fx,overrides.get(p['id']))
+    # Reject an unverified offline observation snapshot for actual decisions.
+    for key in ("bootstrap-static/","fixtures/"):
+        observed=CACHE_META.get(key,0)
+        if not observed or time.time()-observed>1800:
+            raise EditionUnavailable("Fresh official player and fixture data unavailable",code="STALE_EDITION")
+    for attempt in range(2):
+        try:
+            pool,pmap,tmap,gw=await build_pool(horizon,overrides,detailed_ids=ids if include_history else (),start_gw=gw,strict_forecast=True)
+            pool=decision_pool(pool,range(horizon),required=ids)
+            break
+        except EditionUnavailable as exc:
+            # One fresh attempt only for a transport/transient edition race.
+            # Never retry by downgrading the model or accepting a stale receipt.
+            if attempt or exc.code not in ("INPUT_UNAVAILABLE","PROVIDER_MISMATCH","RUN_MISMATCH"):raise
+            await asyncio.sleep(.75)
+    # Reuse the verified, identity-keyed V6 edition already loaded by build_pool.
+    edition=await asyncio.to_thread(current_candidate,boot,fx)
+    if include_history:
+        matrix,(history,season,_)=await asyncio.gather(team_matrix(10,edition_override=edition),season_player_actuals(boot,upcoming,fx))
+        for p in pool:
+            raw=pmap[p['id']]
+            enrich_actuals(p,raw,season.get(p['id'],[]))
+            apply_recent_minutes(p,raw,history.get(p['id'],[]),fx,overrides.get(p['id']))
+    else:
+        matrix=await team_matrix(10,edition_override=edition)
     stamps={p['source_ref'] for p in pool}
     if len(stamps)!=1 or matrix.get('source_ref') not in stamps:
         raise EditionUnavailable("Planner edition changed during request",code="RUN_MISMATCH")
@@ -763,7 +785,9 @@ async def planner_paths(data: dict, report=None) -> dict:
     custom_spec = data.get("custom_solver") if isinstance(data.get("custom_solver"), dict) else None
     if report:
         report(3, "Loading fixtures and player projections")
-    pool,gw,horizon,source_info=await planner_source_pool(horizon,overrides,ids,start_gw)
+    spec=custom_spec or {}
+    include_history=bool(spec.get("forced_moves") or spec.get("force_sell_ids") or spec.get("chip_plan") or float(spec.get("hit_value") or 4)!=4)
+    pool,gw,horizon,source_info=await planner_source_pool(horizon,overrides,ids,start_gw,include_history=include_history)
     pby={p["id"]:p for p in pool}; ids=[i for i in ids if i in pby]
     if len(ids)!=15 or not valid_squad([pby[i] for i in ids]):
         raise ValueError("Team Planner needs a legal 15-player squad (2 GK, 5 DEF, 5 MID, 3 FWD; maximum 3 per club).")
@@ -813,7 +837,7 @@ async def planner_paths(data: dict, report=None) -> dict:
         )] + specs
     if data.get("baseline_only"):
         base["mc_gw1"]=None;base["horizon_std"]=None
-        return {"ok":True,"gw":gw,"horizon":horizon,"recommended_path_id":"baseline",
+        return {"ok":True,"solver_revision":"vortex-counted-v2","gw":gw,"horizon":horizon,"recommended_path_id":"baseline",
                 "eo_source":"not_verified","eo_map":{},"premium_comparison":{},
                 "model":{"name":XPTS_MODEL,"method":"Canonical counted XI; no unverified risk estimates.","source":source_info},
                 "paths":[base],"candidates":[_planner_player_view(p) for p in pool]}
@@ -876,7 +900,7 @@ async def planner_paths(data: dict, report=None) -> dict:
         selected=paths[1]["id"];paths[1]["decision"]=decision
         if report:report(97,"Preparing legal lineups and paired alternatives")
         candidates=sorted(pool,key=lambda p:(p.get("horizon_xpts",0),p.get("xmins",0)),reverse=True)
-        return {"ok":True,"gw":gw,"horizon":horizon,"recommended_path_id":selected,"decision":decision,
+        return {"ok":True,"solver_revision":"vortex-counted-v2","gw":gw,"horizon":horizon,"recommended_path_id":selected,"decision":decision,
                 "eo_source":"not_verified","eo_map":{},"premium_comparison":{},
                 "model":{"name":XPTS_MODEL,"method":"Whole-squad canonical counted XI, optimized roll and sensitivity; research validation pending.",
                          "rank_goal":"Calibrated rank risk unavailable.","limits":"No unverified autosub or vice probabilities. Future transfer and chip alternatives are provisional.","source":source_info},
@@ -947,7 +971,7 @@ async def planner_paths(data: dict, report=None) -> dict:
             scale = (mc_std ** 2) / max(1.0, v0) if mc_std > 0 else 1.0
             path['horizon_std'] = round(math.sqrt(max(0.0, sum(wk_vars) * scale)), 1)
     prem_comp = {} if data.get("baseline_only") else vortex_agent.compare_premium_strategies(pool, ids, bank, horizon=horizon, ft_start=ft, max_hits=1, sale_prices=sale_prices, eo_map=_eo_info["eo"])
-    return {"ok":True,"gw":gw,"horizon":horizon,"eo_source":_eo_info["source"],"eo_map":{str(k):round(v*100,1) for k,v in _eo_info["eo"].items()},"premium_comparison":prem_comp,"ft_valuation_schedule":{"1":2.5,"2":2.0,"3":1.5,"4":1.0,"5":0.0,"gamma":0.90},"model":{"name":XPTS_MODEL,"method":"Multi-period counted-XI + probabilistic autosubs, dynamic FT option pricing (gamma=0.90), counterfactual same-state Roll diagnostics, EO/rank objective, and correlated Monte Carlo path evaluation.","rank_goal":f"Points improvement versus same-state counterfactual roll & static hold (EO source: {_eo_info['source']}).","limits":"Joint chip scheduling available in Chips tab.","source":source_info},"paths":paths,"candidates":[_planner_player_view(p) for p in candidates]}
+    return {"ok":True,"solver_revision":"vortex-counted-v2","gw":gw,"horizon":horizon,"eo_source":_eo_info["source"],"eo_map":{str(k):round(v*100,1) for k,v in _eo_info["eo"].items()},"premium_comparison":prem_comp,"ft_valuation_schedule":{"1":2.5,"2":2.0,"3":1.5,"4":1.0,"5":0.0,"gamma":0.90},"model":{"name":XPTS_MODEL,"method":"Multi-period counted-XI + probabilistic autosubs, dynamic FT option pricing (gamma=0.90), counterfactual same-state Roll diagnostics, EO/rank objective, and correlated Monte Carlo path evaluation.","rank_goal":f"Points improvement versus same-state counterfactual roll & static hold (EO source: {_eo_info['source']}).","limits":"Joint chip scheduling available in Chips tab.","source":source_info},"paths":paths,"candidates":[_planner_player_view(p) for p in candidates]}
 
 
 def _chip_half(gw: int) -> int:
@@ -1875,7 +1899,7 @@ async def backtest(req_data: dict | None = None):
 
 
 
-async def team_matrix(horizon: int = 10, *, plan_season: bool = False):
+async def team_matrix(horizon: int = 10, *, plan_season: bool = False, edition_override=None):
     """Return the next-10-GW planning matrix for every FPL club.
 
     The window always starts with FPL's next gameweek, never the currently
@@ -1889,7 +1913,7 @@ async def team_matrix(horizon: int = 10, *, plan_season: bool = False):
     if plan_season:
         horizon = min(horizon, max(0, 39 - gw))
     horizon=min(horizon,39-gw)
-    edition=await asyncio.to_thread(current_team_edition,boot,fx) if tmap else None
+    edition=edition_override if edition_override is not None else (await asyncio.to_thread(current_team_edition,boot,fx) if tmap else None)
     fi=fixture_index(fx,tmap,gw,horizon,edition=edition) if tmap else {}
     advanced_used=0
     teams = []
@@ -3431,6 +3455,7 @@ async function tpFetch(body, notice='Team Planner paths ready', fromSelectedWeek
     await new Promise(resolve => setTimeout(resolve, 450));
 
     const data = status.result;
+    if(data.solver_revision!=='vortex-counted-v2')throw Error('The server is running an older Solver. Refresh the application and run Solve again.');
     const oldDraft = tpSaved();
     const saved = +oldDraft.gw===+data.gw ? oldDraft : {};
     const paths = data.paths || [];
@@ -3448,7 +3473,7 @@ async function tpFetch(body, notice='Team Planner paths ready', fromSelectedWeek
     tpSave();
     if ($('#planner').classList.contains('active')) toast(notice);
   } catch (error) {
-    state.tpError = 'Analysis could not finish. ' + error.message;
+    state.tpError = 'Analysis could not finish; any previous plan is unchanged, not a new recommendation. ' + error.message;
   } finally {
     state.tpRun = null;
     renderPlanner();
@@ -4208,8 +4233,13 @@ def _start_planner_job(data):
                 job.update(status="complete", percent=100, message="Analysis complete", result=result)
         except Exception as exc:
             with _planner_jobs_lock:
-                job.update(status="failed", message=f"{type(exc).__name__}: {exc}")
-            print('Planner analysis failed:',repr(exc),flush=True)
+                if isinstance(exc, EditionUnavailable):
+                    job.update(status="failed",message=exc.diagnostic["reason"],diagnostics=[exc.diagnostic])
+                elif isinstance(exc,ValueError):
+                    job.update(status="failed",message=str(exc))
+                else:
+                    job.update(status="failed",message="Solver analysis failed; start a new analysis.")
+            print("Planner analysis failed:",repr(exc),flush=True)
 
     try:
         threading.Thread(target=worker, name="vortex-planner", daemon=True).start()

@@ -346,14 +346,15 @@ html[data-theme=light] .top .vxBrandLockup{height:auto;background:#111b30;border
     return _replace_once(page, "</style></head>", css + "\n</style></head>")
 
 
-def web_html():
+def web_html(local_jobs=False):
     page = apply_shared_theme_toggle(home_pitch_matrix.apply(vortex.HTML))
-    page = _replace_between(page, "    let job, savedJob=null; const signature=JSON.stringify(body);",
-        "    const data = status.result;",
-        """    run.message='Computing VORTEX paths · keep this tab open';tpUpdateProgress(run);
-    const result=await api('/api/planner-paths',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body),timeout:295000,retries:2});
-    const status={result};run.percent=100;run.message='Analysis complete';tpUpdateProgress(run);
-""")
+    if not local_jobs:
+        page = _replace_between(page, "    let job, savedJob=null; const signature=JSON.stringify(body);",
+            "    const data = status.result;",
+            """    run.message='Computing VORTEX paths · keep this tab open';tpUpdateProgress(run);
+        const result=await api('/api/planner-paths',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body),timeout:295000,retries:2});
+        const status={result};run.percent=100;run.message='Analysis complete';tpUpdateProgress(run);
+    """)
     page = _replace_between(page, "let job=await api('/api/planner-jobs',", "if(!final.result?.paths?.length)",
         "let final={result:await api('/api/planner-paths',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body),timeout:295000,retries:2})};")
     page = _replace_between(page, "  try{let failures=0,first=true;", "  }catch(e){v.refreshMessage='Refresh failed",
@@ -613,9 +614,9 @@ function insXp(p,n){return horizonXP(p,n)}
     return page
 
 
-@lru_cache(maxsize=1)
-def _web_html_bytes():
-    return web_html().encode()
+@lru_cache(maxsize=2)
+def _web_html_bytes(local_jobs=False):
+    return web_html(local_jobs=local_jobs).encode()
 
 
 def home_next_ft(data):
@@ -750,7 +751,9 @@ def app(environ, start_response):
         return err(414, "Request URL too long.")
     if method not in ("GET", "HEAD", "POST"):
         return err(405, "Method not allowed.", [("Allow", "GET, HEAD, POST")])
-    if path in ("/api/player-stats-job", "/api/planner-jobs") or path.startswith(("/api/planner-jobs/", "/api/live-rank/")):
+    local_jobs = environ.get("vortex.local_persistent_worker") is True
+    is_planner_job = path == "/api/planner-jobs" or path.startswith("/api/planner-jobs/")
+    if path == "/api/player-stats-job" or path.startswith("/api/live-rank/") or (is_planner_job and not local_jobs):
         return err(503, "This endpoint requires a persistent worker or is disabled in hosted mode.")
     if path == "/api/refresh" and method in ("GET", "HEAD", "POST"):
         if method == "POST" and not _is_same_origin_post(environ):
@@ -778,7 +781,7 @@ def app(environ, start_response):
             return err(502, f"Live FPL refresh failed: {type(exc).__name__}")
     body = b""
     if method == "POST":
-        if path not in _POST:
+        if path not in _POST and not (local_jobs and path=="/api/planner-jobs"):
             return err(404, "Unknown route.")
         if not _is_same_origin_post(environ):
             return err(403, "Cross-origin request rejected.")
@@ -792,11 +795,28 @@ def app(environ, start_response):
             _validate_payload(json.loads(body, parse_constant=lambda x: (_ for _ in ()).throw(ValueError(x))))
         except (ValueError, TypeError, KeyError, UnicodeError, RecursionError):
             return err(400, "Invalid JSON request.")
+    # Local persistent workers return a fast acknowledgement and short status
+    # polls. Reuse the existing bounded/deduplicated planner queue, never the
+    # synchronous reverse-proxy timeout path. The hosted server stays stateless.
+    if local_jobs and is_planner_job:
+        if path=="/api/planner-jobs" and method=="POST":
+            job_id=vortex._start_planner_job(json.loads(body))
+            if job_id is None:return err(409,"A Solver analysis is already running.")
+            return _response(environ,start_response,202,json.dumps({"job_id":job_id}).encode())
+        if method in ("GET","HEAD") and re.fullmatch(r"/api/planner-jobs/[0-9a-f]{32}",path):
+            jid=path.rsplit("/",1)[-1]
+            with vortex._planner_jobs_lock:
+                job=dict(vortex._planner_jobs.get(jid,{}))
+            if not job:return err(404,"This analysis expired. Start a new analysis.")
+            job.pop("request",None)
+            if parse_qs(query).get("result")!=["1"]:job.pop("result",None)
+            return _response(environ,start_response,200,json.dumps(job,ensure_ascii=False,allow_nan=False).encode())
+        return err(404,"Unknown Solver job route.")
     # Authenticated static assets and the immutable shell require no upstream I/O.
     # Serve them independently of the bounded analytical request queue.
     if method in ("GET", "HEAD"):
         if path == "/":
-            return _response(environ, start_response, 200, _web_html_bytes(), "text/html; charset=utf-8")
+            return _response(environ, start_response, 200, _web_html_bytes(local_jobs), "text/html; charset=utf-8")
         _ui_dir = Path(__file__).resolve().parent / "ui_upgrade"
         _ui_map = {
             "/design-system.css": ("design-system.css", "text/css; charset=utf-8", "no-cache"),
