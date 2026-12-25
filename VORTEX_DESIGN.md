@@ -130,3 +130,8 @@ Scope: presentation only. `ui_upgrade/design-system.css` gains a marked "UI/UX U
 - The last verified edition is retained in memory and on disk. A failed refresh reopens that verified edition instead of withholding forecasts. Math is never invented.
 - Every solve overlays live official FPL `bootstrap-static` fields: injuries and chance of playing, `now_cost` with half-the-rise selling prices, and live transfer/price-change pressure.
 - Newly ruled-out players (`status` `i`/`s`/`u` or chance 0) have next-GW minutes, bins, and xPts zeroed. Chance 25/50/75 scales minutes, 4-bin probabilities, and xPts only when live availability is lower than the snapshot.
+
+## 2026-12-25 — Active Vercel preview project allowlist
+- Preview runtime access now accepts Vercel project `prj_4a5EcSLCLs7rttuB4hZ3zZMCLOmw` as well as `prj_TnVh4fWpTcoLHSsa3JdVspTMscbU`. `VERCEL=1` and `VERCEL_ENV=preview` remain required.
+- The active stable preview branch URL is https://fpl-site-git-vercel-python-preview-mukundacity-3793s-projects.vercel.app/. Keep Vercel Authentication enabled. Production, unknown projects, and non-preview environments still fail closed without `VORTEX_PREVIEW_PASSWORD`.
+- Local unit tests: 196 passed, 22 skipped. Live deployment remains a separate check after merge.
