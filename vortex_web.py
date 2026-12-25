@@ -655,9 +655,13 @@ def app(environ, start_response):
     err = lambda code, msg, extra=(): _error(environ, start_response, code, msg, extra)
     # Vercel Standard Protection authenticates preview traffic at the edge.
     # Do not enable this path on a public deployment or another hosting platform.
+    vercel_preview_projects = {
+        "prj_TnVh4fWpTcoLHSsa3JdVspTMscbU",
+        "prj_4a5EcSLCLs7rttuB4hZ3zZMCLOmw",
+    }
     vercel_preview = (os.environ.get("VERCEL") == "1"
                       and os.environ.get("VERCEL_ENV") == "preview"
-                      and os.environ.get("VERCEL_PROJECT_ID") == "prj_TnVh4fWpTcoLHSsa3JdVspTMscbU")
+                      and os.environ.get("VERCEL_PROJECT_ID") in vercel_preview_projects)
     if not vercel_preview:
         password = os.environ.get("VORTEX_PREVIEW_PASSWORD", "")
         if len(password) < 24:

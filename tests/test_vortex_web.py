@@ -75,18 +75,40 @@ class PreviewTests(unittest.TestCase):
             self.assertTrue(json.loads(stale["body"])["stale"])
 
     def test_vercel_preview_uses_platform_authentication(self):
-        platform = {"VERCEL": "1", "VERCEL_ENV": "preview",
-                    "VERCEL_PROJECT_ID": "prj_TnVh4fWpTcoLHSsa3JdVspTMscbU"}
-        result = self.request(authenticated=False, configured=False, platform=platform)
-        self.assertEqual(result["status"], 200)
-        self.assertNotIn("WWW-Authenticate", result["headers"])
+        for project_id in ("prj_TnVh4fWpTcoLHSsa3JdVspTMscbU", "prj_4a5EcSLCLs7rttuB4hZ3zZMCLOmw"):
+            with self.subTest(project_id=project_id):
+                platform = {"VERCEL": "1", "VERCEL_ENV": "preview",
+                            "VERCEL_PROJECT_ID": project_id}
+                result = self.request(authenticated=False, configured=False, platform=platform)
+                self.assertEqual(result["status"], 200)
+                self.assertNotIn("WWW-Authenticate", result["headers"])
 
     def test_production_and_other_projects_require_password(self):
         platform = {"VERCEL": "1", "VERCEL_ENV": "production",
                     "VERCEL_PROJECT_ID": "prj_TnVh4fWpTcoLHSsa3JdVspTMscbU"}
         self.assertEqual(self.request(authenticated=False, platform=platform)["status"], 401)
+        platform.update(VERCEL_PROJECT_ID="prj_4a5EcSLCLs7rttuB4hZ3zZMCLOmw")
+        self.assertEqual(self.request(authenticated=False, platform=platform)["status"], 401)
         platform.update(VERCEL_ENV="preview", VERCEL_PROJECT_ID="unrecognized")
         self.assertEqual(self.request(authenticated=False, platform=platform)["status"], 401)
+
+    def test_unknown_project_or_non_preview_fails_closed_without_password(self):
+        cases = (
+            {"VERCEL": "1", "VERCEL_ENV": "preview", "VERCEL_PROJECT_ID": "unrecognized"},
+            {"VERCEL": "1", "VERCEL_ENV": "production",
+             "VERCEL_PROJECT_ID": "prj_4a5EcSLCLs7rttuB4hZ3zZMCLOmw"},
+            {"VERCEL": "1", "VERCEL_ENV": "production",
+             "VERCEL_PROJECT_ID": "prj_TnVh4fWpTcoLHSsa3JdVspTMscbU"},
+            {"VERCEL": "", "VERCEL_ENV": "preview",
+             "VERCEL_PROJECT_ID": "prj_4a5EcSLCLs7rttuB4hZ3zZMCLOmw"},
+            {"VERCEL": "1", "VERCEL_ENV": "development",
+             "VERCEL_PROJECT_ID": "prj_4a5EcSLCLs7rttuB4hZ3zZMCLOmw"},
+        )
+        for platform in cases:
+            with self.subTest(platform=platform):
+                result = self.request(authenticated=False, configured=False, platform=platform)
+                self.assertEqual(result["status"], 503)
+                self.assertIn(b"Preview access is not configured.", result["body"])
 
     def test_premium_theme_only_adds_css(self):
         import re
