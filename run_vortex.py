@@ -29,6 +29,16 @@ _fdr_env = os.environ.get("VORTEX_FDR_FILE", "").strip()
 if _fdr_env and not Path(_fdr_env).is_file():
     os.environ.pop("VORTEX_FDR_FILE", None)
 
+import sys
+import types
+
+for _mod_name in ("numpy", "pandas"):
+    try:
+        __import__(_mod_name)
+    except ImportError:
+        if _mod_name not in sys.modules:
+            sys.modules[_mod_name] = types.ModuleType(_mod_name)
+
 import vortex_web  # noqa: E402
 
 UI_DIR = Path(__file__).resolve().parent / "ui_upgrade"
