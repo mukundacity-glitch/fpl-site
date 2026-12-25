@@ -76,7 +76,7 @@ def apply(page):
     )
     once(
         '''${['WC','FH','BB','TC'].map(c=>{let unavailable=(locked[c]||[]).some(g=>(g<=19)===(w.gw<=19))||Object.entries(other).some(([g,s])=>+g!==w.gw&&(+g<=19)===(w.gw<=19)&&s.chip===c);return `<button class="btn ${w.chip===c?'primary':''}" ${unavailable?'disabled':''} onclick="mpChip('${c}')" title="${CHIP_NAMES[c]}">${c}</button>`}).join('')}</div><button class="btn" onclick="MP.pitchList=!MP.pitchList;renderManualPlan()" title="Toggle squad list">${MP.pitchList?'▦':'☰'}</button></div>''',
-        '''${['WC','FH','BB','TC'].map(c=>{let unavailable=(locked[c]||[]).some(g=>(g<=19)===(w.gw<=19))||Object.entries(other).some(([g,s])=>+g!==w.gw&&(+g<=19)===(w.gw<=19)&&s.chip===c);return `<button type="button" class="btn mp-chip-btn ${w.chip===c?'primary':''}" ${unavailable?'disabled':''} onclick="mpChip('${c}')" title="${CHIP_NAMES[c]}" aria-label="${CHIP_NAMES[c]}"><img class="mp-chip-icon" src="/assets/chips/${c}.png" alt="${c}" loading="lazy"></button>`}).join('')}</div><div class="mp-week-actions"><button type="button" class="btn mp-auto-opt-btn" onclick="mpAutoOptimize()" ${MP.loading?'disabled':''} title="Auto-optimize starting XI, captaincy and bench for GW${w.gw} using VORTEX xPts">⚡ OPTIMIZE</button><span class="mp-plan-share-slot"></span></div></div>''',
+        '''${['WC','FH','BB','TC'].map(c=>{let unavailable=(locked[c]||[]).some(g=>(g<=19)===(w.gw<=19))||Object.entries(other).some(([g,s])=>+g!==w.gw&&(+g<=19)===(w.gw<=19)&&s.chip===c);let chipTip=CHIP_NAMES[c]+(unavailable?(w.gw<=19?' · USED (auto-resets after GW19)':' · USED'):'');return `<button type="button" class="btn mp-chip-btn ${w.chip===c?'primary':''} ${unavailable?'is-used':''}" ${unavailable?'disabled':''} onclick="mpChip('${c}')" title="${esc(chipTip)}" aria-label="${esc(chipTip)}"><img class="mp-chip-icon" src="/assets/chips/${c}.png" alt="${c}" loading="lazy">${unavailable?'<span class="mp-chip-used-tag">USED</span>':''}</button>`}).join('')}</div><div class="mp-week-actions"><button type="button" class="btn mp-reset-gw-btn" onclick="mpResetGw()" ${MP.loading?'disabled':''} title="Reset GW${w.gw} plan back to original squad">Reset GW</button><button type="button" class="btn mp-reset-all-btn" onclick="mpResetAll()" ${MP.loading?'disabled':''} title="Reset all gameweeks back to original state">Reset All</button><button type="button" class="btn mp-auto-opt-btn" onclick="mpAutoOptimize()" ${MP.loading?'disabled':''} title="Auto-optimize starting XI, captaincy and bench for GW${w.gw} using VORTEX xPts">⚡ OPTIMIZE</button><span class="mp-plan-share-slot"></span></div></div>''',
     )
 
     # Replace strip + source bar with crisp 4K GW strip & status ribbon.
@@ -164,7 +164,7 @@ def apply(page):
 CSS = r'''
 #manualplan .mp-pitchslot{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;min-width:0}
 #manualplan .mp-pitchslot>.mp-person{width:100%}
-#manualplan .mp-quick{position:absolute;top:24%;z-index:6;border:1px solid #fff9;border-radius:50%;width:22px;height:22px;display:grid;place-items:center;font-size:13px;line-height:1;font-weight:900;padding:0;cursor:pointer;opacity:0;pointer-events:none;transition:opacity .12s,transform .12s}
+#manualplan .mp-quick{position:absolute;top:24%;z-index:12;border:1px solid #fff9;border-radius:50%;width:22px;height:22px;display:grid;place-items:center;font-size:13px;line-height:1;font-weight:900;padding:0;cursor:pointer;opacity:0;pointer-events:none;transition:opacity .12s,transform .12s;box-shadow:0 2px 6px rgba(0,0,0,.35)}
 #manualplan .mp-quick-out{left:-5px;background:#e11d48;color:#fff}
 #manualplan .mp-quick-switch{right:-5px;background:#fbbf24;color:#0f172a}
 #manualplan .mp-pitchslot:hover .mp-quick,#manualplan .mp-pitchslot:focus-within .mp-quick{opacity:1;pointer-events:auto}
@@ -226,13 +226,13 @@ mpPitchTap=function(id){
 mpCard=function(p,w,bench=-1){
  const slotLbl=bench>=0?'<small class="mp-slot">'+(bench===0?'GKP':String(bench))+'</small>':'';
  if(MP.out===p.id){
-  return '<div class="mp-pitchslot">'+slotLbl+'<button type="button" class="mp-person mp-vacant" data-mp-vacant="'+p.id+'" onclick="event.preventDefault();event.stopPropagation();mpCancelReplace()" ondblclick="event.preventDefault();event.stopPropagation();mpCancelReplace()" aria-label="Cancel transfer and restore '+esc(p.name)+'"><small>'+(bench>=0?'BENCH '+(bench===0?'GKP':bench):esc(p.position))+'</small><strong>＋</strong><span>'+esc(p.name)+'</span><small>Click to restore</small></button></div>';
+  return '<div class="mp-pitchslot is-vacant" onclick="event.preventDefault();event.stopPropagation();mpCancelReplace()">'+slotLbl+'<button type="button" class="mp-person mp-vacant" data-mp-vacant="'+p.id+'" onclick="event.preventDefault();event.stopPropagation();mpCancelReplace()" ondblclick="event.preventDefault();event.stopPropagation();mpCancelReplace()" aria-label="Cancel transfer and restore '+esc(p.name)+'"><small>'+(bench>=0?'BENCH '+(bench===0?'GKP':bench):esc(p.position))+'</small><strong>＋</strong><span>'+esc(p.name)+'</span><small>Click to restore</small></button></div>';
  }
  const card=mpOriginalCard(p,w,bench);
  if(MP.subId)return '<div class="mp-pitchslot">'+slotLbl+card+'</div>';
  return '<div class="mp-pitchslot">'+slotLbl+card+
- '<button type="button" class="mp-quick mp-quick-out" aria-label="Transfer out '+esc(p.name)+'" onclick="event.stopPropagation();mpReplace('+p.id+')">×</button>'+
- '<button type="button" class="mp-quick mp-quick-switch" aria-label="Switch '+esc(p.name)+'" onclick="event.stopPropagation();mpSwapMenu('+p.id+')">⇄</button></div>'
+ '<button type="button" class="mp-quick mp-quick-out" aria-label="Substitute or transfer out '+esc(p.name)+'" title="Substitute '+esc(p.name)+' (highlight '+esc(p.position)+' replacements)" onclick="event.stopPropagation();mpReplace('+p.id+')">×</button>'+
+ '<button type="button" class="mp-quick mp-quick-switch" aria-label="Switch '+esc(p.name)+'" title="Swap '+esc(p.name)+' with pitch or bench" onclick="event.stopPropagation();mpSwapMenu('+p.id+')">⇄</button></div>'
 };
 mpPlayer=function(id,pitch=false){
  mpOriginalPlayer(id);
@@ -315,7 +315,7 @@ function mpUndoSwitch(i){
  const w=MP.weeks[MP.wi],rows=MP.draft.steps[w.gw]?.switches||[],m=rows[i];
  if(!m)return;
  if(rows.slice(i+1).some(x=>[x.out,x.in].some(id=>id===m.out||id===m.in)))return toast('Undo the dependent switch first');
- if(!w.star.includes(m.in)||!w.bench.includes(m.out)||!mpLegalSwap(m.in,m.out,w))return toast('Undo dependent lineup changes first');
+ if(!w.players.some(p=>p.id===m.in)||!w.players.some(p=>p.id===m.out)||!mpLegalSwap(m.in,m.out,w))return toast('Undo dependent lineup changes first');
  mpSwap(m.in,m.out)
 }
 function mpMoveRow(m,kind,index){
@@ -602,7 +602,7 @@ html[data-theme=light] :is(#manualplan .mp-market-wrap .mp-price-out,.vx-mkt-out
 
 MARKET_JS = r'''
 const mpMarketView={key:null,dir:-1,tab:null};
-function mpMarketGws(w){return MP.weeks.slice(w.i,w.i+3).map(x=>x.gw)}
+function mpMarketGws(w){return MP.weeks.slice(w.i,w.i+11).map(x=>x.gw)}
 function mpMarket5Gws(w){return MP.weeks.slice(w.i,w.i+5).map(x=>x.gw)}
 function mpMarketWeek(p,gw){
  const canonical=mpFxTeam(p.team_id,[gw]).weeks[0];
@@ -770,12 +770,14 @@ ACTION_CSS = r'''
 #manualplan .mp-nav-btn{width:28px;height:28px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font-size:17px;font-weight:800;line-height:1;display:grid;place-items:center;cursor:pointer}
 #manualplan .mp-nav-btn:disabled{opacity:.35;cursor:not-allowed}
 #manualplan .mp-chip-controls{display:inline-flex;align-items:center;gap:4px;flex-wrap:nowrap}
-#manualplan .mp-chip-btn{min-height:32px;min-width:34px;padding:2px 4px;display:inline-flex;align-items:center;justify-content:center}
-#manualplan .mp-chip-btn .mp-chip-icon{width:26px;height:26px;object-fit:contain;display:block}
-#manualplan .mp-chip-btn:disabled{opacity:.35;filter:grayscale(.7)}
-#manualplan .mp-plan-actions .mp-history{background:#1d4ed8!important;color:#fff!important;border:1px solid #60a5fa!important;border-radius:8px}
+#manualplan .mp-chip-btn{min-height:32px;min-width:34px;padding:1px 3px;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:0;line-height:1}
+#manualplan .mp-chip-btn .mp-chip-icon{width:24px;height:24px;object-fit:contain;display:block}
+#manualplan .mp-chip-btn.is-used .mp-chip-icon{width:17px;height:17px}
+#manualplan .mp-chip-btn .mp-chip-used-tag{font-size:6.5px;font-weight:900;letter-spacing:.02em;line-height:1;color:#f87171;text-transform:uppercase;pointer-events:none}
+#manualplan .mp-chip-btn:disabled,#manualplan .mp-chip-btn.is-used{opacity:1;filter:none}
+#manualplan .mp-plan-actions .mp-history{background:#1d4ed8!important;color:#fff!important;border:1px solid #60a5fa!important;border-radius:8px;width:28px;min-width:28px;padding:0;display:inline-flex;align-items:center;justify-content:center}
 #manualplan .mp-plan-actions .mp-history:disabled{opacity:.4;cursor:not-allowed}
-#manualplan .mp-plan-actions .mp-history svg{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round}
+#manualplan .mp-plan-actions .mp-history svg{width:15px;height:15px;flex:none;fill:none;stroke:currentColor;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round}
 #manualplan .mp-main{overflow:visible}
 #manualplan .mp-more{position:relative}
 #manualplan .mp-more summary{cursor:pointer;border:1px solid var(--line);border-radius:8px;min-width:34px;min-height:34px;display:inline-grid;place-items:center;font-size:20px;line-height:1;list-style:none}
@@ -1059,10 +1061,59 @@ function mpSaveNextWeek(){
  }
 }
 
+function mpResetGw(){
+ if(MP.loading||!MP.weeks.length)return;
+ const w=MP.weeks[MP.wi];
+ if(!w)return;
+ MP.out=0;MP.subId=0;MP.pos='ALL';MP.page=0;MP.withinBudget=false;
+ if(mpChange(d=>{delete d.steps[w.gw]}))toast('Reset GW'+w.gw+' plan');
+}
+
+function mpResetAll(){
+ if(MP.loading||!MP.weeks.length)return;
+ MP.out=0;MP.subId=0;MP.pos='ALL';MP.team='ALL';MP.q='';MP.page=0;MP.withinBudget=false;
+ const baseFt=mpEmpty().ft;
+ const store=mpEnsureStore();
+ if(mpChange(d=>{d.steps={};d.ft=baseFt})){
+  for(const id of ['d1','d2','d3']){
+   if(id!==MP.activeDraftId&&store.drafts[id]){
+    store.drafts[id].steps={};
+    store.drafts[id].ft=baseFt;
+    store.drafts[id].savedAt=0;
+   }
+  }
+  try{localStorage.setItem(MP.storeKey,JSON.stringify(store));localStorage.removeItem(PLANNER_PLAN_KEY)}catch(_){}
+  toast('Reset all gameweek drafts to original state');
+ }
+}
+
+function mpRemoveAllDrafts(){
+ if(MP.loading||!MP.weeks.length)return;
+ const store=mpEnsureStore();
+ const baseFt=mpEmpty().ft;
+ MP.out=0;MP.subId=0;MP.pos='ALL';MP.team='ALL';MP.page=0;MP.withinBudget=false;
+ for(const id of ['d1','d2','d3']){
+  const cur=store.drafts[id];
+  if(cur)store.drafts[id]=mpDefaultDraftObj(id,cur.name||('Draft '+id.slice(1)),{steps:{},ft:baseFt,savedAt:0});
+ }
+ const reset=tpClone(store.drafts[MP.activeDraftId||'d1']);
+ try{
+  const weeks=mpRecalc(reset);
+  MP.undo=[];MP.redo=[];MP.draft=reset;MP.weeks=weeks;MP.lastSavedAt=0;
+  localStorage.setItem(MP.storeKey,JSON.stringify(store));
+  localStorage.setItem(MP.key,JSON.stringify(reset));
+  try{localStorage.removeItem(PLANNER_PLAN_KEY)}catch(_){}
+  renderManualPlan();
+  toast('Removed all saved drafts');
+ }catch(e){toast(e.message)}
+}
+
 function mpTopWorkspaceBar(w,src){
  const store=mpEnsureStore();
  const drafts=['d1','d2','d3'].map(id=>store.drafts[id]);
- const icon=(redo=false)=>'<svg aria-hidden="true" viewBox="0 0 24 24">'+(redo?'<path d="M15 3l6 6-6 6M21 9H9a5 5 0 0 0 0 10"/>':'<path d="M9 3L3 9l6 6M3 9h12a5 5 0 0 1 0 10"/>')+'</svg>';
+ const icon=()=>(
+  '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 3L3 9l6 6M3 9h12a5 5 0 0 1 0 10"/></svg>'
+ );
  const busy=MP.loading?' disabled':'';
  const teamName=state.entry?.name||'';
  const mgrBadge=state.managerId?'<span class="mp-mgr-pill" title="Auto-synced from Home Manager ID">ID <b>#'+esc(state.managerId)+'</b>'+(teamName?' · '+esc(teamName):'')+'</span>':'';
@@ -1072,8 +1123,8 @@ function mpTopWorkspaceBar(w,src){
      return '<form class="mp-draft-rename-form" onsubmit="event.preventDefault();mpCommitRename(\''+d.id+'\',this.querySelector(\'input\').value)"><input class="mp-draft-rename-input" value="'+esc(d.name)+'" maxlength="24" onkeydown="if(event.key===\'Escape\'){event.preventDefault();mpCancelRename()}" onblur="mpCommitRename(\''+d.id+'\',this.value)"></form>';
    }
    return '<div class="mp-draft-pill '+(active?'active':'')+'"><button type="button" role="tab" aria-selected="'+active+'" class="mp-draft-btn" onclick="mpSelectDraft(\''+d.id+'\')" ondblclick="mpStartRename(\''+d.id+'\')" title="Double-click to rename">'+esc(d.name)+'</button></div>';
- }).join('')+'</div>';
- return '<header class="mp-topbar"><div class="mp-topbar-left"><div class="mp-crumb"><button type="button" class="btn mp-home-back" onclick="showTab(\'pitch\')">← Home</button><span>Plan</span></div>'+draftPills+'</div><div class="mp-topbar-right mp-plan-actions"><button type="button" class="btn mp-compare-btn" onclick="mpOpenCompare()"'+busy+'>⇄ Compare</button>'+mgrBadge+'<button type="button" class="btn mp-history" aria-label="Undo" title="Undo last edit" onclick="mpHistory()"'+(!MP.undo.length||MP.loading?' disabled':'')+'>'+icon()+'<span>Undo</span></button><button type="button" class="btn mp-history" aria-label="Redo" title="Redo last edit" onclick="mpHistory(true)"'+(!MP.redo.length||MP.loading?' disabled':'')+'>'+icon(true)+'<span>Redo</span></button><details class="mp-more"><summary aria-label="Plan options" title="Plan options">⋯</summary><div class="mp-action-menu"><button type="button" class="btn" onclick="mpReset()"'+busy+'>Reset '+esc(mpActiveDraftName())+'</button><button type="button" class="btn" onclick="mpReset(true)"'+busy+'>Clear GW'+w.gw+' &amp; later</button><label>Initial FT <select class="input" aria-label="Initial free transfers" onchange="mpSetInitialFt(this.value)"'+busy+'>'+[0,1,2,3,4,5].map(n=>'<option value="'+n+'" '+(n===MP.draft.ft?'selected':'')+'>'+n+'</option>').join('')+'</select></label></div></details></div></header>';
+ }).join('')+'<div class="mp-draft-pill mp-draft-action-pill"><button type="button" class="mp-draft-btn mp-draft-save" onclick="mpConfirmSave()"'+busy+' title="Save active draft on this device">Save</button></div><div class="mp-draft-pill mp-draft-action-pill"><button type="button" class="mp-draft-btn mp-draft-removeall" onclick="mpRemoveAllDrafts()"'+busy+' title="Remove all saved drafts across Draft 1–3">Remove All</button></div></div>';
+ return '<header class="mp-topbar"><div class="mp-topbar-left"><div class="mp-crumb"><button type="button" class="btn mp-home-back" onclick="showTab(\'pitch\')">← Home</button><span>Plan</span></div>'+draftPills+'</div><div class="mp-topbar-right mp-plan-actions"><button type="button" class="btn mp-compare-btn" onclick="mpOpenCompare()"'+busy+'>⇄ Compare</button>'+mgrBadge+'<button type="button" class="btn mp-history mp-undo-only" aria-label="Undo" title="Undo last edit" onclick="mpHistory()"'+(!MP.undo.length||MP.loading?' disabled':'')+'>'+icon()+'</button><details class="mp-more"><summary aria-label="Plan options" title="Plan options">⋯</summary><div class="mp-action-menu"><button type="button" class="btn" onclick="mpReset()"'+busy+'>Reset '+esc(mpActiveDraftName())+'</button><button type="button" class="btn" onclick="mpReset(true)"'+busy+'>Clear GW'+w.gw+' &amp; later</button><label>Initial FT <select class="input" aria-label="Initial free transfers" onchange="mpSetInitialFt(this.value)"'+busy+'>'+[0,1,2,3,4,5].map(n=>'<option value="'+n+'" '+(n===MP.draft.ft?'selected':'')+'>'+n+'</option>').join('')+'</select></label></div></details></div></header>';
 }
 
 // Auto-optimize starting XI, captaincy, vice-captaincy and bench order for the active GW in Plan.

@@ -1768,7 +1768,7 @@
         const swapTargetsHtml = (!hideSquadTransfer && swapOpen) ? `
           <div class="vx-act-swappanel">
             <div class="vx-act-swappanel-head">
-              <span>${caps.isStarter ? 'Swap starter with eligible bench player' : 'Bring into starting XI (legal formations only)'}</span>
+              <span>${caps.isStarter ? 'Swap starter with eligible bench player' : (caps.mode === 'plan' ? 'Swap with starting XI or reorder bench' : 'Bring into starting XI (legal formations only)')}</span>
               ${caps.mode === 'plan' && typeof window.mpSwapMenu === 'function'
                 ? `<button type="button" class="vx-act-mini" data-vx-act="swap-pitch">Pick on Pitch</button>`
                 : ''}
@@ -4559,9 +4559,9 @@
       return `<img class="vx-mp-clublogo" src="${vxEsc(src)}" alt="${vxEsc(p?.team_short || '')}" loading="lazy">`;
     }
 
-    function buildColumnDefs(w, mp, gws7) {
+    function buildColumnDefs(w, mp, gws11) {
       const rateTag = ui.mode === 'per90' ? '/90' : '';
-      const horizonCount = (mp?.weeks || []).length || 10;
+      const horizonCount = (mp?.weeks || []).length || 11;
       const baseCols = {
         next_xp: {
           label: 'xPts',
@@ -4572,7 +4572,7 @@
         fx_avg: {
           label: 'Avg',
           sub: 'xPts',
-          val: p => getAvgGwXpts(p, gws7),
+          val: p => getAvgGwXpts(p, gws11),
           fmt: (_p, v) => `<span class="vx-mp-pill ${getXptsBadgeClass(v)}">${v !== null ? v.toFixed(1) : '—'}</span>`,
         },
         total_xpts: {
@@ -4768,7 +4768,18 @@
       const out = w.players.find(p => +p.id === +mp.out) || null;
       marketEl.classList.toggle('mp-replace-mode', Boolean(out));
 
+      const prevOutId = +(marketEl.dataset.vxOutId || 0);
+      const enteringReplace = Boolean(out && +out.id !== prevOutId);
+      marketEl.dataset.vxOutId = out ? String(+out.id) : '0';
       if (out) mp.pos = out.position;
+      if (enteringReplace) {
+        mp.team = 'ALL';
+        mp.tab = 'players';
+        mp.page = 0;
+        ui.view = 'Overview';
+        ui.scope = 'all';
+        ui.availOnly = false;
+      }
       if (mp.tab === 'market' && ui.view !== 'Price Changes') ui.view = 'Price Changes';
       else if (mp.tab === 'injuries' && ui.view !== 'Injuries') ui.view = 'Injuries';
 
@@ -4821,8 +4832,8 @@
         return true;
       });
 
-      const gws7 = (mp.weeks || []).slice(w.i, w.i + 7).map(x => x.gw);
-      const { baseCols, extraCols } = buildColumnDefs(w, mp, gws7);
+      const gws11 = (mp.weeks || []).slice(w.i, w.i + 11).map(x => x.gw);
+      const { baseCols, extraCols } = buildColumnDefs(w, mp, gws11);
       const isGwSort = typeof ui.sortKey === 'string' && ui.sortKey.startsWith('gw:');
       if (!isGwSort && !baseCols[ui.sortKey] && ui.sortKey !== 'name') {
         ui.sortKey = 'fx_avg';
@@ -4883,11 +4894,13 @@
         const posCode = String(p.position || 'MID').toUpperCase();
         const posLower = posCode.toLowerCase();
         const avgVal = baseCols.fx_avg.val(p);
+        const isCandidate = Boolean(out && !blocked && posCode === String(out.position || '').toUpperCase());
+        const isAffordable = Boolean(isCandidate && !overPrice);
         const rowTitle = out
-          ? (blocked ? 'Unavailable for this transfer' : `Select ${p.name} into GW${w.gw} pitch`)
+          ? (blocked ? 'Unavailable for this transfer' : `Click to substitute ${out.name} with ${p.name} in 1 click`)
           : `Open ${p.name} player card`;
 
-        return `<tr class="vx-mp-row ${idx % 2 === 0 ? 'is-even' : ''} ${isOwned ? 'mp-owned-row' : ''} ${overPrice ? 'mp-overprice' : ''} ${blocked ? 'mp-blocked' : ''}" data-vx-mp-row="${+p.id}" tabindex="0" role="button" title="${vxEsc(rowTitle)}">
+        return `<tr class="vx-mp-row ${idx % 2 === 0 ? 'is-even' : ''} ${isOwned ? 'mp-owned-row' : ''} ${overPrice ? 'mp-overprice' : ''} ${blocked ? 'mp-blocked' : ''} ${isCandidate ? 'mp-replace-candidate' : ''} ${isAffordable ? 'mp-replace-affordable' : ''}" data-vx-mp-row="${+p.id}" tabindex="0" role="button" title="${vxEsc(rowTitle)}">
           <td class="vx-mp-player">
             <div class="vx-mp-pickmain">
               <div class="vx-mp-pmeta">
@@ -4897,7 +4910,7 @@
               ${clubLogoMarkup(p)}
             </div>
           </td>
-          ${gws7.map(gw => renderGwFixtureCell(p, gw, st, ui.sortKey === `gw:${gw}`)).join('')}
+          ${gws11.map(gw => renderGwFixtureCell(p, gw, st, ui.sortKey === `gw:${gw}`)).join('')}
           ${extraCols.map(ck => {
             const def = baseCols[ck];
             const v = def ? def.val(p) : null;
@@ -4905,7 +4918,7 @@
           }).join('')}
           <td class="vx-mp-statcell ${ui.sortKey === 'fx_avg' ? 'vx-sorted' : ''}">${baseCols.fx_avg.fmt(p, avgVal)}</td>
         </tr>`;
-      }).join('') || `<tr><td colspan="${2 + gws7.length + extraCols.length}" class="tiny" style="padding:18px;text-align:center">No matching players. Try resetting filters.</td></tr>`;
+      }).join('') || `<tr><td colspan="${2 + gws11.length + extraCols.length}" class="tiny" style="padding:18px;text-align:center">No matching players. Try resetting filters.</td></tr>`;
 
       const viewGroups = [
         { label: 'Players', items: ['Overview', 'Attack', 'Defence', 'Goalkeeping', 'Value'] },
@@ -4918,8 +4931,8 @@
             <h2>Player Market</h2>
             <div class="vx-mp-headright">
               ${out ? `
-                <div class="mp-replace-head">
-                  <span>Replace <b>${vxEsc(out.name)}</b> (${vxEsc(out.position)}) · Budget <b class="${availBudget < 0 ? 'mp-danger' : 'mp-positive'}">${vxEsc(vxMoney(availBudget))}</b></span>
+                <div class="mp-replace-head" role="status">
+                  <span>Pick 1 <b>${vxEsc(out.position)}</b> for <b>${vxEsc(out.name)}</b> · Budget <b class="${availBudget < 0 ? 'mp-danger' : 'mp-positive'}">${vxEsc(vxMoney(availBudget))}</b></span>
                   <button type="button" class="vx-btn" id="vxMpCancelOut">✕ Cancel</button>
                 </div>
               ` : ''}
@@ -4986,9 +4999,9 @@
               <thead>
                 <tr class="vx-mp-hgroup">
                   ${thSingle('name', 'Player', '', 'vx-mp-th-player')}
-                  <th colspan="${Math.max(1, gws7.length)}" scope="colgroup" class="vx-mp-th-fxgroup ${ui.sortKey === 'fx_avg' ? 'vx-sorted' : ''}">
+                  <th colspan="${Math.max(1, gws11.length)}" scope="colgroup" class="vx-mp-th-fxgroup ${ui.sortKey === 'fx_avg' ? 'vx-sorted' : ''}">
                     <button type="button" class="vx-sort-fx" data-vx-mp-sort="fx_avg" title="Toggle Avg xPts sort (High ↔ Low)">
-                      <span>Next ${gws7.length} Fixtures (xPts)</span>
+                      <span>Next ${gws11.length} Fixtures (xPts)</span>
                       <span class="vx-fx-arrow">${vxEsc(fxArrowLabel)}</span>
                     </button>
                   </th>
@@ -4996,7 +5009,7 @@
                   ${thSingle('fx_avg', 'Avg', 'xPts', 'vx-mp-th-stat')}
                 </tr>
                 <tr class="vx-mp-hcols">
-                  ${gws7.map(gw => {
+                  ${gws11.map(gw => {
                     const gk = `gw:${gw}`;
                     const active = ui.sortKey === gk;
                     return `<th scope="col" class="vx-mp-th-gw ${active ? 'vx-sorted' : ''}" aria-sort="${active ? (ui.sortDir < 0 ? 'descending' : 'ascending') : 'none'}"><button type="button" class="vx-sort vx-sort-gw" data-vx-mp-sort="${vxEsc(gk)}" title="Sort GW${vxEsc(gw)} projected xPts"><span>GW${vxEsc(gw)}${arrowGlyph(gk)}</span></button></th>`;
@@ -5019,8 +5032,8 @@
       }
       const nextScroll = marketEl.querySelector('.vx-mp-scroll');
       if (nextScroll) {
-        nextScroll.scrollTop = prevScrollTop;
-        nextScroll.scrollLeft = prevScrollLeft;
+        nextScroll.scrollTop = enteringReplace ? 0 : prevScrollTop;
+        nextScroll.scrollLeft = enteringReplace ? 0 : prevScrollLeft;
       }
 
       marketEl.querySelector('#vxMpCancelOut')?.addEventListener('click', () => {

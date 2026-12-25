@@ -672,7 +672,7 @@ def _validate_payload(data):
             raise ValueError("Too many list entries")
         if key != "external_predictions" and isinstance(value, dict) and len(value) > 100:
             raise ValueError("Too many mapping entries")
-    bounds = {"horizon": (1,10), "start_gw": (0,38), "runs": (0,50),
+    bounds = {"horizon": (1,15), "start_gw": (0,38), "runs": (0,50),
               "budget": (0,2000), "bank": (0,2000), "free_transfers": (0,5),
               "max_hits": (0,2), "min_xmins": (0,90)}
     for key, (lo,hi) in bounds.items():

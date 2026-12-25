@@ -455,7 +455,7 @@ def competition_label(kind, event):
 
 
 def _interactive_calendar_table(payload, weeks, assets, mode):
-    """Chronological round-based All Competitions board matching Detailed Grid + Rest Days."""
+    """Chronological round-based All Competitions board matching 3-col GW layout + Cup + Rest Days."""
     rows = [r for r in payload['rows'] if r['gameweek'] in weeks and r.get('kickoff')]
     known = payload.get('supplemental_schedule', {}).get('events', [])
     if not rows:
@@ -491,13 +491,12 @@ def _interactive_calendar_table(payload, weeks, assets, mode):
             continue
         ko = instant(e['start_utc'])
         d = ko.date()
-        if first - timedelta(days=2) <= d <= last + timedelta(days=2):
+        if first - timedelta(days=2) <= d <= last + timedelta(days=5):
             code = competition_label(e['type'], e)
             disp_code = 'FA' if code == 'FAC' else code
             cup_raw.append((d, ko, disp_code, e))
     cup_raw.sort(key=lambda x: (x[1], x[2]))
 
-    # Group consecutive cup events into rounds (European cluster vs Domestic cup cluster separated by >2 days or different comp family)
     cup_groups = []
     for d, ko, disp_code, ev in cup_raw:
         fam = 'EUR' if disp_code in ('UCL', 'UEL', 'UEC', 'EUR') else disp_code
@@ -541,20 +540,60 @@ def _interactive_calendar_table(payload, weeks, assets, mode):
 
     slots.sort(key=lambda s: (s['start_dt'], 0 if s['kind'] == 'PL' else 1))
 
-    colgroup = ''
-
-    header = '<thead><tr><th class="team" scope="col"><button type="button" data-sort="name" aria-label="Sort by club name">Club</button></th>'
-    for idx, sl in enumerate(slots):
-        cls = 'cup-slot-head' if sl['kind'] == 'CUP' else 'pl-slot-head'
-        header += (
-            f'<th scope="col" class="{cls}"><button type="button" data-sort="c{idx}" '
-            f'aria-label="Sort by {html.escape(sl["label"], quote=True)}">{html.escape(sl["label"])}<small>{html.escape(sl["sub"])}</small></button></th>'
-        )
-    header += (
-        '<th class="avg summary-start avg-plain-head" scope="col"><button type="button" data-sort="goals" aria-label="Sort by average projected goals">Avg<br>xG</button></th>'
-        '<th class="avg avg-plain-head" scope="col"><button type="button" data-sort="cs" aria-label="Sort by average clean-sheet odds">Avg<br>CS%</button></th>'
-        '<th class="avg avg-fdr-head" scope="col"><button type="button" data-sort="fdr" aria-label="Sort by average FDR">Avg<br>FDR</button></th>'
+    w_club = 2.10
+    w_fdr, w_xg, w_cs = 1.68, 0.86, 0.86
+    w_cup = 1.44
+    w_avg_xg, w_avg_cs, w_avg_fdr = 0.98, 0.98, 1.04
+    total_w = (
+        w_club
+        + sum((w_fdr + w_xg + w_cs) if sl['kind'] == 'PL' else w_cup for sl in slots)
+        + w_avg_xg + w_avg_cs + w_avg_fdr
     )
+    pct = lambda val: f'{val / total_w * 100:.2f}%'
+    colgroup = '<colgroup>' + f'<col class="col-club" style="width:{pct(w_club)}">'
+    for sl in slots:
+        if sl['kind'] == 'PL':
+            colgroup += (
+                f'<col class="col-cal-fdr" style="width:{pct(w_fdr)}">'
+                f'<col class="col-cal-xg" style="width:{pct(w_xg)}">'
+                f'<col class="col-cal-cs" style="width:{pct(w_cs)}">'
+            )
+        else:
+            colgroup += f'<col class="col-cal-cup" style="width:{pct(w_cup)}">'
+    colgroup += (
+        f'<col class="col-avg" style="width:{pct(w_avg_xg)}">'
+        f'<col class="col-avg" style="width:{pct(w_avg_cs)}">'
+        f'<col class="col-avg-fdr" style="width:{pct(w_avg_fdr)}">'
+        '</colgroup>'
+    )
+
+    head_top = '<thead><tr><th rowspan="2" class="team" scope="col"><button type="button" data-sort="name" aria-label="Sort by club name">CLUB</button></th>'
+    head_sub = []
+    for idx, sl in enumerate(slots):
+        if sl['kind'] == 'PL':
+            gw = sl['gw']
+            head_top += (
+                f'<th colspan="3" scope="colgroup" class="gw-head pl-slot-head" data-rotation-group="{gw}">'
+                f'<button type="button" data-sort="fdr{gw}" aria-label="Sort by {html.escape(sl["label"], quote=True)}">'
+                f'{html.escape(sl["label"])}<small>{html.escape(sl["sub"])}</small></button></th>'
+            )
+            head_sub.append(
+                f'<th scope="col" class="gw-start col-fdr-h cal-sub-th" data-rotation-group="{gw}"><button type="button" data-sort="fdr{gw}">Fixture / FDR</button></th>'
+                f'<th scope="col" class="col-xg-h cal-sub-th" data-rotation-group="{gw}"><button type="button" data-sort="goals{gw}">xG</button></th>'
+                f'<th scope="col" class="col-cs-h cal-sub-th" data-rotation-group="{gw}"><button type="button" data-sort="cs{gw}">CS%</button></th>'
+            )
+        else:
+            head_top += (
+                f'<th rowspan="2" scope="col" class="cup-slot-head"><button type="button" data-sort="c{idx}" '
+                f'aria-label="Sort by {html.escape(sl["label"], quote=True)}">{html.escape(sl["label"])}<small>{html.escape(sl["sub"])}</small></button></th>'
+            )
+    head_top += (
+        '<th rowspan="2" class="avg summary-start avg-plain-head" scope="col"><button type="button" data-sort="goals" aria-label="Sort by average projected goals">AVG<br>XG</button></th>'
+        '<th rowspan="2" class="avg avg-plain-head" scope="col"><button type="button" data-sort="cs" aria-label="Sort by average clean-sheet odds">AVG<br>CS%</button></th>'
+        '<th rowspan="2" class="avg avg-fdr-head" scope="col"><button type="button" data-sort="fdr" aria-label="Sort by average FDR">AVG<br>FDR</button></th>'
+        '</tr>'
+    )
+    header = head_top + ('<tr>' + ''.join(head_sub) + '</tr>' if head_sub else '') + '</thead>'
 
     body = []
     for t in ordered_teams(payload, weeks, 'rolling', mode):
@@ -569,9 +608,8 @@ def _interactive_calendar_table(payload, weeks, assets, mode):
         avg_goals = mean(r['projected_goals'] for r in teamrows) if teamrows else None
         avg_cs = mean(r['cs_probability'] for r in teamrows) if teamrows else None
 
-        # Complete chronological match timeline across PL + supplemental competitions
         all_matches = sorted(
-            [(instant(r['kickoff']), f'PL {r["opponent"]} [{r["venue"]}]') for r in teamrows]
+            [(instant(r['kickoff']), f'PL {r["opponent"]} ({r["venue"]})') for r in teamrows]
             + [(instant(ev['start_utc']), f'{disp_code} {ev.get("opponent_code") or ev.get("opponent","")}')
                for _, _, disp_code, ev in cup_raw if tcode in ev.get('team_codes', [])],
             key=lambda x: x[0],
@@ -582,25 +620,39 @@ def _interactive_calendar_table(payload, weeks, assets, mode):
         shown_gaps = set()
         for idx, sl in enumerate(slots):
             if sl['kind'] == 'PL':
+                gw = sl['gw']
                 games = sorted([r for r in sl['pl_rows'] if r['team_id'] == tid], key=lambda r: r['kickoff'] or '')
                 if games:
                     vals = [rating(r, mode) for r in games if rating(r, mode) is not None]
-                    slot_attrs += f' data-c{idx}="{mean(vals) if vals else ""}"'
-                    cards = ''.join(
-                        f'<div class="cal-pl-card" title="{html.escape(t["name"], quote=True)} vs {html.escape(r["opponent"], quote=True)} ({html.escape(r["venue"])}) · FDR {metric_text("fdr", rating(r, mode))} · xG {metric_text("goals", r["projected_goals"])} · CS {metric_text("cs", r["cs_probability"])}">'
-                        f'<div class="cal-pl-top {metric_band("fdr", rating(r, mode))}"><b>{html.escape(r["opponent"])}[{html.escape(r["venue"])}]</b>'
-                        f'<span class="fdr-sep" aria-hidden="true">-</span>'
-                        f'<span class="fdr-value">{metric_text("fdr", rating(r, mode))}</span></div>'
-                        f'<div class="cal-pl-sub"><span class="cal-xg"><small>xG </small>{metric_text("goals", r["projected_goals"])}</span>'
-                        f'<span class="cal-sep">·</span>'
-                        f'<span class="cal-cs">{metric_text("cs", r["cs_probability"])}</span></div>'
+                    fdr_w = mean(vals) if vals else None
+                    goals_w = mean(r['projected_goals'] for r in games)
+                    cs_w = mean(r['cs_probability'] for r in games)
+                    slot_attrs += (
+                        f' data-fdr{gw}="{fdr_w if fdr_w is not None else ""}"'
+                        f' data-goals{gw}="{goals_w}"'
+                        f' data-cs{gw}="{cs_w}"'
+                    )
+                    n = len(games)
+                    fdr_badges = ''.join(
+                        f'<div class="cal-pl-badge {metric_band("fdr", rating(r, mode))}" title="{html.escape(t["name"], quote=True)} vs {html.escape(r["opponent"], quote=True)} ({html.escape(r["venue"])}) · FDR {metric_text("fdr", rating(r, mode))} · xG {metric_text("goals", r["projected_goals"])} · CS {metric_text("cs", r["cs_probability"])}">'
+                        f'<b>{html.escape(r["opponent"])}({html.escape(r["venue"])})</b>'
+                        f'<span class="fdr-value">{metric_text("fdr", rating(r, mode))}</span>'
                         f'</div>'
                         for r in games
                     )
-                    cells_html.append(f'<td class="day cal-pl-td">{cards}</td>')
+                    xg_vals = ''.join(f'<span class="cal-metric-val">{metric_text("goals", r["projected_goals"])}</span>' for r in games)
+                    cs_vals = ''.join(f'<span class="cal-metric-val">{metric_text("cs", r["cs_probability"])}</span>' for r in games)
+                    cells_html.append(
+                        f'<td class="day cal-pl-fdr-td gw-start" data-count="{n}">{fdr_badges}</td>'
+                        f'<td class="day cal-pl-xg-td" data-count="{n}">{xg_vals}</td>'
+                        f'<td class="day cal-pl-cs-td" data-count="{n}">{cs_vals}</td>'
+                    )
                     continue
+                slot_attrs += f' data-fdr{gw}="" data-goals{gw}="" data-cs{gw}=""'
+                cells_html.append('<td colspan="3" class="day blank dash gw-start">-</td>')
+                continue
 
-            # Cup/Europe slot or blank PL slot: check cup events for this club
+            # Cup/Europe slot: check cup events for this club
             team_cups = [(disp_code, ev) for disp_code, ev in sl['cup_events'] if tcode in ev.get('team_codes', [])]
             if team_cups:
                 slot_attrs += f' data-c{idx}="0.5"'
@@ -611,7 +663,7 @@ def _interactive_calendar_table(payload, weeks, assets, mode):
                     if len(code) != 3 or not code.isalnum():
                         code = ''.join(ch for ch in opponent.upper() if ch.isalnum())[:3] or 'TBC'
                     venue = ev.get('venue')
-                    matchup = html.escape(code + (f'[{venue}]' if venue in ('H', 'A', 'N') else ''))
+                    matchup = html.escape(code + (f'({venue})' if venue in ('H', 'A', 'N') else ''))
                     tip = html.escape(f'{disp_code} · {opponent or code} ({venue}) · {ev["start_utc"][:16].replace("T", " ")} UTC', quote=True)
                     cup_cards.append(
                         f'<span class="day-card event" data-type="{html.escape(ev["type"], quote=True)}" data-competition="{html.escape(disp_code, quote=True)}" title="{tip}">'
@@ -622,7 +674,7 @@ def _interactive_calendar_table(payload, weeks, assets, mode):
                 cells_html.append('<td class="day cal-cup-td">' + ''.join(cup_cards) + '</td>')
                 continue
 
-            # Check actual rest days between surrounding matches across ALL competitions
+            # Rest days between surrounding matches across ALL competitions (All Competitions only: red <=4d, blue 5-6d, green >=7d)
             before = [m for m in all_matches if m[0] < sl['start_dt']]
             after = [m for m in all_matches if m[0] > sl['end_dt']]
             if before and after:
@@ -630,10 +682,10 @@ def _interactive_calendar_table(payload, weeks, assets, mode):
                 next_ko, next_lbl = after[0]
                 gap_key = (prev_ko, next_ko)
                 gap_days = (next_ko - prev_ko).total_seconds() / 86400.0
-                if gap_days >= 4.0 and gap_key not in shown_gaps:
+                if gap_days >= 1.5 and gap_key not in shown_gaps:
                     shown_gaps.add(gap_key)
                     days_int = int(round(gap_days))
-                    rest_cls = 'rest5' if gap_days >= 6.0 else 'rest4'
+                    rest_cls = 'rest-easy' if days_int >= 7 else 'rest-med' if days_int >= 5 else 'rest-low'
                     slot_attrs += f' data-c{idx}="{10 + gap_days:.1f}"'
                     tip = html.escape(f'{gap_days:.1f} days rest ({prev_lbl} -> {next_lbl})', quote=True)
                     cells_html.append(
@@ -657,7 +709,7 @@ def _interactive_calendar_table(payload, weeks, assets, mode):
         )
         body.append(line)
 
-    return '<table class="rolling-grid date-grid calendar-grid">' + colgroup + header + '</tr></thead><tbody>' + ''.join(body) + '</tbody></table>'
+    return '<table class="rolling-grid date-grid calendar-grid">' + colgroup + header + '<tbody>' + ''.join(body) + '</tbody></table>'
 
 
 def calendar_table(payload, weeks, assets, config, kind, mode, interactive=False):

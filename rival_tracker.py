@@ -1154,8 +1154,17 @@ html[data-theme=light] #rivals{--rv-mint:#059669;--rv-cyan:#0284c7;--rv-gold:#b4
 #rivals .rv-panel{background:var(--rv-surface);border:1px solid var(--rv-border);border-radius:14px;padding:12px 14px;margin:0 0 12px;min-width:0;box-shadow:var(--shadow-sm,none)}
 #rivals .rv-watchlist-panel{margin-top:0;padding:10px 12px}
 #rivals .rv-controls{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0 0 8px}
-#rivals .rv-controls input{flex:1 1 170px;max-width:240px;height:36px;min-height:36px;padding:0 10px;border-radius:9px;border:1px solid var(--rv-border-ctl);background:var(--rv-elev);color:var(--rv-text);font-size:13px;font-weight:600}
+#rivals .rv-controls input{flex:1 1 155px;max-width:210px;height:36px;min-height:36px;padding:0 10px;border-radius:9px;border:1px solid var(--rv-border-ctl);background:var(--rv-elev);color:var(--rv-text);font-size:13px;font-weight:600}
 #rivals .rv-controls input::placeholder{color:var(--rv-muted)}
+#rivals .rv-myid-box{display:inline-flex;align-items:center;gap:6px;flex:0 1 auto}
+#rivals .rv-myid-box input{flex:0 1 165px;width:165px;max-width:190px;border-color:rgba(16,185,129,.45)}
+#rivals .rv-myid-save{height:36px;min-height:36px;padding:0 12px;border-radius:9px;font-size:12px;font-weight:800;background:#10b981!important;border:1px solid #059669!important;color:#fff!important;cursor:pointer;white-space:nowrap}
+#rivals .rv-myid-save:hover{background:#059669!important}
+#rivals .rv-myid-cancel{height:36px;min-height:36px;padding:0 9px;border-radius:9px;font-size:12px;font-weight:800;cursor:pointer}
+#rivals .rv-myid-saved{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 10px;border-radius:9px;border:1px solid rgba(16,185,129,.42);background:rgba(16,185,129,.12);color:var(--rv-text);font-size:12.5px;font-weight:750;white-space:nowrap}
+#rivals .rv-myid-saved .rv-myid-lbl{font-size:10.5px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--rv-mint)}
+#rivals .rv-myid-edit{width:22px;height:22px;min-width:22px;min-height:22px;padding:0;border-radius:6px;border:1px solid var(--rv-border-ctl);background:var(--rv-elev);color:var(--rv-muted);font-size:12px;line-height:1;display:inline-grid;place-items:center;cursor:pointer}
+#rivals .rv-myid-edit:hover{color:var(--rv-cyan);border-color:var(--rv-cyan)}
 #rivals .rv-add-btn{height:36px;min-height:36px;padding:0 14px;border-radius:9px;font-size:12px;font-weight:800;letter-spacing:.03em;cursor:pointer}
 #rivals .rv-refresh-sym{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;min-width:36px;min-height:36px;padding:0;border-radius:9px;border:1px solid var(--rv-border-ctl);background:var(--rv-elev);color:var(--rv-cyan);cursor:pointer;transition:transform 140ms ease,border-color 140ms ease,background-color 140ms ease}
 #rivals .rv-refresh-sym svg{width:17px;height:17px;display:block}
@@ -1198,19 +1207,27 @@ html[data-theme=light] #rivals{--rv-mint:#059669;--rv-cyan:#0284c7;--rv-gold:#b4
 #rivals .rv-remove-btn{width:20px;height:20px;min-width:20px;min-height:20px;padding:0;border-radius:5px;border:1px solid transparent;background:transparent;color:var(--rv-muted);font-size:14px;line-height:1;cursor:pointer;flex-shrink:0;display:inline-grid;place-items:center;opacity:.7}
 #rivals .rv-remove-btn:hover{opacity:1;color:var(--rv-red);border-color:rgba(248,113,113,.35);background:rgba(248,113,113,.1)}
 
-/* Chips Column: Faded if played, glowing if available */
+/* Chips Column: Crisp PNG logos in full color + USED label below (auto-resets after GW19) */
 #rivals .rv-chip-pills{display:inline-flex;align-items:center;justify-content:center;gap:3px;flex-wrap:nowrap}
-#rivals .rv-chip-pill{border-radius:5px;padding:2px 5px;font-size:10px;font-weight:800;letter-spacing:.03em;cursor:pointer;line-height:1.25;transition:transform 120ms ease,box-shadow 120ms ease}
-#rivals .rv-chip-pill.rv-chip-avail{background:rgba(16,185,129,.18);color:#34d399;border:1px solid rgba(52,211,153,.65);box-shadow:0 0 8px rgba(52,211,153,.35)}
-#rivals .rv-chip-pill.rv-chip-avail[data-code="WC"]{background:rgba(167,139,250,.2);color:#c4b5fd;border-color:rgba(167,139,250,.7);box-shadow:0 0 8px rgba(167,139,250,.35)}
-#rivals .rv-chip-pill.rv-chip-avail[data-code="FH"]{background:rgba(56,189,248,.18);color:#7dd3fc;border-color:rgba(56,189,248,.7);box-shadow:0 0 8px rgba(56,189,248,.35)}
-#rivals .rv-chip-pill.rv-chip-avail[data-code="TC"]{background:rgba(251,191,36,.18);color:#fcd34d;border-color:rgba(251,191,36,.7);box-shadow:0 0 8px rgba(251,191,36,.32)}
-html[data-theme=light] #rivals .rv-chip-pill.rv-chip-avail{background:rgba(5,150,105,.12);color:#047857;border-color:rgba(5,150,105,.55);box-shadow:0 0 6px rgba(5,150,105,.25)}
-html[data-theme=light] #rivals .rv-chip-pill.rv-chip-avail[data-code="WC"]{background:rgba(109,40,217,.11);color:#5b21b6;border-color:rgba(109,40,217,.5);box-shadow:0 0 6px rgba(109,40,217,.22)}
-html[data-theme=light] #rivals .rv-chip-pill.rv-chip-avail[data-code="FH"]{background:rgba(2,132,199,.12);color:#0369a1;border-color:rgba(2,132,199,.5);box-shadow:0 0 6px rgba(2,132,199,.22)}
-html[data-theme=light] #rivals .rv-chip-pill.rv-chip-avail[data-code="TC"]{background:rgba(180,83,9,.12);color:#92400e;border-color:rgba(180,83,9,.5);box-shadow:0 0 6px rgba(180,83,9,.2)}
-#rivals .rv-chip-pill.rv-chip-used{background:rgba(148,163,184,.08);color:var(--rv-muted);border:1px solid rgba(148,163,184,.2);opacity:.44}
-#rivals .rv-chip-pill:hover{transform:translateY(-1px);opacity:1}
+#rivals .rv-chip-pill{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;border-radius:6px;padding:2px 3px;min-width:28px;height:30px;cursor:pointer;line-height:1;opacity:1;filter:none;transition:transform 120ms ease,box-shadow 120ms ease;background:var(--rv-elev);border:1px solid var(--rv-border-ctl)}
+#rivals .rv-chip-img{width:17px;height:17px;object-fit:contain;display:block;flex:none}
+#rivals .rv-chip-sub{font-size:6.5px;font-weight:900;letter-spacing:.02em;line-height:1;text-transform:uppercase;color:#f87171;white-space:nowrap}
+html[data-theme=light] #rivals .rv-chip-sub{color:#dc2626}
+#rivals .rv-chip-pill.rv-chip-avail{background:rgba(16,185,129,.16);border:1px solid rgba(52,211,153,.65);box-shadow:0 0 8px rgba(52,211,153,.3)}
+#rivals .rv-chip-pill.rv-chip-avail[data-code="WC"]{background:rgba(167,139,250,.18);border-color:rgba(167,139,250,.7);box-shadow:0 0 8px rgba(167,139,250,.3)}
+#rivals .rv-chip-pill.rv-chip-avail[data-code="FH"]{background:rgba(56,189,248,.16);border-color:rgba(56,189,248,.7);box-shadow:0 0 8px rgba(56,189,248,.3)}
+#rivals .rv-chip-pill.rv-chip-avail[data-code="TC"]{background:rgba(251,191,36,.16);border-color:rgba(251,191,36,.7);box-shadow:0 0 8px rgba(251,191,36,.28)}
+html[data-theme=light] #rivals .rv-chip-pill.rv-chip-avail{background:rgba(5,150,105,.1);border-color:rgba(5,150,105,.55);box-shadow:0 0 6px rgba(5,150,105,.22)}
+html[data-theme=light] #rivals .rv-chip-pill.rv-chip-avail[data-code="WC"]{background:rgba(109,40,217,.1);border-color:rgba(109,40,217,.5);box-shadow:0 0 6px rgba(109,40,217,.2)}
+html[data-theme=light] #rivals .rv-chip-pill.rv-chip-avail[data-code="FH"]{background:rgba(2,132,199,.1);border-color:rgba(2,132,199,.5);box-shadow:0 0 6px rgba(2,132,199,.2)}
+html[data-theme=light] #rivals .rv-chip-pill.rv-chip-avail[data-code="TC"]{background:rgba(180,83,9,.1);border-color:rgba(180,83,9,.5);box-shadow:0 0 6px rgba(180,83,9,.18)}
+#rivals .rv-chip-pill.rv-chip-used,#rivals .rv-chip-pill.rv-chip-locked{background:rgba(148,163,184,.09);border:1px solid rgba(148,163,184,.34);opacity:1;filter:none}
+html[data-theme=light] #rivals .rv-chip-pill.rv-chip-used,html[data-theme=light] #rivals .rv-chip-pill.rv-chip-locked{background:#f8fafc;border-color:rgba(15,23,42,.18)}
+#rivals .rv-watch-table .rv-chip-pills{gap:2px}
+#rivals .rv-watch-table td:nth-child(2){padding-left:3px;padding-right:3px}
+#rivals .rv-watch-table .rv-chip-pill{width:25px;min-width:25px;height:28px;padding:1px}
+#rivals .rv-watch-table .rv-chip-img{width:16px;height:16px}
+#rivals .rv-chip-pill:hover{transform:translateY(-1px)}
 
 /* Rank, Total, vs Me, Transfer, Captain, In Play, Compare */
 #rivals .rv-rank-cell{display:flex;flex-direction:column;align-items:center;line-height:1.2}
@@ -1416,14 +1433,49 @@ JS = r'''
 const RV_KEY='vortex_rivals_v1';
 const RV_VALID=v=>/^[1-9][0-9]{0,7}$/.test(String(v));
 const RV_REFRESH_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>';
-const RV={ids:[],ladderIds:new Set(),ladderMeta:new Map(),data:new Map(),errors:new Map(),gwCache:new Map(),seasonCache:new Map(),seasonBusy:new Set(),drillId:null,drillGw:null,viewMode:'manager',templateLimit:null,templateCache:new Map(),templateBusy:false,templateError:'',journeyMode:'rank',compareIds:[],ladder:null,ladderBusy:false,market:null,marketBusy:false,marketError:'',busy:false,updated:null};
+const RV={ids:[],ladderIds:new Set(),ladderMeta:new Map(),data:new Map(),errors:new Map(),gwCache:new Map(),seasonCache:new Map(),seasonBusy:new Set(),drillId:null,drillGw:null,viewMode:'manager',templateLimit:null,templateCache:new Map(),templateBusy:false,templateError:'',journeyMode:'rank',compareIds:[],ladder:null,ladderBusy:false,market:null,marketBusy:false,marketError:'',busy:false,updated:null,editingOwn:false};
 
 function rvLoadIds(){
  const d=storageJson(RV_KEY,[]);
- RV.ids=Array.isArray(d)?[...new Set(d.map(String).filter(RV_VALID))].filter(x=>x!==String(state.managerId)).slice(0,20):[];
+ const own=rvOwn();
+ RV.ids=Array.isArray(d)?[...new Set(d.map(String).filter(RV_VALID))].filter(x=>x!==own).slice(0,20):[];
 }
 function rvSave(){try{localStorage.setItem(RV_KEY,JSON.stringify(RV.ids))}catch(_){toast('Browser storage unavailable; IDs will not persist.')}}
-function rvOwn(){const id=String(state.managerId||'');return RV_VALID(id)?id:null}
+function rvOwn(){
+ const raw=state.managerId||(typeof vxReadManager==='function'?vxReadManager():(()=>{try{return localStorage.getItem('vortex_manager')||''}catch(_){return ''}})());
+ const id=String(raw||'').trim();
+ return RV_VALID(id)?id:null;
+}
+function rvSaveOwn(){
+ const input=$('#rvMyId'),id=(input?.value||'').trim();
+ if(!RV_VALID(id))return toast('Enter a valid FPL manager ID');
+ if(typeof vxStoreManager==='function')vxStoreManager(id);
+ else{
+  try{localStorage.setItem('vortex_manager',id)}catch(_){}
+  try{sessionStorage.setItem('vortex_manager',id)}catch(_){}
+  try{document.cookie='vortex_manager='+id+'; Path=/; Max-Age=31536000; '+(location.protocol==='https:'?'SameSite=None; Secure':'SameSite=Lax')}catch(_){}
+ }
+ state.managerId=id;
+ RV.editingOwn=false;
+ RV.ids=RV.ids.filter(x=>x!==id);
+ RV.compareIds=RV.compareIds.filter(x=>RV.ids.includes(x)||x===id);
+ RV.drillId=id;
+ RV.drillGw=null;
+ rvSave();
+ rvDraw();
+ rvRefresh();
+ if(typeof syncManager==='function')void syncManager(true,id);
+ toast('Manager ID #'+id+' saved');
+}
+function rvStartEditOwn(){
+ RV.editingOwn=true;
+ rvDraw();
+ requestAnimationFrame(()=>{const el=$('#rvMyId');if(el){el.focus();el.select()}});
+}
+function rvCancelEditOwn(){
+ RV.editingOwn=false;
+ rvDraw();
+}
 function rvNum(v){return v==null||!Number.isFinite(+v)?'—':Number(v).toLocaleString()}
 function rvShortRank(v){
  if(v==null||!Number.isFinite(+v))return '—';
@@ -1455,8 +1507,10 @@ function rvEnsurePlayersAndMatrix(){
 }
 
 function rvOpen(){
+ const own=rvOwn();
+ if(own&&!state.managerId)state.managerId=own;
  rvLoadIds();
- RV.compareIds=RV.compareIds.filter(x=>RV.ids.includes(x)||x===rvOwn());
+ RV.compareIds=RV.compareIds.filter(x=>RV.ids.includes(x)||x===own);
  RV.drillId=rvActiveDrillId();
  rvEnsurePlayersAndMatrix();
  rvDraw();
@@ -1667,6 +1721,14 @@ function rvChipTip(c){
  if(c.played)return c.code+' played in GW '+c.usedGw+' · click to view GW '+c.usedGw+' squad';
  if(c.available)return c.code+' available'+(c.window?' (GW '+c.window[0]+'–'+c.window[1]+')':'')+' · click to view current squad';
  return c.code+(c.state==='locked'&&c.window?' opens GW '+c.window[0]:' not available this week');
+}
+function rvChipButtonsHtml(d,managerId,stopProp=false){
+ return rvChipStateList(d).map(c=>{
+  const played=!!c.played;
+  const cls='rv-chip-pill '+(c.available?'rv-chip-avail':(played?'rv-chip-used':'rv-chip-locked'));
+  const sub=played?'USED':(c.state==='locked'&&c.window?'GW'+c.window[0]:'');
+  return '<button type="button" class="'+cls+'" data-code="'+c.code+'" onclick="'+(stopProp?'event.stopPropagation();':'')+'rvChipOpen('+Number(managerId)+','+Number(c.targetGw)+',\''+c.code+'\','+c.played+')" title="'+esc(rvChipTip(c))+'" aria-label="'+esc(rvChipTip(c))+'"><img class="rv-chip-img" src="/assets/chips/'+c.code+'.png" alt="'+c.code+'" loading="lazy">'+(sub?'<span class="rv-chip-sub">'+esc(sub)+'</span>':'')+'</button>';
+ }).join('');
 }
 
 function rvClub(p,cls='rv-club'){
@@ -2199,7 +2261,7 @@ function rvDrilldownHtml(){
  const id=rvActiveDrillId();
  const d=id?RV.data.get(id):null;
  if(!id){
-  return '<section id="rvDrilldown" class="rv-drill"><p class="rv-sub">Connect your FPL Manager ID on Home, add a rival ID above, or click any Rank Leader / Template Team below.</p>'+rvRankLadderHtml(null)+'</section>';
+  return '<section id="rvDrilldown" class="rv-drill"><p class="rv-sub">Save your FPL Manager ID above once to track your squad automatically, add a rival ID, or click any Rank Leader / Template Team below.</p>'+rvRankLadderHtml(null)+'</section>';
  }
  if(!d){
   const lmeta=RV.ladderMeta.get(id);
@@ -2232,7 +2294,7 @@ function rvDrilldownHtml(){
  const avgPerGw=h.length&&d.live_total!=null?(d.live_total/h.length).toFixed(1):'—';
  const si=RV.seasonCache.get(id),capSi=si?.captaincy,trSi=si?.transfers;
  const gwCap=(d.players||[]).find(p=>p.is_captain);
- const chipPills=rvChipStateList(d).map(c=>'<button type="button" class="rv-chip-pill '+(c.available?'rv-chip-avail':'rv-chip-used')+'" data-code="'+c.code+'" onclick="rvChipOpen('+Number(d.id)+','+Number(c.targetGw)+',\''+c.code+'\','+c.played+')" title="'+esc(rvChipTip(c))+'">'+c.code+(c.usedGw?' '+c.usedGw:'')+'</button>').join('');
+ const chipPills=rvChipButtonsHtml(d,d.id,false);
  const minGw=Number(d.started_event||1),maxGw=Number(d.gw||d.pick_gw||38);
  const leftKpi1=(gwObj?.live_net!=null)?rvNum(gwObj.live_net):'—';
  const leftBank=gwObj?.bank!=null?rvMoney(gwObj.bank):rvMoney(d.bank);
@@ -2316,6 +2378,7 @@ function rvDrilldownHtml(){
 function rvDraw(){
  const root=$('#rivals');if(!root?.classList.contains('active'))return;
  const input=$('#rvId'),typed=input?.value||'',focused=input===document.activeElement;
+ const myInput=$('#rvMyId'),myTyped=myInput?.value,myFocused=myInput===document.activeElement;
  const own=rvOwn(),ownData=own?RV.data.get(own):null;
  const activeDrill=rvActiveDrillId();
  const records=[...(own?[own]:[]),...RV.ids].map(id=>({id,d:RV.data.get(id),err:RV.errors.get(id),own:id===own}));
@@ -2328,7 +2391,7 @@ function rvDraw(){
   '</tr></thead><tbody>'+records.map(r=>{
    const d=r.d;
    const flag=d?.flag&&/^[A-Z]{3}$/.test(d.flag)?'<img class="rv-flag" alt="'+esc(d.region||'')+'" src="https://fantasy.premierleague.com/img/flags/'+d.flag+'.svg" onerror="this.hidden=true">':'';
-   const chipPills=d?rvChipStateList(d).map(c=>'<button type="button" class="rv-chip-pill '+(c.available?'rv-chip-avail':'rv-chip-used')+'" data-code="'+c.code+'" onclick="event.stopPropagation();rvChipOpen('+Number(r.id)+','+Number(c.targetGw)+',\''+c.code+'\','+c.played+')" title="'+esc(rvChipTip(c))+'">'+c.code+'</button>').join(''):'<span class="rv-flat">—</span>';
+   const chipPills=d?rvChipButtonsHtml(d,r.id,true):'<span class="rv-flat">—</span>';
    const diff=(r.own)?'<span class="rv-you-tag">YOU</span>':(ownData?.live_total!=null&&d?.live_total!=null)?(()=>{const g=d.live_total-ownData.live_total;return '<span class="'+(g>0?'rv-down':g<0?'rv-up':'rv-flat')+'" title="'+esc(g>0?Math.abs(g)+' pts ahead of you':g<0?Math.abs(g)+' pts behind you':'Level on points')+'">'+rvDiff(g)+'</span>'})():'<span class="rv-flat">—</span>';
    const cap=(d?.players||[]).find(p=>p.is_captain);
    const capHtml=cap?'<span class="rv-cap-cell" title="'+esc(cap.name)+(cap.contribution!=null?' · '+cap.contribution+' pts':'')+'">'+esc(cap.name)+(cap.contribution!=null?'<small>'+cap.contribution+'</small>':'')+'</span>':'<span class="rv-flat">—</span>';
@@ -2347,10 +2410,15 @@ function rvDraw(){
    '</tr>';
   }).join('')+'</tbody></table></div>';
 
+ const myControlHtml=(!own||RV.editingOwn)
+  ?'<div class="rv-myid-box"><input class="input" id="rvMyId" aria-label="My FPL Manager ID" inputmode="numeric" placeholder="My Manager ID" value="'+esc(own||'')+'" onkeydown="if(event.key===\'Enter\')rvSaveOwn();if(event.key===\'Escape\'&&'+Boolean(own)+')rvCancelEditOwn()"><button type="button" class="btn primary rv-myid-save" onclick="rvSaveOwn()">Save ID</button>'+(own?'<button type="button" class="btn rv-myid-cancel" onclick="rvCancelEditOwn()" title="Cancel">✕</button>':'')+'</div>'
+  :'<div class="rv-myid-saved" title="Saved Manager ID — automatically remembered for future visits"><span class="rv-myid-lbl">My ID</span><b>#'+esc(own)+'</b><button type="button" class="rv-myid-edit" onclick="rvStartEditOwn()" aria-label="Change my Manager ID" title="Change saved Manager ID">✎</button></div>';
+
  const nextMarkup=document.createElement('template');
  nextMarkup.innerHTML='<div class="rv-panel rv-watchlist-panel">'+
   '<div class="rv-controls">'+
-   '<input class="input" id="rvId" aria-label="Rival FPL manager ID" inputmode="numeric" placeholder="Enter FPL Manager ID" onkeydown="if(event.key===\'Enter\')rvAdd()">'+
+   myControlHtml+
+   '<input class="input" id="rvId" aria-label="Rival FPL manager ID" inputmode="numeric" placeholder="Add Rival ID" onkeydown="if(event.key===\'Enter\')rvAdd()">'+
    '<button type="button" class="btn primary rv-add-btn" onclick="rvAdd()">Add</button>'+
    '<button type="button" class="rv-refresh-sym '+(RV.busy?'is-busy':'')+'" onclick="rvRefresh()" '+(RV.busy?'disabled':'')+' title="Refresh rivals" aria-label="Refresh rivals">'+RV_REFRESH_SVG+'</button>'+
    '<div class="rv-meta-right">'+
@@ -2363,6 +2431,7 @@ function rvDraw(){
  '</div>'+rvDrilldownHtml();
 
  root.replaceChildren(nextMarkup.content);
+ const nextMy=$('#rvMyId');if(nextMy){if(myTyped!==undefined)nextMy.value=myTyped;if(myFocused)nextMy.focus()}
  const next=$('#rvId');if(next){next.value=typed;if(focused)next.focus()}
 }
 
