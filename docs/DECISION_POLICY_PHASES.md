@@ -40,3 +40,10 @@ Scope: existing fpl-site application preview branch. Preserve all graphics, layo
 - [ ] Live deployment blocked by Vercel HTTP 402. No billing or protection changes. Actual live Solve unavailable until hosting restored.
 
 The decision candidate is a research-only implementation: code tests do not equal predictive superiority. Existing production math and posting paths are untouched.
+
+### 2026-12-25 decision safeguards (research candidate)
+- Six independent searches use FT values 0, 1.75 and 2.5 crossed with decay 0.80 and 0.95, plus the baseline 0.90/1.75. Any headline verdict flip returns the optimized roll-now plan and preserves the original alternative. These are sensitivity results, not calibrated probabilities.
+- Actual selling value is resolved from an official supplied price or the known acquisition price and current price. Integer tenths: 75 bought, 78 current, 76 proceeds. Missing acquisition/sale data is marked unverified, never described as an official selling value. The state carries sale prices for every retained player and purchase price for each new acquisition; future prices held constant.
+- Configurable standalone starter-keeper safeguard: if the outgoing keeper is the selected first choice and projected for at least 80 minutes in each of the next two available horizon weeks, require at least two counted-squad points over the remaining horizon. This is a transparent policy margin, not a calibrated probability. Does not disallow injury replacements, jointly funded upgrades or chips. Existing whole-XI scoring prevents needless reserves.
+- Three new regression tests cover actual sale affordability, stable/flipping sensitivity and keeper protections. All 157 local tests passed with exact pinned math fixtures. HTML, CSS and JS unchanged relative to initial candidate.
+- Same retrospective GW16 predeadline replay: enhanced candidate 366, incumbent 374, always roll 331, greedy 378, ownership greedy 380 points across five constructed squads; one correlated gameweek. No demonstrated predictive improvement yet, no production promotion claim. Separate prospective validation is needed for any changed candidate.

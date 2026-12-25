@@ -53,7 +53,7 @@ from typing import Any, Iterable
 # Pinned, locally bundled MY-FPL-DATA release; no runtime download or model substitution.
 from vortex_math_bridge import SOURCE_NAME, EditionUnavailable, current_team_edition, deadline_gameweek
 from vortex_math_site import current_candidate, fixture_rows, project_window, decision_pool, decision_ready, coherent_minute_events
-from decision_optimizer import Policy, chip_history, score_squad
+from decision_optimizer import Policy, chip_history, score_squad, resolve_sale_price, sensitivity_search
 from vortex_math._core.player import _f, _clamp
 XPTS_MODEL = SOURCE_NAME
 
@@ -591,7 +591,7 @@ def transfer_plan(pool: list[dict], current_ids: list[int], bank: int, horizon: 
     pool=[p for p in pool if p["id"] not in forbidden]
     try:
         engine=Policy(pool,horizon,width=min(10,max(3,beam_width//10)),max_hits=max_hits)
-        result=engine.search(current_ids,int(bank),int(ft_start),sale_prices or {},progress=on_week)
+        result=sensitivity_search(engine,current_ids,int(bank),int(ft_start),sale_prices or {},progress=(lambda n,total:on_week(min(horizon,n*horizon//total))) if on_week else None)
     except ValueError as exc:
         return {"error":str(exc)}
     return result["recommended"] | {"decision":result["decision"],"roll":result["roll"],"alternatives":result["alternatives"]}
@@ -707,7 +707,19 @@ async def planner_paths(data: dict, report=None) -> dict:
     if len(ids)!=15 or not valid_squad([pby[i] for i in ids]):
         raise ValueError("Team Planner needs a legal 15-player squad (2 GK, 5 DEF, 5 MID, 3 FWD; maximum 3 per club).")
     supplied=data.get("sale_prices") or {}
-    sale_prices={i:max(0,int(supplied.get(str(i),supplied.get(i,pby[i]["price_tenths"])))) for i in ids}
+    purchases=data.get("purchase_prices") or {}
+    sale_prices={}; known_sales=set()
+    for i in ids:
+        purchase=purchases.get(str(i),purchases.get(i,pby[i].get("purchase_price_tenths")))
+        sale=supplied.get(str(i),supplied.get(i,pby[i].get("selling_price_tenths")))
+        computed=resolve_sale_price(pby[i]["price_tenths"],purchase,sale)
+        if computed is not None:
+            sale_prices[i]=computed
+            if purchase is not None or data.get("sale_prices_verified") is True or pby[i].get("selling_price_tenths") is not None:known_sales.add(i)
+        else:
+            # Manual draft can still be evaluated, with market-price assumptions
+            # clearly labelled. No claim of an authenticated budget.
+            sale_prices[i]=pby[i]["price_tenths"]
     if report:
         report(12, "Scoring the no-transfer baseline")
     empty={"moves":[],"final_ids":ids}
@@ -718,13 +730,13 @@ async def planner_paths(data: dict, report=None) -> dict:
     if not data.get("baseline_only"):
         engine=Policy(pool,horizon,width=5,max_hits=min(2,max(0,int(data.get("max_hits",1)))))
         history=data.get("used")
-        result=engine.search(ids,bank,ft,sale_prices,used=history,
-                             progress=(lambda n:report(15+int(80*n/horizon),"Comparing whole-squad paths")) if report else None)
+        result=sensitivity_search(engine,ids,bank,ft,sale_prices,used=history,
+                             progress=(lambda n,total:report(15+int(80*n/total),"Comparing whole-squad paths and sensitivity")) if report else None)
         decision=result["decision"]
         decision["validation_status"]="research_only_shadow_pending"
         decision["chip_expiry"]={str(e["id"]):e["deadline_time"] for e in (await bootstrap())["events"] if e["id"] in (19,38)}
         decision["evaluation_horizon"]=horizon
-        decision["sale_price_status"]="verified_input" if data.get("sale_prices_verified") is True else "provided_or_current_price_assumptions"
+        decision["sale_price_status"]="verified_input" if len(known_sales)==15 else "provided_or_current_price_assumptions"
         decision["snapshot"]={"source_ref":pool[0]["source_ref"],"forecast_at":pool[0]["forecast_at"],"gameweek":gw,"ids":ids,"bank":bank,"ft":ft,"sale_prices":sale_prices,"used":history}
         # Existing layout selects a recommendation tab; do not mislabel a raw score as decision EV.
         specs=[("VORTEX research "+decision["verdict"],result["recommended"],decision["explanation"],"balanced"),
@@ -1431,11 +1443,14 @@ async def _players_from_picks(picks:dict,horizon:int=10,start_gw:int|None=None) 
     for p in players:
         pk=pick_by_id.get(p["id"],{})
         p["pick_position"]=pk.get("position"); p["multiplier"]=pk.get("multiplier"); p["is_captain"]=pk.get("is_captain"); p["is_vice"]=pk.get("is_vice_captain")
-        # Official public picks provide the realised selling value.  Keep it
-        # with the player so the Team Planner does not fund transfers with an
-        # invented sale price.
-        p["purchase_price_tenths"]=int(pk.get("purchase_price") or p["price_tenths"])
-        p["selling_price_tenths"]=int(pk.get("selling_price") or p["price_tenths"])
+        # These fields may be absent from public picks. Never disguise a market
+        # price as verified acquisition/selling price.
+        purchase=pk.get("purchase_price"); official_sale=pk.get("selling_price")
+        p["purchase_price_tenths"]=purchase if type(purchase) is int and purchase>=0 else None
+        try:
+            p["selling_price_tenths"]=resolve_sale_price(p["price_tenths"],p["purchase_price_tenths"],official_sale)
+        except ValueError:
+            p["selling_price_tenths"]=None
     return players,bank,entry_hist
 
 async def manager_sync(manager_id:int,horizon:int=10):

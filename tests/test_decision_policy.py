@@ -1,5 +1,5 @@
 import unittest
-from decision_optimizer import Policy,State,chip_history,selling_price,paired_delta,score_realized_lineup,score_squad,select_counted_lineup,information_option_value,calibrated_move_gate,compare_locked_plans
+from decision_optimizer import Policy,State,chip_history,selling_price,paired_delta,score_realized_lineup,score_squad,select_counted_lineup,information_option_value,calibrated_move_gate,compare_locked_plans,resolve_sale_price,sensitivity_search
 import FPL_VORTEX_9_1_0 as app
 import random,copy,asyncio
 from unittest.mock import AsyncMock,patch
@@ -52,6 +52,43 @@ class DecisionPolicyTests(unittest.TestCase):
         p=self.policy();r=p.search(self.ids,0,5,self.prices)
         self.assertEqual(r["recommended"]["ft"],5)
         self.assertEqual(r["decision"]["terminal_ft_sensitivity"],2)
+    def test_sale_proceeds_not_market_value(self):
+        self.assertEqual(resolve_sale_price(78,75),76)
+        self.assertEqual(resolve_sale_price(74,75),74)
+        self.assertIsNone(resolve_sale_price(78))
+        self.assertEqual(resolve_sale_price(78,75,76),76)
+        with self.assertRaises(ValueError):resolve_sale_price(75,official=78)
+        self.players[12]["price_tenths"]=78
+        prices=dict(self.prices);prices[13]=resolve_sale_price(78,75)
+        incoming=self.mk(16,4,15,90,78)
+        p=self.policy([incoming],h=1)
+        s=State(self.ids,0,1,tuple(sorted(prices.items())),frozenset(),0)
+        self.assertIsNone(p._transition(s,0,((13,16),)))
+        funded=p._transition(State(self.ids,2,1,s.prices,s.used,0),0,((13,16),))
+        self.assertEqual(funded.bank,0)
+        self.assertEqual(dict(funded.prices)[16],78)
+    def test_sensitivity_real_search_rolls_close_call(self):
+        p=self.policy([self.mk(16,4,4)],h=1)
+        r=sensitivity_search(p,self.ids,0,1,self.prices)
+        self.assertEqual(r["decision"]["verdict"],"ROLL")
+        self.assertEqual(r["decision"]["sensitivity"]["status"],"close_call_roll")
+        self.assertEqual(len(r["decision"]["sensitivity"]["trials"]),6)
+        self.assertEqual({t["verdict"] for t in r["decision"]["sensitivity"]["trials"]},{"ROLL","TRANSFER"})
+        self.assertEqual(r["recommended"],r["roll"])
+        strong=self.policy([self.mk(16,4,15)],h=1)
+        s=sensitivity_search(strong,self.ids,0,1,self.prices)
+        self.assertEqual(s["decision"]["verdict"],"TRANSFER")
+        self.assertEqual(s["decision"]["sensitivity"]["status"],"stable_verdict")
+    def test_keeper_floor_blocks_sideways_not_injury_or_material_upgrade(self):
+        p=self.policy([self.mk(16,1,5.5),self.mk(17,1,8)],h=1)
+        state=State(self.ids,0,5,tuple(sorted(self.prices.items())),frozenset(),0)
+        self.assertIsNone(p._transition(state,0,((1,16),)))
+        self.assertIsNotNone(p._transition(state,0,((1,17),)))
+        self.players[0]["weeks"][0]["xmins"]=40
+        p=self.policy([self.mk(16,1,5.5)],h=1)
+        self.assertIsNotNone(p._transition(state,0,((1,16),)))
+        # Chip-specific decisions retain the legal option.
+        self.assertIsNotNone(p._transition(state,0,((1,16),),"WC"))
     def test_search_and_ui_scorer_agree_for_100_seeded_squads(self):
         rng=random.Random(73)
         for _ in range(100):

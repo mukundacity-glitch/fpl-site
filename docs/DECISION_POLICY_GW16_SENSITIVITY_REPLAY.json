@@ -1,0 +1,356 @@
+{
+  "scope": "one settled GW with five constructed squads; correlated outcomes and no independent statistical claim",
+  "gw": 16,
+  "forecast_at": "2026-12-18T15:52:34.664235+00:00",
+  "settled_source": "20eb8bd304a2986456eee0ace5f175a558276482c56c4df78e04ac651a1765b3",
+  "sample": 5,
+  "totals": {
+    "new": 366.0,
+    "old": 374.0,
+    "roll": 331.0,
+    "greedy": 378.0,
+    "ownership_greedy": 380.0
+  },
+  "rows": [
+    {
+      "seed": 0,
+      "constructed_ids": [
+        572,
+        529,
+        330,
+        534,
+        113,
+        539,
+        64,
+        124,
+        183,
+        368,
+        453,
+        15,
+        271,
+        249,
+        79
+      ],
+      "bank": 196,
+      "new": {
+        "points": 58.0,
+        "captain_regret": 0,
+        "hits": 1
+      },
+      "old": {
+        "points": 69.0,
+        "captain_regret": 0,
+        "hits": 1
+      },
+      "roll": {
+        "points": 48.0,
+        "captain_regret": 0,
+        "hits": 0
+      },
+      "greedy": {
+        "points": 62.0,
+        "captain_regret": 0,
+        "hits": 0
+      },
+      "ownership_greedy": {
+        "points": 64.0,
+        "captain_regret": 0,
+        "hits": 0
+      },
+      "new_moves": [
+        {
+          "out_id": 271,
+          "out": "Muniz",
+          "in_id": 223,
+          "in": "Mateta"
+        },
+        {
+          "out_id": 64,
+          "out": "Smith",
+          "in_id": 115,
+          "in": "De Cuyper"
+        }
+      ],
+      "old_moves": [
+        {
+          "out_id": 64,
+          "out": "Smith",
+          "in_id": 115,
+          "in": "De Cuyper"
+        },
+        {
+          "out_id": 79,
+          "out": "Evanilson",
+          "in_id": 411,
+          "in": "Haaland"
+        }
+      ]
+    },
+    {
+      "seed": 1,
+      "constructed_ids": [
+        572,
+        385,
+        115,
+        330,
+        113,
+        534,
+        362,
+        45,
+        339,
+        15,
+        183,
+        453,
+        223,
+        271,
+        249
+      ],
+      "bank": 200,
+      "new": {
+        "points": 79.0,
+        "captain_regret": 0,
+        "hits": 0
+      },
+      "old": {
+        "points": 79.0,
+        "captain_regret": 0,
+        "hits": 0
+      },
+      "roll": {
+        "points": 68.0,
+        "captain_regret": 0,
+        "hits": 0
+      },
+      "greedy": {
+        "points": 79.0,
+        "captain_regret": 0,
+        "hits": 0
+      },
+      "ownership_greedy": {
+        "points": 79.0,
+        "captain_regret": 0,
+        "hits": 0
+      },
+      "new_moves": [
+        {
+          "out_id": 271,
+          "out": "Muniz",
+          "in_id": 411,
+          "in": "Haaland"
+        }
+      ],
+      "old_moves": [
+        {
+          "out_id": 271,
+          "out": "Muniz",
+          "in_id": 411,
+          "in": "Haaland"
+        }
+      ]
+    },
+    {
+      "seed": 2,
+      "constructed_ids": [
+        109,
+        412,
+        115,
+        330,
+        539,
+        64,
+        328,
+        15,
+        68,
+        237,
+        45,
+        591,
+        223,
+        79,
+        167
+      ],
+      "bank": 180,
+      "new": {
+        "points": 74.0,
+        "captain_regret": 0,
+        "hits": 0
+      },
+      "old": {
+        "points": 74.0,
+        "captain_regret": 0,
+        "hits": 0
+      },
+      "roll": {
+        "points": 67.0,
+        "captain_regret": 0,
+        "hits": 0
+      },
+      "greedy": {
+        "points": 74.0,
+        "captain_regret": 0,
+        "hits": 0
+      },
+      "ownership_greedy": {
+        "points": 74.0,
+        "captain_regret": 0,
+        "hits": 0
+      },
+      "new_moves": [
+        {
+          "out_id": 167,
+          "out": "Delap",
+          "in_id": 411,
+          "in": "Haaland"
+        }
+      ],
+      "old_moves": [
+        {
+          "out_id": 167,
+          "out": "Delap",
+          "in_id": 411,
+          "in": "Haaland"
+        }
+      ]
+    },
+    {
+      "seed": 3,
+      "constructed_ids": [
+        572,
+        385,
+        115,
+        598,
+        534,
+        64,
+        656,
+        124,
+        345,
+        105,
+        613,
+        69,
+        223,
+        167,
+        166
+      ],
+      "bank": 211,
+      "new": {
+        "points": 81.0,
+        "captain_regret": 0,
+        "hits": 0
+      },
+      "old": {
+        "points": 78.0,
+        "captain_regret": 0,
+        "hits": 1
+      },
+      "roll": {
+        "points": 77.0,
+        "captain_regret": 0,
+        "hits": 0
+      },
+      "greedy": {
+        "points": 81.0,
+        "captain_regret": 0,
+        "hits": 0
+      },
+      "ownership_greedy": {
+        "points": 81.0,
+        "captain_regret": 0,
+        "hits": 0
+      },
+      "new_moves": [
+        {
+          "out_id": 167,
+          "out": "Delap",
+          "in_id": 411,
+          "in": "Haaland"
+        }
+      ],
+      "old_moves": [
+        {
+          "out_id": 167,
+          "out": "Delap",
+          "in_id": 411,
+          "in": "Haaland"
+        },
+        {
+          "out_id": 613,
+          "out": "Ahoka",
+          "in_id": 480,
+          "in": "Gibbs-White"
+        }
+      ]
+    },
+    {
+      "seed": 4,
+      "constructed_ids": [
+        198,
+        412,
+        539,
+        330,
+        113,
+        115,
+        64,
+        124,
+        105,
+        339,
+        95,
+        211,
+        271,
+        491,
+        440
+      ],
+      "bank": 221,
+      "new": {
+        "points": 74.0,
+        "captain_regret": 0,
+        "hits": 1
+      },
+      "old": {
+        "points": 74.0,
+        "captain_regret": 0,
+        "hits": 1
+      },
+      "roll": {
+        "points": 71.0,
+        "captain_regret": 0,
+        "hits": 0
+      },
+      "greedy": {
+        "points": 82.0,
+        "captain_regret": 0,
+        "hits": 0
+      },
+      "ownership_greedy": {
+        "points": 82.0,
+        "captain_regret": 0,
+        "hits": 0
+      },
+      "new_moves": [
+        {
+          "out_id": 491,
+          "out": "Igor Jesus",
+          "in_id": 223,
+          "in": "Mateta"
+        },
+        {
+          "out_id": 440,
+          "out": "Zirkzee",
+          "in_id": 411,
+          "in": "Haaland"
+        }
+      ],
+      "old_moves": [
+        {
+          "out_id": 491,
+          "out": "Igor Jesus",
+          "in_id": 223,
+          "in": "Mateta"
+        },
+        {
+          "out_id": 440,
+          "out": "Zirkzee",
+          "in_id": 411,
+          "in": "Haaland"
+        }
+      ]
+    }
+  ]
+}

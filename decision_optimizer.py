@@ -14,6 +14,10 @@ QUOTAS={1:2,2:5,3:5,4:3}
 CHIPS=("BB","TC","FH","WC")
 FT_BENCHMARK=1.75
 FT_SENSITIVITY=2.0
+SENSITIVITY_FT_VALUES=(0.0,1.75,2.5)
+SENSITIVITY_DECAYS=(0.80,0.95)
+KEEPER_FLOOR_POINTS=2.0
+KEEPER_SECURE_MINUTES=80.0
 FREE_MARGIN=.5
 HIT_MARGIN=1.5
 
@@ -22,6 +26,17 @@ def half(gw): return 1 if gw<=19 else 2
 def selling_price(purchase,current):
     if any(type(n) is not int or n<0 for n in (purchase,current)): raise ValueError("Invalid player prices")
     return min(current,purchase+(current-purchase)//2) if current>=purchase else current
+
+def resolve_sale_price(current,purchase=None,official=None):
+    """Use official selling value first; calculate from known acquisition price otherwise.
+    Unknown acquisition and selling prices remain unknown, not a fabricated market value.
+    Prices are integer tenths of a million.
+    """
+    if type(current) is not int or current<0:raise ValueError("Invalid current price")
+    if official is not None:
+        if type(official) is not int or not 0<=official<=current:raise ValueError("Invalid or stale official selling price")
+        return official
+    return selling_price(purchase,current) if purchase is not None else None
 
 def chip_history(used):
     """None = unavailable, not all chips unused. Two separate pools."""
@@ -142,7 +157,7 @@ def score_squad(squad,wi,scenarios=None,chip="",manual=None,noise=None):
                      "captain":players[result["captain"]],"vice":players[result["vice"]]}
 
 class Policy:
-    def __init__(self,pool,horizon,depth=None,gamma=.9,width=8,max_hits=1):
+    def __init__(self,pool,horizon,depth=None,gamma=.9,width=8,max_hits=1,ft_value=FT_BENCHMARK,keeper_floor=KEEPER_FLOOR_POINTS):
         self.p={int(p["id"]):p for p in pool}
         if len(self.p)!=len(pool):raise ValueError("Duplicate player ID")
         self.h=horizon
@@ -155,7 +170,9 @@ class Policy:
             self.x[pid]=tuple(w["xpts"] for w in rows);self.m[pid]=tuple(w["xmins"] for w in rows)
             self.pos[pid]=p["element_type"];self.club[pid]=p["team_id"];self.cost[pid]=p["price_tenths"]
         self.depth=min(horizon,max(1,horizon-2)) if depth is None else min(horizon,max(1,depth))
+        if not 0<gamma<=1 or not isfinite(ft_value) or ft_value<0 or not isfinite(keeper_floor) or keeper_floor<0:raise ValueError("Invalid policy parameters")
         self.gamma=gamma;self.width=width;self.max_hits=max_hits
+        self.ft_value=ft_value;self.keeper_floor=keeper_floor
         self._score=lru_cache(maxsize=65536)(self._score_uncached)
         self._look=lru_cache(maxsize=32768)(self._look_uncached)
         self._targets=lru_cache(maxsize=4096)(self._target_uncached)
@@ -189,6 +206,22 @@ class Policy:
                 gain=self._look(nxt,wi)-prev
                 out.append((gain,o,i,nxt))
         return tuple(sorted(out,key=lambda r:(-r[0],r[1],r[2])))
+    def _keeper_floor_passes(self,ids,wi,subs):
+        """Avoid low-value standalone sales of a secure incumbent starting keeper.
+        The floor is an explicit decision preference (points, not a start probability).
+        Injury/low minutes, a blank, a multi-player restructuring, and chips are
+        deliberately not hard-blocked; they still undergo whole-plan comparison.
+        """
+        if len(subs)!=1:return True
+        o,i=subs[0]
+        if self.pos[o]!=1:return True
+        gks=[x for x in ids if self.pos[x]==1]
+        near=range(wi,min(wi+2,self.h))
+        secure=all(self.m[o][j]>=KEEPER_SECURE_MINUTES and o==min(gks,key=lambda x:(-self.x[x][j],-self.m[x][j],x)) for j in near)
+        if not secure:return True
+        nxt=tuple(sorted(i if a==o else a for a in ids))
+        gain=fsum(self._score(nxt,j)-self._score(ids,j) for j in range(wi,self.h))
+        return gain+1e-8>=self.keeper_floor
     def _transition(self,s,wi,subs,chip=""):
         outs=[o for o,i in subs];ins=[i for o,i in subs]
         if len(set(outs))!=len(outs) or len(set(ins))!=len(ins) or any(o not in s.ids or i in s.ids or self.pos[o]!=self.pos[i] for o,i in subs):return None
@@ -200,6 +233,7 @@ class Policy:
         bank=s.bank+sum(sale[o] for o in outs)-sum(self.cost[i] for i in ins)
         ids=tuple(sorted((set(s.ids)-set(outs))|set(ins)))
         if bank<0 or not self.legal(ids):return None
+        if not chip and not self._keeper_floor_passes(s.ids,wi,subs):return None
         for o,i in subs:sale.pop(o);sale[i]=self.cost[i]
         hits=0 if chip in ("FH","WC") else max(0,len(subs)-s.ft)
         if hits>self.max_hits:return None
@@ -222,7 +256,8 @@ class Policy:
                 if delta>0:funders.append((delta,gain,o,i))
         # Root shortlist prioritizes counted whole-team value; reserve funding routes.
         top=singles[:12]
-        for _,o,i in top:yield ((o,i),)
+        for _,o,i in top:
+            if self._keeper_floor_passes(s.ids,wi,((o,i),)):yield ((o,i),)
         if s.ft+self.max_hits<2:return
         mix=list(dict.fromkeys([(o,i) for _,o,i in top[:8]]+[(o,i) for _,_,o,i in sorted(funders,reverse=True)[:5]]+[(o,i) for _,o,i,_ in candidates[:8]]))
         for a,b in combinations(mix,2):
@@ -291,12 +326,12 @@ class Policy:
             for root,states in nxt.items():
                 def rank(s):
                     rem=(self.gamma**(wi+1))*self._look(s.ids,wi+1) if wi+1<self.h else 0
-                    return (s.discounted+rem+(self.gamma**self.h)*FT_BENCHMARK*s.ft,s.score,-sum(len(r["moves"]) for r in s.moves))
+                    return (s.discounted+rem+(self.gamma**self.h)*self.ft_value*s.ft,s.score,-sum(len(r["moves"]) for r in s.moves))
                 groups[root]=sorted(states.values(),key=rank,reverse=True)[:self.width]
             if progress:progress(wi+1)
         if not any(k[0]=="roll" for k in groups):raise ValueError("No feasible roll counterfactual")
         # Common literal points comparison, plus explicit terminal flexibility. Chip gains never include this artificial value.
-        def value(s):return s.score+FT_BENCHMARK*s.ft+0.1*(s.bank/10)
+        def value(s):return s.score+self.ft_value*s.ft+0.1*(s.bank/10)
         finalists={key:max(states,key=lambda s:((s.score if key[0]=="chip" else value(s)),s.score,-sum(len(r["moves"]) for r in s.moves))) for key,states in groups.items()}
         # Always retain no-hit and roll-now roots as distinct alternatives.
         # Compare literal points for chip choices; bank and FT value are search settings.
@@ -323,17 +358,53 @@ class Policy:
             return {"score":round(s.score,2),"bank":s.bank,"ft":s.ft,"moves":list(s.moves),"final_ids":list(s.ids)}
         decision={"verdict":choice.upper(),"net_ev":round(chosen.score-roll.score,2),
                   "roll_counterfactual":round(roll.score,2),"no_hit_counterfactual":round(no_hit.score,2),"bank_value_benchmark_per_million":0.1,"ft_opportunity_value":dynamic_ft,
-                  "terminal_ft_delta":round(FT_BENCHMARK*(roll.ft-chosen.ft),2),
+                  "terminal_ft_delta":round(self.ft_value*(roll.ft-chosen.ft),2),
                   "information_value":None,"information_note":"Future news value is not quantifiable without admitted scenario data; the roll continuation retains the decision option.", "probability_beats_roll":None,"interval80":None,
                   "risk_data_status":"No approved joint outcome or rank cohort; deterministic counted-XI only.",
-                  "terminal_ft_benchmark":FT_BENCHMARK,"terminal_ft_sensitivity":FT_SENSITIVITY,
+                  "terminal_ft_benchmark":self.ft_value,"terminal_ft_sensitivity":FT_SENSITIVITY,
                   "sensitivity_net_value":round(chosen.score-roll.score+FT_SENSITIVITY*(chosen.ft-roll.ft),2),
                   "chip_usage_status":"verified_input" if hist is not None else "unknown_chips_withheld",
                   "chip_expiry_gw":{"first":19,"second":38},"search_depth":self.depth,
                   "future_chip_note":"Future chip suggestions are provisional; no chip committed outside the verified expiry horizon.",
+                  "keeper_floor_points":self.keeper_floor,"keeper_secure_minute_threshold":KEEPER_SECURE_MINUTES,
                   "method":"bounded whole-squad rollout; common literal EV; terminal FT benchmark",
                   "explanation":"Roll has the highest defensible current action value." if choice=="roll" else "Action clears the predeclared margin against the optimized roll continuation."}
         return {"recommended":view(chosen),"roll":view(roll),"alternatives":{k:view(v) for k,v in best.items()},"decision":decision}
+
+
+def sensitivity_search(engine,ids,bank,ft,sale_prices,used=None,progress=None):
+    """Independent full searches over FT values × time decay. Never treat
+    sensitivity as calibrated probability. If the headline verdict flips,
+    choose the baseline engine's optimized roll continuation, not static hold.
+    """
+    total=1+len(SENSITIVITY_FT_VALUES)*len(SENSITIVITY_DECAYS)
+    def tick(run,n):
+        if progress:progress(run*engine.h+n,total*engine.h)
+    base=engine.search(ids,bank,ft,sale_prices,used=used,progress=lambda n:tick(0,n))
+    baseline=base["decision"]["verdict"]
+    trials=[];run=1
+    for decay in SENSITIVITY_DECAYS:
+        alt=Policy(list(engine.p.values()),engine.h,engine.depth,decay,engine.width,engine.max_hits,keeper_floor=engine.keeper_floor)
+        for value in SENSITIVITY_FT_VALUES:
+            alt.ft_value=value
+            result=alt.search(ids,bank,ft,sale_prices,used=used,progress=lambda n:tick(run,n))
+            d=result["decision"]
+            first=result["recommended"]["moves"][0]
+            trials.append({"ft_value":value,"decay":decay,"verdict":d["verdict"],"net_ev":d["net_ev"],
+                           "moves":first["moves"],"chip":first["active_chip"]})
+            run+=1
+        for cache in (alt._score,alt._look,alt._targets,alt._draft):cache.cache_clear()
+        del alt
+    flips=any(t["verdict"]!=baseline for t in trials)
+    d=base["decision"]
+    d["sensitivity"]={"status":"close_call_roll" if flips else "stable_verdict","baseline_verdict":baseline,
+                      "trials":trials,"calibrated":False}
+    if flips:
+        base["alternatives"]["before_sensitivity"]=base["recommended"]
+        base["recommended"]=base["roll"]
+        d.update(verdict="ROLL",net_ev=0.0,terminal_ft_delta=0.0,sensitivity_net_value=0.0,
+                 explanation="Close call: the recommendation changes under reasonable FT values or time decay. Roll now and re-optimize next deadline.")
+    return base
 
 
 def score_realized_lineup(starters,bench,captain,vice,positions,outcomes,chip=None):
