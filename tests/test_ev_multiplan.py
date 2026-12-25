@@ -185,5 +185,214 @@ class StochasticMathTests(unittest.TestCase):
             self.assertNotIn("FH", cp)
 
 
+def _mk_player(i, pos, points, price, team_id, name, xmins=90, w_pts=None, horizon=8, status="a", chance=None):
+    wks = []
+    for k in range(horizon):
+        xp = float(w_pts[k]) if w_pts is not None else float(points)
+        xm = xmins[k] if isinstance(xmins, (list, tuple)) else xmins
+        wks.append({"gw": 17 + k, "coverage": "complete", "xpts": xp, "xmins": xm, "fixtures": []})
+    player = {
+        "id": i,
+        "name": name,
+        "first_name": name,
+        "second_name": name,
+        "team_id": team_id,
+        "team": f"Team{team_id}",
+        "team_short": f"T{team_id:02d}",
+        "position": {1: "GK", 2: "DEF", 3: "MID", 4: "FWD"}[pos],
+        "element_type": pos,
+        "price_tenths": price,
+        "xmins": xmins[0] if isinstance(xmins, (list, tuple)) else xmins,
+        "next_xpts": wks[0]["xpts"],
+        "horizon_xpts": round(sum(w["xpts"] for w in wks), 2),
+        "selected_by_percent": "10.0",
+        "status": status,
+        "source_ref": "a" * 40,
+        "forecast_at": "2026-12-24T23:00:00Z",
+        "weeks": wks,
+    }
+    if chance is not None:
+        player["chance"] = chance
+    return player
+
+
+def _legal_squad(horizon=8):
+    positions = [1] * 2 + [2] * 5 + [3] * 5 + [4] * 3
+    squad = [
+        _mk_player(i + 1, pos, 3.0, 50, i + 1, f"P{i + 1}", horizon=horizon)
+        for i, pos in enumerate(positions)
+    ]
+    squad[0] = _mk_player(1, 1, 4.6, 55, 1, "NailedStarter", xmins=89, horizon=horizon)
+    squad[1] = _mk_player(2, 1, 1.0, 40, 2, "CheapBench", xmins=8, horizon=horizon)
+    return squad
+
+
+def _plan_gk_moves(plan):
+    moves = []
+    for week in plan.get("moves") or []:
+        for mv in week.get("moves") or []:
+            moves.append((int(week.get("gw") or 0), int(mv["out_id"]), int(mv["in_id"])))
+    return moves
+
+
+class MultiPlanGuardTests(unittest.TestCase):
+    def test_nailed_starter_does_not_spend_ft_on_backup_gk_rotation(self):
+        squad = _legal_squad(8)
+        sels = _mk_player(16, 1, 3.4, 49, 16, "SpikeKeeperA", xmins=90, w_pts=[5.6, 3.2, 3.1, 3.0, 3.0, 3.1, 3.0, 3.0])
+        kinsky = _mk_player(17, 1, 3.3, 45, 17, "SpikeKeeperB", xmins=88, w_pts=[3.0, 3.1, 5.4, 3.0, 3.0, 3.0, 3.0, 3.0])
+        pool = squad + [sels, kinsky]
+        ids = [p["id"] for p in squad]
+        self.assertFalse(
+            vortex_agent.backup_gk_transfer_allowed(ids, 2, 16, {p["id"]: p for p in pool}, wi=0, bb_horizon=False)
+        )
+        out = vortex_agent.plan_multi_gw_transfers(
+            pool, ids, bank=15, horizon=8, ft_start=1, max_hits=0,
+            search_horizon=8, ev_mode=True, top_k=3, min_xmins=55,
+        )
+        self.assertNotIn("error", out)
+        gk_ids = {1, 2, 16, 17}
+        for plan in [out] + list(out.get("top_plans") or []):
+            gk_moves = [mv for mv in _plan_gk_moves(plan) if mv[1] in gk_ids or mv[2] in gk_ids]
+            self.assertEqual(gk_moves, [], plan.get("moves"))
+        starter = {p["id"]: p for p in pool}[1]
+        weighted = vortex_agent.bench_weighted_gk_horizon_gain(
+            2, 16, starter, {p["id"]: p for p in pool}, 0, 8, 0.90,
+            {p["id"]: [float(w["xpts"]) for w in p["weeks"]] for p in pool},
+        )
+        raw = sum(0.90 ** k * (sels["weeks"][k]["xpts"] - squad[1]["weeks"][k]["xpts"]) for k in range(8))
+        self.assertLess(weighted, 0.35 * raw)
+        self.assertGreater(vortex_agent.bench_gk_spend_penalty([1, 16], {1: squad[0], 16: sels}, 0), 0.0)
+        self.assertEqual(vortex_agent.bench_gk_spend_penalty([1, 2], {1: squad[0], 2: squad[1]}, 0), 0.0)
+
+    def test_injured_starter_allows_backup_gk_transfer(self):
+        squad = _legal_squad(5)
+        squad[0] = _mk_player(
+            1, 1, 0.0, 55, 1, "InjuredStarter", xmins=0, horizon=5, status="i", chance=0,
+            w_pts=[0.0, 0.0, 0.0, 0.0, 0.0],
+        )
+        incoming = _mk_player(16, 1, 4.4, 49, 16, "FitKeeper", xmins=88, horizon=5)
+        pool = squad + [incoming]
+        ids = [p["id"] for p in squad]
+        pby = {p["id"]: p for p in pool}
+        self.assertTrue(vortex_agent.starter_gk_unreliable(squad[0], 0))
+        self.assertTrue(vortex_agent.backup_gk_transfer_allowed(ids, 2, 16, pby, wi=0, bb_horizon=False))
+        out = vortex_agent.plan_multi_gw_transfers(
+            pool, ids, bank=15, horizon=5, ft_start=1, max_hits=0,
+            search_horizon=5, ev_mode=True, top_k=1, min_xmins=0,
+        )
+        bought = {m["in_id"] for wk in (out.get("moves") or []) for m in (wk.get("moves") or [])}
+        self.assertIn(16, bought)
+
+    def test_bench_boost_horizon_allows_backup_gk_upgrade(self):
+        squad = _legal_squad(4)
+        incoming = _mk_player(16, 1, 4.8, 50, 16, "BoostKeeper", xmins=90, horizon=4)
+        pool = squad + [incoming]
+        ids = [p["id"] for p in squad]
+        pby = {p["id"]: p for p in pool}
+        self.assertTrue(
+            vortex_agent.backup_gk_transfer_allowed(ids, 2, 16, pby, wi=0, chip="BB", bb_horizon=True)
+        )
+
+    def test_backup_gk_downgrade_remains_available_as_funder(self):
+        squad = _legal_squad(4)
+        cheaper = _mk_player(16, 1, 1.0, 39, 16, "CheaperBench", xmins=10, horizon=4)
+        pool = squad + [cheaper]
+        ids = [p["id"] for p in squad]
+        self.assertTrue(
+            vortex_agent.backup_gk_transfer_allowed(ids, 2, 16, {p["id"]: p for p in pool}, wi=0)
+        )
+
+    def test_anti_churn_blocks_quick_resale_and_buyback(self):
+        squad = _legal_squad(8)
+        squad[2] = _mk_player(3, 2, 2.4, 45, 3, "WeakDef", horizon=8)
+        first = _mk_player(20, 2, 4.6, 45, 16, "TempDef", w_pts=[5.0, 4.8, 2.4, 2.3, 2.2, 2.2, 2.1, 5.2])
+        second = _mk_player(21, 2, 4.7, 50, 17, "SpikeDef", w_pts=[2.6, 2.7, 5.3, 5.1, 2.8, 2.7, 2.6, 2.6])
+        pool = squad + [first, second]
+        ids = [p["id"] for p in squad]
+        out = vortex_agent.plan_multi_gw_transfers(
+            pool, ids, bank=10, horizon=8, ft_start=1, max_hits=0,
+            search_horizon=8, ev_mode=True, top_k=3, min_xmins=55,
+        )
+        self.assertNotIn("error", out)
+        watched = {20, 21}
+        for plan in [out] + list(out.get("top_plans") or []):
+            bought_at = {}
+            sold_at = {}
+            for week in plan.get("moves") or []:
+                wi = int(week.get("gw_offset") or 0)
+                for mv in week.get("moves") or []:
+                    oid, iid = int(mv["out_id"]), int(mv["in_id"])
+                    if oid in watched and oid in bought_at and 1 <= (wi - bought_at[oid]) <= 3:
+                        sold_player = next(p for p in pool if p["id"] == oid)
+                        waived = (
+                            vortex_agent.player_availability_shock(sold_player, wi)
+                            or vortex_agent._week_xmins(sold_player, wi) < 45.0
+                        )
+                        self.assertTrue(
+                            waived,
+                            f"sold recently bought player {oid} in plan {plan.get('moves')}",
+                        )
+                    if iid in watched and iid in sold_at and (wi - sold_at[iid]) <= vortex_agent.BUYBACK_WINDOW:
+                        self.fail(f"bought back {iid} within {vortex_agent.BUYBACK_WINDOW} GWs: {plan.get('moves')}")
+                    bought_at[iid] = wi
+                    sold_at[oid] = wi
+        self.assertGreaterEqual(vortex_agent.recent_buy_sell_penalty(2), 2.5)
+        self.assertGreaterEqual(vortex_agent.BUYBACK_PENALTY, 2.5)
+
+    def test_injury_waives_recent_buy_sell_penalty_signal(self):
+        injured = _mk_player(20, 2, 0.4, 45, 16, "NowInjured", xmins=0, horizon=3, status="i", chance=0)
+        self.assertTrue(vortex_agent.player_availability_shock(injured, 0))
+        fit = _mk_player(21, 2, 4.5, 50, 17, "StillFit", xmins=88, horizon=3)
+        self.assertFalse(vortex_agent.player_availability_shock(fit, 0))
+
+    def test_plan_cards_sort_by_displayed_score_and_delta_vs_plan_1(self):
+        squad, pool = _build_fixture_pool()
+        ids = [p["id"] for p in squad]
+        extra = [
+            _mk_player(20, 4, 4.4, 60, 18, "FwdAlt", horizon=5),
+            _mk_player(21, 3, 5.5, 70, 19, "MidGood", horizon=5),
+            _mk_player(22, 2, 4.6, 50, 20, "DefUp", horizon=5),
+        ]
+        # Keep original 5-week fixture weeks; pad helper players to 5 GWs.
+        pool = pool + extra
+        with patch.object(app, "planner_source_pool", new_callable=AsyncMock, return_value=(pool, 17, 5, {})), \
+             patch.object(app.vortex_agent, "build_eo_map", return_value={"eo": {}, "source": "missing"}):
+            result = asyncio.run(app.planner_paths({
+                "ids": ids,
+                "bank": 20,
+                "horizon": 5,
+                "free_transfers": 1,
+                "custom_solver": {
+                    "solver_mode": "ev",
+                    "max_hits": 0,
+                    "min_xmins": 55,
+                    "search_horizon": 5,
+                    "rank_mode": "protect",
+                    "gamma": 0.90,
+                    "hit_value": 4,
+                },
+            }))
+        self.assertTrue(result["ok"])
+        top_plans = [p for p in result["paths"] if p.get("is_top_plan")]
+        self.assertGreaterEqual(len(top_plans), 2)
+        scores = [float(p["horizon_score"]) for p in top_plans]
+        self.assertEqual(scores, sorted(scores, reverse=True))
+        self.assertEqual(top_plans[0]["plan_code"], "PLAN_01")
+        self.assertEqual(top_plans[0]["label"], "Plan 1")
+        self.assertEqual(top_plans[0]["delta_best"], 0.0)
+        best = scores[0]
+        for idx, plan in enumerate(top_plans):
+            self.assertEqual(plan["plan_rank"], idx + 1)
+            self.assertEqual(plan["plan_code"], f"PLAN_{idx + 1:02d}")
+            self.assertEqual(plan["delta_best"], round(float(plan["horizon_score"]) - best, 2))
+            self.assertLessEqual(plan["delta_best"], 0.0)
+        ranked = vortex_agent.sort_plans_by_displayed_score(
+            [{"score": 654.2, "decayed_objective": 10}, {"score": 654.3, "decayed_objective": 9}, {"score": 653.9, "decayed_objective": 8}]
+        )
+        self.assertEqual([p["score"] for p in ranked], [654.3, 654.2, 653.9])
+        self.assertEqual([p["delta_best"] for p in ranked], [0.0, -0.1, -0.4])
+        self.assertEqual([p["plan_rank"] for p in ranked], [1, 2, 3])
+
+
 if __name__ == "__main__":
     unittest.main()

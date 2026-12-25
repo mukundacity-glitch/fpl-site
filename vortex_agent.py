@@ -1776,6 +1776,201 @@ def _player_app_prob(p: dict[str, Any], wi: int) -> float:
     return minutes_distribution(p, wi)["p_play"]
 
 
+CHEAP_BENCH_GK_TENTHS = 40
+STARTER_GK_NAILED_XMINS = 75.0
+STARTER_GK_LOW_XMINS = 60.0
+STARTER_GK_LOW_PLAY = 0.70
+SELL_RECENT_BUY_PENALTY = {1: 3.4, 2: 2.8, 3: 2.2}
+BUYBACK_WINDOW = 6
+BUYBACK_PENALTY = 3.0
+BENCH_GK_SPEND_PENALTY_PER_TENTH = 0.06
+
+
+def _week_row(player: dict[str, Any], wi: int) -> dict[str, Any]:
+    weeks = player.get("weeks") or []
+    return weeks[wi] if 0 <= wi < len(weeks) else {}
+
+
+def _week_xmins(player: dict[str, Any], wi: int) -> float:
+    row = _week_row(player, wi)
+    raw = row.get("xmins") if row.get("xmins") is not None else player.get("xmins")
+    try:
+        return max(0.0, float(raw or 0.0))
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _week_xpts(player: dict[str, Any], wi: int) -> float:
+    row = _week_row(player, wi)
+    try:
+        return float(row.get("xpts") or 0.0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def player_availability_shock(player: dict[str, Any], wi: int = 0) -> bool:
+    """True when official status, chance, or minutes show a material availability drop."""
+    status = str(player.get("status") or "a").lower()
+    chance_raw = player.get("chance")
+    if chance_raw is None:
+        chance_raw = player.get("chance_of_playing_next_round")
+    if status in ("i", "s", "u", "n"):
+        return True
+    if chance_raw is not None:
+        try:
+            if float(chance_raw) <= 50.0:
+                return True
+        except (TypeError, ValueError):
+            pass
+    row = _week_row(player, wi)
+    cov = str(row.get("coverage") or "").lower()
+    xm = _week_xmins(player, wi)
+    xp = _week_xpts(player, wi)
+    return cov == "blank" or (xm <= 0.0 and xp <= 0.0)
+
+
+def starter_gk_unreliable(player: dict[str, Any], wi: int = 0) -> bool:
+    """Starting GK is injured, suspended, blank, or no longer a nailed starter."""
+    if player_availability_shock(player, wi):
+        return True
+    if _week_xmins(player, wi) < STARTER_GK_LOW_XMINS:
+        return True
+    return _player_app_prob(player, wi) < STARTER_GK_LOW_PLAY
+
+
+def squad_goalkeeper_ids(ids: list[int] | tuple[int, ...], pby: dict[int, dict[str, Any]]) -> list[int]:
+    return [int(i) for i in ids if int((pby.get(int(i)) or {}).get("element_type") or 0) == 1]
+
+
+def identify_starting_gk_id(ids: list[int] | tuple[int, ...], pby: dict[int, dict[str, Any]], wi: int = 0) -> int | None:
+    """Starting keeper is the available owned GK with the stronger minutes profile."""
+    gks = squad_goalkeeper_ids(ids, pby)
+    if not gks:
+        return None
+    return max(
+        gks,
+        key=lambda i: (
+            0 if player_availability_shock(pby[i], wi) else 1,
+            _week_xmins(pby[i], wi),
+            _week_xpts(pby[i], wi),
+            _player_app_prob(pby[i], wi),
+            -int(pby[i].get("price_tenths") or 0),
+            -i,
+        ),
+    )
+
+
+def identify_backup_gk_id(ids: list[int] | tuple[int, ...], pby: dict[int, dict[str, Any]], wi: int = 0) -> int | None:
+    """Backup slot is the owned keeper who is not the identified starter."""
+    gks = squad_goalkeeper_ids(ids, pby)
+    if not gks:
+        return None
+    if len(gks) == 1:
+        return gks[0]
+    starter = identify_starting_gk_id(ids, pby, wi)
+    backups = [i for i in gks if i != starter]
+    return backups[0] if backups else gks[0]
+
+
+def bench_boost_in_horizon(chip_by_gw: dict[int, str] | None) -> bool:
+    return any(str(code).upper() == "BB" for code in (chip_by_gw or {}).values())
+
+
+def backup_gk_transfer_allowed(
+    ids: list[int] | tuple[int, ...],
+    out_id: int,
+    in_id: int,
+    pby: dict[int, dict[str, Any]],
+    wi: int = 0,
+    chip: str = "",
+    bb_horizon: bool = False,
+) -> bool:
+    """Allow a backup-GK transfer only for BB, an unreliable starter, or a budget-freeing downgrade."""
+    out_p = pby.get(int(out_id))
+    in_p = pby.get(int(in_id))
+    if not out_p or not in_p:
+        return True
+    if int(out_p.get("element_type") or 0) != 1 or int(in_p.get("element_type") or 0) != 1:
+        return True
+    if str(chip or "").upper() in ("WC", "FH"):
+        return True
+    if bb_horizon or str(chip or "").upper() == "BB":
+        return True
+    starter_id = identify_starting_gk_id(ids, pby, wi)
+    starter = pby.get(int(starter_id)) if starter_id is not None else None
+    if starter is None or starter_gk_unreliable(starter, wi):
+        return True
+    backup = identify_backup_gk_id(ids, pby, wi)
+    out_price = int(out_p.get("price_tenths") or 0)
+    in_price = int(in_p.get("price_tenths") or 0)
+    # With a nailed starter, only a backup downgrade may free cash for an outfield upgrade.
+    return backup is not None and int(out_id) == int(backup) and in_price < out_price
+
+
+def bench_gk_spend_penalty(
+    ids: list[int] | tuple[int, ...],
+    pby: dict[int, dict[str, Any]],
+    wi: int = 0,
+    chip: str = "",
+) -> float:
+    """Opportunity-cost penalty for parking more than £4.0m on a non-BB bench keeper."""
+    if str(chip or "").upper() == "BB":
+        return 0.0
+    backup = identify_backup_gk_id(ids, pby, wi)
+    if backup is None:
+        return 0.0
+    extra = max(0, int(pby[backup].get("price_tenths") or 0) - CHEAP_BENCH_GK_TENTHS)
+    return extra * BENCH_GK_SPEND_PENALTY_PER_TENTH
+
+
+def bench_weighted_gk_horizon_gain(
+    out_id: int,
+    in_id: int,
+    starter: dict[str, Any],
+    pby: dict[int, dict[str, Any]],
+    wi: int,
+    horizon: int,
+    gamma: float,
+    adj_week_vals: dict[int, list[float]],
+) -> float:
+    """Value a backup GK only through P(starting GK does not play)."""
+    gain = 0.0
+    for w in range(wi, horizon):
+        p0 = max(0.0, 1.0 - _player_app_prob(starter, w))
+        gain += (float(gamma) ** (w - wi)) * p0 * (adj_week_vals[in_id][w] - adj_week_vals[out_id][w])
+    return gain
+
+
+def recent_buy_sell_penalty(weeks_held: int) -> float:
+    held = int(weeks_held)
+    if held <= 0:
+        return SELL_RECENT_BUY_PENALTY[1]
+    return float(SELL_RECENT_BUY_PENALTY.get(held, 0.0))
+
+
+def sort_plans_by_displayed_score(plans: list[dict[str, Any]], score_key: str = "score") -> list[dict[str, Any]]:
+    """Return plans strictly descending by the displayed final score."""
+    def _displayed(plan: dict[str, Any]) -> float:
+        raw = plan.get(score_key)
+        if raw is None:
+            raw = plan.get("horizon_score")
+        return round(float(raw or 0.0), 2)
+
+    ranked = sorted(
+        plans,
+        key=lambda p: (_displayed(p), float(p.get("decayed_objective") or 0.0)),
+        reverse=True,
+    )
+    best = _displayed(ranked[0]) if ranked else 0.0
+    labelled = []
+    for idx, plan in enumerate(ranked):
+        row = dict(plan)
+        row["plan_rank"] = idx + 1
+        row["delta_best"] = round(_displayed(row) - best, 2)
+        labelled.append(row)
+    return labelled
+
+
 def counted_xi_eval(
     squad: list[dict[str, Any]],
     wi: int,
@@ -1990,6 +2185,7 @@ def plan_multi_gw_transfers(
                 chip_by_gw[gwi] = ncode
         except (TypeError, ValueError):
             continue
+    bb_horizon = bench_boost_in_horizon(chip_by_gw)
 
     if eo_map is None:
         eo_map = build_eo_map(pool)["eo"]
@@ -2131,10 +2327,10 @@ def plan_multi_gw_transfers(
             tot_r = sum(x[1] for x in xi) + sum(x[1] for x in bench_all) + cap_r[1] + (1.0 - p_cap) * vice_r[1]
             tot_u = sum(x[0] for x in xi) + sum(x[0] for x in bench_all) + cap_r[0] + (1.0 - p_cap) * vice_r[0]
             return tot_r, tot_u
-        # GK autosub
+        # Bench GK EV is starter non-appearance times backup appearance and points.
         gk_miss = 1.0 - gk0[2]
-        gk_sub_r = gk_miss * gk[1][1] if len(gk) > 1 else 0.0
-        gk_sub_u = gk_miss * gk[1][0] if len(gk) > 1 else 0.0
+        gk_sub_r = gk_miss * gk[1][2] * gk[1][1] if len(gk) > 1 else 0.0
+        gk_sub_u = gk_miss * gk[1][2] * gk[1][0] if len(gk) > 1 else 0.0
         # Outfield autosub respecting 3/2/1 floors
         miss_flex = 0.0
         miss_same = {2: 0.0, 3: 0.0, 4: 0.0}
@@ -2227,7 +2423,19 @@ def plan_multi_gw_transfers(
             owned = set(ids)
             club_counts = Counter(int(pby[i]["team_id"]) for i in ids)
             legal_start = squad_ok(ids)
-            recent_sold = {pid: gw_s for pid, gw_s in sold_hist if (wi - gw_s) <= 4}
+            recent_sold: dict[int, int] = {}
+            recent_bought: dict[int, int] = {}
+            for ev in sold_hist:
+                if len(ev) == 2:
+                    pid_h, gw_h = int(ev[0]), int(ev[1])
+                    kind_h = "sold"
+                else:
+                    pid_h, gw_h, kind_h = int(ev[0]), int(ev[1]), str(ev[2])
+                age = wi - gw_h
+                if kind_h == "sold" and age <= BUYBACK_WINDOW:
+                    recent_sold[pid_h] = gw_h
+                elif kind_h == "bought" and 1 <= age <= 3:
+                    recent_bought[pid_h] = gw_h
 
             options: list[tuple[list[int], int, list[dict[str, int]]]] = [(ids, bnk, list(forced_applied))]
 
@@ -2254,7 +2462,16 @@ def plan_multi_gw_transfers(
                         new_ids = [in_id if x == out_id else x for x in ids]
                         if not legal_start and not squad_ok(new_ids):
                             continue
+                        if not backup_gk_transfer_allowed(ids, out_id, in_id, pby, wi, active_chip, bb_horizon):
+                            continue
                         gain = decayed_rem_vals[in_id][wi] - decayed_rem_vals[out_id][wi] + sell_bonus
+                        if p_pos_map[out_id] == 1:
+                            backup_id = identify_backup_gk_id(ids, pby, wi)
+                            starter_id = identify_starting_gk_id(ids, pby, wi)
+                            if backup_id == out_id and starter_id is not None and not bb_horizon and active_chip != "BB":
+                                gain = bench_weighted_gk_horizon_gain(
+                                    out_id, in_id, pby[starter_id], pby, wi, horizon, gamma, adj_week_vals,
+                                ) + sell_bonus
                         freed = out_sale - int(inp["price_tenths"])
                         row_s = (gain, freed, new_ids, nb, [{"out": out_id, "in": in_id}])
                         singles.append(row_s)
@@ -2403,6 +2620,12 @@ def plan_multi_gw_transfers(
 
             seen_opt: set[tuple[tuple[int, ...], int]] = set()
             for ni, nb, mv in options:
+                if mv and not chip_free_transfers:
+                    if any(
+                        not backup_gk_transfer_allowed(ids, int(mm["out"]), int(mm["in"]), pby, wi, active_chip, bb_horizon)
+                        for mm in mv
+                    ):
+                        continue
                 skey = tuple(sorted(ni))
                 opt_k = (skey, nb)
                 if opt_k in seen_opt:
@@ -2442,16 +2665,24 @@ def plan_multi_gw_transfers(
                     opt_pen = ft_option_cost(ft, ntr, wi, gamma=gamma, ft_hurdle_mult=ft_hurdle_mult)
 
                 rev_pen = 0.0
+                churn_disc = max(disc, 0.85)
                 new_sale = dict(sale_map)
                 new_hist = list(sold_hist)
                 mv_named = []
                 for mm in mv:
                     oi, ii = mm["out"], mm["in"]
                     if ii in recent_sold:
-                        rev_pen += 2.5 * disc
+                        sold_age = wi - recent_sold[ii]
+                        if sold_age <= BUYBACK_WINDOW:
+                            rev_pen += BUYBACK_PENALTY * churn_disc
+                    if oi in recent_bought:
+                        held = wi - recent_bought[oi]
+                        if not player_availability_shock(pby[oi], wi) and _week_xmins(pby[oi], wi) >= 45.0:
+                            rev_pen += recent_buy_sell_penalty(held) * churn_disc
                     new_sale.pop(oi, None)
                     new_sale[ii] = int(pby[ii]["price_tenths"])
-                    new_hist.append((oi, wi))
+                    new_hist.append((oi, wi, "sold"))
+                    new_hist.append((ii, wi, "bought"))
                     mv_named.append({"out_id": oi, "out": pby[oi]["name"], "in_id": ii, "in": pby[ii]["name"]})
 
                 # Penalize retaining any player flagged in force_sell_ids after transfer window opens.
@@ -2480,7 +2711,11 @@ def plan_multi_gw_transfers(
                 if ev_mode and wi < horizon - 1 and disruption_prob > 0.0:
                     recourse_flex = disc * disruption_prob * (ft_value / 1.75) * (0.55 * min(nft, 3) + 0.25 * max(0, min(nft, 5) - 3))
 
-                nd_obj = d_obj + disc * pts_u + recourse_flex - opt_pen - rev_pen - sell_pen
+                gk_spend_pen = 0.0
+                if not chip_free_transfers and active_chip != "BB":
+                    gk_spend_pen = disc * bench_gk_spend_penalty(list(skey), pby, wi, active_chip)
+
+                nd_obj = d_obj + disc * pts_u + recourse_flex - opt_pen - rev_pen - sell_pen - gk_spend_pen
                 nr_cum = r_cum + pts_raw
 
                 # Terminal FT flexibility value scaled by user FT value & disruption level.
@@ -2503,7 +2738,7 @@ def plan_multi_gw_transfers(
                     next_bank,
                     nft,
                     next_sale_t,
-                    tuple(new_hist[-12:]),
+                    tuple(new_hist[-24:]),
                     moves + [{
                         "gw_offset": wi,
                         "gw": gw_num,
@@ -2613,7 +2848,15 @@ def plan_multi_gw_transfers(
                     continue
                 seen_sched.add(ssig)
                 picked.append(st)
-        out["top_plans"] = [_pack_state(st, with_mc=(idx < 3)) for idx, st in enumerate(picked)]
+        packed = [_pack_state(st, with_mc=(idx < 3)) for idx, st in enumerate(picked)]
+        packed = sort_plans_by_displayed_score(packed, score_key="score")
+        out["top_plans"] = packed
+        if packed:
+            out["score"] = packed[0]["score"]
+            out["decayed_objective"] = packed[0].get("decayed_objective", out.get("decayed_objective"))
+            out["moves"] = packed[0].get("moves", out.get("moves"))
+            out["final_ids"] = packed[0].get("final_ids", out.get("final_ids"))
+            out["final_squad_ids"] = packed[0].get("final_squad_ids", out.get("final_squad_ids"))
         if chip_by_gw:
             rev_chip = {code: gwi for gwi, code in chip_by_gw.items()}
             for tp in out["top_plans"]:
@@ -2842,7 +3085,7 @@ def plan_with_auto_chips(
     if not all_plans:
         return {"error": "Auto-chip optimization produced no valid plans."}
 
-    all_plans.sort(key=lambda x: (float(x.get("score") or 0.0), float(x.get("decayed_objective") or 0.0)), reverse=True)
+    all_plans = sort_plans_by_displayed_score(all_plans, score_key="score")
     picked: list[dict[str, Any]] = []
     seen_sigs: set[tuple[Any, ...]] = set()
     for p_item in all_plans:
@@ -2887,6 +3130,7 @@ def evaluate_path_counterfactuals(
     horizon = len(weeks_data)
     ids = [int(i) for i in initial_ids if int(i) in pby]
     recent_sold: dict[int, int] = {}
+    bought_hist: dict[int, int] = {}
     rev_count = 0
     total_dec_val = 0.0
 
@@ -2912,11 +3156,17 @@ def evaluate_path_counterfactuals(
             ids = post_ids
             continue
 
-        rev_here = any(int(t["in_id"]) in recent_sold and (wi - recent_sold[int(t["in_id"])]) <= 4 for t in transfers)
+        recent_bought = {pid: gw_b for pid, gw_b in bought_hist.items() if 1 <= (wi - gw_b) <= 3}
+        rev_here = any(
+            (int(t["in_id"]) in recent_sold and (wi - recent_sold[int(t["in_id"])]) <= BUYBACK_WINDOW)
+            or (int(t["out_id"]) in recent_bought)
+            for t in transfers
+        )
         if rev_here:
             rev_count += 1
         for t in transfers:
             recent_sold[int(t["out_id"])] = wi
+            bought_hist[int(t["in_id"])] = wi
 
         pre_sq = [pby[i] for i in pre_ids if i in pby]
         post_sq = [pby[i] for i in post_ids if i in pby]

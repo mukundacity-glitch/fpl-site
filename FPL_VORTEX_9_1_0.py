@@ -1061,16 +1061,11 @@ async def planner_paths(data: dict, report=None) -> dict:
         p["horizon_std"] = hmc["std"]
 
     def _plan_sort_key(p):
-        hmc = p.get("horizon_mc") or {}
         hs = float(p.get("horizon_score") or 0.0)
-        if c_rmode == "protect":
-            return (round(hs + 0.12 * float(hmc.get("cvar20") or hs), 2), float(p.get("decayed_objective") or 0.0))
-        if c_rmode == "chase":
-            return (round(hs + 0.08 * float(hmc.get("p90") or hs), 2), float(p.get("decayed_objective") or 0.0))
         return (round(hs, 2), float(p.get("decayed_objective") or 0.0))
 
     plan_paths.sort(key=_plan_sort_key, reverse=True)
-    best_h = max((p["horizon_score"] for p in plan_paths), default=base["horizon_score"])
+    best_h = float(plan_paths[0]["horizon_score"]) if plan_paths else float(base.get("horizon_score") or 0.0)
     for idx, p in enumerate(plan_paths):
         rank_num = idx + 1
         p["id"] = f"plan-{rank_num}"
@@ -1078,7 +1073,7 @@ async def planner_paths(data: dict, report=None) -> dict:
         p["plan_code"] = f"PLAN_{rank_num:02d}"
         p["plan_rank"] = rank_num
         p["is_top_plan"] = True
-        p["delta_best"] = round(p["horizon_score"] - best_h, 2)
+        p["delta_best"] = round(float(p["horizon_score"]) - best_h, 2)
     paths = [base] + plan_paths
     if report:
         report(96, "Preparing multi-plan comparison and simulations")

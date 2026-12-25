@@ -107,3 +107,7 @@ Ported the `vercel-python-preview` optimizer math (autosub-aware scoring, joint 
 ## 2026-12-25 — Serve verified published FPL Data tables on main
 
 Website forecasts now open the SHA-256-verified `MY-FPL-DATA` edition (`current-predictions.json.gz`, `receipt.json`, `scenarios.json`) and read `player_gameweek`, `player_fixture`, `player_horizon`, and `team_fixture` directly. A stale `vortex_math` package pin is no longer required, so Vercel can serve player projections and FDR after `MY-FPL-DATA` auto-updates. Live official injury/status overlays still apply. Aged verified editions and the bundled `data/fdr` export remain available with an explicit stale diagnostic.
+
+## 2026-12-25 — Multi-plan solver GK, churn, and plan-card ranking
+
+The `main` multi-plan EV solver now keeps a nailed starting keeper and cheap bench keeper unless Bench Boost is in the horizon, the starter is unavailable, or a backup-keeper downgrade funds an outfield move. Bench-keeper EV is weighted by starter non-appearance, with an opportunity-cost penalty above £4.0m. Recent buys and buy-backs carry a continuity penalty unless availability changes. Plan cards sort by displayed horizon score, with Plan 1 as the highest score and later deltas measured from Plan 1. UI, draft saving, EV parameters, and approved styling stay unchanged.
