@@ -41,6 +41,17 @@ _ENGINE_FILES = {
 }
 SOURCE_NAME = 'FPL Data'
 MAX_FORECAST_AGE = timedelta(hours=8)
+# Phase 2 editions are ~12 MB compressed / ~130 MB JSON. Keep generous headroom
+# while remaining bounded for Vercel Serverless Function memory and latency.
+MAX_FORECAST_COMPRESSED_BYTES = 50_000_000
+MAX_FORECAST_JSON_BYTES = 300_000_000
+MAX_ARCHIVE_COMPRESSED_BYTES = 16_000_000
+MAX_ARCHIVE_JSON_BYTES = 50_000_000
+MAX_SCENARIOS_BYTES = 16_000_000
+MAX_RECEIPT_BYTES = 128_000
+MAX_GITHUB_JSON_BYTES = 64_000
+MAX_GITHUB_COMMITS_BYTES = 512_000
+FALLBACK_COMMIT_LIMIT = 12
 LAST_GOOD_CANDIDATE = None
 LAST_GOOD_TEAM = None
 LAST_GOOD_CANDIDATE_INPUTS = None
@@ -211,14 +222,14 @@ def load_scenarios(source_ref, fetch=_get):
         return None
     url = 'https://raw.githubusercontent.com/' + REPOSITORY + '/' + source_ref + '/' + SCENARIOS
     try:
-        return validate_scenarios(_json(fetch(url, 8_000_000), 8_000_000))
+        return validate_scenarios(_json(fetch(url, MAX_SCENARIOS_BYTES), MAX_SCENARIOS_BYTES))
     except (OSError, ValueError, TypeError, KeyError):
         return None
 
 def published_player_rows(forecast):
     """Index published player-gameweek rows when the forecast document contains them."""
     try:
-        doc = _json(_decompressed(forecast, 100_000_000), 100_000_000)
+        doc = _json(_decompressed(forecast, MAX_FORECAST_JSON_BYTES), MAX_FORECAST_JSON_BYTES)
     except (OSError, ValueError, TypeError, KeyError):
         return {}
     rows = ((doc.get('tables') or {}).get('player_gameweek')) or []
@@ -233,21 +244,54 @@ def fetch_inputs_at(sha, fetch=_get, *, include_archive=True):
     if not re.fullmatch(r'[0-9a-f]{40}', sha or ''):
         raise ValueError('Invalid canonical Git ref')
     base = 'https://raw.githubusercontent.com/' + REPOSITORY + '/' + sha + '/'
-    result = dict(source_ref=sha, forecast=fetch(base+FORECAST, 20_000_000),
-                  forecast_receipt=_json(fetch(base+FORECAST_RECEIPT, 128_000), 128_000))
+    result = dict(source_ref=sha, forecast=fetch(base+FORECAST, MAX_FORECAST_COMPRESSED_BYTES),
+                  forecast_receipt=_json(fetch(base+FORECAST_RECEIPT, MAX_RECEIPT_BYTES), MAX_RECEIPT_BYTES))
     if include_archive and not result['forecast_receipt'].get('planning_history'):
-        result.update(archive=fetch(base+ARCHIVE, 8_000_000),
-                      archive_receipt=_json(fetch(base+ARCHIVE_RECEIPT, 128_000), 128_000))
+        result.update(archive=fetch(base+ARCHIVE, MAX_ARCHIVE_COMPRESSED_BYTES),
+                      archive_receipt=_json(fetch(base+ARCHIVE_RECEIPT, MAX_RECEIPT_BYTES), MAX_RECEIPT_BYTES))
     return result
 
 
 def fetch_inputs(fetch=_get, *, include_archive=True):
     """Resolve one hub commit; fetch player history only for player replay."""
-    ref = _json(fetch('https://api.github.com/repos/' + REPOSITORY + '/git/ref/heads/main', 64_000), 64_000)
+    ref = _json(fetch('https://api.github.com/repos/' + REPOSITORY + '/git/ref/heads/main', MAX_GITHUB_JSON_BYTES), MAX_GITHUB_JSON_BYTES)
     sha = ref['object']['sha']
     if ref['ref'] != 'refs/heads/main' or ref['object']['type'] != 'commit' or not re.fullmatch(r'[0-9a-f]{40}', sha):
         raise ValueError('Invalid canonical Git ref')
     return fetch_inputs_at(sha, fetch, include_archive=include_archive)
+
+
+def recent_main_commits(fetch=_get, *, limit=FALLBACK_COMMIT_LIMIT):
+    """Return a bounded list of recent MY-FPL-DATA main commit SHAs."""
+    count = FALLBACK_COMMIT_LIMIT if limit is None else int(limit)
+    count = min(max(count, 1), FALLBACK_COMMIT_LIMIT)
+    url = ('https://api.github.com/repos/' + REPOSITORY +
+           '/commits?sha=main&per_page=' + str(count))
+    rows = _json(fetch(url, MAX_GITHUB_COMMITS_BYTES), MAX_GITHUB_COMMITS_BYTES)
+    if not isinstance(rows, list):
+        raise ValueError('Invalid canonical commit list')
+    found = []
+    for row in rows[:count]:
+        sha = row.get('sha') if isinstance(row, dict) else None
+        if re.fullmatch(r'[0-9a-f]{40}', sha or '') and sha not in found:
+            found.append(sha)
+    return found
+
+
+def iter_prior_main_inputs(fetch=_get, *, include_archive=True, skip=()):
+    """Yield immutable inputs from recent main commits, skipping already tried SHAs."""
+    skipped = {sha for sha in skip if sha}
+    try:
+        candidates = recent_main_commits(fetch)
+    except (OSError, ValueError, TypeError, KeyError):
+        return
+    for sha in candidates:
+        if sha in skipped:
+            continue
+        try:
+            yield fetch_inputs_at(sha, fetch, include_archive=include_archive)
+        except (OSError, ValueError, TypeError, KeyError, EditionUnavailable):
+            continue
 
 
 def _cache_root(kind):
@@ -545,10 +589,10 @@ def _edition_covers(doc, gameweek):
 
 
 def _forecast_document(forecast, receipt, source_ref, bootstrap, clock):
-    raw = _decompressed(forecast, 100_000_000)
+    raw = _decompressed(forecast, MAX_FORECAST_JSON_BYTES)
     if receipt['schema_version'] != 1 or receipt['scope'] != 'verified_live_draft_no_consumer_activation' or _digest(raw) != receipt['forecast_sha256']:
         raise EditionUnavailable('Invalid forecast receipt', code='RECEIPT_INVALID', source_ref=source_ref)
-    doc = _json(raw, 100_000_000)
+    doc = _json(raw, MAX_FORECAST_JSON_BYTES)
     meta = doc['metadata']
     keys = ('season', 'start_gameweek', 'through_gameweek', 'calculated_at', 'target_deadline', 'provider_commit', 'selected_math')
     if (meta['scope'] != 'fresh_draft_forecast_no_model_promotion' or any(meta[k] != receipt[k] for k in keys)
@@ -635,12 +679,14 @@ def _retain_team(edition, *, reason):
     return edition
 
 
-def current_team_edition(bootstrap, fixtures, *, now=None):
+def current_team_edition(bootstrap, fixtures, *, now=None, fetch=_get):
     global LAST_GOOD_TEAM, LAST_GOOD_TEAM_INPUTS
     with _TEAM_LOCK:
         errors = []
+        attempted = []
         try:
-            data = fetch_inputs(include_archive=False)
+            data = fetch_inputs(fetch, include_archive=False)
+            attempted.append(data.get('source_ref'))
             edition = open_team_edition(**data, bootstrap=bootstrap, fixtures=fixtures, now=now)
             LAST_GOOD_TEAM = edition
             LAST_GOOD_TEAM_INPUTS = data
@@ -659,6 +705,18 @@ def current_team_edition(bootstrap, fixtures, *, now=None):
                 errors.append(exc)
         if LAST_GOOD_TEAM is not None:
             return _retain_team(LAST_GOOD_TEAM, reason='A refresh failed. The last verified FPL Data team edition is retained with an explicit stale diagnostic.')
+        for data in iter_prior_main_inputs(fetch, include_archive=False, skip=attempted):
+            attempted.append(data.get('source_ref'))
+            try:
+                edition = open_team_edition(**data, bootstrap=bootstrap, fixtures=fixtures, now=now)
+                LAST_GOOD_TEAM = edition
+                LAST_GOOD_TEAM_INPUTS = data
+                persist_last_good('team', data)
+                return _retain_team(edition, reason='The latest FPL Data edition could not be loaded. A prior verified FPL Data team edition is retained with an explicit stale diagnostic.')
+            except (OSError, KeyError, ValueError, TypeError, OverflowError, ImportError, EditionUnavailable) as exc:
+                errors.append(exc)
+        if not errors:
+            raise EditionUnavailable('Canonical team forecast unavailable')
         exc = errors[0]
         if isinstance(exc, EditionUnavailable):
             raise exc
@@ -917,7 +975,7 @@ def open_candidate(*, forecast, forecast_receipt, source_ref, bootstrap, fixture
             archive_receipt = dict(archive_receipt)
             if archive_receipt.get('sha256') != _digest(archive):
                 raise EditionUnavailable('Archive/forecast receipt invalid', code='RECEIPT_INVALID', source_ref=source_ref)
-            archive_doc = _json(_decompressed(archive, 25_000_000), 25_000_000)
+            archive_doc = _json(_decompressed(archive, MAX_ARCHIVE_JSON_BYTES), MAX_ARCHIVE_JSON_BYTES)
             changed = _check_replay_identity(archive_doc, bootstrap, fixtures, gw, source_ref)
         if published_ready:
             bank = _open_published_bank(doc, forecast_receipt, gw)
@@ -948,7 +1006,7 @@ def open_candidate(*, forecast, forecast_receipt, source_ref, bootstrap, fixture
 
         archive_receipt = dict(archive_receipt)
         forecast_receipt = dict(forecast_receipt)
-        if len(archive)>8_000_000 or len(forecast)>20_000_000:
+        if len(archive)>MAX_ARCHIVE_COMPRESSED_BYTES or len(forecast)>MAX_FORECAST_COMPRESSED_BYTES:
             raise ValueError('Compressed input exceeds declared byte limit')
         review_complete = archive_receipt['review_complete']
         if (archive_receipt['complete'] is not True or type(review_complete) is not bool
@@ -957,7 +1015,7 @@ def open_candidate(*, forecast, forecast_receipt, source_ref, bootstrap, fixture
             raise EditionUnavailable('Archive/forecast receipt invalid', code='RECEIPT_INVALID', source_ref=source_ref)
         if archive_receipt['source_commit'] != forecast_receipt['provider_commit']:
             raise EditionUnavailable('Archive/forecast provider mismatch', code='PROVIDER_MISMATCH', source_ref=source_ref)
-        archive_doc = _json(_decompressed(archive, 25_000_000), 25_000_000)
+        archive_doc = _json(_decompressed(archive, MAX_ARCHIVE_JSON_BYTES), MAX_ARCHIVE_JSON_BYTES)
         captured=instant(archive_doc['source_snapshot_at'])
         if not captured<=now:
             raise EditionUnavailable('Settled archive snapshot stale',code='STALE_EDITION',source_ref=source_ref)
@@ -1020,8 +1078,8 @@ def _check_replay_identity(replay, bootstrap, fixtures, gameweek, source_ref):
                      if value != captured_availability[i])
 
 
-def _attach_published(edition, inputs):
-    object.__setattr__(edition, 'scenarios', load_scenarios(inputs['source_ref']))
+def _attach_published(edition, inputs, fetch=_get):
+    object.__setattr__(edition, 'scenarios', load_scenarios(inputs['source_ref'], fetch=fetch))
     object.__setattr__(edition, 'published_rows', published_player_rows(inputs['forecast']))
     return edition
 
@@ -1042,15 +1100,17 @@ def clear_published_cache():
     LAST_GOOD_TEAM_INPUTS = None
 
 
-def current_candidate(bootstrap, fixtures, *, now=None):
+def current_candidate(bootstrap, fixtures, *, now=None, fetch=_get):
     """Open the current FPL Data edition, retaining the last verified edition on a late refresh."""
     global LAST_GOOD_CANDIDATE, LAST_GOOD_CANDIDATE_INPUTS
     with _CANDIDATE_LOCK:
         errors = []
+        attempted = []
         try:
-            inputs = fetch_inputs()
+            inputs = fetch_inputs(fetch)
+            attempted.append(inputs.get('source_ref'))
             edition = open_candidate(**inputs,bootstrap=bootstrap,fixtures=fixtures,now=now)
-            _attach_published(edition, inputs)
+            _attach_published(edition, inputs, fetch=fetch)
             LAST_GOOD_CANDIDATE = edition
             LAST_GOOD_CANDIDATE_INPUTS = inputs
             persist_last_good('candidate', inputs)
@@ -1061,7 +1121,7 @@ def current_candidate(bootstrap, fixtures, *, now=None):
         if cached is not None:
             try:
                 edition = open_candidate(**cached,bootstrap=bootstrap,fixtures=fixtures,now=now)
-                _attach_published(edition, cached)
+                _attach_published(edition, cached, fetch=fetch)
                 LAST_GOOD_CANDIDATE = edition
                 LAST_GOOD_CANDIDATE_INPUTS = cached
                 return _retain_candidate(edition, bootstrap, reason='A refresh failed. The last verified FPL Data edition is retained with an explicit stale diagnostic.')
@@ -1069,6 +1129,17 @@ def current_candidate(bootstrap, fixtures, *, now=None):
                 errors.append(exc)
         if LAST_GOOD_CANDIDATE is not None:
             return _retain_candidate(LAST_GOOD_CANDIDATE, bootstrap, reason='A refresh failed. The last verified FPL Data edition is retained with an explicit stale diagnostic.')
+        for inputs in iter_prior_main_inputs(fetch, include_archive=True, skip=attempted):
+            attempted.append(inputs.get('source_ref'))
+            try:
+                edition = open_candidate(**inputs,bootstrap=bootstrap,fixtures=fixtures,now=now)
+                _attach_published(edition, inputs, fetch=fetch)
+                LAST_GOOD_CANDIDATE = edition
+                LAST_GOOD_CANDIDATE_INPUTS = inputs
+                persist_last_good('candidate', inputs)
+                return _retain_candidate(edition, bootstrap, reason='The latest FPL Data edition could not be loaded. A prior verified FPL Data edition is retained with an explicit stale diagnostic.')
+            except (OSError, KeyError, ValueError, TypeError, OverflowError, ImportError, EditionUnavailable) as exc:
+                errors.append(exc)
         if not errors:
             raise EditionUnavailable('FPL Data candidate unavailable')
         exc = errors[0]
