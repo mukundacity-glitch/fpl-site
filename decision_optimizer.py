@@ -1,8 +1,7 @@
-"""Deterministic, bounded whole-squad decision search on canonical xPts.
+"""Bounded whole-squad decision search on canonical FPL Data xPts.
 
-No predictive model, fabricated probability, or second availability adjustment.
-The canonical producer does not yet release validated joint outcome paths;
-decision risk is explicitly unavailable until such an edition is admitted.
+Autosub value uses released joint scenarios when present, otherwise coherent
+minutes-derived appearance scenarios. No second predictive model is introduced.
 """
 from collections import Counter
 from dataclasses import dataclass, replace
@@ -109,8 +108,115 @@ def paired_delta(action,roll,weights=None):
     return {"net_ev":fsum(x*m for x,m in zip(values,w)),"probability_beats_roll":fsum(m for x,m in zip(values,w) if x>0),
             "interval80":[q(.1),q(.9)],"scenario_count":len(values)}
 
-def select_counted_lineup(ids, position, points, minutes, chip="", manual=None):
-    """One deterministic legal XI/captain/bench rule for the search and UI."""
+def week_appearance(week):
+    """Appearance probability from FPL Data fixtures, else a coherent minutes map."""
+    fixtures=week.get("fixtures") or []
+    miss=1.0; seen=False
+    for fixture in fixtures:
+        p=fixture.get("appearance_probability")
+        if type(p) in (int,float) and isfinite(p):
+            miss*=1-min(1.0,max(0.0,float(p))); seen=True
+    if seen: return 1-miss
+    xmins=week.get("xmins")
+    if type(xmins) not in (int,float) or not isfinite(xmins) or xmins<=0: return 0.0
+    if xmins>=89: return 1.0
+    return min(1.0, float(xmins)/60.0)
+
+def week_zero_prob(week):
+    """P(M==0) from an FPL Data minutes distribution, else 1-appearance."""
+    dist=week.get("minutes_distribution") or week.get("minutes_pmf")
+    if isinstance(dist, dict):
+        for key in (0, "0", "m0", "zero"):
+            if key in dist and type(dist[key]) in (int, float) and isfinite(dist[key]):
+                return min(1.0, max(0.0, float(dist[key])))
+        zero=dist.get("p_zero", dist.get("zero_probability"))
+        if type(zero) in (int, float) and isfinite(zero):
+            return min(1.0, max(0.0, float(zero)))
+    if isinstance(dist, (list, tuple)) and dist and type(dist[0]) in (int, float):
+        return min(1.0, max(0.0, float(dist[0])))
+    return 1.0-week_appearance(week)
+
+def week_sixty_prob(week):
+    """P(M>=60) from FPL Data fixtures, else a coherent minutes map."""
+    fixtures=week.get("fixtures") or []
+    miss=1.0; seen=False
+    for fixture in fixtures:
+        p=fixture.get("sixty_probability")
+        if type(p) in (int, float) and isfinite(p):
+            miss*=1-min(1.0, max(0.0, float(p))); seen=True
+    if seen: return 1-miss
+    xmins=week.get("xmins")
+    if type(xmins) not in (int, float) or not isfinite(xmins) or xmins<=0: return 0.0
+    if xmins>=80: return min(1.0, 0.55+0.45*(float(xmins)-80)/10)
+    return min(1.0, max(0.0, float(xmins)/90.0))
+
+def bench_gk_expected_points(starter_zero, starter_sixty, bench_xpts):
+    """Bench GK EV is starter non-appearance times bench expected points."""
+    ev=max(0.0, starter_zero)*bench_xpts
+    if starter_sixty>0.85:
+        ev*=max(0.0, (1.0-starter_sixty)/0.15)
+    return ev
+
+def _conditional_points(points, appear):
+    return 0.0 if appear<=1e-12 else points/appear
+
+def _legal_partial(counts):
+    d,m,f=counts[2],counts[3],counts[4]
+    return 0<=d<=5 and 0<=m<=5 and 0<=f<=3 and d+m+f<=10
+
+def _legal_final(counts):
+    d,m,f=counts[2],counts[3],counts[4]
+    return 3<=d<=5 and 2<=m<=5 and 1<=f<=3 and d+m+f==10
+
+def expected_autosub_points(starters, bench, position, points, appear, zero=None, sixty=None):
+    """Expected autosub points from independent appearance and bench order."""
+    p={i:min(1.0,max(0.0,appear.get(i,1.0))) for i in list(starters)+list(bench)}
+    gk=next(i for i in starters if position[i]==1)
+    bench_gk=bench[0]
+    p0=(zero or {}).get(gk, 1-p[gk])
+    p60=(sixty or {}).get(gk, 0.0)
+    ev=bench_gk_expected_points(p0, p60, points[bench_gk])
+    out_starters=[i for i in starters if position[i]!=1]
+    out_bench=list(bench[1:])
+    dist={(0,0,0):1.0}
+    for i in out_starters:
+        nxt={}; pdnp=1-p[i]; pos=position[i]
+        for key,prob in dist.items():
+            nxt[key]=nxt.get(key,0.0)+prob*p[i]
+            dnp=(key[0]+(pos==2), key[1]+(pos==3), key[2]+(pos==4))
+            nxt[dnp]=nxt.get(dnp,0.0)+prob*pdnp
+        dist=nxt
+    start_counts=Counter(position[i] for i in starters)
+    n=len(out_bench)
+    for (dd,md,fd),prob in dist.items():
+        if prob<=1e-15: continue
+        remain={2:start_counts[2]-dd, 3:start_counts[3]-md, 4:start_counts[4]-fd}
+        for mask in range(1<<n):
+            bp=1.0; gained=0.0; counts=dict(remain)
+            for k,b in enumerate(out_bench):
+                plays=bool(mask&(1<<k))
+                bp*=p[b] if plays else (1-p[b])
+                if not plays or bp<=1e-15: continue
+                trial=dict(counts); trial[position[b]]=trial.get(position[b],0)+1
+                if _legal_partial(trial) and sum(trial[x] for x in (2,3,4))<=10:
+                    # Accept the substitute only when a legal final XI remains reachable.
+                    holes=10-sum(trial[x] for x in (2,3,4))
+                    if holes>=0 and trial[2]<=5 and trial[3]<=5 and trial[4]<=3:
+                        counts=trial
+                        gained+=_conditional_points(points[b], p[b])
+            if bp>1e-15: ev+=prob*bp*gained
+    return ev
+
+def captain_bonus_ev(captain, vice, points, appear, chip=""):
+    mult=2 if chip=="TC" else 1
+    pc=min(1.0,max(0.0,appear.get(captain,1.0)))
+    return (points[captain]+(1-pc)*points[vice])*mult
+
+def select_counted_lineup(ids, position, points, minutes, chip="", manual=None, appear=None, zero=None, sixty=None):
+    """One legal XI/captain/bench rule for the search and UI, with autosub EV."""
+    appear=appear or {i:1.0 if minutes[i]>=89 else (0.0 if minutes[i]<=0 else min(1.0, minutes[i]/60.0)) for i in ids}
+    zero=zero or {i:1.0-appear[i] for i in ids}
+    sixty=sixty or {i:0.0 if minutes[i]<60 else min(1.0, minutes[i]/90.0) for i in ids}
     groups={p:sorted((i for i in ids if position[i]==p),key=lambda i:(-points[i],-minutes[i],i)) for p in QUOTAS}
     if Counter(position[i] for i in ids)!=Counter(QUOTAS) or len(set(ids))!=15:raise ValueError("Invalid squad")
     def candidate(xi):
@@ -119,10 +225,12 @@ def select_counted_lineup(ids, position, points, minutes, chip="", manual=None):
         bench=[i for i in groups[1] if i not in xi]+sorted((i for i in ids if i not in xi and position[i]!=1),key=lambda i:(-points[i],-minutes[i],i))
         base=fsum(points[i] for i in xi)
         bench_points=fsum(points[i] for i in bench)
-        captain_bonus=points[cap]*(2 if chip=="TC" else 1)
+        captain_bonus=captain_bonus_ev(cap,vice,points,appear,chip)
+        autosub=0.0 if chip=="BB" else expected_autosub_points(xi,bench,position,points,appear,zero,sixty)
         bb=bench_points if chip=="BB" else 0.0
         return {"starters":xi,"bench":bench,"captain":cap,"vice":vice,"base_xi":base,"bench_points":bench_points,
-                "captain_bonus":captain_bonus,"autosub_ev":None,"bench_boost_points":bb,"score":base+captain_bonus+bb}
+                "captain_bonus":captain_bonus,"autosub_ev":autosub,"bench_boost_points":bb,
+                "score":(fsum(points[i] for i in ids) if chip=="BB" else base+autosub)+captain_bonus}
     if manual is not None:
         x=list(manual);c=Counter(position[i] for i in x)
         if len(x)!=11 or len(set(x))!=11 or not set(x)<=set(ids) or c[1]!=1 or not 3<=c[2]<=5 or not 2<=c[3]<=5 or not 1<=c[4]<=3:raise ValueError("Invalid manual XI")
@@ -133,10 +241,61 @@ def select_counted_lineup(ids, position, points, minutes, chip="", manual=None):
             f=10-d-m
             if not 1<=f<=3:continue
             x=groups[1][:1]+groups[2][:d]+groups[3][:m]+groups[4][:f]
-            # compare scores without computing full breakdown on every formation
-            val=fsum(points[i] for i in (ids if chip=="BB" else x))+max(points[i] for i in x)*(2 if chip=="TC" else 1)
+            row=candidate(x)
+            val=row["score"]
             if best is None or val>best[0]+1e-10:best=(val,x)
     return candidate(best[1])
+
+def _released_week_scenarios(players, wi):
+    rows=[]
+    lengths=set()
+    for p in players:
+        week=p["weeks"][wi]
+        scen=week.get("scenarios") or week.get("joint_scenarios")
+        if not scen: return None
+        lengths.add(len(scen)); rows.append((p["id"], scen))
+    if len(lengths)!=1: return None
+    n=lengths.pop()
+    out=[]
+    for k in range(n):
+        draw={}
+        for pid, scen in rows:
+            item=scen[k]
+            if isinstance(item, dict):
+                minutes, pts = item.get("minutes", item.get("mins")), item.get("points", item.get("pts"))
+            else:
+                minutes, pts = item[0], item[1]
+            draw[pid]=(int(minutes), float(pts))
+        out.append(draw)
+    return out
+
+def _unit(seed, sample, pid, gw):
+    x=((seed+1)*1000003 + sample*9176 + pid*131 + gw*17) & 0xFFFFFFFF
+    x ^= x >> 16; x = (x * 2246822519) & 0xFFFFFFFF
+    x ^= x >> 13; x = (x * 3266489917) & 0xFFFFFFFF
+    x ^= x >> 16
+    return (x % 1000000) / 1000000.0
+
+def minutes_week_scenarios(players, wi, samples=48, seed=17):
+    """Deterministic minutes-derived appearance scenarios for one gameweek."""
+    released=_released_week_scenarios(players, wi)
+    if released: return released, "fpl_data_joint_scenarios"
+    gw=players[0]["weeks"][wi]["gw"]
+    draws=[]
+    for s in range(samples):
+        draw={}
+        for p in players:
+            week=p["weeks"][wi]
+            appear=week_appearance(week)
+            plays=_unit(seed, s, p["id"], gw) < appear
+            if plays:
+                cond=_conditional_points(week["xpts"], appear if appear>1e-12 else 1.0)
+                mins=max(1, int(round(week["xmins"] or 1)))
+                draw[p["id"]]=(mins, cond)
+            else:
+                draw[p["id"]]=(0, 0.0)
+        draws.append(draw)
+    return draws, "minutes_derived_scenarios"
 
 def score_squad(squad,wi,scenarios=None,chip="",manual=None,noise=None):
     """Single scoring interface. Use released joint scenarios only when supplied.
@@ -148,11 +307,15 @@ def score_squad(squad,wi,scenarios=None,chip="",manual=None,noise=None):
     pos={i:players[i]["element_type"] for i in ids}
     pts={i:players[i]["weeks"][wi]["xpts"]*(noise or {}).get(i,1) for i in ids}
     mins={i:players[i]["weeks"][wi]["xmins"] for i in ids}
+    appear={i:week_appearance(players[i]["weeks"][wi]) for i in ids}
+    zero={i:week_zero_prob(players[i]["weeks"][wi]) for i in ids}
+    sixty={i:week_sixty_prob(players[i]["weeks"][wi]) for i in ids}
     if any(not isfinite(pts[i]) or not isfinite(mins[i]) for i in ids):raise ValueError("Invalid canonical score")
-    if scenarios is None:
-        result=select_counted_lineup(ids,pos,pts,mins,chip,manual)
+    released=_released_week_scenarios(squad, wi)
+    if scenarios is None and released is None:
+        result=select_counted_lineup(ids,pos,pts,mins,chip,manual,appear,zero,sixty)
     else:
-        result=optimize_scenario_lineup(ids,pos,scenarios,chip,manual)
+        result=optimize_scenario_lineup(ids,pos,scenarios or released,chip,manual)
     return result | {"starters":[players[i] for i in result["starters"]],"bench":[players[i] for i in result["bench"]],
                      "captain":players[result["captain"]],"vice":players[result["vice"]]}
 
@@ -163,12 +326,17 @@ class Policy:
         self.h=horizon
         self.gws=tuple(pool[0]["weeks"][i]["gw"] for i in range(horizon))
         if any(g!=self.gws[0]+i for i,g in enumerate(self.gws)):raise ValueError("Wrong gameweek alignment")
-        self.x={};self.m={};self.pos={};self.club={};self.cost={}
+        self.x={};self.m={};self.a={};self.z={};self.s60={};self.pos={};self.club={};self.cost={};self.own={}
         for pid,p in self.p.items():
             rows=p["weeks"][:horizon]
             if len(rows)!=horizon or any(w["gw"]!=self.gws[i] or w.get("coverage") not in ("complete","blank") or not isfinite(w["xpts"]) or not isfinite(w["xmins"]) for i,w in enumerate(rows)):raise ValueError("Incomplete projection")
             self.x[pid]=tuple(w["xpts"] for w in rows);self.m[pid]=tuple(w["xmins"] for w in rows)
+            self.a[pid]=tuple(week_appearance(w) for w in rows)
+            self.z[pid]=tuple(week_zero_prob(w) for w in rows)
+            self.s60[pid]=tuple(week_sixty_prob(w) for w in rows)
             self.pos[pid]=p["element_type"];self.club[pid]=p["team_id"];self.cost[pid]=p["price_tenths"]
+            own=p.get("selected_by_percent")
+            self.own[pid]=float(own) if type(own) in (int,float) and isfinite(own) else 0.0
         self.depth=min(horizon,max(1,horizon-2)) if depth is None else min(horizon,max(1,depth))
         if not 0<gamma<=1 or not isfinite(ft_value) or ft_value<0 or not isfinite(keeper_floor) or keeper_floor<0:raise ValueError("Invalid policy parameters")
         self.gamma=gamma;self.width=width;self.max_hits=max_hits
@@ -178,24 +346,53 @@ class Policy:
         self._targets=lru_cache(maxsize=4096)(self._target_uncached)
         self._draft=lru_cache(maxsize=512)(self._draft_uncached)
         self._pools={}
+        baseline=self._cheap_baseline()
         for wi in range(horizon):
             for pos in QUOTAS:
                 elig=[i for i in self.p if self.pos[i]==pos and any(m>0 for m in self.m[i][wi:])]
                 val=lambda i:fsum((gamma**k)*x for k,x in enumerate(self.x[i][wi:]))
-                top=sorted(elig,key=lambda i:(-val(i),self.cost[i],i))[:12]
-                cheap=sorted(elig,key=lambda i:(self.cost[i],-val(i),i))[:5]
+                marg=lambda i:self._marginal_gain(baseline,i,wi) if baseline else val(i)
+                top=sorted(elig,key=lambda i:(-marg(i),-val(i),self.cost[i],i))[:12]
+                cheap=sorted(elig,key=lambda i:(self.cost[i],-marg(i),i))[:5]
                 # Also keep the best two at every price, so a tight budget still sees mid-priced upgrades.
                 tiers={}
-                for i in sorted(elig,key=lambda i:(-val(i),i)):
+                for i in sorted(elig,key=lambda i:(-marg(i),-val(i),i)):
                     tier=tiers.setdefault(self.cost[i]//5,[])
                     if len(tier)<2:tier.append(i)
                 self._pools[wi,pos]=tuple(dict.fromkeys(top+cheap+[i for t in tiers.values() for i in t]))
+    def _cheap_baseline(self):
+        chosen=[]; clubs=Counter()
+        for pos,n in QUOTAS.items():
+            ranked=sorted((i for i in self.p if self.pos[i]==pos), key=lambda i:(self.cost[i], i))
+            for i in ranked:
+                if clubs[self.club[i]]<3:
+                    chosen.append(i); clubs[self.club[i]]+=1
+                    if sum(self.pos[x]==pos for x in chosen)==n: break
+        ids=tuple(sorted(chosen))
+        return ids if self.legal(ids) else None
+    def _marginal_gain(self, baseline, incoming, wi):
+        """Counted-squad gain from inserting a candidate into a legal baseline."""
+        if incoming in baseline: return 0.0
+        same=[i for i in baseline if self.pos[i]==self.pos[incoming]]
+        worst=min(same, key=lambda i:(fsum(self.x[i][wi:]), self.m[i][wi], i))
+        nxt=tuple(sorted(incoming if a==worst else a for a in baseline))
+        if not self.legal(nxt):
+            for out in sorted(same, key=lambda i:(fsum(self.x[i][wi:]), i)):
+                trial=tuple(sorted(incoming if a==out else a for a in baseline))
+                if self.legal(trial):
+                    nxt=trial; break
+            else:
+                return fsum(self.x[incoming][wi:])
+        return self._look(nxt, wi)-self._look(baseline, wi)
     def legal(self,ids):
         return len(ids)==15==len(set(ids)) and Counter(self.pos[i] for i in ids)==Counter(QUOTAS) and max(Counter(self.club[i] for i in ids).values())<=3
     def _score_uncached(self,ids,wi,chip=""):
         pts={i:self.x[i][wi] for i in ids}
         mins={i:self.m[i][wi] for i in ids}
-        return select_counted_lineup(ids,self.pos,pts,mins,chip)["score"]
+        appear={i:self.a[i][wi] for i in ids}
+        zero={i:self.z[i][wi] for i in ids}
+        sixty={i:self.s60[i][wi] for i in ids}
+        return select_counted_lineup(ids,self.pos,pts,mins,chip,appear=appear,zero=zero,sixty=sixty)["score"]
     def _look_uncached(self,ids,wi):
         return fsum(self.gamma**(j-wi)*self._score(ids,j,"") for j in range(wi,self.h))
     def _target_uncached(self,ids,wi):
@@ -227,6 +424,44 @@ class Policy:
         nxt=tuple(sorted(i if a==o else a for a in ids))
         gain=fsum(self._score(nxt,j)-self._score(ids,j) for j in range(wi,self.h))
         return gain+1e-8>=self.keeper_floor
+    def _bench_gk_budget_passes(self,ids,wi,subs):
+        """Block expensive bench-GK upgrades when the starter is nailed."""
+        if len(subs)!=1: return True
+        out,incoming=subs[0]
+        if self.pos[out]!=1: return True
+        lineup=select_counted_lineup(ids,self.pos,{i:self.x[i][wi] for i in ids},{i:self.m[i][wi] for i in ids},
+                                     appear={i:self.a[i][wi] for i in ids},
+                                     zero={i:self.z[i][wi] for i in ids},
+                                     sixty={i:self.s60[i][wi] for i in ids})
+        starter=lineup["starters"][0] if self.pos[lineup["starters"][0]]==1 else next(i for i in lineup["starters"] if self.pos[i]==1)
+        bench=lineup["bench"][0]
+        if out!=bench: return True
+        if self.cost[incoming]<=45 and self.cost[incoming]<=self.cost[out]+5: return True
+        if self.cost[incoming]<=40: return True
+        near=range(wi, min(wi+2, self.h))
+        starter_absent=any(self.m[starter][j]<60 or self.a[starter][j]<0.7 or self.x[starter][j]==0 for j in near)
+        blank_or_double=any(self.x[starter][j]==0 or self.m[starter][j]==0 for j in near)
+        if starter_absent or blank_or_double: return True
+        if self.s60[starter][wi]>0.85:
+            nxt=tuple(sorted(incoming if a==out else a for a in ids))
+            gain=self._score(nxt,wi)-self._score(ids,wi)
+            freed=self.cost[out]-self.cost[incoming]
+            # Require a clear counted EV edge after the extra bench spend.
+            return gain>=1.5 and freed>=0
+        return True
+    def bench_gk_move_flag(self, ids, wi, out, incoming):
+        lineup=select_counted_lineup(ids,self.pos,{i:self.x[i][wi] for i in ids},{i:self.m[i][wi] for i in ids},
+                                     appear={i:self.a[i][wi] for i in ids},
+                                     zero={i:self.z[i][wi] for i in ids},
+                                     sixty={i:self.s60[i][wi] for i in ids})
+        if self.pos[out]!=1 or out!=lineup["bench"][0] or self.cost[incoming]<=45:
+            return None
+        starter=next(i for i in lineup["starters"] if self.pos[i]==1)
+        ev=bench_gk_expected_points(self.z[starter][wi], self.s60[starter][wi], self.x[incoming][wi])
+        return {"out_id":out,"in_id":incoming,"bench_gk_ev":round(ev,3),
+                "freed_budget_tenths":self.cost[out]-self.cost[incoming],
+                "starter_sixty":round(self.s60[starter][wi],3),
+                "note":"Non-cheap bench goalkeeper move; value is starter non-appearance EV, not horizon xPts."}
     def _transition(self,s,wi,subs,chip=""):
         outs=[o for o,i in subs];ins=[i for o,i in subs]
         if len(set(outs))!=len(outs) or len(set(ins))!=len(ins) or any(o not in s.ids or i in s.ids or self.pos[o]!=self.pos[i] for o,i in subs):return None
@@ -239,6 +474,7 @@ class Policy:
         ids=tuple(sorted((set(s.ids)-set(outs))|set(ins)))
         if bank<0 or not self.legal(ids):return None
         if not chip and not self._keeper_floor_passes(s.ids,wi,subs):return None
+        if not chip and not self._bench_gk_budget_passes(s.ids,wi,subs):return None
         for o,i in subs:sale.pop(o);sale[i]=self.cost[i]
         hits=0 if chip in ("FH","WC") else max(0,len(subs)-s.ft)
         if hits>self.max_hits:return None
@@ -368,29 +604,77 @@ class Policy:
         for root,c in admissible.items():
             if root=="roll":continue
             margin=HIT_MARGIN if any(w["hits"] for w in c.moves) else FREE_MARGIN
-            if root=="chip" and (19 if half(self.gws[0])==1 else 38)>self.gws[-1]:continue
             if c.score-roll.score>=margin and (c.score>chosen.score+1e-8 if root=="chip" else value(c)>value(chosen)+1e-8):
                 chosen=c;choice=root
         best=admissible | {"no_hit":no_hit}
+        scenario=self._scenario_comparison(chosen, roll)
+        if choice!="roll" and scenario["probability_beats_roll"] is not None:
+            hit=any(w["hits"] for w in chosen.moves)
+            if scenario["probability_beats_roll"] < (.60 if hit else .55) or scenario["interval80"][0] <= 0:
+                chosen=roll; choice="roll"
+                scenario=self._scenario_comparison(chosen, roll)
         def view(s):
             return {"score":round(s.score,2),"bank":s.bank,"ft":s.ft,"moves":list(s.moves),"final_ids":list(s.ids)}
         decision={"verdict":choice.upper(),"net_ev":round(chosen.score-roll.score,2),
                   "roll_counterfactual":round(roll.score,2),"no_hit_counterfactual":round(no_hit.score,2),"bank_value_benchmark_per_million":0.1,"ft_opportunity_value":dynamic_ft,
                   "terminal_ft_delta":round(self.ft_value*(roll.ft-chosen.ft),2),
-                  "information_value":None,"information_note":"Future news value is not quantifiable without admitted scenario data; the roll continuation retains the decision option.", "probability_beats_roll":None,"interval80":None,
-                  "risk_data_status":"No approved joint outcome or rank cohort; deterministic counted-XI only.",
+                  "information_value":None,"information_note":"Future news value is not quantifiable without admitted scenario data; the roll continuation retains the decision option.",
+                  "probability_beats_roll":None if scenario["probability_beats_roll"] is None else round(scenario["probability_beats_roll"],4),
+                  "interval80":None if scenario["interval80"] is None else [round(scenario["interval80"][0],2), round(scenario["interval80"][1],2)],
+                  "rank_eo_delta":round(scenario.get("rank_eo_delta") or 0.0, 2),
+                  "eo_source":"official_fpl_ownership",
+                  "risk_data_status":scenario["risk_data_status"],
                   "terminal_ft_benchmark":self.ft_value,"terminal_ft_sensitivity":FT_SENSITIVITY,
                   "sensitivity_net_value":round(chosen.score-roll.score+FT_SENSITIVITY*(chosen.ft-roll.ft),2),
                   "chip_usage_status":"verified_input" if hist is not None else "unknown_chips_withheld",
                   "chip_expiry_gw":{"first":19,"second":38},"search_depth":self.depth,
                   "future_chip_note":"Future chip suggestions are provisional; no chip committed outside the verified expiry horizon.",
                   "keeper_floor_points":self.keeper_floor,"keeper_secure_minute_threshold":KEEPER_SECURE_MINUTES,
-                  "method":"bounded whole-squad rollout; common literal EV; terminal FT benchmark",
+                  "method":"bounded whole-squad rollout; autosub-aware counted EV; scenario roll comparison; terminal FT benchmark",
                   "explanation":"Roll has the highest defensible current action value." if choice=="roll" else "Action clears the predeclared margin against the optimized roll continuation."}
         return {"recommended":view(chosen),"roll":view(roll),"alternatives":{k:view(v) for k,v in best.items()},"decision":decision}
 
+    def _locked_plan(self, state):
+        plan=[]
+        for row in state.moves:
+            ids=tuple(row["squad_ids"]); wi=row["gw_offset"]
+            lineup=select_counted_lineup(ids,self.pos,{i:self.x[i][wi] for i in ids},{i:self.m[i][wi] for i in ids},
+                                         row.get("active_chip") or "", appear={i:self.a[i][wi] for i in ids},
+                                         zero={i:self.z[i][wi] for i in ids}, sixty={i:self.s60[i][wi] for i in ids})
+            plan.append({"gw":row["gw"],"starters":lineup["starters"],"bench":lineup["bench"],
+                         "captain_id":lineup["captain"],"vice_id":lineup["vice"],
+                         "hits":row["hits"],"active_chip":row.get("active_chip")})
+        return plan
 
-def sensitivity_search(engine,ids,bank,ft,sale_prices,used=None,progress=None):
+    def _scenario_comparison(self, action, roll):
+        players=list(self.p.values())
+        status="minutes_derived_scenarios"
+        paths=[]
+        try:
+            for wi in range(self.h):
+                draws, status_wi = minutes_week_scenarios(
+                    [{"id":p["id"],"weeks":p["weeks"]} for p in players], wi)
+                if status_wi=="fpl_data_joint_scenarios": status=status_wi
+                paths.append(draws)
+            n=min(len(p) for p in paths)
+            joint=[]
+            gws=list(self.gws)
+            for k in range(n):
+                joint.append({gws[wi]: paths[wi][k] for wi in range(self.h)})
+            compared=compare_locked_plans(self._locked_plan(action), self._locked_plan(roll), self.pos, joint)
+            eo=0.0
+            if action.moves and roll.moves:
+                a0=set(action.moves[0]["squad_ids"]); r0=set(roll.moves[0]["squad_ids"])
+                eo=fsum(self.own[i] for i in a0-r0)-fsum(self.own[i] for i in r0-a0)
+            compared["rank_eo_delta"]=eo
+            compared["risk_data_status"]=status
+            return compared
+        except (ValueError, KeyError, IndexError):
+            return {"probability_beats_roll":None,"interval80":None,"rank_eo_delta":0.0,
+                    "risk_data_status":"scenario comparison unavailable"}
+
+
+def sensitivity_search(engine,ids,bank,ft,sale_prices,used=None,progress=None,previous_plan=None,rank_posture="balanced",rivals=None,user_points=None,news=None):
     """Independent full searches over FT values × time decay. Never treat
     sensitivity as calibrated probability. If the headline verdict flips,
     choose the baseline engine's optimized roll continuation, not static hold.
@@ -422,7 +706,8 @@ def sensitivity_search(engine,ids,bank,ft,sale_prices,used=None,progress=None):
         base["recommended"]=base["roll"]
         d.update(verdict="ROLL",net_ev=0.0,terminal_ft_delta=0.0,sensitivity_net_value=0.0,
                  explanation="Close call: the recommendation changes under reasonable FT values or time decay. Roll now and re-optimize next deadline.")
-    return base
+    from decision_hybrid import apply_policy_overlays
+    return apply_policy_overlays(base, engine, ids, previous_plan, rank_posture, rivals, user_points, news)
 
 
 def score_realized_lineup(starters,bench,captain,vice,positions,outcomes,chip=None):

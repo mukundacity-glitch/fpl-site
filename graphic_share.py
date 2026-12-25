@@ -77,8 +77,7 @@ SHARE_CSS = r"""
 #vxShareDialog .vxShareActions button:disabled{opacity:.4;cursor:default}
 #vxShareDialog .vxShareActions .vxShareDownload{background:#087c59}
 #vxShareDialog img{display:block;width:auto;max-width:100%;max-height:44dvh;object-fit:contain;margin:auto;border-radius:6px}
-html[data-theme=light] #vxShareDialog{filter:hue-rotate(180deg) invert(1)}
-html[data-theme=light] #vxShareDialog img{filter:none}
+html[data-theme=light] #vxShareDialog{background:var(--ds-surface,#fff);color:var(--ds-text,#0f172a);border-color:var(--ds-border,#c6d7e4)}
 """
 SHARE_JS = r"""
 (()=> {
@@ -289,7 +288,7 @@ async function createPNG(node,title){
   if(width>3200||height>10000)throw Error('Graphic is too large. Choose a smaller section.');
   const scale=home?3840/Math.max(width,height):Math.min(2,Math.sqrt(16000000/(width*height)),4096/Math.max(width,height));
   if(!(scale>0))throw Error('Invalid graphic size.');
-  const options={scale,backgroundColor:null,width,height,logging:false,useCORS:true,allowTaint:false,removeContainer:true,windowWidth:Math.max(innerWidth,width),windowHeight:Math.max(innerHeight,height),onclone:(doc)=>{let n=doc.getElementById('vxShareStage');n.style.left='0';n.style.top='0';doc.documentElement.style.filter='none';if(light)n.style.filter='invert(1) hue-rotate(180deg)'}};
+  const options={scale,backgroundColor:null,width,height,logging:false,useCORS:true,allowTaint:false,removeContainer:true,windowWidth:Math.max(innerWidth,width),windowHeight:Math.max(innerHeight,height),onclone:(doc)=>{let n=doc.getElementById('vxShareStage');n.style.left='0';n.style.top='0';doc.documentElement.style.filter='none';n.style.filter='none'}};
   let canvas,approximate=false;
   const validate=c=>{
    if(!c?.width||!c?.height)throw Error('Empty capture');

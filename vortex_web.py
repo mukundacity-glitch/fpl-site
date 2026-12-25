@@ -115,6 +115,15 @@ PREMIUM_STYLE = r"""
   --vx-gap:8px;
   --vx-font:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;
 }
+:root{
+  --bg:var(--ds-bg,var(--bg));
+  --panel:var(--ds-surface,var(--panel));
+  --panel2:var(--ds-surface-elevated,var(--panel2));
+  --line:var(--ds-border,var(--line));
+  --text:var(--ds-text,var(--text));
+  --muted:var(--ds-text-muted,var(--muted));
+  --vx-accent:var(--ds-cyan,var(--vx-accent));
+}
 html,body{font-family:var(--vx-font);-webkit-font-smoothing:antialiased}
 body{line-height:1.4}
 button,input,select,textarea{font-family:inherit}
@@ -406,8 +415,15 @@ def apply_navigation_accessibility(page):
 
 def apply_forecast_availability(page):
     """Use verified player forecasts in the hosted views and preserve missing values."""
-    page = _replace_between(page, "function fallbackPlayerDb(){", "function teamCountAfterOut(",
-        """let vxPlayersRequest=null,vxPlayersAt=0;
+    page = _replace_between(page, "function sellingPriceTenths(", "function teamCountAfterOut(",
+        """function sellingPriceTenths(p){
+ if(!p)return null;
+ if(Number.isInteger(p.selling_price_tenths))return p.selling_price_tenths;
+ const current=+p.price_tenths, purchase=p.purchase_price_tenths;
+ if(!Number.isInteger(current)||current<0||!Number.isInteger(purchase)||purchase<0)return null;
+ return current>=purchase?Math.min(current,purchase+Math.floor((current-purchase)/2)):current;
+}
+let vxPlayersRequest=null,vxPlayersAt=0;
 async function ensurePlayerDb(force=false){
  if(vxPlayersRequest)return vxPlayersRequest;
  if(!force&&state.playerDb?.length&&Date.now()-vxPlayersAt<60000)return state.playerDb;
@@ -418,7 +434,7 @@ async function ensurePlayerDb(force=false){
    return state.playerDb;
  });
  try{return await vxPlayersRequest}
- catch(error){state.playerDb=null;throw error}
+ catch(error){state.playerDb=null;state.forecastDiagnostic='FPL Data forecasts unavailable. Player xPts and xMins are withheld.';throw error}
  finally{vxPlayersRequest=null}
 }
 """)
@@ -534,7 +550,7 @@ function insXp(p,n){return horizonXP(p,n)}
         '<link rel="preconnect" href="https://fonts.googleapis.com">'
         '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
         '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" media="print" onload="this.media=&quot;all&quot;">'
-        '<link rel="stylesheet" href="/design-system.css?v=7">'
+        '<link rel="stylesheet" href="/design-system.css?v=9">'
         '<script src="/enhancements.js?v=7" defer></script>'
     )
     if '</head>' in page and '/design-system.css' not in page:

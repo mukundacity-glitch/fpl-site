@@ -107,3 +107,18 @@ Scope: presentation only. `ui_upgrade/design-system.css` gains a marked "UI/UX U
 - Added a keyboard "Skip to content" link; content max-width 1480px; pointer-only card hover.
 - Deliberately NOT changed: Home heading colours (set by an existing `!important` rule from PR #77), pitch art, FDR/xG/CS scales, badges, photos.
 - Verified locally with an offline data layer (FPL API unreachable from the build sandbox): no page-wide overflow at 320/390/768/1024/1100/1440/1920px, no JS errors, tab switching, dark/light, skip link. Filled-data states were not visually verified. Not deployed; Vercel quota status unchanged.
+
+## 2026-12-25 — Optimizer, FPL Data integrity, and semantic themes
+- Counted scores include expected autosubs from FPL Data scenarios or coherent minutes. Bench Boost is valued net of those autosubs.
+- Transfer, hit, captaincy, and chip decisions share `select_counted_lineup`. Chip Lab uses joint transfer + chip evaluation across both chip pools.
+- Candidate shortlists use marginal squad value and keep mid-price upgrades. Selling prices follow the half-the-rise rule.
+- Incoherent minute rows are blocked. A late FPL Data refresh keeps the last verified edition with a stale diagnostic.
+- Light mode is a real token theme. Canonical FDR colours, pitch art, badges, and photos stay unrecoloured.
+- Design-system tokens are the shared layer for dark and light. Body labels and tabs are at least 12px; standalone controls are 40–44px.
+- Local unit tests: 173 passed, 19 skipped. Live deployment remains a separate check.
+
+## 2026-12-25 — Keeper budget, continuity, and rival-aware plans
+- Bench goalkeeper value is starter non-appearance EV. A nailed starter collapses that value toward zero.
+- Expensive bench-keeper upgrades are blocked unless the starter is absent or the counted EV edge is clear.
+- Continuity penalties reduce day-to-day plan flip-flops. Rank posture and mini-league rivals adjust the top plans; missing rivals fall back to FPL Data rank-tier EO.
+- Compare Plans shows rival interaction when rival squads are loaded.

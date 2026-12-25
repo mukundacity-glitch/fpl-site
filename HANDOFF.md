@@ -1,50 +1,38 @@
 # Handoff: read first, keep current
 
 ## Current task
-Make the site take all its maths from MY-FPL-DATA.
+Finalize the FPL optimizer and web app on `vercel-python-preview`, backed by FPL Data.
 
 ## Status (2026-12-25)
-- Checked by reading code: main xPts, xMins, xG, FDR and clean sheets come from MY-FPL-DATA.
-- MY-FPL-DATA edition (GW17, calculated 2026-12-24 23:00 UTC): checksum and row counts match, player rows complete.
-- Not yet done: live site test.
+- Autosubs, joint chips, marginal pools, selling prices, scenario hits, FPL Data integrity, and semantic light/dark UI are in place.
+- Bench GK EV uses starter P(M==0) × bench xPts and collapses when starter P(M≥60) > 0.85.
+- Nailed premium keepers do not trigger £4.0m → £4.5m+ bench-GK upgrades.
+- Optional HiGHS MIP rerank runs only when scipy/highspy is already installed; Vercel keeps the pure-Python path.
+- Plans use CVaR, continuity/hysteresis, rank posture, and mini-league rival modeling with rank-tier EO fallback.
+- Compare Plans shows rival swing, gain/hold probability, CVaR, captain coverage, and differential coverage when rivals are loaded.
+- Unit tests: 178 passed, 19 skipped.
 
-## Open items (nothing below changed yet)
-1. `fallbackPlayerDb()` in FPL_VORTEX_9_1_0.py invents xPts/xMins when `/api/players` fails.
-2. `ownershipEoEstimate()` and ownership trend are local formulas.
-3. `site_market.py` tries this repo's `fpl_fdr` feed before the MY-FPL-DATA model.
-4. Price pressure is a local estimate.
-
-## Optimiser work (2026-12-25)
-- Fixed in decision_optimizer.py: player shortlist now keeps two per GBP 0.5m price step; Wildcard/Free Hit draft now improved by single swaps.
-- Tests: 140 passed, 19 skipped. Test squads were generated, not the owner's. Forecast accuracy not backtested.
-- Open: chips are never the headline unless the plan reaches GW19/38 (deliberate rule, owner to decide). Target/recommendation lists not audited.
+## Open items
+1. Live protected preview still needs a matching READY deployment check after merge.
+2. Forecast accuracy is not backtested on the owner's real team.
+3. FPL Data engine pin remains the previously verified commit; new hub distribution/EO fields are consumed when present.
 
 ## Next step
-Run the optimiser on the owner's real team. Also waiting on approval to remove item 1.
+Review the pull request against `vercel-python-preview`, then verify the protected preview after deploy.
 
 ## Decisions and notes
 - Work on `vercel-python-preview`; follow AGENTS.md.
+- User-facing math hub name is FPL Data.
+- Canonical FDR colours are unchanged.
+- scipy/HiGHS is optional and not added to the Vercel bundle.
 
 ## Auto log
 <!-- AUTO -->
-Updated: 2026-12-25 13:08 UTC on `cursor/fpl-optimizer-premium-a722`
+Updated: 2026-12-25 13:30 UTC on `cursor/fpl-optimizer-premium-a722`
 
 Files in this commit:
-- .githooks/pre-commit
-- AGENTS.md
-- CLAUDE.md
-- GEMINI.md
-- decision_optimizer.py
-- scripts/handoff.py
-- tests/test_optimizer_search_gaps.py
+- pending
 
 Previous commits:
-- 1c7c247 Merge tested VORTEX optimizer research and decision safeguards
-- f86096b Guard keeper moves and stress-test transfer policy against FT opportunity costs
-- c3e448f Freeze first prospective GW17 decision-policy shadow receipt
-- 1c21e62 Build research-only counted-squad transfer and chip decision policy
-- b4c3ecc Merge verified website mathematical integrity fixes (backend only)
-- e370e84 Validate canonical forecast inputs and correct website decision math
-- c4eba7e UI/UX v7: desktop side rail, chip fixes, skip link
-- 7001587 Merge pull request #77 from mukundacity-glitch/fix/home-market-header-pitch-dec20
+- 789770c chore: incorporate owner handoff and transfer-search shortlist
 <!-- /AUTO -->

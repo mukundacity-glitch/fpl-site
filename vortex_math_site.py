@@ -97,10 +97,21 @@ def project_window(edition, player_id, team_id, start, horizon, teams, *, minute
 
 def decision_ready(player, indices):
     weeks=player.get("weeks",[])
-    return all(0<=i<len(weeks) and weeks[i].get("coverage") in ("complete","blank") and
-               available(weeks[i].get("xpts")) and available(weeks[i].get("xmins")) and
-               weeks[i]["xmins"]>=0 and (weeks[i]["coverage"]!="blank" or
-               (weeks[i]["xpts"]==0 and weeks[i]["xmins"]==0)) for i in indices)
+    for i in indices:
+        if not (0<=i<len(weeks) and weeks[i].get("coverage") in ("complete","blank") and
+                available(weeks[i].get("xpts")) and available(weeks[i].get("xmins")) and
+                weeks[i]["xmins"]>=0 and (weeks[i]["coverage"]!="blank" or
+                (weeks[i]["xpts"]==0 and weeks[i]["xmins"]==0))):
+            return False
+        week=weeks[i]
+        if week.get("coverage")=="blank":
+            continue
+        fixtures=week.get("fixtures") or []
+        if week.get("minute_event_violations"):
+            return False
+        if any(not coherent_minute_events(fixture) for fixture in fixtures):
+            return False
+    return True
 
 
 def decision_pool(pool, indices, *, required=()):
@@ -123,6 +134,6 @@ def decision_pool(pool, indices, *, required=()):
             if code == "HISTORY_PENDING":
                 raise EditionUnavailable("Required gameweek history is unsettled", code=code, source_ref=ref)
     if not eligible or not set(required).issubset(eligible_ids):
-        raise EditionUnavailable("DATA NOTE: Vortex FPL Data predictions unavailable for required players",
+        raise EditionUnavailable("DATA NOTE: FPL Data predictions unavailable for required players",
                                  code="COVERAGE_GAP")
     return eligible

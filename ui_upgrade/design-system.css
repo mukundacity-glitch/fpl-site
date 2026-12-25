@@ -9,7 +9,7 @@
    ========================================================================== */
 
 :root {
-  /* --- 1. Brand & Semantic Palette (Approved VORTEX Tokens) --- */
+  /* Authoritative VORTEX token layer. Dark defaults; light overrides below. */
   --ds-bg: #091723;
   --ds-bg-deep: #06101a;
   --ds-surface: #102333;
@@ -33,7 +33,6 @@
   --ds-warning: #f5b942;
   --ds-warning-soft: rgba(245, 185, 66, 0.14);
 
-  /* High-contrast text (WCAG AA >= 4.5:1 on #091723 and #102333) */
   --ds-text: #f8fafc;
   --ds-text-muted: #b4c6d6;
   --ds-text-subtle: #93abc0;
@@ -41,6 +40,24 @@
   --ds-border: #294357;
   --ds-border-control: #35536a;
   --ds-border-focus: #5ddce7;
+
+  --bg: var(--ds-bg);
+  --panel: var(--ds-surface);
+  --panel2: var(--ds-surface-elevated);
+  --line: var(--ds-border);
+  --text: var(--ds-text);
+  --muted: var(--ds-text-muted);
+  --vx-surface: var(--ds-bg);
+  --vx-control: var(--ds-surface-elevated);
+  --vx-control-edge: var(--ds-border-control);
+  --vx-accent: var(--ds-cyan);
+  --vx-action: var(--ds-success);
+  --vx-blue: var(--ds-blue);
+  --vx-danger: var(--ds-danger);
+  --vx-confirm: var(--ds-confirm);
+  --control-height: 42px;
+  --row-height: 44px;
+  --fs-min: 12px;
 
   /* --- 2. Fluid Typography System (rem + clamp, zero inline px) --- */
   --font-heading: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
@@ -109,46 +126,41 @@
 }
 
 /* ==========================================================================
-   FIX 1 & 2: MOON VIEW (LIGHT MODE) — Exact Reference Palette
-   Neutralizes legacy global filter:invert(1) hue-rotate(180deg) so fonts,
-   images, portraits, crests, chip art, and the top-left logo render cleanly
-   with zero negative inversion or invisible text.
+   LIGHT MODE — semantic tokens, no inversion filter
    ========================================================================== */
 html[data-theme="light"] {
-  filter: none !important;
-  background: #f2f5f9 !important;
-  color: #0f172a !important;
-  color-scheme: light !important;
+  filter: none;
+  background: #f4f7fb;
+  color: #0f172a;
+  color-scheme: light;
 
-  /* Override legacy CSS vars used throughout vortex_web.py & home_premium.py */
-  --bg: #f2f5f9;
-  --panel: #ffffff;
-  --panel2: #f8fafc;
-  --text: #0f172a;
-  --muted: #64748b;
-  --line: #e2e8f0;
-  --vx-accent: #0891b2;
-  --vx-control: #f1f5f9;
-  --vx-control-edge: #cbd5e1;
-
-  /* Design system tokens */
-  --ds-bg: #f2f5f9;
+  --ds-bg: #f4f7fb;
   --ds-bg-deep: #e8eef5;
   --ds-surface: #ffffff;
   --ds-surface-elevated: #f8fafc;
-  --ds-surface-hover: #f1f5f9;
+  --ds-surface-hover: #eef4f8;
 
-  --ds-cyan: #0891b2;
-  --ds-cyan-soft: rgba(8, 145, 178, 0.12);
-  --ds-cyan-strong: #0e7490;
+  --ds-cyan: #0e7490;
+  --ds-cyan-soft: rgba(14, 116, 144, 0.12);
+  --ds-cyan-strong: #155e75;
 
   --ds-text: #0f172a;
-  --ds-text-muted: #475569;
-  --ds-text-subtle: #64748b;
+  --ds-text-muted: #334155;
+  --ds-text-subtle: #475569;
 
-  --ds-border: #e2e8f0;
-  --ds-border-control: #cbd5e1;
-  --ds-border-focus: #0891b2;
+  --ds-border: #cbd5e1;
+  --ds-border-control: #94a3b8;
+  --ds-border-focus: #0e7490;
+
+  --bg: var(--ds-bg);
+  --panel: var(--ds-surface);
+  --panel2: var(--ds-surface-elevated);
+  --text: var(--ds-text);
+  --muted: var(--ds-text-muted);
+  --line: var(--ds-border);
+  --vx-accent: var(--ds-cyan);
+  --vx-control: var(--ds-surface-elevated);
+  --vx-control-edge: var(--ds-border-control);
 
   --shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.05);
   --shadow-md: 0 6px 20px rgba(15, 23, 42, 0.08);
@@ -156,10 +168,8 @@ html[data-theme="light"] {
   --shadow-glow: 0 0 0 1px rgba(8, 145, 178, 0.18), 0 6px 18px rgba(8, 145, 178, 0.08);
 }
 
-/* Cancel ALL legacy hue-rotate/invert re-inversions so every image, portrait,
-   crest, pitch, FDR cell, video, modal, and theme switch shows TRUE colors */
-html[data-theme="light"] :is(img, video, .pitchWrap, .ytThumb, .matrixCell, .themeSw, .vortex-fdr, #vxShareDialog, #vxShareDialog img, .pitchWrap img, .ytThumb img) {
-  filter: none !important;
+html[data-theme="light"] :is(img, video, .pitchWrap, .ytThumb, .matrixCell, .themeSw, .vortex-fdr, #vxShareDialog) {
+  filter: none;
 }
 
 /* Fix 2: Clean transparent lockup + crisp golden lion logo in Moon View */
@@ -1382,69 +1392,15 @@ body {
    (Strictly excludes all FDR ratings, matrix cells & strips)
    ========================================================================== */
 
-:is(h1, .vxBrandTagline):not(#teamMatrix *):not(#vxInsightsFdr *):not(.matrix *):not(.vortex-fdr *):not(.fdrStrip *):not([class*="fdr" i]) {
-  text-transform: uppercase !important;
-  letter-spacing: 0.07em !important;
-  background: linear-gradient(90deg, #5ddce7 0%, #8be9ff 48%, #43df8c 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
+:is(h1, h2, h3, h4, .vxBrandTagline, #vxDashGw, .sectionHead h2, .card > h2, .vxDashPanelHead h3, .vxHomeBench, .vxDashFixtureGroup, .vxHomeHeadline small):not(#teamMatrix *):not(#vxInsightsFdr *):not(.matrix *):not(.vortex-fdr *):not(.fdrStrip *):not([class*="fdr" i]) {
+  background: none !important;
+  -webkit-text-fill-color: currentColor !important;
+  color: var(--ds-text) !important;
+  letter-spacing: 0.04em;
 }
-
-:is(h2, #vxDashGw, .sectionHead h2, .card > h2):not(#teamMatrix *):not(#vxInsightsFdr *):not(.matrix *):not(.vortex-fdr *):not(.fdrStrip *):not([class*="fdr" i]) {
-  text-transform: uppercase !important;
-  letter-spacing: 0.05em !important;
-  background: linear-gradient(90deg, #ffe294 0%, #f6b85b 45%, #5ddce7 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-}
-
-:is(h3, .vxDashPanelHead h3, .vxHomeBench):not(#teamMatrix *):not(#vxInsightsFdr *):not(.matrix *):not(.vortex-fdr *):not(.fdrStrip *):not([class*="fdr" i]) {
-  text-transform: uppercase !important;
-  letter-spacing: 0.055em !important;
-  background: linear-gradient(90deg, #5ddce7 0%, #73e8b5 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-}
-
-:is(h4, .vxDashFixtureGroup, .vxHomeHeadline small):not(#teamMatrix *):not(#vxInsightsFdr *):not(.matrix *):not(.vortex-fdr *):not(.fdrStrip *):not([class*="fdr" i]) {
-  text-transform: uppercase !important;
-  letter-spacing: 0.075em !important;
-  background: linear-gradient(90deg, #98dcff 0%, #c69bff 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-}
-
-html[data-theme="light"] :is(h1, .vxBrandTagline):not(#teamMatrix *):not(#vxInsightsFdr *):not(.matrix *):not(.vortex-fdr *):not(.fdrStrip *):not([class*="fdr" i]) {
-  background: linear-gradient(90deg, #065d70 0%, #0b7c8c 55%, #076c52 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-}
-
-html[data-theme="light"] :is(h2, #vxDashGw, .sectionHead h2, .card > h2):not(#teamMatrix *):not(#vxInsightsFdr *):not(.matrix *):not(.vortex-fdr *):not(.fdrStrip *):not([class*="fdr" i]) {
-  background: linear-gradient(90deg, #9c5900 0%, #b46909 45%, #066376 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-}
-
-html[data-theme="light"] :is(h3, .vxDashPanelHead h3, .vxHomeBench):not(#teamMatrix *):not(#vxInsightsFdr *):not(.matrix *):not(.vortex-fdr *):not(.fdrStrip *):not([class*="fdr" i]) {
-  background: linear-gradient(90deg, #075f73 0%, #086f52 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-}
-
-html[data-theme="light"] :is(h4, .vxDashFixtureGroup, .vxHomeHeadline small):not(#teamMatrix *):not(#vxInsightsFdr *):not(.matrix *):not(.vortex-fdr *):not(.fdrStrip *):not([class*="fdr" i]) {
-  background: linear-gradient(90deg, #1b5691 0%, #5b3396 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-}
+:is(h1, .vxBrandTagline):not(#teamMatrix *):not(.vortex-fdr *) { color: var(--ds-cyan) !important; -webkit-text-fill-color: var(--ds-cyan) !important; }
+:is(h2, #vxDashGw, .sectionHead h2, .card > h2):not(#teamMatrix *):not(.vortex-fdr *) { color: var(--ds-text) !important; }
+:is(h3, .vxDashPanelHead h3):not(#teamMatrix *):not(.vortex-fdr *) { color: var(--ds-cyan) !important; -webkit-text-fill-color: var(--ds-cyan) !important; }
 
 /* ==========================================================================
    FIX 3: VIEW-TOGGLE TOOLBAR PLACEMENT (after Manager ID above pitch)
@@ -1992,4 +1948,95 @@ main.shell {
     background: var(--ds-cyan-soft) !important;
     box-shadow: inset 3px 0 0 var(--ds-cyan) !important;
   }
+}
+
+/* ==========================================================================
+   Premium type, control and row scale. FDR colour cells keep their fills.
+   ========================================================================== */
+html, body, button, input, select, textarea, label, .tab, .tiny, .tag, .btn,
+.livepill, .miniK span, .chipBtn small, .sectionHead h2, .sourceLine, .benchLabel,
+.trHead, .trRow, .dbRow, .candName, .candMeta, .verdict, .strategyCandMeta,
+.vx-person small, .mp-name, .mp-fx, th, td {
+  font-size: max(var(--fs-min), 12px);
+}
+.tiny, .tag, .miniK span, .chipBtn small, .sourceLine, .benchLabel, label, .tab {
+  font-size: 12px !important;
+  line-height: 1.35;
+}
+h1 { font-size: clamp(22px, 2.4vw, 32px) !important; line-height: 1.2; }
+h2 { font-size: clamp(18px, 2vw, 26px) !important; line-height: 1.25; }
+h3 { font-size: clamp(16px, 1.6vw, 20px) !important; line-height: 1.3; }
+.btn, .iconBtn, .input, select, textarea, .tab, .chipBtn, button.btn {
+  min-height: var(--control-height);
+}
+.input, select.input, input.input {
+  height: var(--control-height);
+  padding: 8px 12px;
+  font-size: 14px;
+}
+.dbRow, .trRow, .candRow, table tbody tr {
+  min-height: var(--row-height);
+}
+.card, .vx-panel, .mp-shell {
+  border-radius: 14px;
+}
+
+/* Final readable scale: beat earlier !important micro-type, keep FDR fills. */
+body :is(button, input, select, textarea, label, small, .tab, .tiny, .tag, .btn, .iconBtn,
+  .livepill, .miniK span, .chipBtn, .chipBtn small, .sectionHead h2, .sourceLine, .benchLabel,
+  .moreItem, .moreBtn, #moreBtn, .vxHomeHeadline small, .brand small, .brandText small,
+  .footer .tab, .footer #moreBtn, #pitch .iconBtn, #pitch .vxHomeHeadline small):not(.matrixCell):not(.vortex-fdr):not(.fdrStrip *):not(#teamMatrix .matrixCell *) {
+  font-size: 12px !important;
+  line-height: 1.35 !important;
+}
+body :is(.btn, .iconBtn, .input, select, textarea, .tab, .chipBtn, .moreItem, #moreBtn,
+  #pitch .iconBtn, #pitch .vx-sym-btn, #pitch [data-vx-gw-step], .vxPitchShare):not(.matrixCell) {
+  min-height: 40px !important;
+}
+html[data-theme="light"] .manualBtn,
+html[data-theme="light"] #pitch .manualBtn,
+html[data-theme="light"] #pitch .vxHomeActions .manualBtn {
+  background: #fff4cc !important;
+  color: #6b3f00 !important;
+  border-color: #b8860b !important;
+}
+html[data-theme="light"] .moreMenu,
+html[data-theme="light"] #moreMenu,
+html[data-theme="light"] .footer .moreMenu {
+  background: var(--ds-surface) !important;
+  color: var(--ds-text) !important;
+  border-color: var(--ds-border) !important;
+}
+html[data-theme="light"] .moreMenu .moreItem,
+html[data-theme="light"] #moreMenu .moreItem {
+  color: var(--ds-text) !important;
+  background: var(--ds-surface-elevated) !important;
+}
+html[data-theme="light"] #pitch .homeMatrix,
+html[data-theme="light"] #pitch .homeMatrix .sectionHead,
+html[data-theme="light"] #fixtureinsights .sectionHead {
+  background: var(--ds-surface) !important;
+  color: var(--ds-text) !important;
+}
+.top .vxBrandTagline,
+body:has(#pitch.active) .top .vxBrandTagline {
+  font-size: 12px !important;
+  line-height: 1.25 !important;
+}
+.top #themeToggle,
+.top .themeSw button {
+  width: 40px !important;
+  height: 40px !important;
+  min-width: 40px !important;
+  min-height: 40px !important;
+}
+html[data-theme="light"] #teamMatrix .teamTable thead,
+html[data-theme="light"] #teamMatrix .teamTable th,
+html[data-theme="light"] #fixtureinsights .teamTable thead,
+html[data-theme="light"] #fixtureinsights .teamTable th,
+html[data-theme="light"] .homeMatrix .teamTable th,
+html[data-theme="light"] #fixtureinsights .vxDashCalendarScroll,
+html[data-theme="light"] #fixtureinsights .rolling-grid thead {
+  background: var(--ds-surface-elevated) !important;
+  color: var(--ds-text) !important;
 }

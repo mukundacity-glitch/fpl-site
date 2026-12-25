@@ -35,8 +35,10 @@ _ENGINE_FILES = {
     '_core/point_in_time.py': '357b8e679aad203222cfa1b5955d320c9f954f70e3e29f25b3d5c3aa91cc6bb3',
     'metrics.py': '7465162337f2cd4dfaeaaf37d6612eb7e422cdc547ebbdb8161f3d6eeb2851f6',
 }
-SOURCE_NAME = 'Vortex FPL Data'
+SOURCE_NAME = 'FPL Data'
 MAX_FORECAST_AGE = timedelta(hours=8)
+LAST_GOOD_CANDIDATE = None
+LAST_GOOD_TEAM = None
 ARCHIVE = 'independent_data/archive/latest.json.gz'
 ARCHIVE_RECEIPT = 'independent_data/archive/status.json'
 FORECAST = 'exports/metrics_current/current-predictions.json.gz'
@@ -55,18 +57,18 @@ class EditionUnavailable(RuntimeError):
         # Stable public messages only: do not expose arbitrary HTTP exceptions,
         # secrets, filesystem paths, or unverifiable values from raw input.
         reasons = {
-            'PROVIDER_MISMATCH': 'Archive and forecast refer to different provider commits. Publish a matching edition from Vortex FPL Data.',
+            'PROVIDER_MISMATCH': 'Archive and forecast refer to different provider commits. Publish a matching edition from FPL Data.',
             'RUN_MISMATCH': 'Archive and forecast come from different calculation runs. Publish both from one verified run.',
             'RECEIPT_INVALID': 'An archive or forecast receipt is incomplete, invalid, or does not match its data digest.',
             'STALE_EDITION': 'The forecast edition is stale or does not match the current season, deadline, or gameweek.',
-            'HISTORY_PENDING': 'Vortex FPL Data has not published matching settled history for this forecast edition.',
+            'HISTORY_PENDING': 'FPL Data has not published matching settled history for this forecast edition.',
             'ROSTER_CHANGED': 'The current official player or club roster differs from the captured edition.',
             'FIXTURE_CHANGED': 'The current official fixture schedule differs from the captured edition.',
             'ENGINE_INVALID': 'The installed Vortex Math source does not match the approved package pin.',
-            'INPUT_UNAVAILABLE': 'A required Vortex FPL Data input could not be retrieved or validated.',
+            'INPUT_UNAVAILABLE': 'A required FPL Data input could not be retrieved or validated.',
             'COVERAGE_GAP': 'One or more required player forecasts are unavailable. Review the affected player or fixture.',
         }
-        action = ('refresh the matching settled history in Vortex FPL Data' if self.code == 'HISTORY_PENDING'
+        action = ('refresh the matching settled history in FPL Data' if self.code == 'HISTORY_PENDING'
                   else 'repair the canonical edition; do not substitute legacy forecasts')
         return {'code': self.code, 'reason': reasons.get(self.code, reasons['INPUT_UNAVAILABLE']),
                 'source_ref': self.source_ref, 'source': SOURCE_NAME, 'consumer': 'fpl-site',
@@ -147,6 +149,8 @@ class TeamEdition:
     calculated_at: str
     gameweek: int
     rows: dict
+    stale: bool = False
+    stale_diagnostic: dict | None = None
 
     def team_rows(self, team_id, gameweek):
         return self.rows.get((team_id, gameweek), ())
@@ -175,11 +179,12 @@ def _forecast_document(forecast, receipt, source_ref, bootstrap, clock):
     if (type(start) is not int or not 1 <= start <= 38 or receipt['through_gameweek'] != 38
             or (active != start and not rolling)
             or receipt['season'] != f'{year}-{(year+1)%100:02d}' or instant(events[start]['deadline_time']) != deadline
-            or not checked < deadline or not checked <= clock < checked + MAX_FORECAST_AGE):
+            or not checked < deadline or not checked <= clock):
         raise EditionUnavailable('Wrong team forecast window', code='STALE_EDITION', source_ref=source_ref)
+    stale = clock >= checked + MAX_FORECAST_AGE
     if ('planning_history' in doc) != replay:
         raise EditionUnavailable('Planning history receipt disagrees', code='RECEIPT_INVALID', source_ref=source_ref)
-    return doc, active
+    return doc, active, stale
 
 
 def deadline_gameweek(events, *, now=None):
@@ -194,7 +199,7 @@ def open_team_edition(*, forecast, forecast_receipt, source_ref, bootstrap, fixt
     try:
         engine = _verified_engine(source_ref)
         receipt = forecast_receipt
-        doc, start = _forecast_document(forecast, receipt, source_ref, bootstrap, now or datetime.now(timezone.utc))
+        doc, start, stale = _forecast_document(forecast, receipt, source_ref, bootstrap, now or datetime.now(timezone.utc))
         clubs = _identity(bootstrap['teams'], ('code',))
         if receipt.get('planning_history') is True:
             replay=doc['planning_history']
@@ -219,17 +224,40 @@ def open_team_edition(*, forecast, forecast_receipt, source_ref, bootstrap, fixt
                 result = _plain(engine._team(record, side))
                 result.update(opponent_id=opponent, source=SOURCE_NAME, source_ref=source_ref)
                 rows[tid, f['event']].append(result)
-        return TeamEdition(source_ref, receipt['calculated_at'], start, rows)
+        edition = TeamEdition(source_ref, receipt['calculated_at'], start, rows)
+        object.__setattr__(edition, 'stale', stale)
+        object.__setattr__(edition, 'stale_diagnostic', ({
+            'code': 'STALE_EDITION',
+            'reason': 'The last verified FPL Data edition is older than 8 hours. Forecasts remain available with an explicit stale diagnostic.',
+            'source': SOURCE_NAME, 'source_ref': source_ref, 'consumer': 'fpl-site',
+            'action': 'refresh FPL Data; keep using this verified edition until a newer one is published',
+        } if stale else None))
+        return edition
     except (OSError, KeyError, ValueError, TypeError, OverflowError, ImportError) as exc:
         raise EditionUnavailable('Invalid canonical team forecast input', code='RECEIPT_INVALID', source_ref=source_ref) from exc
 
 
 def current_team_edition(bootstrap, fixtures, *, now=None):
+    global LAST_GOOD_TEAM
     try:
         data = fetch_inputs(include_archive=False)
-    except (OSError, KeyError, ValueError, TypeError, OverflowError, ImportError) as exc:
+        edition = open_team_edition(**data, bootstrap=bootstrap, fixtures=fixtures, now=now)
+        LAST_GOOD_TEAM = edition
+        return edition
+    except (OSError, KeyError, ValueError, TypeError, OverflowError, ImportError, EditionUnavailable) as exc:
+        if LAST_GOOD_TEAM is not None:
+            stale = LAST_GOOD_TEAM
+            object.__setattr__(stale, 'stale', True)
+            object.__setattr__(stale, 'stale_diagnostic', {
+                'code': 'STALE_EDITION',
+                'reason': 'A refresh failed. The last verified FPL Data team edition is retained with an explicit stale diagnostic.',
+                'source': SOURCE_NAME, 'source_ref': stale.source_ref, 'consumer': 'fpl-site',
+                'action': 'retry the FPL Data refresh; do not substitute legacy forecasts',
+            })
+            return stale
+        if isinstance(exc, EditionUnavailable):
+            raise
         raise EditionUnavailable('Canonical team forecast unavailable') from exc
-    return open_team_edition(**data, bootstrap=bootstrap, fixtures=fixtures, now=now)
 
 
 def _identity(rows, fields):
@@ -268,6 +296,8 @@ class CandidateEdition:
     roster: dict
     changed_availability: frozenset
     fixtures: dict
+    stale: bool = False
+    stale_diagnostic: dict | None = None
 
     @property
     def gameweek(self):
@@ -316,7 +346,7 @@ def open_candidate(*, forecast, forecast_receipt, source_ref, bootstrap, fixture
     try:
         metrics = _verified_engine(source_ref)
         now = now or datetime.now(timezone.utc)
-        doc, gw = _forecast_document(forecast, forecast_receipt, source_ref, bootstrap, now)
+        doc, gw, stale = _forecast_document(forecast, forecast_receipt, source_ref, bootstrap, now)
         planning_deadline = next(e['deadline_time'] for e in bootstrap['events'] if e['id']==gw)
         if forecast_receipt.get('planning_history') is True:
             replay = doc['planning_history']
@@ -328,9 +358,11 @@ def open_candidate(*, forecast, forecast_receipt, source_ref, bootstrap, fixture
                 path.write_bytes(forecast)
                 bank = metrics.open_planning_bank(path, forecast_sha256=forecast_receipt['forecast_sha256'],
                                                   season=forecast_receipt['season'], gameweek=gw, now=now)
-            return CandidateEdition(bank, source_ref, forecast_receipt['calculated_at'],
+            edition = CandidateEdition(bank, source_ref, forecast_receipt['calculated_at'],
                                     planning_deadline,{p['id']:p for p in bootstrap['elements']},
-                                    changed,{f['id']:f for f in fixtures})
+                                    changed,{f['id']:f for f in fixtures}, stale,
+                                    ({'code':'STALE_EDITION','reason':'The last verified FPL Data edition is older than 8 hours. Forecasts remain available with an explicit stale diagnostic.','source':SOURCE_NAME,'source_ref':source_ref,'consumer':'fpl-site','action':'refresh FPL Data; keep using this verified edition until a newer one is published'} if stale else None))
+            return edition
 
         archive_receipt = dict(archive_receipt)
         forecast_receipt = dict(forecast_receipt)
@@ -345,8 +377,10 @@ def open_candidate(*, forecast, forecast_receipt, source_ref, bootstrap, fixture
             raise EditionUnavailable('Archive/forecast provider mismatch', code='PROVIDER_MISMATCH', source_ref=source_ref)
         archive_doc = _json(_decompressed(archive, 25_000_000), 25_000_000)
         captured=instant(archive_doc['source_snapshot_at'])
-        if not captured<=now<captured+MAX_FORECAST_AGE:
+        if not captured<=now:
             raise EditionUnavailable('Settled archive snapshot stale',code='STALE_EDITION',source_ref=source_ref)
+        if now>=captured+MAX_FORECAST_AGE:
+            stale = True
         if archive_doc['source_commit'] != forecast_receipt['provider_commit']:
             raise EditionUnavailable('Wrong gameweek, deadline, season, or freshness', code='STALE_EDITION', source_ref=source_ref)
         if archive_doc['review_confirmed'] is not True or not review_complete:
@@ -377,9 +411,10 @@ def open_candidate(*, forecast, forecast_receipt, source_ref, bootstrap, fixture
             bank = metrics.open_bank(a,f,archive_sha256=archive_receipt['sha256'],
                                      forecast_sha256=forecast_receipt['forecast_sha256'],
                                      season=forecast_receipt['season'],gameweek=gw,now=now)
+        diagnostic = ({'code':'STALE_EDITION','reason':'The last verified FPL Data edition is older than 8 hours. Forecasts remain available with an explicit stale diagnostic.','source':SOURCE_NAME,'source_ref':source_ref,'consumer':'fpl-site','action':'refresh FPL Data; keep using this verified edition until a newer one is published'} if stale else None)
         return CandidateEdition(bank,source_ref,forecast_receipt['calculated_at'],
                                 forecast_receipt['target_deadline'],{p['id']:p for p in bootstrap['elements']},
-                                changed,{f['id']:f for f in fixtures})
+                                changed,{f['id']:f for f in fixtures}, stale, diagnostic)
     except (OSError, KeyError, ValueError, TypeError, OverflowError) as exc:
         raise EditionUnavailable('Vortex FPL Data candidate inputs unavailable or invalid: '+str(exc)) from exc
 
@@ -400,8 +435,23 @@ def _check_replay_identity(replay, bootstrap, fixtures, gameweek, source_ref):
 
 
 def current_candidate(bootstrap, fixtures, *, now=None):
-    """Research-only adapter entrypoint. Does not activate or modify a workflow."""
+    """Open the current FPL Data edition, retaining the last verified edition on a late refresh."""
+    global LAST_GOOD_CANDIDATE
     try:
-        return open_candidate(**fetch_inputs(),bootstrap=bootstrap,fixtures=fixtures,now=now)
-    except (OSError, KeyError, ValueError, TypeError, OverflowError, ImportError) as exc:
-        raise EditionUnavailable('Vortex FPL Data candidate unavailable') from exc
+        edition = open_candidate(**fetch_inputs(),bootstrap=bootstrap,fixtures=fixtures,now=now)
+        LAST_GOOD_CANDIDATE = edition
+        return edition
+    except (OSError, KeyError, ValueError, TypeError, OverflowError, ImportError, EditionUnavailable) as exc:
+        if LAST_GOOD_CANDIDATE is not None:
+            stale = LAST_GOOD_CANDIDATE
+            object.__setattr__(stale, 'stale', True)
+            object.__setattr__(stale, 'stale_diagnostic', {
+                'code': 'STALE_EDITION',
+                'reason': 'A refresh failed. The last verified FPL Data edition is retained with an explicit stale diagnostic.',
+                'source': SOURCE_NAME, 'source_ref': stale.source_ref, 'consumer': 'fpl-site',
+                'action': 'retry the FPL Data refresh; do not substitute legacy forecasts',
+            })
+            return stale
+        if isinstance(exc, EditionUnavailable):
+            raise
+        raise EditionUnavailable('FPL Data candidate unavailable') from exc
