@@ -213,6 +213,10 @@ def _handle_live_refresh(environ, start_response):
 
 
 def wrapped_app(environ, start_response):
+    # Internal WSGI marker, not a client header. This runner owns a persistent
+    # background worker; serverless Vercel does not.
+    environ=dict(environ)
+    environ["vortex.local_persistent_worker"]=True
     method = environ.get("REQUEST_METHOD", "GET")
     path = environ.get("PATH_INFO", "/")
     query = environ.get("QUERY_STRING", "")
