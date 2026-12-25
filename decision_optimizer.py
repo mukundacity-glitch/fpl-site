@@ -184,7 +184,12 @@ class Policy:
                 val=lambda i:fsum((gamma**k)*x for k,x in enumerate(self.x[i][wi:]))
                 top=sorted(elig,key=lambda i:(-val(i),self.cost[i],i))[:12]
                 cheap=sorted(elig,key=lambda i:(self.cost[i],-val(i),i))[:5]
-                self._pools[wi,pos]=tuple(dict.fromkeys(top+cheap))
+                # Also keep the best two at every price, so a tight budget still sees mid-priced upgrades.
+                tiers={}
+                for i in sorted(elig,key=lambda i:(-val(i),i)):
+                    tier=tiers.setdefault(self.cost[i]//5,[])
+                    if len(tier)<2:tier.append(i)
+                self._pools[wi,pos]=tuple(dict.fromkeys(top+cheap+[i for t in tiers.values() for i in t]))
     def legal(self,ids):
         return len(ids)==15==len(set(ids)) and Counter(self.pos[i] for i in ids)==Counter(QUOTAS) and max(Counter(self.club[i] for i in ids).values())<=3
     def _score_uncached(self,ids,wi,chip=""):
@@ -283,6 +288,19 @@ class Policy:
             if not self.legal(cand) or sum(costs[i] for i in cand)>budget:continue
             val=self._score(cand,wi,"") if chip=="FH" else self._look(cand,wi)
             if val>bestval:best,bestval=cand,val
+        # The price-weighted greedy can leave money or points unused: improve it by swaps.
+        score=lambda x:self._score(x,wi,"") if chip=="FH" else self._look(x,wi)
+        while True:
+            move=None;spent=sum(costs[i] for i in best)
+            for o in best:
+                for i in self._pools[wi,self.pos[o]]:
+                    if i in best or spent-costs[o]+costs[i]>budget:continue
+                    cand=tuple(sorted(i if a==o else a for a in best))
+                    if not self.legal(cand):continue
+                    val=score(cand)
+                    if val>bestval+1e-8:move,bestval=cand,val
+            if move is None:break
+            best=move
         subs=[]
         for pos in QUOTAS:
             subs+=list(zip(sorted(i for i in set(ids)-set(best) if self.pos[i]==pos),sorted(i for i in set(best)-set(ids) if self.pos[i]==pos)))

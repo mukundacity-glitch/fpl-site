@@ -1,5 +1,12 @@
 # Repository agent instructions
 
+## Agent handoff (every agent, every session, without being asked)
+
+1. Start: run `git config core.hooksPath .githooks`, pull, then read HANDOFF.md and continue from "Next step". Check it against `git log` and `git status`.
+2. Work: before and after each step, update HANDOFF.md (task, status, open items, next step, decisions and why).
+3. Save: commit each finished or half-finished step with HANDOFF.md and push to a working branch, never force-push. Mark half-finished work as such.
+4. Never write secrets into HANDOFF.md. If you cannot push, say so and give the owner the patch.
+
 ## Mandatory VORTEX continuation baseline
 
 For website work, use **vercel-python-preview**, not the default data branch or historical feature branches. Read the [canonical website design and continuation record](https://github.com/mukundacity-glitch/fpl-site/blob/vercel-python-preview/VORTEX_DESIGN.md) first. PRs #3–#31 are merged there; preserve the approved premium design, content, canonical FDR colors, mathematical models, all data and working functions. Check actual live deployment separately from merged code. The stable protected website is https://fpl-site-git-vercel-python-preview-ermuku-1848.vercel.app/.
