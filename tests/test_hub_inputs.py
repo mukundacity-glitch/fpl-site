@@ -44,3 +44,17 @@ class HubInputsTests(TestCase):
         self.view["receipt"]["calculated_at"]="2026-08-06T17:00:00Z"
         with self.assertRaises(ValueError):
             self.read()
+
+    def test_fdr_refresh_optional_comparison_contract(self):
+        self.view["receipt"]["forecast_sha256"] = "b"*64
+        with patch.object(hub,"get",return_value=json.dumps(self.view).encode()):
+            result=hub.team_inputs(self.boot,self.fx,now=self.now)
+        self.assertEqual(result,dict(status="provisional",through=1,digest="b"*64,fixtures=self.view["fixtures"]))
+
+    def test_fdr_refresh_unavailable_comparison_does_not_block_output(self):
+        with patch.object(hub,"get",side_effect=OSError("temporary outage")):
+            self.assertEqual(hub.team_inputs(self.boot,self.fx,now=self.now),{"status":"unavailable"})
+        self.view["receipt"]["forecast_sha256"]="b"*64
+        self.view["receipt"]["calculated_at"]="2026-08-07T09:00:00Z"
+        with patch.object(hub,"get",return_value=json.dumps(self.view).encode()):
+            self.assertEqual(hub.team_inputs(self.boot,self.fx,now=self.now),{"status":"unavailable"})

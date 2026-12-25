@@ -61,3 +61,26 @@ def planning(boot, fixtures, *, now=None):
             if not (0 <= f[side+"_clean_sheet_probability"] <= 1 and 0 <= f["model_lambda_"+side] <= 40):
                 raise ValueError("Invalid team estimate")
     return payload
+
+
+def team_inputs(boot, fixtures, *, now=None):
+    """Attach optional verified comparison metadata to the historical FDR feed.
+
+    This is not the website Solver's canonical V6 calculation. Preserve the
+    existing export schema; an unavailable comparison must not block the
+    independently validated FDR rows or become a substitute forecast.
+    """
+    try:
+        now = now or datetime.now(timezone.utc)
+        view = planning(boot, fixtures, now=now)
+        receipt = view["receipt"]
+        digest = receipt["forecast_sha256"]
+        if not isinstance(digest, str) or len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
+            raise ValueError("Invalid forecast digest")
+        if not timedelta() <= now - instant(receipt["calculated_at"]) <= timedelta(hours=8):
+            raise ValueError("Expired comparison")
+        return dict(status=view["status"], through=max(view["settled"]),
+                    digest=digest, fixtures=view["fixtures"])
+    except (OSError, ValueError, KeyError, TypeError, OverflowError) as exc:
+        print("::warning::No verified hub comparison:", type(exc).__name__)
+        return dict(status="unavailable")
