@@ -66,6 +66,13 @@ class CurrentSolver(unittest.TestCase):
         plan={"moves":[{"gw_offset":0,"moves":[{"out_id":4,"in_id":16},{"out_id":8,"in_id":17}]}]}
         r=app._planner_path(items+[a,b],[p["id"] for p in items],0,2,{},plan,"Test","test","balanced",1,counted_policy=True)
         self.assertEqual(r["weeks"][0]["bank"],0);self.assertEqual(len(r["weeks"][0]["transfers"]),2)
+    def test_hosted_html_adapter_keeps_current_solver_overlay(self):
+        import vortex_web
+        html=vortex_web.web_html()
+        self.assertIn("/api/planner-paths",html)
+        self.assertIn("decision_engine:'vortex-counted-v2'",html)
+        self.assertIn("data.recommended_path_id",html)
+        self.assertGreater(len(html),500000)
     def test_pinned_package_matches(self):
         self.assertEqual(bridge._verified_engine("a"*40).VERSION,"6.0.0")
     @unittest.skipUnless(os.environ.get("VORTEX_TEST_FIXTURES"),"fixture not provided")

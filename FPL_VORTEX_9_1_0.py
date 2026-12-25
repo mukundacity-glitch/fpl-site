@@ -3406,7 +3406,8 @@ async function tpFetch(body, notice='Team Planner paths ready', fromSelectedWeek
   renderPlanner();
   if ($('#planner').classList.contains('active')) window.scrollTo(0, 0);
   try {
-    let job, savedJob=null; const signature=JSON.stringify({...body,decision_engine:'vortex-counted-v2'});
+    body={...body,decision_engine:'vortex-counted-v2'};
+    let job, savedJob=null; const signature=JSON.stringify(body);
     try{savedJob=JSON.parse(sessionStorage.getItem('vortex_planner_job')||'null')}catch(_){}
     if(savedJob?.signature===signature){
       try{let prev=await api('/api/planner-jobs/'+savedJob.id,{timeout:12000,retries:1});if(prev.status==='running'||prev.status==='complete')job={job_id:savedJob.id}}catch(e){if(e.httpStatus!==404)throw e}
