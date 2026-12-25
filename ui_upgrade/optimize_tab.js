@@ -24,6 +24,8 @@
       ? esc(v)
       : String(v ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
   }
+  const optStatusIcon = p => (typeof window.vxStatusIcon === 'function' ? window.vxStatusIcon(p) : '');
+  const optStatusCard = p => (typeof window.vxStatusIcon === 'function' ? window.vxStatusIcon(p, 'is-card') : '');
 
   function optState() {
     if (!window.state) window.state = {};
@@ -412,7 +414,7 @@
       : `<span class="vxOneName">${optEsc((p.name || '').toUpperCase())}</span>`;
     const slotTag = benchIndex >= 0 ? (benchIndex === 0 ? 'GK' : 'B' + benchIndex) : '';
     const card = `<button type="button" class="mp-person tp-opt-card${risk}${outCls}" data-tpid="${p.id}" onclick="mpProfile(${p.id},'optimization')" aria-label="Edit ${optEsc(p.name || 'player')}" title="GW${w.gw || ''} · ${oppSummary} · ${xpText} XPTS · ${xmVal}'">`
-      + `<div class="mp-portrait">${badgeTag(p)}${imgTag(p, 'mp-photo')}`
+      + `<div class="mp-portrait">${badgeTag(p)}${optStatusCard(p)}${imgTag(p, 'mp-photo')}`
       + `${slotTag ? `<span class="tp-bench-badge">${slotTag}</span>` : ''}`
       + `${arm ? `<span class="mp-arm ${arm === 'C' ? 'is-cap' : 'is-vice'}">${arm}</span>` : ''}`
       + `<span class="tp-stat">${xpText}</span>`
@@ -446,7 +448,7 @@
       const arm = +p.id === +s.captain_id ? 'C' : (+p.id === +s.vice_id ? 'V' : '');
       return `<tr class="${isBench ? 'is-bench' : ''}">`
         + `<td><span class="tp-pos-tag">${isBench ? (idx === 0 ? 'GKP' : 'B' + idx) : optEsc(p.position)}</span></td>`
-        + `<td><button type="button" class="tp-proj-player" onclick="mpProfile(${p.id},'optimization')">${imgTag(p, 'tp-mini-pic')}<span class="tp-proj-meta"><b>${optEsc(p.name)}${arm ? ` <span class="tp-arm-inline">${arm}</span>` : ''}</b><small>${badgeTag(p)}${optEsc(p.team_short)} · ${money(p.price_tenths)}</small></span></button></td>`
+        + `<td><button type="button" class="tp-proj-player" onclick="mpProfile(${p.id},'optimization')">${imgTag(p, 'tp-mini-pic')}<span class="tp-proj-meta"><b>${optStatusIcon(p)}${optEsc(p.name)}${arm ? ` <span class="tp-arm-inline">${arm}</span>` : ''}</b><small>${badgeTag(p)}${optEsc(p.team_short)} · ${money(p.price_tenths)}</small></span></button></td>`
         + `<td><span class="tp-fdrchip vortex-fdr ${fv === null ? 'vfdrUnknown' : fdrClassVal(fv)}">${optEsc(fx)}</span></td>`
         + `<td class="num">${p.xmins ?? '—'}'</td>`
         + `<td class="num"><b>${xp === null ? '—' : xp.toFixed(1)}</b></td>`
@@ -943,7 +945,7 @@
       const outlookCls = m.label.includes('RISE') ? 'is-rise' : (m.label.includes('FALL') ? 'is-fall' : 'is-flat');
       const subTag = tagLabel || (own ? 'XI' : '');
       return `<tr class="${own ? 'is-owned' : ''}" onclick="mpProfile(${p.id},'optimization')">`
-        + `<td class="tp-pr-pcell"><div class="tp-pr-player">${imgTag(p, 'tp-mini-pic')}<div class="tp-pr-meta"><b>${optEsc(p.name)}</b><small>${optEsc(p.team_short)} · ${optEsc(p.position)} · ${money(p.price_tenths)}${subTag ? ` · ${optEsc(subTag)}` : ''}</small></div></div></td>`
+        + `<td class="tp-pr-pcell"><div class="tp-pr-player">${imgTag(p, 'tp-mini-pic')}<div class="tp-pr-meta"><b>${optStatusIcon(p)}${optEsc(p.name)}</b><small>${optEsc(p.team_short)} · ${optEsc(p.position)} · ${money(p.price_tenths)}${subTag ? ` · ${optEsc(subTag)}` : ''}</small></div></div></td>`
         + `<td class="num tp-pr-flow"><div class="tp-pr-flowbox">${renderPriceSparkline(p)}<small class="${dirCls}">${optEsc(m.netTxt)}</small></div></td>`
         + `<td class="num tp-pr-presscell"><span class="tp-pr-pct ${dirCls}">${m.score >= 0 ? '+' : ''}${m.score.toFixed(1)}%</span></td>`
         + `<td class="num tp-pr-outcell"><span class="tp-pr-outlook ${outlookCls}">${optEsc(m.label)}</span></td>`
@@ -1076,7 +1078,7 @@
       const barPct = Math.min(100, Math.round((Math.abs(it.netEo) / maxDiffNet) * 100));
       const netSign = it.netEo >= 0 ? '+' : '';
       return `<button type="button" class="tp-rk-row" onclick="mpProfile(${x.id},'optimization')">`
-        + `<div class="tp-rk-p">${imgTag(x, 'tp-mini-pic')}<div class="tp-rk-meta"><b>${optEsc(x.name)}${tag}</b><small>${optEsc(x.team_short)} · ${optEsc(x.position)} · EO ${Math.round(it.eo)}%</small></div></div>`
+        + `<div class="tp-rk-p">${imgTag(x, 'tp-mini-pic')}<div class="tp-rk-meta"><b>${optStatusIcon(x)}${optEsc(x.name)}${tag}</b><small>${optEsc(x.team_short)} · ${optEsc(x.position)} · EO ${Math.round(it.eo)}%</small></div></div>`
         + `<div class="tp-rk-net"><div class="tp-rk-track"><div class="tp-rk-bar is-pos" style="width:${barPct}%"></div></div><span class="${it.netEo >= 0 ? 'is-pos' : 'is-neg'}">${netSign}${Math.round(it.netEo)}%</span></div>`
         + `<div class="tp-rk-swing">±${it.swing.toFixed(1)}</div>`
         + `</button>`;
@@ -1101,7 +1103,7 @@
       const fp = it.p;
       const barPct = Math.min(100, Math.round((Math.abs(it.netEo) / maxThreatNet) * 100));
       return `<button type="button" class="tp-rk-row" onclick="mpProfile(${fp.id},'optimization')">`
-        + `<div class="tp-rk-p">${imgTag(fp, 'tp-mini-pic')}<div class="tp-rk-meta"><b>${optEsc(fp.name)}</b><small>${optEsc(fp.team_short)} · ${optEsc(fp.position)} · EO ${Math.round(it.eo)}%</small></div></div>`
+        + `<div class="tp-rk-p">${imgTag(fp, 'tp-mini-pic')}<div class="tp-rk-meta"><b>${optStatusIcon(fp)}${optEsc(fp.name)}</b><small>${optEsc(fp.team_short)} · ${optEsc(fp.position)} · EO ${Math.round(it.eo)}%</small></div></div>`
         + `<div class="tp-rk-net"><div class="tp-rk-track"><div class="tp-rk-bar is-neg" style="width:${barPct}%"></div></div><span class="is-neg">${Math.round(it.netEo)}%</span></div>`
         + `<div class="tp-rk-swing">±${it.swing.toFixed(1)}</div>`
         + `</button>`;
@@ -1169,7 +1171,7 @@
         ? ms.map(m => {
             const po = byId(m.out_id) || { id: m.out_id, name: m.out };
             const pi = byId(m.in_id) || { id: m.in_id, name: m.in };
-            return `<span class="tp-move-chip">${imgTag(po, 'tp-micro-pic')}<span class="tp-out">${optEsc(m.out)}</span><span class="tp-arrow">→</span>${imgTag(pi, 'tp-micro-pic')}<span class="tp-in">${optEsc(m.in)}</span></span>`;
+            return `<span class="tp-move-chip">${imgTag(po, 'tp-micro-pic')}<span class="tp-out">${optStatusIcon(po)}${optEsc(m.out)}</span><span class="tp-arrow">→</span>${imgTag(pi, 'tp-micro-pic')}<span class="tp-in">${optStatusIcon(pi)}${optEsc(m.in)}</span></span>`;
           }).join('')
         : `<span class="tp-roll-pill">${chip === 'WC' ? 'WILDCARD ACTIVE' : (chip === 'FH' ? 'FREE HIT ACTIVE' : (chip ? `${CHIP_LABELS[chip] || chip} ACTIVE` : 'ROLL TRANSFER'))}</span>`;
       const metaHtml = `FT ${w.ft_before}→${w.ft_after} · ${money(w.bank)} ITB${w.hits ? ` · <b class="tp-hit-txt">-${w.hits * 4} HIT</b>` : ''}`;
@@ -1441,7 +1443,7 @@
       const totVal = gwList.reduce((acc, _, gi) => acc + (metricVal(p, gi) || 0), 0);
       const xpPerM = p.price_tenths > 0 ? ((+p.horizon_xpts || 0) / (p.price_tenths / 10)) : null;
       return `<tr class="${isOwned ? 'is-owned' : ''} ${out && !legal ? 'is-over' : ''}">`
-        + `<td class="tp-sticky-col"><button type="button" class="tp-proj-player" onclick="${legal ? `tpTransferIn(${p.id})` : `mpProfile(${p.id},'optimization')`}">${imgTag(p, 'tp-proj-pic')}<span class="tp-proj-meta"><b>${optEsc(p.name)}</b><small>${badgeTag(p)}${optEsc(p.team_short)} · ${p.position} · ${money(p.price_tenths)}${isOwned ? ' · Squad' : ''}</small></span></button></td>`
+        + `<td class="tp-sticky-col"><button type="button" class="tp-proj-player" onclick="${legal ? `tpTransferIn(${p.id})` : `mpProfile(${p.id},'optimization')`}">${imgTag(p, 'tp-proj-pic')}<span class="tp-proj-meta"><b>${optStatusIcon(p)}${optEsc(p.name)}</b><small>${badgeTag(p)}${optEsc(p.team_short)} · ${p.position} · ${money(p.price_tenths)}${isOwned ? ' · Squad' : ''}</small></span></button></td>`
         + `<td class="num">${p.selected_by_percent ?? '—'}%</td>`
         + gwList.map((_, gi) => {
             const mv = metricVal(p, gi);
@@ -1492,7 +1494,7 @@
     const banQ = (cfg.banQ || '').toLowerCase().trim();
     const banList = banQ ? cands.filter(p => !bans.has(+p.id) && [p.name, p.team_short].join(' ').toLowerCase().includes(banQ)).slice(0, 8) : [];
     const banChips = (cfg.bans || []).map(id => tpPlayerById(id)).filter(Boolean)
-      .map(p => `<button type="button" class="tp-tag is-ban" onclick="tpOptToggleBan(${p.id})">${imgTag(p, 'tp-micro-pic')}<span>${optEsc(p.name)}</span><b>✕</b></button>`).join('');
+      .map(p => `<button type="button" class="tp-tag is-ban" onclick="tpOptToggleBan(${p.id})">${imgTag(p, 'tp-micro-pic')}<span>${optStatusIcon(p)}${optEsc(p.name)}</span><b>✕</b></button>`).join('');
 
     const forceGwVal = +(o.forceGw || gws[t.wi]?.gw || gws[0]?.gw || 0);
     const forceOutP = sq.find(p => +p.id === +o.forceOutId) || sq[0];
@@ -1511,19 +1513,19 @@
     let constraintBody = '';
     if (sub === 'exclusions') {
       constraintBody = `<div class="tp-solver-subbody"><input id="tpBanSearch" class="input" placeholder="Search player to exclude from solve…" value="${optEsc(cfg.banQ || '')}" oninput="state.tpSolverCfg.banQ=this.value;renderPlanner()">`
-        + (banList.length ? `<div class="tp-ban-results">${banList.map(p => `<button type="button" class="tp-ban-cand" onclick="state.tpSolverCfg.banQ='';tpOptToggleBan(${p.id})">${imgTag(p, 'tp-micro-pic')}<span><b>${optEsc(p.name)}</b><small>${optEsc(p.team_short)} · ${money(p.price_tenths)}</small></span><em>＋ Exclude</em></button>`).join('')}</div>` : '')
+        + (banList.length ? `<div class="tp-ban-results">${banList.map(p => `<button type="button" class="tp-ban-cand" onclick="state.tpSolverCfg.banQ='';tpOptToggleBan(${p.id})">${imgTag(p, 'tp-micro-pic')}<span><b>${optStatusIcon(p)}${optEsc(p.name)}</b><small>${optEsc(p.team_short)} · ${money(p.price_tenths)}</small></span><em>＋ Exclude</em></button>`).join('')}</div>` : '')
         + `<div class="tp-tag-list">${banChips || '<span class="tiny">No players excluded yet. Search above to block targets.</span>'}</div></div>`;
     } else if (sub === 'hold') {
-      constraintBody = `<div class="tp-solver-subbody"><p class="tiny">Lock squad players to prevent the solver from selling them (${locks.size} held).</p><div class="tp-lock-grid">${sq.map(p => `<button type="button" class="tp-lock-pill ${locks.has(+p.id) ? 'active' : ''}" onclick="tpOptToggleLock(${p.id})">${imgTag(p, 'tp-micro-pic')}<span>${optEsc(p.name)}</span></button>`).join('')}</div></div>`;
+      constraintBody = `<div class="tp-solver-subbody"><p class="tiny">Lock squad players to prevent the solver from selling them (${locks.size} held).</p><div class="tp-lock-grid">${sq.map(p => `<button type="button" class="tp-lock-pill ${locks.has(+p.id) ? 'active' : ''}" onclick="tpOptToggleLock(${p.id})">${imgTag(p, 'tp-micro-pic')}<span>${optStatusIcon(p)}${optEsc(p.name)}</span></button>`).join('')}</div></div>`;
     } else if (sub === 'sell') {
-      constraintBody = `<div class="tp-solver-subbody"><p class="tiny">Flag squad players the solver must transfer out (${sells.size} flagged).</p><div class="tp-lock-grid">${sq.map(p => `<button type="button" class="tp-lock-pill is-sell ${sells.has(+p.id) ? 'active' : ''}" onclick="tpOptToggleForceSell(${p.id})">${imgTag(p, 'tp-micro-pic')}<span>${optEsc(p.name)}</span></button>`).join('')}</div></div>`;
+      constraintBody = `<div class="tp-solver-subbody"><p class="tiny">Flag squad players the solver must transfer out (${sells.size} flagged).</p><div class="tp-lock-grid">${sq.map(p => `<button type="button" class="tp-lock-pill is-sell ${sells.has(+p.id) ? 'active' : ''}" onclick="tpOptToggleForceSell(${p.id})">${imgTag(p, 'tp-micro-pic')}<span>${optStatusIcon(p)}${optEsc(p.name)}</span></button>`).join('')}</div></div>`;
     } else if (sub === 'avoid_team') {
       constraintBody = `<div class="tp-solver-subbody"><p class="tiny">Block incoming targets from selected clubs (${avoidTeams.size} avoided).</p><div class="tp-team-pill-grid">${matrixTeams.map(tm => `<button type="button" class="tp-team-pill ${avoidTeams.has(+tm.id) ? 'active' : ''}" onclick="tpOptToggleAvoidTeam(${tm.id})">${teamBadge(tm)}<span>${optEsc(tm.short_name)}</span></button>`).join('') || '<span class="tiny">Loading clubs…</span>'}</div></div>`;
     } else {
       const fmRows = (cfg.forced_moves || []).map((fm, idx) => {
         const op = tpPlayerById(fm.out_id) || { id: fm.out_id, name: fm.out_name };
         const ip = tpPlayerById(fm.in_id) || { id: fm.in_id, name: fm.in_name };
-        return `<div class="tp-fm-row"><span class="tp-fm-gw">GW${fm.gw}</span><div class="tp-move-chip">${imgTag(op, 'tp-micro-pic')}<span class="tp-out">${optEsc(fm.out_name)}</span><span class="tp-arrow">→</span>${imgTag(ip, 'tp-micro-pic')}<span class="tp-in">${optEsc(fm.in_name)}</span></div><button type="button" class="tp-btn-xs" onclick="tpOptRemoveForcedMove(${idx})">✕</button></div>`;
+        return `<div class="tp-fm-row"><span class="tp-fm-gw">GW${fm.gw}</span><div class="tp-move-chip">${imgTag(op, 'tp-micro-pic')}<span class="tp-out">${optStatusIcon(op)}${optEsc(fm.out_name)}</span><span class="tp-arrow">→</span>${imgTag(ip, 'tp-micro-pic')}<span class="tp-in">${optStatusIcon(ip)}${optEsc(fm.in_name)}</span></div><button type="button" class="tp-btn-xs" onclick="tpOptRemoveForcedMove(${idx})">✕</button></div>`;
       }).join('');
       constraintBody = `<div class="tp-solver-subbody tp-force-box"><h4>Force a move</h4>`
         + `<div class="tp-force-grid">`
@@ -1581,7 +1583,7 @@
         const has = ov[String(p.id)] !== undefined;
         const val = has ? ov[String(p.id)] : (p.xmins ?? 90);
         return `<div class="tp-edit-row ${has ? 'is-edited' : ''}">`
-          + `<div class="tp-edit-id">${imgTag(p, 'tp-proj-pic')}<div><b>${optEsc(p.name)}</b><small>${badgeTag(p)}${optEsc(p.team_short)} · ${p.position}${owned.has(+p.id) ? ' · Squad' : ''}</small></div></div>`
+          + `<div class="tp-edit-id">${imgTag(p, 'tp-proj-pic')}<div><b>${optStatusIcon(p)}${optEsc(p.name)}</b><small>${badgeTag(p)}${optEsc(p.team_short)} · ${p.position}${owned.has(+p.id) ? ' · Squad' : ''}</small></div></div>`
           + `<div class="tp-edit-ctrls">${[0, 60, 75, 90].map(m => `<button type="button" class="tp-xm-preset ${+val === m ? 'active' : ''}" onclick="tpSetOverride(${p.id},${m})">${m}</button>`).join('')}<input type="number" class="input tp-xm-input" min="0" max="90" value="${optEsc(val)}" onchange="tpSetOverride(${p.id},this.value)">${has ? `<button type="button" class="btn" title="Reset override" onclick="tpClearOverride(${p.id})">✕</button>` : ''}</div>`
           + `</div>`;
       }).join('') || `<p class="tiny tp-empty-cell">No players match current filter.</p>`;

@@ -575,6 +575,10 @@
     return typeof window.esc === 'function' ? window.esc(s) : String(s ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
   }
 
+  function vxStatusHtml(p) {
+    return typeof window.vxStatusIcon === 'function' ? window.vxStatusIcon(p) : '';
+  }
+
   function vxMoney(t) {
     return typeof window.money === 'function' ? window.money(t) : ('£' + ((+t || 0) / 10).toFixed(1) + 'm');
   }
@@ -612,7 +616,7 @@
     return `<div class="vx-cell-player" role="button" tabindex="0" onclick="if(typeof mpProfile==='function')mpProfile(${Number(p.id)},'player')">
       <img class="vx-mini-pic" src="${vxEsc(pic)}" onerror="this.onerror=null;this.src='/silhouette.svg'" alt="" loading="lazy">
       ${vxCrestImg(p)}
-      <div class="vx-cell-meta"><b>${vxEsc(p.name || p.web_name || '')}</b>${meta ? `<small class="vx-mini-sub">${vxEsc(meta)}</small>` : ''}</div>
+      <div class="vx-cell-meta"><b>${vxStatusHtml(p)}${vxEsc(p.name || p.web_name || '')}</b>${meta ? `<small class="vx-mini-sub">${vxEsc(meta)}</small>` : ''}</div>
     </div>`;
   }
 
@@ -776,7 +780,7 @@
         <img class="vx-mini-pic" src="${vxEsc(pic)}" onerror="this.onerror=null;this.src='/silhouette.svg'" alt="" loading="lazy">
         ${vxCrestImg(p)}
         <div class="vx-pr-id">
-          <div class="vx-pr-line1"><b>${vxEsc(name)}</b><span class="vx-pr-club"> - ${vxEsc(club)} | ${vxEsc(vxMoney(priceTenths))}</span></div>
+          <div class="vx-pr-line1"><b>${vxStatusHtml(p)}${vxEsc(name)}</b><span class="vx-pr-club"> - ${vxEsc(club)} | ${vxEsc(vxMoney(priceTenths))}</span></div>
           <div class="vx-pr-line2"><span class="vx-pr-pos pos-${vxEsc(pos)}">${vxEsc(pos)}</span></div>
         </div>
       </div>`;
@@ -1330,6 +1334,8 @@
         transfers_in_event: nVal(raw.transfers_in_event),
         transfers_out_event: nVal(raw.transfers_out_event),
         chance: nVal(raw.chance ?? raw.chance_of_playing_next_round),
+        yellow_cards: nVal(raw.yellow_cards),
+        red_cards: nVal(raw.red_cards),
         weeks,
       };
     }
@@ -1547,10 +1553,12 @@
     function getStatusTag(p) {
       const st = String(p?.status || 'a').toLowerCase();
       const ch = nVal(p?.chance);
-      if (st === 'i') return { text: 'Injured', out: true };
-      if (st === 's') return { text: 'Susp', out: true };
-      if (st === 'u' || st === 'n') return { text: 'Out', out: true };
-      if (st === 'd' || (ch !== null && ch < 100)) return { text: ch !== null ? `${Math.round(ch)}%` : 'Doubt', out: ch !== null && ch <= 25 };
+      const yc = nVal(p?.yellow_cards);
+      if (st === 'i') return { text: 'Injured', out: true, warn: false };
+      if (st === 's') return { text: 'Susp', out: true, warn: false };
+      if (st === 'u' || st === 'n') return { text: 'Out', out: true, warn: false };
+      if (st === 'd' || (ch !== null && ch < 100)) return { text: ch !== null ? `${Math.round(ch)}%` : 'Doubt', out: ch !== null && ch <= 25, warn: true };
+      if (yc === 4) return { text: '4 YC', out: false, warn: true };
       return null;
     }
 
@@ -1772,7 +1780,7 @@
                 return `<button type="button" class="vx-act-swaprow" data-vx-swap-target="${+x.id}">
                   <img src="${vxEsc(cands[0])}" data-vx-fallbacks="${vxEsc(JSON.stringify(cands))}" alt="">
                   <div class="vx-act-swaprow-meta">
-                    <b>${vxEsc(x.name)}</b>
+                    <b>${vxStatusHtml(x)}${vxEsc(x.name)}</b>
                     <small>${vxEsc(x.position)} · ${vxEsc(x.team_short || '')} · ${xp != null ? Number(xp).toFixed(1) + ' xPts' : vxMoney(x.price_tenths)}</small>
                   </div>
                   <span class="vx-act-mini is-on">SWAP</span>
@@ -1813,10 +1821,10 @@
                 <div class="vx-act-portrait">
                   ${portraitHtml(p, 'vx-act-photo')}
                   <img class="vx-act-portrait-crest" src="${vxEsc(clubBadge)}" alt="${vxEsc(p.team_short || '')}">
-                  ${statusTag ? `<span class="vx-act-status-dot ${statusTag.out ? 'is-out' : ''}">${vxEsc(statusTag.text)}</span>` : ''}
+                  ${statusTag ? `<span class="vx-act-status-dot ${statusTag.out ? 'is-out' : (statusTag.warn ? 'is-warn' : '')}">${vxEsc(statusTag.text)}</span>` : ''}
                 </div>
                 <div class="vx-act-info">
-                  <h3 class="vx-act-name">${vxEsc(p.name)}</h3>
+                  <h3 class="vx-act-name">${vxStatusHtml(p)}${vxEsc(p.name)}</h3>
                   <div class="vx-act-clubline">
                     <span class="vx-act-pos">${vxEsc(p.position)}</span>
                     <span>/</span>
@@ -3137,7 +3145,7 @@
                   return `<button type="button" class="vx-cmp-pickrow" data-vx-pick-id="${+m.id}" ${already ? 'disabled' : ''}>
                     <img src="${vxEsc(mc[0])}" data-vx-fallbacks="${vxEsc(JSON.stringify(mc))}" alt="">
                     <div class="vx-cmp-pickrow-info">
-                      <b>${vxEsc(m.web_name || m.name)}${already ? ' (Selected)' : ''}</b>
+                      <b>${vxStatusHtml(m)}${vxEsc(m.web_name || m.name)}${already ? ' (Selected)' : ''}</b>
                       <small>${vxEsc(m.team_short || '')} · ${vxEsc(vxMoney(m.price_tenths))} · ${m.selected_by_percent != null ? m.selected_by_percent.toFixed(1) + '%' : '—'}</small>
                     </div>
                     <div class="vx-cmp-pickrow-stat">${m.total_points != null ? Math.round(m.total_points) + ' pts' : '—'}</div>
@@ -3968,9 +3976,9 @@
             <div style="display:flex;flex-direction:column;gap:12px;min-width:0">
               <div class="vx-prof-hero">
                 <img class="vx-prof-hero-crest" src="${vxEsc(getBadgeUrl(p))}" alt="${vxEsc(p.team_short || '')}">
-                ${statusTag ? `<div class="vx-prof-hero-quick"><span class="vx-act-status-dot ${statusTag.out ? 'is-out' : ''}">${vxEsc(statusTag.text)}</span></div>` : ''}
+                ${statusTag ? `<div class="vx-prof-hero-quick"><span class="vx-act-status-dot ${statusTag.out ? 'is-out' : (statusTag.warn ? 'is-warn' : '')}">${vxEsc(statusTag.text)}</span></div>` : ''}
                 ${portraitHtml(p, 'vx-prof-hero-img')}
-                <h3 class="vx-prof-hero-name">${vxEsc(p.web_name || p.name)}</h3>
+                <h3 class="vx-prof-hero-name">${vxStatusHtml(p)}${vxEsc(p.web_name || p.name)}</h3>
                 <div class="vx-prof-hero-sub">${vxEsc(p.team || p.team_short)} · ${vxEsc(POS_FULL[p.position] || p.position)}</div>
                 <div class="vx-prof-hero-pills">
                   <span class="vx-prof-hero-pill">PRICE: ${vxEsc(vxMoney(p.price_tenths))}</span>
@@ -4545,15 +4553,6 @@
       return `<td class="vx-mp-fxcol${sortCls}">${chips}</td>`;
     }
 
-    function portraitMarkup(p) {
-      if (typeof window.imgTag === 'function') {
-        try { return window.imgTag(p, 'vx-photo'); } catch (_e) {}
-      }
-      const code = String(p?.code || '').replace(/[^0-9]/g, '');
-      const src = code ? `https://resources.premierleague.com/premierleague25/photos/players/110x140/${code}.png` : '/silhouette.svg';
-      return `<img class="vx-photo" src="${vxEsc(src)}" alt="${vxEsc(p?.name || '')}" loading="lazy">`;
-    }
-
     function clubLogoMarkup(p) {
       const urls = typeof window.badgeUrlsFor === 'function' ? window.badgeUrlsFor(p) : (p?.badge_urls || []);
       const src = urls[0] || `/api/jersey/${encodeURIComponent(p?.team_short || 'ARS')}.svg`;
@@ -4873,27 +4872,29 @@
         </th>`;
       };
 
-      const rowsHtml = shown.map(p => {
+      const rowsHtml = shown.map((p, idx) => {
         const isOwned = owned.has(+p.id);
         const overPrice = out && availBudget !== null && p.price_tenths > availBudget;
         const clubConflict = out && (clubs.get(+p.team_id) || 0) >= 3;
         const alreadySold = out && sold.has(+p.id);
         const blocked = Boolean(out && (isOwned || alreadySold || clubConflict));
-        const flagIcon = p.status && p.status !== 'a' ? `<span class="vx-flag" title="${vxEsc(p.news || 'Flagged')}">⚠ </span>` : '';
-        const priceFmt = p.price_tenths != null ? `£${(Number(p.price_tenths) / 10).toFixed(1)}` : '—';
+        const stIcon = vxStatusHtml(p);
+        const priceFmt = p.price_tenths != null ? `£${(Number(p.price_tenths) / 10).toFixed(1)}m` : '—';
+        const posCode = String(p.position || 'MID').toUpperCase();
+        const posLower = posCode.toLowerCase();
         const avgVal = baseCols.fx_avg.val(p);
         const rowTitle = out
           ? (blocked ? 'Unavailable for this transfer' : `Select ${p.name} into GW${w.gw} pitch`)
           : `Open ${p.name} player card`;
 
-        return `<tr class="vx-mp-row ${isOwned ? 'mp-owned-row' : ''} ${overPrice ? 'mp-overprice' : ''} ${blocked ? 'mp-blocked' : ''}" data-vx-mp-row="${+p.id}" tabindex="0" role="button" title="${vxEsc(rowTitle)}">
+        return `<tr class="vx-mp-row ${idx % 2 === 0 ? 'is-even' : ''} ${isOwned ? 'mp-owned-row' : ''} ${overPrice ? 'mp-overprice' : ''} ${blocked ? 'mp-blocked' : ''}" data-vx-mp-row="${+p.id}" tabindex="0" role="button" title="${vxEsc(rowTitle)}">
           <td class="vx-mp-player">
             <div class="vx-mp-pickmain">
-              ${portraitMarkup(p)}
               <div class="vx-mp-pmeta">
-                <div class="vx-mp-pname">${flagIcon}<strong>${vxEsc(p.name)}</strong></div>
-                <div class="vx-mp-psub">${clubLogoMarkup(p)}<span>${vxEsc(p.team_short || '')} ${vxEsc(p.position)} ${vxEsc(priceFmt)}</span></div>
+                <div class="vx-mp-pname">${stIcon}<strong>${vxEsc(p.name)}</strong></div>
+                <div class="vx-mp-psub"><span class="vx-pos-tag is-${vxEsc(posLower)}">${vxEsc(posCode)}</span><span class="vx-mp-psep">·</span><span class="vx-mp-pprice">${vxEsc(priceFmt)}</span></div>
               </div>
+              ${clubLogoMarkup(p)}
             </div>
           </td>
           ${gws7.map(gw => renderGwFixtureCell(p, gw, st, ui.sortKey === `gw:${gw}`)).join('')}
@@ -4915,12 +4916,21 @@
         <div class="vx-mp-panel">
           <div class="vx-mp-headrow">
             <h2>Player Market</h2>
-            ${out ? `
-              <div class="mp-replace-head">
-                <span>Replace <b>${vxEsc(out.name)}</b> (${vxEsc(out.position)}) · Budget <b class="${availBudget < 0 ? 'mp-danger' : 'mp-positive'}">${vxEsc(vxMoney(availBudget))}</b></span>
-                <button type="button" class="vx-btn" id="vxMpCancelOut">✕ Cancel</button>
-              </div>
-            ` : ''}
+            <div class="vx-mp-headright">
+              ${out ? `
+                <div class="mp-replace-head">
+                  <span>Replace <b>${vxEsc(out.name)}</b> (${vxEsc(out.position)}) · Budget <b class="${availBudget < 0 ? 'mp-danger' : 'mp-positive'}">${vxEsc(vxMoney(availBudget))}</b></span>
+                  <button type="button" class="vx-btn" id="vxMpCancelOut">✕ Cancel</button>
+                </div>
+              ` : ''}
+              ${filtered.length > 0 ? `
+                <div class="vx-mp-pager">
+                  <button type="button" class="vx-btn vx-mp-pagebtn" id="vxMpPrev" aria-label="Previous page" ${currentPage <= 0 ? 'disabled' : ''}>‹</button>
+                  <span class="vx-mp-pageind" aria-live="polite">${currentPage + 1}/${totalPages}</span>
+                  <button type="button" class="vx-btn vx-mp-pagebtn" id="vxMpNext" aria-label="Next page" ${currentPage >= totalPages - 1 ? 'disabled' : ''}>›</button>
+                </div>
+              ` : ''}
+            </div>
           </div>
 
           <div class="vx-toolbar">
@@ -4997,13 +5007,6 @@
             </table>
           </div>
 
-          ${filtered.length > 0 ? `
-            <div class="vx-mp-pager">
-              <button type="button" class="vx-btn vx-mp-pagebtn" id="vxMpPrev" aria-label="Previous page" ${currentPage <= 0 ? 'disabled' : ''}>‹</button>
-              <span class="vx-mp-pageind" aria-live="polite">${currentPage + 1}/${totalPages}</span>
-              <button type="button" class="vx-btn vx-mp-pagebtn" id="vxMpNext" aria-label="Next page" ${currentPage >= totalPages - 1 ? 'disabled' : ''}>›</button>
-            </div>
-          ` : ''}
         </div>
       `;
 

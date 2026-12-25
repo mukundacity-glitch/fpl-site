@@ -8817,28 +8817,39 @@ html[data-theme="light"] .vx-prof-tbl th {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 8px;
-  padding: 10px 14px 8px;
+  padding: 7px 12px;
   border-bottom: 1px solid var(--ds-border);
 }
 
 #manualplan .vx-mp-headrow h2 {
   margin: 0;
-  font-size: 18px;
+  font-size: 17px;
   font-weight: 850;
   letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
+#manualplan .vx-mp-headright {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: auto;
+  min-width: 0;
+  flex-wrap: wrap;
 }
 
 #manualplan .vx-mp-headrow .mp-replace-head {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 4px 8px 4px 10px;
-  border-radius: 9px;
+  gap: 6px;
+  padding: 3px 6px 3px 9px;
+  border-radius: 8px;
   background: rgba(16, 185, 129, 0.12);
   border: 1px solid rgba(16, 185, 129, 0.35);
-  font-size: 12.5px;
+  font-size: 12px;
 }
 
 /* Streamlined Dropdown Toolbar */
@@ -9148,8 +9159,8 @@ html[data-theme="light"] .vx-prof-tbl th {
 }
 
 #manualplan .vx-mp-table tbody tr.vx-mp-row {
-  height: 48px !important;
-  min-height: 48px !important;
+  height: 36px !important;
+  min-height: 36px !important;
   cursor: pointer;
 }
 
@@ -9159,11 +9170,11 @@ html[data-theme="light"] .vx-prof-tbl th {
 }
 
 #manualplan .vx-mp-table tbody tr.vx-mp-row td {
-  height: 48px !important;
-  padding: 4px 4px !important;
+  height: 36px !important;
+  padding: 2px 4px !important;
   border-bottom: 1px solid var(--ds-border) !important;
   background: var(--ds-surface) !important;
-  font-size: 13px !important;
+  font-size: 12.5px !important;
   text-align: center !important;
   vertical-align: middle !important;
   white-space: nowrap !important;
@@ -9171,13 +9182,30 @@ html[data-theme="light"] .vx-prof-tbl th {
   text-overflow: clip !important;
 }
 
+#manualplan .vx-mp-table tbody tr.vx-mp-row.is-even td {
+  background: color-mix(in srgb, var(--ds-cyan, #38BDF8) 7%, var(--ds-surface)) !important;
+}
+
+html[data-theme="light"] #manualplan .vx-mp-table tbody tr.vx-mp-row td {
+  background: #FFFFFF !important;
+  border-bottom-color: rgba(15, 23, 42, 0.09) !important;
+}
+
+html[data-theme="light"] #manualplan .vx-mp-table tbody tr.vx-mp-row.is-even td {
+  background: #E0F2FE !important;
+}
+
 #manualplan .vx-mp-table tbody tr.vx-mp-row:hover td {
   background: var(--ds-surface-hover) !important;
 }
 
+html[data-theme="light"] #manualplan .vx-mp-table tbody tr.vx-mp-row:hover td {
+  background: #BAE6FD !important;
+}
+
 #manualplan .vx-mp-table th.vx-sorted,
 #manualplan .vx-mp-table td.vx-sorted {
-  background: color-mix(in srgb, var(--ds-cyan, #38BDF8) 9%, var(--ds-surface)) !important;
+  background: color-mix(in srgb, var(--ds-cyan, #38BDF8) 12%, var(--ds-surface)) !important;
 }
 
 #manualplan .vx-mp-table th.vx-mp-th-player,
@@ -9185,18 +9213,23 @@ html[data-theme="light"] .vx-prof-tbl th {
   position: sticky !important;
   left: 0;
   z-index: 4;
-  width: 184px !important;
-  min-width: 184px !important;
-  max-width: 184px !important;
-  text-align: left !important;
-  padding-left: 8px !important;
-  padding-right: 6px !important;
+  width: 158px !important;
+  min-width: 158px !important;
+  max-width: 158px !important;
+  text-align: right !important;
+  padding-left: 6px !important;
+  padding-right: 7px !important;
   box-shadow: 2px 0 0 var(--ds-border);
 }
 
 #manualplan .vx-mp-table th.vx-mp-th-player {
   z-index: 8 !important;
   background: var(--ds-surface-elevated) !important;
+}
+
+#manualplan .vx-mp-table th.vx-mp-th-player .vx-sort {
+  align-items: flex-end !important;
+  padding-right: 2px !important;
 }
 
 #manualplan .vx-mp-table tbody tr.mp-owned-row td.vx-mp-player {
@@ -9206,18 +9239,10 @@ html[data-theme="light"] .vx-prof-tbl th {
 #manualplan .vx-mp-pickmain {
   display: flex !important;
   align-items: center !important;
-  gap: 7px !important;
+  justify-content: flex-end !important;
+  gap: 6px !important;
   width: 100%;
   min-width: 0 !important;
-}
-
-#manualplan .vx-mp-pickmain .vx-photo {
-  width: 30px !important;
-  height: 36px !important;
-  object-fit: contain;
-  object-position: bottom center;
-  border-radius: 6px;
-  flex-shrink: 0;
 }
 
 #manualplan .vx-mp-pmeta {
@@ -9225,45 +9250,62 @@ html[data-theme="light"] .vx-prof-tbl th {
   flex: 1 1 auto;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  align-items: flex-end;
+  text-align: right;
+  gap: 1px;
 }
 
 #manualplan .vx-mp-pname {
-  display: flex;
+  display: inline-flex;
   align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  max-width: 100%;
   min-width: 0;
 }
 
 #manualplan .vx-mp-pname strong {
   display: block;
-  font-size: 13px;
-  font-weight: 800;
-  line-height: 1.15;
+  font-size: 12.5px;
+  font-weight: 850;
+  line-height: 1.1;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 #manualplan .vx-mp-psub {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 4px;
-  font-size: 11px;
-  font-weight: 700;
+  justify-content: flex-end;
+  gap: 3px;
+  font-size: 10px;
+  font-weight: 750;
   color: var(--ds-text-muted);
-  line-height: 1.1;
+  line-height: 1.05;
   white-space: nowrap;
 }
 
-#manualplan .vx-mp-clublogo {
-  width: 14px !important;
-  height: 14px !important;
-  object-fit: contain;
-  flex-shrink: 0;
+#manualplan .vx-mp-psep {
+  opacity: 0.55;
+}
+
+#manualplan .vx-mp-pprice {
+  font-variant-numeric: tabular-nums;
+  color: var(--ds-text-muted);
+}
+
+#manualplan .vx-mp-clublogo,
+#manualplan .vx-mp-player img.badge {
+  position: static !important;
+  width: 20px !important;
+  height: 20px !important;
+  object-fit: contain !important;
+  flex-shrink: 0 !important;
 }
 
 #manualplan .vx-mp-table td.vx-mp-fxcol {
-  padding: 3px 2px !important;
+  padding: 2px 2px !important;
   width: 54px !important;
   min-width: 54px !important;
   max-width: 54px !important;
@@ -9277,20 +9319,20 @@ html[data-theme="light"] .vx-prof-tbl th {
   align-items: center;
   justify-content: center;
   text-align: center;
-  gap: 2px;
+  gap: 1px;
   width: 100%;
   min-width: 0;
-  min-height: 36px;
+  min-height: 30px;
   height: auto;
-  padding: 3px 3px;
-  border-radius: 6px;
-  line-height: 1.05;
+  padding: 2px 2px;
+  border-radius: 5px;
+  line-height: 1.02;
   letter-spacing: 0.01em;
 }
 
 #manualplan .vx-mp-fxopp {
   display: block;
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 850;
   letter-spacing: 0.01em;
   white-space: nowrap;
@@ -9299,7 +9341,7 @@ html[data-theme="light"] .vx-prof-tbl th {
 #manualplan .vx-mp-fxfdr {
   display: block;
   font-family: var(--font-mono, monospace);
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 900;
   font-variant-numeric: tabular-nums;
 }
@@ -9320,20 +9362,20 @@ html[data-theme="light"] .vx-prof-tbl th {
 }
 
 #manualplan .vx-mp-table td.vx-mp-statcell {
-  padding: 3px 4px !important;
-  min-width: 56px;
+  padding: 2px 4px !important;
+  min-width: 52px;
 }
 
 #manualplan .vx-mp-pill {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 42px;
-  height: 30px;
-  padding: 0 6px;
+  min-width: 40px;
+  height: 26px;
+  padding: 0 5px;
   border-radius: 6px;
   font-family: var(--font-mono, monospace);
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 900;
   font-variant-numeric: tabular-nums;
 }
@@ -9447,24 +9489,26 @@ html[data-theme="light"] .vx-mkt-out {
 }
 
 #manualplan .vx-mp-pager {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: 10px;
-  padding: 8px 12px;
-  border-top: 1px solid var(--ds-border);
-  background: var(--ds-surface);
+  justify-content: flex-end;
+  gap: 5px;
+  padding: 0;
+  border: 0;
+  background: transparent;
   flex: 0 0 auto;
 }
 
 #manualplan .vx-mp-pagebtn {
-  min-width: 34px;
-  height: 30px !important;
-  min-height: 30px !important;
-  padding: 0 10px !important;
-  font-size: 16px !important;
+  min-width: 26px;
+  width: 26px;
+  height: 26px !important;
+  min-height: 26px !important;
+  padding: 0 !important;
+  font-size: 15px !important;
   font-weight: 850 !important;
   line-height: 1 !important;
+  border-radius: 7px !important;
 }
 
 #manualplan .vx-mp-pagebtn:disabled {
@@ -9473,11 +9517,11 @@ html[data-theme="light"] .vx-mkt-out {
 }
 
 #manualplan .vx-mp-pageind {
-  min-width: 44px;
+  min-width: 36px;
   text-align: center;
   font-family: var(--font-mono, monospace);
-  font-size: 12.5px;
-  font-weight: 800;
+  font-size: 11.5px;
+  font-weight: 850;
   color: var(--ds-text-muted);
   font-variant-numeric: tabular-nums;
 }
@@ -10462,22 +10506,24 @@ html[data-theme="light"] #manualplan .mp-pitch .mp-bench {
 
   #manualplan .vx-mp-table th.vx-mp-th-player,
   #manualplan .vx-mp-table td.vx-mp-player {
-    width: 158px !important;
-    min-width: 158px !important;
-    max-width: 158px !important;
-    padding-left: 6px !important;
+    width: 146px !important;
+    min-width: 146px !important;
+    max-width: 146px !important;
+    padding-left: 5px !important;
+    padding-right: 6px !important;
   }
 
   #manualplan .vx-mp-table thead tr.vx-mp-hcols th.vx-mp-th-gw,
   #manualplan .vx-mp-table td.vx-mp-fxcol {
-    width: 54px !important;
-    min-width: 54px !important;
-    max-width: 54px !important;
+    width: 52px !important;
+    min-width: 52px !important;
+    max-width: 52px !important;
   }
 
-  #manualplan .vx-mp-pickmain .vx-photo {
-    width: 24px !important;
-    height: 28px !important;
+  #manualplan .vx-mp-clublogo,
+  #manualplan .vx-mp-player img.badge {
+    width: 18px !important;
+    height: 18px !important;
   }
 
   #manualplan .vx-mp-pname strong {
@@ -10485,7 +10531,7 @@ html[data-theme="light"] #manualplan .mp-pitch .mp-bench {
   }
 
   #manualplan .vx-mp-psub {
-    font-size: 10px !important;
+    font-size: 9.5px !important;
   }
 }
 
@@ -12201,15 +12247,20 @@ html[data-theme="light"] #pitch .vxStudioLeft .vxHomeChipStrip .homeChip.used sm
 
 #pitch .vxN5Head {
   display: grid;
-  grid-template-columns: minmax(86px, 1fr) repeat(5, 39px);
+  grid-template-columns: minmax(106px, 1fr) repeat(5, 39px);
   align-items: center;
   gap: 3px;
-  padding: 6px 8px;
+  padding: 5px 8px;
   font-size: 10.5px;
-  font-weight: 800;
+  font-weight: 850;
   color: var(--ds-text-muted);
   border-bottom: 1px solid var(--ds-border);
   background: var(--ds-surface-elevated);
+}
+
+#pitch .vxN5Head > span:first-child {
+  text-align: right;
+  padding-right: 4px;
 }
 
 #pitch .vxN5Gws {
@@ -12230,18 +12281,22 @@ html[data-theme="light"] #pitch .vxStudioLeft .vxHomeChipStrip .homeChip.used sm
 
 #pitch .vxN5Row {
   display: grid;
-  grid-template-columns: minmax(86px, 1fr) repeat(5, 39px);
+  grid-template-columns: minmax(106px, 1fr) repeat(5, 39px);
   align-items: center;
   gap: 3px;
   width: 100%;
-  padding: 3.5px 8px;
+  padding: 2.5px 8px;
   border: 0;
   border-bottom: 1px solid var(--ds-border);
   background: transparent;
   color: var(--ds-text);
   cursor: pointer;
-  text-align: left;
+  text-align: right;
   transition: background-color 140ms var(--ease-out);
+}
+
+#pitch .vxN5Row.is-even {
+  background: color-mix(in srgb, var(--ds-cyan, #38BDF8) 7%, var(--ds-surface));
 }
 
 #pitch .vxN5Row:hover {
@@ -12251,24 +12306,69 @@ html[data-theme="light"] #pitch .vxStudioLeft .vxHomeChipStrip .homeChip.used sm
 #pitch .vxN5Player {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 6px;
   min-width: 0;
-  font-size: 12px;
-  font-weight: 700;
   color: var(--ds-text);
 }
 
-#pitch .vxN5Player img {
-  width: 15px;
-  height: 15px;
-  object-fit: contain;
-  flex: none;
+#pitch .vxN5Pmeta {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  text-align: right;
+  gap: 1px;
 }
 
-#pitch .vxN5Player span {
+#pitch .vxN5Pname {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  max-width: 100%;
+  min-width: 0;
+}
+
+#pitch .vxN5Name {
+  font-size: 12px;
+  font-weight: 850;
+  line-height: 1.1;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+#pitch .vxN5Psub {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+  font-size: 9.5px;
+  font-weight: 750;
+  line-height: 1.05;
+  color: var(--ds-text-muted);
+  white-space: nowrap;
+}
+
+#pitch .vxN5Psep {
+  opacity: 0.55;
+}
+
+#pitch .vxN5Price {
+  font-variant-numeric: tabular-nums;
+}
+
+#pitch .vxN5Player > img,
+#pitch .vxN5Player > img.badge {
+  position: static !important;
+  inset: auto !important;
+  transform: none !important;
+  width: 18px !important;
+  height: 18px !important;
+  object-fit: contain !important;
+  flex: none !important;
 }
 
 #pitch .vxN5Cell {
@@ -15620,28 +15720,28 @@ html[data-theme="light"] #manualplan .vx-mp-headrow {
   }
 
   #manualplan .mp-shell {
-    --mp-portrait-h: clamp(36px, calc((100dvh - 595px) / 5.1), 62px);
-    --mp-bench-portrait-h: clamp(33px, calc((100dvh - 595px) / 5.6), 56px);
+    --mp-portrait-h: clamp(26px, calc((100dvh - 542px) / 5.2), 60px);
+    --mp-bench-portrait-h: clamp(24px, calc((100dvh - 542px) / 5.8), 52px);
     display: flex !important;
     flex-direction: column !important;
     height: calc(100dvh - 67px) !important;
-    min-height: 615px !important;
-    gap: 5px !important;
+    min-height: 540px !important;
+    gap: 4px !important;
     padding-bottom: 0 !important;
     max-width: 100% !important;
   }
 
   #manualplan .mp-topbar {
     flex: 0 0 auto !important;
-    padding: 4px 10px !important;
+    padding: 3px 10px !important;
     margin-bottom: 0 !important;
-    min-height: 40px !important;
+    min-height: 36px !important;
     gap: 8px !important;
-    border-radius: 12px !important;
+    border-radius: 11px !important;
   }
 
   #manualplan .mp-crumb {
-    font-size: 13.5px !important;
+    font-size: 13px !important;
   }
 
   #manualplan .mp-crumb .mp-home-back,
@@ -15649,40 +15749,40 @@ html[data-theme="light"] #manualplan .vx-mp-headrow {
   #manualplan .mp-mgr-pill,
   #manualplan .mp-plan-actions .mp-history,
   #manualplan .mp-more summary {
-    min-height: 30px !important;
-    height: 30px !important;
-    font-size: 12px !important;
+    min-height: 28px !important;
+    height: 28px !important;
+    font-size: 11.5px !important;
   }
 
   #manualplan .mp-draft-btn {
-    padding: 3px 9px !important;
-    font-size: 12px !important;
+    padding: 2px 8px !important;
+    font-size: 11.5px !important;
   }
 
   #manualplan .mp-horizon-bar {
     flex: 0 0 auto !important;
     margin: 0 !important;
-    padding: 3px 12px !important;
-    min-height: 26px !important;
+    padding: 2px 10px !important;
+    min-height: 23px !important;
     gap: 10px !important;
   }
 
   #manualplan .mp-horizon {
-    font-size: 12px !important;
+    font-size: 11.5px !important;
     gap: 10px !important;
   }
 
   #manualplan .mp-horizon strong {
-    font-size: 14.5px !important;
+    font-size: 14px !important;
   }
 
   #manualplan .mp-source-pill {
-    font-size: 11px !important;
+    font-size: 10.5px !important;
   }
 
   #manualplan .mp-shell .mp-strip {
     flex: 0 0 auto !important;
-    padding: 1px 0 2px !important;
+    padding: 1px 0 !important;
     gap: 5px !important;
     scrollbar-width: none !important;
   }
@@ -15694,19 +15794,19 @@ html[data-theme="light"] #manualplan .vx-mp-headrow {
   #manualplan .mp-shell .mp-strip button {
     flex: 1 0 84px !important;
     min-width: 82px !important;
-    padding: 4px 7px !important;
-    gap: 2px !important;
+    padding: 3px 6px !important;
+    gap: 1px !important;
     border-radius: 9px !important;
   }
 
   #manualplan .mp-shell .mp-strip .mp-strip-top {
-    font-size: 12px !important;
-    line-height: 1.15 !important;
+    font-size: 11.5px !important;
+    line-height: 1.12 !important;
   }
 
   #manualplan .mp-shell .mp-strip .mp-strip-sub {
-    font-size: 11px !important;
-    line-height: 1.15 !important;
+    font-size: 10.5px !important;
+    line-height: 1.12 !important;
   }
 
   #manualplan .mp-meter {
@@ -15728,73 +15828,67 @@ html[data-theme="light"] #manualplan .vx-mp-headrow {
     min-height: 0 !important;
     display: flex !important;
     flex-direction: column !important;
-    overflow-y: auto !important;
-    overflow-x: hidden !important;
-    scrollbar-width: none !important;
-  }
-
-  #manualplan .mp-main::-webkit-scrollbar {
-    display: none !important;
+    overflow: hidden !important;
   }
 
   #manualplan .mp-week-controls {
     flex: 0 0 auto !important;
-    padding: 4px 10px !important;
-    min-height: 37px !important;
+    padding: 3px 10px !important;
+    min-height: 34px !important;
   }
 
   #manualplan .mp-nav-btn {
-    width: 26px !important;
-    height: 26px !important;
-    font-size: 15px !important;
+    width: 25px !important;
+    height: 25px !important;
+    font-size: 14px !important;
   }
 
   #manualplan .mp-gw-nav b {
-    font-size: 13.5px !important;
+    font-size: 13px !important;
   }
 
   #manualplan .mp-chip-btn {
-    width: 30px !important;
-    min-width: 30px !important;
-    height: 28px !important;
-    min-height: 28px !important;
+    width: 28px !important;
+    min-width: 28px !important;
+    height: 26px !important;
+    min-height: 26px !important;
   }
 
   #manualplan .mp-chip-btn .mp-chip-icon {
-    width: 21px !important;
-    height: 21px !important;
+    width: 20px !important;
+    height: 20px !important;
   }
 
   #manualplan .mp-auto-opt-btn {
-    height: 28px !important;
-    padding: 0 10px !important;
-    font-size: 11.5px !important;
+    height: 26px !important;
+    padding: 0 9px !important;
+    font-size: 11px !important;
   }
 
   #manualplan .mp-week-actions .vxPitchShare {
-    width: 28px !important;
-    height: 28px !important;
-    min-width: 28px !important;
+    width: 26px !important;
+    height: 26px !important;
+    min-width: 26px !important;
   }
 
   #manualplan .mp-kpis {
     flex: 0 0 auto !important;
-    padding: 4px 8px !important;
+    padding: 3px 8px !important;
     gap: 4px !important;
   }
 
   #manualplan .mp-kpis > div {
-    padding: 2px 6px !important;
+    padding: 1.5px 6px !important;
   }
 
   #manualplan .mp-kpis b {
-    font-size: clamp(14px, 1.25vw, 18px) !important;
-    line-height: 1.1 !important;
+    font-size: clamp(13px, 1.15vw, 17px) !important;
+    line-height: 1.08 !important;
     margin-bottom: 1px !important;
   }
 
   #manualplan .mp-kpis small {
-    font-size: 9px !important;
+    font-size: 8.5px !important;
     letter-spacing: 0.05em !important;
   }
 
@@ -15807,24 +15901,28 @@ html[data-theme="light"] #manualplan .vx-mp-headrow {
     margin: 0 !important;
     border-radius: 0 !important;
     box-shadow: none !important;
+    display: flex !important;
+    flex-direction: column !important;
   }
 
   #manualplan .mp-field,
   html[data-theme="light"] #manualplan .mp-field {
     flex: 1 1 0 !important;
     min-height: 0 !important;
-    padding: clamp(4px, 0.55dvh, 9px) 8px !important;
+    padding: clamp(3px, 0.4dvh, 7px) 8px !important;
     display: flex !important;
     flex-direction: column !important;
-    justify-content: center !important;
+    justify-content: flex-start !important;
+    overflow: hidden !important;
   }
 
   #manualplan .mp-field .mp-lines {
     flex: 1 1 auto !important;
+    margin: auto 0 !important;
     display: flex !important;
     flex-direction: column !important;
     justify-content: space-evenly !important;
-    gap: clamp(3px, 0.5dvh, 7px) !important;
+    gap: clamp(2px, 0.4dvh, 6px) !important;
   }
 
   #manualplan .mp-field .mp-line {
@@ -15833,19 +15931,19 @@ html[data-theme="light"] #manualplan .vx-mp-headrow {
 
   #manualplan .mp-field .mp-pitchslot,
   #manualplan .mp-field .mp-line > .mp-person {
-    max-width: 108px !important;
-    flex: 0 1 108px !important;
+    max-width: 106px !important;
+    flex: 0 1 106px !important;
   }
 
   #manualplan .mp-pitch .mp-person {
-    max-width: 108px !important;
-    padding: 2px 2px 2.5px !important;
+    max-width: 106px !important;
+    padding: 1.5px 2px 2px !important;
     border-radius: 8px !important;
   }
 
   #manualplan .mp-pitch .mp-person.mp-vacant {
-    min-height: 100px !important;
-    padding: 6px 4px !important;
+    min-height: 86px !important;
+    padding: 5px 4px !important;
   }
 
   #manualplan .mp-pitch .mp-portrait {
@@ -15853,8 +15951,8 @@ html[data-theme="light"] #manualplan .vx-mp-headrow {
   }
 
   #manualplan .mp-pitch .mp-photo {
-    height: calc(var(--mp-portrait-h) - 3px) !important;
-    max-height: calc(var(--mp-portrait-h) - 3px) !important;
+    height: calc(var(--mp-portrait-h) - 2px) !important;
+    max-height: calc(var(--mp-portrait-h) - 2px) !important;
   }
 
   #manualplan .mp-pitch .mp-bench .mp-portrait {
@@ -15862,75 +15960,81 @@ html[data-theme="light"] #manualplan .vx-mp-headrow {
   }
 
   #manualplan .mp-pitch .mp-bench .mp-photo {
-    height: calc(var(--mp-bench-portrait-h) - 3px) !important;
-    max-height: calc(var(--mp-bench-portrait-h) - 3px) !important;
+    height: calc(var(--mp-bench-portrait-h) - 2px) !important;
+    max-height: calc(var(--mp-bench-portrait-h) - 2px) !important;
   }
 
   #manualplan .mp-pitch .mp-portrait > .badge {
-    width: 15px !important;
-    height: 15px !important;
-    top: 3px !important;
-    left: 3px !important;
+    width: 14px !important;
+    height: 14px !important;
+    top: 2px !important;
+    left: 2px !important;
   }
 
   #manualplan .mp-pitch .mp-portrait .mp-arm {
-    width: 16px !important;
-    height: 16px !important;
-    min-width: 16px !important;
-    top: 3px !important;
-    right: 3px !important;
-    font-size: 9px !important;
+    width: 15px !important;
+    height: 15px !important;
+    min-width: 15px !important;
+    top: 2px !important;
+    right: 2px !important;
+    font-size: 8.5px !important;
   }
 
   #manualplan .mp-pitch .mp-person .mp-name {
-    font-size: 10.5px !important;
-    line-height: 1.12 !important;
-    padding: 1.5px 2px 1px !important;
+    font-size: 10px !important;
+    line-height: 1.08 !important;
+    padding: 1px 2px !important;
   }
 
   #manualplan .mp-pitch .mp-person .mp-card-xpts {
-    font-size: clamp(13px, 1.15vw, 15.5px) !important;
-    line-height: 1.02 !important;
-    padding: 1.5px 2px 1px !important;
+    font-size: clamp(11.5px, 1.02vw, 14px) !important;
+    line-height: 1.0 !important;
+    padding: 0.5px 2px !important;
   }
 
   #manualplan .mp-pitch .mp-cardforecasts {
-    padding: 2px 1px 0 !important;
-    gap: 1.5px !important;
+    padding: 1px 1px 0 !important;
+    gap: 1px !important;
   }
 
   #manualplan .mp-pitch .mp-gwcell {
-    gap: 1px !important;
+    gap: 0.5px !important;
   }
 
   #manualplan .mp-pitch .mp-fdrbox {
     padding: 1px 1px !important;
-    font-size: 8px !important;
-    line-height: 1.1 !important;
-    border-radius: 3px !important;
+    font-size: 7.5px !important;
+    line-height: 1.05 !important;
+    border-radius: 2.5px !important;
   }
 
   #manualplan .mp-pitch .mp-gwxp {
-    padding: 1px 0 !important;
-    font-size: 8.5px !important;
-    line-height: 1.1 !important;
-    border-radius: 2.5px !important;
+    padding: 0.5px 0 !important;
+    font-size: 8px !important;
+    line-height: 1.05 !important;
+    border-radius: 2px !important;
   }
 
   #manualplan .mp-pitch .mp-bench,
   html[data-theme="light"] #manualplan .mp-pitch .mp-bench {
     flex: 0 0 auto !important;
-    padding: clamp(4px, 0.5dvh, 7px) 8px clamp(5px, 0.6dvh, 8px) !important;
+    padding: 3px 8px 4px !important;
+  }
+
+  #manualplan .mp-pitch .mp-bench h3,
+  #manualplan .mp-pitch .mp-bench .mp-benchhead {
+    margin-bottom: 2px !important;
+    font-size: 9.5px !important;
   }
 
   #manualplan .mp-pitch .mp-bench .mp-pitchslot,
   #manualplan .mp-pitch .mp-bench .mp-benchrow > .mp-person {
-    max-width: 108px !important;
-    gap: 2px !important;
+    max-width: 106px !important;
+    gap: 1px !important;
   }
 
   #manualplan .mp-pitch .mp-slot {
-    font-size: 9.5px !important;
+    font-size: 8.5px !important;
     line-height: 1.05 !important;
   }
 
@@ -15941,27 +16045,26 @@ html[data-theme="light"] #manualplan .vx-mp-headrow {
   }
 
   #manualplan .vx-mp-headrow {
-    padding: 7px 12px !important;
-    min-height: 37px !important;
+    padding: 5px 10px !important;
+    min-height: 34px !important;
   }
 
   #manualplan .vx-mp-headrow h2 {
-    font-size: 16px !important;
+    font-size: 15.5px !important;
   }
 
   #manualplan .vx-mp-panel .vx-toolbar {
-    padding: 6px 10px !important;
+    padding: 5px 8px !important;
+  }
+
+  #manualplan .vx-mp-table thead th {
+    padding: 3px 3px !important;
   }
 
   #manualplan .vx-mp-table tbody tr.vx-mp-row,
   #manualplan .vx-mp-table tbody tr.vx-mp-row td {
-    height: 44px !important;
-    min-height: 44px !important;
-  }
-
-  #manualplan .vx-mp-pager {
-    padding: 6px 12px !important;
-    min-height: 37px !important;
+    height: 35px !important;
+    min-height: 35px !important;
   }
 }
 
@@ -15974,42 +16077,32 @@ html[data-theme="light"] #manualplan .vx-mp-headrow {
 
 @media (min-width: 1021px) and (max-height: 830px) {
   #manualplan .mp-shell {
-    --mp-portrait-h: clamp(34px, calc((100dvh - 555px) / 5.1), 46px);
-    --mp-bench-portrait-h: clamp(31px, calc((100dvh - 555px) / 5.6), 42px);
-    gap: 4px !important;
+    --mp-portrait-h: clamp(24px, calc((100dvh - 518px) / 5.2), 44px);
+    --mp-bench-portrait-h: clamp(22px, calc((100dvh - 518px) / 5.8), 38px);
+    gap: 3px !important;
   }
 
   #manualplan .mp-topbar {
-    min-height: 36px !important;
-    padding: 3px 8px !important;
+    min-height: 34px !important;
+    padding: 2px 8px !important;
   }
 
   #manualplan .mp-horizon-bar {
-    min-height: 23px !important;
+    min-height: 22px !important;
     padding: 2px 10px !important;
   }
 
   #manualplan .mp-shell .mp-strip button {
-    padding: 3px 6px !important;
+    padding: 2.5px 6px !important;
   }
 
   #manualplan .mp-week-controls {
-    min-height: 34px !important;
-    padding: 3px 8px !important;
+    min-height: 32px !important;
+    padding: 2px 8px !important;
   }
 
   #manualplan .mp-kpis {
-    padding: 3px 6px !important;
-  }
-
-  #manualplan .mp-pitch .mp-person .mp-name {
-    font-size: 10px !important;
-    padding: 1px 2px !important;
-  }
-
-  #manualplan .mp-pitch .mp-person .mp-card-xpts {
-    font-size: 12.5px !important;
-    padding: 1px 2px !important;
+    padding: 2px 6px !important;
   }
 }
 
@@ -16598,11 +16691,25 @@ html[data-theme="light"] #pitch .vxN5Head {
 }
 
 html[data-theme="light"] #pitch .vxN5Row {
+  background: #FFFFFF !important;
   border-bottom-color: rgba(15, 23, 42, 0.09) !important;
+}
+
+html[data-theme="light"] #pitch .vxN5Row.is-even {
+  background: #E0F2FE !important;
+}
+
+html[data-theme="light"] #pitch .vxN5Row:hover {
+  background: #BAE6FD !important;
 }
 
 html[data-theme="light"] #pitch .vxN5Row .vxN5Name {
   color: #090D16 !important;
+}
+
+html[data-theme="light"] #pitch .vxN5Row .vxN5Psub,
+html[data-theme="light"] #pitch .vxN5Row .vxN5Price {
+  color: #475569 !important;
 }
 
 /* Fixture Insights (#fixtureinsights) */
@@ -16886,5 +16993,89 @@ html[data-theme="light"] .mp-profsect h4 span {
   color: #334155 !important;
 }
 
+/* ==========================================================================
+   STANDARDIZED PLAYER STATUS SYMBOLS & COLOR-CODED POSITION TAGS
+   ========================================================================== */
+.vx-st-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  vertical-align: middle;
+  line-height: 1;
+}
 
+.vx-st-icon.is-red-card {
+  display: inline-block;
+  width: 8px;
+  height: 11px;
+  border-radius: 1.5px;
+  background: #E11D48;
+  border: 1px solid #9F1239;
+  box-shadow: 0 1px 2px rgba(2, 6, 23, 0.3);
+}
 
+.vx-st-icon.is-yel-card {
+  display: inline-block;
+  width: 8px;
+  height: 11px;
+  border-radius: 1.5px;
+  background: #FACC15;
+  border: 1px solid #CA8A04;
+  box-shadow: 0 1px 2px rgba(2, 6, 23, 0.25);
+}
+
+.vx-st-icon.is-inj {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 11px;
+  height: 11px;
+  filter: drop-shadow(0 1px 1.5px rgba(2, 6, 23, 0.25));
+}
+
+.vx-st-wrap.is-card {
+  position: absolute !important;
+  top: 23px;
+  left: 4px;
+  z-index: 4;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 2px rgba(2, 6, 23, 0.55));
+}
+
+#manualplan .mp-portrait .vx-st-wrap.is-card,
+#planner .tpPitch .mp-portrait .vx-st-wrap.is-card {
+  top: 19px;
+  left: 3px;
+}
+
+#planner .tpPitch .mp-benchrow .mp-portrait .vx-st-wrap.is-card {
+  top: 3px;
+  left: 20px;
+}
+
+#pitch .homeSquad:not([data-home-view="list"]) .pCard .vxHomePortrait .vx-st-wrap.is-card {
+  top: 23px;
+  left: 4px;
+}
+
+.vx-pos-tag {
+  font-weight: 900 !important;
+  letter-spacing: 0.02em;
+}
+
+.vx-pos-tag.is-fwd { color: #F87171; }
+.vx-pos-tag.is-mid { color: #34D399; }
+.vx-pos-tag.is-def { color: #38BDF8; }
+.vx-pos-tag.is-gk { color: #FBBF24; }
+
+html[data-theme="light"] .vx-pos-tag.is-fwd { color: #DC2626; }
+html[data-theme="light"] .vx-pos-tag.is-mid { color: #059669; }
+html[data-theme="light"] .vx-pos-tag.is-def { color: #0284C7; }
+html[data-theme="light"] .vx-pos-tag.is-gk { color: #D97706; }
+
+.vx-act-status-dot.is-warn {
+  background: #FACC15 !important;
+  color: #090D16 !important;
+  border: 1px solid #CA8A04 !important;
+}

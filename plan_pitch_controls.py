@@ -30,7 +30,7 @@ def apply(page):
     once('style="${vxPortraitStyle(p)}"', """style="${cls==='mp-photo'?'':vxPortraitStyle(p)}" """.strip())
     once(
         "${bench>=0?`<small class=\"mp-slot\">${bench===0?'GK':'B'+bench}</small>`:''}<div class=\"mp-portrait\">${imgTag(p,'mp-photo')}${badgeTag(p)}${p.id===w.cap||p.id===w.vice?`<span class=\"mp-arm\">${p.id===w.cap?'C':'V'}</span>`:''}<b class=\"mp-xp\">${mpFmt(mpXp(p,w.i))}</b></div><div class=\"mp-name\">${vxName(p)}</div>${mpFixture(p,w.i)}</button>`}",
-        "<div class=\"mp-portrait\">${badgeTag(p)}${p.id===w.cap||p.id===w.vice?`<span class=\"mp-arm ${p.id===w.cap?'is-cap':'is-vice'}\" title=\"${p.id===w.cap?'Captain':'Vice-Captain'}\">${p.id===w.cap?'C':'V'}</span>`:''}${imgTag(p,'mp-photo')}</div><div class=\"mp-name\">${vxName(p)}</div><div class=\"mp-card-xpts\">${mpFmt(mpProjected(p,w.gw))}</div>${mpCardForecasts(p,w)}</button>`}",
+        "<div class=\"mp-portrait\">${badgeTag(p)}${vxStatusIcon(p,'is-card')}${p.id===w.cap||p.id===w.vice?`<span class=\"mp-arm ${p.id===w.cap?'is-cap':'is-vice'}\" title=\"${p.id===w.cap?'Captain':'Vice-Captain'}\">${p.id===w.cap?'C':'V'}</span>`:''}${imgTag(p,'mp-photo')}</div><div class=\"mp-name\">${vxName(p)}</div><div class=\"mp-card-xpts\">${mpFmt(mpProjected(p,w.gw))}</div>${mpCardForecasts(p,w)}</button>`}",
     )
     once(".mp-xp,.mp-arm{", ".mp-arm{")
     once(
@@ -533,7 +533,7 @@ function mpAlignMarket(){
  market.style.setProperty('height',totalH+'px','important');
  market.style.setProperty('max-height',totalH+'px','important');
  const wrapRect=wrap.getBoundingClientRect();
- const footer=market.querySelector('.vx-mp-loadmore')||market.querySelector('.vx-mp-pager')||wrap.nextElementSibling;
+ const footer=market.querySelector('.vx-mp-loadmore,.vx-mp-pager');
  const footerH=footer?footer.getBoundingClientRect().height:0;
  const available=mainRect.bottom-wrapRect.top-footerH;
  const h=Math.max(200,Math.floor(available));
@@ -702,13 +702,13 @@ function mpMarketFixtureStrip(p,w){
  }).join('')+'</div>';
 }
 function mpMarketIdentity(p,w,out){
- const isFlag=p.status&&p.status!=='a';
  const badgeUrl=(p.badge_urls||[])[0]||'';
  const badgeImg=badgeUrl?'<img class="badge" src="'+esc(badgeUrl)+'" alt="" loading="lazy">':'';
- const flagBadge=isFlag?'<span class="mp-injury-pill '+(p.chance!=null&&+p.chance>=50?'doubt':'')+'" title="'+esc(p.news||'Flagged')+'">'+(p.chance!=null&&+p.chance<100?esc(p.chance)+'%':p.status==='i'?'INJ':p.status==='s'?'SUSP':'FLAG')+'</span>':'';
+ const pos=String(p.position||'MID').toUpperCase();
+ const posCls='is-'+pos.toLowerCase();
  const select=out?'':' onclick="event.stopPropagation();mpProfile('+p.id+',\'plan\',{fromList:true})"';
  const fixture=MP.tab==='market'?'<span class="mp-price-fixture">'+sharedFixtureChip(p,w.gw)+'</span>':'';
- return '<td><button type="button" class="mp-rowname mp-profilelink"'+select+'>'+imgTag(p,'mp-mini')+'<span><b>'+esc(p.name)+'</b><small>'+badgeImg+esc(p.team_short)+' · '+esc(p.position)+(flagBadge?' '+flagBadge:'')+'</small>'+fixture+'</span></button></td>'
+ return '<td><button type="button" class="mp-rowname mp-profilelink"'+select+'><span><b>'+vxStatusIcon(p)+esc(p.name)+'</b><small><span class="vx-pos-tag '+posCls+'">'+esc(pos)+'</span> · '+money(p.price_tenths)+'</small>'+fixture+'</span>'+badgeImg+'</button></td>'
 }
 function mpPriceCells(p,w){
  const ins=mpNum(p.transfers_in_event),outs=mpNum(p.transfers_out_event);

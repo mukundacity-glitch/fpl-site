@@ -56,7 +56,7 @@ CARD_PAIRS = [
   ],
   [
     "${badgeTag(p)}${imgTag(p,'photo')}<div class=\"nm\">${vxName(p,true)}</div><div class=\"fix\">${esc(fix)}</div><div class=\"stat ${li&&state.liveStarted?'liveStat':''}\">${esc(stat)}</div>",
-    "<div class=\"vxHomePortrait\">${badgeTag(p)}${imgTag(p,'photo')}<span class=\"stat ${li&&state.liveStarted?'liveStat':''}\" title=\"${esc(stat)}\">${esc(li&&state.liveStarted?String(li.pts+(li.pbonus||0)):(+p.next_xpts||0).toFixed(1))}</span></div><div class=\"nm\">${vxName(p)}</div><div class=\"fix\" title=\"${esc(state.liveStarted&&li?'Live match':'Projected minutes: '+p.xmins)}\">${fix}</div>"
+    "<div class=\"vxHomePortrait\">${badgeTag(p)}${vxStatusIcon(p,'is-card')}${imgTag(p,'photo')}<span class=\"stat ${li&&state.liveStarted?'liveStat':''}\" title=\"${esc(stat)}\">${esc(li&&state.liveStarted?String(li.pts+(li.pbonus||0)):(+p.next_xpts||0).toFixed(1))}</span></div><div class=\"nm\">${vxName(p)}</div><div class=\"fix\" title=\"${esc(state.liveStarted&&li?'Live match':'Projected minutes: '+p.xmins)}\">${fix}</div>"
   ]
 ]
 JS = r"""
@@ -573,7 +573,7 @@ function vxOpenFixtureBoard(){
 }
 function vxInsightPlayer(p,teams,detail){
  const team=teams.get(p.team),position=({1:'GK',2:'DEF',3:'MID',4:'FWD'})[p.element_type]||'';
- return '<div class="vxInsightIdentity">'+imgTag(p,'homePortrait')+'<div><b>'+esc(p.web_name)+'</b><span>'+
+ return '<div class="vxInsightIdentity">'+imgTag(p,'homePortrait')+'<div><b>'+(typeof vxStatusIcon==='function'?vxStatusIcon(p):'')+esc(p.web_name)+'</b><span>'+
    (team?teamBadge(team):'')+esc(position)+(detail?' · '+esc(detail):'')+'</span></div></div>';
 }
 function vxMetricSyncArrows(track){
@@ -886,7 +886,8 @@ function vxHomeOpenProfile(id,trigger){
 }
 function vxDashCard(p,g,past,bench,cap,vice){
  const arm=+p.id===+cap?'C':+p.id===+vice?'V':'',v=past?p.points:mpProjected(p,g),pts=v==null?'—':past?String(v):Number(v).toFixed(1),fix=past?esc(p.team||'—'):sharedFixtureChip(p,g,'vxHomeFixture');
- return '<button type="button" class="pCard" onclick="vxHomeOpenProfile('+Number(p.id)+',this)" aria-label="View player profile: '+esc(p.name||'Unavailable')+'">'+(arm?'<span class="arm">'+arm+'</span>':'')+'<div class="vxHomePortrait">'+imgTag(p,'photo')+'<span class="stat">'+esc(pts)+'</span></div><div class="nm">'+esc(p.name||'Unavailable')+'</div><div class="fix">'+fix+'</div>'+(bench?'<div class="benchLabel">'+esc(p.position)+'</div>':'')+'</button>'
+ const stHtml=typeof vxStatusIcon==='function'?vxStatusIcon(p,'is-card'):'';
+ return '<button type="button" class="pCard" onclick="vxHomeOpenProfile('+Number(p.id)+',this)" aria-label="View player profile: '+esc(p.name||'Unavailable')+'">'+(arm?'<span class="arm">'+arm+'</span>':'')+'<div class="vxHomePortrait">'+badgeTag(p)+stHtml+imgTag(p,'photo')+'<span class="stat">'+esc(pts)+'</span></div><div class="nm">'+esc(p.name||'Unavailable')+'</div><div class="fix">'+fix+'</div>'+(bench?'<div class="benchLabel">'+esc(p.position)+'</div>':'')+'</button>'
 }
 // Home preview only: no mutation of official squad, planner draft or stored picks.
 const vxDashOptimized=new Set();
@@ -1020,7 +1021,8 @@ function vxRenderSpotlight(){
  const li=!past&&gw===Number(state.gw)?liveInfo(p):null;
  const ptsLbl=past||li&&state.liveStarted?'Pts':'xPts';
  const ptsVal=past?(p.points??'—'):li&&state.liveStarted?String(li.pts+(li.pbonus||0)):((mpProjected(p,gw)??p.next_xpts)!=null?Number(mpProjected(p,gw)??p.next_xpts).toFixed(1):'—');
- root.innerHTML='<div class="vxSpotStage"><div class="vxSpotNav"><button type="button" class="vxSpotStep" onclick="vxStudioStepSpot(-1)" aria-label="Previous player">‹</button><button type="button" class="vxSpotStep" onclick="vxStudioStepSpot(1)" aria-label="Next player">›</button></div><span class="vxSpotPos">'+esc(p.position||'MID')+'</span><button type="button" class="vxSpotImgBtn" onclick="vxHomeOpenProfile('+Number(p.id)+',this)" aria-label="Open player profile">'+imgTag(p,'vxSpotPhoto')+'</button><span class="vxSpotBadge">'+badgeTag(p)+'</span></div><div class="vxSpotBody"><button type="button" class="vxSpotName" onclick="vxHomeOpenProfile('+Number(p.id)+',this)"><span>'+esc(p.name||'Player')+'</span>'+(role?'<b class="vxSpotRole">'+role+'</b>':'')+'</button><div class="vxSpotStats"><div><small>Fixture</small><b>'+esc(fxLabel)+'</b></div><div><small>Price</small><b>'+esc(p.price_tenths?money(p.price_tenths):'—')+'</b></div><div><small>Picked</small><b>'+esc(ownVal)+'</b></div><div><small>'+ptsLbl+'</small><b>'+esc(ptsVal)+'</b></div></div></div>';
+ const stInline=typeof vxStatusIcon==='function'?vxStatusIcon(p):'';
+ root.innerHTML='<div class="vxSpotStage"><div class="vxSpotNav"><button type="button" class="vxSpotStep" onclick="vxStudioStepSpot(-1)" aria-label="Previous player">‹</button><button type="button" class="vxSpotStep" onclick="vxStudioStepSpot(1)" aria-label="Next player">›</button></div><span class="vxSpotPos">'+esc(p.position||'MID')+'</span><button type="button" class="vxSpotImgBtn" onclick="vxHomeOpenProfile('+Number(p.id)+',this)" aria-label="Open player profile">'+imgTag(p,'vxSpotPhoto')+'</button><span class="vxSpotBadge">'+badgeTag(p)+'</span></div><div class="vxSpotBody"><button type="button" class="vxSpotName" onclick="vxHomeOpenProfile('+Number(p.id)+',this)"><span>'+stInline+esc(p.name||'Player')+'</span>'+(role?'<b class="vxSpotRole">'+role+'</b>':'')+'</button><div class="vxSpotStats"><div><small>Fixture</small><b>'+esc(fxLabel)+'</b></div><div><small>Price</small><b>'+esc(p.price_tenths?money(p.price_tenths):'—')+'</b></div><div><small>Picked</small><b>'+esc(ownVal)+'</b></div><div><small>'+ptsLbl+'</small><b>'+esc(ptsVal)+'</b></div></div></div>';
 }
 let vxStudioMatrixWait=false;
 function vxRenderNextFive(){
@@ -1045,8 +1047,15 @@ function vxRenderNextFive(){
   const extra=fs.length>1?'+':'';
   return '<span class="vxN5Cell '+band+'" title="GW'+gw+' FDR '+(v??'—')+'"><b>'+esc(f.opp_short)+extra+'</b><small>'+(f.home?'(H)':'(A)')+'</small></span>';
  };
- const row=(p)=>'<button type="button" class="vxN5Row" onclick="vxHomeOpenProfile('+Number(p.id)+',this)"><span class="vxN5Player">'+badgeTag(p)+'<span>'+esc(p.name)+'</span></span>'+gws.map(gw=>cell(p,gw)).join('')+'</button>';
- root.innerHTML='<div class="vxN5Head"><span>My team · Next five</span><div class="vxN5Gws">'+gws.map(g=>'<span>'+g+'</span>').join('')+'</div></div><div class="vxN5List">'+xi.map(row).join('')+'<div class="vxN5Divider"><span>Bench</span></div>'+bench.map(row).join('')+'</div>';
+ const row=(p,idx)=>{
+  const pos=String(p.position||'MID').toUpperCase();
+  const posCls='is-'+pos.toLowerCase();
+  const priceStr=p.price_tenths!=null?'£'+(Number(p.price_tenths)/10).toFixed(1)+'m':'—';
+  const stHtml=typeof vxStatusIcon==='function'?vxStatusIcon(p):'';
+  const zebraCls=idx%2===0?' is-even':'';
+  return '<button type="button" class="vxN5Row'+zebraCls+'" onclick="vxHomeOpenProfile('+Number(p.id)+',this)"><span class="vxN5Player"><span class="vxN5Pmeta"><span class="vxN5Pname">'+stHtml+'<b>'+esc(p.name)+'</b></span><span class="vxN5Psub"><span class="vx-pos-tag '+posCls+'">'+esc(pos)+'</span><span> · '+esc(priceStr)+'</span></span></span>'+badgeTag(p)+'</span>'+gws.map(gw=>cell(p,gw)).join('')+'</button>';
+ };
+ root.innerHTML='<div class="vxN5Head"><span>Player · £</span><div class="vxN5Gws">'+gws.map(g=>'<span>'+g+'</span>').join('')+'</div></div><div class="vxN5List">'+xi.map((p,i)=>row(p,i)).join('')+'<div class="vxN5Divider"><span>Bench</span></div>'+bench.map((p,i)=>row(p,i)).join('')+'</div>';
 }
 function vxRenderStudio(){
  const shell=document.querySelector('#pitch .vxStudioShell');
