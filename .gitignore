@@ -7,3 +7,4 @@ fdr-output/
 .env
 .env.*
 *.tmp
+.venv/

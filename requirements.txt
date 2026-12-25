@@ -1,0 +1,3 @@
+# Existing VORTEX numerical runtime; same version ranges as canonical FDR.
+numpy>=2.0,<3
+pandas>=2.2,<3
