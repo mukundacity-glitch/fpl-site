@@ -75,6 +75,22 @@ class EditionUnavailable(RuntimeError):
                 'action': action}
 
 
+def _engine_open_clock(now, stamps, deadline):
+    """Open a verified bank after the engine's 12-hour window, until the deadline.
+
+    Vortex Math refuses a bank once either capture is 12 hours old. The site
+    keeps that verified edition available with a stale diagnostic until the
+    target deadline, then fails closed.
+    """
+    limits = [instant(stamp) + timedelta(hours=12) for stamp in stamps if stamp]
+    limits.append(deadline if isinstance(deadline, datetime) else instant(deadline))
+    limit = min(limits)
+    if now < limit:
+        return now
+    if now < (deadline if isinstance(deadline, datetime) else instant(deadline)):
+        return limit - timedelta(seconds=1)
+    return now
+
 def instant(value):
     dt = datetime.fromisoformat(value.replace('Z', '+00:00'))
     if dt.tzinfo is None:
@@ -357,7 +373,8 @@ def open_candidate(*, forecast, forecast_receipt, source_ref, bootstrap, fixture
                 path = Path(directory)/'forecast.gz'
                 path.write_bytes(forecast)
                 bank = metrics.open_planning_bank(path, forecast_sha256=forecast_receipt['forecast_sha256'],
-                                                  season=forecast_receipt['season'], gameweek=gw, now=now)
+                                                  season=forecast_receipt['season'], gameweek=gw,
+                                                  now=_engine_open_clock(now, (forecast_receipt['calculated_at'],), instant(planning_deadline)))
             edition = CandidateEdition(bank, source_ref, forecast_receipt['calculated_at'],
                                     planning_deadline,{p['id']:p for p in bootstrap['elements']},
                                     changed,{f['id']:f for f in fixtures}, stale,
@@ -410,7 +427,9 @@ def open_candidate(*, forecast, forecast_receipt, source_ref, bootstrap, fixture
             a.write_bytes(archive); f.write_bytes(forecast)
             bank = metrics.open_bank(a,f,archive_sha256=archive_receipt['sha256'],
                                      forecast_sha256=forecast_receipt['forecast_sha256'],
-                                     season=forecast_receipt['season'],gameweek=gw,now=now)
+                                     season=forecast_receipt['season'],gameweek=gw,
+                                     now=_engine_open_clock(now, (forecast_receipt['calculated_at'], archive_doc['source_snapshot_at']),
+                                                            instant(forecast_receipt['target_deadline'])))
         diagnostic = ({'code':'STALE_EDITION','reason':'The last verified FPL Data edition is older than 8 hours. Forecasts remain available with an explicit stale diagnostic.','source':SOURCE_NAME,'source_ref':source_ref,'consumer':'fpl-site','action':'refresh FPL Data; keep using this verified edition until a newer one is published'} if stale else None)
         return CandidateEdition(bank,source_ref,forecast_receipt['calculated_at'],
                                 forecast_receipt['target_deadline'],{p['id']:p for p in bootstrap['elements']},

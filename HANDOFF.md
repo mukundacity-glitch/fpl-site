@@ -17,7 +17,7 @@ Finalize the FPL optimizer and web app on `vercel-python-preview`, backed by FPL
 - Unit tests: 178 passed, 19 skipped. Rival Tracker browser smoke passed locally.
 
 ## Open items
-1. Confirm GitHub preview and candidate-parity checks after this push.
+1. Candidate-parity failed because the engine refuses a bank 12 hours after capture. The bridge now reopens that verified edition until the deadline and marks it stale.
 2. Live protected preview still needs a matching READY deployment check after merge.
 3. Forecast accuracy is not backtested on the owner's real team.
 4. The follow-up MY-FPL-DATA export is not merged yet; the site reads the new fields only when a snapshot includes them.
