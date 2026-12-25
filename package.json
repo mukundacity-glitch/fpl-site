@@ -4,11 +4,11 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "dev": "python3 run_vortex.py",
-    "start": "python3 run_vortex.py",
-    "build": "python3 -m py_compile run_vortex.py vortex_web.py vortex_agent.py site_competitions.py site_fdr.py hub_inputs.py fpl_fdr/render.py && python3 -c \"import run_vortex, vortex_agent\"",
-    "lint": "python3 -m py_compile run_vortex.py vortex_web.py vortex_agent.py site_competitions.py site_fdr.py hub_inputs.py fpl_fdr/render.py && python3 -c \"import run_vortex, vortex_agent\"",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "dev": "python3 scripts/preview_runtime.py serve",
+    "start": "python3 scripts/preview_runtime.py serve",
+    "build": "python3 scripts/preview_runtime.py check",
+    "lint": "python3 scripts/preview_runtime.py check",
+    "test": "python3 scripts/preview_runtime.py test"
   },
   "keywords": [],
   "author": "",

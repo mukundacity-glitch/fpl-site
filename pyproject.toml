@@ -3,6 +3,8 @@ name = "fpl-vortex-preview"
 version = "9.1.0"
 requires-python = ">=3.12,<3.15"
 dependencies = [
+  "numpy>=2.0,<3",
+  "pandas>=2.2,<3",
   "vortex-math @ git+https://github.com/mukundacity-glitch/MY-FPL-DATA.git@8f41a94074d2eefc5ba7ccd84d2ee0dfaa0ea62a",
 ]
 
