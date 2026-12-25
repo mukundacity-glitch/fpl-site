@@ -30,12 +30,24 @@ def mip_backend():
         return None
 
 
-def cvar(values, alpha=0.2):
+def cvar(values, alpha=0.2, weights=None):
     if not values:
         return 0.0
-    ordered = sorted(values)
-    n = max(1, int(round(len(ordered) * alpha)))
-    return fsum(ordered[:n]) / n
+    if not weights or len(weights) != len(values):
+        ordered = sorted(values)
+        n = max(1, int(round(len(ordered) * alpha)))
+        return fsum(ordered[:n]) / n
+    pairs = sorted(zip(values, weights))
+    target = alpha
+    taken = 0.0
+    acc = 0.0
+    for value, weight in pairs:
+        use = min(weight, target - taken)
+        if use <= 0:
+            break
+        acc += value * use
+        taken += use
+    return acc / taken if taken else 0.0
 
 
 def normalize_posture(value):
@@ -243,6 +255,12 @@ def rival_interaction(plan_ids, plan_captain, predicted, pool_by_id, user_points
     leader = predicted[0]
     rows = []
     deltas = []
+    scenario_weights = None
+    sample = next((pool_by_id[i] for i in plan_ids if i in pool_by_id), None)
+    if sample and (sample.get("weeks") or [{}])[0].get("scenarios"):
+        from decision_optimizer import released_scenario_weights, score_realized_lineup, select_counted_lineup
+        squad = [pool_by_id[i] for i in plan_ids if i in pool_by_id]
+        scenario_weights = released_scenario_weights(squad, 0) if len(squad) == 15 else None
     for rival in predicted:
         squad = rival.get("predicted_squad") or rival["squad"]
         cap = max(rival.get("captain_distribution") or {"0": 1}, key=lambda k: (rival.get("captain_distribution") or {}).get(k, 0))
@@ -252,6 +270,34 @@ def rival_interaction(plan_ids, plan_captain, predicted, pool_by_id, user_points
             cap_id = None
         their = _squad_week_score(squad, pool_by_id, 0, cap_id)
         delta = my - their
+        if scenario_weights:
+            mine = [pool_by_id[i] for i in plan_ids if i in pool_by_id]
+            rival_players = [pool_by_id[i] for i in squad if i in pool_by_id]
+            if len(mine) == 15 and len(rival_players) == 15:
+                weighted = []
+                pos = {p["id"]: p["element_type"] for p in mine}
+                rpos = {p["id"]: p["element_type"] for p in rival_players}
+                my_line = select_counted_lineup(tuple(sorted(pos)), pos, {p["id"]: p["weeks"][0]["xpts"] for p in mine}, {p["id"]: p["weeks"][0]["xmins"] for p in mine})
+                rv_line = select_counted_lineup(tuple(sorted(rpos)), rpos, {p["id"]: p["weeks"][0]["xpts"] for p in rival_players}, {p["id"]: p["weeks"][0]["xmins"] for p in rival_players})
+                for k, weight in enumerate(scenario_weights):
+                    my_draw = {p["id"]: (int(p["weeks"][0]["scenarios"][k]["minutes"]), float(p["weeks"][0]["scenarios"][k]["points"])) for p in mine}
+                    rv_draw = {p["id"]: (int(p["weeks"][0]["scenarios"][k]["minutes"]), float(p["weeks"][0]["scenarios"][k]["points"])) for p in rival_players}
+                    weighted.append(score_realized_lineup(my_line["starters"], my_line["bench"], my_line["captain"], my_line["vice"], pos, my_draw)
+                                    - score_realized_lineup(rv_line["starters"], rv_line["bench"], rv_line["captain"], rv_line["vice"], rpos, rv_draw))
+                delta = fsum(d * w for d, w in zip(weighted, scenario_weights))
+                deltas.append(delta)
+                rows.append({
+                    "id": rival.get("id"), "name": rival.get("name"),
+                    "expected_delta": round(delta, 2),
+                    "predicted_moves": rival.get("predicted_moves") or [],
+                    "captain_distribution": rival.get("captain_distribution") or {},
+                    "overlap": len(set(plan_ids) & set(squad)),
+                    "captain_coverage": 1.0 if plan_captain and str(plan_captain) in (rival.get("captain_distribution") or {}) and plan_captain == cap_id else 0.0,
+                    "hit_likelihood": rival.get("hit_likelihood"),
+                    "chip_likelihood": rival.get("chip_likelihood"),
+                    "scenario_deltas": weighted,
+                })
+                continue
         deltas.append(delta)
         overlap = len(set(plan_ids) & set(squad))
         cap_cover = 1.0 if plan_captain and str(plan_captain) in (rival.get("captain_distribution") or {}) and plan_captain == cap_id else 0.0
@@ -266,16 +312,28 @@ def rival_interaction(plan_ids, plan_captain, predicted, pool_by_id, user_points
             "chip_likelihood": rival.get("chip_likelihood"),
         })
     leader_delta = rows[0]["expected_delta"]
-    gain = 1.0 if leader_delta > 0 else 0.35 if leader_delta > -2 else 0.1
-    behind = [r for r in rows[1:] if (r["expected_delta"] or 0) < 0]
-    hold = 1.0 if not behind else max(0.0, 1.0 - 0.2 * len(behind))
+    leader_paths = rows[0].get("scenario_deltas")
+    if leader_paths and scenario_weights:
+        gain = fsum(w for d, w in zip(leader_paths, scenario_weights) if d > 0)
+        hold_paths = [r.get("scenario_deltas") for r in rows[1:]]
+        if hold_paths and all(hold_paths):
+            hold = fsum(w for k, w in enumerate(scenario_weights) if all(path[k] >= 0 for path in hold_paths))
+        else:
+            hold = 1.0
+        risk = cvar(leader_paths, weights=scenario_weights)
+    else:
+        gain = 1.0 if leader_delta > 0 else 0.35 if leader_delta > -2 else 0.1
+        behind = [r for r in rows[1:] if (r["expected_delta"] or 0) < 0]
+        hold = 1.0 if not behind else max(0.0, 1.0 - 0.2 * len(behind))
+        risk = cvar(deltas)
     return {
         "status": "rivals_loaded",
         "leader_id": leader.get("id"),
         "expected_swing_vs_leader": round(leader_delta, 2),
         "probability_gain_on_leader": round(gain, 3),
         "probability_hold_behind": round(hold, 3),
-        "cvar_vs_rivals": round(cvar(deltas), 2),
+        "cvar_vs_rivals": round(risk, 2),
+        "scenario_source": "fpl_data_joint_scenarios" if leader_paths else "mean_ev",
         "rivals": rows,
         "captain_coverage": rows[0]["captain_coverage"],
         "differential_coverage": round(1 - rows[0]["overlap"] / 15, 3),

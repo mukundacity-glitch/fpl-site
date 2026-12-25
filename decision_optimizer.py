@@ -172,7 +172,7 @@ def week_appearance(week):
     fixtures=week.get("fixtures") or []
     miss=1.0; seen=False
     for fixture in fixtures:
-        p=fixture.get("appearance_probability", fixture.get("p_appear"))
+        p=fixture.get("appearance_probability", fixture.get("p_appear", fixture.get("appearance_any_probability")))
         parsed=_prob(p)
         if parsed is not None:
             miss*=1-parsed; seen=True
@@ -210,7 +210,7 @@ def week_sixty_prob(week):
     fixtures=week.get("fixtures") or []
     miss=1.0; seen=False
     for fixture in fixtures:
-        p=fixture.get("sixty_probability", fixture.get("p_60", fixture.get("p_60+")))
+        p=fixture.get("sixty_probability", fixture.get("sixty_minute_probability", fixture.get("p_60", fixture.get("p_60+"))))
         parsed=_prob(p)
         if parsed is not None:
             miss*=1-parsed; seen=True
@@ -338,9 +338,31 @@ def _released_week_scenarios(players, wi):
                 minutes, pts = item.get("minutes", item.get("mins")), item.get("points", item.get("pts"))
             else:
                 minutes, pts = item[0], item[1]
+            if minutes is None or pts is None:
+                return None
             draw[pid]=(int(minutes), float(pts))
         out.append(draw)
     return out
+
+def released_scenario_weights(players, wi):
+    """Exact FPL Data scenario probabilities when every player carries the same weights."""
+    weights=None
+    for p in players:
+        scen=(p.get("weeks") or [{}])[wi].get("scenarios") or (p.get("weeks") or [{}])[wi].get("joint_scenarios")
+        if not scen:
+            return None
+        current=[]
+        for item in scen:
+            if not isinstance(item, dict) or type(item.get("weight")) not in (int, float) or not isfinite(item["weight"]) or item["weight"]<0:
+                return None
+            current.append(float(item["weight"]))
+        if weights is None:
+            weights=current
+        elif len(weights)!=len(current) or any(abs(a-b)>1e-12 for a,b in zip(weights, current)):
+            return None
+    if not weights or abs(fsum(weights)-1)>1e-6:
+        return None
+    return weights
 
 def _unit(seed, sample, pid, gw):
     x=((seed+1)*1000003 + sample*9176 + pid*131 + gw*17) & 0xFFFFFFFF
@@ -739,23 +761,39 @@ class Policy:
         status="minutes_derived_scenarios"
         paths=[]
         try:
-            for wi in range(self.h):
-                draws, status_wi = minutes_week_scenarios(
-                    [{"id":p["id"],"weeks":p["weeks"]} for p in players], wi)
-                if status_wi=="fpl_data_joint_scenarios": status=status_wi
-                paths.append(draws)
-            n=min(len(p) for p in paths)
-            joint=[]
-            gws=list(self.gws)
-            for k in range(n):
-                joint.append({gws[wi]: paths[wi][k] for wi in range(self.h)})
-            compared=compare_locked_plans(self._locked_plan(action), self._locked_plan(roll), self.pos, joint)
+            squad=[{"id":p["id"],"weeks":p["weeks"]} for p in players]
+            weights=released_scenario_weights(squad, 0)
+            joint_draws=_released_week_scenarios(squad, 0) if weights else None
+            if joint_draws and len(joint_draws)==len(weights):
+                status="fpl_data_joint_scenarios"
+                gws=list(self.gws)
+                joint=[]
+                for draw in joint_draws:
+                    path={gws[0]: draw}
+                    for wi in range(1, self.h):
+                        path[gws[wi]]={p["id"]: (int(round(p["weeks"][wi]["xmins"] or 0)), float(p["weeks"][wi]["xpts"] or 0)) for p in players}
+                    joint.append(path)
+                n=len(joint)
+            else:
+                weights=None
+                for wi in range(self.h):
+                    draws, status_wi = minutes_week_scenarios(squad, wi)
+                    if status_wi=="fpl_data_joint_scenarios": status=status_wi
+                    paths.append(draws)
+                n=min(len(p) for p in paths)
+                joint=[]
+                gws=list(self.gws)
+                for k in range(n):
+                    joint.append({gws[wi]: paths[wi][k] for wi in range(self.h)})
+            compared=compare_locked_plans(self._locked_plan(action), self._locked_plan(roll), self.pos, joint,
+                                          calibrated=status=="fpl_data_joint_scenarios", weights=weights)
             eo=0.0
             if action.moves and roll.moves:
                 a0=set(action.moves[0]["squad_ids"]); r0=set(roll.moves[0]["squad_ids"])
                 eo=fsum(self.own[i] for i in a0-r0)-fsum(self.own[i] for i in r0-a0)
             compared["rank_eo_delta"]=eo
             compared["risk_data_status"]=status
+            compared["scenario_weights"]=weights
             return compared
         except (ValueError, KeyError, IndexError):
             return {"probability_beats_roll":None,"interval80":None,"rank_eo_delta":0.0,
@@ -895,13 +933,16 @@ def score_plan_scenarios(locked_plan,positions,joint_paths):
         vectors.append(total)
     return vectors
 
-def compare_locked_plans(action,roll,positions,joint_paths,calibrated=False):
+def compare_locked_plans(action,roll,positions,joint_paths,calibrated=False,weights=None):
     """Paired variance across joint outcomes; 80% outcome interval, not a CI on mean."""
     if [w["gw"] for w in action]!=[w["gw"] for w in roll]:raise ValueError("Plan horizons differ")
     a=score_plan_scenarios(action,positions,joint_paths)
     b=score_plan_scenarios(roll,positions,joint_paths)
-    result=paired_delta(a,b)
-    result["action_mean"]=fsum(a)/len(a);result["roll_mean"]=fsum(b)/len(b)
+    result=paired_delta(a,b,weights)
+    if weights:
+        result["action_mean"]=fsum(x*m for x,m in zip(a,weights)); result["roll_mean"]=fsum(x*m for x,m in zip(b,weights))
+    else:
+        result["action_mean"]=fsum(a)/len(a);result["roll_mean"]=fsum(b)/len(b)
     result["calibrated"]=bool(calibrated)
     result["passes_move_gate"]=calibrated_move_gate(result,hit=any(w["hits"] for w in action),calibrated=calibrated)
     return result

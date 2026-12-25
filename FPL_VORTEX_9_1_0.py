@@ -657,8 +657,14 @@ def robustness(pool: list[dict], runs: int, week_indices: list[int], budget: int
         if status_wi=="fpl_data_joint_scenarios": status=status_wi
         lineup=select_counted_lineup(ids, pos, {p["id"]:p["weeks"][wi]["xpts"] for p in players},
                                      {p["id"]:p["weeks"][wi]["xmins"] for p in players})
+        weights=None
+        if status_wi=="fpl_data_joint_scenarios":
+            from decision_optimizer import released_scenario_weights
+            weights=released_scenario_weights(players, wi)
         for draw in draws:
             scores.append(score_realized_lineup(lineup["starters"], lineup["bench"], lineup["captain"], lineup["vice"], pos, draw))
+        if weights and len(weights)==len(draws):
+            scores[-len(draws):]=[score*weight*len(draws) for score, weight in zip(scores[-len(draws):], weights)]
         freq.update(lineup["starters"])
     n=max(1,len(scores))
     return {"runs": samples, "scores": [round(s,2) for s in scores],
@@ -904,6 +910,20 @@ def _chip_week_joint_gain(engine, ids, bank, ft, prices, wi, chip):
         child=engine._transition(st, wi, drafted, chip)
         if child is not None:
             best=max(best, child.moves[-1]["score"])
+    from decision_optimizer import released_scenario_weights, score_realized_lineup, select_counted_lineup
+    squad=[{"id": i, "weeks": engine.p[i]["weeks"]} for i in state_ids if i in engine.p]
+    weights=released_scenario_weights(squad, wi) if len(squad)==15 else None
+    if weights:
+        def scenario_total(ids_, chip_):
+            ids_=tuple(sorted(ids_))
+            lineup=select_counted_lineup(ids_, engine.pos, {i: engine.x[i][wi] for i in ids_}, {i: engine.m[i][wi] for i in ids_}, chip_)
+            total=0.0
+            for k, weight in enumerate(weights):
+                draw={i: (int(engine.p[i]["weeks"][wi]["scenarios"][k]["minutes"]), float(engine.p[i]["weeks"][wi]["scenarios"][k]["points"])) for i in ids_}
+                total += weight * score_realized_lineup(lineup["starters"], lineup["bench"], lineup["captain"], lineup["vice"], engine.pos, draw, chip_)
+            return total
+        base=scenario_total(state_ids, "")
+        best=max(best, scenario_total(state_ids, chip))
     return best-base, best
 
 def chip_lab(pool: list[dict], current_ids: list[int], bank: int, horizon: int = 10, used: dict | None = None, ft_start: int = 1, sale_prices: dict | None = None) -> dict:

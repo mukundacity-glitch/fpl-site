@@ -43,6 +43,8 @@ ARCHIVE = 'independent_data/archive/latest.json.gz'
 ARCHIVE_RECEIPT = 'independent_data/archive/status.json'
 FORECAST = 'exports/metrics_current/current-predictions.json.gz'
 FORECAST_RECEIPT = 'exports/metrics_current/receipt.json'
+SCENARIOS = 'exports/metrics_current/scenarios.json'
+SCENARIO_SCHEMA = 'fpl_data_scenarios_v1'
 
 
 class EditionUnavailable(RuntimeError):
@@ -127,6 +129,54 @@ def _get(url, limit):
         raise ValueError('Response exceeds declared byte limit')
     return content
 
+
+def validate_scenarios(doc):
+    """Accept a published FPL Data scenarios document or return None."""
+    if not isinstance(doc, dict) or doc.get('schema') != SCENARIO_SCHEMA:
+        return None
+    if doc.get('status') == 'unavailable':
+        return None
+    rows = doc.get('scenarios')
+    if not isinstance(rows, list) or not rows:
+        return None
+    weights = []
+    for row in rows:
+        if not isinstance(row, dict) or type(row.get('weight')) not in (int, float):
+            return None
+        weight = float(row['weight'])
+        if weight < 0 or not (weight == weight):
+            return None
+        players = row.get('players')
+        if not isinstance(players, dict) or not players:
+            return None
+        weights.append(weight)
+    total = sum(weights)
+    if abs(total - 1.0) > 1e-6:
+        return None
+    return doc
+
+def load_scenarios(source_ref, fetch=_get):
+    """Read scenarios.json from the same hub commit. Missing files fall back cleanly."""
+    if not re.fullmatch(r'[0-9a-f]{40}', source_ref or ''):
+        return None
+    url = 'https://raw.githubusercontent.com/' + REPOSITORY + '/' + source_ref + '/' + SCENARIOS
+    try:
+        return validate_scenarios(_json(fetch(url, 8_000_000), 8_000_000))
+    except (OSError, ValueError, TypeError, KeyError):
+        return None
+
+def published_player_rows(forecast):
+    """Index published player-gameweek rows when the forecast document contains them."""
+    try:
+        doc = _json(_decompressed(forecast, 100_000_000), 100_000_000)
+    except (OSError, ValueError, TypeError, KeyError):
+        return {}
+    rows = ((doc.get('tables') or {}).get('player_gameweek')) or []
+    out = {}
+    for row in rows:
+        if type(row.get('player_id')) is int and type(row.get('gameweek')) is int:
+            out[row['player_id'], row['gameweek']] = row
+    return out
 
 def fetch_inputs(fetch=_get, *, include_archive=True):
     """Resolve one hub commit; fetch player history only for player replay."""
@@ -457,7 +507,10 @@ def current_candidate(bootstrap, fixtures, *, now=None):
     """Open the current FPL Data edition, retaining the last verified edition on a late refresh."""
     global LAST_GOOD_CANDIDATE
     try:
-        edition = open_candidate(**fetch_inputs(),bootstrap=bootstrap,fixtures=fixtures,now=now)
+        inputs = fetch_inputs()
+        edition = open_candidate(**inputs,bootstrap=bootstrap,fixtures=fixtures,now=now)
+        object.__setattr__(edition, 'scenarios', load_scenarios(inputs['source_ref']))
+        object.__setattr__(edition, 'published_rows', published_player_rows(inputs['forecast']))
         LAST_GOOD_CANDIDATE = edition
         return edition
     except (OSError, KeyError, ValueError, TypeError, OverflowError, ImportError, EditionUnavailable) as exc:

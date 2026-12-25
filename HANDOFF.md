@@ -14,16 +14,17 @@ Finalize the FPL optimizer and web app on `vercel-python-preview`, backed by FPL
 - Solver reads FPL Data 4-bin minutes when present and falls back to appearance / 60+ probabilities on older snapshots.
 - Price outlook uses FPL Data `price_change_signal` when present. Congestion and set-piece fields are passed through without a local xPts rewrite.
 - An edition older than 8 hours stays available with an explicit stale diagnostic.
-- Unit tests: 178 passed, 19 skipped. Rival Tracker browser smoke passed locally.
+- Unit tests: 185 passed, 19 skipped. Candidate parity, Rival Tracker, and share browser checks passed locally.
 
 ## Open items
 1. Candidate-parity failed because the engine refuses a bank 12 hours after capture. The bridge now reopens that verified edition until the deadline and marks it stale.
 2. Live protected preview still needs a matching READY deployment check after merge.
 3. Forecast accuracy is not backtested on the owner's real team.
-4. The follow-up MY-FPL-DATA export is not merged yet; the site reads the new fields only when a snapshot includes them.
+4. MY-FPL-DATA PR #50 is merged at `69f2444`. The live GW17 export does not yet include `scenarios.json`; the site loads that file when the next forecast run publishes it and otherwise keeps the condensed distribution.
+5. The Vortex Math engine pin stays `8f41a940` so candidate-parity fixtures remain valid.
 
 ## Next step
-Push the data-bridge and CI fixes, then confirm PR #85 checks.
+Push the scenarios bridge, then confirm PR #85 checks.
 
 ## Decisions and notes
 - Work on `vercel-python-preview`; follow AGENTS.md.
