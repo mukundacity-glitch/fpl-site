@@ -475,10 +475,9 @@ function vxDashDrawFdr(root,first){
  root.dataset.mode='fdr';
  const chooseStart=Array.from({length:39-first},(_,i)=>first+i).map(w=>'<option value="'+w+'" '+(w===start?'selected':'')+'>GW '+w+'</option>').join('');
  const chooseCount=Array.from({length:Math.min(10,39-start)},(_,i)=>i+1).map(n=>'<option value="'+n+'" '+(n===count?'selected':'')+'>'+n+'</option>').join('');
- const weeksList=d?d.weeks:Array.from({length:count},(_,i)=>start+i);
- const options=weeksList.map(w=>'<option value="'+w+'">Gameweek '+w+'</option>').join('');
- const defaultGroup=mode==='allcomp'?'allcomp':mode==='summary'?'summary':(vxDashFdrView.get(key)??'rolling');
- const view='<div><label for="vxRotationView">View</label><select id="vxRotationView"><option value="rolling">FDR · Detailed Grid</option><option value="allcomp">FDR · All Competitions</option><option value="summary">Easy Fixtures</option>'+options+'</select></div>';
+ const savedView=vxDashFdrView.get(key);
+ const defaultGroup=mode==='allcomp'?'allcomp':mode==='summary'?'summary':(savedView==='rolling'||savedView==='allcomp'||savedView==='summary'?savedView:'rolling');
+ const view='<div><label for="vxRotationView">View</label><select id="vxRotationView"><option value="rolling">FDR · Detailed Grid</option><option value="allcomp">FDR · All Competitions</option><option value="summary">Easy Fixtures</option></select></div>';
  const refreshBtn='<button type="button" class="vx-sym-btn vx-fdr-sym-refresh" data-vx-rotation-refresh title="Refresh fixture projections" aria-label="Refresh fixture projections">'+VX_REFRESH_SYM_SVG+'</button>';
  const controls='<div class="vxDashFdrControls"><div><label for="vxRotationStart">Start gameweek</label><select id="vxRotationStart">'+chooseStart+'</select></div><div><label for="vxRotationCount">Number of weeks</label><select id="vxRotationCount">'+chooseCount+'</select></div>'+view+refreshBtn+'</div>';
  const body=d?'<div class="vxDashCalendarScroll" data-fdr-mode="'+mode+'" style="--vx-board-columns:'+count+'" data-week-count="'+count+'" role="region" tabindex="0" aria-label="Premier League fixture projections">'+d.html+'</div>':'<p class="vxDashNotice" role="status">'+(hit&&!vxDashFdrPending.has(key)?esc(hit.error):'Loading fixture projections…')+'</p>';

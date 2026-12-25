@@ -714,8 +714,530 @@
     renderPlanner();
   };
 
+  /* --------------------------------------------------------------------------
+     VORTEX SOLVER — 5-Track Web Audio Ambient Engine & Centered Orbit Overlay
+     Strictly scoped to #planner Solve/Run Solve execution.
+     -------------------------------------------------------------------------- */
+  const SOLVER_LOGO_SRC = '/assets/aistudio/logo_988005b6.png';
+  const SOLVER_TRACKS = [
+    {
+      name: 'Midnight Velvet',
+      stepMs: 420,
+      cutoff: 1550,
+      chords: [
+        [174.61, 220.00, 261.63, 329.63], // Fmaj7
+        [164.81, 196.00, 246.94, 293.66], // Em7
+        [146.83, 174.61, 220.00, 329.63], // Dm9
+        [130.81, 164.81, 196.00, 293.66], // Cmaj9
+      ],
+      arp: [523.25, 659.25, 587.33, 440.00, 523.25, 698.46, 659.25, 493.88],
+      padWave: 'triangle',
+      arpWave: 'sine',
+    },
+    {
+      name: 'Emerald Drift',
+      stepMs: 470,
+      cutoff: 1350,
+      chords: [
+        [220.00, 261.63, 329.63, 493.88], // Am9
+        [174.61, 220.00, 261.63, 329.63], // Fmaj7
+        [130.81, 164.81, 196.00, 246.94], // Cmaj7
+        [196.00, 246.94, 293.66, 329.63], // G6
+      ],
+      arp: [659.25, 493.88, 523.25, 440.00, 659.25, 587.33, 523.25, 392.00],
+      padWave: 'sine',
+      arpWave: 'triangle',
+    },
+    {
+      name: 'Neon Rain',
+      stepMs: 385,
+      cutoff: 1700,
+      chords: [
+        [146.83, 185.00, 220.00, 329.63], // Dmaj9
+        [123.47, 146.83, 185.00, 220.00], // Bm7
+        [196.00, 246.94, 293.66, 369.99], // Gmaj7
+        [220.00, 277.18, 329.63, 369.99], // A6
+      ],
+      arp: [587.33, 440.00, 493.88, 659.25, 739.99, 659.25, 587.33, 440.00],
+      padWave: 'triangle',
+      arpWave: 'sine',
+    },
+    {
+      name: 'Golden Horizon',
+      stepMs: 445,
+      cutoff: 1450,
+      chords: [
+        [155.56, 196.00, 233.08, 293.66], // Ebmaj7
+        [130.81, 155.56, 196.00, 293.66], // Cm9
+        [207.65, 261.63, 311.13, 392.00], // Abmaj7
+        [233.08, 293.66, 349.23, 392.00], // Bb6
+      ],
+      arp: [622.25, 466.16, 587.33, 523.25, 622.25, 783.99, 698.46, 587.33],
+      padWave: 'sine',
+      arpWave: 'sine',
+    },
+    {
+      name: 'Velvet Orbit',
+      stepMs: 400,
+      cutoff: 1600,
+      chords: [
+        [130.81, 155.56, 196.00, 233.08, 293.66], // Cm9
+        [207.65, 246.94, 311.13, 392.00],         // Abmaj7
+        [155.56, 196.00, 233.08, 293.66],         // Ebmaj7
+        [196.00, 233.08, 293.66, 349.23],         // Gm7
+      ],
+      arp: [587.33, 466.16, 392.00, 523.25, 622.25, 587.33, 466.16, 349.23],
+      padWave: 'triangle',
+      arpWave: 'triangle',
+    },
+  ];
+
+  const vxSolverAudio = (() => {
+    let ctx = null;
+    let masterGain = null;
+    let muteGain = null;
+    let filterNode = null;
+    let delayNode = null;
+    let delayGain = null;
+    let timer = 0;
+    let stopTimer = 0;
+    let runToken = 0;
+    let lastTrackIdx = -1;
+    let muted = false;
+    let playing = false;
+
+    function ensureGraph(track) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      if (!ctx) ctx = new AC();
+      if (ctx.state === 'suspended') {
+        try { ctx.resume(); } catch (_) {}
+      }
+      if (!masterGain) {
+        muteGain = ctx.createGain();
+        muteGain.gain.setValueAtTime(muted ? 0.0001 : 1.0, ctx.currentTime);
+        muteGain.connect(ctx.destination);
+
+        masterGain = ctx.createGain();
+        masterGain.gain.setValueAtTime(0.0001, ctx.currentTime);
+        masterGain.connect(muteGain);
+
+        filterNode = ctx.createBiquadFilter();
+        filterNode.type = 'lowpass';
+        filterNode.frequency.setValueAtTime(track.cutoff, ctx.currentTime);
+        filterNode.Q.setValueAtTime(0.65, ctx.currentTime);
+        filterNode.connect(masterGain);
+
+        delayNode = ctx.createDelay(1.0);
+        delayNode.delayTime.setValueAtTime(0.32, ctx.currentTime);
+        delayGain = ctx.createGain();
+        delayGain.gain.setValueAtTime(0.24, ctx.currentTime);
+        const delayFilter = ctx.createBiquadFilter();
+        delayFilter.type = 'lowpass';
+        delayFilter.frequency.setValueAtTime(1100, ctx.currentTime);
+        delayNode.connect(delayFilter);
+        delayFilter.connect(delayGain);
+        delayGain.connect(delayNode);
+        delayFilter.connect(masterGain);
+      } else {
+        filterNode.frequency.setTargetAtTime(track.cutoff, ctx.currentTime, 0.08);
+      }
+      return ctx;
+    }
+
+    function playVoice(freq, startTime, duration, type, peakGain, sendDelay) {
+      if (!ctx || !filterNode) return;
+      try {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = type || 'sine';
+        osc.frequency.setValueAtTime(freq, startTime);
+        const attack = Math.min(0.22, duration * 0.25);
+        g.gain.setValueAtTime(0.0001, startTime);
+        g.gain.linearRampToValueAtTime(peakGain, startTime + attack);
+        g.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+        osc.connect(g);
+        g.connect(filterNode);
+        if (sendDelay && delayNode) {
+          const send = ctx.createGain();
+          send.gain.setValueAtTime(sendDelay, startTime);
+          g.connect(send);
+          send.connect(delayNode);
+        }
+        osc.start(startTime);
+        osc.stop(startTime + duration + 0.05);
+      } catch (_) {}
+    }
+
+    function pickRandomTrackIdx() {
+      const count = SOLVER_TRACKS.length;
+      if (count <= 1) return 0;
+      let idx = Math.floor(Math.random() * count);
+      if (idx === lastTrackIdx) {
+        idx = (idx + 1 + Math.floor(Math.random() * (count - 1))) % count;
+      }
+      lastTrackIdx = idx;
+      return idx;
+    }
+
+    function startSync() {
+      clearTimeout(stopTimer);
+      clearInterval(timer);
+      const token = ++runToken;
+      const track = SOLVER_TRACKS[pickRandomTrackIdx()];
+      const ac = ensureGraph(track);
+      if (!ac) return;
+      playing = true;
+
+      const now = ac.currentTime;
+      masterGain.gain.cancelScheduledValues(now);
+      masterGain.gain.setValueAtTime(0.0001, now);
+      masterGain.gain.linearRampToValueAtTime(0.22, now + 0.85);
+
+      let step = 0;
+      const beatSec = track.stepMs / 1000;
+      const chordSec = beatSec * 8;
+
+      const tick = () => {
+        if (!playing || token !== runToken || !ctx) return;
+        const t0 = ctx.currentTime + 0.025;
+        if (step % 8 === 0) {
+          const chordIdx = Math.floor(step / 8) % track.chords.length;
+          const chord = track.chords[chordIdx];
+          // Warm sub root
+          playVoice(chord[0] * 0.5, t0, chordSec * 0.95, 'sine', 0.14, 0);
+          // Calm ambient chord pad
+          chord.forEach((hz, i) => {
+            playVoice(hz, t0 + i * 0.03, chordSec * 0.94, track.padWave, 0.052, 0.18);
+          });
+        }
+        // Gentle lo-fi melodic bell/arp every step with soft spacing
+        if (step % 2 === 0 || step % 7 === 0) {
+          const arpHz = track.arp[step % track.arp.length];
+          const dur = step % 2 === 0 ? beatSec * 1.9 : beatSec * 1.25;
+          const vel = step % 4 === 0 ? 0.055 : 0.036;
+          playVoice(arpHz, t0, dur, track.arpWave, vel, 0.35);
+        }
+        step++;
+      };
+
+      tick();
+      timer = setInterval(tick, track.stepMs);
+    }
+
+    function fadeOut(ms = 800) {
+      if (!playing) return;
+      const token = runToken;
+      clearInterval(timer);
+      timer = 0;
+      if (!ctx || !masterGain) {
+        playing = false;
+        return;
+      }
+      const now = ctx.currentTime;
+      const sec = Math.max(0.12, ms / 1000);
+      try {
+        masterGain.gain.cancelScheduledValues(now);
+        masterGain.gain.setValueAtTime(Math.max(0.0001, masterGain.gain.value), now);
+        masterGain.gain.linearRampToValueAtTime(0.0001, now + sec);
+      } catch (_) {}
+      clearTimeout(stopTimer);
+      stopTimer = setTimeout(() => {
+        if (token !== runToken) return;
+        playing = false;
+        try {
+          if (ctx && ctx.state === 'running') ctx.suspend().catch(() => {});
+        } catch (_) {}
+      }, ms + 60);
+    }
+
+    function stopNow() {
+      runToken++;
+      clearInterval(timer);
+      clearTimeout(stopTimer);
+      timer = 0;
+      playing = false;
+      if (ctx && masterGain) {
+        try {
+          const now = ctx.currentTime;
+          masterGain.gain.cancelScheduledValues(now);
+          masterGain.gain.setValueAtTime(0.0001, now);
+          if (ctx.state === 'running') ctx.suspend().catch(() => {});
+        } catch (_) {}
+      }
+    }
+
+    function toggleMute() {
+      muted = !muted;
+      if (ctx && muteGain) {
+        const now = ctx.currentTime;
+        muteGain.gain.cancelScheduledValues(now);
+        muteGain.gain.setTargetAtTime(muted ? 0.0001 : 1.0, now, 0.05);
+      }
+      return muted;
+    }
+
+    return {
+      startSync,
+      fadeOut,
+      stopNow,
+      toggleMute,
+      isMuted: () => muted,
+    };
+  })();
+
+  const vxSolverOverlay = (() => {
+    const MUTE_SVG_ON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>';
+    const MUTE_SVG_OFF = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>';
+
+    let el = null;
+    let active = false;
+    let finishing = false;
+    let rafId = 0;
+    let startTs = 0;
+    let currentPct = 1;
+    let runSeq = 0;
+
+    function syncMuteBtn() {
+      if (!el) return;
+      const btn = el.querySelector('.vx-solver-mute');
+      if (!btn) return;
+      const isMuted = vxSolverAudio.isMuted();
+      btn.setAttribute('aria-pressed', isMuted ? 'true' : 'false');
+      btn.setAttribute('aria-label', isMuted ? 'Unmute solver music' : 'Mute solver music');
+      btn.title = isMuted ? 'Unmute music' : 'Mute music';
+      btn.classList.toggle('is-muted', isMuted);
+      btn.innerHTML = isMuted ? MUTE_SVG_OFF : MUTE_SVG_ON;
+    }
+
+    function ensureEl() {
+      const root = document.getElementById('planner');
+      if (!root) return null;
+      if (el && el.parentElement === root) return el;
+      const existing = root.querySelector(':scope > #vxSolverOverlay');
+      if (existing) {
+        el = existing;
+        return el;
+      }
+      const node = document.createElement('div');
+      node.id = 'vxSolverOverlay';
+      node.className = 'vx-solver-overlay';
+      node.setAttribute('role', 'dialog');
+      node.setAttribute('aria-modal', 'true');
+      node.setAttribute('aria-label', 'VORTEX Solver running');
+      node.innerHTML = `<div class="vx-solver-sticky">`
+        + `<button type="button" class="vx-solver-mute" aria-pressed="false" aria-label="Mute solver music">${MUTE_SVG_ON}</button>`
+        + `<div class="vx-solver-stage">`
+        + `<div class="vx-solver-orbit" aria-hidden="true">`
+        + `<span class="vx-solver-halo"></span>`
+        + `<span class="vx-solver-ring is-r3"></span>`
+        + `<span class="vx-solver-ring is-r2"></span>`
+        + `<span class="vx-solver-ring is-r1"></span>`
+        + `<div class="vx-solver-emblem"><img src="${SOLVER_LOGO_SRC}" alt="FPL VORTEX"></div>`
+        + `</div>`
+        + `<div class="vx-solver-progress-box">`
+        + `<div class="vx-solver-pct" aria-live="polite">1%</div>`
+        + `<div class="vx-solver-bar-track"><div class="vx-solver-bar-fill"></div></div>`
+        + `</div>`
+        + `</div>`
+        + `</div>`;
+      const muteBtn = node.querySelector('.vx-solver-mute');
+      muteBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        vxSolverAudio.toggleMute();
+        syncMuteBtn();
+      });
+      root.appendChild(node);
+      el = node;
+      return el;
+    }
+
+    function paintProgress(pct) {
+      if (!el) return;
+      const clamped = Math.max(1, Math.min(100, Math.round(pct)));
+      currentPct = clamped;
+      const pctEl = el.querySelector('.vx-solver-pct');
+      const fillEl = el.querySelector('.vx-solver-bar-fill');
+      if (pctEl && !pctEl.classList.contains('is-done')) {
+        const nextText = clamped + '%';
+        if (pctEl.textContent !== nextText) pctEl.textContent = nextText;
+      }
+      if (fillEl) {
+        fillEl.style.width = clamped + '%';
+      }
+    }
+
+    function begin() {
+      const root = document.getElementById('planner');
+      if (!root) return;
+      const seq = ++runSeq;
+      active = true;
+      finishing = false;
+      cancelAnimationFrame(rafId);
+      const node = ensureEl();
+      if (!node) return;
+      root.classList.add('is-solver-locked');
+      node.classList.remove('is-exiting', 'is-done');
+      const pctEl = node.querySelector('.vx-solver-pct');
+      if (pctEl) {
+        pctEl.classList.remove('is-done');
+        pctEl.textContent = '1%';
+      }
+      syncMuteBtn();
+      currentPct = 1;
+      paintProgress(1);
+      startTs = performance.now();
+
+      const step = (now) => {
+        if (!active || finishing || seq !== runSeq) return;
+        const sec = Math.max(0, (now - startTs) / 1000);
+        // Smooth progressive curve: 1% -> 18% -> 62% -> 88% -> asymptotically ~96%
+        let curve = 1;
+        if (sec < 1.2) curve = 1 + (sec / 1.2) * 17;
+        else if (sec < 6.0) curve = 18 + ((sec - 1.2) / 4.8) * 44;
+        else if (sec < 18.0) curve = 62 + ((sec - 6.0) / 12.0) * 26;
+        else curve = 88 + 8 * (1 - Math.exp(-(sec - 18.0) / 14.0));
+        const realPct = Number(state.tpRun?.percent || 0);
+        const target = Math.min(97, Math.max(currentPct, Math.floor(curve), realPct >= 99 ? 97 : realPct));
+        if (target > currentPct) paintProgress(target);
+        rafId = requestAnimationFrame(step);
+      };
+      rafId = requestAnimationFrame(step);
+    }
+
+    function completeAndReveal() {
+      if (!active || !el) return Promise.resolve();
+      const seq = runSeq;
+      finishing = true;
+      cancelAnimationFrame(rafId);
+
+      return new Promise((resolve) => {
+        const startVal = Math.max(1, currentPct);
+        const rampStart = performance.now();
+        const rampMs = 240;
+
+        const finishRamp = (now) => {
+          if (seq !== runSeq || !el) return resolve();
+          const p = Math.min(1, (now - rampStart) / rampMs);
+          const eased = startVal + (100 - startVal) * (1 - Math.pow(1 - p, 2));
+          paintProgress(eased);
+          if (p < 1) {
+            rafId = requestAnimationFrame(finishRamp);
+            return;
+          }
+          paintProgress(100);
+          setTimeout(() => {
+            if (seq !== runSeq || !el) return resolve();
+            el.classList.add('is-done');
+            const pctEl = el.querySelector('.vx-solver-pct');
+            if (pctEl) {
+              pctEl.classList.add('is-done');
+              pctEl.textContent = 'VORTEX SOLVER DONE';
+            }
+            vxSolverAudio.fadeOut(900);
+            setTimeout(() => {
+              if (seq !== runSeq || !el) return resolve();
+              el.classList.add('is-exiting');
+              setTimeout(() => {
+                if (seq !== runSeq) return resolve();
+                cleanup();
+                resolve();
+              }, 260);
+            }, 1000);
+          }, 80);
+        };
+        rafId = requestAnimationFrame(finishRamp);
+      });
+    }
+
+    function cleanup() {
+      cancelAnimationFrame(rafId);
+      active = false;
+      finishing = false;
+      const root = document.getElementById('planner');
+      if (root) root.classList.remove('is-solver-locked');
+      if (el && el.parentElement) el.parentElement.removeChild(el);
+      el = null;
+    }
+
+    function abort() {
+      runSeq++;
+      vxSolverAudio.fadeOut(220);
+      cleanup();
+    }
+
+    return {
+      begin,
+      completeAndReveal,
+      abort,
+      isActive: () => active,
+    };
+  })();
+
+  const origTpFetch = window.tpFetch;
+  if (typeof origTpFetch === 'function') {
+    window.tpFetch = async function (body, notice = 'Team Planner paths ready', fromSelectedWeek = false) {
+      if (state.tpRun) return;
+      const isUserSolve = !(body && body.baseline_only);
+      if (isUserSolve && !vxSolverOverlay.isActive()) {
+        vxSolverOverlay.begin();
+      }
+      try {
+        const res = await origTpFetch(body, notice, fromSelectedWeek);
+        if (isUserSolve) {
+          if (state.tpError) {
+            vxSolverOverlay.abort();
+          } else {
+            if (body?.custom_solver && state.teamPlanner) {
+              optState().showSolvedRow = true;
+              optState().activeDraftId = '';
+              state.tpTab = 'planner';
+              state.tpSubTab = 'transfers';
+              if ((state.teamPlanner.data?.paths || []).some(x => x.id === 'custom-solver')) {
+                state.teamPlanner.selected = 'custom-solver';
+              }
+              if (typeof window.renderPlanner === 'function') window.renderPlanner();
+            }
+            await vxSolverOverlay.completeAndReveal();
+          }
+        }
+        return res;
+      } catch (err) {
+        if (isUserSolve) vxSolverOverlay.abort();
+        throw err;
+      }
+    };
+  }
+
+  const origTpApplyOverridesAndRun = window.tpApplyOverridesAndRun;
+  if (typeof origTpApplyOverridesAndRun === 'function') {
+    window.tpApplyOverridesAndRun = function () {
+      if ((state.squad || []).length === 15 && !state.tpRun) {
+        vxSolverAudio.startSync();
+        vxSolverOverlay.begin();
+      }
+      return origTpApplyOverridesAndRun.apply(this, arguments);
+    };
+  }
+
+  const origTpOptimizeHere = window.tpOptimizeHere;
+  if (typeof origTpOptimizeHere === 'function') {
+    window.tpOptimizeHere = function () {
+      if (tpEffective() && !state.tpRun) {
+        vxSolverAudio.startSync();
+        vxSolverOverlay.begin();
+      }
+      return origTpOptimizeHere.apply(this, arguments);
+    };
+  }
+
   window.tpRunCustomSolver = async function () {
     if ((state.squad || []).length !== 15) return toast('LOAD A 15-PLAYER SQUAD FIRST');
+    if (state.tpRun) return;
+    // Start audio and lock overlay synchronously inside the click gesture so browsers never block audio
+    vxSolverAudio.startSync();
+    vxSolverOverlay.begin();
     const cfg = optSolverCfg();
     const o = optState();
     saveSolverCfg();
@@ -1693,9 +2215,20 @@
       + `</div></div>`;
   }
 
+  function ensureWorkspaceHost(root) {
+    let host = root.querySelector(':scope > .tp-workspace-host');
+    if (!host) {
+      host = document.createElement('div');
+      host.className = 'tp-workspace-host';
+      root.insertBefore(host, root.firstChild);
+    }
+    return host;
+  }
+
   window.renderPlanner = function () {
     const root = document.getElementById('planner');
     if (!root) return;
+    const host = ensureWorkspaceHost(root);
     const focus = document.activeElement?.id;
     const selStart = document.activeElement?.selectionStart;
 
@@ -1721,7 +2254,7 @@
       if (!state.tpRun && !state._optAutoBooting && !state.tpError) {
         optEnsureSquadAndStart();
       }
-      root.innerHTML = `<div class="tp-init-shell">`
+      host.innerHTML = `<div class="tp-init-shell">`
         + (state.tpRun
             ? tpOptimizationPanel()
             : `<div class="card tpRun"><div class="tpOrb" aria-hidden="true"><img src="/assets/aistudio/logo_988005b6.png" alt="FPL VORTEX"></div><h2>LOADING OPTIMIZE WORKSPACE</h2><p class="tiny">${homeMid ? `USING HOME MANAGER ID #${optEsc(homeMid)} · ` : ''}PREPARING SOCCER PITCH &amp; 10-GW PROJECTIONS…</p></div>`)
@@ -1815,7 +2348,7 @@
       + `<button type="button" class="tp-top-ic" onclick="tpSetTab('solver')" title="SOLVER SETTINGS" aria-label="Solver settings">⚙</button>`
       + `</div></div>`;
 
-    root.innerHTML = `<div class="tpShell tp90 tp-pro-shell">`
+    host.innerHTML = `<div class="tpShell tp90 tp-pro-shell">`
       + (state.tpError ? `<div class="plannerError" role="alert">${optEsc(state.tpError)}</div>` : '')
       + `<div class="tp-pro-grid">`
       + `<section class="tp-left-pane">${leftTopBox}<div class="tp-pitch-stage">${leftBody}</div></section>`

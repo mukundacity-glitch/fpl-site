@@ -17094,3 +17094,362 @@ html[data-theme="light"] .vx-pos-tag.is-gk { color: #D97706; }
   color: #090D16 !important;
   border: 1px solid #CA8A04 !important;
 }
+
+/* ==========================================================================
+   OPTIMIZER TAB (#planner) — VORTEX SOLVER ANIMATED LOGO OVERLAY
+   Strictly scoped to #planner & #vxSolverOverlay.
+   ========================================================================== */
+#planner.is-solver-locked {
+  position: relative !important;
+  min-height: 460px;
+}
+
+#planner #vxSolverOverlay.vx-solver-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 45;
+  border-radius: 16px;
+  background: radial-gradient(circle at 50% 42%, rgba(13, 25, 44, 0.86), rgba(6, 10, 19, 0.92));
+  backdrop-filter: blur(12px) saturate(135%);
+  -webkit-backdrop-filter: blur(12px) saturate(135%);
+  border: 1px solid rgba(56, 189, 248, 0.18);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  pointer-events: all;
+  user-select: none;
+  opacity: 1;
+  animation: vxSolverFadeIn 0.22s ease-out both;
+  transition: opacity 0.26s ease;
+}
+
+#planner #vxSolverOverlay.vx-solver-overlay.is-exiting {
+  opacity: 0;
+  pointer-events: none;
+}
+
+html[data-theme="light"] #planner #vxSolverOverlay.vx-solver-overlay {
+  background: radial-gradient(circle at 50% 42%, rgba(255, 255, 255, 0.90), rgba(235, 242, 252, 0.94));
+  border-color: rgba(2, 132, 199, 0.18);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 12px 32px rgba(15, 23, 42, 0.08);
+}
+
+#planner .vx-solver-sticky {
+  position: sticky;
+  top: 68px;
+  height: min(calc(100dvh - 130px), 100%);
+  min-height: 380px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 20px;
+  box-sizing: border-box;
+}
+
+#planner .vx-solver-mute {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 3;
+  width: 40px;
+  height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 11px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(15, 23, 42, 0.72);
+  color: #E2E8F0;
+  cursor: pointer;
+  transition: transform 0.16s ease, border-color 0.16s ease, color 0.16s ease, background-color 0.16s ease;
+}
+
+#planner .vx-solver-mute:hover {
+  transform: scale(1.05);
+  border-color: rgba(56, 189, 248, 0.58);
+  color: #38BDF8;
+}
+
+#planner .vx-solver-mute.is-muted {
+  color: #94A3B8;
+  border-color: rgba(148, 163, 184, 0.22);
+}
+
+html[data-theme="light"] #planner .vx-solver-mute {
+  background: rgba(255, 255, 255, 0.92);
+  color: #0F172A;
+  border-color: rgba(15, 23, 42, 0.16);
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+}
+
+html[data-theme="light"] #planner .vx-solver-mute:hover {
+  border-color: #0284C7;
+  color: #0284C7;
+}
+
+html[data-theme="light"] #planner .vx-solver-mute.is-muted {
+  color: #64748B;
+}
+
+#planner .vx-solver-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+  max-width: 100%;
+}
+
+#planner .vx-solver-orbit {
+  position: relative;
+  width: 268px;
+  height: 268px;
+  display: grid;
+  place-items: center;
+}
+
+#planner .vx-solver-halo {
+  position: absolute;
+  inset: -14px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(52, 211, 153, 0.22) 0%, rgba(56, 189, 248, 0.15) 45%, rgba(56, 189, 248, 0) 72%);
+  pointer-events: none;
+  will-change: transform, opacity;
+  animation: vxSolverHalo 2.6s ease-in-out infinite;
+}
+
+html[data-theme="light"] #planner .vx-solver-halo {
+  background: radial-gradient(circle, rgba(2, 132, 199, 0.18) 0%, rgba(5, 150, 105, 0.12) 48%, rgba(2, 132, 199, 0) 72%);
+}
+
+#planner .vx-solver-ring {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+  will-change: transform;
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
+}
+
+#planner .vx-solver-ring.is-r1 {
+  width: 204px;
+  height: 204px;
+  background: conic-gradient(
+    from 0deg,
+    rgba(52, 211, 153, 0) 0deg 40deg,
+    rgba(52, 211, 153, 0.95) 95deg,
+    rgba(56, 189, 248, 0.92) 165deg,
+    rgba(56, 189, 248, 0) 215deg 360deg
+  );
+  animation: vxSolverSpinCW 4.6s linear infinite;
+}
+
+#planner .vx-solver-ring.is-r2 {
+  width: 234px;
+  height: 234px;
+  background: conic-gradient(
+    from 120deg,
+    rgba(56, 189, 248, 0) 0deg 30deg,
+    rgba(56, 189, 248, 0.92) 90deg,
+    rgba(250, 204, 21, 0.85) 160deg,
+    rgba(250, 204, 21, 0) 210deg 260deg,
+    rgba(52, 211, 153, 0.7) 310deg,
+    rgba(52, 211, 153, 0) 360deg
+  );
+  animation: vxSolverSpinCCW 7.2s linear infinite;
+}
+
+#planner .vx-solver-ring.is-r3 {
+  width: 264px;
+  height: 264px;
+  background: conic-gradient(
+    from 210deg,
+    rgba(250, 204, 21, 0) 0deg 55deg,
+    rgba(250, 204, 21, 0.88) 120deg,
+    rgba(52, 211, 153, 0.85) 195deg,
+    rgba(52, 211, 153, 0) 250deg 360deg
+  );
+  animation: vxSolverSpinCW 11s linear infinite;
+}
+
+html[data-theme="light"] #planner .vx-solver-ring.is-r1 {
+  background: conic-gradient(
+    from 0deg,
+    rgba(5, 150, 105, 0) 0deg 40deg,
+    rgba(5, 150, 105, 0.95) 95deg,
+    rgba(2, 132, 199, 0.95) 165deg,
+    rgba(2, 132, 199, 0) 215deg 360deg
+  );
+}
+
+html[data-theme="light"] #planner .vx-solver-ring.is-r2 {
+  background: conic-gradient(
+    from 120deg,
+    rgba(2, 132, 199, 0) 0deg 30deg,
+    rgba(2, 132, 199, 0.92) 90deg,
+    rgba(217, 119, 6, 0.88) 160deg,
+    rgba(217, 119, 6, 0) 210deg 260deg,
+    rgba(5, 150, 105, 0.72) 310deg,
+    rgba(5, 150, 105, 0) 360deg
+  );
+}
+
+html[data-theme="light"] #planner .vx-solver-ring.is-r3 {
+  background: conic-gradient(
+    from 210deg,
+    rgba(217, 119, 6, 0) 0deg 55deg,
+    rgba(217, 119, 6, 0.88) 120deg,
+    rgba(5, 150, 105, 0.85) 195deg,
+    rgba(5, 150, 105, 0) 250deg 360deg
+  );
+}
+
+#planner .vx-solver-emblem {
+  position: relative;
+  z-index: 2;
+  width: 174px;
+  height: 174px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  box-sizing: border-box;
+  background: radial-gradient(circle at 35% 30%, #15233D 0%, #09101E 82%);
+  border: 1px solid rgba(56, 189, 248, 0.36);
+  box-shadow: 0 0 32px rgba(56, 189, 248, 0.24), 0 0 14px rgba(52, 211, 153, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+html[data-theme="light"] #planner .vx-solver-emblem {
+  background: radial-gradient(circle at 35% 30%, #FFFFFF 0%, #EEF4FC 85%);
+  border: 1px solid rgba(2, 132, 199, 0.28);
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12), 0 0 24px rgba(2, 132, 199, 0.14);
+}
+
+#planner .vx-solver-emblem img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 3px 10px rgba(0, 0, 0, 0.35));
+}
+
+html[data-theme="light"] #planner .vx-solver-emblem img {
+  filter: drop-shadow(0 2px 6px rgba(15, 23, 42, 0.14));
+}
+
+#planner .vx-solver-progress-box {
+  width: min(286px, 78vw);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+#planner .vx-solver-pct {
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  font-variant-numeric: tabular-nums;
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: 0.04em;
+  color: #F8FAFC;
+  text-align: center;
+  min-height: 24px;
+}
+
+html[data-theme="light"] #planner .vx-solver-pct {
+  color: #0F172A;
+}
+
+#planner .vx-solver-pct.is-done {
+  color: #FF2E43 !important;
+  font-size: 19px;
+  font-weight: 900;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  text-shadow: 0 0 18px rgba(255, 46, 67, 0.58), 0 2px 8px rgba(255, 46, 67, 0.32);
+  animation: vxSolverDonePop 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+html[data-theme="light"] #planner .vx-solver-pct.is-done {
+  color: #E11D48 !important;
+  text-shadow: 0 0 16px rgba(225, 29, 72, 0.34), 0 2px 6px rgba(225, 29, 72, 0.18);
+}
+
+#planner .vx-solver-bar-track {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.10);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+html[data-theme="light"] #planner .vx-solver-bar-track {
+  background: rgba(15, 23, 42, 0.09);
+  border-color: rgba(15, 23, 42, 0.14);
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
+#planner .vx-solver-bar-fill {
+  height: 100%;
+  width: 1%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #10B981 0%, #38BDF8 100%);
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.55);
+  transition: width 0.12s linear;
+}
+
+html[data-theme="light"] #planner .vx-solver-bar-fill {
+  background: linear-gradient(90deg, #059669 0%, #0284C7 100%);
+  box-shadow: 0 0 10px rgba(2, 132, 199, 0.35);
+}
+
+#planner #vxSolverOverlay.is-done .vx-solver-ring.is-r1,
+#planner #vxSolverOverlay.is-done .vx-solver-ring.is-r2,
+#planner #vxSolverOverlay.is-done .vx-solver-ring.is-r3 {
+  animation-duration: 2.2s;
+}
+
+@keyframes vxSolverSpinCW {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes vxSolverSpinCCW {
+  from { transform: rotate(360deg); }
+  to { transform: rotate(0deg); }
+}
+
+@keyframes vxSolverHalo {
+  0%, 100% { transform: scale(0.95); opacity: 0.65; }
+  50% { transform: scale(1.06); opacity: 1; }
+}
+
+@keyframes vxSolverFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes vxSolverDonePop {
+  0% { opacity: 0; transform: scale(0.86); }
+  60% { opacity: 1; transform: scale(1.08); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+@media (max-width: 560px) {
+  #planner .vx-solver-orbit {
+    width: 228px;
+    height: 228px;
+  }
+  #planner .vx-solver-ring.is-r1 { width: 174px; height: 174px; }
+  #planner .vx-solver-ring.is-r2 { width: 198px; height: 198px; }
+  #planner .vx-solver-ring.is-r3 { width: 224px; height: 224px; }
+  #planner .vx-solver-emblem {
+    width: 148px;
+    height: 148px;
+    padding: 13px;
+  }
+}
+
