@@ -36,6 +36,7 @@
       try { savedBlend = Object.assign(savedBlend, JSON.parse(localStorage.getItem(OPT_BLEND_KEY) || '{}') || {}); } catch (_) {}
       state.tpOpt = {
         pitchView: 'pitch',       // 'pitch' | 'list'
+        gwWinStart: 0,            // index of first visible GW in the 4-GW arrow window
         chipsOpen: false,
         chipPlan: savedChips,     // { WC: gw, FH: gw, BB: gw, TC: gw }
         activeDraftId: '',        // '' -> active route row, or saved draft id
@@ -192,6 +193,130 @@
     return effectiveWeekWithChip(wk, wi, customPlan);
   }
 
+  function ensureGwWindow(wi, total) {
+    const o = optState();
+    const win = Math.min(4, Math.max(1, total));
+    const maxStart = Math.max(0, total - win);
+    let ws = Number.isFinite(+o.gwWinStart) ? +o.gwWinStart : 0;
+    if (wi < ws) ws = wi;
+    else if (wi >= ws + win) ws = wi - win + 1;
+    o.gwWinStart = Math.max(0, Math.min(maxStart, ws));
+    return { ws: o.gwWinStart, win };
+  }
+
+  function optHomeManagerId() {
+    const raw = (typeof vxActiveManagerId === 'function' ? vxActiveManagerId() : '')
+      || state.managerId
+      || (() => { try { return localStorage.getItem('vortex_manager') || ''; } catch (_) { return ''; } })()
+      || document.querySelector('#pitchManager')?.value?.trim()
+      || document.querySelector('#manager')?.value?.trim()
+      || '';
+    const s = String(raw || '').trim();
+    return /^[1-9]\d*$/.test(s) ? s : '';
+  }
+
+  async function optEnsureSquadAndStart() {
+    if (state._optAutoBooting || state.tpRun) return;
+    state._optAutoBooting = true;
+    try {
+      const mid = optHomeManagerId();
+      if (mid) {
+        state.managerId = mid;
+        if (typeof vxStoreManager === 'function') vxStoreManager(mid);
+        // Wait if Home just triggered syncManager(true, mid) before checking squad
+        let waitLoops = 0;
+        while (typeof managerSyncPending !== 'undefined' && managerSyncPending && waitLoops < 80) {
+          await new Promise(r => setTimeout(r, 150));
+          waitLoops++;
+        }
+        const needsManagerSync = (state.squad || []).length !== 15
+          || String(state.managerId || '') !== mid
+          || (state.entry?.id != null && String(state.entry.id) !== mid);
+        if (needsManagerSync && typeof syncManager === 'function') {
+          await syncManager(true, mid);
+        }
+      }
+      if ((state.squad || []).length !== 15) {
+        if (!(state.draftIds?.length || state.draft?.length)) {
+          if (!state.catalog && typeof api === 'function') {
+            state.catalog = await api('/api/catalog').catch(() => null);
+          }
+          if (state.catalog?.default_draft?.length) {
+            state.draft = [...state.catalog.default_draft];
+          }
+        }
+        if ((state.draftIds?.length || state.draft?.length) && typeof loadDraft === 'function') {
+          await loadDraft().catch(() => {});
+        }
+      }
+      if ((state.squad || []).length === 15) {
+        state.tpLandingManual = false;
+        state.tp90Entered = true;
+        state.tpError = '';
+        await tpLoad(true);
+      } else {
+        state.tpError = 'UNABLE TO RESOLVE A 15-PLAYER SQUAD YET. TAP RETRY.';
+        renderPlanner();
+      }
+    } catch (e) {
+      state.tpError = e?.message || 'UNABLE TO LOAD OPTIMIZE VIEW.';
+      renderPlanner();
+    } finally {
+      state._optAutoBooting = false;
+    }
+  }
+
+  const origTpLoad = window.tpLoad;
+  window.tpLoad = async function (baselineOnly = false) {
+    const mid = optHomeManagerId();
+    if (mid) {
+      let waitLoops = 0;
+      while (typeof managerSyncPending !== 'undefined' && managerSyncPending && waitLoops < 80) {
+        await new Promise(r => setTimeout(r, 150));
+        waitLoops++;
+      }
+      if ((state.squad || []).length !== 15 || (state.entry?.id != null && String(state.entry.id) !== mid)) {
+        if (typeof syncManager === 'function') await syncManager(true, mid);
+      }
+    }
+    if ((state.squad || []).length !== 15) {
+      await optEnsureSquadAndStart();
+      return;
+    }
+    if (typeof origTpLoad === 'function') return await origTpLoad(baselineOnly);
+  };
+
+  window.tpOptimizationPanel = function () {
+    const run = state.tpRun;
+    const mid = optHomeManagerId();
+    if (run) {
+      return `<div class="card tpRun">`
+        + `<div class="tpOrb" aria-hidden="true"><img src="/assets/aistudio/logo_988005b6.png" alt="FPL VORTEX"></div>`
+        + `<h2>VORTEX IS ANALYZING</h2>`
+        + `<p class="tiny">EVALUATING 10-GW TRANSFER PATHS${mid ? ` FOR MANAGER #${optEsc(mid)}` : ''}…</p>`
+        + `<p id="tpStage" role="status"></p>`
+        + `<progress id="tpProgress" class="tpRunProgress" max="100" value="0" aria-label="Analysis progress"></progress>`
+        + `<b id="tpPercent">0%</b></div>`;
+    }
+    return `<div class="card tpRun">`
+      + `<div class="tpOrb" aria-hidden="true"><img src="/assets/aistudio/logo_988005b6.png" alt="FPL VORTEX"></div>`
+      + `<h2>LOADING OPTIMIZE WORKSPACE</h2>`
+      + `<p class="tiny">${mid ? `USING HOME MANAGER ID #${optEsc(mid)} · ` : ''}PREPARING SOCCER PITCH &amp; 10-GW PROJECTIONS…</p>`
+      + `</div>`;
+  };
+
+  // Never show an ID-insert or landing screen on Optimize; always open straight into the planner workspace
+  window.tp90Back = function () {
+    state.tpLandingManual = false;
+    state.tp90Entered = true;
+    renderPlanner();
+  };
+
+  window.tp90Landing = function () {
+    const mid = optHomeManagerId();
+    return `<div class="tp-init-shell"><div class="card tpRun"><div class="tpOrb" aria-hidden="true"><img src="/assets/aistudio/logo_988005b6.png" alt="FPL VORTEX"></div><h2>LOADING OPTIMIZE WORKSPACE</h2><p class="tiny">${mid ? `USING HOME MANAGER ID #${optEsc(mid)} · ` : ''}LOADING SOCCER PITCH &amp; 10-GW DATA…</p></div></div>`;
+  };
+
   // Load baseline current-team 10-GW projections immediately on entering Optimize; user adds Drafts (B, C...) or runs Solver on demand
   window.tp90Start = function (fresh = false) {
     if (fresh) {
@@ -200,15 +325,32 @@
         sessionStorage.removeItem('vortex_planner_job');
       } catch (_) {}
       state.teamPlanner = null;
+      optState().gwWinStart = 0;
     }
     state.tpLandingManual = false;
     state.tp90Entered = true;
-    if (state.teamPlanner?.draftKey === tpDraftKey()) {
+    state.tpError = '';
+    const mid = optHomeManagerId();
+    const mismatch = mid && ((state.squad || []).length !== 15 || String(state.entry?.id || '') !== mid);
+    if (!mismatch && state.teamPlanner?.draftKey === tpDraftKey()) {
+      ensureGwWindow(state.teamPlanner.wi || 0, Math.max(1, (tpPath()?.weeks || []).length));
       renderPlanner();
       return;
     }
     state.teamPlanner = null;
-    tpLoad(true);
+    optEnsureSquadAndStart();
+  };
+
+  window.tpGoWeek = function (i) {
+    const t = state.teamPlanner;
+    if (!t || state.tpRun) return;
+    const total = Math.max(1, (tpPath()?.weeks || []).length);
+    const nextWi = Math.max(0, Math.min(total - 1, Number(i) || 0));
+    t.wi = nextWi;
+    t.replaceOutId = 0;
+    ensureGwWindow(nextWi, total);
+    tpSave();
+    renderPlanner();
   };
 
   window.tpStepWeek = function (delta) {
@@ -219,6 +361,7 @@
     if (nextWi === t.wi) return;
     t.wi = nextWi;
     t.replaceOutId = 0;
+    ensureGwWindow(nextWi, total);
     tpSave();
     renderPlanner();
   };
@@ -406,8 +549,10 @@
       o.activeDraftId = '';
       t.selected = id;
     }
-    const maxWi = Math.max(0, (tpPath()?.weeks?.length || 1) - 1);
+    const totalWeeks = Math.max(1, tpPath()?.weeks?.length || 1);
+    const maxWi = totalWeeks - 1;
     t.wi = Math.max(0, Math.min(maxWi, Number.isFinite(+gwIdx) ? +gwIdx : (t.wi || 0)));
+    ensureGwWindow(t.wi, totalWeeks);
     t.replaceOutId = 0;
     tpSave();
     renderPlanner();
@@ -421,6 +566,7 @@
     t.selected = 'baseline';
     t.wi = 0;
     t.replaceOutId = 0;
+    optState().gwWinStart = 0;
     optState().chipPlan = {};
     optState().activeDraftId = '';
     optState().showSolvedRow = false;
@@ -591,10 +737,9 @@
   };
 
   window.tpOptSyncManagerId = async function () {
-    const inp = document.getElementById('tpSyncMidInput');
-    const raw = (inp?.value || state.managerId || '').trim();
-    if (!/^\d+$/.test(raw)) return toast('Enter a numeric FPL Manager ID');
-    toast(`Syncing FPL Manager #${raw}…`);
+    const raw = optHomeManagerId();
+    if (!raw) return toast('SET MANAGER ID ON HOME TAB FIRST');
+    toast(`SYNCING HOME MANAGER #${raw}…`);
     const ok = await syncManager(true, raw);
     if (ok && (state.squad || []).length === 15) {
       state.teamPlanner = null;
@@ -1275,11 +1420,12 @@
     }
 
     const plat = o.syncPlatform || 'desktop';
+    const homeMid = optHomeManagerId();
     return `<div class="tp-card tp-panel-full"><div class="tp-edit-pane">${subBar}<div class="tp-pane-scroll tp-sync-pane">`
       + `<div class="tp-sync-card">`
-      + `<h4>Official FPL Manager ID Sync</h4>`
-      + `<p class="tiny">Enter your FPL Manager ID to pull your live squad, bank, chip history, and selling prices.</p>`
-      + `<div class="tp-sync-id-row"><input id="tpSyncMidInput" type="number" class="input" placeholder="e.g. 145784" value="${optEsc(state.managerId || '')}"><button type="button" class="btn primary" onclick="tpOptSyncManagerId()">Sync Squad</button></div>`
+      + `<h4>HOME MANAGER SYNC</h4>`
+      + `<p class="tiny">${homeMid ? `USING MANAGER ID #${optEsc(homeMid)} SET ON HOME TAB.` : 'NO HOME MANAGER ID SET YET — ENTER YOUR ID ON THE HOME TAB.'}</p>`
+      + `<div class="tp-sync-id-row"><button type="button" class="btn primary" onclick="tpOptSyncManagerId()">${homeMid ? `RE-SYNC MANAGER #${optEsc(homeMid)}` : 'SYNC SQUAD'}</button></div>`
       + `</div>`
       + `<div class="tp-sync-card">`
       + `<div class="tp-sync-inst-head"><h4>Direct Team JSON Import</h4><div class="tp-seg"><button type="button" class="${plat === 'desktop' ? 'active' : ''}" onclick="state.tpOpt.syncPlatform='desktop';renderPlanner()">Desktop</button><button type="button" class="${plat === 'mobile' ? 'active' : ''}" onclick="state.tpOpt.syncPlatform='mobile';renderPlanner()">Mobile</button></div></div>`
@@ -1331,18 +1477,34 @@
     const focus = document.activeElement?.id;
     const selStart = document.activeElement?.selectionStart;
 
-    if (!state.tp90Entered && !state.tpRun) {
-      if (!state.tpLandingManual && !state.tpError && (state.squad || []).length === 15) {
-        state.tp90Entered = true;
-        tp90Start(false);
-        return;
-      }
-      root.innerHTML = tp90Landing();
-      return;
+    state.tpLandingManual = false;
+    state.tp90Entered = true;
+
+    const homeMid = optHomeManagerId();
+    const needManagerRefresh = Boolean(
+      homeMid && (
+        String(state.managerId || '') !== homeMid ||
+        (state.entry?.id != null && String(state.entry.id) !== homeMid) ||
+        (state.teamPlanner && !String(state.teamPlanner.draftKey || '').includes(':' + homeMid + ':'))
+      )
+    );
+    if (state.teamPlanner && !state.tpRun && !state._optAutoBooting && (
+      needManagerRefresh ||
+      ((state.squad || []).length === 15 && state.teamPlanner.draftKey !== tpDraftKey())
+    )) {
+      state.teamPlanner = null;
     }
 
     if (!state.teamPlanner) {
-      root.innerHTML = `<div class="tp-init-shell">${tpOptimizationPanel()}${state.tpError ? `<div class="plannerError" role="alert">${optEsc(state.tpError)}</div><button type="button" class="btn" onclick="tp90Start(false)">Retry</button>` : ''}</div>`;
+      if (!state.tpRun && !state._optAutoBooting && !state.tpError) {
+        optEnsureSquadAndStart();
+      }
+      root.innerHTML = `<div class="tp-init-shell">`
+        + (state.tpRun
+            ? tpOptimizationPanel()
+            : `<div class="card tpRun"><div class="tpOrb" aria-hidden="true"><img src="/assets/aistudio/logo_988005b6.png" alt="FPL VORTEX"></div><h2>LOADING OPTIMIZE WORKSPACE</h2><p class="tiny">${homeMid ? `USING HOME MANAGER ID #${optEsc(homeMid)} · ` : ''}PREPARING SOCCER PITCH &amp; 10-GW PROJECTIONS…</p></div>`)
+        + (state.tpError ? `<div class="plannerError" role="alert">${optEsc(state.tpError)}</div><button type="button" class="btn primary" onclick="state.tpError='';tp90Start(false)">RETRY</button>` : '')
+        + `</div>`;
       if (state.tpRun) tpUpdateProgress(state.tpRun);
       return;
     }
@@ -1351,6 +1513,11 @@
     const t = state.teamPlanner;
     const p = tpPath();
     const rawWeeks = p?.weeks || [];
+    const totalWeeks = rawWeeks.length;
+    if (t.wi >= totalWeeks) t.wi = Math.max(0, totalWeeks - 1);
+    if (t.wi < 0) t.wi = 0;
+    const { ws, win } = ensureGwWindow(t.wi || 0, totalWeeks);
+    const visibleWeeks = rawWeeks.slice(ws, ws + win);
     const baseEff = tpEffective();
     const v = effectiveWeekWithChip(baseEff, t.wi);
     const busy = !!state.tpRun;
@@ -1372,17 +1539,17 @@
     else if (tab === 'solver') rightBody = renderSolverTab();
     else rightBody = renderEditTab();
 
-    const totalWeeks = rawWeeks.length;
     const prevBtn = `<button type="button" class="tp-gw-arrow" onclick="tpStepWeek(-1)" ${t.wi <= 0 || busy ? 'disabled' : ''} aria-label="Previous Gameweek" title="Previous Gameweek"><svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 15L7.5 10l5-5"/></svg></button>`;
     const nextBtn = `<button type="button" class="tp-gw-arrow" onclick="tpStepWeek(1)" ${t.wi >= totalWeeks - 1 || busy ? 'disabled' : ''} aria-label="Next Gameweek" title="Next Gameweek"><svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 15l5-5-5-5"/></svg></button>`;
 
-    // Left panel combined top control card
+    // Left panel combined top control card (windowed 4-GW selector with arrows, zero horizontal scrollbar)
     const leftTopBox = `<div class="tp-left-topbox">`
       + `<div class="tp-gw-topbar">`
       + `<div class="tp-gw-navwrap">`
       + prevBtn
       + `<div class="tp-gw-strip" role="tablist" aria-label="10-GW Selector">`
-      + rawWeeks.map((rawW, i) => {
+      + visibleWeeks.map((rawW, idx) => {
+          const i = ws + idx;
           const ew = i === t.wi ? v : effectiveWeekWithChip(rawW, i);
           const chip = ew.active_chip || chipForGw(ew.gw);
           const moves = (ew.transfers || []).length;
@@ -1436,14 +1603,6 @@
       + `</div>`;
 
     if (busy) tpUpdateProgress(state.tpRun);
-    requestAnimationFrame(() => {
-      const strip = root.querySelector('.tp-gw-strip');
-      const pill = strip?.querySelector('.tp-gw-pill.active');
-      if (strip && pill) {
-        const target = pill.offsetLeft - (strip.clientWidth / 2) + (pill.clientWidth / 2);
-        strip.scrollTo({ left: Math.max(0, target), behavior: 'smooth' });
-      }
-    });
     if (focus === 'tpSearch' || focus === 'tpBanSearch' || focus === 'tpPriceQ' || focus === 'tpEditQ') {
       const el = document.getElementById(focus);
       if (el) {
