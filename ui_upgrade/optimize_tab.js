@@ -1242,6 +1242,7 @@
     const o = optState();
     saveSolverCfg();
     const prevDraftId = o.activeDraftId || '';
+    if(state.source==='manager' && !state.teamStateStatus && typeof syncManager==='function' && state.managerId){await syncManager(true,state.managerId);}
     const sales = {};
     state.squad.forEach(p => {
       sales[p.id] = Math.max(1, Math.round(Number(p.selling_price_tenths ?? p.price_tenths) || 0));
@@ -1260,6 +1261,8 @@
       horizon,
       baseline_only: false,
       sale_prices: sales,
+      unverified_sell_ids: state.squad.filter(p => p.sale_price_status === "unknown").map(p => p.id),
+      used: Array.isArray(state.history?.chips) ? state.history.chips : null,
       xmins_overrides: state.overrides,
       locked_ids: (cfg.locks || []).map(Number).filter(n => n > 0),
       banned_ids: (cfg.bans || []).map(Number).filter(n => n > 0),
@@ -1344,7 +1347,7 @@
       const parsed = JSON.parse(rawText);
       let ids = [];
       let bank = state.bank || 0;
-      let ft = plannerWallet().ft || 1;
+      let ft = plannerWallet().ft ?? 1;
       if (Array.isArray(parsed)) {
         ids = parsed.map(x => Number(typeof x === 'object' ? (x.element || x.id) : x)).filter(n => Number.isInteger(n) && n > 0);
       } else if (parsed && typeof parsed === 'object') {
@@ -1563,6 +1566,7 @@
     const gwNum = curW.gw || s?.gw || '';
     const horizonLen = Math.max(1, weeks.length - wi);
     const eoMap = t?.data?.eo_map || {};
+    const fieldUnavailable = t?.data?.eo_source === 'not_verified' && baselineMode === 'field';
 
     const baseWeeks = (t?.data?.paths?.[0]?.weeks) || [];
     const baseCurW = baseWeeks[wi] || {};
@@ -1577,7 +1581,7 @@
     const capId = +(s?.captain_id || 0);
     const viceId = +(s?.vice_id || 0);
 
-    const diffItems = allSq.map(x => {
+    const diffItems = (fieldUnavailable ? [] : allSq).map(x => {
       const isStarter = starterIds.has(+x.id);
       const isCap = +x.id === capId;
       const isVice = +x.id === viceId;
@@ -1604,9 +1608,9 @@
         + `<div class="tp-rk-net"><div class="tp-rk-track"><div class="tp-rk-bar is-pos" style="width:${barPct}%"></div></div><span class="${it.netEo >= 0 ? 'is-pos' : 'is-neg'}">${netSign}${Math.round(it.netEo)}%</span></div>`
         + `<div class="tp-rk-swing">±${it.swing.toFixed(1)}</div>`
         + `</button>`;
-    }).join('') || `<p class="tp-empty-cell">NO DIFFERENTIAL DATA AVAILABLE.</p>`;
+    }).join('') || `<p class="tp-empty-cell">NO VERIFIED COHORT EO AVAILABLE.</p>`;
 
-    const threatItems = (t?.data?.candidates || [])
+    const threatItems = (fieldUnavailable ? [] : (t?.data?.candidates || []))
       .filter(c => !ownedIds.has(+c.id))
       .map(c => {
         const eo = playerEoPct(c, eoMap);
@@ -1629,13 +1633,13 @@
         + `<div class="tp-rk-net"><div class="tp-rk-track"><div class="tp-rk-bar is-neg" style="width:${barPct}%"></div></div><span class="is-neg">${Math.round(it.netEo)}%</span></div>`
         + `<div class="tp-rk-swing">±${it.swing.toFixed(1)}</div>`
         + `</button>`;
-    }).join('') || `<p class="tp-empty-cell">NO HIGH-EO FIELD THREATS DETECTED.</p>`;
+    }).join('') || `<p class="tp-empty-cell">NO VERIFIED FIELD THREAT DATA AVAILABLE.</p>`;
 
     const mc = p?.mc_gw1;
     const gwEv = Number(curW.score_net ?? curW.score ?? 0);
-    const gwSd = mc && mc.std != null ? Number(mc.std) : Math.sqrt(Math.max(4, gwEv * 1.15));
+    const gwSd = mc && mc.std != null ? Number(mc.std) : null;
     const horEv = Number(activeEntry?.evalScore ?? p?.horizon_score ?? 0);
-    const horSd = p?.horizon_std != null ? Number(p.horizon_std) : Number(activeEntry?.relRisk ?? Math.max(gwSd, gwSd * Math.sqrt(Math.max(1, weeks.length) * 0.45)));
+    const horSd = p?.horizon_std != null ? Number(p.horizon_std) : null;
     const mode = String(optSolverCfg().rank_mode || p?.style || 'balanced').toLowerCase();
     const stanceLabel = mode === 'protect' || mode === 'safe'
       ? 'SHIELD'
@@ -1656,8 +1660,8 @@
       + `<option value="field" ${baselineMode === 'field' ? 'selected' : ''}>VS FIELD EO</option>`
       + `<option value="current" ${baselineMode === 'current' ? 'selected' : ''}>VS CURRENT XI</option>`
       + `</select>`
-      + `<div class="tp-rk-krow"><span>GW${gwNum}</span><b>${gwEv.toFixed(1)}</b><small>EV</small><span class="tp-rk-dot">·</span><b>±${gwSd.toFixed(1)}</b><small>SD</small></div>`
-      + `<div class="tp-rk-krow"><span>HORIZON</span><b>${horEv.toFixed(1)}</b><small>VORTEX</small><span class="tp-rk-dot">·</span><b>±${horSd.toFixed(1)}</b><small>SD</small></div>`
+      + `<div class="tp-rk-krow"><span>GW${gwNum}</span><b>${gwEv.toFixed(1)}</b><small>EV</small><span class="tp-rk-dot">·</span><b>${gwSd==null?'N/A':'±'+gwSd.toFixed(1)}</b><small>SD</small></div>`
+      + `<div class="tp-rk-krow"><span>HORIZON</span><b>${horEv.toFixed(1)}</b><small>VORTEX</small><span class="tp-rk-dot">·</span><b>${horSd==null?'N/A':'±'+horSd.toFixed(1)}</b><small>SD</small></div>`
       + `<div class="tp-seg tp-rk-scope"><button type="button" class="${!isHorizon ? 'active' : ''}" onclick="state.tpOpt.riskScope='gw';renderPlanner()">GW${gwNum}</button><button type="button" class="${isHorizon ? 'active' : ''}" onclick="state.tpOpt.riskScope='horizon';renderPlanner()">HORIZON</button></div>`
       + `<div class="tp-rk-stance"><div class="tp-rk-stance-txt"><b>${stanceLabel}</b><small>${optEsc(stanceNote)}</small></div><div class="tp-rk-spectrum" aria-label="Risk stance">${spectrumHtml}</div></div>`
       + `</div>`
@@ -1701,7 +1705,7 @@
         + `<span class="tp-rec-gw-1"><b>GW ${w.gw}</b>${chip ? `<em class="tp-chip-tag">${chip}</em>` : ''}<small>${(+w.score_net || 0).toFixed(1)} XP</small></span>`
         + `<span class="tp-rec-act-1">${movesHtml}</span>`
         + `<span class="tp-rec-meta-1">${metaHtml}</span>`
-        + `<span class="tp-rec-cum-1 ${cum >= 0 ? 'is-pos' : 'is-neg'}"><b>${cum >= 0 ? '+' : ''}${cum.toFixed(1)}</b><small>HOLD</small></span>`
+        + `<span class="tp-rec-cum-1 ${cum >= 0 ? 'is-pos' : 'is-neg'}"><b>${cum >= 0 ? '+' : ''}${cum.toFixed(1)}</b><small>VS HOLD</small></span>`
         + `</button>`;
     }).join('');
     return `<div class="tp-rec-list tp-rec-zebra">${rows}</div>`;
@@ -1721,14 +1725,7 @@
       const grossTotal = weeks.reduce((acc, w) => acc + (+w?.score_net || 0), 0);
       const evalScore = weeks.reduce((acc, w, wi) => acc + (+w?.score_net || 0) * Math.pow(gamma, wi), 0);
       const mc = basePath?.mc_gw1;
-      let relRisk = 15.6;
-      if (mc && mc.p90 != null && mc.p10 != null) {
-        relRisk = Math.max(4.0, (Number(mc.p90) - Number(mc.p10)) / 2);
-      } else {
-        const w0 = weeks[0];
-        const riskyCount = (w0?.starters || []).filter(p => +p.xmins < 70 || (p.status && p.status !== 'a')).length;
-        relRisk = 13.8 + riskyCount * 1.4 + ((basePath?.total_transfers || 0) * 0.45);
-      }
+      const relRisk = mc && mc.p90 != null && mc.p10 != null ? Math.max(4.0, (Number(mc.p90) - Number(mc.p10)) / 2) : null;
       return {
         kind,
         id,
@@ -1830,7 +1827,7 @@
         + `</td>`
         + gwCellsHtml
         + `<td class="tp-mx-eval" onclick="tpOptSelectMatrixCell('${entry.kind}','${optEsc(entry.id)}',${t.wi})"><b>${entry.evalScore.toFixed(1)}</b><small>${entry.grossTotal.toFixed(1)} TOT</small></td>`
-        + `<td class="tp-mx-risk" onclick="tpOptSelectMatrixCell('${entry.kind}','${optEsc(entry.id)}',${t.wi})"><span>±${entry.relRisk.toFixed(1)}</span></td>`
+        + `<td class="tp-mx-risk" onclick="tpOptSelectMatrixCell('${entry.kind}','${optEsc(entry.id)}',${t.wi})"><span>${entry.relRisk==null?'N/A':'±'+entry.relRisk.toFixed(1)}</span></td>`
         + `</tr>`;
     }).join('');
 
