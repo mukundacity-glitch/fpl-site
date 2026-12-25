@@ -124,3 +124,9 @@ Scope: presentation only. `ui_upgrade/design-system.css` gains a marked "UI/UX U
 - Compare Plans shows rival interaction when rival squads are loaded.
 - The FPL Data bridge reads 4-bin minutes, congestion, set-piece role, and `price_change_signal` when a snapshot includes them, and falls back to appearance and 60+ probabilities otherwise.
 - When `exports/metrics_current/scenarios.json` is published, transfer, chip, and rival scoring use those probability-weighted joint scenarios. If the file is absent or does not cover the compared players, the condensed minutes distribution is used.
+
+## 2026-12-25 — Never-block FPL Data fallback and live official overlay
+- An FPL Data edition older than 8–12 hours, or delayed across a deadline while the next gameweek build is running, stays in use. Recommendations continue with a non-blocking `STALE_EDITION` diagnostic that includes age in hours.
+- The last verified edition is retained in memory and on disk. A failed refresh reopens that verified edition instead of withholding forecasts. Math is never invented.
+- Every solve overlays live official FPL `bootstrap-static` fields: injuries and chance of playing, `now_cost` with half-the-rise selling prices, and live transfer/price-change pressure.
+- Newly ruled-out players (`status` `i`/`s`/`u` or chance 0) have next-GW minutes, bins, and xPts zeroed. Chance 25/50/75 scales minutes, 4-bin probabilities, and xPts only when live availability is lower than the snapshot.

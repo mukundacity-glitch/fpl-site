@@ -6,7 +6,7 @@ decision inputs are filtered or explicitly blocked before calling optimizers.
 from __future__ import annotations
 
 from math import fsum, isfinite
-from vortex_math_bridge import current_candidate, EditionUnavailable, SOURCE_NAME
+from vortex_math_bridge import current_candidate, EditionUnavailable, SOURCE_NAME, overlay_live_availability
 
 
 def available(value):
@@ -51,7 +51,7 @@ def fixture_rows(edition, fixtures, teams, start, horizon):
     return rows
 
 
-def project_window(edition, player_id, team_id, start, horizon, teams, *, minutes_override=None, diagnostic=None):
+def project_window(edition, player_id, team_id, start, horizon, teams, *, minutes_override=None, diagnostic=None, live_player=None):
     """Retain raw canonical precision and distinguish blank from pending."""
     weeks=[]
     for offset in range(horizon):
@@ -101,10 +101,20 @@ def project_window(edition, player_id, team_id, start, horizon, teams, *, minute
                 packed.append({"minutes": item["minutes"], "points": item["points"], "weight": scenario["weight"],
                                "scenario_id": scenario.get("scenario_id")})
             scenarios=packed
-        weeks.append(dict(gw=gw,coverage=rows["coverage"],xpts=rows["xpts"],xmins=rows["xmins"],
+        week=dict(gw=gw,coverage=rows["coverage"],xpts=rows["xpts"],xmins=rows["xmins"],
             expected_goals=rows["expected_goals"],expected_assists=rows["expected_assists"],fixtures=items,
             joint_minute_risk_available=bool(scenarios),minute_event_violations=sum(not f["minute_events_coherent"] for f in items),
-            diagnostics=rows.get("diagnostics",[]), scenarios=scenarios, **extra))
+            diagnostics=rows.get("diagnostics",[]), scenarios=scenarios, **extra)
+        if live_player is not None and minutes_override is None and offset==0:
+            week=overlay_live_availability(week, live_player)
+            items=week.get("fixtures") or items
+            for fixture in items:
+                fixture["minute_events_coherent"]=coherent_minute_events(fixture)
+            week["minute_event_violations"]=sum(not f["minute_events_coherent"] for f in items)
+            week["fixtures"]=items
+            if edition is not None and getattr(edition, "stale_diagnostic", None):
+                week["diagnostics"]=list(week.get("diagnostics") or [])+[edition.stale_diagnostic]
+        weeks.append(week)
     first=weeks[0]
     pending=any(w["coverage"]=="pending" for w in weeks)
     confidences=[f["minutes_confidence"] for f in first["fixtures"]]
@@ -114,7 +124,7 @@ def project_window(edition, player_id, team_id, start, horizon, teams, *, minute
         forecast_coverage="pending" if pending else "complete",forecast_source=SOURCE_NAME,
         xpts_model=SOURCE_NAME,forecast_at=edition.calculated_at if edition else None,
         source_ref=edition.source_ref if edition else None,
-        diagnostics=[d for w in weeks for d in w["diagnostics"]],
+        diagnostics=([edition.stale_diagnostic] if edition is not None and getattr(edition, "stale_diagnostic", None) else [])+[d for w in weeks for d in w["diagnostics"]],
         scenario="manual_minutes" if minutes_override is not None else "canonical",
         original_xpts=first["xpts"],original_xmins=first["xmins"],original_haul=None,original_confidence=None)
 
