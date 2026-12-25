@@ -401,9 +401,11 @@
       if (det && Number.isInteger(det.rank) && det.rank > 0 && Number.isInteger(det.previous_rank) && det.previous_rank > 0) {
         if (det.rank < det.previous_rank) trend = 'up';
         else if (det.rank > det.previous_rank) trend = 'down';
+        else if (det.rank === det.previous_rank) trend = 'up';
       }
       if (!trend && tracker?.dataset?.tone) {
-        const hasNet = (netBox.querySelector('b')?.textContent || '').trim() !== '—';
+        const valText = (netBox.querySelector('b')?.textContent || '').trim();
+        const hasNet = valText !== '' && valText !== '—';
         if (hasNet && tracker.dataset.tone === 'positive') trend = 'up';
         else if (hasNet && tracker.dataset.tone === 'negative') trend = 'down';
       }
@@ -418,8 +420,8 @@
           const prevRank = Number(prevRow?.overall_rank || 0);
           const currRank = Number(currRow?.overall_rank || (g === Number(st?.gw) ? st?.entry?.summary_overall_rank : 0) || 0);
           if (prevRank > 0 && currRank > 0) {
-            if (currRank < prevRank) trend = 'up';
-            else if (currRank > prevRank) trend = 'down';
+            if (currRank <= prevRank) trend = 'up';
+            else trend = 'down';
           }
         }
       }

@@ -994,15 +994,15 @@ function vxRenderStudioDeadline(now=Date.now()){
  if(!next&&Array.isArray(HOME.data?.events)){next=vxDeadlineNext(HOME.data.events,now)}
  if(!next){
   const g=vxInsightsWeek()||Number(state.gw)||1;
-  box.innerHTML='<span class="vxDlWhen">GW '+esc(g)+' Deadline</span><span class="vxDlClock">—</span>';
+  box.innerHTML='<span class="vxDlWhen">GW '+esc(g)+' DEADLINE</span><span class="vxDlClock">—</span>';
   return;
  }
  const dt=new Date(next.at);
- const day=dt.toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'});
- const hm=dt.toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit',hour12:false});
+ const day=dt.toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'}).toUpperCase();
+ const hm=dt.toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit',hour12:false}).toUpperCase();
  const diff=Math.max(0,Math.ceil((next.at-now)/1000)),days=Math.floor(diff/86400),hrs=Math.floor((diff%86400)/3600),mins=Math.floor((diff%3600)/60),secs=diff%60;
  const fmt=n=>String(n).padStart(2,'0');
- const clock=days>0?(days+'d '+fmt(hrs)+'h'):(fmt(hrs)+':'+fmt(mins)+':'+fmt(secs));
+ const clock=days>0?(days+'D '+fmt(hrs)+'H'):(fmt(hrs)+':'+fmt(mins)+':'+fmt(secs));
  const markup='<span class="vxDlWhen">GW '+next.id+' · '+esc(day)+' · '+esc(hm)+'</span><span class="vxDlClock">'+esc(clock)+'</span>';
  if(box._vxMarkup!==markup){box.innerHTML=markup;box._vxMarkup=markup}
 }

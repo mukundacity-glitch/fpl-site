@@ -377,7 +377,7 @@
     renderPlanner();
   };
 
-  // Override tpCard for clean compact card inside 100vh left pane (real photo, club badge, C/VC, canonical VORTEX FDR fill on ALL-CAPS opp)
+  // Match Home tab card layout, graphics, and canonical VORTEX FDR chips while preserving compact Optimize pitch dimensions
   window.tpCard = function (p, benchIndex = -1) {
     const t = state.teamPlanner;
     const eff = tpEffective();
@@ -385,7 +385,7 @@
     const w = (p.weeks || [])[wi] || {};
     const arm = +p.id === +eff?.captain_id ? 'C' : (+p.id === +eff?.vice_id ? 'V' : '');
     if (t?.replaceOutId === p.id) {
-      const inner = `<button type="button" class="mp-person mp-vacant" onclick="tpCancelReplace()"><small>${benchIndex >= 0 ? (benchIndex === 0 ? 'GKP' : 'B' + benchIndex) : optEsc(p.position)}</small><strong>+</strong><span>REPLACE ${optEsc(p.name || '')}</span><small>CANCEL</small></button>`;
+      const inner = `<button type="button" class="mp-person mp-vacant" onclick="tpCancelReplace()"><small>${benchIndex >= 0 ? (benchIndex === 0 ? 'GK' : 'B' + benchIndex) : optEsc(p.position)}</small><strong>+</strong><span>REPLACE ${optEsc(p.name || '')}</span><small>CANCEL</small></button>`;
       return benchIndex >= 0 ? `<div class="mp-pitchslot">${inner}</div>` : inner;
     }
     const xp = mpNum(w.xpts);
@@ -393,27 +393,32 @@
     const risk = p.xmins != null && +p.xmins < 65 ? ' is-risk' : '';
     const outCls = (p.status && p.status !== 'a') ? ' is-out' : '';
     const fs = w.fixtures || [];
-    const f = fs[0];
-    const fv = f ? vortexMetricRound(f.fdr, 1) : null;
-    const fdrCls = fv === null ? 'vfdrUnknown' : (typeof fdrClassVal === 'function' ? fdrClassVal(fv) : 'vfdrUnknown');
-    const oppShort = f ? String(f.opp_short || '—').toUpperCase() : '';
-    const oppText = fs.length
-      ? `${oppShort}(${f.home ? 'H' : 'A'})${fs.length > 1 ? '+' : ''}`
+    const fxHtml = fs.length
+      ? fs.map((f) => {
+          const fv = vortexMetricRound(f.fdr, 1);
+          const fdrCls = fv === null ? 'vfdrUnknown' : (typeof fdrClassVal === 'function' ? fdrClassVal(fv) : 'vfdrUnknown');
+          const oppShort = String(f.opp_short || '—').toUpperCase();
+          const oppLabel = `${oppShort} (${f.home ? 'H' : 'A'})`;
+          const fdrTitle = fv === null ? '—' : fv.toFixed(1);
+          return `<span class="vxHomeFixture vortex-fdr ${fdrCls}" title="GW${optEsc(w.gw || '')} · FDR ${fdrTitle}">${optEsc(oppLabel)}</span>`;
+        }).join('')
+      : `<span class="vxHomeFixture blank">—</span>`;
+    const oppSummary = fs.length
+      ? fs.map((f) => `${String(f.opp_short || '—').toUpperCase()} (${f.home ? 'H' : 'A'})`).join(' / ')
       : 'BGW';
     const xmVal = p.xmins != null ? Math.round(+p.xmins) : 0;
-    const nameHtml = `<span class="vxOneName">${optEsc((p.name || '').toUpperCase())}</span>`;
-    const slotTag = benchIndex >= 0 ? (benchIndex === 0 ? 'GKP' : 'B' + benchIndex) : '';
-    const card = `<button type="button" class="mp-person tp-opt-card${risk}${outCls}" data-tpid="${p.id}" onclick="mpProfile(${p.id},'optimization')" aria-label="Edit ${optEsc(p.name || 'player')}" title="GW${w.gw || ''} · ${oppText} · ${xpText} XPTS · ${xmVal}'">`
+    const nameHtml = typeof vxName === 'function'
+      ? vxName(p)
+      : `<span class="vxOneName">${optEsc((p.name || '').toUpperCase())}</span>`;
+    const slotTag = benchIndex >= 0 ? (benchIndex === 0 ? 'GK' : 'B' + benchIndex) : '';
+    const card = `<button type="button" class="mp-person tp-opt-card${risk}${outCls}" data-tpid="${p.id}" onclick="mpProfile(${p.id},'optimization')" aria-label="Edit ${optEsc(p.name || 'player')}" title="GW${w.gw || ''} · ${oppSummary} · ${xpText} XPTS · ${xmVal}'">`
       + `<div class="mp-portrait">${badgeTag(p)}${imgTag(p, 'mp-photo')}`
       + `${slotTag ? `<span class="tp-bench-badge">${slotTag}</span>` : ''}`
       + `${arm ? `<span class="mp-arm ${arm === 'C' ? 'is-cap' : 'is-vice'}">${arm}</span>` : ''}`
+      + `<span class="tp-stat">${xpText}</span>`
       + `</div>`
       + `<div class="mp-name">${nameHtml}</div>`
-      + `<div class="tp-card-strip">`
-      + `<span class="tp-strip-xp">${xpText}</span>`
-      + `<span class="tp-strip-opp vortex-fdr ${fdrCls}">${optEsc(oppText)}</span>`
-      + `<span class="tp-strip-xm">${xmVal}'</span>`
-      + `</div>`
+      + `<div class="tp-fix" title="Projected minutes: ${xmVal}'">${fxHtml}</div>`
       + `</button>`;
     return benchIndex >= 0 ? `<div class="mp-pitchslot">${card}</div>` : card;
   };
@@ -425,7 +430,7 @@
       + `<div class="boxTop"></div><div class="goalTop"></div><div class="centreCircle"></div>`
       + `<div class="mp-lines">${['GK', 'DEF', 'MID', 'FWD'].map(pos => `<div class="mp-line">${grp(pos).map(p => tpCard(p)).join('')}</div>`).join('')}</div>`
       + `</div>`
-      + `<div class="mp-bench"><div class="mp-benchrow">${(s?.bench || []).map((p, i) => tpCard(p, i)).join('')}</div></div>`
+      + `<div class="mp-bench"><h3 class="vxHomeBench tp-bench-title">SUBSTITUTES</h3><div class="mp-benchrow">${(s?.bench || []).map((p, i) => tpCard(p, i)).join('')}</div></div>`
       + `</div></div>`;
   };
 
