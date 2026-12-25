@@ -53,6 +53,7 @@ from typing import Any, Iterable
 # Pinned, locally bundled MY-FPL-DATA release; no runtime download or model substitution.
 from vortex_math_bridge import SOURCE_NAME, EditionUnavailable, current_team_edition, deadline_gameweek
 from vortex_math_site import current_candidate, fixture_rows, project_window, decision_pool, decision_ready, coherent_minute_events
+from decision_optimizer import Policy, chip_history, score_squad, resolve_sale_price, sensitivity_search
 from vortex_math._core.player import _f, _clamp
 XPTS_MODEL = SOURCE_NAME
 
@@ -400,38 +401,10 @@ def lineup_for_week(squad: list[dict], wi: int = 0) -> dict[str, Any]:
         return {"starters":[],"bench":squad,"score":None,"captain":None,"vice":None,
                 "base_xi":None,"bench_points":None,"status":"unavailable",
                 "data_note":"Vortex FPL Data: complete verified squad forecasts are required."}
-    def pts(p):
-        weeks = p.get("weeks", [])
-        return float(weeks[wi]["xpts"]) if wi < len(weeks) else 0.0
-    gk = sorted([p for p in squad if p["element_type"] == 1], key=pts, reverse=True)
-    defs = sorted([p for p in squad if p["element_type"] == 2], key=pts, reverse=True)
-    mids = sorted([p for p in squad if p["element_type"] == 3], key=pts, reverse=True)
-    fwds = sorted([p for p in squad if p["element_type"] == 4], key=pts, reverse=True)
-    best = None
-    for nd in range(3, 6):
-        for nm in range(2, 6):
-            nf = 10 - nd - nm
-            if not (1 <= nf <= 3): continue
-            if nd > len(defs) or nm > len(mids) or nf > len(fwds): continue
-            starters = [gk[0]] + defs[:nd] + mids[:nm] + fwds[:nf]
-            s = sum(pts(p) for p in starters)
-            cap=max(pts(p) for p in starters)
-            if best is None or s+cap > best[0]+max(pts(p) for p in best[1]): best = (s, starters)
-    if best is None:
-        return {"starters": [], "bench": squad, "score": 0, "captain": None, "vice": None}
-    base, starters = best
-    sid = {p["id"] for p in starters}
-    bench_gk = [p for p in gk if p["id"] not in sid]
-    outfield_bench = sorted([p for p in squad if p["id"] not in sid and p["element_type"] != 1], key=pts, reverse=True)
-    cands = sorted(starters, key=lambda p: (pts(p), p["weeks"][wi]["xmins"], -p["id"]), reverse=True)
-    captain = cands[0] if cands else None
-    vice = cands[1] if len(cands) > 1 else None
-    cap_bonus = pts(captain) if captain else 0
-    return {
-        "starters": starters, "bench": bench_gk + outfield_bench, "score": round(base + cap_bonus, 2),
-        "base_xi": round(base, 2), "captain": captain, "vice": vice,
-        "bench_points": round(sum(pts(p) for p in bench_gk + outfield_bench), 2),
-    }
+    result=score_squad(squad,wi)
+    for key in ("score","base_xi","bench_points"):
+        result[key]=round(result[key],2)
+    return result
 
 
 def shortlist(pool: list[dict], horizon_indices: list[int] | None = None, per_pos: int = 60, min_xmins: int = 0, avoid: set[int] | None = None, targets: set[int] | None = None) -> list[dict]:
@@ -451,44 +424,14 @@ def shortlist(pool: list[dict], horizon_indices: list[int] | None = None, per_po
     return out
 
 
-def _portable_week_score(squad: list[dict], wi: int, noise: dict[int, float] | None = None) -> float:
-    """Best legal XI + captain for one week, using optional player noise."""
-    noise = noise or {}
-    def pts(p):
-        weeks = p.get("weeks", [])
-        raw = float(weeks[wi]["xpts"]) if wi < len(weeks) else 0.0
-        return raw * float(noise.get(p["id"], 1.0))
-    gk = sorted([p for p in squad if p["element_type"] == 1], key=pts, reverse=True)
-    defs = sorted([p for p in squad if p["element_type"] == 2], key=pts, reverse=True)
-    mids = sorted([p for p in squad if p["element_type"] == 3], key=pts, reverse=True)
-    fwds = sorted([p for p in squad if p["element_type"] == 4], key=pts, reverse=True)
-    if not gk:
-        return 0.0
-    best = -1e9
-    for nd in range(3, 6):
-        for nm in range(2, 6):
-            nf = 10 - nd - nm
-            if not (1 <= nf <= 3):
-                continue
-            if nd > len(defs) or nm > len(mids) or nf > len(fwds):
-                continue
-            starters = [gk[0]] + defs[:nd] + mids[:nm] + fwds[:nf]
-            base = sum(pts(p) for p in starters)
-            cap = max(starters, key=lambda p: (pts(p), p["weeks"][wi]["xmins"], -p["id"]))
-            best = max(best, base + pts(cap))
-    return 0.0 if best < -1e8 else best
+def _portable_week_score(squad: list[dict], wi: int, noise: dict[int,float] | None = None) -> float:
+    """Same scorer as actual lineups; noise is sensitivity-only."""
+    return score_squad(squad,wi,noise=noise)["score"]
 
 
-def _portable_objective(squad: list[dict], week_indices: list[int], noise: dict[int, float], bench_weight: float) -> float:
-    total = 0.0
-    for w in week_indices:
-        total += _portable_week_score(squad, w, noise)
-        if bench_weight:
-            for p in squad:
-                weeks = p.get("weeks", [])
-                if w < len(weeks):
-                    total += bench_weight * float(weeks[w]["xpts"]) * float(noise.get(p["id"], 1.0))
-    return total
+def _portable_objective(squad: list[dict], week_indices: list[int], noise: dict[int,float], bench_weight: float) -> float:
+    # Legacy parameter kept for interface compatibility; no blanket bench credit.
+    return sum(_portable_week_score(squad,w,noise) for w in week_indices)
 
 
 def _team_limit_ok(players: list[dict]) -> bool:
@@ -641,122 +584,17 @@ def robustness(pool: list[dict], runs: int, week_indices: list[int], budget: int
 
 
 def transfer_plan(pool: list[dict], current_ids: list[int], bank: int, horizon: int = 6, ft_start: int = 1, max_hits: int = 1, beam_width: int = 70, sale_prices: dict[int, int] | None = None, banned_ids: set[int] | None = None, min_xmins: int = 55, on_week=None) -> dict:
-    """Portable rolling-transfer search.
-
-    ``sale_prices`` is deliberately separate from live prices: a public FPL
-    pick exposes its selling price, while a locally-entered player is valued at
-    the current price until the user supplies a known sale value.  This avoids
-    silently pretending we know historic purchase prices.
-    """
+    """Single common whole-squad policy, with an explicitly optimized roll alternative."""
     pool=decision_pool(pool,range(horizon),required=current_ids)
-    pby = {p["id"]: p for p in pool}
-    current_ids = [i for i in current_ids if i in pby]
-    sale_prices = {int(k): int(v) for k, v in (sale_prices or {}).items()}
-    banned_ids = set(banned_ids or ())
-    if len(current_ids) != 15 or len(set(current_ids)) != 15:
-        return {"error": "Transfer planner needs exactly 15 unique current players."}
-    if not 0 <= int(ft_start) <= 5 or int(bank) < 0:
-        return {"error": "Invalid bank or free transfer balance."}
-    top_by_pos = {}
-    for pos in (1,2,3,4):
-        arr = [p for p in pool if p["element_type"] == pos and any(w["xmins"] >= min_xmins for w in p["weeks"][:horizon]) and p["id"] not in banned_ids]
-        arr.sort(key=lambda p: p["horizon_xpts"], reverse=True)
-        top_by_pos[pos] = arr[:26]
-
-    def squad_ok(ids):
-        ps = [pby[i] for i in ids]
-        return len(ids)==15 and len(set(ids))==15 and Counter(p["element_type"] for p in ps)==Counter({1:2,2:5,3:5,4:3}) and max(Counter(p["team_id"] for p in ps).values()) <= 3
-    # Reuse fixture totals and lineup scores across branches of the same week.
-    future_points = {
-        pid: [sum(w["xpts"] for w in p["weeks"][wi:horizon]) for wi in range(horizon + 1)]
-        for pid, p in pby.items()
-    }
-    def remaining_value(ids, wi):
-        return sum(future_points[i][wi] for i in ids)
-
-    # state: score, heuristic, ids tuple, bank, ft, moves
-    states = [(0.0, 0.0, tuple(sorted(current_ids)), int(bank), int(ft_start), [])]
-    for wi in range(horizon):
-        nxt = []
-        lineup_scores = {}
-        for cum, _, ids_t, bnk, ft, moves in states:
-            ids = list(ids_t); owned = set(ids)
-            club_counts = Counter(pby[i]["team_id"] for i in ids)
-            legal_start = squad_ok(ids)
-            sold={m["out_id"] for step in moves for m in step["moves"]}
-            def selling(pid):
-                return pby[pid]["price_tenths"] if pid in sold else sale_prices.get(pid,pby[pid]["price_tenths"])
-            options: list[tuple[list[int], int, list[dict]]] = [(ids, bnk, [])] if legal_start else []
-            singles = []
-            for out_id in ids:
-                outp = pby[out_id]
-                for inp in top_by_pos[outp["element_type"]]:
-                    if inp["id"] in owned: continue
-                    nb = bnk + selling(out_id) - inp["price_tenths"]
-                    if nb < 0: continue
-                    if legal_start and inp["team_id"] != outp["team_id"] and club_counts[inp["team_id"]] >= 3:
-                        continue
-                    new_ids = [inp["id"] if x==out_id else x for x in ids]
-                    if not legal_start and not squad_ok(new_ids):
-                        continue
-                    gain = future_points[inp["id"]][wi] - future_points[out_id][wi]
-                    singles.append((gain,new_ids,nb,[{"out":out_id,"in":inp["id"]}]))
-            singles.sort(key=lambda x:x[0], reverse=True)
-            for _,ni,nb,mv in singles[:28]: options.append((ni,nb,mv))
-            # Pair moves from top singles, useful for structure changes.
-            if max_hits >= 1 or ft >= 2:
-                tops = singles[:16]
-                for a in range(len(tops)):
-                    for b in range(a+1, len(tops)):
-                        mv1, mv2 = tops[a][3][0], tops[b][3][0]
-                        if mv1["out"]==mv2["out"] or mv1["in"]==mv2["in"]: continue
-                        ids2 = ids[:]; bank2 = bnk
-                        valid=True
-                        for mv in (mv1,mv2):
-                            if mv["out"] not in ids2 or mv["in"] in ids2: valid=False; break
-                            op, ip = pby[mv["out"]], pby[mv["in"]]
-                            bank2 += selling(mv["out"]) - ip["price_tenths"]
-                            ids2[ids2.index(mv["out"])] = mv["in"]
-                        if valid and bank2>=0 and squad_ok(ids2): options.append((ids2,bank2,[mv1,mv2]))
-            # De-duplicate by resulting squad+bank.
-            seen=set()
-            for ni,nb,mv in options:
-                key=(tuple(sorted(ni)),nb)
-                if key in seen: continue
-                seen.add(key)
-                ntr=len(mv); hits=max(0,ntr-ft)
-                if hits>max_hits: continue
-                squad_key = tuple(sorted(ni))
-                if squad_key not in lineup_scores:
-                    lineup_scores[squad_key] = lineup_for_week([pby[i] for i in ni], wi)["score"]
-                pts=lineup_scores[squad_key]-4*hits
-                nft=min(5,max(0,ft-ntr)+1)
-                ncum=cum+pts
-                heur=ncum + 0.3*remaining_value(ni,wi+1)   # 0.3 (was 0.05): keeps 'buy now for a good run' moves alive in the beam
-                mv_named=[]
-                for mm in mv:
-                    mv_named.append({"out_id":mm["out"],"out":pby[mm["out"]]["name"],"in_id":mm["in"],"in":pby[mm["in"]]["name"]})
-                nxt.append((ncum,heur,tuple(sorted(ni)),nb,nft,moves+[{"gw_offset":wi,"gw":pool[0]["weeks"][wi]["gw"] if pool and wi<len(pool[0]["weeks"]) else wi+1,"moves":mv_named,"hits":hits,"score":round(pts,2),"ft_after":nft,"bank":nb}]))
-        nxt.sort(key=lambda s:(s[1],s[0],s[4],-sum(len(x["moves"]) for x in s[5]),s[3]), reverse=True)
-        states=[]; unique=set()
-        for candidate in nxt:
-            sold={m["out_id"] for step in candidate[5] for m in step["moves"]}
-            reacquired=tuple(sorted(set(candidate[2]) & sold & set(sale_prices)))
-            key=(candidate[2],candidate[3],candidate[4],reacquired)
-            if key in unique: continue
-            unique.add(key); states.append(candidate)
-            if len(states)>=beam_width: break
-        if on_week is not None:
-            on_week(wi + 1)
-    if not states: return {"error":"No valid transfer path found."}
-    best=max(states,key=lambda s:(s[0],s[4],-sum(len(x["moves"]) for x in s[5]),s[3]))
-    initial=[pby[i] for i in current_ids]
-    if valid_squad(initial):
-        hold=[{"gw_offset":wi,"gw":pool[0]["weeks"][wi]["gw"],"moves":[],"hits":0,"score":lineup_for_week(initial,wi)["score"],"ft_after":min(5,int(ft_start)+wi+1),"bank":int(bank)} for wi in range(horizon)]
-        hold_score=sum(w["score"] for w in hold)
-        if hold_score>=best[0]-1e-9:
-            return {"score":round(hold_score,2),"bank":int(bank),"ft":min(5,int(ft_start)+horizon),"moves":hold,"final_ids":sorted(current_ids)}
-    return {"score":round(best[0],2),"bank":best[3],"ft":best[4],"moves":best[5],"final_ids":list(best[2])}
+    # Retain owned players even if excluded as transfer targets.
+    forbidden=set(banned_ids or ()) - set(current_ids)
+    pool=[p for p in pool if p["id"] not in forbidden]
+    try:
+        engine=Policy(pool,horizon,width=min(10,max(3,beam_width//10)),max_hits=max_hits)
+        result=sensitivity_search(engine,current_ids,int(bank),int(ft_start),sale_prices or {},progress=(lambda n,total:on_week(min(horizon,n*horizon//total))) if on_week else None)
+    except ValueError as exc:
+        return {"error":str(exc)}
+    return result["recommended"] | {"decision":result["decision"],"roll":result["roll"],"alternatives":result["alternatives"]}
 
 
 def _planner_player_view(p: dict) -> dict:
@@ -787,6 +625,9 @@ def _planner_path(pool: list[dict], initial_ids: list[int], bank: int, ft_start:
     for wi in range(horizon):
         step=by_week.get(wi,{"moves":[]}); raw_moves=step.get("moves",[]) or []
         named=[]; before_ft=ft
+        chip=step.get("active_chip") or ""
+        chip_free=chip in ("FH","WC")
+        prior_ids=ids[:];prior_bank=bank;prior_sale=dict(current_sale)
         if raw_moves:
             outs=[int(mv["out_id"]) for mv in raw_moves]
             ins=[int(mv["in_id"]) for mv in raw_moves]
@@ -803,14 +644,16 @@ def _planner_path(pool: list[dict], initial_ids: list[int], bank: int, ft_start:
             for o,i in zip(outs,ins):
                 current_sale.pop(o,None);current_sale[i]=pby[i]["price_tenths"]
                 named.append({"out_id":o,"out":pby[o]["name"],"in_id":i,"in":pby[i]["name"]})
-        hits=max(0,len(named)-before_ft)
-        lineup=lineup_for_week([pby[i] for i in ids],wi)
-        if lineup.get("score") is None:
+        hits=0 if chip_free else max(0,len(named)-before_ft)
+        if any(not decision_ready(pby[i],[wi]) for i in ids):
             raise EditionUnavailable("Canonical lineup forecast unavailable",code="COVERAGE_GAP")
-        gross=float(lineup["score"]); net_week=gross-4*hits; net+=net_week
-        ft=min(5,max(0,before_ft-len(named))+1)
-        weeks.append({"wi":wi,"gw":(pool[0].get("weeks",[{}])[wi].get("gw") if pool and wi<len(pool[0].get("weeks",[])) else wi+1),"score":round(gross,2),"score_net":round(net_week,2),"hits":hits,"ft_before":before_ft,"ft_after":ft,"bank":bank,"transfers":named,"starters":[_planner_player_view(p) for p in lineup.get("starters",[])],"bench":[_planner_player_view(p) for p in lineup.get("bench",[])],"all_players":[_planner_player_view(pby[i]) | {"selling_price_tenths": current_sale.get(i,pby[i]["price_tenths"])} for i in ids],"captain_id":lineup.get("captain",{}).get("id") if lineup.get("captain") else 0,"vice_id":lineup.get("vice",{}).get("id") if lineup.get("vice") else 0,"base_xi":lineup.get("base_xi",0),"bench_points":lineup.get("bench_points",0)})
-        all_moves.append({"gw":weeks[-1]["gw"],"transfers":named,"hits":hits,"ft_after":ft,"bank":bank})
+        lineup=score_squad([pby[i] for i in ids],wi,chip=chip)
+        gross=float(lineup["score"])
+        net_week=gross-4*hits; net+=net_week
+        ft=before_ft if chip_free else min(5,max(0,before_ft-len(named))+1)
+        weeks.append({"wi":wi,"gw":(pool[0].get("weeks",[{}])[wi].get("gw") if pool and wi<len(pool[0].get("weeks",[])) else wi+1),"active_chip":chip or None,"score":round(gross,2),"score_net":round(net_week,2),"hits":hits,"ft_before":before_ft,"ft_after":ft,"bank":bank,"transfers":named,"starters":[_planner_player_view(p) for p in lineup.get("starters",[])],"bench":[_planner_player_view(p) for p in lineup.get("bench",[])],"all_players":[_planner_player_view(pby[i]) | {"selling_price_tenths": current_sale.get(i,pby[i]["price_tenths"])} for i in ids],"captain_id":lineup.get("captain",{}).get("id") if lineup.get("captain") else 0,"vice_id":lineup.get("vice",{}).get("id") if lineup.get("vice") else 0,"base_xi":lineup.get("base_xi",0),"bench_points":lineup.get("bench_points",0)})
+        all_moves.append({"gw":weeks[-1]["gw"],"active_chip":chip or None,"transfers":named,"hits":hits,"ft_after":ft,"bank":bank})
+        if chip=="FH":ids=prior_ids;bank=prior_bank;current_sale=prior_sale
     return {"id":re.sub(r"[^a-z0-9]+","-",label.lower()).strip("-"),"label":label,"objective":objective,"style":style,"horizon_score":round(net,2),"gross_score":round(sum(w["score"] for w in weeks),2),"hits":sum(w["hits"] for w in weeks),"total_transfers":sum(len(w["transfers"]) for w in weeks),"bank_final":bank,"final_ids":ids,"weeks":weeks,"recommendations":all_moves}
 
 
@@ -851,138 +694,124 @@ async def planner_paths(data: dict, report=None) -> dict:
     to reproduce any third-party optimiser's proprietary predictions.
     """
     ids=[int(x) for x in (data.get("ids") or []) if str(x).isdigit()]
-    horizon=max(1,min(10,int(data.get("horizon") or 10)))
+    display_horizon=max(1,min(10,int(data.get("horizon") or 10)))
+    horizon=display_horizon if data.get("baseline_only") else min(10,display_horizon+2)
     bank=max(0,int(data.get("bank") or 0)); ft=max(0,min(5,int(data.get("free_transfers",1))))
     start_gw=int(data.get("start_gw") or 0) or None
     overrides={int(k):max(0,min(90,float(v))) for k,v in (data.get("xmins_overrides") or {}).items() if str(k).isdigit()}
     if report:
         report(3, "Loading fixtures and player projections")
     pool,gw,horizon,source_info=await planner_source_pool(horizon,overrides,ids,start_gw)
+    display_horizon=min(display_horizon,horizon)
     pby={p["id"]:p for p in pool}; ids=[i for i in ids if i in pby]
     if len(ids)!=15 or not valid_squad([pby[i] for i in ids]):
         raise ValueError("Team Planner needs a legal 15-player squad (2 GK, 5 DEF, 5 MID, 3 FWD; maximum 3 per club).")
     supplied=data.get("sale_prices") or {}
-    sale_prices={i:max(0,int(supplied.get(str(i),supplied.get(i,pby[i]["price_tenths"])))) for i in ids}
+    purchases=data.get("purchase_prices") or {}
+    sale_prices={}; known_sales=set()
+    for i in ids:
+        purchase=purchases.get(str(i),purchases.get(i,pby[i].get("purchase_price_tenths")))
+        sale=supplied.get(str(i),supplied.get(i,pby[i].get("selling_price_tenths")))
+        computed=resolve_sale_price(pby[i]["price_tenths"],purchase,sale)
+        if computed is not None:
+            sale_prices[i]=computed
+            if purchase is not None or data.get("sale_prices_verified") is True or pby[i].get("selling_price_tenths") is not None:known_sales.add(i)
+        else:
+            # Manual draft can still be evaluated, with market-price assumptions
+            # clearly labelled. No claim of an authenticated budget.
+            sale_prices[i]=pby[i]["price_tenths"]
     if report:
         report(12, "Scoring the no-transfer baseline")
     empty={"moves":[],"final_ids":ids}
-    base=_planner_path(pool,ids,bank,ft,sale_prices,empty,"Baseline","Hold current squad; roll free transfers where the model finds no legal edge.","baseline",horizon)
-    specs=[
-        ("Safe path","High-minutes, zero-hit route.",0,72,100),
-        ("Balanced path","xPts and fixture run, with one optional hit per GW.",1,55,120),
-        ("Upside path","Allows a second hit only when its projected net return clears the cost.",2,45,135),
-        ("Alternative path A","Alternative candidate set using the same FDR-adjusted xPts.",1,55,145),
-        ("Alternative path B","Additional candidate diversity; not ownership-optimized.",1,50,115),
-    ]
-    paths=[base]; prior_in=set(); seen={(tuple(base["final_ids"]),tuple((w["gw"],tuple()) for w in base["weeks"]))}
-    for index,(label,objective,max_hits,min_xm,width) in enumerate([] if data.get("baseline_only") else specs):
-        def report_week(completed):
-            if report:
-                fraction = (index + completed / horizon) / len(specs)
-                report(15 + int(80 * fraction), f"{label} · {completed}/{horizon} gameweeks checked")
-        report_week(0)
-        plan=transfer_plan(pool,ids,bank,horizon,ft,max_hits,width,sale_prices=sale_prices,banned_ids=prior_in,min_xmins=min_xm,on_week=report_week if report else None)
-        if plan.get("error"):
-            plan={"moves":[],"final_ids":ids}
-        path=_planner_path(pool,ids,bank,ft,sale_prices,plan,label,objective,"safe" if label.startswith("Safe") else ("upside" if label.startswith("Upside") else "balanced"),horizon)
-        # Ask later routes to explore another incoming player when possible.
-        for step in path["recommendations"]:
-            prior_in.update(int(m["in_id"]) for m in step.get("transfers",[]))
-        signature=(tuple(path["final_ids"]),tuple((w["gw"],tuple((m["out_id"],m["in_id"]) for m in w["transfers"])) for w in path["weeks"]))
-        if signature in seen:
-            path["objective"] += " This route currently resolves to the same legal hold/transfer schedule; refresh near deadline for new information."
-        seen.add(signature); paths.append(path)
-    if report:
-        report(97, "Preparing lineups and recommendations")
+    base=_planner_path(pool,ids,bank,ft,sale_prices,empty,"Baseline","Hold current squad; roll free transfers where the model finds no legal edge.","baseline",display_horizon)
+    paths=[base]
+    decision=None
+    selected="baseline"
+    if not data.get("baseline_only"):
+        engine=Policy(pool,horizon,width=5,max_hits=min(2,max(0,int(data.get("max_hits",1)))))
+        history=data.get("used")
+        result=sensitivity_search(engine,ids,bank,ft,sale_prices,used=history,
+                             progress=(lambda n,total:report(15+int(80*n/total),"Comparing whole-squad paths and sensitivity")) if report else None)
+        decision=result["decision"]
+        decision["validation_status"]="research_only_shadow_pending"
+        decision["chip_expiry"]={str(e["id"]):e["deadline_time"] for e in (await bootstrap())["events"] if e["id"] in (19,38)}
+        decision["evaluation_horizon"]=horizon
+        decision["sale_price_status"]="verified_input" if len(known_sales)==15 else "provided_or_current_price_assumptions"
+        decision["snapshot"]={"source_ref":pool[0]["source_ref"],"forecast_at":pool[0]["forecast_at"],"gameweek":gw,"ids":ids,"bank":bank,"ft":ft,"sale_prices":sale_prices,"used":history}
+        # Existing layout selects a recommendation tab; do not mislabel a raw score as decision EV.
+        specs=[("VORTEX research "+decision["verdict"],result["recommended"],decision["explanation"],"balanced"),
+               ("Roll now",result["roll"],"Keep this deadline flexible; optimize later transfers.","safe")]
+        for root,path in result["alternatives"].items():
+            if root!="roll":
+                specs.append((root.title()+" alternative",path,"Same forecasts, rules and literal scoring.","balanced"))
+        seen=set()
+        for label,plan,objective,style in specs:
+            sig=tuple((tuple((m["out_id"],m["in_id"]) for m in w["moves"]),w.get("active_chip")) for w in plan["moves"])
+            if sig in seen and label!="Roll now":continue
+            seen.add(sig)
+            path=_planner_path(pool,ids,bank,ft,sale_prices,plan,label,objective,style,display_horizon)
+            if abs(path["horizon_score"]-sum(w["score"] for w in plan["moves"][:display_horizon]))>.15:
+                raise EditionUnavailable("Search and displayed plan scoring disagree",code="COVERAGE_GAP")
+            paths.append(path)
+        selected=paths[1]["id"]
+        paths[1]["decision"]=decision
+    if report:report(97,"Preparing lineups and recommendations")
     candidates=sorted(pool,key=lambda p:(p.get("horizon_xpts",0),p.get("xmins",0)),reverse=True)
     for path in paths:
-        for w,b in zip(path['weeks'],base['weeks']):
-            w['delta_baseline']=round(w['score_net']-b['score_net'],2)
-        path['delta_baseline']=round(path['horizon_score']-base['horizon_score'],2)
-    return {"ok":True,"gw":gw,"horizon":horizon,"model":{"name":XPTS_MODEL,"method":"Canonical fixture xPts + xMins, legal squad rules, rolling free transfers, known sale prices when supplied, and -4 hit costs.","rank_goal":"Points improvement versus hold; not a rank forecast.","limits":"Elite/rival comparison and joint chip scheduling are not yet part of this search.","source":source_info},"paths":paths,"candidates":[_planner_player_view(p) for p in candidates]}
+        for w,b in zip(path["weeks"],base["weeks"]):w["delta_baseline"]=round(w["score_net"]-b["score_net"],2)
+        path["delta_baseline"]=round(path["horizon_score"]-base["horizon_score"],2)
+    return {"ok":True,"gw":gw,"horizon":display_horizon,"evaluation_horizon":horizon,"recommended_path_id":selected,"decision":decision,
+            "model":{"name":XPTS_MODEL,"method":"Whole-squad canonical xPts, optimized roll alternative, exact hit and chip accounting.",
+                     "rank_goal":"Counted XI expected points; calibrated rank and scenario risk unavailable.",
+                     "limits":"Bounded search; no unverified autosub or vice-captain probabilities. Future chip plans are provisional.",
+                     "source":source_info},"paths":paths,"candidates":[_planner_player_view(p) for p in candidates]}
 
 
 def _chip_half(gw: int) -> int:
     return 1 if int(gw) <= 19 else 2
 
 
-def chip_roadmap(gains: dict, used: dict | None = None) -> list[dict]:
-    """Best chip plays by total xPts gain.
 
-    Rules: one chip per gameweek, each chip at most once per half-season (GW1-19, GW20-38),
-    never a chip already played in that half, and only chips with a positive gain. The two halves
-    do not share gameweeks, so each is solved exactly on its own (at most 4 chips x ~10 GWs).
-    """
-    used = used or {}
-    plan = []
-    for half in (1, 2):
-        chips = []
-        for code in ("BB", "TC", "FH", "WC"):
-            if any(_chip_half(g) == half for g in (used.get(code) or []) if g):
-                continue
-            opts = {x["gw"]: x for x in gains.get(code, []) if _chip_half(x["gw"]) == half and x["gain"] > 0}
-            if opts:
-                chips.append((code, opts))
-        best = [0.0, []]
-        def walk(i, taken, total, picks):
-            if i == len(chips):
-                if total > best[0] + 1e-9:
-                    best[0], best[1] = total, picks[:]
-                return
-            walk(i + 1, taken, total, picks)            # leave this chip unused in this half
-            code, opts = chips[i]
-            for gw, x in opts.items():
-                if gw in taken:
-                    continue
-                picks.append({"chip": code, **x})
-                walk(i + 1, taken | {gw}, total + x["gain"], picks)
-                picks.pop()
-        walk(0, frozenset(), 0.0, [])
-        plan += best[1]
-    return sorted(plan, key=lambda r: r["gw"])
-
-
-def chip_lab(pool: list[dict], current_ids: list[int], bank: int, horizon: int = 10, used: dict | None = None) -> dict:
+def chip_lab(pool: list[dict], current_ids: list[int], bank: int, horizon: int = 10, used: dict | None = None, ft_start: int = 1, sale_prices: dict | None = None) -> dict:
     pool=decision_pool(pool,range(horizon),required=current_ids)
-    pby={p["id"]:p for p in pool}; squad=[pby[i] for i in current_ids if i in pby]
-    if len(squad)!=15: return {"error":"Chip Lab needs exactly 15 valid current players."}
-    horizon=min(horizon,max((len(p.get("weeks",[])) for p in squad),default=0))
-    base=[]; bb=[]; tc=[]; fh=[]; wc=[]
-    budget=sum(p["price_tenths"] for p in squad)+bank
-    for wi in range(horizon):
-        lu=lineup_for_week(squad,wi)
-        base.append({"wi":wi,"gw":squad[0]["weeks"][wi]["gw"],"score":lu["score"]})
-        bb_gain=lu["bench_points"]
-        cap=lu["captain"]
-        cap_pts=(cap["weeks"][wi]["xpts"] if cap else 0)
-        bb.append({"gw":base[-1]["gw"],"gain":round(bb_gain,2),"total":round(lu["score"]+bb_gain,2)})
-        tc.append({"gw":base[-1]["gw"],"gain":round(cap_pts,2),"captain":cap["name"] if cap else None,"total":round(lu["score"]+cap_pts,2)})
-        fh_team=solve_multigw(pool,[wi],budget=budget,min_xmins=45,bench_weight=0.02)
-        fh_score=fh_team.get("lineups",[{}])[0].get("score",0) if fh_team.get("lineups") else 0
-        fh.append({"gw":base[-1]["gw"],"gain":round(fh_score-lu["score"],2),"score":round(fh_score,2),"team":[p["name"] for p in fh_team.get("players",[])]})
-        # WC = best team from this week through horizon, compared with holding current squad over same window.
-        idx=list(range(wi,horizon))
-        wc_team=solve_multigw(pool,idx,budget=budget,min_xmins=45,bench_weight=0.06)
-        hold_score=sum(lineup_for_week(squad,w)["score"] for w in idx)
-        wc_gain=wc_team.get("score",0)-hold_score
-        wc.append({"gw":base[-1]["gw"],"gain":round(wc_gain,2),"score":round(wc_team.get("score",0),2),"team":[p["name"] for p in wc_team.get("players",[])]})
-    bb.sort(key=lambda x:x["gain"],reverse=True); tc.sort(key=lambda x:x["gain"],reverse=True); fh.sort(key=lambda x:x["gain"],reverse=True); wc.sort(key=lambda x:x["gain"],reverse=True)
-    # Best joint plan from the chips still available (provisional, not an activation command).
-    roadmap=chip_roadmap({"BB":bb,"TC":tc,"FH":fh,"WC":wc},used)
-    return {"base":base,"bb":bb,"tc":tc,"fh":fh,"wc":wc,"roadmap":roadmap,"budget":budget}
+    if used is None:return {"error":"Chip history unavailable. Sync your team before planning chips."}
+    engine=Policy(pool,horizon,width=4,max_hits=1)
+    prices={int(k):int(v) for k,v in (sale_prices or {}).items()}
+    try:
+        normal=engine.search(current_ids,int(bank),int(ft_start),prices,used=None)["recommended"]
+        result=engine.search(current_ids,int(bank),int(ft_start),prices,used=used)
+    except ValueError as exc:return {"error":str(exc)}
+    selected=result["recommended"]
+    if selected["score"]<normal["score"]:selected=normal
+    base=[{"wi":i,"gw":w["gw"],"score":round(w["score"],2)} for i,w in enumerate(normal["moves"])]
+    # Per-week marginal chip display from the same optimized no-chip squad.
+    bb=[];tc=[];fh=[];wc=[];roadmap=[];hist=chip_history(used)
+    for i,w in enumerate(normal["moves"]):
+        ids=tuple(w["squad_ids"]);gc=w["gw"];v=engine._score(ids,i,"")
+        for code,rows in (("BB",bb),("TC",tc)):
+            if ((1 if gc<=19 else 2),code) in hist[0]:continue
+            gain=engine._score(ids,i,code)-v
+            rows.append({"gw":gc,"gain":round(gain,2),"total":round(v+gain,2)})
+    for i,w in enumerate(selected["moves"]):
+        code=w.get("active_chip")
+        if code:
+            delta=round(w["score"]-normal["moves"][i]["score"],2)
+            event={"chip":code,"gw":w["gw"],"gain":delta,"total":round(w["score"],2)}
+            roadmap.append(event)
+            if code=="FH":fh.append(event)
+            if code=="WC":wc.append(event)
+    for rows in (bb,tc,fh,wc):rows.sort(key=lambda x:x["gain"],reverse=True)
+    return {"base":base,"bb":bb,"tc":tc,"fh":fh,"wc":wc,"roadmap":roadmap,
+            "gain_vs_no_chips":round(selected["score"]-normal["score"],2),
+            "budget":sum(prices.get(i,engine.cost[i]) for i in current_ids)+bank,
+            "decision":result["decision"],"plan":selected,"no_chip_plan":normal,
+            "data_note":"Joint bounded transfer and chip policy; weekly chip deltas are not additive total gains."}
 
 
 # ------------------------- chip strategy v8.1 -------------------------
 # Free Hit and Wildcard use the existing VORTEX component xPts, xMins, fixture
 # data, images and legal-squad engine.  This layer adds a chip-specific objective,
 # transparent ceiling estimates, controlled correlation and editable re-analysis.
-
-STRATEGY_RISK = {
-    "safe":       {"ceiling": 0.05, "minutes": 1.95, "corr": -0.03},
-    "balanced":   {"ceiling": 0.28, "minutes": 1.05, "corr": 0.08},
-    "aggressive": {"ceiling": 0.62, "minutes": 0.55, "corr": 0.18},
-}
-
 
 def _strategy_start_prob(p,wi=0):
     # Appearance is not a starting probability. Incoherent marginals cannot
@@ -1012,55 +841,11 @@ def _strategy_value(p,wi,risk="balanced",mode="FH"):
 
 def _strategy_lineup(squad: list[dict], wi: int = 0, risk: str = "balanced", mode: str = "FH",
                      manual_ids: list[int] | None = None) -> dict:
-    def util(p): return _strategy_value(p, wi, risk, mode)
-    def raw(p):
-        weeks = p.get("weeks", [])
-        return float(weeks[wi].get("xpts") or 0.0) if wi < len(weeks) else 0.0
-
-    starters = None
-    formation = None
-    manual = {int(x) for x in (manual_ids or [])}
-    if len(manual) == 11:
-        picked = [p for p in squad if int(p["id"]) in manual]
-        c = Counter(p["element_type"] for p in picked)
-        if len(picked) == 11 and c[1] == 1 and 3 <= c[2] <= 5 and 2 <= c[3] <= 5 and 1 <= c[4] <= 3:
-            starters = picked
-            formation = f"{c[2]}-{c[3]}-{c[4]}"
-
-    if starters is None:
-        gk = sorted([p for p in squad if p["element_type"] == 1], key=util, reverse=True)
-        defs = sorted([p for p in squad if p["element_type"] == 2], key=util, reverse=True)
-        mids = sorted([p for p in squad if p["element_type"] == 3], key=util, reverse=True)
-        fwds = sorted([p for p in squad if p["element_type"] == 4], key=util, reverse=True)
-        best = None
-        for nd in range(3, 6):
-            for nm in range(2, 6):
-                nf = 10 - nd - nm
-                if not (1 <= nf <= 3): continue
-                if not gk or nd > len(defs) or nm > len(mids) or nf > len(fwds): continue
-                xi = [gk[0]] + defs[:nd] + mids[:nm] + fwds[:nf]
-                score = sum(util(p) for p in xi)+max(util(p) for p in xi)
-                if best is None or score > best[0]:
-                    best = (score, xi, f"{nd}-{nm}-{nf}")
-        if best is None:
-            return {"starters": [], "bench": squad, "captain": None, "vice": None, "base_xi": 0.0, "score": 0.0, "formation": "—"}
-        _, starters, formation = best
-
-    starter_ids = {p["id"] for p in starters}
-    reserve_gks = [p for p in squad if p["id"] not in starter_ids and p["element_type"] == 1]
-    bench_out = sorted([p for p in squad if p["id"] not in starter_ids and p["element_type"] != 1], key=util, reverse=True)
-    bench = reserve_gks + bench_out
-
-    ranked=sorted(starters,key=lambda p:(raw(p),p['weeks'][wi]['xmins']),reverse=True)
-    captain=ranked[0] if ranked else None
-    vice=ranked[1] if len(ranked)>1 else None
-    base_xi = sum(raw(p) for p in starters)
-    cap_bonus = raw(captain) if captain else 0.0
-    return {
-        "starters": starters, "bench": bench, "captain": captain, "vice": vice,
-        "base_xi": round(base_xi, 2), "score": round(base_xi + cap_bonus, 2), "formation": formation,
-        "bench_points": round(sum(raw(p) for p in bench), 2),
-    }
+    result=score_squad(squad,wi,manual=manual_ids if manual_ids and len(manual_ids)==11 else None)
+    c=Counter(p["element_type"] for p in result["starters"])
+    result["formation"]=f"{c[2]}-{c[3]}-{c[4]}"
+    for k in ("score","base_xi","bench_points"):result[k]=round(result[k],2)
+    return result
 
 
 def _strategy_correlation(lineup,wi,risk):
@@ -1071,29 +856,9 @@ def _strategy_correlation(lineup,wi,risk):
 
 
 def _strategy_objective(squad: list[dict], mode: str, horizon: int, risk: str, bench_policy: str) -> float:
-    mode = str(mode).upper()
-    horizon = 1 if mode == "FH" else max(3, min(int(horizon), 10))
-    total = 0.0
-    for wi in range(horizon):
-        lu = _strategy_lineup(squad, wi, risk, mode)
-        if not lu.get("starters"): continue
-        if mode == "FH":
-            weight = 1.0
-        else:
-            weight = 0.92 ** wi
-        bench = lu.get("bench", [])
-        outbench = [p for p in bench if p["element_type"] != 1]
-        bench_w = {"cheapest":0.04,"balanced":0.14,"strong":0.26,"benchboost":0.72}.get(str(bench_policy).lower(),0.14)
-        bench_ev = 0.0
-        if outbench:
-            bench_ev += _strategy_week_metrics(outbench[0], wi)["xpts"] * bench_w
-            if mode == "WC" and len(outbench) > 1:
-                bench_ev += _strategy_week_metrics(outbench[1], wi)["xpts"] * bench_w * 0.42
-        if bench and bench[0]["element_type"] == 1 and mode == "WC":
-            bench_ev += _strategy_week_metrics(bench[0], wi)["xpts"] * bench_w * 0.18
-        corr = _strategy_correlation(lu, wi, risk)["adjustment"] if mode == "FH" else 0.0
-        total += weight * (lu["score"] + bench_ev + corr)
-    return float(total)
+    mode=str(mode).upper()
+    horizon=1 if mode=="FH" else max(1,min(int(horizon),10,len(squad[0]["weeks"])))
+    return sum((1.0 if mode=="FH" else .9**wi)*score_squad(squad,wi)["score"] for wi in range(horizon))
 
 
 def _strategy_fixture5(p: dict) -> list[dict]:
@@ -1678,11 +1443,14 @@ async def _players_from_picks(picks:dict,horizon:int=10,start_gw:int|None=None) 
     for p in players:
         pk=pick_by_id.get(p["id"],{})
         p["pick_position"]=pk.get("position"); p["multiplier"]=pk.get("multiplier"); p["is_captain"]=pk.get("is_captain"); p["is_vice"]=pk.get("is_vice_captain")
-        # Official public picks provide the realised selling value.  Keep it
-        # with the player so the Team Planner does not fund transfers with an
-        # invented sale price.
-        p["purchase_price_tenths"]=int(pk.get("purchase_price") or p["price_tenths"])
-        p["selling_price_tenths"]=int(pk.get("selling_price") or p["price_tenths"])
+        # These fields may be absent from public picks. Never disguise a market
+        # price as verified acquisition/selling price.
+        purchase=pk.get("purchase_price"); official_sale=pk.get("selling_price")
+        p["purchase_price_tenths"]=purchase if type(purchase) is int and purchase>=0 else None
+        try:
+            p["selling_price_tenths"]=resolve_sale_price(p["price_tenths"],p["purchase_price_tenths"],official_sale)
+        except ValueError:
+            p["selling_price_tenths"]=None
     return players,bank,entry_hist
 
 async def manager_sync(manager_id:int,horizon:int=10):
@@ -1773,7 +1541,7 @@ async def transfers(req:TransferRequest):
 async def chips(req:ChipRequest):
     overrides={int(k):v for k,v in req.xmins_overrides.items() if str(k).isdigit()}
     pool,_,_,gw=await build_pool(req.horizon,overrides,detailed_ids=req.current_ids)
-    out=chip_lab(pool,req.current_ids,req.bank,req.horizon,getattr(req,"used",None))
+    out=chip_lab(pool,req.current_ids,req.bank,req.horizon,getattr(req,"used",None),getattr(req,"free_transfers",1),getattr(req,"sale_prices",None))
     out["gw"]=gw
     return out
 
@@ -3140,7 +2908,7 @@ function chipPlanCard(){
   else if(c.loading)body='<p class="tiny" role="status">Testing every chip week…</p>';
   else if(c.error)body='<p class="plannerError" role="alert">'+esc(c.error)+'</p>';
   else if(c.data){
-    const d=c.data,rm=d.roadmap||[],tot=rm.reduce((a,x)=>a+(+x.gain||0),0);
+    const d=c.data,rm=d.roadmap||[],tot=d.gain_vs_no_chips??rm.reduce((a,x)=>a+(+x.gain||0),0);
     if(!rm.length)body='<p class="tiny">No chip is worth playing in the next 10 gameweeks, or none are still available.</p>';
     else body='<p class="tiny">Best set from your remaining chips: <b>+'+tot.toFixed(1)+' xPts</b> over playing none</p>'
       +rm.map(x=>row('<span>'+esc(CHIP_NAMES[x.chip]||x.chip)+' · GW'+esc(x.gw)+'</span>','<b>+'+(+x.gain||0).toFixed(1)+'</b>')).join('')
@@ -3154,7 +2922,7 @@ async function chipPlanRun(){
   if(state.chipPlan?.loading||(state.squad||[]).length!==15)return;
   state.chipPlan={loading:true};renderPlanner();
   try{
-    const d=await api('/api/chips',{method:'POST',headers:{'content-type':'application/json'},timeout:90000,body:JSON.stringify({current_ids:state.squad.map(p=>p.id),bank:state.bank,horizon:10,xmins_overrides:state.overrides,used:usedChipEvents()})});
+    const d=await api('/api/chips',{method:'POST',headers:{'content-type':'application/json'},timeout:90000,body:JSON.stringify({current_ids:state.squad.map(p=>p.id),bank:state.bank,horizon:10,xmins_overrides:state.overrides,used:Array.isArray(state.history?.chips)?state.history.chips:null,free_transfers:plannerWallet().ft,sale_prices:Object.fromEntries(state.squad.map(p=>[p.id,p.selling_price_tenths??p.price_tenths]))})});
     state.chipPlan=d.error?{error:d.error}:{data:d};
   }catch(e){state.chipPlan={error:e.message||'Chip plan failed'}}
   renderPlanner();
@@ -3212,10 +2980,11 @@ async function tpFetch(body, notice='Team Planner paths ready', fromSelectedWeek
     await new Promise(resolve => setTimeout(resolve, 450));
 
     const data = status.result;
+    if(!body.baseline_only && data.decision?.snapshot){try{const k='vortex_decision_log_v1:'+String(state.managerId||'local');const rows=JSON.parse(localStorage.getItem(k)||'[]');const entry={at:new Date().toISOString(),decision:data.decision,path:(data.paths||[]).find(p=>p.id===data.recommended_path_id)?.recommendations||[]};rows.push(entry);localStorage.setItem(k,JSON.stringify(rows))}catch(_){}}
     const oldDraft = tpSaved();
     const saved = +oldDraft.gw===+data.gw ? oldDraft : {};
     const paths = data.paths || [];
-    const selected = body.baseline_only ? 'baseline' : (data.paths||[]).slice().sort((a,b)=>b.horizon_score-a.horizon_score)[0]?.id;
+    const selected = body.baseline_only ? 'baseline' : (data.recommended_path_id || (data.paths||[]).slice().sort((a,b)=>b.horizon_score-a.horizon_score)[0]?.id);
     const weekCount = paths[0]?.weeks?.length || 1;
     state.teamPlanner = {
       data, draftKey:tpDraftKey(), selected:paths.some(p => p.id === selected) ? selected : 'baseline',
@@ -3232,7 +3001,7 @@ async function tpFetch(body, notice='Team Planner paths ready', fromSelectedWeek
     renderPlanner();
   }
 }
-async function tpLoad(baselineOnly=false){if((state.squad||[]).length!==15)return $('#planner').innerHTML='<div class="plannerError">Load or enter a legal 15-player team on Home first.</div><button class="btn" onclick="showTab(\'pitch\')">GO TO HOME</button>';let sales={};state.squad.forEach(p=>sales[p.id]=+p.selling_price_tenths||+p.price_tenths||0);let wallet=plannerWallet();return tpFetch({ids:state.squad.map(p=>p.id),bank:state.bank,free_transfers:wallet.ft,horizon:10,baseline_only:baselineOnly,sale_prices:sales,xmins_overrides:state.overrides},baselineOnly?'Current squad loaded':'10-GW paths ready')}
+async function tpLoad(baselineOnly=false){if((state.squad||[]).length!==15)return $('#planner').innerHTML='<div class="plannerError">Load or enter a legal 15-player team on Home first.</div><button class="btn" onclick="showTab(\'pitch\')">GO TO HOME</button>';let sales={};state.squad.forEach(p=>sales[p.id]=+p.selling_price_tenths||+p.price_tenths||0);let wallet=plannerWallet();return tpFetch({ids:state.squad.map(p=>p.id),bank:state.bank,free_transfers:wallet.ft,horizon:10,baseline_only:baselineOnly,sale_prices:sales,xmins_overrides:state.overrides,used:Array.isArray(state.history?.chips)?state.history.chips:null,sale_prices_verified:state.squad.every(p=>Number.isInteger(p.selling_price_tenths))},baselineOnly?'Current squad loaded':'10-GW paths ready')}
 function tpSelectPath(id){if(state.tpRun)return;let t=state.teamPlanner;t.selected=id;t.wi=0;t.replaceOutId=0;tpSave();renderPlanner()}
 function tpGoWeek(i){if(state.tpRun)return;state.teamPlanner.wi=i;state.teamPlanner.replaceOutId=0;tpSave();renderPlanner()}
 function tpAddPath(){state.teamPlanner.visible=Math.min((state.teamPlanner.data.paths||[]).length,(state.teamPlanner.visible||4)+1);tpSave();renderPlanner()}
@@ -3243,7 +3012,7 @@ function tpSwap(a,b){let s=tpEffective(),star=(s.starters||[]).map(x=>x.id),benc
 function tpCaptain(id){let s=tpEffective();if(!(s.starters||[]).some(p=>p.id===id))return toast('Captain must start');tpCommit(m=>{m.captain_id=id;if(+m.vice_id===+id)m.vice_id=0});closeModal()}
 function tpVice(id){let s=tpEffective();if(!(s.starters||[]).some(p=>p.id===id))return toast('Vice must start');tpCommit(m=>{m.vice_id=id;if(+m.captain_id===+id)m.captain_id=0});closeModal()}
 function tpTransferIn(inId){if(state.tpRun)return;let s=tpEffective(),out=(s.all_players||[]).find(p=>p.id===state.teamPlanner.replaceOutId),inp=(state.teamPlanner.data.candidates||[]).find(p=>p.id===inId);if(!out||!inp)return;let sale=+out.selling_price_tenths||+out.price_tenths,newBank=+s.bank+sale-(+inp.price_tenths||0),team=(s.all_players||[]).filter(x=>x.id!==out.id&&+x.team_id===+inp.team_id).length;if(out.element_type!==inp.element_type)return toast('Same position required');if(newBank<0)return toast('Not enough bank');if(team>=3)return toast('Maximum three players from one club');let transfer={out_id:out.id,out:out.name,in_id:inp.id,in:inp.name};tpCommit(m=>{m.players=m.players.map(p=>p.id===out.id?{...inp,selling_price_tenths:inp.price_tenths}:p);m.starters=m.starters.map(id=>id===out.id?inp.id:id);m.bench=m.bench.map(id=>id===out.id?inp.id:id);if(+m.captain_id===+out.id)m.captain_id=inp.id;if(+m.vice_id===+out.id)m.vice_id=inp.id;m.bank=newBank;m.transfers=[...(m.transfers||[]).filter(x=>x.out_id!==out.id),transfer];m.hits=Math.max(0,m.transfers.length-(+s.ft_before||1));m.score_net=(+s.score||0)-4*m.hits});state.teamPlanner.replaceOutId=0;toast(`${out.name} → ${inp.name} saved locally`) }
-async function tpOptimizeHere(){let s=tpEffective();if(!s)return;let sales={};(s.all_players||[]).forEach(p=>sales[p.id]=+p.selling_price_tenths||+p.price_tenths||0);let now=state.teamPlanner;let body={ids:(s.all_players||[]).map(p=>p.id),bank:s.bank,free_transfers:s.ft_before||1,horizon:Math.min(10,10-now.wi),start_gw:s.gw,sale_prices:sales,xmins_overrides:state.overrides};await tpFetch(body,'Re-optimised from selected GW',true)}
+async function tpOptimizeHere(){let s=tpEffective();if(!s)return;let sales={};(s.all_players||[]).forEach(p=>sales[p.id]=+p.selling_price_tenths||+p.price_tenths||0);let now=state.teamPlanner;let body={ids:(s.all_players||[]).map(p=>p.id),bank:s.bank,free_transfers:s.ft_before??1,horizon:Math.min(10,10-now.wi),start_gw:s.gw,sale_prices:sales,xmins_overrides:state.overrides};await tpFetch(body,'Re-optimised from selected GW',true)}
 function tp90Start(fresh=false){if(fresh){localStorage.removeItem(tpDraftKey());sessionStorage.removeItem('vortex_planner_job');state.teamPlanner=null}state.tp90Entered=true;if(state.teamPlanner?.draftKey===tpDraftKey()){renderPlanner();return}state.teamPlanner=null;let saved=tpSaved();tpLoad(!saved.optimized)}
 function tp90SetFT(v){localStorage.setItem(PLANNER_FT_KEY,String(Math.max(0,Math.min(5,+v||0))));tpLoad(true)}
 function tp90Back(){state.tp90Entered=false;renderPlanner()}
@@ -3472,7 +3241,7 @@ async function applyStrategySwitch(a,b){let d=chipStrategyState.result,ids=d.sta
 async function recalcChipStrategy(squadIds,manualStarterIds=[]){let d=chipStrategyState.result;let body={mode:d.mode,budget:strategyBudget(),horizon:d.horizon,risk:strategyRisk(),bench_policy:strategyBenchPolicy(),squad_ids:squadIds,manual_starter_ids:manualStarterIds,xmins_overrides:state.overrides};let n=await api('/api/chip-strategy-recalc',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});if(n.error)throw Error(n.error);return n}
 function strategyLock(id){if(chipStrategyState.locks.has(id))chipStrategyState.locks.delete(id);else{chipStrategyState.locks.add(id);chipStrategyState.avoids.delete(id)};closeModal();renderChips();toast(chipStrategyState.locks.has(id)?'Player locked for next generate':'Player unlocked')}
 async function strategyExclude(id){chipStrategyState.avoids.add(id);chipStrategyState.locks.delete(id);closeModal();await runChipStrategy()}
-async function runChipRoadmap(){let o=$('#chipLegacyOut');if(!state.squad.length){o.innerHTML='<div class="tiny">Load your current 15-player squad first for roadmap comparison.</div>';return}o.innerHTML='<div class="tiny">Calculating roadmap…</div>';try{let d=await api('/api/chips',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({current_ids:state.squad.map(p=>p.id),bank:state.bank,horizon:10,xmins_overrides:state.overrides,used:usedChipEvents()})});if(!(d.roadmap||[]).length){o.innerHTML='<div class="tiny">No chip is worth playing in the next 10 gameweeks, or none are still available.</div>';return}o.innerHTML=`<div class="chipGrid">${(d.roadmap||[]).map(x=>`<div class="chipCard"><span class="tiny">${x.chip}</span><b>GW${x.gw}</b><span class="tiny">+${(+x.gain||0).toFixed(1)}</span></div>`).join('')}</div>`}catch(e){o.innerHTML='<div class="offline">'+esc(e.message)+'</div>'}}
+async function runChipRoadmap(){let o=$('#chipLegacyOut');if(!state.squad.length){o.innerHTML='<div class="tiny">Load your current 15-player squad first for roadmap comparison.</div>';return}o.innerHTML='<div class="tiny">Calculating roadmap…</div>';try{let d=await api('/api/chips',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({current_ids:state.squad.map(p=>p.id),bank:state.bank,horizon:10,xmins_overrides:state.overrides,used:Array.isArray(state.history?.chips)?state.history.chips:null,free_transfers:plannerWallet().ft,sale_prices:Object.fromEntries(state.squad.map(p=>[p.id,p.selling_price_tenths??p.price_tenths]))})});if(!(d.roadmap||[]).length){o.innerHTML='<div class="tiny">No chip is worth playing in the next 10 gameweeks, or none are still available.</div>';return}o.innerHTML=`<div class="chipGrid">${(d.roadmap||[]).map(x=>`<div class="chipCard"><span class="tiny">${x.chip}</span><b>GW${x.gw}</b><span class="tiny">+${(+x.gain||0).toFixed(1)}</span></div>`).join('')}</div>`}catch(e){o.innerHTML='<div class="offline">'+esc(e.message)+'</div>'}}
 
 function renderSettings(){let draft=(state.draft||state.catalog?.default_draft||[]).join('\n');$('#settings').innerHTML=`<div class="card"><div class="sectionHead"><h2>MY FPL</h2><span class="tiny">sync + bank + live total</span></div><label class="tiny">FPL Manager ID<input id="manager" class="input" inputmode="numeric" value="${esc(state.managerId)}" placeholder="Manager ID"></label><div class="row" style="margin-top:7px"><button class="btn primary" onclick="syncManager()">Sync public team + bank</button><button class="btn" onclick="loadDraft()">Use draft</button></div><p class="tiny">Manager ID is saved on this browser and automatically reconnects on reopening. Before the GW deadline, private picks are not public, so use HOME → MANUAL XI + BENCH.</p><label class="tiny">Draft bank / ITB £m<input id="manualBank" class="input" type="number" step="0.1" min="0" value="${esc(state.manualBank??(state.bank/10).toFixed(1))}"></label><button class="btn" style="margin-top:6px" onclick="saveManualBank()">Save bank</button></div><div class="card"><h3>Draft fallback</h3><textarea id="draft" class="input" rows="15">${esc(draft)}</textarea><button class="btn primary" style="margin-top:6px" onclick="saveDraft()">Save & analyze</button></div><div class="card"><h3>xMins overrides</h3><p class="tiny">One line: player ID = minutes. Use only when you have stronger team-news information than the automatic estimate.</p><textarea id="xmin" class="input" rows="6">${Object.entries(state.overrides).map(([k,v])=>k+'='+v).join('\n')}</textarea><button class="btn" onclick="saveXmins()">Save overrides</button></div><div class="card"><h3>PWA / phone install</h3><p class="tiny">Install from Chrome/Brave while this local server is running. The shell and last squad snapshot can reopen offline; LIVE FPL refresh still needs this Python server or future hosted deployment.</p><button class="btn gold" onclick="installApp()">Install / Add to Home Screen</button></div><div class="card"><h3>Diagnostics</h3><button class="btn" onclick="diag()">Refresh</button><div id="diag" class="solverOut">FPL VORTEX V8 ${APPV}</div></div>`}
 function saveManualBank(){let v=Math.max(0,+$('#manualBank').value||0);state.manualBank=v.toFixed(1);state.bank=Math.round(v*10);localStorage.setItem('vortex_v4_manual_bank',state.manualBank);renderPitch();toast('Bank saved')}

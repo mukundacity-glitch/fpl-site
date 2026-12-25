@@ -1,0 +1,352 @@
+{
+  "scope": "synthetic controlled audit; not historical or user's squad",
+  "old_commit": "9274c8c92ad5649d9ac77262d1aba0b103e3e354",
+  "cases": [
+    {
+      "case": "capped reserve GK",
+      "ft": 5,
+      "max_hits": 0,
+      "old_first": [
+        {
+          "out_id": 2,
+          "out": "P2",
+          "in_id": 201,
+          "in": "P201"
+        }
+      ],
+      "old_total": 367.32,
+      "new_first": [],
+      "new_total": 352.0,
+      "roll_total": 352.0,
+      "new_decision": {
+        "verdict": "ROLL",
+        "net_ev": 0.0,
+        "roll_counterfactual": 352.0,
+        "no_hit_counterfactual": 352.0,
+        "bank_value_benchmark_per_million": 0.1,
+        "ft_opportunity_value": 0.0,
+        "terminal_ft_delta": 0.0,
+        "information_value": null,
+        "information_note": "Future news value is not quantifiable without admitted scenario data; the roll continuation retains the decision option.",
+        "probability_beats_roll": null,
+        "interval80": null,
+        "risk_data_status": "No approved joint outcome or rank cohort; deterministic counted-XI only.",
+        "terminal_ft_benchmark": 1.75,
+        "terminal_ft_sensitivity": 2.0,
+        "sensitivity_net_value": 0.0,
+        "chip_usage_status": "unknown_chips_withheld",
+        "chip_expiry_gw": {
+          "first": 19,
+          "second": 38
+        },
+        "search_depth": 6,
+        "future_chip_note": "Future chip suggestions are provisional; no chip committed outside the verified expiry horizon.",
+        "method": "bounded whole-squad rollout; common literal EV; terminal FT benchmark",
+        "explanation": "Roll has the highest defensible current action value."
+      },
+      "reference": {
+        "optimal": true,
+        "status": "Optimization terminated successfully. (HiGHS Status 7: Optimal)",
+        "objective": 360.85,
+        "literal_points": 352.0,
+        "first_out": [],
+        "first_in": [],
+        "gap": 0.0,
+        "terminal_ft": 5,
+        "first_hits": 0
+      },
+      "reference_roll": {
+        "optimal": true,
+        "status": "Optimization terminated successfully. (HiGHS Status 7: Optimal)",
+        "objective": 360.85,
+        "literal_points": 352.0,
+        "first_out": [],
+        "first_in": [],
+        "gap": 0.0,
+        "terminal_ft": 5,
+        "first_hits": 0
+      },
+      "synthetic": true
+    },
+    {
+      "case": "one FT reserve GK",
+      "ft": 1,
+      "max_hits": 0,
+      "old_first": [],
+      "old_total": 366.36,
+      "new_first": [],
+      "new_total": 352.0,
+      "roll_total": 352.0,
+      "new_decision": {
+        "verdict": "ROLL",
+        "net_ev": 0.0,
+        "roll_counterfactual": 352.0,
+        "no_hit_counterfactual": 352.0,
+        "bank_value_benchmark_per_million": 0.1,
+        "ft_opportunity_value": 0.0,
+        "terminal_ft_delta": 0.0,
+        "information_value": null,
+        "information_note": "Future news value is not quantifiable without admitted scenario data; the roll continuation retains the decision option.",
+        "probability_beats_roll": null,
+        "interval80": null,
+        "risk_data_status": "No approved joint outcome or rank cohort; deterministic counted-XI only.",
+        "terminal_ft_benchmark": 1.75,
+        "terminal_ft_sensitivity": 2.0,
+        "sensitivity_net_value": 0.0,
+        "chip_usage_status": "unknown_chips_withheld",
+        "chip_expiry_gw": {
+          "first": 19,
+          "second": 38
+        },
+        "search_depth": 6,
+        "future_chip_note": "Future chip suggestions are provisional; no chip committed outside the verified expiry horizon.",
+        "method": "bounded whole-squad rollout; common literal EV; terminal FT benchmark",
+        "explanation": "Roll has the highest defensible current action value."
+      },
+      "reference": {
+        "optimal": true,
+        "status": "Optimization terminated successfully. (HiGHS Status 7: Optimal)",
+        "objective": 360.85,
+        "literal_points": 352.0,
+        "first_out": [
+          2
+        ],
+        "first_in": [
+          201
+        ],
+        "gap": 0.0,
+        "terminal_ft": 5,
+        "first_hits": 0
+      },
+      "reference_roll": {
+        "optimal": true,
+        "status": "Optimization terminated successfully. (HiGHS Status 7: Optimal)",
+        "objective": 360.85,
+        "literal_points": 352.0,
+        "first_out": [],
+        "first_in": [],
+        "gap": 0.0,
+        "terminal_ft": 5,
+        "first_hits": 0
+      },
+      "synthetic": true
+    },
+    {
+      "case": "true outfield upgrade",
+      "ft": 1,
+      "max_hits": 0,
+      "old_first": [
+        {
+          "out_id": 8,
+          "out": "P8",
+          "in_id": 203,
+          "in": "P203"
+        }
+      ],
+      "old_total": 409.0,
+      "new_first": [
+        {
+          "out_id": 8,
+          "out": "P8",
+          "in_id": 203,
+          "in": "P203"
+        }
+      ],
+      "new_total": 395.2,
+      "roll_total": 389.8,
+      "new_decision": {
+        "verdict": "TRANSFER",
+        "net_ev": 5.4,
+        "roll_counterfactual": 389.8,
+        "no_hit_counterfactual": 395.2,
+        "bank_value_benchmark_per_million": 0.1,
+        "ft_opportunity_value": 0.0,
+        "terminal_ft_delta": 0.0,
+        "information_value": null,
+        "information_note": "Future news value is not quantifiable without admitted scenario data; the roll continuation retains the decision option.",
+        "probability_beats_roll": null,
+        "interval80": null,
+        "risk_data_status": "No approved joint outcome or rank cohort; deterministic counted-XI only.",
+        "terminal_ft_benchmark": 1.75,
+        "terminal_ft_sensitivity": 2.0,
+        "sensitivity_net_value": 5.4,
+        "chip_usage_status": "unknown_chips_withheld",
+        "chip_expiry_gw": {
+          "first": 19,
+          "second": 38
+        },
+        "search_depth": 6,
+        "future_chip_note": "Future chip suggestions are provisional; no chip committed outside the verified expiry horizon.",
+        "method": "bounded whole-squad rollout; common literal EV; terminal FT benchmark",
+        "explanation": "Action clears the predeclared margin against the optimized roll continuation."
+      },
+      "reference": {
+        "optimal": true,
+        "status": "Optimization terminated successfully. (HiGHS Status 7: Optimal)",
+        "objective": 404.05,
+        "literal_points": 395.2,
+        "first_out": [
+          10
+        ],
+        "first_in": [
+          203
+        ],
+        "gap": 0.0,
+        "terminal_ft": 5,
+        "first_hits": 0
+      },
+      "reference_roll": {
+        "optimal": true,
+        "status": "Optimization terminated successfully. (HiGHS Status 7: Optimal)",
+        "objective": 398.65,
+        "literal_points": 389.8,
+        "first_out": [],
+        "first_in": [],
+        "gap": 0.0,
+        "terminal_ft": 5,
+        "first_hits": 0
+      },
+      "synthetic": true
+    },
+    {
+      "case": "forced hit high gain",
+      "ft": 0,
+      "max_hits": 1,
+      "old_first": [
+        {
+          "out_id": 8,
+          "out": "P8",
+          "in_id": 203,
+          "in": "P203"
+        }
+      ],
+      "old_total": 433.8,
+      "new_first": [
+        {
+          "out_id": 8,
+          "out": "P8",
+          "in_id": 203,
+          "in": "P203"
+        }
+      ],
+      "new_total": 420.0,
+      "roll_total": 415.0,
+      "new_decision": {
+        "verdict": "HIT",
+        "net_ev": 5.0,
+        "roll_counterfactual": 415.0,
+        "no_hit_counterfactual": 415.0,
+        "bank_value_benchmark_per_million": 0.1,
+        "ft_opportunity_value": 4.0,
+        "terminal_ft_delta": 0.0,
+        "information_value": null,
+        "information_note": "Future news value is not quantifiable without admitted scenario data; the roll continuation retains the decision option.",
+        "probability_beats_roll": null,
+        "interval80": null,
+        "risk_data_status": "No approved joint outcome or rank cohort; deterministic counted-XI only.",
+        "terminal_ft_benchmark": 1.75,
+        "terminal_ft_sensitivity": 2.0,
+        "sensitivity_net_value": 5.0,
+        "chip_usage_status": "unknown_chips_withheld",
+        "chip_expiry_gw": {
+          "first": 19,
+          "second": 38
+        },
+        "search_depth": 6,
+        "future_chip_note": "Future chip suggestions are provisional; no chip committed outside the verified expiry horizon.",
+        "method": "bounded whole-squad rollout; common literal EV; terminal FT benchmark",
+        "explanation": "Action clears the predeclared margin against the optimized roll continuation."
+      },
+      "reference": {
+        "optimal": true,
+        "status": "Optimization terminated successfully. (HiGHS Status 7: Optimal)",
+        "objective": 428.85,
+        "literal_points": 420.0,
+        "first_out": [
+          12
+        ],
+        "first_in": [
+          203
+        ],
+        "gap": 0.0,
+        "terminal_ft": 5,
+        "first_hits": 1
+      },
+      "reference_roll": {
+        "optimal": true,
+        "status": "Optimization terminated successfully. (HiGHS Status 7: Optimal)",
+        "objective": 423.85,
+        "literal_points": 415.0,
+        "first_out": [],
+        "first_in": [],
+        "gap": 0.0,
+        "terminal_ft": 5,
+        "first_hits": 0
+      },
+      "synthetic": true
+    },
+    {
+      "case": "future swing",
+      "ft": 1,
+      "max_hits": 0,
+      "old_first": [],
+      "old_total": 428.75,
+      "new_first": [],
+      "new_total": 415.0,
+      "roll_total": 415.0,
+      "new_decision": {
+        "verdict": "ROLL",
+        "net_ev": 0.0,
+        "roll_counterfactual": 415.0,
+        "no_hit_counterfactual": 415.0,
+        "bank_value_benchmark_per_million": 0.1,
+        "ft_opportunity_value": 0.0,
+        "terminal_ft_delta": 0.0,
+        "information_value": null,
+        "information_note": "Future news value is not quantifiable without admitted scenario data; the roll continuation retains the decision option.",
+        "probability_beats_roll": null,
+        "interval80": null,
+        "risk_data_status": "No approved joint outcome or rank cohort; deterministic counted-XI only.",
+        "terminal_ft_benchmark": 1.75,
+        "terminal_ft_sensitivity": 2.0,
+        "sensitivity_net_value": 0.0,
+        "chip_usage_status": "unknown_chips_withheld",
+        "chip_expiry_gw": {
+          "first": 19,
+          "second": 38
+        },
+        "search_depth": 6,
+        "future_chip_note": "Future chip suggestions are provisional; no chip committed outside the verified expiry horizon.",
+        "method": "bounded whole-squad rollout; common literal EV; terminal FT benchmark",
+        "explanation": "Roll has the highest defensible current action value."
+      },
+      "reference": {
+        "optimal": true,
+        "status": "Optimization terminated successfully. (HiGHS Status 7: Optimal)",
+        "objective": 423.85,
+        "literal_points": 415.0,
+        "first_out": [
+          10
+        ],
+        "first_in": [
+          204
+        ],
+        "gap": 0.0,
+        "terminal_ft": 5,
+        "first_hits": 0
+      },
+      "reference_roll": {
+        "optimal": true,
+        "status": "Optimization terminated successfully. (HiGHS Status 7: Optimal)",
+        "objective": 423.85,
+        "literal_points": 415.0,
+        "first_out": [],
+        "first_in": [],
+        "gap": 0.0,
+        "terminal_ft": 5,
+        "first_hits": 0
+      },
+      "synthetic": true
+    }
+  ]
+}
