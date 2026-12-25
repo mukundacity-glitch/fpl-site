@@ -17000,9 +17000,14 @@ html[data-theme="light"] .mp-profsect h4 span {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 3px;
   flex: 0 0 auto;
   vertical-align: middle;
   line-height: 1;
+}
+
+.vx-st-wrap:not(.is-card) {
+  margin-right: 4px;
 }
 
 .vx-st-icon.is-red-card {
@@ -17031,7 +17036,17 @@ html[data-theme="light"] .mp-profsect h4 span {
   justify-content: center;
   width: 11px;
   height: 11px;
-  filter: drop-shadow(0 1px 1.5px rgba(2, 6, 23, 0.25));
+  border-radius: 2.5px;
+  background: #FFFFFF;
+  border: 1px solid #DC2626;
+  box-shadow: 0 1px 2px rgba(2, 6, 23, 0.3);
+}
+
+.vx-st-icon.is-inj svg {
+  width: 9px;
+  height: 9px;
+  display: block;
+  fill: #DC2626;
 }
 
 .vx-st-wrap.is-card {

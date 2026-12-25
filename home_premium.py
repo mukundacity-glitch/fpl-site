@@ -55,7 +55,7 @@ CARD_PAIRS = [
     "let fix=state.liveStarted&&li?esc(`${li.mins}m · BPS ${li.bps}`):sharedFixtureChip(p,p.weeks?.[0]?.gw,'vxHomeFixture');"
   ],
   [
-    "${badgeTag(p)}${imgTag(p,'photo')}<div class=\"nm\">${vxName(p,true)}</div><div class=\"fix\">${esc(fix)}</div><div class=\"stat ${li&&state.liveStarted?'liveStat':''}\">${esc(stat)}</div>",
+    "${badgeTag(p)}${vxStatusIcon(p,'is-card')}${imgTag(p,'photo')}<div class=\"nm\">${vxName(p,true)}</div><div class=\"fix\">${esc(fix)}</div><div class=\"stat ${li&&state.liveStarted?'liveStat':''}\">${esc(stat)}</div>",
     "<div class=\"vxHomePortrait\">${badgeTag(p)}${vxStatusIcon(p,'is-card')}${imgTag(p,'photo')}<span class=\"stat ${li&&state.liveStarted?'liveStat':''}\" title=\"${esc(stat)}\">${esc(li&&state.liveStarted?String(li.pts+(li.pbonus||0)):(+p.next_xpts||0).toFixed(1))}</span></div><div class=\"nm\">${vxName(p)}</div><div class=\"fix\" title=\"${esc(state.liveStarted&&li?'Live match':'Projected minutes: '+p.xmins)}\">${fix}</div>"
   ]
 ]
