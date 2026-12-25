@@ -1,0 +1,189 @@
+"""Verification of EV Multi-Plan solver (Plan 1/2/3), funder downgrades, and web transport."""
+import asyncio
+import unittest
+from unittest.mock import AsyncMock, patch
+
+import FPL_VORTEX_9_1_0 as app
+import vortex_agent
+
+
+def _build_fixture_pool():
+    positions = [1] * 2 + [2] * 5 + [3] * 5 + [4] * 3
+    def mk(i, pos, points=3.0, price=50, team_id=None, name=None, w_pts=None):
+        tid = team_id if team_id is not None else ((i - 1) // 2 + 1)
+        wks = []
+        for k in range(5):
+            xp = float(w_pts[k]) if w_pts is not None else float(points)
+            wks.append({"gw": 17 + k, "coverage": "complete", "xpts": xp, "xmins": 90, "fixtures": []})
+        return {
+            "id": i,
+            "name": name or f"P{i}",
+            "first_name": name or f"P{i}",
+            "second_name": name or f"P{i}",
+            "team_id": tid,
+            "team": f"Team{tid}",
+            "team_short": f"T{tid:02d}",
+            "position": {1: "GK", 2: "DEF", 3: "MID", 4: "FWD"}[pos],
+            "element_type": pos,
+            "price_tenths": price,
+            "xmins": 90,
+            "next_xpts": wks[0]["xpts"],
+            "horizon_xpts": round(sum(w["xpts"] for w in wks), 2),
+            "selected_by_percent": "10.0",
+            "status": "a",
+            "source_ref": "a" * 40,
+            "forecast_at": "2026-12-24T23:00:00Z",
+            "weeks": wks,
+        }
+
+    squad = [mk(i + 1, pos) for i, pos in enumerate(positions)]
+    squad[0] = mk(1, 1, 4.5, 50, team_id=1)
+    # Expensive struggling premium FWD (#13, £14.5m, 3.0 xPts) & weak budget MID (#8, £6.0m, 2.5 xPts)
+    squad[12] = mk(13, 4, 3.0, 145, team_id=11, name="PremiumOut")
+    squad[7] = mk(8, 3, 2.5, 60, team_id=12, name="MidWeak")
+
+    # Targets outside squad:
+    # Budget value FWD (#16, £6.5m, 5.8 xPts) frees £8.0m -> enables MidWeak -> StarMid (#17, £12.0m, 9.5 xPts)
+    cands = [
+        mk(16, 4, 5.8, 65, team_id=14, name="ThiagoValue"),
+        mk(17, 3, 9.5, 120, team_id=15, name="PalmerStar"),
+        mk(18, 2, 5.2, 60, team_id=16, name="GabrielDef"),
+        mk(19, 3, 6.2, 75, team_id=17, name="GibbsMid"),
+    ]
+    return squad, squad + cands
+
+
+class EvMultiPlanTests(unittest.TestCase):
+    def test_vortex_agent_regression_suite(self):
+        res = vortex_agent.run_regression_suite()
+        self.assertTrue(res.get("all_passed"), res)
+
+    def test_ev_mode_emits_top_plans_and_finds_funder_reinvest(self):
+        squad, pool = _build_fixture_pool()
+        ids = [p["id"] for p in squad]
+        out = vortex_agent.plan_multi_gw_transfers(
+            pool, ids, bank=0, horizon=5, ft_start=1, max_hits=0,
+            search_horizon=5, ev_mode=True, top_k=3,
+        )
+        self.assertNotIn("error", out)
+        top_plans = out.get("top_plans") or []
+        self.assertGreaterEqual(len(top_plans), 2)
+        best_moves = top_plans[0]["moves"]
+        all_ins = {m["in_id"] for wk in best_moves for m in (wk.get("moves") or [])}
+        # Expect both funder forward (16) and funded star mid (17) over the 5-GW window
+        self.assertIn(16, all_ins)
+        self.assertIn(17, all_ins)
+
+    def test_planner_paths_ev_mode_returns_plan_1_2_3(self):
+        squad, pool = _build_fixture_pool()
+        ids = [p["id"] for p in squad]
+        with patch.object(app, "planner_source_pool", new_callable=AsyncMock, return_value=(pool, 17, 5, {})), \
+             patch.object(app.vortex_agent, "build_eo_map", return_value={"eo": {}, "source": "missing"}):
+            result = asyncio.run(app.planner_paths({
+                "ids": ids,
+                "bank": 0,
+                "horizon": 5,
+                "free_transfers": 1,
+                "custom_solver": {
+                    "solver_mode": "ev",
+                    "max_hits": 0,
+                    "min_xmins": 55,
+                    "search_horizon": 5,
+                    "rank_mode": "balanced",
+                    "gamma": 0.90,
+                    "hit_value": 4,
+                },
+            }))
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["solver_mode"], "ev")
+        self.assertEqual(result["recommended_path_id"], "plan-1")
+        top_plans = [p for p in result["paths"] if p.get("is_top_plan")]
+        self.assertEqual(len(top_plans), 3)
+        self.assertEqual([p["plan_code"] for p in top_plans], ["PLAN_01", "PLAN_02", "PLAN_03"])
+        self.assertEqual(top_plans[0]["delta_best"], 0.0)
+        self.assertLessEqual(top_plans[1]["delta_best"], 0.0)
+        hmc = top_plans[0].get("horizon_mc") or {}
+        self.assertIn("cvar20", hmc)
+        self.assertIn("p_beats_hold", hmc)
+        self.assertGreaterEqual(hmc["p_beats_hold"], 0.0)
+        self.assertLessEqual(hmc["p_beats_hold"], 1.0)
+
+
+class StochasticMathTests(unittest.TestCase):
+    def test_minutes_distribution_differentiates_nailed_suboff_and_doubtful(self):
+        nailed = {
+            "id": 1, "element_type": 2, "status": "a", "xmins": 88, "minutes": 900, "starts": 10,
+            "recent_minutes": [90, 90, 90, 90],
+            "weeks": [{"gw": 17, "xmins": 88, "xpts": 4.5, "fixtures": [{"appearance_probability": 0.96, "sixty_probability": 0.94, "xpts": 4.5}]}],
+        }
+        suboff = {
+            "id": 2, "element_type": 3, "status": "a", "xmins": 68, "minutes": 680, "starts": 10,
+            "recent_minutes": [68, 65, 70, 67],
+            "weeks": [{"gw": 17, "xmins": 68, "xpts": 4.5, "fixtures": [{"appearance_probability": 0.94, "sixty_probability": 0.72, "xpts": 4.5}]}],
+        }
+        doubt = {
+            "id": 3, "element_type": 3, "status": "d", "chance": 50, "xmins": 40, "minutes": 500, "starts": 8,
+            "weeks": [{"gw": 17, "xmins": 40, "xpts": 2.2, "fixtures": [{"appearance_probability": 0.80, "xpts": 2.2}]}],
+        }
+        dn = vortex_agent.minutes_distribution(nailed, 0)
+        ds = vortex_agent.minutes_distribution(suboff, 0)
+        dd = vortex_agent.minutes_distribution(doubt, 0)
+        self.assertGreater(dn["p90"], ds["p90"])
+        self.assertLess(dd["p_play"], 0.55)
+        self.assertAlmostEqual(dn["p0"] + dn["p1_59"] + dn["p60_89"] + dn["p90"], 1.0, places=3)
+
+    def test_calibrate_pool_adds_defcon_and_preserves_synthetic_pools(self):
+        _, synth_pool = _build_fixture_pool()
+        cal_synth = vortex_agent.calibrate_pool(synth_pool, enabled=True)
+        self.assertEqual(cal_synth[0]["weeks"][0]["xpts"], synth_pool[0]["weeks"][0]["xpts"])
+
+        real_def = {
+            "id": 501, "name": "Gabriel", "element_type": 2, "team_id": 1, "price_tenths": 63,
+            "xmins": 88, "minutes": 1080, "starts": 12, "defensive_contribution": 135,
+            "bonus": 10, "yellow_cards": 1, "red_cards": 0, "status": "a",
+            "weeks": [{
+                "gw": 17, "coverage": "complete", "xmins": 88, "xpts": 5.0,
+                "fixtures": [{
+                    "xpts": 5.0, "xmins": 88, "home": True, "fdr": 2.2,
+                    "cs_probability": 0.44,
+                    "components": {"goal_points": 0.45, "assist_points": 0.25, "bonus_points": 0.35, "cs_points": 1.76},
+                }],
+            }],
+        }
+        cal = vortex_agent.calibrate_pool([real_def], enabled=True)[0]
+        self.assertTrue(cal["weeks"][0].get("ev_components"))
+        self.assertGreater(cal["weeks"][0]["ev_components"]["defcon"], 0.5)
+        self.assertLess(cal["weeks"][0]["ev_components"]["gc_deduction"], 0.0)
+
+    def test_value_of_waiting_rolls_marginal_move_when_disruption_high(self):
+        squad, pool = _build_fixture_pool()
+        # Only add a marginal +0.35/GW DEF upgrade so value of waiting decides Hold vs Spend
+        marginal_pool = squad + [
+            {**pool[-2], "id": 18, "team_id": 16, "price_tenths": 50,
+             "weeks": [{"gw": 17 + k, "coverage": "complete", "xpts": 3.35, "xmins": 90, "fixtures": []} for k in range(5)],
+             "next_xpts": 3.35, "horizon_xpts": 16.75}
+        ]
+        ids = [p["id"] for p in squad]
+        out_high_disrupt = vortex_agent.plan_multi_gw_transfers(
+            marginal_pool, ids, bank=10, horizon=4, ft_start=1, max_hits=0,
+            ev_mode=True, disruption_prob=0.35, ft_value=2.4,
+        )
+        gw0_moves = (out_high_disrupt.get("moves") or [{}])[0].get("moves") or []
+        self.assertEqual(len(gw0_moves), 0)
+
+    def test_auto_chips_outer_loop_respects_used_and_emits_chip_plans(self):
+        squad, pool = _build_fixture_pool()
+        ids = [p["id"] for p in squad]
+        res = vortex_agent.plan_with_auto_chips(
+            pool, ids, bank=10, horizon=5, ft_start=1, max_hits=0,
+            used={"WC": [5, 20], "FH": [8, 21], "BB": [], "TC": []}, top_k=3,
+        )
+        self.assertNotIn("error", res)
+        for plan in (res.get("top_plans") or []):
+            cp = plan.get("chip_plan") or {}
+            self.assertNotIn("WC", cp)
+            self.assertNotIn("FH", cp)
+
+
+if __name__ == "__main__":
+    unittest.main()

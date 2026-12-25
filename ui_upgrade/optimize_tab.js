@@ -56,6 +56,7 @@
         riskThreatSortDir: -1,    // -1 desc | 1 asc
         solveExpanded: {},        // { [pathId]: bool }
         solveTargetDraft: 'auto', // 'auto' | draftId | 'new'
+        planSavedDraftMap: {},    // { [planId]: draftName }
         projPos: 'ALL',           // 'ALL' | 'GK' | 'DEF' | 'MID' | 'FWD'
         projPriceMax: 200,        // tenths
         projMetric: 'xpts',       // 'xpts' | 'per90' | 'xmins'
@@ -75,6 +76,7 @@
       };
       if (!state.tpSolverCfg) {
         state.tpSolverCfg = Object.assign({
+          solver_mode: 'ev',
           max_hits: 1,
           rank_mode: 'balanced',
           min_xmins: 55,
@@ -82,6 +84,10 @@
           transfer_depth: 10,
           hit_value: 4,
           gamma: 0.90,
+          disruption_prob: 0.15,
+          ft_value: 1.75,
+          bank_value: 0.10,
+          use_calibration: true,
           locks: [],
           bans: [],
           force_sells: [],
@@ -98,12 +104,14 @@
     optState();
     if (!state.tpSolverCfg) {
       state.tpSolverCfg = {
-        max_hits: 1, rank_mode: 'balanced', min_xmins: 55, horizon: 10,
+        solver_mode: 'ev', max_hits: 1, rank_mode: 'balanced', min_xmins: 55, horizon: 10,
         transfer_depth: 10, hit_value: 4, gamma: 0.90,
+        disruption_prob: 0.15, ft_value: 1.75, bank_value: 0.10, use_calibration: true,
         locks: [], bans: [], force_sells: [], avoid_teams: [], forced_moves: [], banQ: '',
       };
     }
     const cfg = state.tpSolverCfg;
+    if (!cfg.solver_mode) cfg.solver_mode = 'ev';
     if (!Array.isArray(cfg.locks)) cfg.locks = [];
     if (!Array.isArray(cfg.bans)) cfg.bans = [];
     if (!Array.isArray(cfg.force_sells)) cfg.force_sells = [];
@@ -112,6 +120,10 @@
     if (cfg.transfer_depth == null) cfg.transfer_depth = cfg.horizon || 10;
     if (cfg.hit_value == null) cfg.hit_value = 4;
     if (cfg.gamma == null) cfg.gamma = 0.90;
+    if (cfg.disruption_prob == null) cfg.disruption_prob = 0.15;
+    if (cfg.ft_value == null) cfg.ft_value = 1.75;
+    if (cfg.bank_value == null) cfg.bank_value = 0.10;
+    if (cfg.use_calibration == null) cfg.use_calibration = true;
     return cfg;
   }
 
@@ -134,6 +146,97 @@
   function putSavedDrafts(list) {
     try { localStorage.setItem(OPT_DRAFTS_KEY, JSON.stringify(list)); } catch (_) {}
   }
+
+  function optCompactPathSnapshot(pathObj) {
+    if (!pathObj) return null;
+    const playerMap = {};
+    const packP = (p) => {
+      if (!p || !p.id) return 0;
+      const pid = +p.id;
+      if (!playerMap[pid]) {
+        playerMap[pid] = {
+          id: pid, name: p.name, first_name: p.first_name, second_name: p.second_name,
+          team_id: p.team_id, team: p.team, team_short: p.team_short,
+          position: p.position, element_type: p.element_type,
+          price_tenths: p.price_tenths, selling_price_tenths: p.selling_price_tenths,
+          xmins: p.xmins, status: p.status, chance: p.chance,
+          code: p.code, photo: p.photo, photo_urls: p.photo_urls, badge_urls: p.badge_urls,
+          selected_by_percent: p.selected_by_percent, price_pressure: p.price_pressure,
+          transfers_in_event: p.transfers_in_event, transfers_out_event: p.transfers_out_event,
+          weeks: p.weeks,
+        };
+      }
+      return pid;
+    };
+    const weeks = (pathObj.weeks || []).map(w => ({
+      wi: w.wi, gw: w.gw, active_chip: w.active_chip || '',
+      score: w.score, score_net: w.score_net, hits: w.hits || 0,
+      ft_before: w.ft_before, ft_after: w.ft_after, bank: w.bank,
+      transfers: tpClone(w.transfers || []),
+      starter_ids: (w.starters || []).map(packP).filter(Boolean),
+      bench_ids: (w.bench || []).map(packP).filter(Boolean),
+      all_ids: (w.all_players || []).map(packP).filter(Boolean),
+      captain_id: +w.captain_id || 0,
+      vice_id: +w.vice_id || 0,
+      base_xi: w.base_xi || 0,
+      autosub_ev: w.autosub_ev || 0,
+      bench_points: w.bench_points || 0,
+      cum_vs_hold: w.cum_vs_hold,
+      delta_baseline: w.delta_baseline,
+    }));
+    return {
+      v: 2,
+      id: pathObj.id,
+      label: pathObj.label,
+      plan_code: pathObj.plan_code,
+      horizon_score: pathObj.horizon_score,
+      mc_gw1: pathObj.mc_gw1 || null,
+      horizon_std: pathObj.horizon_std ?? null,
+      playerMap,
+      weeks,
+    };
+  }
+
+  function optHydratePathSnapshot(snap) {
+    if (!snap || !Array.isArray(snap.weeks)) return null;
+    if (!snap.v && snap.weeks[0]?.all_players) return snap;
+    const pmap = snap.playerMap || {};
+    const byId = (id) => pmap[+id] || (typeof tpPlayerById === 'function' ? tpPlayerById(id) : null);
+    return {
+      ...snap,
+      weeks: snap.weeks.map(w => ({
+        ...w,
+        starters: (w.starter_ids || []).map(byId).filter(Boolean),
+        bench: (w.bench_ids || []).map(byId).filter(Boolean),
+        all_players: (w.all_ids || []).map(byId).filter(Boolean),
+      })),
+    };
+  }
+
+  function activeDraftObj() {
+    const o = optState();
+    if (!o.activeDraftId) return null;
+    return getSavedDrafts().find(d => d.id === o.activeDraftId) || null;
+  }
+
+  function resolveSelectedPath() {
+    const t = state.teamPlanner;
+    if (!t) return null;
+    const d = activeDraftObj();
+    if (d?.pathSnapshot) {
+      const hydrated = optHydratePathSnapshot(d.pathSnapshot);
+      if (hydrated) return hydrated;
+    }
+    const paths = t.data?.paths || [];
+    return paths.find(x => x.id === t.selected) || paths[0] || null;
+  }
+
+  const origTpPath = window.tpPath;
+  window.tpPath = function () {
+    const resolved = resolveSelectedPath();
+    if (resolved) return resolved;
+    return typeof origTpPath === 'function' ? origTpPath() : null;
+  };
 
   function syncActiveDraftSnapshot() {
     const o = optState();
@@ -197,14 +300,31 @@
       x.bank = m.bank ?? x.bank;
       x.transfers = m.transfers ?? x.transfers;
       x.hits = m.hits ?? x.hits;
+      if (m.ft_before != null) x.ft_before = +m.ft_before;
+      if (m.active_chip != null) x.active_chip = m.active_chip;
       const pts = p => +(p?.weeks?.[wi]?.xpts || 0);
-      x.score = x.starters.reduce((a, p) => a + pts(p), 0) + pts(by[x.captain_id]);
-      x.score_net = x.score - 4 * (+x.hits || 0);
-      x.ft_after = Math.min(5, Math.max(0, (+x.ft_before || 0) - (x.transfers || []).length) + 1);
+      const baseXi = x.starters.reduce((a, p) => a + pts(p), 0);
+      const capPts = pts(by[x.captain_id]);
+      const autosubEv = +(m.autosub_ev ?? x.autosub_ev ?? 0);
+      x.base_xi = Number(baseXi.toFixed(2));
+      x.autosub_ev = autosubEv;
+      x.score = Number((baseXi + capPts + autosubEv).toFixed(2));
+      x.score_net = Number((x.score - 4 * (+x.hits || 0)).toFixed(2));
+      x.ft_after = m.ft_after != null ? +m.ft_after : Math.min(5, Math.max(0, (+x.ft_before || 0) - (x.transfers || []).length) + 1);
       wk = x;
     }
     return effectiveWeekWithChip(wk, wi, customPlan);
   }
+
+  window.tpEffective = function () {
+    const t = state.teamPlanner;
+    const p = resolveSelectedPath();
+    if (!t || !p) return null;
+    const wi = Math.max(0, Math.min(t.wi || 0, (p.weeks?.length || 1) - 1));
+    const rw = p.weeks?.[wi];
+    if (!rw) return null;
+    return computeWeekFromManual(rw, wi, t.manual || {}, p.id, optState().chipPlan || {});
+  };
 
   function ensureGwWindow(wi, total) {
     const o = optState();
@@ -229,7 +349,7 @@
   }
 
   async function optEnsureSquadAndStart() {
-    if (state._optAutoBooting || state.tpRun) return;
+    if (state._optAutoBooting || state.tpRun || state.tpWorkspaceLoading) return;
     state._optAutoBooting = true;
     try {
       const mid = optHomeManagerId();
@@ -465,6 +585,7 @@
   // Interactive actions exposed to window
   window.tpOptSetChip = function (code, gwVal) {
     const o = optState();
+    o.autoChips = false;
     const gw = Number(gwVal) || 0;
     if (gw <= 0) {
       delete o.chipPlan[code];
@@ -479,7 +600,9 @@
   };
 
   window.tpOptClearChips = function () {
-    optState().chipPlan = {};
+    const o = optState();
+    o.autoChips = false;
+    o.chipPlan = {};
     saveChipPlan();
     renderPlanner();
   };
@@ -494,13 +617,15 @@
     if (!t) return;
     const o = optState();
     const drafts = getSavedDrafts();
-    const idx = drafts.length + 1;
+    const letter = String.fromCharCode(66 + drafts.length);
     const p = tpPath();
+    const snap = p ? optCompactPathSnapshot(p) : null;
     const item = {
       id: 'draft-' + Date.now(),
-      name: `DRAFT ${idx}`,
+      name: `DRAFT ${letter}`,
       savedAt: Date.now(),
-      selected: p?.id === 'baseline' ? 'baseline' : (t.selected || 'baseline'),
+      selected: p?.id || t.selected || 'baseline',
+      pathSnapshot: snap,
       manual: tpClone(t.manual || {}),
       chipPlan: tpClone(o.chipPlan || {}),
     };
@@ -517,9 +642,10 @@
     const o = optState();
     const drafts = getSavedDrafts();
     let existing = drafts.find(d => d.id === o.activeDraftId);
+    const p = tpPath();
     if (!existing) {
-      const p = tpPath();
-      const baseName = p?.id === 'baseline' ? `DRAFT ${drafts.length + 1}` : String(p?.label || `DRAFT ${drafts.length + 1}`).toUpperCase();
+      const letter = String.fromCharCode(66 + drafts.length);
+      const baseName = p?.id === 'baseline' ? `DRAFT ${letter}` : String(p?.label || `DRAFT ${letter}`).toUpperCase();
       existing = {
         id: 'draft-' + Date.now(),
         name: baseName,
@@ -528,12 +654,110 @@
       o.activeDraftId = existing.id;
     }
     existing.savedAt = Date.now();
-    existing.selected = t.selected;
+    existing.selected = p?.id || t.selected;
+    if (p) existing.pathSnapshot = optCompactPathSnapshot(p);
     existing.manual = tpClone(t.manual || {});
     existing.chipPlan = tpClone(o.chipPlan || {});
     putSavedDrafts(drafts.slice(0, 12));
     tpSave();
     toast(`SAVED "${existing.name}"`);
+    renderPlanner();
+  };
+
+  window.tpOptApplyPlanToCurrent = function (planId) {
+    const t = state.teamPlanner;
+    if (!t || state.tpRun) return;
+    const o = optState();
+    const paths = t.data?.paths || [];
+    const planPath = paths.find(p => p.id === planId);
+    const baselinePath = paths.find(p => p.id === 'baseline') || paths[0];
+    if (!planPath || !baselinePath) return;
+    tpSaveHistory();
+    const nextManual = { ...(t.manual || {}) };
+    Object.keys(nextManual).forEach(k => {
+      if (k.startsWith(baselinePath.id + ':')) delete nextManual[k];
+    });
+    const nextChips = {};
+    (planPath.weeks || []).forEach((w, wi) => {
+      if (w.active_chip) nextChips[w.active_chip] = w.gw;
+      nextManual[`${baselinePath.id}:${wi}`] = {
+        players: tpClone(w.all_players || []),
+        starters: (w.starters || []).map(p => p.id),
+        bench: (w.bench || []).map(p => p.id),
+        captain_id: w.captain_id,
+        vice_id: w.vice_id,
+        bank: w.bank,
+        transfers: tpClone(w.transfers || []),
+        hits: w.hits || 0,
+        ft_before: w.ft_before,
+        ft_after: w.ft_after,
+        active_chip: w.active_chip || '',
+        autosub_ev: +w.autosub_ev || 0,
+        score_net: w.score_net,
+      };
+    });
+    t.manual = nextManual;
+    t.selected = baselinePath.id;
+    o.activeDraftId = '';
+    if (Object.keys(nextChips).length) {
+      o.chipPlan = nextChips;
+      try { localStorage.setItem(OPT_CHIPS_KEY, JSON.stringify(o.chipPlan)); } catch (_) {}
+    }
+    o.planSavedDraftMap = { ...(o.planSavedDraftMap || {}), [planId]: 'Current' };
+    t.replaceOutId = 0;
+    tpSave();
+    toast(`SAVED ${String(planPath.label || planId).toUpperCase()} TO CURRENT`);
+    renderPlanner();
+  };
+
+  window.tpOptSavePlanToDraft = function (planId, slotTarget) {
+    const t = state.teamPlanner;
+    if (!t || state.tpRun) return;
+    const o = optState();
+    const paths = t.data?.paths || [];
+    const planPath = paths.find(p => p.id === planId);
+    if (!planPath) return;
+    const drafts = getSavedDrafts();
+    const snap = optCompactPathSnapshot(planPath);
+    const planChips = {};
+    (planPath.weeks || []).forEach(w => {
+      if (w.active_chip) planChips[w.active_chip] = w.gw;
+    });
+    let targetDraft = drafts.find(d => d.id === slotTarget);
+    if (!targetDraft && slotTarget && slotTarget !== 'new') {
+      targetDraft = drafts.find(d => String(d.name || '').toUpperCase() === String(slotTarget).toUpperCase());
+    }
+    if (!targetDraft) {
+      const nextLetter = String.fromCharCode(66 + drafts.length);
+      const customName = (slotTarget && slotTarget !== 'new') ? String(slotTarget).toUpperCase() : `DRAFT ${nextLetter}`;
+      targetDraft = {
+        id: 'draft-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
+        name: customName,
+      };
+      drafts.push(targetDraft);
+    }
+    targetDraft.savedAt = Date.now();
+    targetDraft.selected = planPath.id;
+    targetDraft.pathSnapshot = snap;
+    targetDraft.manual = {};
+    targetDraft.chipPlan = tpClone(Object.keys(planChips).length ? planChips : (o.chipPlan || {}));
+    putSavedDrafts(drafts.slice(0, 12));
+    o.planSavedDraftMap = { ...(o.planSavedDraftMap || {}), [planId]: targetDraft.name };
+    toast(`SAVED ${String(planPath.label || planId).toUpperCase()} → ${targetDraft.name}`);
+    renderPlanner();
+  };
+
+  window.tpOptPreviewCompareCell = function (planId, gwIdx) {
+    const t = state.teamPlanner;
+    if (!t || state.tpRun) return;
+    const o = optState();
+    o.activeDraftId = '';
+    t.selected = planId;
+    const totalWeeks = Math.max(1, tpPath()?.weeks?.length || 1);
+    t.wi = Math.max(0, Math.min(totalWeeks - 1, Number(gwIdx) || 0));
+    ensureGwWindow(t.wi, totalWeeks);
+    t.replaceOutId = 0;
+    tpSave();
     renderPlanner();
   };
 
@@ -556,7 +780,7 @@
     const o = optState();
     if (kind === 'route') {
       if (id === 'baseline') return;
-      if (id === 'custom-solver') {
+      if (id === 'custom-solver' || id.startsWith('plan-')) {
         o.showSolvedRow = false;
       }
       if (!o.activeDraftId && t.selected === id) {
@@ -598,7 +822,7 @@
       const found = getSavedDrafts().find(d => d.id === id);
       if (found) {
         o.activeDraftId = found.id;
-        t.selected = (t.data?.paths || []).some(p => p.id === found.selected) ? found.selected : 'baseline';
+        t.selected = found.pathSnapshot?.id || ((t.data?.paths || []).some(p => p.id === found.selected) ? found.selected : 'baseline');
         t.manual = tpClone(found.manual || {});
         o.chipPlan = tpClone(found.chipPlan || {});
         try { localStorage.setItem(OPT_CHIPS_KEY, JSON.stringify(o.chipPlan || {})); } catch (_) {}
@@ -1180,6 +1404,7 @@
     window.tpFetch = async function (body, notice = 'Team Planner paths ready', fromSelectedWeek = false) {
       if (state.tpRun) return;
       const isUserSolve = !(body && body.baseline_only);
+      const startTab = state.tpTab || 'planner';
       if (isUserSolve && !vxSolverOverlay.isActive()) {
         vxSolverOverlay.begin();
       }
@@ -1190,16 +1415,25 @@
             vxSolverOverlay.abort();
           } else {
             if (body?.custom_solver && state.teamPlanner) {
-              optState().showSolvedRow = true;
-              optState().activeDraftId = '';
-              state.tpTab = 'planner';
+              const o = optState();
+              const paths = state.teamPlanner.data?.paths || [];
+              const recId = state.teamPlanner.data?.recommended_path_id;
+              const bestPlan = paths.find(x => x.id === recId) || paths.find(x => x.is_top_plan) || paths.find(x => x.id === 'custom-solver');
+              o.showSolvedRow = true;
+              o.planSavedDraftMap = {};
+              o.activeDraftId = '';
+              state.tpTab = startTab === 'solver' ? 'solver' : 'planner';
               state.tpSubTab = 'transfers';
-              if ((state.teamPlanner.data?.paths || []).some(x => x.id === 'custom-solver')) {
-                state.teamPlanner.selected = 'custom-solver';
+              if (bestPlan) {
+                state.teamPlanner.selected = bestPlan.id;
               }
               if (typeof window.renderPlanner === 'function') window.renderPlanner();
             }
             await vxSolverOverlay.completeAndReveal();
+            if (state.tpTab === 'solver') {
+              const cmpEl = document.querySelector('#planner .tp-solve-compare');
+              if (cmpEl) cmpEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }
           }
         }
         return res;
@@ -1241,7 +1475,7 @@
     const cfg = optSolverCfg();
     const o = optState();
     saveSolverCfg();
-    const prevDraftId = o.activeDraftId || '';
+    const startTab = state.tpTab || 'planner';
     if(state.source==='manager' && !state.teamStateStatus && typeof syncManager==='function' && state.managerId){await syncManager(true,state.managerId);}
     const sales = {};
     state.squad.forEach(p => {
@@ -1267,12 +1501,18 @@
       locked_ids: (cfg.locks || []).map(Number).filter(n => n > 0),
       banned_ids: (cfg.bans || []).map(Number).filter(n => n > 0),
       custom_solver: {
+        solver_mode: cfg.solver_mode || 'ev',
         max_hits: Math.max(0, Math.min(3, +cfg.max_hits || 0)),
         rank_mode: cfg.rank_mode || 'balanced',
         min_xmins: Math.max(0, Math.min(90, +cfg.min_xmins || 55)),
         search_horizon: depth,
         gamma: Math.max(0.7, Math.min(1.0, +cfg.gamma || 0.90)),
         hit_value: Math.max(2, Math.min(10, +cfg.hit_value || 4)),
+        disruption_prob: Math.max(0, Math.min(0.5, cfg.disruption_prob == null ? 0.15 : +cfg.disruption_prob)),
+        ft_value: Math.max(0.5, Math.min(3.5, cfg.ft_value == null ? 1.75 : +cfg.ft_value)),
+        bank_value: Math.max(0, Math.min(0.5, cfg.bank_value == null ? 0.10 : +cfg.bank_value)),
+        use_calibration: cfg.use_calibration !== false,
+        auto_chips: !Object.keys(chipPlanClean).length && !!o.autoChips,
         avoid_team_ids: (cfg.avoid_teams || []).map(Number).filter(n => n > 0),
         force_sell_ids: (cfg.force_sells || []).map(Number).filter(n => n > 0),
         forced_moves: (cfg.forced_moves || []).map(m => ({ gw: +m.gw, out_id: +m.out_id, in_id: +m.in_id })),
@@ -1280,23 +1520,8 @@
       },
     }, '10-GW SOLVE COMPLETE');
     const t = state.teamPlanner;
-    if (t && (t.data?.paths || []).some(x => x.id === 'custom-solver')) {
-      state.tpTab = 'planner';
-      state.tpSubTab = 'transfers';
-      if (prevDraftId) {
-        const drafts = getSavedDrafts();
-        const found = drafts.find(d => d.id === prevDraftId);
-        if (found) {
-          found.selected = 'custom-solver';
-          found.manual = {};
-          putSavedDrafts(drafts);
-          o.activeDraftId = prevDraftId;
-        }
-      } else {
-        o.showSolvedRow = true;
-        o.activeDraftId = '';
-        t.selected = 'custom-solver';
-      }
+    if (t) {
+      state.tpTab = startTab === 'solver' ? 'solver' : 'planner';
       renderPlanner();
     }
   };
@@ -1750,37 +1975,40 @@
         label: 'CURRENT TEAM',
         accentIdx: 0,
         basePath: baselinePath,
-        manualMap: baseSel ? (t.manual || {}) : {},
+        manualMap: t.manual || {},
         chipPlan: baseSel ? (o.chipPlan || {}) : {},
         isSelected: baseSel,
       }));
     }
 
-    // Do NOT auto-populate B/C/D/E/F routes. Show solved route ONLY if RUN SOLVE was executed from Row A.
-    const solvedCustom = paths.find(p => p.id === 'custom-solver');
+    // Show solved route ONLY if RUN SOLVE was executed (keeps legacy VORTEX SOLVE & Plan 1..3 accessible)
+    const solvedCustom = paths.find(p => p.id === 'plan-1') || paths.find(p => p.id === 'custom-solver');
     if (solvedCustom && o.showSolvedRow) {
-      const solSel = !o.activeDraftId && t.selected === solvedCustom.id;
+      const isSolvedSelected = !o.activeDraftId && (t.selected === solvedCustom.id || paths.some(p => p.id !== 'baseline' && p.id === t.selected));
+      const activeSolvedPath = (isSolvedSelected ? paths.find(p => p.id === t.selected) : null) || solvedCustom;
       entries.push(mkEntry({
         kind: 'route',
-        id: solvedCustom.id,
-        label: 'VORTEX SOLVE',
+        id: activeSolvedPath.id,
+        label: activeSolvedPath.is_top_plan ? `VORTEX · ${String(activeSolvedPath.label || 'PLAN 1').toUpperCase()}` : 'VORTEX SOLVE',
         accentIdx: entries.length,
-        basePath: solvedCustom,
-        manualMap: solSel ? (t.manual || {}) : {},
-        chipPlan: solSel ? (o.chipPlan || {}) : {},
-        isSelected: solSel,
+        basePath: activeSolvedPath,
+        manualMap: isSolvedSelected ? (t.manual || {}) : {},
+        chipPlan: isSolvedSelected ? (o.chipPlan || {}) : {},
+        isSelected: isSolvedSelected,
       }));
     }
 
-    // Additional user drafts added one-by-one via "+ ADD DRAFT" (B, C, D...)
+    // Additional user drafts added via "+ ADD DRAFT" or saved from Compare (Draft B, Draft C...)
     saved.forEach((d) => {
-      const bp = paths.find(p => p.id === d.selected) || baselinePath || paths[0];
+      const bp = d.pathSnapshot
+        ? optHydratePathSnapshot(d.pathSnapshot)
+        : (paths.find(p => p.id === d.selected) || baselinePath || paths[0]);
       if (!bp) return;
       const isSel = o.activeDraftId === d.id;
       entries.push(mkEntry({
         kind: 'draft',
         id: d.id,
-        label: String(d.name || `DRAFT ${entries.length}`).toUpperCase(),
+        label: String(d.name || `DRAFT ${String.fromCharCode(65 + entries.length)}`).toUpperCase(),
         accentIdx: entries.length,
         basePath: bp,
         manualMap: isSel ? (t.manual || {}) : (d.manual || {}),
@@ -1847,6 +2075,7 @@
       + `<div class="tp-mx-foot-left">`
       + `<button type="button" class="tp-act-text" onclick="tpOptAddDraft()">+ ADD DRAFT</button>`
       + `<button type="button" class="tp-act-solve" onclick="tpRunCustomSolver()" ${busy ? 'disabled' : ''}><span>&gt;_</span> ${busy ? 'SOLVING…' : 'RUN SOLVE'}</button>`
+      + ((t?.data?.paths || []).some(p => p.is_top_plan) ? `<button type="button" class="tp-act-muted" onclick="tpSetTab('solver')">COMPARE PLANS →</button>` : '')
       + `</div>`
       + `<div class="tp-mx-foot-right">`
       + `<button type="button" class="tp-act-muted" onclick="tpOptSaveDraft()">SAVE</button>`
@@ -1992,6 +2221,128 @@
       + `</div></div>`;
   }
 
+  function renderComparePlansGraphic() {
+    const t = state.teamPlanner;
+    const o = optState();
+    const paths = t?.data?.paths || [];
+    let comparePlans = paths.filter(p => p.is_top_plan);
+    if (!comparePlans.length && o.showSolvedRow) {
+      comparePlans = paths.filter(p => p.id !== 'baseline').slice(0, 3);
+    }
+    if (!comparePlans.length) return '';
+
+    const savedDrafts = getSavedDrafts();
+    const nextLetter = String.fromCharCode(66 + savedDrafts.length);
+    const defaultSlotName = `DRAFT ${nextLetter}`;
+    const defaultSlotLabel = `Draft ${nextLetter}`;
+    const bestScore = Math.max(...comparePlans.map(p => +p.horizon_score || 0));
+    const totalWeeks = Math.max(...comparePlans.map(p => (p.weeks || []).length), 0);
+    const activeWi = t?.wi || 0;
+
+    const headCols = comparePlans.map((plan, idx) => {
+      const rank = plan.plan_rank || (idx + 1);
+      const planCode = plan.plan_code || `PLAN_${String(rank).padStart(2, '0')}`;
+      const scoreVal = +plan.horizon_score || 0;
+      const delta = plan.delta_best != null ? +plan.delta_best : (scoreVal - bestScore);
+      const deltaStr = `${delta >= -0.049 ? '+' : ''}${delta.toFixed(1)}`;
+      const deltaCls = Math.abs(delta) < 0.05 ? 'is-zero' : (delta > 0 ? 'is-pos' : 'is-neg');
+      const isActivePlan = !o.activeDraftId && t.selected === plan.id;
+      const savedTag = (o.planSavedDraftMap || {})[plan.id];
+      const slotOptions = [
+        `<option value="" selected>▾</option>`,
+        ...savedDrafts.map(d => `<option value="${optEsc(d.id)}">Overwrite ${optEsc(d.name)}</option>`),
+        `<option value="new">+ New Draft (${nextLetter})</option>`,
+      ].join('');
+
+      const hmc = plan.horizon_mc || null;
+      const chipTags = Object.entries(plan.chip_plan || {}).map(([c, g]) => `${c}${g}`).join(' ');
+      const distBits = [];
+      if (hmc && hmc.p_beats_hold != null) distBits.push(`${Math.round(hmc.p_beats_hold * 100)}% &gt;Hold`);
+      if (hmc && hmc.p10 != null && hmc.p90 != null) distBits.push(`${Math.round(hmc.p10)}–${Math.round(hmc.p90)}`);
+      const distLine = distBits.length ? `<div class="tp-cmp-dist-sub">${distBits.join(' · ')}</div>` : '';
+
+      return `<th class="tp-cmp-plancol ${isActivePlan ? 'is-active-plan' : ''}">`
+        + `<div class="tp-cmp-phead">`
+        + `<div class="tp-cmp-ptitle"><span>Plan ${rank}</span>${savedTag ? `<em class="tp-cmp-saved-tag">✓ ${optEsc(savedTag)}</em>` : ''}</div>`
+        + `<div class="tp-cmp-meta-row"><span class="tp-cmp-code">${optEsc(planCode)}</span><span class="tp-cmp-badge">COMPLETE</span>${chipTags ? `<span class="tp-cmp-chip-tag">${optEsc(chipTags)}</span>` : ''}</div>`
+        + `<div class="tp-cmp-score-row"><strong>${scoreVal.toFixed(1)}</strong><span class="tp-cmp-delta ${deltaCls}">(${deltaStr})</span></div>`
+        + `<div class="tp-cmp-score-sub">Score · ${plan.total_transfers ?? 0}T${plan.hits ? ` · -${plan.hits * 4} hit` : ''}</div>`
+        + distLine
+        + `<div class="tp-cmp-actions">`
+        + `<button type="button" class="tp-cmp-btn-cur" onclick="tpOptApplyPlanToCurrent('${optEsc(plan.id)}')">Save to Current</button>`
+        + `<div class="tp-cmp-draft-split">`
+        + `<button type="button" class="tp-cmp-btn-dft" onclick="tpOptSavePlanToDraft('${optEsc(plan.id)}','${optEsc(savedDrafts.length ? defaultSlotName : 'DRAFT B')}')">${optEsc(savedDrafts.length ? defaultSlotLabel : 'Draft B')}</button>`
+        + `<select class="tp-cmp-slot-sel" aria-label="Choose draft slot for Plan ${rank}" onchange="if(this.value){tpOptSavePlanToDraft('${optEsc(plan.id)}',this.value);this.value='';}">${slotOptions}</select>`
+        + `</div>`
+        + `</div>`
+        + `</div>`
+        + `</th>`;
+    }).join('');
+
+    const gwRows = Array.from({ length: totalWeeks }, (_, wi) => {
+      const gwNum = comparePlans[0]?.weeks?.[wi]?.gw || (wi + 1);
+      const isCurRow = wi === activeWi;
+      const cells = comparePlans.map((plan) => {
+        const w = plan.weeks?.[wi];
+        if (!w) return `<td class="tp-cmp-cell is-empty">—</td>`;
+        const ms = w.transfers || [];
+        const usedFt = ms.length;
+        const ftBefore = +w.ft_before || 0;
+        const itbTxt = `ITB ${money(w.bank || 0)}`;
+        const chip = w.active_chip;
+        const isCellSel = !o.activeDraftId && t.selected === plan.id && wi === activeWi;
+
+        let bodyHtml = '';
+        if (ms.length) {
+          bodyHtml = `<div class="tp-cmp-moves">` + ms.map(m => {
+            const po = tpPlayerById(m.out_id) || { id: m.out_id, name: m.out };
+            const pi = tpPlayerById(m.in_id) || { id: m.in_id, name: m.in };
+            return `<div class="tp-cmp-move">`
+              + `<span class="tp-cmp-out">${optStatusIcon(po)}${optEsc(m.out)}</span>`
+              + `<span class="tp-cmp-arrows" aria-hidden="true">»»</span>`
+              + `<span class="tp-cmp-in">${optStatusIcon(pi)}${optEsc(m.in)}</span>`
+              + `</div>`;
+          }).join('') + `</div>`;
+        } else if (chip) {
+          bodyHtml = `<div class="tp-cmp-hold is-chip">${optEsc(CHIP_LABELS[chip] || chip)} ACTIVE</div>`;
+        } else if (wi === 0) {
+          bodyHtml = `<div class="tp-cmp-hold is-roll">ROLL TRANSFER</div>`;
+        } else {
+          bodyHtml = `<div class="tp-cmp-hold">NO KEY TRANSFER</div>`;
+        }
+
+        return `<td class="tp-cmp-cell ${isCellSel ? 'is-selected' : ''}" onclick="tpOptPreviewCompareCell('${optEsc(plan.id)}',${wi})" title="Preview Plan ${plan.plan_rank || ''} GW${gwNum} on Pitch">`
+          + `<div class="tp-cmp-cell-top">`
+          + `<span class="tp-cmp-ft">${usedFt}/${ftBefore} FT</span>`
+          + `<span class="tp-cmp-itb">${optEsc(itbTxt)}</span>`
+          + `<span class="tp-cmp-gwxp">${(+w.score_net || 0).toFixed(1)}</span>`
+          + `</div>`
+          + (chip ? `<span class="tp-cmp-chip-pill">${optEsc(chip)}</span>` : '')
+          + (w.hits ? `<span class="tp-cmp-hit-pill">-${w.hits * 4}</span>` : '')
+          + bodyHtml
+          + `</td>`;
+      }).join('');
+
+      return `<tr class="${isCurRow ? 'is-cur-gw' : ''}">`
+        + `<th class="tp-cmp-gwcol" scope="row"><div class="tp-cmp-gwtag"><span>GW${gwNum}</span>${wi === 0 ? `<em class="tp-cmp-live">LIVE</em>` : ''}</div></th>`
+        + cells
+        + `</tr>`;
+    }).join('');
+
+    return `<section class="tp-solve-compare" aria-label="Solved plans comparison">`
+      + `<div class="tp-cmp-bar">`
+      + `<div class="tp-cmp-bar-title"><strong>Compare Solved Plans</strong><span>Click any GW cell to inspect that squad on the pitch · Save any plan to Current or a Draft</span></div>`
+      + `<button type="button" class="tp-btn-xs" onclick="tpSetTab('planner')">Open Planner Matrix →</button>`
+      + `</div>`
+      + `<div class="tp-cmp-scroll">`
+      + `<table class="tp-cmp-table">`
+      + `<thead><tr><th class="tp-cmp-gwcol tp-cmp-corner">Compare</th>${headCols}</tr></thead>`
+      + `<tbody>${gwRows}</tbody>`
+      + `</table>`
+      + `</div>`
+      + `</section>`;
+  }
+
   function renderSolverTab() {
     const t = state.teamPlanner;
     const o = optState();
@@ -2008,7 +2359,7 @@
     const sq = s?.all_players || [];
 
     const curChipEntries = Object.entries(o.chipPlan || {}).filter(([, g]) => +g > 0);
-    const chipSelVal = curChipEntries.length ? `${curChipEntries[0][0]}:${curChipEntries[0][1]}` : 'none';
+    const chipSelVal = curChipEntries.length ? `${curChipEntries[0][0]}:${curChipEntries[0][1]}` : (o.autoChips ? 'auto' : 'none');
 
     const banQ = (cfg.banQ || '').toLowerCase().trim();
     const banList = banQ ? cands.filter(p => !bans.has(+p.id) && [p.name, p.team_short].join(' ').toLowerCase().includes(banQ)).slice(0, 8) : [];
@@ -2056,11 +2407,12 @@
     }
 
     const totalConstraints = locks.size + bans.size + sells.size + avoidTeams.size + (cfg.forced_moves || []).length;
+    const compareHtml = renderComparePlansGraphic();
 
     return `<div class="tp-card tp-panel-full"><div class="tp-solver-pane">`
       + `<div class="tp-solver-head">`
       + `<div class="tp-solver-status"><span class="tp-status-dot ${busy ? 'is-busy' : ''}"></span><div><small>Transfer status</small><strong>${busy ? 'Solving 10-GW tree…' : 'Ready · Legal 15-man squad'}</strong></div></div>`
-      + `<div class="tp-solver-head-right"><span class="tp-power-pill">Power · 10-GW</span><button type="button" class="btn ${o.solverSettingsOpen ? 'primary' : ''}" onclick="state.tpOpt.solverSettingsOpen=!state.tpOpt.solverSettingsOpen;renderPlanner()">${o.solverSettingsOpen ? 'Hide settings' : 'Show settings'}</button></div>`
+      + `<div class="tp-solver-head-right"><span class="tp-power-pill">${cfg.solver_mode === 'vortex' ? 'Strict Roll' : 'Stochastic EV'} · 10-GW</span><button type="button" class="btn ${o.solverSettingsOpen ? 'primary' : ''}" onclick="state.tpOpt.solverSettingsOpen=!state.tpOpt.solverSettingsOpen;renderPlanner()">${o.solverSettingsOpen ? 'Hide settings' : 'Show settings'}</button></div>`
       + `</div>`
       + `<div class="tp-solver-grid">`
       + `<label class="tp-field"><span>Transfer depth</span><select class="input" onchange="state.tpSolverCfg.transfer_depth=+this.value;state.tpSolverCfg.horizon=Math.max(+this.value,+(state.tpSolverCfg.horizon||10));renderPlanner()">${[3, 5, 6, 8, 10].map(d => `<option value="${d}" ${+cfg.transfer_depth === d ? 'selected' : ''}>${d} Gameweeks</option>`).join('')}</select></label>`
@@ -2068,12 +2420,13 @@
       + `<label class="tp-field"><span>Risk</span><select class="input" onchange="state.tpSolverCfg.rank_mode=this.value">${[['protect', 'Safe'], ['balanced', 'Neutral'], ['chase', 'Aggressive']].map(([k, l]) => `<option value="${k}" ${cfg.rank_mode === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`
       + `<label class="tp-field"><span>Max Hits</span><select class="input" onchange="state.tpSolverCfg.max_hits=+this.value">${[[0, '0 Hits'], [1, '1 Hit (-4)'], [2, '2 Hits (-8)'], [3, '3 Hits (-12)']].map(([k, l]) => `<option value="${k}" ${+cfg.max_hits === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`
       + `<label class="tp-field"><span>FT</span><select class="input" ${busy ? 'disabled' : ''} onchange="tp90SetFT(this.value)">${[0, 1, 2, 3, 4, 5].map(n => `<option value="${n}" ${plannerWallet().ft === n ? 'selected' : ''}>${n} FT</option>`).join('')}</select></label>`
-      + `<label class="tp-field"><span>Chip</span><select class="input" onchange="const val=this.value;if(val==='none'){tpOptClearChips()}else{const [c,g]=val.split(':');tpOptSetChip(c,g)}"><option value="none" ${chipSelVal === 'none' ? 'selected' : ''}>No Chip</option>${['WC', 'FH', 'BB', 'TC'].map(c => gws.slice(0, 10).map(w => `<option value="${c}:${w.gw}" ${chipSelVal === `${c}:${w.gw}` ? 'selected' : ''}>${c} · GW${w.gw}</option>`).join('')).join('')}</select></label>`
+      + `<label class="tp-field"><span>Chip</span><select class="input" onchange="const val=this.value;if(val==='none'){state.tpOpt.autoChips=false;tpOptClearChips()}else if(val==='auto'){state.tpOpt.autoChips=true;state.tpOpt.chipPlan={};saveChipPlan();renderPlanner()}else{state.tpOpt.autoChips=false;const [c,g]=val.split(':');tpOptSetChip(c,g)}"><option value="none" ${chipSelVal === 'none' ? 'selected' : ''}>No Chip</option><option value="auto" ${chipSelVal === 'auto' ? 'selected' : ''}>Auto-Optimal Chips (Outer Loop)</option>${['WC', 'FH', 'BB', 'TC'].map(c => gws.slice(0, 10).map(w => `<option value="${c}:${w.gw}" ${chipSelVal === `${c}:${w.gw}` ? 'selected' : ''}>${c} · GW${w.gw}</option>`).join('')).join('')}</select></label>`
       + `</div>`
-      + (o.solverSettingsOpen ? `<div class="tp-solver-adv"><label class="tp-field"><span>Horizon</span><select class="input" onchange="state.tpSolverCfg.horizon=+this.value">${[6, 8, 10].map(h => `<option value="${h}" ${+cfg.horizon === h ? 'selected' : ''}>${h} GWs</option>`).join('')}</select></label><label class="tp-field"><span>Decay (γ)</span><select class="input" onchange="state.tpSolverCfg.gamma=+this.value">${[0.85, 0.90, 0.95, 1.00].map(g => `<option value="${g}" ${Math.abs(+cfg.gamma - g) < 0.01 ? 'selected' : ''}>${g.toFixed(2)}</option>`).join('')}</select></label><label class="tp-field"><span>Min xMins</span><select class="input" onchange="state.tpSolverCfg.min_xmins=+this.value">${[0, 30, 45, 55, 65, 75].map(m => `<option value="${m}" ${+cfg.min_xmins === m ? 'selected' : ''}>${m}m+</option>`).join('')}</select></label></div>` : '')
+      + (o.solverSettingsOpen ? `<div class="tp-solver-adv"><label class="tp-field"><span>Optimizer Engine</span><select class="input" onchange="state.tpSolverCfg.solver_mode=this.value;renderPlanner()"><option value="ev" ${cfg.solver_mode !== 'vortex' ? 'selected' : ''}>Stochastic EV (Plan 1–3)</option><option value="vortex" ${cfg.solver_mode === 'vortex' ? 'selected' : ''}>VORTEX Strict Roll Sensitivity</option></select></label><label class="tp-field"><span>EV Calibration</span><select class="input" onchange="state.tpSolverCfg.use_calibration=(this.value==='1')"><option value="1" ${cfg.use_calibration !== false ? 'selected' : ''}>DefCon + EB + GC (On)</option><option value="0" ${cfg.use_calibration === false ? 'selected' : ''}>Raw VORTEX (Off)</option></select></label><label class="tp-field"><span>Disruption Prob</span><select class="input" onchange="state.tpSolverCfg.disruption_prob=+this.value">${[[0.0, '0% Deterministic'], [0.08, '8% Low'], [0.15, '15% Standard'], [0.25, '25% High'], [0.35, '35% Volatile']].map(([v, l]) => `<option value="${v}" ${Math.abs((+(cfg.disruption_prob ?? 0.15)) - v) < 0.01 ? 'selected' : ''}>${l}</option>`).join('')}</select></label><label class="tp-field"><span>FT Value</span><select class="input" onchange="state.tpSolverCfg.ft_value=+this.value">${[[1.0, '1.0x Aggressive'], [1.4, '1.4x Active'], [1.75, '1.75x Balanced'], [2.2, '2.2x Patient'], [2.6, '2.6x Hold']].map(([v, l]) => `<option value="${v}" ${Math.abs((+(cfg.ft_value ?? 1.75)) - v) < 0.05 ? 'selected' : ''}>${l}</option>`).join('')}</select></label><label class="tp-field"><span>ITB Value (£1m)</span><select class="input" onchange="state.tpSolverCfg.bank_value=+this.value">${[[0.0, '0.00 (None)'], [0.10, '0.10 (Std)'], [0.20, '0.20 (Flex)'], [0.35, '0.35 (Dry Powder)']].map(([v, l]) => `<option value="${v}" ${Math.abs((+(cfg.bank_value ?? 0.10)) - v) < 0.01 ? 'selected' : ''}>${l}</option>`).join('')}</select></label><label class="tp-field"><span>Horizon</span><select class="input" onchange="state.tpSolverCfg.horizon=+this.value">${[6, 8, 10].map(h => `<option value="${h}" ${+cfg.horizon === h ? 'selected' : ''}>${h} GWs</option>`).join('')}</select></label><label class="tp-field"><span>Decay (γ)</span><select class="input" onchange="state.tpSolverCfg.gamma=+this.value">${[0.85, 0.90, 0.95, 1.00].map(g => `<option value="${g}" ${Math.abs(+cfg.gamma - g) < 0.01 ? 'selected' : ''}>${g.toFixed(2)}</option>`).join('')}</select></label><label class="tp-field"><span>Min xMins</span><select class="input" onchange="state.tpSolverCfg.min_xmins=+this.value">${[0, 30, 45, 55, 65, 75].map(m => `<option value="${m}" ${+cfg.min_xmins === m ? 'selected' : ''}>${m}m+</option>`).join('')}</select></label></div>` : '')
       + `<div class="tp-subtabs-inline tp-solver-tabs">${[['exclusions', `Exclusions (${bans.size})`], ['hold', `Hold (${locks.size})`], ['sell', `Sell (${sells.size})`], ['avoid_team', `Avoid Team (${avoidTeams.size})`], ['more', `More (${(cfg.forced_moves || []).length})`]].map(([k, l]) => `<button type="button" class="${sub === k ? 'active' : ''}" onclick="state.tpOpt.solverTab='${k}';renderPlanner()">${l}</button>`).join('')}</div>`
       + `<div class="tp-pane-scroll">${constraintBody}</div>`
-      + `<div class="tp-solver-footer"><div class="tp-solver-summary">${totalConstraints} constraint${totalConstraints === 1 ? '' : 's'} active${curChipEntries.length ? ` · Chip: ${curChipEntries.map(([c, g]) => `${c} GW${g}`).join(', ')}` : ''}</div><button type="button" class="tp90Optimize tp-run-btn" onclick="tpRunCustomSolver()" ${busy ? 'disabled' : ''}>${busy ? 'SOLVING…' : 'RUN SOLVE'}</button></div>`
+      + `<div class="tp-solver-footer"><div class="tp-solver-summary">${totalConstraints} constraint${totalConstraints === 1 ? '' : 's'} active${curChipEntries.length ? ` · Chip: ${curChipEntries.map(([c, g]) => `${c} GW${g}`).join(', ')}` : (o.autoChips ? ' · Chip: Auto-Optimal' : '')}</div><button type="button" class="tp90Optimize tp-run-btn" onclick="tpRunCustomSolver()" ${busy ? 'disabled' : ''}>${busy ? 'SOLVING…' : 'RUN SOLVE'}</button></div>`
+      + compareHtml
       + (busy ? tpOptimizationPanel() : '')
       + `</div></div>`;
   }

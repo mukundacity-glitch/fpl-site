@@ -628,7 +628,7 @@ def robustness(pool: list[dict], runs: int, week_indices: list[int], budget: int
     )
 
 
-def transfer_plan(pool: list[dict], current_ids: list[int], bank: int, horizon: int = 6, ft_start: int = 1, max_hits: int = 1, beam_width: int = 45, sale_prices: dict[int, int] | None = None, banned_ids: set[int] | None = None, min_xmins: int = 55, on_week=None, rank_mode: str = "balanced", eo_map: dict[int, float] | None = None, gamma: float = 0.90, search_horizon: int | None = None, locked_ids: set[int] | None = None, hit_cost: float = 4.0, avoid_team_ids: set[int] | None = None, force_sell_ids: set[int] | None = None, forced_moves: list[dict] | None = None, chip_plan: dict[str, int] | None = None) -> dict:
+def transfer_plan(pool: list[dict], current_ids: list[int], bank: int, horizon: int = 6, ft_start: int = 1, max_hits: int = 1, beam_width: int = 45, sale_prices: dict[int, int] | None = None, banned_ids: set[int] | None = None, min_xmins: int = 55, on_week=None, rank_mode: str = "balanced", eo_map: dict[int, float] | None = None, gamma: float = 0.90, search_horizon: int | None = None, locked_ids: set[int] | None = None, hit_cost: float = 4.0, avoid_team_ids: set[int] | None = None, force_sell_ids: set[int] | None = None, forced_moves: list[dict] | None = None, chip_plan: dict[str, int] | None = None, ev_mode: bool = False, top_k: int = 1, disruption_prob: float = 0.15, ft_value: float = 1.75, bank_value: float = 0.10) -> dict:
     """Multi-period stochastic-aware transfer optimizer consuming canonical MY-FPL-DATA forecasts."""
     pool=decision_pool(pool,range(horizon),required=current_ids)
     if eo_map is None:
@@ -641,7 +641,8 @@ def transfer_plan(pool: list[dict], current_ids: list[int], bank: int, horizon: 
         locked_ids=locked_ids, min_xmins=min_xmins, on_week=on_week,
         rank_mode=rank_mode, eo_map=eo_map, gamma=gamma, search_horizon=search_horizon,
         hit_cost=hit_cost, avoid_team_ids=avoid_team_ids, force_sell_ids=force_sell_ids,
-        forced_moves=forced_moves, chip_plan=chip_plan,
+        forced_moves=forced_moves, chip_plan=chip_plan, ev_mode=ev_mode, top_k=top_k,
+        disruption_prob=disruption_prob, ft_value=ft_value, bank_value=bank_value,
     )
 
 
@@ -786,7 +787,7 @@ async def planner_paths(data: dict, report=None) -> dict:
     if report:
         report(3, "Loading fixtures and player projections")
     spec=custom_spec or {}
-    include_history=bool(spec.get("forced_moves") or spec.get("force_sell_ids") or spec.get("chip_plan") or float(spec.get("hit_value") or 4)!=4)
+    include_history=bool((not data.get("baseline_only")) and (spec.get("solver_mode")=="ev" or spec.get("auto_chips") or spec.get("forced_moves") or spec.get("force_sell_ids") or spec.get("chip_plan") or float(spec.get("hit_value") or 4)!=4))
     pool,gw,horizon,source_info=await planner_source_pool(horizon,overrides,ids,start_gw,include_history=include_history)
     pby={p["id"]:p for p in pool}; ids=[i for i in ids if i in pby]
     if len(ids)!=15 or not valid_squad([pby[i] for i in ids]):
@@ -808,6 +809,7 @@ async def planner_paths(data: dict, report=None) -> dict:
     ]
     c_kwargs={}
     c_chip_plan=None
+    c_hits=1; c_xm=55; c_rmode="balanced"; c_sh=horizon; c_gamma=0.90; c_hit_cost=4.0; c_solver_mode=""
     if custom_spec and not data.get("baseline_only"):
         c_hits = max(0, min(3, int(custom_spec.get("max_hits", 1))))
         c_xm = max(0, min(90, int(custom_spec.get("min_xmins", 55))))
@@ -817,6 +819,7 @@ async def planner_paths(data: dict, report=None) -> dict:
         c_sh = max(1, min(horizon, int(custom_spec.get("search_horizon") or horizon)))
         c_gamma = max(0.70, min(1.00, float(custom_spec.get("gamma") or 0.90)))
         c_hit_cost = max(2.0, min(10.0, float(custom_spec.get("hit_value") or 4.0)))
+        c_solver_mode = str(custom_spec.get("solver_mode") or "").strip().lower()
         c_avoid_teams = {int(x) for x in (custom_spec.get("avoid_team_ids") or []) if str(x).isdigit()}
         c_force_sell = {int(x) for x in (custom_spec.get("force_sell_ids") or []) if str(x).isdigit()}
         c_forced_moves = [m for m in (custom_spec.get("forced_moves") or []) if isinstance(m, dict)]
@@ -830,22 +833,15 @@ async def planner_paths(data: dict, report=None) -> dict:
             "forced_moves": c_forced_moves or None,
             "chip_plan": c_chip_plan or None,
         }
-        specs = [(
-            "Custom solver",
-            f"Custom {c_rmode} solver · max {c_hits} hit(s)/GW · hit={c_hit_cost:g} · min {c_xm}m · {c_sh}-GW horizon.",
-            c_hits, c_xm, 55, c_rmode, c_sh,
-        )] + specs
     if data.get("baseline_only"):
         base["mc_gw1"]=None;base["horizon_std"]=None
         return {"ok":True,"solver_revision":"vortex-counted-v2","gw":gw,"horizon":horizon,"recommended_path_id":"baseline",
                 "eo_source":"not_verified","eo_map":{},"premium_comparison":{},
                 "model":{"name":XPTS_MODEL,"method":"Canonical counted XI; no unverified risk estimates.","source":source_info},
                 "paths":[base],"candidates":[_planner_player_view(p) for p in pool]}
-    # The standard Solve button uses the merged, clearly labelled research policy.
-    # Explicit forced action/chip layouts remain supported as manual what-if scenarios
-    # in the existing path below rather than silently ignoring the controller inputs.
     explicit_scenario=bool(c_kwargs.get("forced_moves") or c_kwargs.get("force_sell_ids") or c_kwargs.get("chip_plan") or c_kwargs.get("hit_cost",4)!=4)
-    if not data.get("baseline_only") and not explicit_scenario:
+    use_ev_multiplan = (c_solver_mode == "ev") or explicit_scenario
+    if not data.get("baseline_only") and not use_ev_multiplan:
         cfg=custom_spec or {}
         depth=int(cfg.get("search_horizon") or min(5,horizon))
         if depth>=horizon:depth=min(5,max(1,horizon-2))
@@ -855,8 +851,6 @@ async def planner_paths(data: dict, report=None) -> dict:
                       locked=locked_ids,banned=banned_user_ids,
                       avoid_teams={int(x) for x in (cfg.get("avoid_team_ids") or [])},
                       min_xmins=max(0,min(90,int(cfg.get("min_xmins",55)))))
-        # Sensitivity is evaluated against the optimized roll with no speculative chips.
-        # The verified chip history is available for a separate joint alternative.
         result=sensitivity_search(engine,ids,bank,ft,sale_prices,
              progress=(lambda n,total:report(15+int(65*n/total),"Comparing transfer and roll sensitivity")) if report else None)
         decision=dict(result["decision"],validation_status="research_only_shadow_pending",
@@ -872,8 +866,6 @@ async def planner_paths(data: dict, report=None) -> dict:
         for key,plan in result["alternatives"].items():
             if key not in ("roll","before_sensitivity"):
                 specs2.append((key.title()+" alternative",plan,"Same legal counted points; alternative action.","balanced"))
-        # First-half chips expire at GW19, but if all have already been used, do
-        # not force a speculative second-half chip simply to maximize a short window.
         if history is not None:
             marks,_=chip_history(history)
             expires=19 if gw<=19 else 38
@@ -913,65 +905,175 @@ async def planner_paths(data: dict, report=None) -> dict:
         events=list(c_chip_plan.values())
         if len(events)!=len(set(events)) or any((1 if g<=19 else 2,c) in marks or (c=="FH" and g==last+1) for c,g in c_chip_plan.items()):
             raise ValueError("Selected chip is not available in that gameweek.")
+
+    c_disruption = max(0.0, min(0.50, float(spec.get("disruption_prob", 0.15))))
+    c_ft_val = max(0.5, min(3.5, float(spec.get("ft_value", 1.75))))
+    c_bank_val = max(0.0, min(0.5, float(spec.get("bank_value", 0.10))))
+    c_use_cal = bool(spec.get("use_calibration", True))
+    c_auto_chips = bool(spec.get("auto_chips")) and not bool(c_chip_plan)
+
+    eval_pool = vortex_agent.calibrate_pool(pool, enabled=c_use_cal) if c_use_cal else pool
+    eval_pby = {p["id"]: p for p in eval_pool}
+    if c_use_cal:
+        base = _planner_path(eval_pool, ids, bank, ft, sale_prices, empty, "Baseline", "Hold current squad; roll free transfers where the model finds no legal edge.", "baseline", horizon, counted_policy=False)
+
     with _RANK_LOCK:
         _samples = dict(RANK_SAMPLES)
-    _eo_info = vortex_agent.build_eo_map(pool, _samples)
-    paths=[base]; prior_in=set(); seen={(tuple(base["final_ids"]),tuple((w["gw"],tuple()) for w in base["weeks"]))}
-    for index,(label,objective,max_hits,min_xm,width,rmode,sh) in enumerate([] if data.get("baseline_only") else specs):
-        def report_week(completed):
-            if report:
-                fraction = (index + completed / horizon) / len(specs)
-                report(15 + int(80 * fraction), f"{label} · {completed}/{horizon} gameweeks checked")
-        report_week(0)
-        is_custom = label.startswith("Custom")
-        step_banned = (prior_in | banned_user_ids) if label.startswith("Alternative") else (banned_user_ids or None)
-        plan=transfer_plan(pool,ids,bank,horizon,ft,max_hits,width,sale_prices=sale_prices,banned_ids=step_banned,locked_ids=(locked_ids or None),min_xmins=min_xm,on_week=report_week if report else None,rank_mode=rmode,eo_map=_eo_info["eo"],search_horizon=sh,**(c_kwargs if is_custom else {}))
-        if plan.get("error"):
-            plan={"moves":[],"final_ids":ids}
-        path=_planner_path(pool,ids,bank,ft,sale_prices,plan,label,objective,"safe" if label.startswith("Safe") else ("upside" if label.startswith("Upside") else "balanced"),horizon,chip_plan=(c_chip_plan if is_custom else None))
-        if not is_custom:
-            for step in path["recommendations"]:
-                prior_in.update(int(m["in_id"]) for m in step.get("transfers",[]))
-        signature=(tuple(path["final_ids"]),tuple((w["gw"],tuple((m["out_id"],m["in_id"]) for m in w["transfers"])) for w in path["weeks"]))
-        if signature in seen:
-            path["objective"] += " This route currently resolves to the same legal hold/transfer schedule; refresh near deadline for new information."
-        seen.add(signature); paths.append(path)
+    _eo_info = vortex_agent.build_eo_map(eval_pool, _samples)
+    def report_ev_week(completed):
+        if report:
+            report(15 + int(75 * completed / max(1, horizon)), f"Evaluating multi-GW stochastic EV routes · {completed}/{horizon} GWs")
+    report_ev_week(0)
+
+    if c_auto_chips:
+        ev_res = vortex_agent.plan_with_auto_chips(
+            decision_pool(eval_pool, range(horizon), required=ids),
+            ids, bank, horizon=horizon, ft_start=ft, max_hits=c_hits,
+            used=data.get("used"), sale_prices=sale_prices,
+            banned_ids=(banned_user_ids or None), locked_ids=(locked_ids or None),
+            min_xmins=c_xm, on_week=report_ev_week if report else None,
+            rank_mode=c_rmode, eo_map=_eo_info["eo"], gamma=c_gamma,
+            search_horizon=c_sh, hit_cost=c_hit_cost,
+            avoid_team_ids=c_kwargs.get("avoid_team_ids"),
+            force_sell_ids=c_kwargs.get("force_sell_ids"),
+            forced_moves=c_kwargs.get("forced_moves"),
+            disruption_prob=c_disruption, ft_value=c_ft_val, bank_value=c_bank_val,
+            top_k=3,
+        )
+    else:
+        ev_res = transfer_plan(
+            eval_pool, ids, bank, horizon, ft, c_hits, 64,
+            sale_prices=sale_prices,
+            banned_ids=(banned_user_ids or None),
+            locked_ids=(locked_ids or None),
+            min_xmins=c_xm,
+            on_week=report_ev_week if report else None,
+            rank_mode=c_rmode,
+            eo_map=_eo_info["eo"],
+            search_horizon=c_sh,
+            ev_mode=True,
+            top_k=4,
+            disruption_prob=c_disruption,
+            ft_value=c_ft_val,
+            bank_value=c_bank_val,
+            **c_kwargs,
+        )
+    raw_plans = ev_res.get("top_plans") or ([ev_res] if not ev_res.get("error") else [{"moves": [], "final_ids": ids}])
+    plan_style = "safe" if c_rmode == "protect" else ("upside" if c_rmode == "chase" else "balanced")
+    objective_desc = (
+        f"Stochastic EV ({c_rmode}) · {'DefCon+EB+GC Calibrated' if c_use_cal else 'Raw xPts'} · "
+        f"disrupt={int(round(c_disruption * 100))}% · FT={c_ft_val:g}x · {c_sh}-GW horizon."
+    )
+    plan_paths = []
+    for idx, raw_p in enumerate(raw_plans[:3]):
+        eff_cp = raw_p.get("chip_plan") if isinstance(raw_p.get("chip_plan"), dict) else c_chip_plan
+        path = _planner_path(
+            eval_pool, ids, bank, ft, sale_prices, raw_p, f"Plan {idx + 1}", objective_desc,
+            plan_style, horizon, chip_plan=eff_cp,
+        )
+        path["decayed_objective"] = raw_p.get("decayed_objective")
+        path["chip_plan"] = dict(eff_cp or {})
+        for row, b in zip(path["weeks"], base["weeks"]):
+            delta = round(row["score_net"] - b["score_net"], 2)
+            row["cum_vs_hold"] = delta
+            row["delta_baseline"] = delta
+        plan_paths.append(path)
+
+    horizon_mcs = vortex_agent.evaluate_horizon_scenarios(
+        eval_pool, plan_paths, base["weeks"], horizon=horizon, n_scen=160, disruption_prob=c_disruption,
+    )
+    for p, hmc in zip(plan_paths, horizon_mcs):
+        p["horizon_mc"] = hmc
+        p["horizon_std"] = hmc["std"]
+
+    def _plan_sort_key(p):
+        hmc = p.get("horizon_mc") or {}
+        hs = float(p.get("horizon_score") or 0.0)
+        if c_rmode == "protect":
+            return (round(hs + 0.12 * float(hmc.get("cvar20") or hs), 2), float(p.get("decayed_objective") or 0.0))
+        if c_rmode == "chase":
+            return (round(hs + 0.08 * float(hmc.get("p90") or hs), 2), float(p.get("decayed_objective") or 0.0))
+        return (round(hs, 2), float(p.get("decayed_objective") or 0.0))
+
+    plan_paths.sort(key=_plan_sort_key, reverse=True)
+    best_h = max((p["horizon_score"] for p in plan_paths), default=base["horizon_score"])
+    for idx, p in enumerate(plan_paths):
+        rank_num = idx + 1
+        p["id"] = f"plan-{rank_num}"
+        p["label"] = f"Plan {rank_num}"
+        p["plan_code"] = f"PLAN_{rank_num:02d}"
+        p["plan_rank"] = rank_num
+        p["is_top_plan"] = True
+        p["delta_best"] = round(p["horizon_score"] - best_h, 2)
+    paths = [base] + plan_paths
     if report:
-        report(97, "Preparing counterfactual diagnostics and Monte Carlo simulation")
-    candidates=sorted(pool,key=lambda p:(p.get("horizon_xpts",0),p.get("xmins",0)),reverse=True)
+        report(96, "Preparing multi-plan comparison and simulations")
+    candidates = sorted(eval_pool, key=lambda p: (p.get("horizon_xpts", 0), p.get("xmins", 0)), reverse=True)
     for path in paths:
-        cf = vortex_agent.evaluate_path_counterfactuals(pool, ids, bank, ft, sale_prices, path['weeks'], base['weeks'])
+        cf = vortex_agent.evaluate_path_counterfactuals(eval_pool, ids, bank, ft, sale_prices, path['weeks'], base['weeks'])
         path['reversals'] = cf['reversals']
         path['active_gw_pct'] = cf['active_gw_pct']
         path['total_decision_value'] = cf['total_decision_value']
-        path['delta_baseline']=round(path['horizon_score']-base['horizon_score'],2)
+        path['delta_baseline'] = round(path['horizon_score'] - base['horizon_score'], 2)
         if path.get('weeks'):
             w0 = path['weeks'][0]
             st_ids = {int(x['id']) for x in w0.get('starters', [])}
             bn_ids = {int(x['id']) for x in w0.get('bench', [])}
             cap_id = int(w0.get('captain_id') or 0)
             vice_id = int(w0.get('vice_id') or 0)
-            st_objs = [pby[i] for i in st_ids if i in pby]
-            bn_objs = [pby[i] for i in bn_ids if i in pby]
-            path['mc_gw1'] = vortex_agent.simulate_lineup(st_objs, pby.get(cap_id), pby.get(vice_id), wi=0, n=500, bench=bn_objs)
-            mc_std = float((path['mc_gw1'] or {}).get('std') or 0.0)
-            wk_vars = []
-            for wi_idx, wk in enumerate(path['weeks']):
-                st_ids_w = [int(x['id']) for x in wk.get('starters', [])]
-                cap_w = int(wk.get('captain_id') or 0)
-                w_var = 0.0
-                for pid_w in st_ids_w:
-                    p_obj = pby.get(pid_w)
-                    wks_p = (p_obj.get('weeks') or []) if p_obj else []
-                    xp_w = float(wks_p[wi_idx].get('xpts') or 0.0) if wi_idx < len(wks_p) and wks_p[wi_idx].get('xpts') is not None else 0.0
-                    mult_w = 2.0 if pid_w == cap_w else 1.0
-                    w_var += (mult_w ** 2) * max(0.25, xp_w * 1.85)
-                wk_vars.append(w_var)
-            v0 = wk_vars[0] if wk_vars else 1.0
-            scale = (mc_std ** 2) / max(1.0, v0) if mc_std > 0 else 1.0
-            path['horizon_std'] = round(math.sqrt(max(0.0, sum(wk_vars) * scale)), 1)
-    prem_comp = {} if data.get("baseline_only") else vortex_agent.compare_premium_strategies(pool, ids, bank, horizon=horizon, ft_start=ft, max_hits=1, sale_prices=sale_prices, eo_map=_eo_info["eo"])
-    return {"ok":True,"solver_revision":"vortex-counted-v2","gw":gw,"horizon":horizon,"eo_source":_eo_info["source"],"eo_map":{str(k):round(v*100,1) for k,v in _eo_info["eo"].items()},"premium_comparison":prem_comp,"ft_valuation_schedule":{"1":2.5,"2":2.0,"3":1.5,"4":1.0,"5":0.0,"gamma":0.90},"model":{"name":XPTS_MODEL,"method":"Multi-period counted-XI + probabilistic autosubs, dynamic FT option pricing (gamma=0.90), counterfactual same-state Roll diagnostics, EO/rank objective, and correlated Monte Carlo path evaluation.","rank_goal":f"Points improvement versus same-state counterfactual roll & static hold (EO source: {_eo_info['source']}).","limits":"Joint chip scheduling available in Chips tab.","source":source_info},"paths":paths,"candidates":[_planner_player_view(p) for p in candidates]}
+            st_objs = [eval_pby[i] for i in st_ids if i in eval_pby]
+            bn_objs = [eval_pby[i] for i in bn_ids if i in eval_pby]
+            path['mc_gw1'] = vortex_agent.simulate_lineup(st_objs, eval_pby.get(cap_id), eval_pby.get(vice_id), wi=0, n=400, bench=bn_objs)
+            if path.get('horizon_std') is None:
+                mc_std = float((path['mc_gw1'] or {}).get('std') or 0.0)
+                wk_vars = []
+                for wi_idx, wk in enumerate(path['weeks']):
+                    st_ids_w = [int(x['id']) for x in wk.get('starters', [])]
+                    cap_w = int(wk.get('captain_id') or 0)
+                    w_var = 0.0
+                    for pid_w in st_ids_w:
+                        p_obj = eval_pby.get(pid_w)
+                        wks_p = (p_obj.get('weeks') or []) if p_obj else []
+                        xp_w = float(wks_p[wi_idx].get('xpts') or 0.0) if wi_idx < len(wks_p) and wks_p[wi_idx].get('xpts') is not None else 0.0
+                        mult_w = 2.0 if pid_w == cap_w else 1.0
+                        w_var += (mult_w ** 2) * max(0.25, xp_w * 1.85)
+                    wk_vars.append(w_var)
+                v0 = wk_vars[0] if wk_vars else 1.0
+                scale = (mc_std ** 2) / max(1.0, v0) if mc_std > 0 else 1.0
+                path['horizon_std'] = round(math.sqrt(max(0.0, sum(wk_vars) * scale)), 1)
+    top_rec = plan_paths[0] if plan_paths else base
+    rec_gw0_moves = top_rec["weeks"][0]["transfers"] if top_rec.get("weeks") else []
+    ev_decision = {
+        "verdict": "TRANSFER" if rec_gw0_moves else "ROLL",
+        "explanation": objective_desc,
+    }
+    return {
+        "ok": True,
+        "solver_revision": "vortex-counted-v2",
+        "solver_mode": "ev",
+        "recommended_path_id": top_rec["id"],
+        "decision": ev_decision,
+        "gw": gw,
+        "horizon": horizon,
+        "eo_source": _eo_info["source"],
+        "eo_map": {str(k): round(v * 100, 1) for k, v in _eo_info["eo"].items()},
+        "premium_comparison": {},
+        "ft_valuation_schedule": {
+            "1": round(c_ft_val * 1.35, 2), "2": round(c_ft_val * 1.1, 2),
+            "3": round(c_ft_val * 0.85, 2), "4": round(c_ft_val * 0.55, 2),
+            "5": 0.0, "gamma": c_gamma, "disruption_prob": c_disruption, "bank_value": c_bank_val,
+        },
+        "model": {
+            "name": XPTS_MODEL,
+            "method": "Stochastic multi-period EV (4-regime minutes dist, Empirical Bayes + DefCon + Poisson GC + Bonus calibration, two-stage recourse, and CRN horizon Monte Carlo).",
+            "rank_goal": f"Net EV gain across {c_sh}-GW active search horizon (EO source: {_eo_info['source']}).",
+            "limits": "Supports pinned or auto-optimal half-season chip timing.",
+            "calibrated": c_use_cal,
+            "source": source_info,
+        },
+        "paths": paths,
+        "candidates": [_planner_player_view(p) for p in candidates],
+    }
 
 
 def _chip_half(gw: int) -> int:
@@ -3422,8 +3524,43 @@ function tpOptimizationPanel() {
   return '<div class="card tpOptimize"><div><h2>Optimization</h2><p class="tiny">'
     + description + '</p></div>' + action + '</div>';
 }
+function _tpApplyResult(body, data, notice='Team Planner paths ready', fromSelectedWeek=false) {
+  if(data.solver_revision!=='vortex-counted-v2')throw Error('The server is running an older Solver. Refresh the application and run Solve again.');
+  const oldDraft = tpSaved();
+  const saved = +oldDraft.gw===+data.gw ? oldDraft : {};
+  const paths = data.paths || [];
+  const customPath = body.custom_solver ? paths.find(x => x.id === 'custom-solver') : null;
+  const selected = body.baseline_only ? 'baseline' : (data.recommended_path_id || (customPath ? customPath.id : (data.paths||[]).slice().sort((a,b)=>b.horizon_score-a.horizon_score)[0]?.id));
+  const weekCount = paths[0]?.weeks?.length || 1;
+  state.teamPlanner = {
+    data, draftKey:tpDraftKey(), selected:paths.some(p => p.id === selected) ? selected : 'baseline',
+    wi:fromSelectedWeek ? 0 : Math.max(0, Math.min(weekCount - 1, +saved.wi || 0)),
+    visible:Math.max(paths.length, +saved.visible || 6), manual:body.baseline_only?(saved.manual||{}):{},
+    undo:[], redo:[], q:'', pos:'ALL', team:'ALL', replaceOutId:0
+  };
+  if(!state.tpTab)state.tpTab='planner';
+  if(body.custom_solver)state.tpTab='planner';
+  tpSave();
+  if ($('#planner').classList.contains('active') && !body.baseline_only) toast(notice);
+}
 async function tpFetch(body, notice='Team Planner paths ready', fromSelectedWeek=false) {
   if (state.tpRun) return;
+  if (body && body.baseline_only) {
+    if (state.tpWorkspaceLoading) return;
+    state.tpWorkspaceLoading = true;
+    state.tpError = '';
+    try {
+      const payload = {...body, decision_engine:'vortex-counted-v2'};
+      const data = await api('/api/planner-paths', {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify(payload), timeout:90000});
+      _tpApplyResult(payload, data, notice, fromSelectedWeek);
+    } catch (error) {
+      state.tpError = 'Could not load Optimize workspace: ' + error.message;
+    } finally {
+      state.tpWorkspaceLoading = false;
+      renderPlanner();
+    }
+    return;
+  }
   const run = {percent:0, message:'Starting analysis'};
   state.tpRun = run;
   state.tpError = '';
@@ -3455,23 +3592,7 @@ async function tpFetch(body, notice='Team Planner paths ready', fromSelectedWeek
     await new Promise(resolve => setTimeout(resolve, 450));
 
     const data = status.result;
-    if(data.solver_revision!=='vortex-counted-v2')throw Error('The server is running an older Solver. Refresh the application and run Solve again.');
-    const oldDraft = tpSaved();
-    const saved = +oldDraft.gw===+data.gw ? oldDraft : {};
-    const paths = data.paths || [];
-    const customPath = body.custom_solver ? paths.find(x => x.id === 'custom-solver') : null;
-    const selected = body.baseline_only ? 'baseline' : (data.recommended_path_id || (customPath ? customPath.id : (data.paths||[]).slice().sort((a,b)=>b.horizon_score-a.horizon_score)[0]?.id));
-    const weekCount = paths[0]?.weeks?.length || 1;
-    state.teamPlanner = {
-      data, draftKey:tpDraftKey(), selected:paths.some(p => p.id === selected) ? selected : 'baseline',
-      wi:fromSelectedWeek ? 0 : Math.max(0, Math.min(weekCount - 1, +saved.wi || 0)),
-      visible:Math.max(paths.length, +saved.visible || 6), manual:body.baseline_only?(saved.manual||{}):{},
-      undo:[], redo:[], q:'', pos:'ALL', team:'ALL', replaceOutId:0
-    };
-    if(!state.tpTab)state.tpTab='planner';
-    if(body.custom_solver)state.tpTab='planner';
-    tpSave();
-    if ($('#planner').classList.contains('active')) toast(notice);
+    _tpApplyResult(body, data, notice, fromSelectedWeek);
   } catch (error) {
     state.tpError = 'Analysis could not finish; any previous plan is unchanged, not a new recommendation. ' + error.message;
   } finally {

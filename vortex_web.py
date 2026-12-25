@@ -605,9 +605,9 @@ function insXp(p,n){return horizonXP(p,n)}
         '<link rel="preconnect" href="https://fonts.googleapis.com">'
         '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
         '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">'
-        '<link rel="stylesheet" href="/design-system.css?v=33">'
+        '<link rel="stylesheet" href="/design-system.css?v=35">'
         '<script src="/enhancements.js?v=27" defer></script>'
-        '<script src="/optimize_tab.js?v=6" defer></script>'
+        '<script src="/optimize_tab.js?v=8" defer></script>'
     )
     if '</head>' in page and '/design-system.css' not in page:
         page = page.replace('</head>', ui_head + '</head>', 1)

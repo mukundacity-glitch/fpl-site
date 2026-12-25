@@ -905,10 +905,10 @@ body:has(#pitch.active) header.top:has(.vxBrand) {
   box-shadow: none !important;
 }
 
-.vx-workspace-title,
-.vx-top-fdr-title,
-html[data-theme="light"] .vx-workspace-title,
-html[data-theme="light"] .vx-top-fdr-title {
+.vx-workspace-title:not([hidden]),
+.vx-top-fdr-title:not([hidden]),
+html[data-theme="light"] .vx-workspace-title:not([hidden]),
+html[data-theme="light"] .vx-top-fdr-title:not([hidden]) {
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
@@ -939,7 +939,11 @@ html[data-theme="light"] .vx-top-fdr-title {
 }
 
 .vx-workspace-title[hidden],
-.vx-top-fdr-title[hidden] {
+.vx-top-fdr-title[hidden],
+html[data-theme="light"] .vx-workspace-title[hidden],
+html[data-theme="light"] .vx-top-fdr-title[hidden],
+body:not(:has(#fixtureinsights.active)) .vx-top-fdr-title,
+html[data-theme="light"] body:not(:has(#fixtureinsights.active)) .vx-top-fdr-title {
   display: none !important;
 }
 
@@ -17452,4 +17456,546 @@ html[data-theme="light"] #planner .vx-solver-bar-fill {
     padding: 13px;
   }
 }
+
+/* ==========================================================================
+   SOLVER TAB — MULTI-PLAN COMPARE GRAPHIC & DRAFT SAVING
+   ========================================================================== */
+#planner .tp-solver-adv {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: rgba(15, 23, 42, 0.45);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+}
+
+html[data-theme="light"] #planner .tp-solver-adv {
+  background: #F8FAFC;
+  border-color: rgba(15, 23, 42, 0.12);
+}
+
+#planner .tp-solver-pane:has(.tp-solve-compare) {
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+#planner .tp-solver-pane:has(.tp-solve-compare) > .tp-pane-scroll {
+  flex: 0 0 auto;
+  max-height: 140px;
+}
+
+#planner .tp-solve-compare {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+  padding: 10px;
+  border-radius: 12px;
+  background: rgba(10, 16, 30, 0.72);
+  border: 1px solid rgba(56, 189, 248, 0.24);
+  flex: 1 0 auto;
+  min-height: 290px;
+}
+
+html[data-theme="light"] #planner .tp-solve-compare {
+  background: #F8FAFC;
+  border-color: rgba(2, 132, 199, 0.24);
+}
+
+#planner .tp-cmp-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+#planner .tp-cmp-bar-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+}
+
+#planner .tp-cmp-bar-title strong {
+  font-size: 13px;
+  font-weight: 850;
+  letter-spacing: 0.02em;
+  color: #F8FAFC;
+}
+
+html[data-theme="light"] #planner .tp-cmp-bar-title strong {
+  color: #0F172A;
+}
+
+#planner .tp-cmp-bar-title span {
+  font-size: 11px;
+  color: #94A3B8;
+}
+
+html[data-theme="light"] #planner .tp-cmp-bar-title span {
+  color: #475569;
+}
+
+#planner .tp-cmp-scroll {
+  width: 100%;
+  overflow-x: auto;
+  overflow-y: auto;
+  max-height: 440px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  scrollbar-width: thin;
+}
+
+html[data-theme="light"] #planner .tp-cmp-scroll {
+  border-color: rgba(15, 23, 42, 0.12);
+}
+
+#planner .tp-cmp-table {
+  width: 100%;
+  min-width: 560px;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 12px;
+}
+
+#planner .tp-cmp-table th,
+#planner .tp-cmp-table td {
+  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+  border-right: 1px solid rgba(148, 163, 184, 0.12);
+  vertical-align: top;
+}
+
+html[data-theme="light"] #planner .tp-cmp-table th,
+html[data-theme="light"] #planner .tp-cmp-table td {
+  border-bottom-color: rgba(15, 23, 42, 0.1);
+  border-right-color: rgba(15, 23, 42, 0.08);
+}
+
+#planner .tp-cmp-gwcol {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  width: 78px;
+  min-width: 78px;
+  padding: 9px 8px;
+  background: #0F172A;
+  color: #E2E8F0;
+  text-align: left;
+  font-weight: 800;
+}
+
+html[data-theme="light"] #planner .tp-cmp-gwcol {
+  background: #F1F5F9;
+  color: #0F172A;
+}
+
+#planner .tp-cmp-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: #111A2E;
+  text-align: left;
+}
+
+html[data-theme="light"] #planner .tp-cmp-table thead th {
+  background: #FFFFFF;
+}
+
+#planner .tp-cmp-corner {
+  z-index: 4 !important;
+  font-size: 13px;
+  font-weight: 850;
+  vertical-align: middle !important;
+  color: #F8FAFC;
+}
+
+html[data-theme="light"] #planner .tp-cmp-corner {
+  color: #0F172A;
+}
+
+#planner .tp-cmp-plancol {
+  min-width: 170px;
+  padding: 10px 10px 9px;
+}
+
+#planner .tp-cmp-plancol.is-active-plan {
+  background: rgba(29, 111, 226, 0.12) !important;
+  box-shadow: inset 0 2px 0 #38BDF8;
+}
+
+html[data-theme="light"] #planner .tp-cmp-plancol.is-active-plan {
+  background: #EFF6FF !important;
+  box-shadow: inset 0 2px 0 #1D6FE2;
+}
+
+#planner .tp-cmp-phead {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+#planner .tp-cmp-ptitle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 850;
+  color: #F8FAFC;
+}
+
+html[data-theme="light"] #planner .tp-cmp-ptitle {
+  color: #0F172A;
+}
+
+#planner .tp-cmp-saved-tag {
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.18);
+  color: #34D399;
+}
+
+html[data-theme="light"] #planner .tp-cmp-saved-tag {
+  background: #DCFCE7;
+  color: #15803D;
+}
+
+#planner .tp-cmp-meta-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+#planner .tp-cmp-code {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: #94A3B8;
+}
+
+#planner .tp-cmp-badge {
+  font-size: 9.5px;
+  font-weight: 850;
+  letter-spacing: 0.04em;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: rgba(16, 185, 129, 0.16);
+  color: #34D399;
+  border: 1px solid rgba(16, 185, 129, 0.32);
+}
+
+html[data-theme="light"] #planner .tp-cmp-badge {
+  background: #ECFDF5;
+  color: #047857;
+  border-color: rgba(4, 120, 87, 0.28);
+}
+
+#planner .tp-cmp-score-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+#planner .tp-cmp-score-row strong {
+  font-size: 20px;
+  font-weight: 900;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+  color: #F8FAFC;
+}
+
+html[data-theme="light"] #planner .tp-cmp-score-row strong {
+  color: #0F172A;
+}
+
+#planner .tp-cmp-delta {
+  font-size: 12px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+#planner .tp-cmp-delta.is-zero { color: #94A3B8; }
+#planner .tp-cmp-delta.is-pos { color: #34D399; }
+#planner .tp-cmp-delta.is-neg { color: #FB7185; }
+
+html[data-theme="light"] #planner .tp-cmp-delta.is-pos { color: #059669; }
+html[data-theme="light"] #planner .tp-cmp-delta.is-neg { color: #E11D48; }
+
+#planner .tp-cmp-score-sub {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #94A3B8;
+}
+
+#planner .tp-cmp-dist-sub {
+  font-size: 10px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #38BDF8;
+}
+
+html[data-theme="light"] #planner .tp-cmp-dist-sub {
+  color: #0369A1;
+}
+
+#planner .tp-cmp-chip-tag {
+  font-size: 9.5px;
+  font-weight: 850;
+  letter-spacing: 0.04em;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: rgba(168, 85, 247, 0.18);
+  color: #D8B4FE;
+  border: 1px solid rgba(168, 85, 247, 0.34);
+}
+
+html[data-theme="light"] #planner .tp-cmp-chip-tag {
+  background: #F3E8FF;
+  color: #7E22CE;
+  border-color: rgba(126, 34, 206, 0.28);
+}
+
+#planner .tp-cmp-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 4px;
+}
+
+#planner .tp-cmp-btn-cur,
+#planner .tp-cmp-btn-dft {
+  appearance: none;
+  border-radius: 7px;
+  padding: 5px 8px;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
+}
+
+#planner .tp-cmp-btn-cur {
+  width: 100%;
+  background: linear-gradient(180deg, #1D6FE2 0%, #1558B8 100%);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  color: #FFFFFF;
+}
+
+#planner .tp-cmp-btn-cur:hover {
+  filter: brightness(1.08);
+}
+
+#planner .tp-cmp-draft-split {
+  display: flex;
+  align-items: stretch;
+  gap: 3px;
+}
+
+#planner .tp-cmp-btn-dft {
+  flex: 1 1 auto;
+  text-align: center;
+  background: rgba(30, 41, 59, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  color: #E2E8F0;
+}
+
+html[data-theme="light"] #planner .tp-cmp-btn-dft {
+  background: #F1F5F9;
+  border-color: rgba(15, 23, 42, 0.18);
+  color: #0F172A;
+}
+
+#planner .tp-cmp-btn-dft:hover {
+  border-color: #38BDF8;
+}
+
+#planner .tp-cmp-slot-sel {
+  width: 28px;
+  flex: 0 0 28px;
+  border-radius: 7px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(30, 41, 59, 0.9);
+  color: #E2E8F0;
+  font-size: 11px;
+  font-weight: 800;
+  text-align: center;
+  cursor: pointer;
+}
+
+html[data-theme="light"] #planner .tp-cmp-slot-sel {
+  background: #F1F5F9;
+  border-color: rgba(15, 23, 42, 0.18);
+  color: #0F172A;
+}
+
+#planner .tp-cmp-gwtag {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+}
+
+#planner .tp-cmp-live {
+  font-style: normal;
+  align-self: flex-start;
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(244, 63, 94, 0.2);
+  color: #FDA4AF;
+  border: 1px solid rgba(244, 63, 94, 0.42);
+}
+
+html[data-theme="light"] #planner .tp-cmp-live {
+  background: #FFE4E6;
+  color: #BE123C;
+  border-color: rgba(190, 18, 60, 0.3);
+}
+
+#planner .tp-cmp-cell {
+  padding: 8px 10px;
+  cursor: pointer;
+  background: rgba(15, 23, 42, 0.48);
+  transition: background 0.14s ease, box-shadow 0.14s ease;
+}
+
+html[data-theme="light"] #planner .tp-cmp-cell {
+  background: #FFFFFF;
+}
+
+#planner .tp-cmp-cell:hover {
+  background: rgba(29, 111, 226, 0.12);
+}
+
+html[data-theme="light"] #planner .tp-cmp-cell:hover {
+  background: #F1F5F9;
+}
+
+#planner .tp-cmp-cell.is-selected {
+  background: rgba(29, 111, 226, 0.18) !important;
+  box-shadow: inset 0 0 0 1.5px #38BDF8;
+}
+
+html[data-theme="light"] #planner .tp-cmp-cell.is-selected {
+  background: #DBEAFE !important;
+  box-shadow: inset 0 0 0 1.5px #1D6FE2;
+}
+
+#planner .tp-cmp-cell-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  margin-bottom: 5px;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #94A3B8;
+}
+
+html[data-theme="light"] #planner .tp-cmp-cell-top {
+  color: #475569;
+}
+
+#planner .tp-cmp-ft {
+  color: #E2E8F0;
+}
+
+html[data-theme="light"] #planner .tp-cmp-ft {
+  color: #0F172A;
+}
+
+#planner .tp-cmp-gwxp {
+  font-variant-numeric: tabular-nums;
+  color: #38BDF8;
+}
+
+html[data-theme="light"] #planner .tp-cmp-gwxp {
+  color: #0369A1;
+}
+
+#planner .tp-cmp-chip-pill,
+#planner .tp-cmp-hit-pill {
+  display: inline-block;
+  margin: 0 4px 4px 0;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 9.5px;
+  font-weight: 900;
+}
+
+#planner .tp-cmp-chip-pill {
+  background: rgba(168, 85, 247, 0.22);
+  color: #D8B4FE;
+}
+
+#planner .tp-cmp-hit-pill {
+  background: rgba(244, 63, 94, 0.2);
+  color: #FDA4AF;
+}
+
+#planner .tp-cmp-moves {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+#planner .tp-cmp-move {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  font-weight: 750;
+  line-height: 1.25;
+}
+
+#planner .tp-cmp-out {
+  color: #FDA4AF;
+}
+
+html[data-theme="light"] #planner .tp-cmp-out {
+  color: #BE123C;
+}
+
+#planner .tp-cmp-arrows {
+  color: #64748B;
+  font-weight: 900;
+}
+
+#planner .tp-cmp-in {
+  color: #34D399;
+}
+
+html[data-theme="light"] #planner .tp-cmp-in {
+  color: #047857;
+}
+
+#planner .tp-cmp-hold {
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #64748B;
+  padding-top: 2px;
+}
+
+#planner .tp-cmp-hold.is-roll {
+  color: #FBBF24;
+}
+
+html[data-theme="light"] #planner .tp-cmp-hold.is-roll {
+  color: #B45309;
+}
+
+#planner .tp-cmp-hold.is-chip {
+  color: #C084FC;
+}
+
 
