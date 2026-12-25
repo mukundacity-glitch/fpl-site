@@ -73,8 +73,61 @@ class CurrentSolver(unittest.TestCase):
         self.assertIn("decision_engine:'vortex-counted-v2'",html)
         self.assertIn("data.recommended_path_id",html)
         self.assertGreater(len(html),500000)
-    def test_pinned_package_matches(self):
-        self.assertEqual(bridge._verified_engine("a"*40).VERSION,"6.0.0")
+    def test_published_tables_do_not_require_engine_pin(self):
+        from datetime import datetime, timezone
+        import gzip, hashlib, json
+        deadline = "2026-12-26T11:00:00Z"
+        tables = {
+            "player_gameweek": [{"player_id": 1, "team_id": 1, "gameweek": 17, "coverage": "complete",
+                                 "gameweek_expected_points": 4.2, "expected_minutes": 82.0,
+                                 "expected_goals": 0.2, "expected_assists": 0.1,
+                                 "p_min_0": 0.05, "p_min_1_59": 0.10, "p_min_60_89": 0.25, "p_min_90": 0.60}],
+            "player_fixture": [{"player_id": 1, "team_id": 1, "gameweek": 17, "fixture_id": 163,
+                                "fixture_expected_points": 4.2, "expected_minutes": 82.0,
+                                "expected_goals": 0.2, "expected_assists": 0.1,
+                                "appearance_probability": 0.95, "sixty_minute_probability": 0.85,
+                                "appearance_points": 1.9, "goal_points": 0.8, "assist_points": 0.3,
+                                "clean_sheet_points": 0.2, "save_points": 0.0, "bonus_points": 0.2,
+                                "defcon_points": 0.1, "negative_event_deductions": -0.05,
+                                "player_clean_sheet_probability": 0.27}],
+            "team_fixture": [{"fixture_id": 163, "gameweek": 17, "home_team_id": 1, "away_team_id": 2,
+                              "kickoff_time": "2026-12-26T15:00:00Z",
+                              "model_lambda_home": 1.4, "model_lambda_away": 1.1,
+                              "attack_fdr_home": 2.5, "defence_fdr_home": 3.1, "overall_fdr_home": 2.8,
+                              "attack_fdr_away": 3.4, "defence_fdr_away": 2.7, "overall_fdr_away": 3.05,
+                              "home_clean_sheet_probability": 0.33, "away_clean_sheet_probability": 0.25,
+                              "home_win_probability": 0.45, "draw_probability": 0.27, "away_win_probability": 0.28}],
+        }
+        doc = {"metadata": {"scope": "fresh_draft_forecast_no_model_promotion", "season": "2026-27",
+                            "start_gameweek": 17, "through_gameweek": 38,
+                            "calculated_at": "2026-12-25T14:34:06.926661+00:00", "target_deadline": deadline,
+                            "provider_commit": "7d8f6d2029b9214e6f3009a0c12f40b45f716dac",
+                            "selected_math": {"player_forecast": "VORTEX-V3"},
+                            "official_source_sha256": {"bootstrap-static/": "a"*64},
+                            "settled_history_gameweeks": list(range(1, 17))},
+               "tables": tables}
+        raw = json.dumps(doc, separators=(",", ":")).encode()
+        receipt = {"schema_version": 1, "scope": "verified_live_draft_no_consumer_activation",
+                   "forecast_sha256": hashlib.sha256(raw).hexdigest(), "season": "2026-27",
+                   "start_gameweek": 17, "through_gameweek": 38,
+                   "calculated_at": doc["metadata"]["calculated_at"], "target_deadline": deadline,
+                   "provider_commit": doc["metadata"]["provider_commit"],
+                   "engine_commit": "a76a415d91d087a77c656cf3ba59ff39dd625295",
+                   "source_sha256": doc["metadata"]["official_source_sha256"],
+                   "selected_math": doc["metadata"]["selected_math"],
+                   "rows": {k: len(v) for k, v in tables.items()}}
+        bootstrap = {"events": [{"id": 1, "deadline_time": "2026-08-15T10:00:00Z"},
+                                {"id": 17, "deadline_time": deadline}],
+                     "teams": [{"id": 1, "code": 3}, {"id": 2, "code": 7}],
+                     "elements": [{"id": 1, "code": 11, "team": 1, "element_type": 1, "status": "a"}]}
+        fixtures = [{"id": 163, "event": 17, "team_h": 1, "team_a": 2,
+                     "kickoff_time": "2026-12-26T15:00:00Z", "started": False, "finished": False}]
+        edition = bridge.open_candidate(forecast=gzip.compress(raw), forecast_receipt=receipt,
+                                        source_ref="d"*40, bootstrap=bootstrap, fixtures=fixtures,
+                                        now=datetime(2026, 12, 25, 15, 30, tzinfo=timezone.utc))
+        row = edition.project(1, 17)
+        self.assertIsNotNone(row["xpts"])
+        self.assertEqual(row["coverage"], "complete")
     @unittest.skipUnless(os.environ.get("VORTEX_TEST_FIXTURES"),"fixture not provided")
     def test_real_pinned_edition(self):
         root=Path(os.environ["VORTEX_TEST_FIXTURES"])

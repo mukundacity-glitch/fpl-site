@@ -103,3 +103,7 @@ Verify the protected preview after deployment before recording live availability
 ## 2026-12-25 — Port preview math, stale fallback, and Vercel access onto main
 
 Ported the `vercel-python-preview` optimizer math (autosub-aware scoring, joint chips, half-the-rise selling prices, bench-GK gates, continuity, rank/EO, scenarios), never-block aged FPL Data fallback with live official overlays, and allowlisted Vercel project `prj_4a5EcSLCLs7rttuB4hZ3zZMCLOmw` for Preview and Production. `main`'s multi-plan EV solver, draft saving, EV parameters, runtime fallbacks, UI assets, and `vercel.json` `includeFiles` stay in place. Canonical FDR colours are unchanged.
+
+## 2026-12-25 — Serve verified published FPL Data tables on main
+
+Website forecasts now open the SHA-256-verified `MY-FPL-DATA` edition (`current-predictions.json.gz`, `receipt.json`, `scenarios.json`) and read `player_gameweek`, `player_fixture`, `player_horizon`, and `team_fixture` directly. A stale `vortex_math` package pin is no longer required, so Vercel can serve player projections and FDR after `MY-FPL-DATA` auto-updates. Live official injury/status overlays still apply. Aged verified editions and the bundled `data/fdr` export remain available with an explicit stale diagnostic.

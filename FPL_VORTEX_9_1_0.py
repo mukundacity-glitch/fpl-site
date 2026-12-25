@@ -2110,8 +2110,24 @@ async def team_matrix(horizon: int = 10, *, plan_season: bool = False, edition_o
     if plan_season:
         horizon = min(horizon, max(0, 39 - gw))
     horizon=min(horizon,39-gw)
-    edition=edition_override if edition_override is not None else (await asyncio.to_thread(current_team_edition,boot,fx) if tmap else None)
-    fi=fixture_index(fx,tmap,gw,horizon,edition=edition) if tmap else {}
+    edition=edition_override
+    if edition is None and tmap:
+        try:
+            edition=await asyncio.to_thread(current_team_edition,boot,fx)
+        except Exception:
+            edition=None
+        if edition is None:
+            try:
+                import site_fdr
+                edition=await asyncio.to_thread(site_fdr.bundled_team_edition,boot,fx)
+            except Exception:
+                edition=None
+    try:
+        fi=fixture_index(fx,tmap,gw,horizon,edition=edition) if tmap else {}
+    except EditionUnavailable:
+        import site_fdr
+        edition=await asyncio.to_thread(site_fdr.bundled_team_edition,boot,fx)
+        fi=fixture_index(fx,tmap,gw,horizon,edition=edition) if tmap else {}
     advanced_used=0
     teams = []
     for tid, team in sorted(tmap.items(), key=lambda kv: str(kv[1].get("short_name") or "")):
