@@ -6,7 +6,7 @@ decision inputs are filtered or explicitly blocked before calling optimizers.
 from __future__ import annotations
 
 from math import fsum, isfinite
-from vortex_math_bridge import current_candidate, EditionUnavailable, SOURCE_NAME
+from vortex_math_bridge import current_candidate, EditionUnavailable, SOURCE_NAME, overlay_live_availability
 
 
 def available(value):
@@ -51,7 +51,7 @@ def fixture_rows(edition, fixtures, teams, start, horizon):
     return rows
 
 
-def project_window(edition, player_id, team_id, start, horizon, teams, *, minutes_override=None, diagnostic=None):
+def project_window(edition, player_id, team_id, start, horizon, teams, *, minutes_override=None, diagnostic=None, live_player=None):
     """Retain raw canonical precision and distinguish blank from pending."""
     weeks=[]
     for offset in range(horizon):
@@ -77,10 +77,44 @@ def project_window(edition, player_id, team_id, start, horizon, teams, *, minute
                     "def_contrib":model["defcon_points"],"discipline":model["discipline_points"],
                     "p_play":model["appearance_probability"],"cs_prob":model["clean_sheet_probability"],
                     "adjustments_in_xpts":model["adjustments_in_xpts"]}))
-        weeks.append(dict(gw=gw,coverage=rows["coverage"],xpts=rows["xpts"],xmins=rows["xmins"],
+        extra={}
+        published=(getattr(edition, "published_rows", None) or {}).get((player_id, gw)) if edition else None
+        for key in ("minutes_bins","p_min_0","p_min_1_59","p_min_60_89","p_min_90",
+                    "congestion_factor","rest_days","congestion_flags","set_piece_role",
+                    "price_change_signal","p_appear","appearance_probability","sixty_probability",
+                    "sixty_minute_probability"):
+            if published and published.get(key) is not None:
+                extra[key]=published[key]
+            elif key in rows and rows.get(key) is not None:
+                extra[key]=rows[key]
+            elif items and items[0].get(key) is not None:
+                extra[key]=items[0][key]
+        scenarios=None
+        doc=getattr(edition, "scenarios", None) if edition else None
+        if doc and doc.get("start_gameweek")==gw:
+            packed=[]
+            for scenario in doc.get("scenarios") or []:
+                item=(scenario.get("players") or {}).get(str(player_id))
+                if not isinstance(item, dict) or item.get("minutes") is None or item.get("points") is None:
+                    packed=None
+                    break
+                packed.append({"minutes": item["minutes"], "points": item["points"], "weight": scenario["weight"],
+                               "scenario_id": scenario.get("scenario_id")})
+            scenarios=packed
+        week=dict(gw=gw,coverage=rows["coverage"],xpts=rows["xpts"],xmins=rows["xmins"],
             expected_goals=rows["expected_goals"],expected_assists=rows["expected_assists"],fixtures=items,
-            joint_minute_risk_available=False,minute_event_violations=sum(not f["minute_events_coherent"] for f in items),
-            diagnostics=rows.get("diagnostics",[])))
+            joint_minute_risk_available=bool(scenarios),minute_event_violations=sum(not f["minute_events_coherent"] for f in items),
+            diagnostics=rows.get("diagnostics",[]), scenarios=scenarios, **extra)
+        if live_player is not None and minutes_override is None and offset==0:
+            week=overlay_live_availability(week, live_player)
+            items=week.get("fixtures") or items
+            for fixture in items:
+                fixture["minute_events_coherent"]=coherent_minute_events(fixture)
+            week["minute_event_violations"]=sum(not f["minute_events_coherent"] for f in items)
+            week["fixtures"]=items
+            if edition is not None and getattr(edition, "stale_diagnostic", None):
+                week["diagnostics"]=list(week.get("diagnostics") or [])+[edition.stale_diagnostic]
+        weeks.append(week)
     first=weeks[0]
     pending=any(w["coverage"]=="pending" for w in weeks)
     confidences=[f["minutes_confidence"] for f in first["fixtures"]]
@@ -90,17 +124,28 @@ def project_window(edition, player_id, team_id, start, horizon, teams, *, minute
         forecast_coverage="pending" if pending else "complete",forecast_source=SOURCE_NAME,
         xpts_model=SOURCE_NAME,forecast_at=edition.calculated_at if edition else None,
         source_ref=edition.source_ref if edition else None,
-        diagnostics=[d for w in weeks for d in w["diagnostics"]],
+        diagnostics=([edition.stale_diagnostic] if edition is not None and getattr(edition, "stale_diagnostic", None) else [])+[d for w in weeks for d in w["diagnostics"]],
         scenario="manual_minutes" if minutes_override is not None else "canonical",
         original_xpts=first["xpts"],original_xmins=first["xmins"],original_haul=None,original_confidence=None)
 
 
 def decision_ready(player, indices):
     weeks=player.get("weeks",[])
-    return all(0<=i<len(weeks) and weeks[i].get("coverage") in ("complete","blank") and
-               available(weeks[i].get("xpts")) and available(weeks[i].get("xmins")) and
-               weeks[i]["xmins"]>=0 and (weeks[i]["coverage"]!="blank" or
-               (weeks[i]["xpts"]==0 and weeks[i]["xmins"]==0)) for i in indices)
+    for i in indices:
+        if not (0<=i<len(weeks) and weeks[i].get("coverage") in ("complete","blank") and
+                available(weeks[i].get("xpts")) and available(weeks[i].get("xmins")) and
+                weeks[i]["xmins"]>=0 and (weeks[i]["coverage"]!="blank" or
+                (weeks[i]["xpts"]==0 and weeks[i]["xmins"]==0))):
+            return False
+        week=weeks[i]
+        if week.get("coverage")=="blank":
+            continue
+        fixtures=week.get("fixtures") or []
+        if week.get("minute_event_violations"):
+            return False
+        if any(not coherent_minute_events(fixture) for fixture in fixtures):
+            return False
+    return True
 
 
 def decision_pool(pool, indices, *, required=()):
@@ -123,6 +168,6 @@ def decision_pool(pool, indices, *, required=()):
             if code == "HISTORY_PENDING":
                 raise EditionUnavailable("Required gameweek history is unsettled", code=code, source_ref=ref)
     if not eligible or not set(required).issubset(eligible_ids):
-        raise EditionUnavailable("DATA NOTE: Vortex FPL Data predictions unavailable for required players",
+        raise EditionUnavailable("DATA NOTE: FPL Data predictions unavailable for required players",
                                  code="COVERAGE_GAP")
     return eligible
