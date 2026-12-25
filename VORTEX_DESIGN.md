@@ -99,3 +99,7 @@ The authenticated GET /api/hub/metrics endpoint reads the shared planning editio
 checks the current roster, season, deadline and fixture identities. It returns HTTP 503
 if verification fails. Existing V5 calculations and canonical FDR remain independent.
 Verify the protected preview after deployment before recording live availability.
+
+## 2026-12-25 — Port preview math, stale fallback, and Vercel access onto main
+
+Ported the `vercel-python-preview` optimizer math (autosub-aware scoring, joint chips, half-the-rise selling prices, bench-GK gates, continuity, rank/EO, scenarios), never-block aged FPL Data fallback with live official overlays, and allowlisted Vercel project `prj_4a5EcSLCLs7rttuB4hZ3zZMCLOmw` for Preview and Production. `main`'s multi-plan EV solver, draft saving, EV parameters, runtime fallbacks, UI assets, and `vercel.json` `includeFiles` stay in place. Canonical FDR colours are unchanged.

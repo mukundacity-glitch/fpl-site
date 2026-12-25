@@ -361,6 +361,7 @@ def web_html(local_jobs=False):
         """  try{
     let data=await api('/api/player-stats',{timeout:295000,retries:0});
     v.rows=data.players||[];v.meta=data;v.updated=Date.now()/1000;state.playerDb=v.rows;
+    state.forecastDiagnostic=data.stale_diagnostic?.reason||'';state.forecastStale=!!data.stale;
     if(data.matrix){state.teamMatrix=data.matrix;HOME.tm=data.matrix;try{renderTeamMatrix();homeRender()}catch(e){console.warn('Home matrix repaint',e)}}
     v.refreshMessage='';drawPlayerDb();
 """)
@@ -472,6 +473,8 @@ async function ensurePlayerDb(force=false){
    if(!Array.isArray(data.players))throw Error('Verified player data unavailable.');
    state.playerDb=data.players;
    vxPlayersAt=Date.now();
+   state.forecastDiagnostic=data.stale_diagnostic?.reason||'';
+   state.forecastStale=!!data.stale;
    return state.playerDb;
  });
  try{return await vxPlayersRequest}
@@ -730,12 +733,16 @@ def _is_same_origin_post(environ):
 def app(environ, start_response):
     global _history_cache, _history_cached_at
     err = lambda code, msg, extra=(): _error(environ, start_response, code, msg, extra)
-    # Vercel Standard Protection authenticates preview traffic at the edge.
+    # Vercel Standard Protection authenticates allowlisted project traffic at the edge.
     # Do not enable this path on a public deployment or another hosting platform.
-    vercel_preview = (os.environ.get("VERCEL") == "1"
-                      and os.environ.get("VERCEL_ENV") == "preview"
-                      and os.environ.get("VERCEL_PROJECT_ID") == "prj_TnVh4fWpTcoLHSsa3JdVspTMscbU")
-    if not vercel_preview:
+    vercel_projects = {
+        "prj_TnVh4fWpTcoLHSsa3JdVspTMscbU",
+        "prj_4a5EcSLCLs7rttuB4hZ3zZMCLOmw",
+    }
+    vercel_hosted = (os.environ.get("VERCEL") == "1"
+                     and os.environ.get("VERCEL_ENV") in ("preview", "production")
+                     and os.environ.get("VERCEL_PROJECT_ID") in vercel_projects)
+    if not vercel_hosted:
         password = os.environ.get("VORTEX_PREVIEW_PASSWORD", "")
         if len(password) < 24:
             return err(503, "Preview access is not configured.")
@@ -914,13 +921,18 @@ def app(environ, start_response):
                 fixtures = asyncio.run(vortex.fixtures())
                 candidate = current_candidate(boot, fixtures)
                 gw = candidate.gameweek
-                players = [candidate.project(int(p["id"]), gw) for p in boot["elements"]]
+                from vortex_math_bridge import overlay_live_availability
+                players = [overlay_live_availability(candidate.project(int(p["id"]), gw), p) for p in boot["elements"]]
                 team_sides = [r for t in boot["teams"] for r in candidate.team_rows(int(t["id"]), gw)]
-                payload = dict(status="partial" if any(p["coverage"]=="pending" for p in players) else "ok",
+                diagnostic = getattr(candidate, "stale_diagnostic", None)
+                if not isinstance(diagnostic, dict):
+                    diagnostic = None
+                payload = dict(status="stale" if diagnostic else ("partial" if any(p["coverage"]=="pending" for p in players) else "ok"),
                                release_status="candidate_not_production", model=SOURCE_NAME,
                                engine_commit=ENGINE_COMMIT, source_ref=candidate.source_ref,
                                gameweek=gw, calculated_at=candidate.calculated_at,
-                               target_deadline=candidate.deadline, players=players, team_sides=team_sides)
+                               target_deadline=candidate.deadline, players=players, team_sides=team_sides,
+                               stale=bool(diagnostic), stale_diagnostic=diagnostic)
                 return _response(environ, start_response, 200, json.dumps(payload, allow_nan=False).encode())
             except (EditionUnavailable, OSError, RuntimeError, ValueError, KeyError, TypeError, ImportError) as exc:
                 diagnostic = (exc if isinstance(exc, EditionUnavailable) else EditionUnavailable("Candidate unavailable")).diagnostic

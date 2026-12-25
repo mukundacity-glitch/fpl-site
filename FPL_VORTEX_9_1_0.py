@@ -52,11 +52,11 @@ from typing import Any, Iterable
 
 # Pinned, locally bundled MY-FPL-DATA release; no runtime download or model substitution.
 from vortex_math_bridge import SOURCE_NAME, EditionUnavailable, current_team_edition, deadline_gameweek
-from vortex_math_site import current_candidate, fixture_rows, project_window, decision_pool, decision_ready
+from vortex_math_site import current_candidate, fixture_rows, project_window, decision_pool, decision_ready, coherent_minute_events
 from vortex_math._core.player import _f, _clamp
 import vortex_agent
 from team_state import free_transfers_at_deadline, apply_selling_values, pending_transfers
-from decision_optimizer import Policy, sensitivity_search, score_squad, chip_history
+from decision_optimizer import Policy, sensitivity_search, score_squad, chip_history, resolve_sale_price, week_appearance, selling_price
 XPTS_MODEL = SOURCE_NAME
 
 # ------------------------- Android / Colab portable runtime -------------------------
@@ -246,23 +246,49 @@ def current_deadline(boot: dict[str, Any], gw: int) -> str | None:
 # ------------------------- models -------------------------
 
 def price_pressure(player: dict) -> dict[str, Any]:
+    """Live official FPL price and transfer fields always drive the signal."""
     tins = _f(player.get("transfers_in_event"))
     tout = _f(player.get("transfers_out_event"))
-    own = max(0.1, _f(player.get("selected_by_percent"), 0.1))
     net = tins - tout
-    # Relative transfer velocity, deliberately labelled as an estimate.
-    denom = max(2200.0, own * 1250.0)
-    raw = 100 * net / denom
-    score = max(-150.0, min(150.0, raw))
-    if score >= 90: label = "HOT RISE"
-    elif score >= 40: label = "RISE WATCH"
-    elif score <= -90: label = "HOT FALL"
-    elif score <= -40: label = "FALL WATCH"
-    else: label = "STABLE"
+    official_pct = player.get("price_change_percent")
+    projections = player.get("price_change_projections") or []
+    likelihood = None
+    if isinstance(projections, list) and projections:
+        first = projections[0] if isinstance(projections[0], dict) else {}
+        likelihood = first.get("likelihood")
+    signal_label = None
+    if type(official_pct) in (int, float) and math.isfinite(float(official_pct)):
+        score = float(official_pct)
+        source = "Official FPL price_change_percent"
+        calibrated = True
+        if score >= 100: label = "RISE"
+        elif score <= -100: label = "FALL"
+        elif score >= 50: label = "RISE WATCH"
+        elif score <= -50: label = "FALL WATCH"
+        else: label = "STABLE"
+    elif player.get("cost_change_event") not in (None, ""):
+        change = _f(player.get("cost_change_event"))
+        score = 100.0 if change > 0 else (-100.0 if change < 0 else 0.0)
+        source = "Official FPL cost_change_event"
+        calibrated = True
+        label = "RISE" if change > 0 else ("FALL" if change < 0 else "STABLE")
+    elif tins or tout:
+        score = None
+        label = "RISE WATCH" if net > 0 else ("FALL WATCH" if net < 0 else "STABLE")
+        source = "Official FPL transfers_in_event/transfers_out_event"
+        calibrated = False
+    else:
+        score = None
+        label = "UNAVAILABLE"
+        source = "Official FPL price projection unavailable"
+        calibrated = False
     return {
-        "score": round(score, 1), "label": label, "net": int(net),
+        "score": None if score is None else round(score, 1), "label": label, "net": int(net),
         "in": int(tins), "out": int(tout),
         "cost_change_event": _f(player.get("cost_change_event")) / 10,
+        "official_likelihood": likelihood,
+        "source": source, "calibrated": calibrated,
+        "flow_note": "Net transfers are official FPL counts, not a hidden price-threshold model.",
     }
 
 
@@ -346,8 +372,9 @@ async def build_pool(horizon: int = 10, overrides: dict[int, float] | None = Non
     if pmap:
         try:
             edition=await asyncio.to_thread(current_candidate,boot,fx)
-            if edition.gameweek!=upcoming:
+            if edition.gameweek>upcoming or edition.bank.metadata['gameweek']>upcoming:
                 raise EditionUnavailable("Wrong canonical gameweek",code="STALE_EDITION")
+            diagnostic=getattr(edition,'stale_diagnostic',None)
         except EditionUnavailable as exc:
             if strict_forecast:raise
             edition=None;diagnostic=exc.diagnostic
@@ -357,7 +384,7 @@ async def build_pool(horizon: int = 10, overrides: dict[int, float] | None = Non
     for pid,p in pmap.items():
         team=tmap[int(p["team"])]
         projection=project_window(edition,pid,int(p["team"]),gw,horizon,tmap,
-                                  minutes_override=overrides.get(pid),diagnostic=diagnostic)
+                                  minutes_override=overrides.get(pid),diagnostic=diagnostic,live_player=p)
         xm=projection["xmins"];conf=projection["xmins_confidence"]
         recent=[h.get("minutes") for h in smap.get(pid,{}).get("history",[])[-6:]]
         pp = price_pressure(p)
@@ -382,6 +409,14 @@ async def build_pool(horizon: int = 10, overrides: dict[int, float] | None = Non
             "defensive_contribution": p.get("defensive_contribution", p.get("defensive_contributions")),
             "transfers_in_event": p.get("transfers_in_event"), "transfers_out_event": p.get("transfers_out_event"),
             "price_pressure": pp, "verdict": player_verdict(p, xm), "xpts_model": XPTS_MODEL,
+            "set_piece_role": (projection.get("weeks") or [{}])[0].get("set_piece_role") or {
+                "penalties_order": p.get("penalties_order"),
+                "direct_freekicks_order": p.get("direct_freekicks_order"),
+                "corners_and_indirect_freekicks_order": p.get("corners_and_indirect_freekicks_order"),
+            },
+            "congestion_factor": (projection.get("weeks") or [{}])[0].get("congestion_factor"),
+            "rest_days": (projection.get("weeks") or [{}])[0].get("rest_days"),
+            "congestion_flags": (projection.get("weeks") or [{}])[0].get("congestion_flags"),
             "code": p.get("code"), "photo": p.get("photo"), "has_temporary_code": p.get("has_temporary_code"),
             "photo_urls": player_asset_candidates(p), "badge_urls": badge_candidates(team),
         }
@@ -391,7 +426,7 @@ async def build_pool(horizon: int = 10, overrides: dict[int, float] | None = Non
 # ------------------------- lineup / optimizer -------------------------
 
 def valid_squad(players: list[dict]) -> bool:
-    if len(players) != 15: return False
+    if len(players) != 15 or len({p["id"] for p in players}) != 15: return False
     pos = Counter(p["element_type"] for p in players)
     if pos != Counter({1: 2, 2: 5, 3: 5, 4: 3}): return False
     if any(v > 3 for v in Counter(p["team_id"] for p in players).values()): return False
@@ -411,44 +446,44 @@ def shortlist(pool: list[dict], horizon_indices: list[int] | None = None, per_po
     horizon_indices = horizon_indices or list(range(max((len(p.get("weeks", [])) for p in pool), default=1)))
     def value(p):
         return sum((p.get("weeks", [])[i]["xpts"] if i < len(p.get("weeks", [])) else 0) for i in horizon_indices)
+    def appearance_weight(p):
+        weeks=p.get("weeks") or []
+        vals=[]
+        for i in horizon_indices:
+            if i < len(weeks):
+                vals.append(week_appearance(weeks[i]))
+        return sum(vals)/len(vals) if vals else 0.0
+    def marginal(p):
+        raw=value(p)
+        weight=appearance_weight(p)
+        if p["element_type"]==1:
+            return raw * (0.35 + 0.65*weight)
+        return raw * (0.55 + 0.45*weight)
     out = []
     for pos in (1,2,3,4):
         cand = [p for p in pool if p["element_type"] == pos and p["id"] not in avoid and (p["xmins"] >= min_xmins or p["id"] in targets)]
-        cand.sort(key=value, reverse=True)
+        cand.sort(key=lambda p:(-marginal(p), -value(p), p["price_tenths"], p["id"]))
         keep = cand[:per_pos]
-        # Ensure forced targets survive shortlist.
-        for p in cand[per_pos:]:
-            if p["id"] in targets: keep.append(p)
+        cheap=sorted(cand, key=lambda p:(p["price_tenths"], -marginal(p), p["id"]))[:8]
+        tiers={}
+        for p in cand:
+            tier=tiers.setdefault(p["price_tenths"]//5, [])
+            if len(tier)<2: tier.append(p)
+        seen=set(); merged=[]
+        for p in keep+cheap+[p for group in tiers.values() for p in group]:
+            if p["id"] not in seen:
+                seen.add(p["id"]); merged.append(p)
+        keep=merged
+        have={p["id"] for p in keep}
+        for p in cand:
+            if p["id"] in targets and p["id"] not in have: keep.append(p)
         out.extend(keep)
     return out
 
 
 def _portable_week_score(squad: list[dict], wi: int, noise: dict[int, float] | None = None) -> float:
-    """Best legal XI + captain for one week, using optional player noise."""
-    noise = noise or {}
-    def pts(p):
-        weeks = p.get("weeks", [])
-        raw = float(weeks[wi]["xpts"]) if wi < len(weeks) else 0.0
-        return raw * float(noise.get(p["id"], 1.0))
-    gk = sorted([p for p in squad if p["element_type"] == 1], key=pts, reverse=True)
-    defs = sorted([p for p in squad if p["element_type"] == 2], key=pts, reverse=True)
-    mids = sorted([p for p in squad if p["element_type"] == 3], key=pts, reverse=True)
-    fwds = sorted([p for p in squad if p["element_type"] == 4], key=pts, reverse=True)
-    if not gk:
-        return 0.0
-    best = -1e9
-    for nd in range(3, 6):
-        for nm in range(2, 6):
-            nf = 10 - nd - nm
-            if not (1 <= nf <= 3):
-                continue
-            if nd > len(defs) or nm > len(mids) or nf > len(fwds):
-                continue
-            starters = [gk[0]] + defs[:nd] + mids[:nm] + fwds[:nf]
-            base = sum(pts(p) for p in starters)
-            cap = max(starters, key=lambda p: (pts(p) * (max(50, p.get("xmins", 0)) / 90.0), pts(p)))
-            best = max(best, base + pts(cap))
-    return 0.0 if best < -1e8 else best
+    """Same scorer as actual lineups; noise is sensitivity-only."""
+    return score_squad(squad, wi, noise=noise)["score"]
 
 
 def _portable_objective(squad: list[dict], week_indices: list[int], noise: dict[int, float], bench_weight: float) -> float:
@@ -628,6 +663,30 @@ def robustness(pool: list[dict], runs: int, week_indices: list[int], budget: int
     )
 
 
+def resolve_squad_sale_prices(pool_by_id, ids, supplied=None, purchases=None, verified=False):
+    """Resolve half-the-rise selling prices; never silently substitute market value."""
+    supplied=supplied or {}; purchases=purchases or {}
+    sale_prices={}; known=set(); unknown=[]
+    for i in ids:
+        player=pool_by_id[i]
+        purchase=purchases.get(str(i), purchases.get(i, player.get("purchase_price_tenths")))
+        official=supplied.get(str(i), supplied.get(i, player.get("selling_price_tenths")))
+        try:
+            computed=resolve_sale_price(player["price_tenths"], purchase if type(purchase) is int else None,
+                                        official if type(official) is int else None)
+        except ValueError:
+            computed=None
+        if computed is None:
+            unknown.append(i)
+            sale_prices[i]=player["price_tenths"]
+        else:
+            sale_prices[i]=computed
+            if verified or purchase is not None or player.get("selling_price_tenths") is not None or official is not None:
+                known.add(i)
+    status="verified_input" if len(known)==len(ids) else ("partial_verified" if known else "selling_price_unverified")
+    return sale_prices, status, unknown
+
+
 def transfer_plan(pool: list[dict], current_ids: list[int], bank: int, horizon: int = 6, ft_start: int = 1, max_hits: int = 1, beam_width: int = 45, sale_prices: dict[int, int] | None = None, banned_ids: set[int] | None = None, min_xmins: int = 55, on_week=None, rank_mode: str = "balanced", eo_map: dict[int, float] | None = None, gamma: float = 0.90, search_horizon: int | None = None, locked_ids: set[int] | None = None, hit_cost: float = 4.0, avoid_team_ids: set[int] | None = None, force_sell_ids: set[int] | None = None, forced_moves: list[dict] | None = None, chip_plan: dict[str, int] | None = None, ev_mode: bool = False, top_k: int = 1, disruption_prob: float = 0.15, ft_value: float = 1.75, bank_value: float = 0.10) -> dict:
     """Multi-period stochastic-aware transfer optimizer consuming canonical MY-FPL-DATA forecasts."""
     pool=decision_pool(pool,range(horizon),required=current_ids)
@@ -793,7 +852,19 @@ async def planner_paths(data: dict, report=None) -> dict:
     if len(ids)!=15 or not valid_squad([pby[i] for i in ids]):
         raise ValueError("Team Planner needs a legal 15-player squad (2 GK, 5 DEF, 5 MID, 3 FWD; maximum 3 per club).")
     supplied=data.get("sale_prices") or {}
-    sale_prices={i:int(supplied.get(str(i),supplied.get(i,pby[i]["price_tenths"]))) for i in ids}
+    purchases=data.get("purchase_prices") or {}
+    sale_status="provided_or_manually_assumed"
+    if supplied or purchases or data.get("sale_prices_verified") is True:
+        sale_prices, sale_status, resolved_unknown = resolve_squad_sale_prices(
+            pby, ids, supplied, purchases, data.get("sale_prices_verified") is True)
+        unknown_sales |= set(resolved_unknown)
+        locked_ids |= unknown_sales
+        for i in ids:
+            raw=supplied.get(str(i), supplied.get(i))
+            if raw is not None and (type(raw) is not int or not 0<=raw<=pby[i]["price_tenths"]):
+                raise ValueError("Invalid or stale selling price; refresh your squad.")
+    else:
+        sale_prices={i:int(pby[i]["price_tenths"]) for i in ids}
     if any(not 0<=v<=pby[i]["price_tenths"] for i,v in sale_prices.items()):
         raise ValueError("Invalid or stale selling price; refresh your squad.")
     if report:
@@ -852,10 +923,13 @@ async def planner_paths(data: dict, report=None) -> dict:
                       avoid_teams={int(x) for x in (cfg.get("avoid_team_ids") or [])},
                       min_xmins=max(0,min(90,int(cfg.get("min_xmins",55)))))
         result=sensitivity_search(engine,ids,bank,ft,sale_prices,
-             progress=(lambda n,total:report(15+int(65*n/total),"Comparing transfer and roll sensitivity")) if report else None)
+             progress=(lambda n,total:report(15+int(65*n/total),"Comparing transfer and roll sensitivity")) if report else None,
+             previous_plan=data.get("previous_plan"),
+             rank_posture=data.get("rank_posture") or cfg.get("rank_mode") or "balanced",
+             rivals=data.get("rivals"), user_points=data.get("user_points"))
         decision=dict(result["decision"],validation_status="research_only_shadow_pending",
-                      evaluation_horizon=horizon,rank_data_status="No admitted joint forecast or verified rank-cohort distribution",
-                      sale_price_status="unknown_sales_locked" if unknown_sales else "provided_or_manually_assumed")
+                      evaluation_horizon=horizon,rank_data_status=result["decision"].get("risk_data_status") or "No admitted joint forecast or verified rank-cohort distribution",
+                      sale_price_status="unknown_sales_locked" if unknown_sales else sale_status)
         history=data.get("used")
         if history is not None:chip_history(history)
         decision["chip_usage_status"]="verified_input" if history is not None else "unknown_chips_withheld"
@@ -1116,7 +1190,7 @@ def chip_roadmap(gains: dict, used: dict | None = None) -> list[dict]:
     return sorted(plan, key=lambda r: r["gw"])
 
 
-def chip_lab(pool: list[dict], current_ids: list[int], bank: int, horizon: int = 10, used: dict | None = None, rank_mode: str = "balanced", ft_start: int = 1) -> dict:
+def chip_lab(pool: list[dict], current_ids: list[int], bank: int, horizon: int = 10, used: dict | None = None, rank_mode: str = "balanced", ft_start: int = 1, sale_prices: dict | None = None) -> dict:
     pool=decision_pool(pool,range(horizon),required=current_ids)
     pby={p["id"]:p for p in pool}; squad=[pby[i] for i in current_ids if i in pby]
     if len(squad)!=15: return {"error":"Chip Lab needs exactly 15 valid current players."}
@@ -1172,8 +1246,11 @@ STRATEGY_RISK = {
 
 
 def _strategy_start_prob(p,wi=0):
-    # Used only for eligibility of budget options, not exposed as start odds.
+    # Appearance is not a starting probability. Incoherent marginals cannot
+    # drive eligibility; preserve xPts separately and withhold probability.
     week=p['weeks'][wi]
+    if any(not coherent_minute_events(f) for f in week['fixtures']):
+        return None
     return max((f['appearance_probability'] for f in week['fixtures']),default=0.0)
 
 
@@ -1352,7 +1429,7 @@ def _strategy_improve(pool: list[dict], squad: list[dict], mode: str, horizon: i
         rows=[p for p in pool if p["element_type"]==pos and p["id"] not in avoid_ids]
         rows.sort(key=lambda p: (_strategy_value(p,0,risk,mode), p.get("horizon_xpts",0)), reverse=True)
         top=rows[:34 if pos in (2,3) else 18]
-        cheap=sorted([p for p in rows if _strategy_start_prob(p,0)>=0.45], key=lambda p:(p["price_tenths"],-_strategy_value(p,0,risk,mode)))[:8]
+        cheap=sorted([p for p in rows if (_strategy_start_prob(p,0) or 0)>=0.45], key=lambda p:(p["price_tenths"],-_strategy_value(p,0,risk,mode)))[:8]
         seen=set(); bypos[pos]=[]
         for p in top+cheap:
             if p["id"] not in seen: seen.add(p["id"]); bypos[pos].append(p)
@@ -1453,7 +1530,7 @@ async def chip_candidates(req):
     pool,_,_,gw=await build_pool(max(horizon,5)); pool=decision_pool(pool,range(horizon)); rows=[p for p in pool if p["element_type"]==pos and p["id"] not in exclude and str(p.get("status") or "a") not in {"s","i"}]
     rows.sort(key=lambda p: (_strategy_value(p,0,risk,mode), p.get("horizon_xpts",0)), reverse=True)
     main_n=6 if pos in (1,4) else 28; main=rows[:main_n]
-    playable=[p for p in rows if _strategy_start_prob(p,0)>=0.45]
+    playable=[p for p in rows if (_strategy_start_prob(p,0) or 0)>=0.45]
     cheap=sorted(playable,key=lambda p:(p["price_tenths"],-_strategy_value(p,0,risk,mode)))[:2]
     out=[]; seen=set()
     for p in main+cheap:
@@ -1510,7 +1587,10 @@ async def catalog():
 async def player_database(horizon:int=3,start_gw:int|None=None):
     horizon=max(1,min(int(horizon),10))
     pool,_,_,gw=await build_pool(horizon,start_gw=start_gw)
-    return {"gw":gw,"count":len(pool),"horizon":horizon,"players":pool,"model":XPTS_MODEL}
+    diagnostic=next((note for p in pool for note in (p.get("diagnostics") or []) if note.get("code")=="STALE_EDITION"), None)
+    return {"gw":gw,"count":len(pool),"horizon":horizon,"players":pool,"model":XPTS_MODEL,
+            "stale":bool(diagnostic),"stale_diagnostic":diagnostic,
+            "status":"stale" if diagnostic else "ok"}
 
 
 
@@ -1778,12 +1858,15 @@ async def player_stats_database():
     summary={'advanced_count':matched,'estimated_count':len(pool)-matched,
              'forecast_at':forecast_meta.get('forecast_at') if matched else None,
              'estimated_at':datetime.now(timezone.utc).isoformat(), 'fpl_fetched_at':fetched}
+    stale_note=next((note for p in pool for note in (p.get("diagnostics") or []) if note.get("code")=="STALE_EDITION"), None)
     diagnostics={'gameweek':gw,'forecast_status':status,'matrix_source':matrix.get('source'),
                  'forecast_metadata':forecast_meta,'summary':summary,'actuals_coverage':coverage,
+                 'stale':bool(stale_note),'stale_diagnostic':stale_note,
                  'note':'A missing forecast remains unavailable; no substitute mathematics.'}
     global PLAYER_FORECAST_DIAGNOSTICS
     PLAYER_FORECAST_DIAGNOSTICS=diagnostics
-    return {'gw':gw,'players':pool,'forecast_summary':summary,'matrix':matrix,'actuals_coverage':coverage}
+    return {'gw':gw,'players':pool,'forecast_summary':summary,'matrix':matrix,'actuals_coverage':coverage,
+            'stale':bool(stale_note),'stale_diagnostic':stale_note}
 
 
 async def manual_plan_profile(pid: int):
@@ -1969,6 +2052,10 @@ async def optimize(req:OptimizeRequest):
     if req.runs:
         out["robustness"]=robustness(pool,req.runs,weeks,req.budget,set(req.target_ids),set(req.avoid_ids),req.min_xmins,rank_mode=rank_mode,eo_map=eo_info["eo"])
     out["gw"]=gw
+    diagnostic=next((note for p in pool for note in (p.get("diagnostics") or []) if note.get("code")=="STALE_EDITION"), None)
+    if diagnostic:
+        out["stale"]=True
+        out["stale_diagnostic"]=diagnostic
     return out
 
 async def transfers(req:TransferRequest):
@@ -1981,14 +2068,22 @@ async def transfers(req:TransferRequest):
     out=transfer_plan(pool,req.current_ids,req.bank,req.horizon,req.free_transfers,req.max_hits,rank_mode=rank_mode,eo_map=eo_info["eo"])
     out["gw"]=gw
     out["eo_source"]=eo_info["source"]
+    diagnostic=next((note for p in pool for note in (p.get("diagnostics") or []) if note.get("code")=="STALE_EDITION"), None)
+    if diagnostic:
+        out["stale"]=True
+        out["stale_diagnostic"]=diagnostic
     return out
 
 async def chips(req:ChipRequest):
     overrides={int(k):v for k,v in req.xmins_overrides.items() if str(k).isdigit()}
     rank_mode=str(getattr(req,"rank_mode","balanced") or "balanced").lower()
     pool,_,_,gw=await build_pool(req.horizon,overrides,detailed_ids=req.current_ids)
-    out=chip_lab(pool,req.current_ids,req.bank,req.horizon,getattr(req,"used",None),rank_mode=rank_mode,ft_start=int(getattr(req,"free_transfers",1) or 1))
+    out=chip_lab(pool,req.current_ids,req.bank,req.horizon,getattr(req,"used",None),rank_mode=rank_mode,ft_start=int(getattr(req,"free_transfers",1) or 1),sale_prices=getattr(req,"sale_prices",None))
     out["gw"]=gw
+    diagnostic=next((note for p in pool for note in (p.get("diagnostics") or []) if note.get("code")=="STALE_EDITION"), None)
+    if diagnostic:
+        out["stale"]=True
+        out["stale_diagnostic"]=diagnostic
     return out
 
 async def backtest(req_data: dict | None = None):
@@ -2055,13 +2150,18 @@ async def model_feed_status():
     gw=next_planning_gw(boot);count=len(boot.get('elements',[]))
     try:
         edition=await asyncio.to_thread(current_candidate,boot,fx)
-        verified=sum(edition.project(int(p['id']),gw)['coverage']!='pending' for p in boot['elements'])
+        from vortex_math_bridge import overlay_live_availability
+        projected=[overlay_live_availability(edition.project(int(p['id']),gw), p) for p in boot['elements']]
+        verified=sum(p['coverage']!='pending' for p in projected)
         weeks=list(range(gw,min(gw+10,39)))
+        diagnostic=getattr(edition,'stale_diagnostic',None)
         return {'target_gw':gw,'source':SOURCE_NAME,'verified_player_count':verified,'total_players':count,
                 'verified_player_forecast_gameweeks':[gw],'fdr_record_gameweeks':weeks,
                 'metadata':{'source_ref':edition.source_ref,'forecast_at':edition.calculated_at,
                             'history_through_gameweek':edition.bank.metadata['history_through_gameweek']},
-                'status':'ok' if verified==count else 'partial','message':SOURCE_NAME,
+                'status':'stale' if diagnostic else ('ok' if verified==count else 'partial'),
+                'message':(diagnostic or {}).get('reason') or SOURCE_NAME,
+                'stale':bool(diagnostic),'stale_diagnostic':diagnostic,
                 'full_10gw_advanced_available':False,'note':'Current canonical edition; missing coverage is never substituted.'}
     except EditionUnavailable as exc:
         result = {'target_gw':gw,'source':SOURCE_NAME,'verified_player_count':0,'total_players':count,
@@ -3872,7 +3972,7 @@ async function renderPlayers(quiet=false,force=false){
 }
 setInterval(()=>{if(document.visibilityState==='visible'&&$('#players')?.classList.contains('active')&&!vxStats.replaceMode&&!document.activeElement?.matches('input, select, textarea'))renderPlayers(true)},120000);
 function vxInsightHtml(p){let src=p.original_xpts!=null?'VORTEX Advanced':'VORTEX Estimated';return `<div class="vx-player-insights"><span class="vx-source ${p.original_xpts!=null?'vx-good':'vx-est'}">${src}</span>${(p.insights||[]).map(i=>`<details class="vx-insight vx-${esc(i.tone)}"><summary>${esc(i.label)}</summary><small>${esc(i.reason)}</small></details>`).join('')}</div>`}
-function vxForecastHeader(v){let m=v.meta?.forecast_summary||{},a=m.advanced_count||0,e=m.estimated_count||0,fmt=t=>{if(!t)return 'Unavailable';let d=new Date(t);return Number.isNaN(+d)?'Unavailable':d.toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'})};return `<div class="vx-forecast-head"><span>GW ${esc(v.meta?.gw??'—')}</span>${a?`<span class="vx-good">VORTEX Advanced · ${a}</span>`:''}${e?`<span class="vx-est">VORTEX Estimated · ${e}</span>`:''}</div><small>${a?'Original forecast: '+esc(fmt(m.forecast_at))+' · ':''}${e?'Estimates calculated: '+esc(fmt(m.estimated_at))+' · ':''}FPL last fetched: ${esc(fmt(m.fpl_fetched_at))}</small>`}
+function vxForecastHeader(v){let m=v.meta?.forecast_summary||{},a=m.advanced_count||0,e=m.estimated_count||0,fmt=t=>{if(!t)return 'Unavailable';let d=new Date(t);return Number.isNaN(+d)?'Unavailable':d.toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'})};let stale=state.forecastDiagnostic?`<span class="vx-est" role="status">STALE_EDITION · ${esc(state.forecastDiagnostic)}</span>`:'';return `<div class="vx-forecast-head"><span>GW ${esc(v.meta?.gw??'—')}</span>${a?`<span class="vx-good">VORTEX Advanced · ${a}</span>`:''}${e?`<span class="vx-est">VORTEX Estimated · ${e}</span>`:''}${stale}</div><small>${a?'Original forecast: '+esc(fmt(m.forecast_at))+' · ':''}${e?'Estimates calculated: '+esc(fmt(m.estimated_at))+' · ':''}FPL last fetched: ${esc(fmt(m.fpl_fetched_at))}</small>`}
 function drawPlayerDb(){let root=$('#players'),v=vxStats,scroll=root?.querySelector('.vx-scroll'),sx=scroll?.scrollLeft||0,sy=scroll?.scrollTop||0,focus=document.activeElement?.id,sel=document.activeElement?.selectionStart,arr=vxFiltered(),cols=vxActiveCols(),pages=Math.max(1,Math.ceil(arr.length/v.size));v.page=Math.min(v.page,pages-1);let shown=arr.slice(v.page*v.size,(v.page+1)*v.size),out=v.replaceMode?state.squad.find(p=>p.id===state.replaceOutId):null,afford=out?state.bank+out.price_tenths:0;let teams=[...new Set(v.rows.map(p=>p.team_short))].filter(Boolean).sort(),opt=(a,val)=>a.map(([x,l])=>`<option value="${esc(x)}" ${String(val)===String(x)?'selected':''}>${esc(l)}</option>`).join(''),btn=(label,code,active=false)=>`<button type="button" class="vx-btn ${active?'vx-on':''}" onclick="${code}">${label}</button>`,group=(k,items)=>items.map(([x,l])=>btn(l,`vxChange('${k}','${x}')`,v[k]===x)).join('');let maxes={};for(let k of cols){let values=arr.map(vxCols[k][1]).filter(x=>typeof x==='number').sort((a,b)=>a-b);maxes[k]=values[Math.floor(values.length*.9)]||Infinity}let head=cols.map(k=>`<th class="${v.sort===k?'vx-sorted':''}" aria-sort="${v.sort===k?(v.dir===-1?'descending':'ascending'):'none'}"><button onclick="vxSort('${k}')">${vxCols[k][0]} ${v.sort===k?(v.dir===-1?'↓':'↑'):'↕'}<small>${vxCols[k][2]==='rate'?(v.mode==='90'?'per 90':'total'):k==='mins'?(v.mode==='90'?'per app':'total'):k==='apps'?'(starts)':vxCols[k][2]}</small></button></th>`).join('');let body=shown.map(p=>`<tr><td class="vx-player"><button class="vx-person" onclick="mpProfile(${p.id},'player')">${imgTag(p,'vx-photo')}<span><strong>${vxStatusIcon(p)}${esc(p.name)}</strong><small>${badgeTag(p)} ${esc(p.position)} · ${money(p.price_tenths)}</small></span></button><details class="vx-row-insights"><summary>Insights</summary>${vxInsightHtml(p)}</details></td><td class="vx-fixtures">${vxFixtures(p)}</td>${cols.map(k=>{let x=vxCols[k][1](p),hot=['pts','goals','assists','xgi','bonus','xp','xm','value','haul','conf'].includes(k)&&x!=null&&x>0&&x>=maxes[k];return `<td data-stat="${esc(vxCols[k][0])}" class="${v.sort===k?'vx-sorted':''}"><span class="${hot?'vx-hot':''}">${esc(vxFormat(k,p))}</span></td>`}).join('')}${out?`<td><button class="vx-btn" ${p.price_tenths>afford||teamCountAfterOut(p.team_id,out.id)>=3?'disabled':''} onclick="confirmReplacement(${p.id})">IN</button></td>`:''}</tr>`).join('');let chartKey=vxCols[v.sort]&&v.sort!=='src'?v.sort:'xp',chartRows=arr.slice().filter(p=>typeof vxCols[chartKey][1](p)==='number').sort((a,b)=>vxCols[chartKey][1](b)-vxCols[chartKey][1](a)).slice(0,15),max=Math.max(1,...chartRows.map(p=>vxCols[chartKey][1](p)));let chart=`<div class="vx-chart"><h3>Top 15 · ${vxCols[chartKey][0]}</h3>${chartRows.map(p=>`<div class="vx-bar"><b>${esc(p.name)}</b><span><i style="width:${Math.max(0,vxCols[chartKey][1](p)/max*100)}%"></i></span><strong>${esc(vxFormat(chartKey,p))}</strong></div>`).join('')||'No numeric data.'}</div>`;root.innerHTML=`<div class="vx-panel"><div class="vx-heading"><div><h2><span class="vx-mark"></span> Player Statistics</h2><div class="vx-subtitle">VORTEX player intelligence</div>${vxForecastHeader(v)}</div>${btn('↻ Refresh','renderPlayers(false,true)')}</div>${v.refreshMessage?`<div class="vx-notice" role="status">${esc(v.refreshMessage)}</div>`:''}<details class="vx-coverage"><summary>Data coverage</summary><div class="vx-kpi"><div><small>Players loaded</small><b>${v.rows.length}</b></div><div><small>Original forecasts</small><b>${v.rows.filter(p=>p.original_xpts!=null).length}</b></div><div><small>With recent history</small><b>${v.rows.filter(p=>p.recent_history?.length).length}</b></div></div></details><div class="vx-toolbar"><div class="vx-tabs">${Object.keys(vxTabs).map(t=>btn(t,`vxTab('${t}')`,v.tab===t)).join('')}</div><div class="vx-tools"><input id="vxSearch" aria-label="Search players" placeholder="⌕ Search players" value="${esc(v.q)}" oninput="vxChange('q',this.value)"><select aria-label="Position" onchange="vxChange('pos',this.value)">${opt([['ALL','Position: All'],...['GK','DEF','MID','FWD'].map(x=>[x,x])],v.pos)}</select><select aria-label="Teams" onchange="vxChange('team',this.value)">${opt([['ALL','Teams: All'],...teams.map(x=>[x,x])],v.team)}</select><select aria-label="Players" onchange="vxChange('scope',this.value)">${opt([['all','Players: All'],['squad','My squad'],['other','Not owned by me']],v.scope)}</select>${btn('Reset filters','vxReset()')}${btn('☷ Filters',"vxStats.filters=!vxStats.filters;drawPlayerDb()",v.filters)}<select class="vx-mobile-sort" aria-label="Sort statistics" onchange="vxSort(this.value)">${opt(Object.entries(vxCols).map(([k,c])=>[k,'Sort: '+c[0]]),v.sort)}</select><div class="vx-seg">${group('mode',[['90','Per 90'],['total','Totals']])}</div><span class="vx-space"></span><div class="vx-seg">${group('view',[['table','▤ Table'],['chart','▥ Charts']])}</div>${btn('↓ Export CSV','vxExport()')}${btn('⚙ Customize',"vxStats.customOpen=!vxStats.customOpen;drawPlayerDb()",v.customOpen)}</div>${v.filters?`<div class="vx-tools vx-extra"><label>Minimum season minutes <input id="vxMin" type="number" min="0" value="${esc(v.min)}" onchange="vxChange('min',this.value)"></label><label>Max price (£m) <input type="number" min="0" step=".1" value="${esc(v.max)}" onchange="vxChange('max',this.value)"></label><label>Max ownership (%) <input type="number" min="0" max="100" value="${esc(v.owned)}" onchange="vxChange('owned',this.value)"></label><label><input type="checkbox" ${v.avail?'checked':''} onchange="vxChange('avail',this.checked)"> Available only</label></div>`:''}${v.customOpen?`<div class="vx-overlay" onclick="if(event.target===this){vxStats.customOpen=false;drawPlayerDb()}"><section class="vx-custom" role="dialog" aria-modal="true" aria-label="Customize columns"><div class="vx-modalhead"><h3>Customize columns</h3>${btn('×',"vxStats.customOpen=false;drawPlayerDb()")}</div><p>Choose the statistics visible in your table.</p><div class="vx-custom-actions">${btn('Select all',"vxStats.custom=Object.keys(vxCols);drawPlayerDb()")}${btn('Deselect all',"vxStats.custom=[];drawPlayerDb()")}</div><div class="vx-checklist">${Object.entries(vxCols).map(([k,c])=>`<label><input type="checkbox" ${cols.includes(k)?'checked':''} onchange="vxToggleCol('${k}',this.checked)"> ${c[0]}</label>`).join('')}</div><div class="vx-custom-actions">${btn('Reset columns','vxStats.custom=null;drawPlayerDb()')}${btn('Done',"vxStats.customOpen=false;drawPlayerDb()",true)}</div></section></div>`:''}</div>${out?`<div class="vx-notice">Replacing ${esc(out.name)} · max ${money(afford)} ${btn('Cancel','state.replaceOutId=null;vxStats.replaceMode=false;vxReset()')}</div>`:''}${v.view==='table'?`<div class="vx-swipe-hint">Swipe across for more stats · Tap a heading to sort</div><div class="vx-scroll" tabindex="0" aria-label="Scrollable player statistics"><table class="vx-table"><thead><tr><th>Player</th><th>Next fixtures</th>${head}${out?'<th>Action</th>':''}</tr></thead><tbody>${body||`<tr><td colspan="${cols.length+2}">No players match your filters. <button class="vx-btn" onclick="vxReset()">Reset filters</button></td></tr>`}</tbody></table></div>`:chart}<div class="vx-bottom"><label>Rows per page <select onchange="vxChange('size',+this.value)">${opt([25,50,100].map(x=>[x,x]),v.size)}</select></label><span>${arr.length} players</span><span class="vx-space"></span><span>Page ${v.page+1} of ${pages}</span><button class="vx-btn" ${v.page===0?'disabled':''} onclick="vxStats.page--;drawPlayerDb()">‹ Prev</button><button class="vx-btn" ${v.page>=pages-1?'disabled':''} onclick="vxStats.page++;drawPlayerDb()">Next ›</button></div><div class="vx-note">Actuals: FPL. Forecasts are estimates. Tap an insight for its evidence. Five-GW xPts uses portable v5; FDR matches Home. Apps (starts) counts match appearances and starts. DC total counts defensive actions; DC Hits counts matches reaching the position threshold. 0 means a reported zero; N/A means not applicable; — means data not verified. Model details are in Settings → Diagnostics.</div></div><div id="dbDetail"></div><details class="card"><summary>Squad editor · Bank ${money(state.bank)}</summary>${state.squad.map(p=>`<div class="dbRow">${imgTag(p)}<div>${esc(p.name)} · ${money(p.price_tenths)}</div><button class="btn" onclick="beginReplace(${p.id})">Out</button></div>`).join('')||'No squad loaded.'}</details>`;let nextScroll=root.querySelector('.vx-scroll');if(nextScroll){nextScroll.scrollLeft=sx;nextScroll.scrollTop=sy}if(focus){let e=document.getElementById(focus);if(e){e.focus({preventScroll:true});if(typeof sel==='number'&&e.type==='text')e.setSelectionRange(sel,sel)}}}
 
 async function commitReplacement(inId){let out=state.squad.find(x=>x.id===state.replaceOutId),cand=(state.playerDb||[]).find(x=>x.id===inId);if(!out||!cand)return;if(cand.element_type!==out.element_type)return alert('Same position required.');let newBank=state.bank+out.price_tenths-cand.price_tenths;if(newBank<0)return alert('Not enough bank.');if(teamCountAfterOut(cand.team_id,out.id)>=3)return alert('Maximum 3 players from one club.');snapshotBeforeTransfer();let ids=state.squad.map(p=>p.id===out.id?cand.id:p.id);let idx=state.squad.findIndex(p=>p.id===out.id);if(idx>=0)state.squad[idx]={...cand,badge_urls:badgeUrlsFor(cand)};if(state.manualStarterIds?.includes(out.id))state.manualStarterIds=state.manualStarterIds.map(id=>id===out.id?cand.id:id);if(state.manualBenchIds?.includes(out.id))state.manualBenchIds=state.manualBenchIds.map(id=>id===out.id?cand.id:id);if(state.captainId===out.id)state.captainId=cand.id;if(state.viceId===out.id)state.viceId=cand.id;state.bank=newBank;state.draftIds=ids;state.draft=state.squad.map(p=>p.name);state.replaceOutId=null;vxStats.replaceMode=false;localStorage.setItem('vortex_v4_starters',JSON.stringify(state.manualStarterIds||[]));localStorage.setItem('vortex_v4_bench',JSON.stringify(state.manualBenchIds||[]));localStorage.setItem('vortex_v4_draft_ids',JSON.stringify(ids));localStorage.setItem('vortex_v4_draft',JSON.stringify(state.draft));closeModal();saveSnapshot();renderPitch();toast(out.name+' → '+cand.name+' · tap UNDO on Home to revert');try{await analyzeIds(ids,newBank)}catch(e){/* local replacement already succeeded */}}
