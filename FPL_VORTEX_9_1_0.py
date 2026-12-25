@@ -55,6 +55,8 @@ from vortex_math_bridge import SOURCE_NAME, EditionUnavailable, current_team_edi
 from vortex_math_site import current_candidate, fixture_rows, project_window, decision_pool, decision_ready
 from vortex_math._core.player import _f, _clamp
 import vortex_agent
+from team_state import free_transfers_at_deadline, apply_selling_values, pending_transfers
+from decision_optimizer import Policy, sensitivity_search, score_squad, chip_history
 XPTS_MODEL = SOURCE_NAME
 
 # ------------------------- Android / Colab portable runtime -------------------------
@@ -400,37 +402,7 @@ def lineup_for_week(squad: list[dict], wi: int = 0) -> dict[str, Any]:
         return {"starters":[],"bench":squad,"score":None,"captain":None,"vice":None,
                 "base_xi":None,"bench_points":None,"status":"unavailable",
                 "data_note":"Vortex FPL Data: complete verified squad forecasts are required."}
-    def pts(p):
-        weeks = p.get("weeks", [])
-        return float(weeks[wi]["xpts"]) if wi < len(weeks) else 0.0
-    gk = sorted([p for p in squad if p["element_type"] == 1], key=pts, reverse=True)
-    defs = sorted([p for p in squad if p["element_type"] == 2], key=pts, reverse=True)
-    mids = sorted([p for p in squad if p["element_type"] == 3], key=pts, reverse=True)
-    fwds = sorted([p for p in squad if p["element_type"] == 4], key=pts, reverse=True)
-    best = None
-    for nd in range(3, 6):
-        for nm in range(2, 6):
-            nf = 10 - nd - nm
-            if not (1 <= nf <= 3): continue
-            if nd > len(defs) or nm > len(mids) or nf > len(fwds): continue
-            starters = [gk[0]] + defs[:nd] + mids[:nm] + fwds[:nf]
-            s = sum(pts(p) for p in starters)
-            if best is None or s > best[0]: best = (s, starters)
-    if best is None:
-        return {"starters": [], "bench": squad, "score": 0, "captain": None, "vice": None}
-    base, starters = best
-    sid = {p["id"] for p in starters}
-    bench_gk = [p for p in gk if p["id"] not in sid]
-    outfield_bench = sorted([p for p in squad if p["id"] not in sid and p["element_type"] != 1], key=pts, reverse=True)
-    cands = sorted(starters, key=lambda p: (pts(p) * (max(50, p.get("xmins", 0)) / 90), pts(p)), reverse=True)
-    captain = cands[0] if cands else None
-    vice = cands[1] if len(cands) > 1 else None
-    cap_bonus = pts(captain) if captain else 0
-    return {
-        "starters": starters, "bench": bench_gk + outfield_bench, "score": round(base + cap_bonus, 2),
-        "base_xi": round(base, 2), "captain": captain, "vice": vice,
-        "bench_points": round(sum(pts(p) for p in bench_gk + outfield_bench), 2),
-    }
+    return score_squad(squad,wi)
 
 
 def shortlist(pool: list[dict], horizon_indices: list[int] | None = None, per_pos: int = 60, min_xmins: int = 0, avoid: set[int] | None = None, targets: set[int] | None = None) -> list[dict]:
@@ -686,7 +658,7 @@ def _planner_valid_xi(players: list[dict]) -> bool:
     return len(players)==11 and counts.get(1,0)==1 and 3<=counts.get(2,0)<=5 and 2<=counts.get(3,0)<=5 and 1<=counts.get(4,0)<=3
 
 
-def _planner_path(pool: list[dict], initial_ids: list[int], bank: int, ft_start: int, sale_prices: dict[int, int], plan: dict, label: str, objective: str, style: str, horizon: int, chip_plan: dict[str, int] | None = None) -> dict:
+def _planner_path(pool: list[dict], initial_ids: list[int], bank: int, ft_start: int, sale_prices: dict[int, int], plan: dict, label: str, objective: str, style: str, horizon: int, chip_plan: dict[str, int] | None = None, counted_policy: bool = False) -> dict:
     """Replay an optimiser plan so every GW includes its real legal squad/FT.
 
     It intentionally emits a row even when the recommendation is to roll the
@@ -708,30 +680,32 @@ def _planner_path(pool: list[dict], initial_ids: list[int], bank: int, ft_start:
         chip_free=active_chip in ("WC","FH")
         pre_ids=ids[:]; pre_bank=bank; pre_sale=dict(current_sale)
         named=[]; before_ft=ft
-        for mv in raw_moves:
-            out_id=int(mv.get("out_id",0)); in_id=int(mv.get("in_id",0))
-            if out_id not in ids or in_id not in pby or in_id in ids:
-                continue
-            outp,inp=pby[out_id],pby[in_id]
-            if outp["element_type"] != inp["element_type"]:
-                continue
-            next_ids=[in_id if x==out_id else x for x in ids]
-            next_players=[pby[x] for x in next_ids]
-            next_bank=bank+current_sale.get(out_id,outp["price_tenths"])-inp["price_tenths"]
-            if next_bank<0 or not valid_squad(next_players):
-                continue
-            ids=next_ids; bank=next_bank; current_sale.pop(out_id,None); current_sale[in_id]=inp["price_tenths"]
-            named.append({"out_id":out_id,"out":outp["name"],"in_id":in_id,"in":inp["name"]})
+        if raw_moves:
+            outs=[int(mv.get("out_id",0)) for mv in raw_moves]
+            ins=[int(mv.get("in_id",0)) for mv in raw_moves]
+            if len(outs)!=len(set(outs)) or len(ins)!=len(set(ins)) or any(o not in ids or i in ids or i not in pby or pby[o]["element_type"]!=pby[i]["element_type"] for o,i in zip(outs,ins)):
+                raise ValueError("Invalid transfer plan replay")
+            subs=dict(zip(outs,ins));next_ids=[subs.get(x,x) for x in ids]
+            next_bank=bank+sum(current_sale[o] for o in outs)-sum(pby[i]["price_tenths"] for i in ins)
+            if next_bank<0 or not valid_squad([pby[x] for x in next_ids]):raise ValueError("Illegal transfer plan replay")
+            ids,bank=next_ids,next_bank
+            for o,i in zip(outs,ins):
+                current_sale.pop(o);current_sale[i]=pby[i]["price_tenths"]
+                named.append({"out_id":o,"out":pby[o]["name"],"in_id":i,"in":pby[i]["name"]})
         hits=0 if chip_free else max(0,len(named)-before_ft)
-        lineup=vortex_agent.counted_xi_eval([pby[i] for i in ids],wi)
-        gross=float(lineup.get("score") or 0)
-        if active_chip=="BB":
-            gross+=float(lineup.get("bench_points") or 0)
-        elif active_chip=="TC" and lineup.get("captain"):
-            cap_p=lineup["captain"]
-            cap_w=(cap_p.get("weeks") or [])
-            cap_xp=float(cap_w[wi].get("xpts") or 0) if wi<len(cap_w) and cap_w[wi].get("xpts") is not None else 0.0
-            gross+=cap_xp
+        if counted_policy:
+            lineup=score_squad([pby[i] for i in ids],wi,chip=active_chip)
+            gross=lineup["score"]
+        else:
+            lineup=vortex_agent.counted_xi_eval([pby[i] for i in ids],wi)
+            gross=float(lineup.get("score") or 0)
+            if active_chip=="BB":
+                gross+=float(lineup.get("bench_points") or 0)
+            elif active_chip=="TC" and lineup.get("captain"):
+                cap_p=lineup["captain"]
+                cap_w=(cap_p.get("weeks") or [])
+                cap_xp=float(cap_w[wi].get("xpts") or 0) if wi<len(cap_w) and cap_w[wi].get("xpts") is not None else 0.0
+                gross+=cap_xp
         net_week=gross-4*hits; net+=net_week
         ft=before_ft if chip_free else min(5,max(0,before_ft-len(named))+1)
         weeks.append({"wi":wi,"gw":gw_num,"active_chip":active_chip,"score":round(gross,2),"score_net":round(net_week,2),"hits":hits,"ft_before":before_ft,"ft_after":ft,"bank":bank,"transfers":named,"starters":[_planner_player_view(p) for p in lineup.get("starters",[])],"bench":[_planner_player_view(p) for p in lineup.get("bench",[])],"all_players":[_planner_player_view(pby[i]) | {"selling_price_tenths": current_sale.get(i,pby[i]["price_tenths"])} for i in ids],"captain_id":lineup.get("captain",{}).get("id") if lineup.get("captain") else 0,"vice_id":lineup.get("vice",{}).get("id") if lineup.get("vice") else 0,"base_xi":lineup.get("base_xi",0),"autosub_ev":lineup.get("autosub_ev",0),"bench_points":lineup.get("bench_points",0)})
@@ -783,6 +757,8 @@ async def planner_paths(data: dict, report=None) -> dict:
     start_gw=int(data.get("start_gw") or 0) or None
     overrides={int(k):max(0,min(90,float(v))) for k,v in (data.get("xmins_overrides") or {}).items() if str(k).isdigit()}
     locked_ids = {int(x) for x in (data.get("locked_ids") or []) if str(x).isdigit()}
+    unknown_sales={int(x) for x in (data.get("unverified_sell_ids") or []) if str(x).isdigit()}
+    locked_ids |= unknown_sales  # do not fund transfers by assuming a synced player's unknown sale value
     banned_user_ids = {int(x) for x in (data.get("banned_ids") or []) if str(x).isdigit()}
     custom_spec = data.get("custom_solver") if isinstance(data.get("custom_solver"), dict) else None
     if report:
@@ -792,11 +768,13 @@ async def planner_paths(data: dict, report=None) -> dict:
     if len(ids)!=15 or not valid_squad([pby[i] for i in ids]):
         raise ValueError("Team Planner needs a legal 15-player squad (2 GK, 5 DEF, 5 MID, 3 FWD; maximum 3 per club).")
     supplied=data.get("sale_prices") or {}
-    sale_prices={i:max(0,int(supplied.get(str(i),supplied.get(i,pby[i]["price_tenths"])))) for i in ids}
+    sale_prices={i:int(supplied.get(str(i),supplied.get(i,pby[i]["price_tenths"]))) for i in ids}
+    if any(not 0<=v<=pby[i]["price_tenths"] for i,v in sale_prices.items()):
+        raise ValueError("Invalid or stale selling price; refresh your squad.")
     if report:
         report(12, "Scoring the no-transfer baseline")
     empty={"moves":[],"final_ids":ids}
-    base=_planner_path(pool,ids,bank,ft,sale_prices,empty,"Baseline","Hold current squad; roll free transfers where the model finds no legal edge.","baseline",horizon)
+    base=_planner_path(pool,ids,bank,ft,sale_prices,empty,"Baseline","Hold current squad; roll free transfers where the model finds no legal edge.","baseline",horizon,counted_policy=bool(data.get("baseline_only")))
     specs=[
         ("Safe path","High-minutes, zero-hit route (5-GW active search, rank protect).",0,72,40,"protect",min(horizon,5)),
         ("Balanced path","Counted XI + autosubs + dynamic FT option value (gamma=0.90).",1,55,50,"balanced",min(horizon,8)),
@@ -833,6 +811,84 @@ async def planner_paths(data: dict, report=None) -> dict:
             f"Custom {c_rmode} solver · max {c_hits} hit(s)/GW · hit={c_hit_cost:g} · min {c_xm}m · {c_sh}-GW horizon.",
             c_hits, c_xm, 55, c_rmode, c_sh,
         )] + specs
+    if data.get("baseline_only"):
+        base["mc_gw1"]=None;base["horizon_std"]=None
+        return {"ok":True,"gw":gw,"horizon":horizon,"recommended_path_id":"baseline",
+                "eo_source":"not_verified","eo_map":{},"premium_comparison":{},
+                "model":{"name":XPTS_MODEL,"method":"Canonical counted XI; no unverified risk estimates.","source":source_info},
+                "paths":[base],"candidates":[_planner_player_view(p) for p in pool]}
+    # The standard Solve button uses the merged, clearly labelled research policy.
+    # Explicit forced action/chip layouts remain supported as manual what-if scenarios
+    # in the existing path below rather than silently ignoring the controller inputs.
+    explicit_scenario=bool(c_kwargs.get("forced_moves") or c_kwargs.get("force_sell_ids") or c_kwargs.get("chip_plan") or c_kwargs.get("hit_cost",4)!=4)
+    if not data.get("baseline_only") and not explicit_scenario:
+        cfg=custom_spec or {}
+        depth=int(cfg.get("search_horizon") or min(5,horizon))
+        if depth>=horizon:depth=min(5,max(1,horizon-2))
+        depth=min(depth,max(1,horizon-2))
+        engine=Policy(pool,horizon,depth=depth,gamma=max(.70,min(1.0,float(cfg.get("gamma",.9)))),
+                      width=5,max_hits=max(0,min(3,int(cfg.get("max_hits",1)))),
+                      locked=locked_ids,banned=banned_user_ids,
+                      avoid_teams={int(x) for x in (cfg.get("avoid_team_ids") or [])},
+                      min_xmins=max(0,min(90,int(cfg.get("min_xmins",55)))))
+        # Sensitivity is evaluated against the optimized roll with no speculative chips.
+        # The verified chip history is available for a separate joint alternative.
+        result=sensitivity_search(engine,ids,bank,ft,sale_prices,
+             progress=(lambda n,total:report(15+int(65*n/total),"Comparing transfer and roll sensitivity")) if report else None)
+        decision=dict(result["decision"],validation_status="research_only_shadow_pending",
+                      evaluation_horizon=horizon,rank_data_status="No admitted joint forecast or verified rank-cohort distribution",
+                      sale_price_status="unknown_sales_locked" if unknown_sales else "provided_or_manually_assumed")
+        history=data.get("used")
+        if history is not None:chip_history(history)
+        decision["chip_usage_status"]="verified_input" if history is not None else "unknown_chips_withheld"
+        base=_planner_path(pool,ids,bank,ft,sale_prices,empty,"Baseline","Hold current squad.","baseline",horizon,counted_policy=True)
+        paths=[base]
+        specs2=[("Custom solver" if custom_spec else "VORTEX recommended",result["recommended"],decision["explanation"],"balanced"),
+                ("Roll now",result["roll"],"Optimize after banking the transfer.","safe")]
+        for key,plan in result["alternatives"].items():
+            if key not in ("roll","before_sensitivity"):
+                specs2.append((key.title()+" alternative",plan,"Same legal counted points; alternative action.","balanced"))
+        # First-half chips expire at GW19, but if all have already been used, do
+        # not force a speculative second-half chip simply to maximize a short window.
+        if history is not None:
+            marks,_=chip_history(history)
+            expires=19 if gw<=19 else 38
+            available_now=any((1 if gw<=19 else 2,code) not in marks for code in ("BB","TC","WC","FH"))
+            if available_now and expires<=gw+horizon-1:
+                joint=Policy(pool,horizon,depth=depth,width=4,max_hits=engine.max_hits,
+                    locked=locked_ids,banned=banned_user_ids,avoid_teams=engine.avoid_teams,min_xmins=engine.min_xmins)
+                chip_result=joint.search(ids,bank,ft,sale_prices,used=history)
+                if "chip" in chip_result["alternatives"]:
+                    cp=chip_result["alternatives"]["chip"]
+                    specs2.append(("Chip alternative",cp,"Joint chip and transfer plan; compare literal EV.","balanced"))
+                    decision["chip_alternative_gain"]=round(cp["score"]-result["recommended"]["score"],2)
+            else:decision["chip_note"]="Do not spend a future pool chip simply because the short evaluation window ends."
+        for label,plan,objective,style in specs2:
+            path=_planner_path(pool,ids,bank,ft,sale_prices,plan,label,objective,style,horizon,counted_policy=True)
+            if abs(path["horizon_score"]-plan["score"])>.15:raise ValueError("Search and replay disagree")
+            for row,b in zip(path["weeks"],base["weeks"]):
+                delta=round(row["score_net"]-b["score_net"],2)
+                row["cum_vs_hold"]=delta;row["delta_baseline"]=delta
+            path["delta_baseline"]=round(path["horizon_score"]-base["horizon_score"],2)
+            path["mc_gw1"]=None;path["horizon_std"]=None
+            path["risk_data_status"]=decision["rank_data_status"]
+            paths.append(path)
+        selected=paths[1]["id"];paths[1]["decision"]=decision
+        if report:report(97,"Preparing legal lineups and paired alternatives")
+        candidates=sorted(pool,key=lambda p:(p.get("horizon_xpts",0),p.get("xmins",0)),reverse=True)
+        return {"ok":True,"gw":gw,"horizon":horizon,"recommended_path_id":selected,"decision":decision,
+                "eo_source":"not_verified","eo_map":{},"premium_comparison":{},
+                "model":{"name":XPTS_MODEL,"method":"Whole-squad canonical counted XI, optimized roll and sensitivity; research validation pending.",
+                         "rank_goal":"Calibrated rank risk unavailable.","limits":"No unverified autosub or vice probabilities. Future transfer and chip alternatives are provisional.","source":source_info},
+                "paths":paths,"candidates":[_planner_player_view(p) for p in candidates]}
+
+    if any(m.get("out_id") in unknown_sales for m in (c_kwargs.get("forced_moves") or [])):
+        raise ValueError("Enter a verified selling price before forcing that transfer.")
+    if c_chip_plan and data.get("used") is not None:
+        marks,last=chip_history(data["used"])
+        events=list(c_chip_plan.values())
+        if len(events)!=len(set(events)) or any((1 if g<=19 else 2,c) in marks or (c=="FH" and g==last+1) for c,g in c_chip_plan.items()):
+            raise ValueError("Selected chip is not available in that gameweek.")
     with _RANK_LOCK:
         _samples = dict(RANK_SAMPLES)
     _eo_info = vortex_agent.build_eo_map(pool, _samples)
@@ -1682,7 +1738,7 @@ async def _latest_public_picks(manager_id:int, gw:int) -> tuple[dict | None, int
             pass
     return None,None
 
-async def _players_from_picks(picks:dict,horizon:int=10,start_gw:int|None=None) -> tuple[list[dict],int,dict]:
+async def _players_from_picks(picks:dict,horizon:int=10,start_gw:int|None=None,*,transfers=None,history=None,baseline_gw=None) -> tuple[list[dict],int,dict]:
     ids=[int(p["element"]) for p in picks.get("picks",[])]
     pool,_,_,_=await build_pool(horizon,detailed_ids=ids,start_gw=start_gw)
     by={p["id"]:p for p in pool}; players=[by[i] for i in ids if i in by]
@@ -1691,11 +1747,9 @@ async def _players_from_picks(picks:dict,horizon:int=10,start_gw:int|None=None) 
     for p in players:
         pk=pick_by_id.get(p["id"],{})
         p["pick_position"]=pk.get("position"); p["multiplier"]=pk.get("multiplier"); p["is_captain"]=pk.get("is_captain"); p["is_vice"]=pk.get("is_vice_captain")
-        # Official public picks provide the realised selling value.  Keep it
-        # with the player so the Team Planner does not fund transfers with an
-        # invented sale price.
-        p["purchase_price_tenths"]=int(pk.get("purchase_price") or p["price_tenths"])
-        p["selling_price_tenths"]=int(pk.get("selling_price") or p["price_tenths"])
+    # Public picks often omit acquisition/selling prices. Reconstruct permanent
+    # acquisition from official transfer history; do not claim market price is sale value.
+    apply_selling_values(players,pick_by_id,transfers,history,baseline_gw or entry_hist.get("event",0))
     return players,bank,entry_hist
 
 async def manager_sync(manager_id:int,horizon:int=10):
@@ -1706,15 +1760,19 @@ async def manager_sync(manager_id:int,horizon:int=10):
     hist,trans=await asyncio.gather(manager_history(manager_id),manager_transfers(manager_id))
     if not picks:
         return {"entry":entry,"gw":gw,"public_picks_available":False,"history":hist,"transfers":trans,"message":"Current pre-deadline private picks are not exposed by the public FPL API. Keep Draft mode until picks become public."}
-    players,bank,entry_hist=await _players_from_picks(picks,horizon)
-    return {"entry":entry,"gw":pick_gw,"public_picks_available":True,"players":players,"bank":bank,"bank_m":round(bank/10,1),"entry_history":entry_hist,"history":hist,"transfers":trans,"active_chip":picks.get("active_chip"),"lineup":lineup_for_week(players,0),"cost":sum(p["price_tenths"] for p in players)}
+    target_gw=next_planning_gw(boot)
+    players,bank,entry_hist=await _players_from_picks(picks,horizon,transfers=trans,history=hist,baseline_gw=pick_gw)
+    ft=free_transfers_at_deadline(hist,target_gw,entry.get("started_event",1))
+    return {"entry":entry,"gw":pick_gw,"public_picks_available":True,"players":players,"bank":bank,"bank_m":round(bank/10,1),"entry_history":entry_hist,"history":hist,"transfers":trans,
+            "planning_gw":target_gw,"free_transfers_at_deadline":ft,"pending_transfers_visible":pending_transfers(trans,target_gw),
+            "team_state_status":"last_public_deadline","active_chip":picks.get("active_chip"),"lineup":lineup_for_week(players,0),"cost":sum(p["price_tenths"] for p in players)}
 
 async def manager_planner(manager_id:int,horizon:int=10):
     boot=await bootstrap(); current_gw=current_or_next_gw(boot); target_gw=next_planning_gw(boot)
     try: entry=await manager_entry(manager_id)
     except Exception as e: raise RuntimeError(f"Manager not found: {e}")
     current_picks,pick_gw=await _latest_public_picks(manager_id,current_gw)
-    hist=await manager_history(manager_id)
+    hist,trans=await asyncio.gather(manager_history(manager_id),manager_transfers(manager_id))
     if not current_picks or pick_gw is None:
         return {"entry":entry,"current_gw":current_gw,"target_gw":target_gw,"public_picks_available":False,"history":hist,"message":"A public squad is needed before Next GW Planner can build the baseline."}
     current_chip=str(current_picks.get("active_chip") or "").lower()
@@ -1727,10 +1785,11 @@ async def manager_planner(manager_id:int,horizon:int=10):
                 reason=f"Free Hit used in GW{current_gw} — planner restored your original GW{baseline_gw} squad"
         except Exception:
             pass
-    players,bank,entry_hist=await _players_from_picks(baseline_picks,horizon,start_gw=target_gw)
+    players,bank,entry_hist=await _players_from_picks(baseline_picks,horizon,start_gw=target_gw,transfers=trans,history=hist,baseline_gw=baseline_gw)
     return {"entry":entry,"current_gw":current_gw,"target_gw":target_gw,"baseline_gw":baseline_gw,"baseline_reason":reason,
             "current_chip":current_picks.get("active_chip"),"public_picks_available":True,"players":players,"bank":bank,"bank_m":round(bank/10,1),
-            "entry_history":entry_hist,"history":hist,"lineup":lineup_for_week(players,0),"cost":sum(p["price_tenths"] for p in players)}
+            "entry_history":entry_hist,"history":hist,"free_transfers_at_deadline":free_transfers_at_deadline(hist,target_gw,entry.get("started_event",1)),"planning_gw":target_gw,
+            "pending_transfers_visible":pending_transfers(trans,target_gw),"team_state_status":"last_public_deadline","lineup":lineup_for_week(players,0),"cost":sum(p["price_tenths"] for p in players)}
 
 async def entry_overview(mid:int):
     return await manager_entry(mid)
@@ -3017,7 +3076,7 @@ const PLANNER_FT_KEY='vortex_v9_planner_ft';
 const PLANNER_BANK_KEY='vortex_v9_planner_bank_tenths';
 let state={catalog:null,playerDb:null,plannerPlayerDb:null,teamMatrix:null,matrixMode:localStorage.getItem('vortex_v4_matrix_mode')||'FDR',matrixSortGw:null,matrixSortDir:'easy',squad:[],lineup:null,planner:null,plannerBase:null,plannerChip:localStorage.getItem('vortex_v9_planner_chip')||'',plannerFreeTransfers:Math.max(1,Math.min(5,+localStorage.getItem(PLANNER_FT_KEY)||2)),plannerTransfers:[],plannerReplaceOutId:null,lastPlanApplied:null,gw:1,bank:0,managerId:localStorage.getItem('vortex_manager')||'',draft:JSON.parse(localStorage.getItem('vortex_v4_draft')||'null'),draftIds:JSON.parse(localStorage.getItem('vortex_v4_draft_ids')||'null'),manualStarterIds:JSON.parse(localStorage.getItem('vortex_v4_starters')||'[]'),manualBenchIds:JSON.parse(localStorage.getItem('vortex_v4_bench')||'[]'),manualBank:localStorage.getItem('vortex_v4_manual_bank'),overrides:JSON.parse(localStorage.getItem('vortex_v4_xmins')||'{}'),source:'manual',replaceOutId:null,dbQ:'',dbPos:'ALL',dbTeam:'ALL',dbSort:'xpts',dbPage:0,dbPageSize:50,liveMap:{},pBonus:{},liveAt:0,entry:null,history:null,activeChip:'',captainId:+localStorage.getItem('vortex_v4_captain')||0,viceId:+localStorage.getItem('vortex_v4_vice')||0,online:true,syncNote:'MANUAL GW1'};
 function storageJson(key,fallback=null){try{let v=JSON.parse(localStorage.getItem(key)||'null');return v??fallback}catch(e){return fallback}}
-function plannerWallet(){let rawFt=localStorage.getItem(PLANNER_FT_KEY),rawBank=localStorage.getItem(PLANNER_BANK_KEY),ft=Math.max(0,Math.min(5,rawFt===null?2:(Number.isFinite(+rawFt)?+rawFt:1))),bank=Math.max(0,Math.round(rawBank===null?4:(+rawBank||0)));if(rawFt===null)localStorage.setItem(PLANNER_FT_KEY,ft);if(rawBank===null)localStorage.setItem(PLANNER_BANK_KEY,bank);return {ft,bank}}
+function plannerWallet(){let rawFt=localStorage.getItem(PLANNER_FT_KEY),rawBank=localStorage.getItem(PLANNER_BANK_KEY),ft=Math.max(0,Math.min(5,rawFt===null?1:(Number.isFinite(+rawFt)?+rawFt:1))),bank=Math.max(0,Math.round(rawBank===null?4:(+rawBank||0)));if(rawFt===null)localStorage.setItem(PLANNER_FT_KEY,ft);if(rawBank===null)localStorage.setItem(PLANNER_BANK_KEY,bank);return {ft,bank}}
 function plannerHistory(){let x=storageJson(PLANNER_HISTORY_KEY,[]);return Array.isArray(x)?x:[]}
 function currentStoredPlan(){let x=storageJson(PLANNER_PLAN_KEY,null);if(!x)return null;if(state.managerId&&String(x.manager_id||'')!==String(state.managerId))return null;return x}
 function plannerTransferCount(){let base=new Set(state.plannerBase?.ids||[]),cur=new Set((state.planner?.players||[]).map(p=>p.id));if(!base.size||!cur.size)return state.plannerTransfers.length;let n=0;base.forEach(id=>{if(!cur.has(id))n++});return n}
@@ -3109,7 +3168,7 @@ async function loadPlanner(force=false){
 function plannerHitCost(){if(plannerFtProtected())return 0;return Math.max(0,plannerTransferCount()-state.plannerFreeTransfers)*4}
 function plannerLineup(){return state.planner?.lineup||{starters:[],bench:[],score:0,captain:null,vice:null,bench_points:0}}
 function plannerCard(p,benchIndex=-1){let risk=p.xmins<65?' risk':'',out=(p.status&&p.status!=='a')?' out':'',arm=p.id===plannerLineup().captain?.id?'C':p.id===plannerLineup().vice?.id?'V':'';return `<button class="pCard${risk}${out}" onclick="openPlannerPlayer(${p.id})">${arm?`<span class="arm">${arm}</span>`:''}${badgeTag(p)}${vxStatusIcon(p,'is-card')}${imgTag(p,'photo')}<div class="nm">${esc((p.name||'').toUpperCase())}</div><div class="fix">${esc(playerFixture(p))} · ${p.xmins}m</div><div class="stat">${(+p.next_xpts||0).toFixed(1)} xPts</div>${benchIndex>=0?`<div class="plannerCardTag">${benchIndex===0?'GK':'B'+benchIndex}</div>`:''}</button>`}
-function setPlannerFreeTransfers(v){state.plannerFreeTransfers=Math.max(1,Math.min(5,+v||1));localStorage.setItem(PLANNER_FT_KEY,state.plannerFreeTransfers);persistPlannerPlan();renderPlanner()}
+function setPlannerFreeTransfers(v){state.plannerFreeTransfers=Math.max(0,Math.min(5,Number.isFinite(+v)?+v:1));localStorage.setItem('vortex_ft_override_context',String(state.managerId||'draft')+':'+String(state.teamStateGW||state.gw));localStorage.setItem(PLANNER_FT_KEY,state.plannerFreeTransfers);persistPlannerPlan();renderPlanner()}
 async function resetPlanner(){state.plannerChip='';localStorage.removeItem('vortex_v9_planner_chip');localStorage.removeItem(PLANNER_PLAN_KEY);state.planner=null;state.plannerBase=null;state.plannerPlayerDb=null;state.plannerTransfers=[];renderPlanner();try{await loadPlanner(true);renderPlanner();toast('Next-GW plan reset to carried squad')}catch(e){renderPlannerError(e.message)}}
 async function refreshPlanner(){let saved=currentStoredPlan();state.planner=null;state.plannerBase=null;state.plannerPlayerDb=null;state.plannerTransfers=[];renderPlanner();try{await loadPlanner(true);renderPlanner();toast(saved?'Planner refreshed · saved plan restored':'Planner baseline refreshed')}catch(e){renderPlannerError(e.message)}}
 function renderPlannerError(msg){let root=$('#planner');if(root)root.innerHTML=`<div class="plannerError">${esc(msg)}</div><button class="btn" onclick="refreshPlanner()">↻ RETRY</button>`}
@@ -3203,7 +3262,7 @@ async function tpRunCustomSolver(){
   await tpFetch({
     ids:state.squad.map(p=>Math.round(Number(p.id))).filter(n=>Number.isInteger(n)&&n>0),
     bank:Math.max(0,Math.min(2000,Math.round(Number(state.bank)||0))),
-    free_transfers:Math.max(0,Math.min(5,Math.round(Number(wallet.ft)||1))),
+    free_transfers:Math.max(0,Math.min(5,Math.round(Number(wallet.ft??1)))),
     horizon:Math.max(5,Math.min(10,Number(cfg.horizon)||10)),
     baseline_only:false,
     sale_prices:sales,
@@ -3347,6 +3406,7 @@ async function tpFetch(body, notice='Team Planner paths ready', fromSelectedWeek
   renderPlanner();
   if ($('#planner').classList.contains('active')) window.scrollTo(0, 0);
   try {
+    body={...body,decision_engine:'vortex-counted-v2'};
     let job, savedJob=null; const signature=JSON.stringify(body);
     try{savedJob=JSON.parse(sessionStorage.getItem('vortex_planner_job')||'null')}catch(_){}
     if(savedJob?.signature===signature){
@@ -3375,7 +3435,7 @@ async function tpFetch(body, notice='Team Planner paths ready', fromSelectedWeek
     const saved = +oldDraft.gw===+data.gw ? oldDraft : {};
     const paths = data.paths || [];
     const customPath = body.custom_solver ? paths.find(x => x.id === 'custom-solver') : null;
-    const selected = body.baseline_only ? 'baseline' : (customPath ? customPath.id : (data.paths||[]).slice().sort((a,b)=>b.horizon_score-a.horizon_score)[0]?.id);
+    const selected = body.baseline_only ? 'baseline' : (data.recommended_path_id || (customPath ? customPath.id : (data.paths||[]).slice().sort((a,b)=>b.horizon_score-a.horizon_score)[0]?.id));
     const weekCount = paths[0]?.weeks?.length || 1;
     state.teamPlanner = {
       data, draftKey:tpDraftKey(), selected:paths.some(p => p.id === selected) ? selected : 'baseline',
@@ -3394,7 +3454,7 @@ async function tpFetch(body, notice='Team Planner paths ready', fromSelectedWeek
     renderPlanner();
   }
 }
-async function tpLoad(baselineOnly=false){if((state.squad||[]).length!==15)return $('#planner').innerHTML='<div class="plannerError">Load or enter a legal 15-player team on Home first.</div><button class="btn" onclick="showTab(\'pitch\')">GO TO HOME</button>';let sales={};state.squad.forEach(p=>sales[p.id]=Math.max(1,Math.round(Number(p.selling_price_tenths??p.price_tenths)||0)));let wallet=plannerWallet();return tpFetch({ids:state.squad.map(p=>Math.round(Number(p.id))).filter(n=>Number.isInteger(n)&&n>0),bank:Math.max(0,Math.min(2000,Math.round(Number(state.bank)||0))),free_transfers:Math.max(0,Math.min(5,Math.round(Number(wallet.ft)||1))),horizon:10,baseline_only:baselineOnly,sale_prices:sales,xmins_overrides:state.overrides},baselineOnly?'Current squad loaded':'10-GW optimization paths ready')}
+async function tpLoad(baselineOnly=false){if((state.squad||[]).length!==15)return $('#planner').innerHTML='<div class="plannerError">Load or enter a legal 15-player team on Home first.</div><button class="btn" onclick="showTab(\'pitch\')">GO TO HOME</button>';let sales={};state.squad.forEach(p=>sales[p.id]=Math.max(1,Math.round(Number(p.selling_price_tenths??p.price_tenths)||0)));let wallet=plannerWallet();return tpFetch({ids:state.squad.map(p=>Math.round(Number(p.id))).filter(n=>Number.isInteger(n)&&n>0),bank:Math.max(0,Math.min(2000,Math.round(Number(state.bank)||0))),free_transfers:Math.max(0,Math.min(5,Math.round(Number(wallet.ft??1)))),horizon:10,baseline_only:baselineOnly,sale_prices:sales,unverified_sell_ids:state.squad.filter(p=>p.sale_price_status==='unknown').map(p=>p.id),xmins_overrides:state.overrides},baselineOnly?'Current squad loaded':'10-GW optimization paths ready')}
 function tpSelectPath(id){if(state.tpRun)return;let t=state.teamPlanner;t.selected=id;t.wi=0;t.replaceOutId=0;tpSave();renderPlanner()}
 function tpGoWeek(i){if(state.tpRun)return;state.teamPlanner.wi=i;state.teamPlanner.replaceOutId=0;tpSave();renderPlanner()}
 function tpAddPath(){state.teamPlanner.visible=(state.teamPlanner.data.paths||[]).length;tpSave();renderPlanner()}
@@ -3404,10 +3464,10 @@ function tpSwitchMenu(id){let s=tpEffective(),p=(s.all_players||[]).find(x=>x.id
 function tpSwap(a,b){let s=tpEffective(),star=(s.starters||[]).map(x=>x.id),bench=(s.bench||[]).map(x=>x.id),aStar=star.includes(a),next=aStar?star.map(x=>x===a?b:x):star.map(x=>x===b?a:x);if(!tpLegalXi(next,s.all_players))return toast('That creates an illegal starting XI');tpCommit(m=>{m.starters=next;m.bench=aStar?bench.map(x=>x===b?a:x):bench.map(x=>x===a?b:x);if(!m.starters.includes(m.captain_id))m.captain_id=0;if(!m.starters.includes(m.vice_id))m.vice_id=0});closeModal();toast('XI and bench updated')}
 function tpCaptain(id){let s=tpEffective();if(!(s.starters||[]).some(p=>p.id===id))return toast('Captain must start');tpCommit(m=>{m.captain_id=id;if(+m.vice_id===+id)m.vice_id=0});closeModal()}
 function tpVice(id){let s=tpEffective();if(!(s.starters||[]).some(p=>p.id===id))return toast('Vice must start');tpCommit(m=>{m.vice_id=id;if(+m.captain_id===+id)m.captain_id=0});closeModal()}
-function tpTransferIn(inId){if(state.tpRun)return;let s=tpEffective(),out=(s.all_players||[]).find(p=>p.id===state.teamPlanner.replaceOutId),inp=(state.teamPlanner.data.candidates||[]).find(p=>p.id===inId);if(!out||!inp)return;let sale=+out.selling_price_tenths||+out.price_tenths,newBank=+s.bank+sale-(+inp.price_tenths||0),team=(s.all_players||[]).filter(x=>x.id!==out.id&&+x.team_id===+inp.team_id).length;if(out.element_type!==inp.element_type)return toast('Same position required');if(newBank<0)return toast('Not enough bank');if(team>=3)return toast('Maximum three players from one club');let transfer={out_id:out.id,out:out.name,in_id:inp.id,in:inp.name};tpCommit(m=>{m.players=m.players.map(p=>p.id===out.id?{...inp,selling_price_tenths:inp.price_tenths}:p);m.starters=m.starters.map(id=>id===out.id?inp.id:id);m.bench=m.bench.map(id=>id===out.id?inp.id:id);if(+m.captain_id===+out.id)m.captain_id=inp.id;if(+m.vice_id===+out.id)m.vice_id=inp.id;m.bank=newBank;m.transfers=[...(m.transfers||[]).filter(x=>x.out_id!==out.id),transfer];m.hits=Math.max(0,m.transfers.length-(+s.ft_before||1));m.score_net=(+s.score||0)-4*m.hits});state.teamPlanner.replaceOutId=0;toast(`${out.name} → ${inp.name} saved locally`) }
-async function tpOptimizeHere(){let s=tpEffective();if(!s)return;let sales={};(s.all_players||[]).forEach(p=>sales[p.id]=Math.max(1,Math.round(Number(p.selling_price_tenths??p.price_tenths)||0)));let now=state.teamPlanner;let body={ids:(s.all_players||[]).map(p=>Math.round(Number(p.id))).filter(n=>Number.isInteger(n)&&n>0),bank:Math.max(0,Math.min(2000,Math.round(Number(s.bank)||0))),free_transfers:Math.max(0,Math.min(5,Math.round(Number(s.ft_before)||1))),horizon:Math.min(10,10-now.wi),start_gw:s.gw,sale_prices:sales,xmins_overrides:state.overrides};await tpFetch(body,'Re-optimised from selected GW',true)}
+function tpTransferIn(inId){if(state.tpRun)return;let s=tpEffective(),out=(s.all_players||[]).find(p=>p.id===state.teamPlanner.replaceOutId),inp=(state.teamPlanner.data.candidates||[]).find(p=>p.id===inId);if(!out||!inp)return;let sale=+out.selling_price_tenths||+out.price_tenths,newBank=+s.bank+sale-(+inp.price_tenths||0),team=(s.all_players||[]).filter(x=>x.id!==out.id&&+x.team_id===+inp.team_id).length;if(out.element_type!==inp.element_type)return toast('Same position required');if(newBank<0)return toast('Not enough bank');if(team>=3)return toast('Maximum three players from one club');let transfer={out_id:out.id,out:out.name,in_id:inp.id,in:inp.name};tpCommit(m=>{m.players=m.players.map(p=>p.id===out.id?{...inp,selling_price_tenths:inp.price_tenths}:p);m.starters=m.starters.map(id=>id===out.id?inp.id:id);m.bench=m.bench.map(id=>id===out.id?inp.id:id);if(+m.captain_id===+out.id)m.captain_id=inp.id;if(+m.vice_id===+out.id)m.vice_id=inp.id;m.bank=newBank;m.transfers=[...(m.transfers||[]).filter(x=>x.out_id!==out.id),transfer];m.hits=Math.max(0,m.transfers.length-(+s.ft_before||0));m.score_net=(+s.score||0)-4*m.hits});state.teamPlanner.replaceOutId=0;toast(`${out.name} → ${inp.name} saved locally`) }
+async function tpOptimizeHere(){let s=tpEffective();if(!s)return;let sales={};(s.all_players||[]).forEach(p=>sales[p.id]=Math.max(1,Math.round(Number(p.selling_price_tenths??p.price_tenths)||0)));let now=state.teamPlanner;let body={ids:(s.all_players||[]).map(p=>Math.round(Number(p.id))).filter(n=>Number.isInteger(n)&&n>0),bank:Math.max(0,Math.min(2000,Math.round(Number(s.bank)||0))),free_transfers:Math.max(0,Math.min(5,Math.round(Number(s.ft_before??1)))),horizon:Math.min(10,10-now.wi),start_gw:s.gw,sale_prices:sales,unverified_sell_ids:state.squad.filter(p=>p.sale_price_status==='unknown').map(p=>p.id),xmins_overrides:state.overrides};await tpFetch(body,'Re-optimised from selected GW',true)}
 function tp90Start(fresh=false){if(fresh){localStorage.removeItem(tpDraftKey());sessionStorage.removeItem('vortex_planner_job');state.teamPlanner=null}state.tpLandingManual=false;state.tp90Entered=true;if(state.teamPlanner?.draftKey===tpDraftKey()){renderPlanner();return}state.teamPlanner=null;let saved=tpSaved();tpLoad(!saved.optimized)}
-function tp90SetFT(v){localStorage.setItem(PLANNER_FT_KEY,String(Math.max(0,Math.min(5,+v||0))));tpLoad(true)}
+function tp90SetFT(v){localStorage.setItem(PLANNER_FT_KEY,String(Math.max(0,Math.min(5,+v||0))));localStorage.setItem('vortex_ft_override_context',String(state.managerId||'draft')+':'+String(state.teamStateGW||state.gw));tpLoad(true)}
 function tp90Back(){state.tpLandingManual=true;state.tp90Entered=false;renderPlanner()}
 function tp90Reset(){let t=state.teamPlanner;if(!t)return;tpSaveHistory();t.manual={};t.selected='baseline';t.wi=0;t.replaceOutId=0;tpSave();renderPlanner()}
 function tp90Landing(){let d=tpSaved(),ready=(state.squad||[]).length===15;return `<section class="tp90Landing"><div class="tp90Hero"><img src="/logo-icon.png" alt="VORTEX"><div><small>VORTEX / STRATEGY LAB</small><h2>Plan your next ten.</h2><p>Build your transfer route, captaincy and squad week by week. Your draft stays on this device.</p></div></div><div class="tp90Draft"><div><small>${d.savedAt?'SAVED DRAFT':'YOUR SQUAD'}</small><h3>${d.savedAt?'Continue your plan':'Start from your current team'}</h3><p>${ready?(d.gw?'GW'+esc(d.gw)+' draft · ':'')+'15 players · '+money(state.bank||0)+' in bank':'Load a legal 15-player squad on Home first.'}</p></div><button class="tp90Optimize" onclick="${ready?'tp90Start(false)':'showTab(\'pitch\')'}">${ready?'Continue →':'Open Home →'}</button></div>${ready?'<div class="tp90LandingActions"><button class="btn" onclick="tp90Start(true)">＋ New plan</button></div>':''}</section>`}
@@ -3496,7 +3556,7 @@ function renderPlanner(){
 /* VORTEX manual workspace: independent replayable local draft, no official writes. */
 const MP={data:null,key:'',draft:null,weeks:[],wi:0,loading:false,error:'',q:'',pos:'ALL',maxPrice:200,maxOwn:100,out:0,undo:[],redo:[],page:0,sort:'xp',tab:'players',detail:true,subId:0,withinBudget:false,profile:null,profileTab:'results',profileMetric:'price',profileCache:{},menuId:0};
 function mpKey(){return 'vortex_manual_plan_v1:'+String(state.managerId||'manual')+':'+state.squad.map(p=>p.id).sort((a,b)=>a-b).join('-')}
-function mpEmpty(){return {gw:MP.data.gw,steps:{},ft:Math.max(0,Math.min(5,Math.round(Number(plannerWallet().ft)||1))),bank:Math.max(0,Math.round(Number(state.bank)||0))}}
+function mpEmpty(){return {gw:MP.data.gw,steps:{},ft:Math.max(0,Math.min(5,Math.round(Number(plannerWallet().ft??1)))),bank:Math.max(0,Math.round(Number(state.bank)||0))}}
 function mpSave(){try{localStorage.setItem(MP.key,JSON.stringify(MP.draft));return true}catch(e){toast('Draft could not be saved: browser storage full');return false}}
 function mpNum(x){return x==null||x===''||!Number.isFinite(Number(x))?null:Number(x)}
 function mpProjected(p,gw){
@@ -3523,7 +3583,7 @@ function mpChange(fn){let d=tpClone(MP.draft);try{fn(d);let weeks=mpRecalc(d);MP
 function mpStep(d){let gw=MP.weeks[MP.wi].gw;return d.steps[gw]||(d.steps[gw]={actions:[]})}
 function mpHistory(redo=false){let a=redo?MP.redo:MP.undo,b=redo?MP.undo:MP.redo;if(!a.length)return;let d=a[a.length-1];try{let w=mpRecalc(d);a.pop();b.push(MP.draft);MP.draft=d;MP.weeks=w;MP.out=0;MP.subId=0;MP.pos='ALL';mpSave();renderManualPlan()}catch(e){toast(e.message)}}
 function mpReset(later=false){if(!confirm(later?'Clear this week and every later edit?':'Reset the entire manual plan to your Home squad?'))return;MP.out=0;MP.subId=0;MP.pos='ALL';mpChange(d=>{if(later){let gw=MP.weeks[MP.wi].gw;Object.keys(d.steps).filter(k=>+k>=gw).forEach(k=>delete d.steps[k])}else d.steps={}})}
-async function mpLoad(){if(MP.loading)return;if(state.squad.length!==15){renderManualPlan();return}MP.loading=true;MP.error='';renderManualPlan();let key=mpKey();try{let sales=Object.fromEntries(state.squad.map(p=>[p.id,Math.max(1,Math.round(Number(p.selling_price_tenths??p.price_tenths)||0))])),body={ids:state.squad.map(p=>Math.round(Number(p.id))).filter(n=>Number.isInteger(n)&&n>0),bank:Math.max(0,Math.min(2000,Math.round(Number(state.bank)||0))),free_transfers:Math.max(0,Math.min(5,Math.round(Number(plannerWallet().ft)||1))),horizon:10,baseline_only:true,sale_prices:sales,xmins_overrides:state.overrides};let job=await api('/api/planner-jobs',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body),timeout:30000}),status,fail=0;for(;;){await new Promise(r=>setTimeout(r,1200));try{status=await api('/api/planner-jobs/'+job.job_id,{timeout:20000,retries:1});fail=0}catch(e){if(e.httpStatus===404||++fail>=8)throw e;continue}if(status.status==='failed')throw Error(status.message);if(status.status==='complete')break;let el=$('#mpProgress');if(el)el.textContent=status.message||'Loading forecasts…'}let final=await api('/api/planner-jobs/'+job.job_id+'?result=1',{timeout:90000,retries:2});if(!final.result?.paths?.length)throw Error('No planner data returned');if(mpKey()!==key)throw Error('Home squad changed; reload Plan');MP.data=final.result;MP.loadedGw=state.gw;let shared=MP.data.model?.source?.shared_matrix;if(shared?.teams?.length){state.teamMatrix=shared;try{localStorage.removeItem('vortex_v8_team_matrix_next10');localStorage.removeItem('vortex_v6_team_matrix')}catch(e){}if($('#pitch').classList.contains('active'))renderTeamMatrix()}MP.key=key;let stored=storageJson(key,null);MP.draft=mpRestoreDraft(stored);try{MP.weeks=mpRecalc(MP.draft)}catch(e){MP.error='Saved draft needs review: '+e.message;MP.draft=mpEmpty();MP.weeks=mpRecalc(MP.draft)}MP.wi=Math.min(MP.wi,MP.weeks.length-1);MP.undo=[];MP.redo=[];MP.out=0;MP.subId=0}catch(e){MP.error=e.message}finally{MP.loading=false;renderManualPlan()}}
+async function mpLoad(){if(MP.loading)return;if(state.squad.length!==15){renderManualPlan();return}MP.loading=true;MP.error='';renderManualPlan();let key=mpKey();try{let sales=Object.fromEntries(state.squad.map(p=>[p.id,Math.max(1,Math.round(Number(p.selling_price_tenths??p.price_tenths)||0))])),body={ids:state.squad.map(p=>Math.round(Number(p.id))).filter(n=>Number.isInteger(n)&&n>0),bank:Math.max(0,Math.min(2000,Math.round(Number(state.bank)||0))),free_transfers:Math.max(0,Math.min(5,Math.round(Number(plannerWallet().ft??1)))),horizon:10,baseline_only:true,sale_prices:sales,unverified_sell_ids:state.squad.filter(p=>p.sale_price_status==='unknown').map(p=>p.id),xmins_overrides:state.overrides};let job=await api('/api/planner-jobs',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body),timeout:30000}),status,fail=0;for(;;){await new Promise(r=>setTimeout(r,1200));try{status=await api('/api/planner-jobs/'+job.job_id,{timeout:20000,retries:1});fail=0}catch(e){if(e.httpStatus===404||++fail>=8)throw e;continue}if(status.status==='failed')throw Error(status.message);if(status.status==='complete')break;let el=$('#mpProgress');if(el)el.textContent=status.message||'Loading forecasts…'}let final=await api('/api/planner-jobs/'+job.job_id+'?result=1',{timeout:90000,retries:2});if(!final.result?.paths?.length)throw Error('No planner data returned');if(mpKey()!==key)throw Error('Home squad changed; reload Plan');MP.data=final.result;MP.loadedGw=state.gw;let shared=MP.data.model?.source?.shared_matrix;if(shared?.teams?.length){state.teamMatrix=shared;try{localStorage.removeItem('vortex_v8_team_matrix_next10');localStorage.removeItem('vortex_v6_team_matrix')}catch(e){}if($('#pitch').classList.contains('active'))renderTeamMatrix()}MP.key=key;let stored=storageJson(key,null);MP.draft=mpRestoreDraft(stored);try{MP.weeks=mpRecalc(MP.draft)}catch(e){MP.error='Saved draft needs review: '+e.message;MP.draft=mpEmpty();MP.weeks=mpRecalc(MP.draft)}MP.wi=Math.min(MP.wi,MP.weeks.length-1);MP.undo=[];MP.redo=[];MP.out=0;MP.subId=0}catch(e){MP.error=e.message}finally{MP.loading=false;renderManualPlan()}}
 function mpOpen(){if(MP.key!==mpKey()||MP.loadedGw!==state.gw||MP.draft?.bank!==state.bank){MP.data=null;MP.weeks=[];MP.wi=0;MP.error='';MP.out=0;MP.subId=0}renderManualPlan();if(!state.teamMatrix)ensureTeamMatrix().then(()=>{if(document.querySelector('#manualplan.active'))renderManualPlan()}).catch(()=>{});if(!MP.data&&!MP.loading&&state.squad.length===15)mpLoad()}
 function mpWeek(i){MP.wi=i;MP.out=0;MP.subId=0;MP.pos='ALL';MP.page=0;renderManualPlan();let strip=document.querySelector('#manualplan .mp-strip'),active=strip?.querySelector('.on');if(active){let delta=active.getBoundingClientRect().left-strip.getBoundingClientRect().left-(strip.clientWidth-active.offsetWidth)/2;strip.scrollTo({left:strip.scrollLeft+delta,behavior:'smooth'})}}
 function mpChip(code){let w=MP.weeks[MP.wi];mpChange(d=>{let s=mpStep(d);s.chip=w.chip===code?'':code})}
@@ -3713,7 +3773,7 @@ async function runChipRoadmap(){let o=$('#chipLegacyOut');if(!state.squad.length
 function renderSettings(){let draft=(state.draft||state.catalog?.default_draft||[]).join('\n');$('#settings').innerHTML=`<div class="card"><div class="sectionHead"><h2>MY FPL</h2><span class="tiny">sync + bank + live total</span></div><label class="tiny">FPL Manager ID<input id="manager" class="input" inputmode="numeric" value="${esc(state.managerId)}" placeholder="Manager ID"></label><div class="row" style="margin-top:7px"><button class="btn primary" onclick="syncManager()">Sync public team + bank</button><button class="btn" onclick="loadDraft()">Use draft</button></div><p class="tiny">Manager ID is saved on this browser and automatically reconnects on reopening. Before the GW deadline, private picks are not public, so use HOME → MANUAL XI + BENCH.</p><label class="tiny">Draft bank / ITB £m<input id="manualBank" class="input" type="number" step="0.1" min="0" value="${esc(state.manualBank??(state.bank/10).toFixed(1))}"></label><button class="btn" style="margin-top:6px" onclick="saveManualBank()">Save bank</button></div><div class="card"><h3>Draft fallback</h3><textarea id="draft" class="input" rows="15">${esc(draft)}</textarea><button class="btn primary" style="margin-top:6px" onclick="saveDraft()">Save & analyze</button></div><div class="card"><h3>xMins overrides</h3><p class="tiny">One line: player ID = minutes. Use only when you have stronger team-news information than the automatic estimate.</p><textarea id="xmin" class="input" rows="6">${Object.entries(state.overrides).map(([k,v])=>k+'='+v).join('\n')}</textarea><button class="btn" onclick="saveXmins()">Save overrides</button></div><div class="card"><h3>PWA / phone install</h3><p class="tiny">Install from Chrome/Brave while this local server is running. The shell and last squad snapshot can reopen offline; LIVE FPL refresh still needs this Python server or future hosted deployment.</p><button class="btn gold" onclick="installApp()">Install / Add to Home Screen</button></div><div class="card"><h3>Diagnostics</h3><button class="btn" onclick="diag()">Refresh</button><div id="diag" class="solverOut">FPL VORTEX V8 ${APPV}</div></div>`}
 function saveManualBank(){let v=Math.max(0,+$('#manualBank').value||0);state.manualBank=v.toFixed(1);state.bank=Math.round(v*10);localStorage.setItem('vortex_v4_manual_bank',state.manualBank);renderPitch();toast('Bank saved')}
 let managerSyncSeq=0,managerSyncPending=false,managerRestoreNeeded=!!state.managerId;
-async function syncManager(silent=false,idOverride){let el=$('#manager'),raw=idOverride||(silent?state.managerId:((el&&el.value)||state.managerId)),mid=+String(raw||'').trim();if(!Number.isSafeInteger(mid)||mid<=0){if(!silent)toast('Enter a valid Manager ID');return false}if(silent&&managerSyncPending)return false;let ticket=++managerSyncSeq;managerSyncPending=true;managerRestoreNeeded=true;try{localStorage.setItem('vortex_manager',String(mid))}catch(_){}state.managerId=String(mid);{let e2=$('#manager');if(e2)e2.value=state.managerId;let e3=$('#pitchManager');if(e3)e3.value=state.managerId}state.syncNote='ID '+mid+' · SYNCING';if(!silent)toast('Syncing FPL ID…');renderPitch();try{let d=await api('/api/manager/'+mid+'?horizon=10');if(ticket!==managerSyncSeq||state.managerId!==String(mid))return false;state.entry=d.entry||state.entry;state.history=d.history||state.history;let m={bboost:'BB','3xc':'TC',freehit:'FH',wildcard:'WC'};state.activeChip=m[d.active_chip]||'';state.planner=null;state.plannerBase=null;state.plannerPlayerDb=null;state.plannerTransfers=[];if(!d.public_picks_available){state.syncNote='ID '+mid+' · MANUAL PICKS';managerRestoreNeeded=false;saveSnapshot();renderPitch();if(!silent)alert('Manager connected for total/rank/live data. Current GW picks are private before the deadline, so use MANUAL XI + BENCH.');return true}state.squad=d.players;state.lineup=d.lineup;state.gw=d.gw;state.bank=d.bank||0;state.manualBank=(state.bank/10).toFixed(1);state.manualStarterIds=(d.players||[]).filter(p=>(+p.multiplier||0)>0).sort((a,b)=>(+a.pick_position||99)-(+b.pick_position||99)).map(p=>p.id).slice(0,11);state.manualBenchIds=(d.players||[]).filter(p=>(+p.multiplier||0)===0).sort((a,b)=>(+a.pick_position||99)-(+b.pick_position||99)).map(p=>p.id);state.captainId=(d.players||[]).find(p=>p.is_captain)?.id||state.captainId;state.viceId=(d.players||[]).find(p=>p.is_vice)?.id||state.viceId;state.draftIds=d.players.map(p=>p.id);state.draft=d.players.map(p=>p.name);localStorage.setItem('vortex_v4_manual_bank',state.manualBank);localStorage.setItem('vortex_v4_draft_ids',JSON.stringify(state.draftIds));localStorage.setItem('vortex_v4_draft',JSON.stringify(state.draft));localStorage.setItem('vortex_v4_starters',JSON.stringify(state.manualStarterIds));localStorage.setItem('vortex_v4_bench',JSON.stringify(state.manualBenchIds));state.source='manager';state.syncNote='ID '+mid+' · PUBLIC PICKS';managerRestoreNeeded=false;saveSnapshot();renderPitch();await applyDuePlannerPlan().catch(()=>{});if(ticket!==managerSyncSeq)return false;saveSnapshot();renderPitch();if(!silent)showTab('pitch');refreshLive(false).catch(()=>{});if(!silent)toast(state.source==='planner'?'Saved GW'+state.gw+' plan loaded into Home':'Official public squad + bank synced');return true}catch(e){if(ticket===managerSyncSeq){managerRestoreNeeded=true;state.syncNote='ID '+mid+' · SAVED · RETRYING';if(!silent)toast('ID saved. Sync failed; retrying automatically.');renderPitch()}return false}finally{if(ticket===managerSyncSeq)managerSyncPending=false}}
+async function syncManager(silent=false,idOverride){let el=$('#manager'),raw=idOverride||(silent?state.managerId:((el&&el.value)||state.managerId)),mid=+String(raw||'').trim();if(!Number.isSafeInteger(mid)||mid<=0){if(!silent)toast('Enter a valid Manager ID');return false}if(silent&&managerSyncPending)return false;let ticket=++managerSyncSeq;managerSyncPending=true;managerRestoreNeeded=true;try{localStorage.setItem('vortex_manager',String(mid))}catch(_){}state.managerId=String(mid);{let e2=$('#manager');if(e2)e2.value=state.managerId;let e3=$('#pitchManager');if(e3)e3.value=state.managerId}state.syncNote='ID '+mid+' · SYNCING';if(!silent)toast('Syncing FPL ID…');renderPitch();try{let d=await api('/api/manager/'+mid+'?horizon=10');if(ticket!==managerSyncSeq||state.managerId!==String(mid))return false;state.entry=d.entry||state.entry;state.history=d.history||state.history;let m={bboost:'BB','3xc':'TC',freehit:'FH',wildcard:'WC'};state.activeChip=m[d.active_chip]||'';state.planner=null;state.plannerBase=null;state.plannerPlayerDb=null;state.plannerTransfers=[];if(!d.public_picks_available){state.syncNote='ID '+mid+' · MANUAL PICKS';managerRestoreNeeded=false;saveSnapshot();renderPitch();if(!silent)alert('Manager connected for total/rank/live data. Current GW picks are private before the deadline, so use MANUAL XI + BENCH.');return true}state.squad=d.players;state.lineup=d.lineup;state.gw=d.gw;state.bank=d.bank||0;state.teamStateGW=d.planning_gw;let ftOverride=localStorage.getItem('vortex_ft_override_context');if(Number.isInteger(d.free_transfers_at_deadline)&&!d.pending_transfers_visible&&ftOverride!==String(mid)+':'+d.planning_gw){localStorage.setItem(PLANNER_FT_KEY,String(d.free_transfers_at_deadline));state.plannerFreeTransfers=d.free_transfers_at_deadline}state.teamStateStatus=d.team_state_status;state.manualBank=(state.bank/10).toFixed(1);state.manualStarterIds=(d.players||[]).filter(p=>(+p.multiplier||0)>0).sort((a,b)=>(+a.pick_position||99)-(+b.pick_position||99)).map(p=>p.id).slice(0,11);state.manualBenchIds=(d.players||[]).filter(p=>(+p.multiplier||0)===0).sort((a,b)=>(+a.pick_position||99)-(+b.pick_position||99)).map(p=>p.id);state.captainId=(d.players||[]).find(p=>p.is_captain)?.id||state.captainId;state.viceId=(d.players||[]).find(p=>p.is_vice)?.id||state.viceId;state.draftIds=d.players.map(p=>p.id);state.draft=d.players.map(p=>p.name);localStorage.setItem('vortex_v4_manual_bank',state.manualBank);localStorage.setItem('vortex_v4_draft_ids',JSON.stringify(state.draftIds));localStorage.setItem('vortex_v4_draft',JSON.stringify(state.draft));localStorage.setItem('vortex_v4_starters',JSON.stringify(state.manualStarterIds));localStorage.setItem('vortex_v4_bench',JSON.stringify(state.manualBenchIds));state.source='manager';state.syncNote='ID '+mid+' · PUBLIC PICKS';managerRestoreNeeded=false;saveSnapshot();renderPitch();await applyDuePlannerPlan().catch(()=>{});if(ticket!==managerSyncSeq)return false;saveSnapshot();renderPitch();if(!silent)showTab('pitch');refreshLive(false).catch(()=>{});if(!silent)toast(state.source==='planner'?'Saved GW'+state.gw+' plan loaded into Home':'Official public squad + bank synced');return true}catch(e){if(ticket===managerSyncSeq){managerRestoreNeeded=true;state.syncNote='ID '+mid+' · SAVED · RETRYING';if(!silent)toast('ID saved. Sync failed; retrying automatically.');renderPitch()}return false}finally{if(ticket===managerSyncSeq)managerSyncPending=false}}
 async function retrySavedManager(){if(!managerRestoreNeeded||managerSyncPending||!state.managerId||document.visibilityState==='hidden')return false;return syncManager(true)}
 async function syncManagerFromPitch(){let x=$('#pitchManager'),v=x&&x.value?x.value.trim():'';await syncManager(false,v||state.managerId)}
 async function saveDraft(){state.draft=$('#draft').value.split('\n').map(x=>x.trim()).filter(Boolean);state.draftIds=null;localStorage.removeItem('vortex_v4_draft_ids');localStorage.setItem('vortex_v4_draft',JSON.stringify(state.draft));await loadDraft()}

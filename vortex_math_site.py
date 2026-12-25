@@ -13,6 +13,13 @@ def available(value):
     return type(value) in (float, int) and isfinite(value)
 
 
+def coherent_minute_events(fixture):
+    """Moment feasibility only: diagnose upstream disagreement without recalculation."""
+    m, a, b = (fixture.get(k) for k in ("xmins","appearance_probability","sixty_probability"))
+    return (all(available(v) for v in (m,a,b)) and 0<=m<=90 and 0<=b<=a<=1
+            and a+59*b-1e-8<=m<=59*a+31*b+1e-8)
+
+
 def fixture_rows(edition, fixtures, teams, start, horizon):
     """Map Vortex Math team-side records onto official fixture identities."""
     rows={tid:[[] for _ in range(horizon)] for tid in teams}
@@ -37,8 +44,9 @@ def fixture_rows(edition, fixtures, teams, start, horizon):
     expected={(f["id"],f[side]) for f in fixtures if f.get("event") is not None and
         start<=f["event"]<start+horizon and not f.get("started") and not f.get("finished")
         for side in ("team_h","team_a")}
-    observed={(r["fixture_id"],tid) for tid,weeks in rows.items() for week in weeks for r in week}
-    if expected!=observed:
+    observed_rows=[(r["fixture_id"],tid) for tid,weeks in rows.items() for week in weeks for r in week]
+    observed=set(observed_rows)
+    if len(observed_rows)!=len(observed) or expected!=observed:
         raise EditionUnavailable("Missing team fixture context",code="FIXTURE_CHANGED",source_ref=edition.source_ref)
     return rows
 
@@ -59,7 +67,7 @@ def project_window(edition, player_id, team_id, start, horizon, teams, *, minute
         for model in rows["fixtures"]:
             team=team_rows[model["fixture_id"]]
             odds=team["odds"];side="home" if team["home"] else "away"
-            items.append(dict(model,gw=gw,opp=team["opponent_id"],opp_short=teams[team["opponent_id"]]["short_name"],
+            items.append(dict(model,minute_events_coherent=coherent_minute_events(model),gw=gw,opp=team["opponent_id"],opp_short=teams[team["opponent_id"]]["short_name"],
                 home=team["home"],fdr=team["overall_fdr"],attack_fdr=team["attack_fdr"],defence_fdr=team["defence_fdr"],
                 overall_fdr=team["overall_fdr"],xg=team["projected_goals"],cs_probability=team["clean_sheet_probability"],
                 win_probability=odds[side+"_win_probability"],source=SOURCE_NAME,source_ref=edition.source_ref,
@@ -71,6 +79,7 @@ def project_window(edition, player_id, team_id, start, horizon, teams, *, minute
                     "adjustments_in_xpts":model["adjustments_in_xpts"]}))
         weeks.append(dict(gw=gw,coverage=rows["coverage"],xpts=rows["xpts"],xmins=rows["xmins"],
             expected_goals=rows["expected_goals"],expected_assists=rows["expected_assists"],fixtures=items,
+            joint_minute_risk_available=False,minute_event_violations=sum(not f["minute_events_coherent"] for f in items),
             diagnostics=rows.get("diagnostics",[])))
     first=weeks[0]
     pending=any(w["coverage"]=="pending" for w in weeks)
@@ -88,12 +97,17 @@ def project_window(edition, player_id, team_id, start, horizon, teams, *, minute
 
 def decision_ready(player, indices):
     weeks=player.get("weeks",[])
-    return all(0<=i<len(weeks) and weeks[i].get("coverage")!="pending" and
-               available(weeks[i].get("xpts")) and available(weeks[i].get("xmins")) for i in indices)
+    return all(0<=i<len(weeks) and weeks[i].get("coverage") in ("complete","blank") and
+               available(weeks[i].get("xpts")) and available(weeks[i].get("xmins")) and
+               weeks[i]["xmins"]>=0 and (weeks[i]["coverage"]!="blank" or
+               (weeks[i]["xpts"]==0 and weeks[i]["xmins"]==0)) for i in indices)
 
 
 def decision_pool(pool, indices, *, required=()):
     indices=tuple(indices)
+    ids=[p["id"] for p in pool]
+    if len(ids)!=len(set(ids)):
+        raise EditionUnavailable("Duplicate player identity in decision input",code="ROSTER_CHANGED")
     eligible=[p for p in pool if decision_ready(p,indices)]
     eligible_ids={p["id"] for p in eligible}
     if not eligible and pool and indices:

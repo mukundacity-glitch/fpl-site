@@ -2196,7 +2196,7 @@ def evaluate_path_counterfactuals(
 
     for wi, wrow in enumerate(weeks_data):
         pre_ids = ids[:]
-        ft_before = int(wrow.get("ft_before") or 1)
+        ft_before = int(wrow.get("ft_before", 1))
         transfers = wrow.get("transfers") or []
         hits = int(wrow.get("hits") or 0)
 
