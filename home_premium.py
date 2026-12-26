@@ -14,7 +14,7 @@ def home_chip_images():
 RENDER_PAIRS = [
   [
     "let idBar=`<div class=\"idBar\"><input id=\"pitchManager\" class=\"input\" inputmode=\"numeric\" autocomplete=\"off\" value=\"${esc(state.managerId)}\" placeholder=\"Enter your FPL Manager ID\" onkeydown=\"if(event.key==='Enter')syncManagerFromPitch()\"><button class=\"btn primary\" onclick=\"syncManagerFromPitch()\">${state.managerId?'SYNC ID':'CONNECT'}</button></div>`;",
-    "let idBar=`<div class=\"vxHomeManager\"><input id=\"pitchManager\" class=\"input\" inputmode=\"numeric\" enterkeyhint=\"done\" autocomplete=\"off\" aria-label=\"FPL Manager ID\" title=\"Enter an FPL Manager ID and press Done to save\" value=\"${esc(state.managerId)}\" placeholder=\"Manager ID\" onchange=\"vxHomeSaveManager(this)\" onkeydown=\"if(event.key==='Enter'){event.preventDefault();vxHomeSaveManager(this);this.blur()}\">${vxHomeManagerSaved()?'<span class=\"vxManagerSaved\" role=\"img\" aria-label=\"Manager ID saved on this browser\" title=\"Saved on this browser\">✓</span>':''}</div>`;"
+    "let idBar=`<div class=\"vxHomeManager${vxHomeManagerSaved()?' is-saved':''}\"><input id=\"pitchManager\" class=\"input\" inputmode=\"numeric\" enterkeyhint=\"go\" autocomplete=\"off\" aria-label=\"FPL Manager ID\" title=\"Enter your FPL Manager ID and press Enter to load your team\" value=\"${esc(state.managerId)}\" placeholder=\"Manager ID\" onchange=\"vxHomeSaveManager(this,false)\" onkeydown=\"if(event.key==='Enter'){event.preventDefault();vxHomeSubmitManager()}\"><button type=\"button\" class=\"vxManagerEnterBtn\" aria-label=\"Load team for Manager ID\" title=\"Load team (Enter)\" onmousedown=\"event.preventDefault()\" onclick=\"vxHomeSubmitManager()\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.35\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><polyline points=\"9 10 4 15 9 20\"/><path d=\"M20 4v7a4 4 0 0 1-4 4H4\"/></svg></button></div>`;"
   ],
   [
     "let head=`${topSummary()}${idBar}${homePlanBanner()}${chipBar()}`;",
@@ -167,12 +167,15 @@ function vxRefreshActiveTabAfterSync(){
  if(document.querySelector('#settings.active')&&typeof renderSettings==='function')renderSettings();
  if(document.querySelector('#fixtureinsights.active')&&typeof vxInsightsFdr==='function')vxInsightsFdr();
 }
-function vxHomeSaveManager(input){
+let vxHomeManagerSubmitAt=0;
+function vxHomeSaveManager(input,forceLoad=false){
+ if(!input)return false;
+ if(!forceLoad&&Date.now()-vxHomeManagerSubmitAt<450)return false;
  const raw=input.value.trim(),mid=Number(raw);
- if(!/^\d+$/.test(raw)||!Number.isSafeInteger(mid)||mid<=0){input.value=String(state.managerId||'');toast('Enter a valid Manager ID');return}
+ if(!/^\d+$/.test(raw)||!Number.isSafeInteger(mid)||mid<=0){input.value=String(state.managerId||'');toast('Enter a valid Manager ID');return false}
  const id=String(mid);input.value=id;
  const sameId=id===String(state.managerId||'');
- if(sameId&&(managerSyncPending||(state.squad.length===15&&String(state.entry?.id||'')===id&&vxHomeManagerSaved(id))))return;
+ if(!forceLoad&&sameId&&(managerSyncPending||(state.squad.length===15&&String(state.entry?.id||'')===id&&vxHomeManagerSaved(id))))return true;
  vxStoreManager(id);
  if(!sameId){
   vxTabSyncAttempted.clear();
@@ -180,6 +183,14 @@ function vxHomeSaveManager(input){
   if(typeof ML!=='undefined'){ML.owner=null;ML.dir=null;ML.league=null;ML.data=null;}
  }
  void syncManager(false,id);
+ return true;
+}
+function vxHomeSubmitManager(){
+ const input=document.getElementById('pitchManager');
+ if(!input)return;
+ vxHomeManagerSubmitAt=Date.now();
+ const ok=vxHomeSaveManager(input,true);
+ if(ok&&document.activeElement===input)input.blur();
 }
 function vxHomeMountManager(account,squad,view,other,focused){
  if(!account)return;
@@ -1435,14 +1446,19 @@ CSS = r"""
 #pitch .homeSquad .pitchHead{flex-wrap:wrap}
 #pitch .homeSquad .vxHomeIdentity{display:flex;flex:0 1 auto;align-items:center;gap:6px;min-width:0}
 #pitch .homeSquad .vxHomeIdentity h2{flex:none;white-space:nowrap}
-#pitch .homeSquad .vxHomeManager{display:flex;flex:0 1 auto;min-width:0;position:relative}
-#pitch .homeSquad .vxManagerSaved{position:absolute;top:-4px;right:-4px;display:grid;place-items:center;width:14px;height:14px;border-radius:50%;background:#71e9a0;color:#08231b;font-size:10px;font-weight:850;line-height:1;pointer-events:none}
-#pitch .homeSquad .vxHomeManager:focus-within .vxManagerSaved{display:none}
-#pitch .homeSquad .vxHomeManager #pitchManager{width:clamp(83px,10vw,116px)!important;max-width:100%;min-width:0!important;margin:0!important;min-height:32px!important;padding:4px 6px!important;font-size:13px!important;line-height:1.2;box-sizing:border-box;font-variant-numeric:tabular-nums}
-#pitch .homeSquad .vxHomeManager #pitchManager:focus-visible{outline:2px solid var(--vx-accent,#5ddce7);outline-offset:1px}
+#pitch .homeSquad .vxHomeManager{display:inline-flex;flex:0 1 auto;align-items:center;gap:2px;min-width:0;padding:2px 2px 2px 6px;border-radius:999px;border:1px solid rgba(235,204,132,.55);background:linear-gradient(135deg,rgba(16,42,58,.92) 0%,rgba(11,29,44,.95) 100%);box-shadow:0 2px 10px rgba(2,10,20,.28),inset 0 1px 0 rgba(255,255,255,.08);position:relative;transition:border-color .15s ease,box-shadow .15s ease}
+#pitch .homeSquad .vxHomeManager:focus-within{border-color:#f3d284;box-shadow:0 0 0 2px rgba(243,210,132,.22),0 4px 14px rgba(2,10,20,.36)}
+#pitch .homeSquad .vxHomeManager #pitchManager{width:clamp(74px,8.2vw,100px)!important;max-width:100%;min-width:0!important;margin:0!important;min-height:28px!important;height:28px!important;padding:2px 4px!important;border:0!important;background:transparent!important;color:#f8fafc!important;font-size:13px!important;font-weight:700!important;line-height:1.2;box-sizing:border-box;font-variant-numeric:tabular-nums;box-shadow:none!important}
+#pitch .homeSquad .vxHomeManager #pitchManager::placeholder{color:#9fb4c8!important;font-weight:600}
+#pitch .homeSquad .vxHomeManager #pitchManager:focus-visible{outline:none}
+#pitch .homeSquad .vxManagerEnterBtn{appearance:none;display:inline-grid;place-items:center;flex:none;width:28px;height:28px;min-width:28px;min-height:28px;padding:0;border:0;border-radius:999px;background:linear-gradient(135deg,#f4d68c 0%,#d7a748 100%);color:#071724;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.3);transition:transform .12s ease,filter .15s ease,box-shadow .15s ease}
+#pitch .homeSquad .vxManagerEnterBtn svg{width:14px;height:14px;display:block}
+#pitch .homeSquad .vxManagerEnterBtn:hover{filter:brightness(1.07);transform:scale(1.04);box-shadow:0 2px 8px rgba(244,214,140,.42)}
+#pitch .homeSquad .vxManagerEnterBtn:active{transform:scale(.96)}
+#pitch .homeSquad .vxManagerEnterBtn:focus-visible{outline:2px solid #7ee3f2;outline-offset:2px}
 #pitch .homeSquad #vxDashOther .sectionHead{flex-wrap:wrap}
-@media(max-width:350px){#pitch #vxDashOther .vxFutureHeading .vxHomeIdentity{gap:3px}#pitch #vxDashOther .vxFutureHeading .vxHomeManager #pitchManager{width:86px!important;padding-inline:3px!important}#pitch #vxDashOther .vxFutureHeading .vxHomeReset{padding:3px 4px!important;font-size:10px!important;min-width:0!important}#pitch #vxDashOther .vxFutureHeading .vxHomeResetTools{gap:2px!important}}
-@media(max-width:520px){#pitch .homeSquad .vxHomeIdentity{gap:4px}#pitch .homeSquad .vxHomeManager #pitchManager{font-size:16px!important;width:90px!important}}
+@media(max-width:350px){#pitch #vxDashOther .vxFutureHeading .vxHomeIdentity{gap:3px}#pitch #vxDashOther .vxFutureHeading .vxHomeManager #pitchManager{width:68px!important;padding-inline:3px!important}#pitch #vxDashOther .vxFutureHeading .vxHomeReset{padding:3px 4px!important;font-size:10px!important;min-width:0!important}#pitch #vxDashOther .vxFutureHeading .vxHomeResetTools{gap:2px!important}}
+@media(max-width:520px){#pitch .homeSquad .vxHomeIdentity{gap:4px}#pitch .homeSquad .vxHomeManager #pitchManager{font-size:16px!important;width:78px!important}}
 #pitch .homeSquad[data-home-view=list] .pitchWrap{height:auto!important;background:var(--panel)!important;padding:4px!important;border:1px solid var(--line)!important}
 #pitch .homeSquad[data-home-view=list] .pitchWrap:before,#pitch .homeSquad[data-home-view=list] .pitchWrap:after,#pitch .homeSquad[data-home-view=list] .pitchWrap>:not(.pitchRows){display:none}
 #pitch .homeSquad[data-home-view=list] .pitchRows{position:relative;inset:auto!important;display:flex!important;flex-direction:column;align-items:stretch;gap:3px}

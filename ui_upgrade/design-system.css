@@ -4979,9 +4979,15 @@ html[data-theme="light"] #pitch .vxHomeChipStrip .homeChip small {
   color: #0F172A !important;
 }
 
+html[data-theme="light"] #pitch .homeSquad .vxHomeManager {
+  background: linear-gradient(135deg, #FFFFFF 0%, #F1F5F9 100%) !important;
+  border-color: rgba(180, 83, 9, 0.55) !important;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.1), inset 0 1px 0 #FFFFFF !important;
+}
+
 html[data-theme="light"] #pitch .homeSquad .vxHomeManager input {
-  background: #FFFFFF !important;
-  border-color: rgba(15, 23, 42, 0.28) !important;
+  background: transparent !important;
+  border-color: transparent !important;
   color: #0F172A !important;
 }
 
@@ -5215,9 +5221,15 @@ html[data-theme="light"] #pitch .homeSquad .vxHomeManager input {
     color: #0F172A !important;
   }
 
+  html:not([data-theme="dark"]) #pitch .homeSquad .vxHomeManager {
+    background: linear-gradient(135deg, #FFFFFF 0%, #F1F5F9 100%) !important;
+    border-color: rgba(180, 83, 9, 0.55) !important;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.1), inset 0 1px 0 #FFFFFF !important;
+  }
+
   html:not([data-theme="dark"]) #pitch .homeSquad .vxHomeManager input {
-    background: #FFFFFF !important;
-    border-color: rgba(15, 23, 42, 0.28) !important;
+    background: transparent !important;
+    border-color: transparent !important;
     color: #0F172A !important;
   }
 }
@@ -23558,27 +23570,89 @@ html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStu
 #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxHomeManager {
   display: inline-flex !important;
   align-items: center !important;
-  gap: 6px !important;
-  min-width: 118px !important;
+  gap: 2px !important;
+  min-width: 0 !important;
+  padding: 2px 2px 2px 8px !important;
+  border-radius: 999px !important;
+  background: linear-gradient(135deg, rgba(16, 44, 60, 0.96) 0%, rgba(10, 27, 41, 0.98) 100%) !important;
+  border: 1.5px solid rgba(235, 204, 132, 0.65) !important;
+  box-shadow: 0 2px 10px rgba(2, 10, 20, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+  transition: border-color var(--vx-transition), box-shadow var(--vx-transition) !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxHomeManager:focus-within {
+  border-color: #f4d68c !important;
+  box-shadow: 0 0 0 2px rgba(244, 214, 140, 0.24), 0 4px 14px rgba(2, 10, 20, 0.4) !important;
 }
 
 #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch #pitchManager {
-  min-width: 112px !important;
-  width: 118px !important;
-  min-height: 36px !important;
-  height: 36px !important;
-  padding: 6px 10px !important;
-  border-radius: var(--vx-r-btn) !important;
-  background: var(--vx-surface-alt) !important;
-  border: var(--vx-bw) solid var(--vx-border) !important;
-  color: var(--vx-text) !important;
-  font-size: var(--vx-fs-nav) !important;
-  font-weight: 500 !important;
+  min-width: 68px !important;
+  width: clamp(74px, 8.2vw, 100px) !important;
+  min-height: 28px !important;
+  height: 28px !important;
+  padding: 2px 4px !important;
+  border-radius: 999px !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  outline: none !important;
+  color: #f8fafc !important;
+  font-size: 13px !important;
+  font-weight: 700 !important;
   font-variant-numeric: tabular-nums !important;
 }
 
 #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch #pitchManager::placeholder {
-  color: var(--vx-text-secondary) !important;
+  color: #a5bacd !important;
+  font-weight: 600 !important;
+}
+
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxHomeManager {
+  background: linear-gradient(135deg, #FFFFFF 0%, #F1F5F9 100%) !important;
+  border-color: rgba(180, 83, 9, 0.6) !important;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.1), inset 0 1px 0 #FFFFFF !important;
+}
+
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch #pitchManager {
+  color: #0F172A !important;
+}
+
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch #pitchManager::placeholder {
+  color: #64748B !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxManagerEnterBtn {
+  appearance: none !important;
+  display: inline-grid !important;
+  place-items: center !important;
+  flex: none !important;
+  width: 28px !important;
+  height: 28px !important;
+  min-width: 28px !important;
+  min-height: 28px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 999px !important;
+  background: linear-gradient(135deg, #f4d68c 0%, #d7a748 100%) !important;
+  color: #071724 !important;
+  cursor: pointer !important;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28) !important;
+  transition: transform 0.12s ease, filter 0.15s ease, box-shadow 0.15s ease !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxManagerEnterBtn:hover {
+  filter: brightness(1.07) !important;
+  transform: scale(1.04) !important;
+  box-shadow: 0 2px 8px rgba(244, 214, 140, 0.45) !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxManagerEnterBtn:active {
+  transform: scale(0.96) !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxManagerEnterBtn:focus-visible {
+  outline: 2px solid #7ee3f2 !important;
+  outline-offset: 2px !important;
 }
 
 #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxHomeModes {
@@ -25246,4 +25320,104 @@ html[data-theme="light"] :is(
 html[data-theme="light"] #players .vx-ins-table tbody td .vx-ins-leader {
   background: var(--vx-accent-gold) !important;
   color: var(--vx-accent-gold-ink) !important;
+}
+
+/* ==========================================================================
+   MINI-LEAGUE ELITE LANDING PAGE + 1-PAGE VIEWPORT FIT
+   ========================================================================== */
+body:has(#minileague.active) #vxCommunityStrip,
+body:has(#minileague.active) .vx-soc-note {
+  display: none !important;
+}
+
+body:has(#minileague.active) main.shell {
+  padding-bottom: 10px !important;
+}
+
+#minileague#minileague#minileague#minileague .ml-panel.ml-landing {
+  background:
+    radial-gradient(520px 340px at 7% 10%, rgba(16, 120, 98, 0.26) 0%, transparent 65%),
+    radial-gradient(480px 360px at 88% 22%, rgba(22, 108, 130, 0.28) 0%, transparent 68%),
+    linear-gradient(152deg, #06141e 0%, #071925 50%, #091b29 100%) !important;
+  border: 1px solid rgba(114, 215, 234, 0.14) !important;
+  border-radius: 16px !important;
+  box-shadow: 0 18px 44px rgba(2, 8, 16, 0.45) !important;
+  padding: clamp(18px, 2.5vw, 30px) clamp(20px, 3vw, 38px) !important;
+  margin: 2px 0 !important;
+  color: #e2e8f0 !important;
+}
+
+html[data-theme="light"] #minileague#minileague#minileague#minileague .ml-panel.ml-landing {
+  background:
+    radial-gradient(520px 320px at 7% 10%, rgba(16, 185, 129, 0.12) 0%, transparent 65%),
+    radial-gradient(480px 340px at 88% 22%, rgba(14, 165, 233, 0.12) 0%, transparent 68%),
+    linear-gradient(155deg, #f8fbfd 0%, #f1f6fa 52%, #eef5f8 100%) !important;
+  border: 1px solid rgba(15, 23, 42, 0.12) !important;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.08) !important;
+  color: #0f172a !important;
+}
+
+#minileague#minileague#minileague#minileague .ml-panel.ml-landing .ml-subheading {
+  display: flex !important;
+  align-items: center !important;
+  gap: 9px !important;
+  font-family: Georgia, "Times New Roman", serif !important;
+  font-size: clamp(12.5px, 1.05vw, 14.5px) !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.055em !important;
+  text-transform: uppercase !important;
+  color: #f8fafc !important;
+  -webkit-text-fill-color: #f8fafc !important;
+  background: transparent !important;
+  border: 0 !important;
+  padding: 0 !important;
+  margin: 0 0 2px !important;
+}
+
+html[data-theme="light"] #minileague#minileague#minileague#minileague .ml-panel.ml-landing .ml-subheading {
+  color: #0f172a !important;
+  -webkit-text-fill-color: #0f172a !important;
+}
+
+#minileague#minileague#minileague#minileague .ml-panel.ml-landing .ml-league-btn {
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 7px !important;
+  color: #e2e8f0 !important;
+  box-shadow: none !important;
+}
+
+#minileague#minileague#minileague#minileague .ml-panel.ml-landing .ml-league-btn.is-featured {
+  color: #ebd088 !important;
+}
+
+#minileague#minileague#minileague#minileague .ml-panel.ml-landing .ml-league-btn:hover {
+  background: rgba(255, 255, 255, 0.06) !important;
+  color: #ffffff !important;
+}
+
+html[data-theme="light"] #minileague#minileague#minileague#minileague .ml-panel.ml-landing .ml-league-btn {
+  color: #1e293b !important;
+}
+
+html[data-theme="light"] #minileague#minileague#minileague#minileague .ml-panel.ml-landing .ml-league-btn.is-featured {
+  color: #b45309 !important;
+}
+
+html[data-theme="light"] #minileague#minileague#minileague#minileague .ml-panel.ml-landing .ml-league-btn:hover {
+  background: rgba(15, 23, 42, 0.05) !important;
+  color: #0f172a !important;
+}
+
+#minileague#minileague#minileague#minileague .ml-panel.ml-landing .ml-connect-row input#mlMid {
+  border-radius: 999px !important;
+  background: rgba(8, 22, 34, 0.78) !important;
+  border: 1px solid rgba(114, 215, 234, 0.28) !important;
+  color: #f8fafc !important;
+}
+
+html[data-theme="light"] #minileague#minileague#minileague#minileague .ml-panel.ml-landing .ml-connect-row input#mlMid {
+  background: #ffffff !important;
+  border-color: #cbd5e1 !important;
+  color: #0f172a !important;
 }

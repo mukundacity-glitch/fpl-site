@@ -1020,45 +1020,69 @@ html[data-theme=light] #rivals .ml-launch-btn{background:#047857;color:#ffffff;b
    MAIN MINI-LEAGUES LANDING
    =========================== */
 #minileague{font-size:16px;min-width:0}
+body:has(#minileague.active) #vxCommunityStrip,
+body:has(#minileague.active) .vx-soc-note{display:none!important}
+body:has(#minileague.active) .shell{padding-bottom:10px!important}
 #minileague#minileague .ml-panel{background:var(--vx-surface,var(--panel));border:1px solid var(--vx-border,var(--line));border-radius:16px;padding:clamp(14px,1.8vw,24px);margin:8px 0;min-width:0;box-shadow:0 12px 32px rgba(2,6,23,.22)}
 html[data-theme=light] #minileague#minileague .ml-panel{box-shadow:0 8px 24px rgba(15,23,42,.06);background:#ffffff;border-color:rgba(15,23,42,.12)}
 
-#minileague#minileague .ml-welcome-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 16px;margin:0 0 18px;border-radius:12px;border:1px solid color-mix(in srgb,var(--vx-border,var(--line)) 82%,#ef4444 18%);background:linear-gradient(135deg,color-mix(in srgb,#ef4444 8%,var(--vx-surface-alt,var(--panel2))) 0%,var(--vx-surface-alt,var(--panel2)) 70%);color:var(--vx-text,var(--text));font-size:clamp(18px,1.8vw,24px);font-weight:800;letter-spacing:-.015em;line-height:1.25}
-html[data-theme=light] #minileague#minileague .ml-welcome-row{border-color:rgba(220,38,38,.2);background:linear-gradient(135deg,#fef2f2 0%,#ffffff 65%)}
-#minileague#minileague .ml-welcome-word{color:#ef4444!important;font-weight:900;-webkit-text-fill-color:#ef4444!important}
-html[data-theme=light] #minileague#minileague .ml-welcome-word{color:#dc2626!important;-webkit-text-fill-color:#dc2626!important}
-#minileague#minileague .ml-welcome-team{color:var(--vx-text,#f8fafc);font-weight:900}
-html[data-theme=light] #minileague#minileague .ml-welcome-team{color:#0f172a}
+#minileague#minileague .ml-panel.ml-landing{position:relative;overflow:hidden;margin:2px 0;padding:clamp(18px,2.5vw,30px) clamp(20px,3vw,38px);border-radius:16px;border:1px solid rgba(114,215,234,.14);background:radial-gradient(520px 340px at 7% 10%,rgba(16,120,98,.26) 0%,transparent 65%),radial-gradient(480px 360px at 88% 22%,rgba(22,108,130,.28) 0%,transparent 68%),linear-gradient(152deg,#06141e 0%,#071925 50%,#091b29 100%);box-shadow:0 18px 44px rgba(2,8,16,.45)}
+html[data-theme=light] #minileague#minileague .ml-panel.ml-landing{background:radial-gradient(520px 320px at 7% 10%,rgba(16,185,129,.12) 0%,transparent 65%),radial-gradient(480px 340px at 88% 22%,rgba(14,165,233,.12) 0%,transparent 68%),linear-gradient(155deg,#f8fbfd 0%,#f1f6fa 52%,#eef5f8 100%);border-color:rgba(15,23,42,.12);box-shadow:0 12px 32px rgba(15,23,42,.08)}
 
-#minileague#minileague .ml-columns-layout{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(16px,2.5vw,36px);align-items:start;min-width:0;width:100%}
-#minileague#minileague .ml-col{min-width:0;display:flex;flex-direction:column;gap:clamp(16px,1.8vw,22px);padding:4px 2px;border:0;background:transparent;box-shadow:none;box-sizing:border-box}
-#minileague#minileague .ml-col-right{border-left:1px solid color-mix(in srgb,var(--vx-border,var(--line)) 70%,transparent);padding-left:clamp(12px,2vw,28px)}
-html[data-theme=light] #minileague#minileague .ml-col-right{border-left-color:rgba(15,23,42,.1)}
+#minileague#minileague .ml-hero{display:flex;flex-direction:column;align-items:flex-start;gap:4px;margin:0 0 clamp(16px,2.4vh,26px);padding:0}
+#minileague#minileague .ml-hero-eyebrow{font-family:var(--vx-font-sans,system-ui,sans-serif);font-size:clamp(10.5px,.9vw,12px);font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#d8b46a;line-height:1.2}
+html[data-theme=light] #minileague#minileague .ml-hero-eyebrow{color:#9a6b16}
+#minileague#minileague .ml-hero-title-row{display:inline-flex;align-items:center;gap:12px;flex-wrap:wrap}
+#minileague#minileague .ml-hero-title{margin:0;padding:0;font-family:Georgia,"Times New Roman",serif;font-size:clamp(30px,3.3vw,46px);font-weight:800;letter-spacing:.025em;line-height:1.05;background:linear-gradient(92deg,#f3d79e 0%,#f6e3ba 34%,#a7e4ea 66%,#73d7ea 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:#f3d79e}
+html[data-theme=light] #minileague#minileague .ml-hero-title{background:linear-gradient(92deg,#9a6715 0%,#0f766e 55%,#0369a1 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:#0f172a}
+#minileague#minileague .ml-hero-crown{width:clamp(26px,2.4vw,34px);height:clamp(22px,2vw,28px);color:#e6bd6b;filter:drop-shadow(0 0 10px rgba(230,189,107,.45));flex:none}
+html[data-theme=light] #minileague#minileague .ml-hero-crown{color:#b45309;filter:none}
+#minileague#minileague .ml-hero-sub{margin:2px 0 0;font-family:var(--vx-font-sans,system-ui,sans-serif);font-size:clamp(12.5px,1.05vw,14px);font-weight:450;color:#93a6b8;line-height:1.35}
+html[data-theme=light] #minileague#minileague .ml-hero-sub{color:#475569}
 
-#minileague#minileague .ml-group{display:flex;flex-direction:column;align-items:flex-start;gap:10px;min-width:0}
-#minileague#minileague .ml-subheading{display:block!important;width:100%!important;box-sizing:border-box!important;margin:0!important;padding:2px 0 2px 14px!important;border:0!important;background:transparent!important;box-shadow:none!important;font-family:var(--vx-font-sans,inherit)!important;font-size:clamp(12.5px,1.15vw,15px)!important;font-weight:900!important;letter-spacing:.05em!important;line-height:1.25!important;text-transform:uppercase!important;text-align:left!important}
-#minileague#minileague .ml-subheading[data-ml-group="your"]{color:#60a5fa!important;-webkit-text-fill-color:#60a5fa!important}
-#minileague#minileague .ml-subheading[data-ml-group="special"]{color:#c084fc!important;-webkit-text-fill-color:#c084fc!important}
-#minileague#minileague .ml-subheading[data-ml-group="general"]{color:#34d399!important;-webkit-text-fill-color:#34d399!important}
-#minileague#minileague .ml-subheading[data-ml-group="overall"]{color:#fbbf24!important;-webkit-text-fill-color:#fbbf24!important}
-html[data-theme=light] #minileague#minileague .ml-subheading[data-ml-group="your"]{color:#1d4ed8!important;-webkit-text-fill-color:#1d4ed8!important}
-html[data-theme=light] #minileague#minileague .ml-subheading[data-ml-group="special"]{color:#7e22ce!important;-webkit-text-fill-color:#7e22ce!important}
-html[data-theme=light] #minileague#minileague .ml-subheading[data-ml-group="general"]{color:#047857!important;-webkit-text-fill-color:#047857!important}
-html[data-theme=light] #minileague#minileague .ml-subheading[data-ml-group="overall"]{color:#c2410c!important;-webkit-text-fill-color:#c2410c!important}
+#minileague#minileague .ml-columns-layout{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,.92fr);gap:clamp(18px,2.8vw,42px);align-items:start;min-width:0;width:100%}
+#minileague#minileague .ml-col{min-width:0;display:flex;flex-direction:column;gap:clamp(14px,2vh,22px);padding:2px 0;border:0;background:transparent;box-shadow:none;box-sizing:border-box}
+#minileague#minileague .ml-col-right{border-left:1px solid rgba(255,255,255,.09);padding-left:clamp(16px,2.6vw,40px)}
+html[data-theme=light] #minileague#minileague .ml-col-right{border-left-color:rgba(15,23,42,.12)}
 
-#minileague#minileague .ml-btn-list{display:flex;flex-direction:column;align-items:flex-start;gap:7px;padding-left:14px;width:100%;box-sizing:border-box}
-#minileague#minileague .ml-league-btn{appearance:none;display:inline-flex;align-items:center;justify-content:flex-start;gap:8px;width:auto;max-width:100%;min-height:38px;padding:7px 14px;border-radius:8px;border:1px solid color-mix(in srgb,var(--vx-border,var(--line)) 85%,#38bdf8 15%);background:color-mix(in srgb,var(--vx-surface-alt,var(--panel2)) 75%,transparent);color:var(--vx-text,#f8fafc);font:inherit;font-size:clamp(13px,1.12vw,15px);font-weight:750;line-height:1.25;text-align:left;cursor:pointer;box-sizing:border-box;overflow-wrap:anywhere;transition:border-color .15s ease,background-color .15s ease,transform .12s ease,color .15s ease}
-html[data-theme=light] #minileague#minileague .ml-league-btn{background:#f1f5f9;border-color:#cbd5e1;color:#0f172a}
-#minileague#minileague .ml-league-btn:hover{border-color:#34d399;background:color-mix(in srgb,var(--vx-surface,var(--panel)) 75%,#10b981 25%);color:#ecfdf5;transform:translateX(2px)}
-html[data-theme=light] #minileague#minileague .ml-league-btn:hover{border-color:#059669;background:#dcfce7;color:#064e3b}
-#minileague#minileague .ml-league-btn:focus-visible{outline:2px solid #fbbf24;outline-offset:2px}
-#minileague#minileague .ml-league-btn .ml-btn-chev{font-size:14px;opacity:.65;transition:transform .14s ease,opacity .14s ease}
-#minileague#minileague .ml-league-btn:hover .ml-btn-chev{opacity:1;transform:translateX(2px)}
+#minileague#minileague .ml-group{display:flex;flex-direction:column;align-items:flex-start;gap:7px;min-width:0}
+#minileague#minileague .ml-subheading{display:flex!important;align-items:center!important;gap:9px!important;width:100%!important;box-sizing:border-box!important;margin:0 0 2px!important;padding:0!important;border:0!important;background:transparent!important;box-shadow:none!important;font-family:Georgia,"Times New Roman",serif!important;font-size:clamp(12.5px,1.05vw,14.5px)!important;font-weight:700!important;letter-spacing:.055em!important;line-height:1.25!important;text-transform:uppercase!important;text-align:left!important;color:#f8fafc!important;-webkit-text-fill-color:#f8fafc!important}
+html[data-theme=light] #minileague#minileague .ml-subheading{color:#0f172a!important;-webkit-text-fill-color:#0f172a!important}
+#minileague#minileague .ml-hicon{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;flex:none}
+#minileague#minileague .ml-hicon svg{width:16px;height:16px;display:block}
+#minileague#minileague .ml-hicon-dot{width:8px;height:8px;border-radius:50%;background:#4ade80;box-shadow:0 0 0 4px rgba(74,222,128,.22),0 0 12px rgba(74,222,128,.75);margin:0 5px}
+#minileague#minileague .ml-hicon-users{color:#d8b46a}
+#minileague#minileague .ml-hicon-globe{color:#41c9a0}
+#minileague#minileague .ml-hicon-trend{color:#5bd5c9}
+html[data-theme=light] #minileague#minileague .ml-hicon-users{color:#b45309}
+html[data-theme=light] #minileague#minileague .ml-hicon-globe{color:#047857}
+html[data-theme=light] #minileague#minileague .ml-hicon-trend{color:#0369a1}
 
-#minileague#minileague .ml-empty-note{margin:0 0 0 14px;padding:8px 12px;border-radius:8px;border:1px dashed var(--vx-border,var(--line));color:var(--vx-text-secondary,var(--muted));font-size:clamp(11.5px,1vw,13px);line-height:1.4}
-#minileague#minileague .ml-connect-row{display:flex;flex-direction:column;gap:8px;padding-left:14px;max-width:320px}
-#minileague#minileague .ml-connect-row input{width:100%;box-sizing:border-box;padding:9px 11px;border-radius:8px;border:1px solid var(--vx-border,var(--line));background:var(--vx-surface-alt,var(--panel2));color:var(--vx-text,var(--text));font:inherit;font-size:13px}
-#minileague#minileague .ml-connect-btn{appearance:none;min-height:38px;padding:8px 14px;border-radius:8px;border:1px solid #2cac8a;background:#087d60;color:#fff;font:inherit;font-size:13px;font-weight:800;cursor:pointer;width:fit-content}
+#minileague#minileague .ml-btn-list{display:flex;flex-direction:column;align-items:flex-start;gap:5px;padding-left:6px;width:100%;box-sizing:border-box}
+#minileague#minileague .ml-league-btn{appearance:none;display:inline-flex;align-items:center;justify-content:flex-start;gap:9px;width:auto;max-width:100%;min-height:28px;padding:3px 8px 3px 4px;border-radius:7px;border:0;background:transparent;color:#e2e8f0;font-family:var(--vx-font-sans,system-ui,sans-serif);font-size:clamp(13px,1.05vw,14.5px);font-weight:500;line-height:1.3;text-align:left;cursor:pointer;box-sizing:border-box;overflow-wrap:anywhere;transition:background-color .15s ease,transform .12s ease,color .15s ease}
+html[data-theme=light] #minileague#minileague .ml-league-btn{background:transparent;border:0;color:#1e293b}
+#minileague#minileague .ml-btn-dot{width:4px;height:4px;border-radius:50%;background:rgba(203,213,225,.7);flex:none;transition:transform .14s ease,background-color .14s ease,box-shadow .14s ease}
+html[data-theme=light] #minileague#minileague .ml-btn-dot{background:rgba(51,65,85,.6)}
+#minileague#minileague .ml-btn-sub{color:#8da0b3;font-weight:400}
+html[data-theme=light] #minileague#minileague .ml-btn-sub{color:#64748b}
+#minileague#minileague .ml-league-btn.is-featured{color:#ebd088;font-weight:600}
+#minileague#minileague .ml-league-btn.is-featured .ml-btn-dot{width:6px;height:6px;background:#f4ca6c;box-shadow:0 0 0 4px rgba(244,202,108,.22),0 0 10px rgba(244,202,108,.75)}
+html[data-theme=light] #minileague#minileague .ml-league-btn.is-featured{color:#b45309}
+html[data-theme=light] #minileague#minileague .ml-league-btn.is-featured .ml-btn-dot{background:#d97706;box-shadow:0 0 0 3px rgba(217,119,6,.18)}
+#minileague#minileague .ml-league-btn:hover{background:rgba(255,255,255,.06);color:#ffffff;transform:translateX(3px)}
+#minileague#minileague .ml-league-btn.is-featured:hover{color:#fde68a;background:rgba(244,202,108,.09)}
+html[data-theme=light] #minileague#minileague .ml-league-btn:hover{background:rgba(15,23,42,.05);color:#0f172a}
+#minileague#minileague .ml-league-btn:focus-visible{outline:2px solid #f4ca6c;outline-offset:2px}
+#minileague#minileague .ml-league-btn .ml-btn-chev{font-size:14px;color:rgba(148,163,184,.78);margin-left:2px;transition:transform .14s ease,color .14s ease}
+#minileague#minileague .ml-league-btn.is-featured .ml-btn-chev{color:rgba(235,208,136,.85)}
+#minileague#minileague .ml-league-btn:hover .ml-btn-chev{color:#7ee3f2;transform:translateX(2px)}
+
+#minileague#minileague .ml-empty-note{margin:0 0 0 6px;padding:8px 12px;border-radius:8px;border:1px dashed rgba(148,163,184,.3);color:#94a3b8;font-size:clamp(11.5px,1vw,13px);line-height:1.4}
+#minileague#minileague .ml-connect-row{display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:8px;padding-left:6px;max-width:440px}
+#minileague#minileague .ml-connect-row .ml-empty-note{flex:1 0 100%;margin:0}
+#minileague#minileague .ml-connect-row input{flex:1 1 160px;min-width:140px;box-sizing:border-box;padding:8px 12px;border-radius:999px;border:1px solid rgba(114,215,234,.28);background:rgba(8,22,34,.72);color:#f8fafc;font:inherit;font-size:13px}
+html[data-theme=light] #minileague#minileague .ml-connect-row input{background:#ffffff;color:#0f172a;border-color:#cbd5e1}
+#minileague#minileague .ml-connect-btn{appearance:none;min-height:36px;padding:7px 16px;border-radius:999px;border:1px solid rgba(230,189,107,.5);background:linear-gradient(135deg,#f3d79e 0%,#d8b46a 100%);color:#071925;font:inherit;font-size:13px;font-weight:800;cursor:pointer;width:fit-content}
 
 /* ==========================================
    SINGLE-PAGE LEAGUE WORKSPACE (4-COLUMN)
@@ -1218,14 +1242,15 @@ html[data-theme=light] #minileague#minileague .ml-match-sub{background:#f1f5f9;c
 #minileague#minileague .ml-match-a{text-align:left;font-weight:700}
 #minileague#minileague .ml-match-st{font-size:10px;color:var(--vx-text-secondary,var(--muted));white-space:nowrap}
 
-@media(max-width:650px){
- #minileague#minileague .ml-panel{padding:10px}
- #minileague#minileague .ml-welcome-row{padding:10px 12px;margin-bottom:12px;font-size:16px}
- #minileague#minileague .ml-columns-layout{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
- #minileague#minileague .ml-col-right{padding-left:10px}
- #minileague#minileague .ml-subheading{padding-left:8px!important;font-size:11px!important}
- #minileague#minileague .ml-btn-list{padding-left:8px}
- #minileague#minileague .ml-league-btn{min-height:34px;padding:6px 10px;font-size:12px}
+@media(max-width:700px){
+ #minileague#minileague .ml-panel.ml-landing{padding:14px 12px}
+ #minileague#minileague .ml-hero{margin-bottom:14px}
+ #minileague#minileague .ml-columns-layout{grid-template-columns:minmax(0,1fr);gap:14px}
+ #minileague#minileague .ml-col-right{border-left:0;border-top:1px solid rgba(255,255,255,.09);padding-left:0;padding-top:12px}
+ html[data-theme=light] #minileague#minileague .ml-col-right{border-top-color:rgba(15,23,42,.12)}
+ #minileague#minileague .ml-subheading{font-size:12px!important}
+ #minileague#minileague .ml-btn-list{padding-left:4px;gap:4px}
+ #minileague#minileague .ml-league-btn{min-height:30px;padding:4px 6px;font-size:13px}
 }
 @media(prefers-reduced-motion:reduce){#minileague#minileague .ml-league-btn{transition:none;transform:none}}
 
@@ -1578,8 +1603,21 @@ function mlWorkspaceHtml(){
  const railCol='<div class="ml-col-rail">'+feedHtml+matchesHtml+'</div>';
  return '<div class="ml-panel"><div class="ml-ws">'+topBar+'<div class="ml-ws-grid">'+standingsHtml+myCol+rightCol+railCol+'</div></div></div>';
 }
-function mlLeagueBtn(category,key,label,leagueId='',leagueKind=''){
- return '<button type="button" class="ml-league-btn" data-ml-category="'+esc(category)+'" data-ml-key="'+esc(key)+'" data-ml-label="'+esc(label)+'" data-ml-league-id="'+esc(leagueId)+'" data-ml-league-kind="'+esc(leagueKind)+'" onclick="mlOpenTarget(this)"><span>'+esc(label)+'</span><span class="ml-btn-chev" aria-hidden="true">›</span></button>';
+const ML_HERO_CROWN='<svg class="ml-hero-crown" viewBox="0 0 32 26" fill="currentColor" aria-hidden="true"><path d="M3 19.5L1.2 6.8a1.1 1.1 0 0 1 1.85-.94l6.25 5.45 5.64-8.45a1.25 1.25 0 0 1 2.12 0l5.64 8.45 6.25-5.45a1.1 1.1 0 0 1 1.85.94L29 19.5H3zm1 2.5h24a1.2 1.2 0 0 1 0 2.4H4a1.2 1.2 0 0 1 0-2.4zm12-10.2l-2.3 3.2 2.3 2.5 2.3-2.5-2.3-3.2z"/></svg>';
+const ML_ICON_USERS='<span class="ml-hicon ml-hicon-users" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>';
+const ML_ICON_GLOBE='<span class="ml-hicon ml-hicon-globe" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><path d="M2.5 12h19"/><path d="M12 2.5a14.5 14.5 0 0 1 0 19 14.5 14.5 0 0 1 0-19z"/></svg></span>';
+const ML_ICON_TREND='<span class="ml-hicon ml-hicon-trend" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg></span>';
+function mlFormatLabel(label){
+ const s=String(label||'');
+ const sep=' — ';
+ const idx=s.indexOf(sep);
+ if(idx>0)return esc(s.slice(0,idx))+' <span class="ml-btn-sub">— '+esc(s.slice(idx+sep.length))+'</span>';
+ const dash=s.match(/^(.+?)\s+-\s+((?:https?:\/\/|www\.)\S.*)$/i);
+ if(dash)return esc(dash[1])+' <span class="ml-btn-sub">— '+esc(dash[2])+'</span>';
+ return esc(s);
+}
+function mlLeagueBtn(category,key,label,leagueId='',leagueKind='',featured=false){
+ return '<button type="button" class="ml-league-btn'+(featured?' is-featured':'')+'" data-ml-category="'+esc(category)+'" data-ml-key="'+esc(key)+'" data-ml-label="'+esc(label)+'" data-ml-league-id="'+esc(leagueId)+'" data-ml-league-kind="'+esc(leagueKind)+'" onclick="mlOpenTarget(this)"><span class="ml-btn-dot" aria-hidden="true"></span><span>'+mlFormatLabel(label)+'</span><span class="ml-btn-chev" aria-hidden="true">›</span></button>';
 }
 function mlDraw(){
  const root=$('#minileague');if(!root?.classList.contains('active'))return;
@@ -1594,28 +1632,28 @@ function mlDraw(){
   return;
  }
  const joined=mlJoinedLeagues();
- const teamName=ML.dir?.team||state?.entry?.name||'My Team';
  let yourLeaguesHtml='';
  if(!ML.owner){
-  yourLeaguesHtml='<div class="ml-connect-row"><p class="ml-empty-note" style="margin:0">Connect your FPL Manager ID to list your joined leagues.</p><input id="mlMid" class="input" inputmode="numeric" placeholder="FPL Manager ID" aria-label="FPL Manager ID" onkeydown="if(event.key===\'Enter\')mlConnectManager()"><button type="button" class="ml-connect-btn" onclick="mlConnectManager()">Connect ID</button></div>';
+  yourLeaguesHtml='<div class="ml-connect-row"><p class="ml-empty-note">Connect your FPL Manager ID to list your private mini-leagues.</p><input id="mlMid" class="input" inputmode="numeric" placeholder="FPL Manager ID" aria-label="FPL Manager ID" onkeydown="if(event.key===\'Enter\')mlConnectManager()"><button type="button" class="ml-connect-btn" onclick="mlConnectManager()">Connect ID</button></div>';
  }else if(ML.busy&&!ML.dir){
   yourLeaguesHtml='<p class="ml-empty-note" role="status">Loading your leagues…</p>';
  }else if(ML.error&&!ML.dir){
-  yourLeaguesHtml='<div class="ml-connect-row"><p class="ml-empty-note" role="alert">'+esc(ML.error)+'</p><button type="button" class="ml-league-btn" onclick="mlDirectory(true)"><span>Retry loading leagues</span><span class="ml-btn-chev" aria-hidden="true">↻</span></button></div>';
+  yourLeaguesHtml='<div class="ml-connect-row"><p class="ml-empty-note" role="alert">'+esc(ML.error)+'</p><button type="button" class="ml-league-btn" onclick="mlDirectory(true)"><span class="ml-btn-dot" aria-hidden="true"></span><span>Retry loading leagues</span><span class="ml-btn-chev" aria-hidden="true">↻</span></button></div>';
  }else if(joined.length){
   yourLeaguesHtml='<div class="ml-btn-list">'+joined.map(x=>mlLeagueBtn('league',x.kind+'_'+x.id,x.name,x.id,x.kind)).join('')+'</div>';
  }else{
   yourLeaguesHtml='<p class="ml-empty-note">No joined mini-leagues found for this Manager ID.</p>';
  }
  const leftCol='<div class="ml-col ml-col-left">'+
-  '<div class="ml-group"><h3 class="ml-subheading" data-ml-group="your">Your Leagues</h3>'+yourLeaguesHtml+'</div>'+
-  '<div class="ml-group"><h3 class="ml-subheading" data-ml-group="special">Special Leagues</h3><div class="ml-btn-list">'+mlLeagueBtn('special','content_creators','Content Creators','content_creators','classic')+'</div></div>'+
-  '<div class="ml-group"><h3 class="ml-subheading" data-ml-group="general">General Leagues</h3><div class="ml-btn-list">'+mlLeagueBtn('general','overall','Overall','314','classic')+mlLeagueBtn('general','usa','USA','249','classic')+'</div></div>'+
+  '<div class="ml-group"><h3 class="ml-subheading" data-ml-group="your"><span class="ml-hicon"><span class="ml-hicon-dot" aria-hidden="true"></span></span><span>PRIVATE MINI-LEAGUES</span></h3>'+yourLeaguesHtml+'</div>'+
+  '<div class="ml-group"><h3 class="ml-subheading" data-ml-group="special">'+ML_ICON_USERS+'<span>INVITATIONAL &amp; CREATOR LEAGUES</span></h3><div class="ml-btn-list">'+mlLeagueBtn('special','content_creators','Content Creators','content_creators','classic')+'</div></div>'+
+  '<div class="ml-group"><h3 class="ml-subheading" data-ml-group="general">'+ML_ICON_GLOBE+'<span>GLOBAL &amp; REGIONAL LEAGUES</span></h3><div class="ml-btn-list">'+mlLeagueBtn('general','overall','Overall Standings','314','classic')+mlLeagueBtn('general','usa','United States (USA)','249','classic')+'</div></div>'+
  '</div>';
  const rightCol='<div class="ml-col ml-col-right">'+
-  '<div class="ml-group"><h3 class="ml-subheading" data-ml-group="overall">Your Team vs Overall</h3><div class="ml-btn-list">'+ML_TIER_ITEMS.map(([k,label])=>mlLeagueBtn('tier',k,label,k,'classic')).join('')+'</div></div>'+
+  '<div class="ml-group"><h3 class="ml-subheading" data-ml-group="overall">'+ML_ICON_TREND+'<span>GLOBAL RANK BENCHMARKS</span></h3><div class="ml-btn-list">'+ML_TIER_ITEMS.map(([k,label])=>mlLeagueBtn('tier',k,label,k,'classic',k==='top_1000')).join('')+'</div></div>'+
  '</div>';
- root.innerHTML='<div class="ml-panel"><div class="ml-welcome-row"><span><span class="ml-welcome-word">Welcome</span> <strong class="ml-welcome-team">'+esc(teamName)+'</strong></span></div><div class="ml-columns-layout">'+leftCol+rightCol+'</div></div>';
+ const hero='<div class="ml-hero"><div class="ml-hero-eyebrow">WELCOME TO THE ELITE TIER</div><div class="ml-hero-title-row"><div class="ml-hero-title">FPLVORTEX</div>'+ML_HERO_CROWN+'</div><p class="ml-hero-sub">Mini-League Intelligence &amp; Comparative Rank Analytics</p></div>';
+ root.innerHTML='<div class="ml-panel ml-landing">'+hero+'<div class="ml-columns-layout">'+leftCol+rightCol+'</div></div>';
 }
 '''
 
