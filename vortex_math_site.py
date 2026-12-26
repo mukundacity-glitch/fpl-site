@@ -16,7 +16,8 @@ def available(value):
 def coherent_minute_events(fixture):
     """Moment feasibility only: diagnose upstream disagreement without recalculation."""
     m, a, b = (fixture.get(k) for k in ("xmins","appearance_probability","sixty_probability"))
-    return (all(available(v) for v in (m,a,b)) and 0<=m<=90 and 0<=b<=a<=1
+    return (all(available(v) for v in (m,a,b)) and 0<=m<=90 and 0<=a<=1 and 0<=b<=1
+            and b<=a+1e-12  # summing 60+ bins can exceed P(play) by a few ulps
             and a+59*b-1e-8<=m<=59*a+31*b+1e-8)
 
 
@@ -78,7 +79,7 @@ def project_window(edition, player_id, team_id, start, horizon, teams, *, minute
                     "p_play":model["appearance_probability"],"cs_prob":model["clean_sheet_probability"],
                     "adjustments_in_xpts":model["adjustments_in_xpts"]}))
         extra={}
-        published=(getattr(edition, "published_rows", None) or {}).get((player_id, gw)) if edition else None
+        published=(getattr(edition, "published_rows", None) or {}).get((player_id, gw)) if edition and minutes_override is None else None
         for key in ("minutes_bins","p_min_0","p_min_1_59","p_min_60_89","p_min_90",
                     "congestion_factor","rest_days","congestion_flags","set_piece_role",
                     "price_change_signal","p_appear","appearance_probability","sixty_probability",
@@ -91,7 +92,7 @@ def project_window(edition, player_id, team_id, start, horizon, teams, *, minute
                 extra[key]=items[0][key]
         scenarios=None
         doc=getattr(edition, "scenarios", None) if edition else None
-        if doc and doc.get("start_gameweek")==gw:
+        if minutes_override is None and doc and doc.get("start_gameweek")==gw:
             packed=[]
             for scenario in doc.get("scenarios") or []:
                 item=(scenario.get("players") or {}).get(str(player_id))
