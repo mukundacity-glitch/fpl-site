@@ -88,6 +88,63 @@ def clear_api_cache():
         _api_cache.clear()
 
 
+def bust_live_caches(clear_history=True, min_age=0.0):
+    import vortex_math_bridge as vmb
+    global _history_cache, _history_cached_at
+    now = time.time()
+    if min_age <= 0:
+        vortex.CACHE.clear()
+        vortex.CACHE_META.clear()
+        vortex._FPL_RETRY_AFTER.clear()
+    else:
+        for k in list(vortex.CACHE.keys()):
+            ts = vortex.CACHE.get(k, (0,))[0]
+            age = now - (ts or 0)
+            limit = max(min_age, 10.0) if k in ("bootstrap-static/", "fixtures/") else min_age
+            if age > limit:
+                vortex.CACHE.pop(k, None)
+                vortex.CACHE_META.pop(k, None)
+                vortex._FPL_RETRY_AFTER.pop(k, None)
+    vmb.clear_published_cache()
+    clear_api_cache()
+    if clear_history:
+        with _history_lock:
+            _history_cache = None
+            _history_cached_at = 0.0
+
+
+_CLIENT_FIXTURE_KEYS = frozenset({
+    "gw", "opp", "opp_short", "home", "fdr", "xg",
+    "cs_pct", "cs_probability", "clean_sheet_probability", "win_probability",
+    "xpts", "xmins", "expected_goals", "expected_assists",
+    "blank", "label", "projected_goals_raw",
+    "goal_points", "assist_points", "clean_sheet_points", "save_points", "bonus_points", "defcon_points",
+})
+
+
+def _strip_player_scenarios(raw_bytes):
+    try:
+        data = json.loads(raw_bytes)
+        players = data.get("players")
+        if isinstance(players, list):
+            for p in players:
+                for w in p.get("weeks") or ():
+                    if isinstance(w, dict):
+                        w.pop("scenarios", None)
+                        w.pop("minutes_bins", None)
+                        w.pop("congestion_flags", None)
+                        fxs = w.get("fixtures")
+                        if isinstance(fxs, list):
+                            w["fixtures"] = [
+                                {k: fv for k, fv in fx.items() if k in _CLIENT_FIXTURE_KEYS}
+                                if isinstance(fx, dict) else fx
+                                for fx in fxs
+                            ]
+        return json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode()
+    except Exception:
+        return raw_bytes
+
+
 def _feed_stamp():
     return (
         int(vortex.CACHE_META.get("bootstrap-static/", 0)),
@@ -361,11 +418,12 @@ def web_html(local_jobs=False):
         "let final={result:await api('/api/planner-paths',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body),timeout:295000,retries:2})};")
     page = _replace_between(page, "  try{let failures=0,first=true;", "  }catch(e){v.refreshMessage='Refresh failed",
         """  try{
-    let data=await api('/api/player-stats',{timeout:295000,retries:0});
-    v.rows=data.players||[];v.meta=data;v.updated=Date.now()/1000;state.playerDb=v.rows;
+    let data=await api('/api/player-stats'+(force?'?refresh=1':''),{timeout:295000,retries:0});
+    v.rows=data.players||[];v.meta=data;v.updated=Date.now()/1000;state.playerDb=v.rows;window._vxCompactDb=v.rows;
     state.forecastDiagnostic=data.stale_diagnostic?.reason||'';state.forecastStale=!!data.stale;
     if(data.matrix){state.teamMatrix=data.matrix;HOME.tm=data.matrix;try{renderTeamMatrix();homeRender()}catch(e){console.warn('Home matrix repaint',e)}}
     v.refreshMessage='';drawPlayerDb();
+    if(force&&typeof toast==='function')toast('Insights stats & projections refreshed');
 """)
     page = _replace_once(page, "let {timeout=22000,retries=0,...fetchOpt}=opt;",
         "let {timeout=295000,retries=0,...fetchOpt}=opt;")
@@ -469,18 +527,30 @@ def apply_forecast_availability(page):
     page = _replace_between(page, "function fallbackPlayerDb(){", "function teamCountAfterOut(",
         """let vxPlayersRequest=null,vxPlayersAt=0;
 async function ensurePlayerDb(force=false){
- if(vxPlayersRequest)return vxPlayersRequest;
+ if(!force&&vxStats?.rows?.length>=100&&(vxStats.rows[0]?.weeks?.length||0)>=8){
+   state.playerDb=vxStats.rows;
+   window._vxCompactDb=vxStats.rows;
+   vxPlayersAt=vxPlayersAt||Date.now();
+   return state.playerDb;
+ }
+ if(!force&&window._vxCompactDb?.length>=100&&(window._vxCompactDb[0]?.weeks?.length||0)>=8){
+   state.playerDb=window._vxCompactDb;
+   vxPlayersAt=vxPlayersAt||Date.now();
+   return state.playerDb;
+ }
+ if(vxPlayersRequest&&!force)return vxPlayersRequest;
  if(!force&&state.playerDb?.length&&Date.now()-vxPlayersAt<60000)return state.playerDb;
- vxPlayersRequest=api('/api/players?horizon=8').then(data=>{
+ vxPlayersRequest=api('/api/players?horizon=8'+(force?'&refresh=1':'')).then(data=>{
    if(!Array.isArray(data.players))throw Error('Verified player data unavailable.');
    state.playerDb=data.players;
+   window._vxCompactDb=data.players;
    vxPlayersAt=Date.now();
    state.forecastDiagnostic=data.stale_diagnostic?.reason||'';
    state.forecastStale=!!data.stale;
    return state.playerDb;
  });
  try{return await vxPlayersRequest}
- catch(error){state.playerDb=null;throw error}
+ catch(error){if(!force)state.playerDb=null;throw error}
  finally{vxPlayersRequest=null}
 }
 """)
@@ -610,9 +680,9 @@ function insXp(p,n){return horizonXP(p,n)}
         '<link rel="preconnect" href="https://fonts.googleapis.com">'
         '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
         '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">'
-        '<link rel="stylesheet" href="/design-system.css?v=35">'
-        '<script src="/enhancements.js?v=27" defer></script>'
-        '<script src="/optimize_tab.js?v=8" defer></script>'
+        '<link rel="stylesheet" href="/design-system.css?v=36">'
+        '<script src="/enhancements.js?v=28" defer></script>'
+        '<script src="/optimize_tab.js?v=9" defer></script>'
     )
     if '</head>' in page and '/design-system.css' not in page:
         page = page.replace('</head>', ui_head + '</head>', 1)
@@ -768,12 +838,7 @@ def app(environ, start_response):
         if method == "POST" and not _is_same_origin_post(environ):
             return err(403, "Cross-origin request rejected.")
         try:
-            import vortex_math_bridge as vmb
-            vortex.CACHE.clear()
-            vortex.CACHE_META.clear()
-            vortex._FPL_RETRY_AFTER.clear()
-            vmb.clear_published_cache()
-            clear_api_cache()
+            bust_live_caches(clear_history=True)
             async def _refresh_feeds():
                 return await asyncio.gather(vortex.bootstrap(), vortex.fixtures())
             boot, games = asyncio.run(_refresh_feeds())
@@ -863,8 +928,12 @@ def app(environ, start_response):
                 return err(404, "Chip artwork unavailable.")
             return _response(environ, start_response, 200, image.read_bytes(), "image/png", cache_control="private, max-age=86400")
     _cache_ttl = _CACHEABLE_TTL.get(path) if method in ("GET", "HEAD") else None
+    _qs = parse_qs(query, keep_blank_values=True) if query else {}
+    _is_refresh = _qs.get("refresh") == ["1"]
+    if _is_refresh and path.startswith("/api/") and path != "/api/home-fixtures":
+        bust_live_caches(clear_history=(path == "/api/home-history"), min_age=3.0)
     _cache_key = None
-    if _cache_ttl is not None and "refresh=1" not in query:
+    if _cache_ttl is not None and not _is_refresh:
         _cache_key = (path, query)
         with _api_cache_lock:
             _hit = _api_cache.get(_cache_key)
@@ -1161,12 +1230,12 @@ def app(environ, start_response):
         if path == "/api/home-history" and method != "POST":
             with _history_lock:
                 now = time.monotonic()
-                if _history_cache is None or now - _history_cached_at >= 1800:
+                if _is_refresh or _history_cache is None or now - _history_cached_at >= 1800:
                     data = asyncio.run(home_history.home_history())
                     if not data.get("available"):
                         if _history_cache is None:
                             return err(502, "Official gameweek history temporarily unavailable.")
-                    elif _history_cache is None or len(data["available"]) >= len(_history_cache["available"]):
+                    elif _is_refresh or _history_cache is None or len(data["available"]) >= len(_history_cache["available"]):
                         _history_cache = data
                         _history_cached_at = now
                 data = _history_cache
@@ -1188,6 +1257,8 @@ def app(environ, start_response):
         if request.code >= 500:
             return err(502, "VORTEX could not complete the request.")
         response_body = request.wfile.getvalue()
+        if method in ("GET", "HEAD") and request.code == 200 and path in ("/api/players", "/api/player-stats") and _qs.get("include_scenarios") != ["1"]:
+            response_body = _strip_player_scenarios(response_body)
         if method == "GET" and request.code == 200 and re.fullmatch(r"/api/manager/[1-9][0-9]{0,7}", path):
             data = json.loads(response_body)
             data["home_next_ft"] = home_next_ft(data)

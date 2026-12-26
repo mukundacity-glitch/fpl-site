@@ -2694,9 +2694,41 @@
         ).join('')
       + `</nav>`
       + `<div class="tp-right-topicons">`
+      + `<button type="button" class="tp-top-ic" data-vx-opt-refresh="1" onclick="tpOptRefresh(this)" title="REFRESH DATA" aria-label="Refresh optimize data">↻</button>`
       + `<button type="button" class="tp-top-ic" onclick="tpSetTab('edit');tpSetEditTab('sync')" title="SYNC / IMPORT FPL SQUAD" aria-label="Sync or import squad">⇄</button>`
       + `<button type="button" class="tp-top-ic" onclick="tpSetTab('solver')" title="SOLVER SETTINGS" aria-label="Solver settings">⚙</button>`
       + `</div></div>`;
+
+    if (!window.tpOptRefresh) {
+      window.tpOptRefresh = async function (btn) {
+        if (btn) {
+          btn.disabled = true;
+          btn.textContent = '…';
+        }
+        try {
+          if (typeof api === 'function') await api('/api/refresh').catch(() => null);
+          state.teamMatrix = null;
+          state.playerDb = null;
+          window._vxCompactDb = null;
+          const tasks = [];
+          if (typeof ensureTeamMatrix === 'function') tasks.push(ensureTeamMatrix(true));
+          if (typeof ensurePlayerDb === 'function') tasks.push(ensurePlayerDb(true));
+          await Promise.allSettled(tasks);
+          if (typeof optHomeManagerId === 'function' && optHomeManagerId() && typeof window.tpOptSyncManagerId === 'function') {
+            await window.tpOptSyncManagerId(optHomeManagerId(), true).catch(() => null);
+          }
+          if (typeof renderPlanner === 'function') renderPlanner();
+          if (typeof toast === 'function') toast('Optimize data refreshed');
+        } catch (_e) {
+          if (typeof toast === 'function') toast('Refresh failed — try again');
+        } finally {
+          if (btn && btn.isConnected) {
+            btn.disabled = false;
+            btn.textContent = '↻';
+          }
+        }
+      };
+    }
 
     host.innerHTML = `<div class="tpShell tp90 tp-pro-shell">`
       + (state.tpError ? `<div class="plannerError" role="alert">${optEsc(state.tpError)}</div>` : '')

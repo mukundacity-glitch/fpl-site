@@ -343,7 +343,7 @@ function vxLoadHomeMarket(g,force=false){
  if(vxHomeMarketPending.has(g)||(!force&&hit&&Date.now()-hit.at<120000))return;
  vxHomeMarketPending.add(g);
  vxDashDrawMatches();
- api('/api/home-rotation-fdr?view=market&gw='+g,{timeout:12000,retries:0}).then(result=>{
+ api('/api/home-rotation-fdr?view=market&gw='+g+(force?'&refresh=1':''),{timeout:12000,retries:0,cache:force?'no-store':'default'}).then(result=>{
    if(result.gameweek!==g||result.source!=='FPL FDR'||!Array.isArray(result.rows)||!Array.isArray(result.matches))throw Error('Invalid market board');
    vxHomeMarketCache.set(g,{at:Date.now(),data:result});
  }).catch(()=>vxHomeMarketCache.set(g,{at:Date.now()})).finally(()=>{
@@ -358,15 +358,18 @@ let vxFdrStart=null,vxFdrCount=6,vxFdrMode='rolling',vxFdrPrevCount=6,vxFdrCusto
 function vxDashFdrLoad(start,count,key,force=false,mode='rolling'){
  const hit=vxDashFdrCache.get(key);
  if(vxDashFdrPending.has(key)||(!force&&hit&&Date.now()-hit.at<120000))return;
+ if(force)vxDashFdrCache.delete(key);
  vxDashFdrPending.add(key);
+ const rf=force?'&refresh=1':'';
  const url=mode==='allcomp'
-   ?('/api/home-competition-fdr?gw='+start+'&weeks='+count+'&interactive=1')
+   ?('/api/home-competition-fdr?gw='+start+'&weeks='+count+'&interactive=1'+rf)
    :(mode==='summary'
-     ?('/api/home-rotation-fdr?view=average&gw='+start+'&weeks='+count)
-     :('/api/home-rotation-fdr?view=rolling&gw='+start+'&weeks='+count));
- api(url,{timeout:45000,retries:0}).then(d=>{
+     ?('/api/home-rotation-fdr?view=average&gw='+start+'&weeks='+count+rf)
+     :('/api/home-rotation-fdr?view=rolling&gw='+start+'&weeks='+count+rf));
+ api(url,{timeout:45000,retries:0,cache:force?'no-store':'default'}).then(d=>{
    if(!Array.isArray(d.weeks)||typeof d.html!=='string'||d.source!==VX_ROTATION_SOURCE)throw Error('Invalid canonical rotation table');
    vxDashFdrCache.set(key,{data:d,at:Date.now()});
+   if(force&&typeof toast==='function')toast('Fixture projections refreshed');
  }).catch(error=>vxDashFdrCache.set(key,{data:null,at:Date.now(),
    error:error?.httpStatus===503?String(error.message).replace(/^HTTP 503: /,''):'Fixture projections unavailable. Refresh to retry.'})).finally(()=>{
    vxDashFdrPending.delete(key);vxInsightsFdr()
@@ -489,7 +492,13 @@ function vxDashDrawFdr(root,first){
    const focusSelector=root.contains(focused)?selectors.find(x=>focused.matches(x)):null;
    const scrollTop=root.querySelector('.vxDashCalendarScroll')?.scrollTop??0;
    root.innerHTML=markup;root._vxMarkup=markup;
-   root.querySelector('[data-vx-rotation-refresh]').addEventListener('click',()=>vxDashFdrLoad(start,count,key,true,mode));
+   root.querySelector('[data-vx-rotation-refresh]').addEventListener('click',async e=>{
+     const btn=e.currentTarget;
+     btn.classList.add('is-refreshing');
+     btn.disabled=true;
+     try{await vxDashFdrLoad(start,count,key,true,mode)}
+     finally{if(btn.isConnected){btn.classList.remove('is-refreshing');btn.disabled=false}}
+   });
    root.querySelector('#vxRotationStart').addEventListener('change',e=>{vxFdrStart=Number(e.currentTarget.value);vxInsightsFdr()});
    root.querySelector('#vxRotationCount').addEventListener('change',e=>{vxFdrCount=Number(e.currentTarget.value);vxFdrCustomCount=true;vxInsightsFdr()});
    const select=root.querySelector('#vxRotationView');
@@ -736,14 +745,14 @@ async function vxFetchInsights(force){
    HOME.tm=data;if(document.getElementById('teamMatrix'))renderTeamMatrix();homeRender();
  }).catch(error=>{HOME.err=error.message});
  try{
-   const boot=await api('/api/home-bootstrap?compact=1',{timeout:15000,retries:1});
+   const boot=await api('/api/home-bootstrap?compact=1'+(force?'&refresh=1':''),{timeout:15000,retries:1,cache:force?'no-store':'default'});
    if(!Array.isArray(boot.elements)||!Array.isArray(boot.teams)||!Array.isArray(boot.events))throw Error('Official FPL data unavailable.');
    HOME.data=boot;
    const event=boot.events.find(e=>e.is_current)??[...boot.events].reverse().find(e=>e.finished);
    HOME.gwLive=event?.id??0;
    homeRender();
    if(HOME.gwLive&&hasCards){
-     const stats=await api('/api/gw-stats?gw='+HOME.gwLive,{timeout:15000,retries:1});
+     const stats=await api('/api/gw-stats?gw='+HOME.gwLive+(force?'&refresh=1':''),{timeout:15000,retries:1,cache:force?'no-store':'default'});
      if(stats?.stats){HOME.gs=stats;homeRender()}
    }
    await matrix;

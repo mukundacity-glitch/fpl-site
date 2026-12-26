@@ -443,53 +443,88 @@
   /* 9d. Exact height parity between soccer pitch card and GW schedule / Market Odds on desktop */
   let pitchResizeObs = null;
   let pitchObservedNode = null;
+  let lastPitchHeight = 0;
   function syncPitchScheduleHeight() {
-    const hero = document.querySelector('#pitch .homeHero');
+    const pitchPage = document.getElementById('pitch');
+    if (!pitchPage || !pitchPage.classList.contains('active')) return;
+    const hero = pitchPage.querySelector('.homeHero');
     const squad = hero?.querySelector('.homeSquad');
     if (!hero || !squad) return;
     if (window.innerWidth >= 850) {
       const h = Math.round(squad.getBoundingClientRect().height);
-      if (h > 100) hero.style.setProperty('--vx-pitch-card-h', `${h}px`);
+      if (h > 100 && Math.abs(h - lastPitchHeight) > 1) {
+        lastPitchHeight = h;
+        hero.style.setProperty('--vx-pitch-card-h', `${h}px`);
+      }
       if ('ResizeObserver' in window && pitchObservedNode !== squad) {
         pitchResizeObs?.disconnect();
         pitchObservedNode = squad;
-        pitchResizeObs = new ResizeObserver(() => syncPitchScheduleHeight());
+        pitchResizeObs = new ResizeObserver(() => requestAnimationFrame(syncPitchScheduleHeight));
         pitchObservedNode && pitchResizeObs.observe(squad);
       }
-    } else {
+    } else if (lastPitchHeight !== 0) {
+      lastPitchHeight = 0;
       hero.style.removeProperty('--vx-pitch-card-h');
     }
   }
 
-  /* 10. Keep enhancements alive across SPA re-renders */
+  /* 10. Keep enhancements alive across SPA re-renders (debounced & non-blocking) */
   function observeUI() {
+    let resizeRaf = false;
     window.addEventListener('resize', () => {
-      syncPitchScheduleHeight();
-      upgradeBottomDock();
+      if (resizeRaf) return;
+      resizeRaf = true;
+      requestAnimationFrame(() => {
+        resizeRaf = false;
+        syncPitchScheduleHeight();
+        upgradeBottomDock();
+      });
     }, { passive: true });
-    setInterval(syncLiveNetRankTone, 1000);
     if (!('MutationObserver' in window)) return;
+    let obsTimer = null;
     let rafPending = false;
     let running = false;
-    const schedule = () => {
-      if (rafPending || running) return;
-      rafPending = true;
-      requestAnimationFrame(() => {
-        rafPending = false;
-        running = true;
-        try {
-          upgradeBottomDock();
-          upgradeMoreMenuDrawer();
-          injectNavSymbols();
-          ensureHomeSharePlacement();
-          syncWorkspaceState();
-          syncLiveNetRankTone();
-          syncPitchScheduleHeight();
-          enhanceHomeOverview();
-        } finally {
-          running = false;
+    const runPass = () => {
+      rafPending = false;
+      if (running) return;
+      running = true;
+      try {
+        upgradeBottomDock();
+        upgradeMoreMenuDrawer();
+        injectNavSymbols();
+        ensureHomeSharePlacement();
+        syncWorkspaceState();
+        syncLiveNetRankTone();
+        syncPitchScheduleHeight();
+        enhanceHomeOverview();
+      } finally {
+        running = false;
+      }
+    };
+    const isIgnoredNode = (n) => {
+      if (!n || n.nodeType !== 1) return true;
+      if (n.matches('#vxShareDialog,#vxShareStage,.vxShareButton,#vxInsFilterDrawer,#vxInsFilterBackdrop,.ds-ripple,#moreMenu')) return true;
+      if (n.closest('#vxShareDialog,#vxShareStage,#vxInsFilterDrawer,#vxInsightsStatsPanel,#vxForecastPanel,#homeProj,#homeTop,#homeTr,#moreMenu')) return true;
+      return false;
+    };
+    const schedule = (records) => {
+      if (Array.isArray(records)) {
+        let relevant = false;
+        for (const r of records) {
+          if (r.target instanceof Element && r.target.closest('#vxShareDialog,#vxShareStage,#vxInsightsStatsPanel,#vxForecastPanel,#homeProj,#homeTop,#homeTr,#moreMenu')) continue;
+          for (const n of r.addedNodes) { if (!isIgnoredNode(n)) { relevant = true; break; } }
+          if (!relevant) { for (const n of r.removedNodes) { if (!isIgnoredNode(n)) { relevant = true; break; } } }
+          if (relevant) break;
         }
-      });
+        if (!relevant) return;
+      }
+      if (running || rafPending) return;
+      clearTimeout(obsTimer);
+      obsTimer = setTimeout(() => {
+        if (rafPending || running) return;
+        rafPending = true;
+        requestAnimationFrame(runPass);
+      }, 90);
     };
 
     const obs = new MutationObserver(schedule);
@@ -529,33 +564,35 @@
     if (prefetchStarted) return;
     prefetchStarted = true;
     const run = async () => {
+      if (document.hidden) return;
       try {
         const st = _vxState();
-        if (st && (!st.playerDb || !st.playerDb.length)) {
-          if (typeof window.ensurePlayerDb === 'function') {
-            const db = await window.ensurePlayerDb().catch(() => null);
-            if (Array.isArray(db) && db.length) window._vxCompactDb = db;
+        const vs = _vxStatsObj();
+        const hasFullRows = (rows) => Array.isArray(rows) && rows.length >= 100 && (rows[0]?.weeks?.length || 0) >= 8;
+        if (hasFullRows(vs?.rows)) {
+          window._vxCompactDb = vs.rows;
+          if (st && !hasFullRows(st.playerDb)) st.playerDb = vs.rows;
+        } else if (hasFullRows(st?.playerDb)) {
+          window._vxCompactDb = st.playerDb;
+          if (vs && !hasFullRows(vs.rows)) vs.rows = st.playerDb;
+        } else if (!vs || !hasFullRows(vs.rows)) {
+          // Single shared fetch avoids downloading both /api/players and /api/player-stats simultaneously.
+          const d = await fetch('/api/player-stats').then(r => r.ok ? r.json() : null).catch(() => null);
+          if (d && Array.isArray(d.players) && d.players.length) {
+            if (vs) {
+              vs.rows = d.players;
+              vs.meta = d;
+              vs.updated = Date.now();
+            }
+            window._vxCompactDb = d.players;
+            if (st) st.playerDb = d.players;
+            if (document.querySelector('#players.active') && typeof window.drawPlayerDb === 'function') {
+              window.drawPlayerDb();
+            }
           }
         }
-        const vs = _vxStatsObj();
-        if (vs && (!vs.rows || !vs.rows.length)) {
-          fetch('/api/player-stats').then(r => r.ok ? r.json() : null).then(d => {
-            if (d && Array.isArray(d.players) && d.players.length) {
-              if (!vs.rows.length) {
-                vs.rows = d.players;
-                vs.meta = d;
-                vs.updated = Date.now();
-              }
-              if (!window._vxCompactDb || !window._vxCompactDb.length) window._vxCompactDb = d.players;
-              if (st && (!st.playerDb || !st.playerDb.length)) st.playerDb = d.players;
-              if (document.querySelector('#players.active') && typeof window.drawPlayerDb === 'function') {
-                window.drawPlayerDb();
-              }
-            }
-          }).catch(() => {});
-        }
-        if (typeof window.ensureTeamMatrix === 'function') {
-          window.ensureTeamMatrix(false).then(() => {
+        if (typeof window.ensureTeamMatrix === 'function' && !st?.teamMatrix) {
+          await window.ensureTeamMatrix(false).then(() => {
             if (typeof window.vxRenderStudio === 'function') window.vxRenderStudio();
           }).catch(() => {});
         }
@@ -569,9 +606,9 @@
       } catch (_e) {}
     };
     if ('requestIdleCallback' in window) {
-      window.requestIdleCallback(() => run(), { timeout: 900 });
+      window.requestIdleCallback(() => run(), { timeout: 1600 });
     } else {
-      setTimeout(run, 250);
+      setTimeout(run, 600);
     }
   }
 
@@ -630,20 +667,22 @@
     return [...set].sort();
   }
 
-  async function vxEnsureDb(root) {
+  async function vxEnsureDb(root, force = false) {
     const st = _vxState();
-    if (st?.playerDb?.length) return st.playerDb;
-    if (window._vxCompactDb?.length) {
-      if (st && !st.playerDb?.length) st.playerDb = window._vxCompactDb;
-      return window._vxCompactDb;
-    }
     const vs = _vxStatsObj();
-    if (vs?.rows?.length) {
-      window._vxCompactDb = vs.rows;
-      if (st && !st.playerDb?.length) st.playerDb = vs.rows;
-      return vs.rows;
+    if (!force) {
+      if (st?.playerDb?.length) return st.playerDb;
+      if (window._vxCompactDb?.length) {
+        if (st && !st.playerDb?.length) st.playerDb = window._vxCompactDb;
+        return window._vxCompactDb;
+      }
+      if (vs?.rows?.length) {
+        window._vxCompactDb = vs.rows;
+        if (st && !st.playerDb?.length) st.playerDb = vs.rows;
+        return vs.rows;
+      }
     }
-    if (root) {
+    if (root && !force) {
       root.innerHTML = `<div class="vx-skel-panel" aria-busy="true" aria-label="Loading Premier League data">
         <div class="vx-skeleton vx-skel-bar"></div>
         ${Array.from({ length: 7 }, () => `<div class="vx-skel-row">
@@ -656,14 +695,26 @@
       </div>`;
     }
     let db = null;
-    if (typeof window.ensurePlayerDb === 'function') {
-      db = await window.ensurePlayerDb().catch(() => null);
-    }
-    if (!Array.isArray(db) || !db.length) {
-      const res = await fetch('/api/players?horizon=6');
+    if (force) {
+      const res = await fetch('/api/player-stats?refresh=1', { cache: 'no-store' });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const json = await res.json();
       db = json.players || [];
+      if (vs && db.length) {
+        vs.rows = db;
+        vs.meta = json;
+        vs.updated = Date.now();
+      }
+    } else {
+      if (typeof window.ensurePlayerDb === 'function') {
+        db = await window.ensurePlayerDb(false).catch(() => null);
+      }
+      if (!Array.isArray(db) || !db.length) {
+        const res = await fetch('/api/players?horizon=8');
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const json = await res.json();
+        db = json.players || [];
+      }
     }
     if (db.length) {
       window._vxCompactDb = db;
@@ -680,13 +731,41 @@
       press: { scope: 'all', team: 'ALL', q: '', activeTeam: null, activeName: null, page: 0, size: 40 },
     };
 
+    async function vxCompactRefresh(tab, btn) {
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Refreshing…';
+      }
+      try {
+        await vxEnsureDb(document.getElementById(tab), true);
+        if (tab === 'ownership') await window.renderOwnership();
+        else if (tab === 'prices') await window.renderPrices();
+        else if (tab === 'injuries') await window.renderInjuries();
+        else if (tab === 'press') {
+          await window.renderPress();
+          if (compact.press.activeTeam) {
+            await window.loadPress(compact.press.activeTeam, compact.press.activeName || compact.press.activeTeam, true);
+          }
+        }
+        if (typeof window.toast === 'function') window.toast('Data refreshed');
+      } catch (e) {
+        if (typeof window.toast === 'function') window.toast(e?.message || 'Refresh failed');
+      } finally {
+        if (btn && btn.isConnected) {
+          btn.disabled = false;
+          btn.textContent = '↻ Refresh';
+        }
+      }
+    }
+
     /* --- 1. Ownership & EO --- */
     window.renderOwnership = async function () {
       const root = document.getElementById('ownership');
       if (!root) return;
       let db;
       try { db = await vxEnsureDb(root); } catch (e) {
-        root.innerHTML = `<div class="vx-compact-panel"><p class="offline">${vxEsc(e.message)}</p><button class="btn" onclick="renderOwnership()">↻ Retry</button></div>`;
+        root.innerHTML = `<div class="vx-compact-panel"><p class="offline">${vxEsc(e.message)}</p><button type="button" class="btn" data-vx-compact-refresh="ownership">↻ Retry</button></div>`;
+        root.querySelector('[data-vx-compact-refresh]')?.addEventListener('click', (ev) => vxCompactRefresh('ownership', ev.currentTarget));
         return;
       }
       const st = compact.own;
@@ -719,7 +798,10 @@
       root.innerHTML = `<div class="vx-compact-panel">
         <div class="vx-compact-top">
           <h2>Ownership &amp; EO — GW${vxEsc(appState?.gw || '')}</h2>
-          <span class="tiny">${rows.length} players</span>
+          <div style="display:flex;align-items:center;gap:8px">
+            <span class="tiny">${rows.length} players</span>
+            <button type="button" class="btn vx-compact-refresh" data-vx-compact-refresh="ownership" style="min-height:28px;padding:0 10px;font-size:12px">↻ Refresh</button>
+          </div>
         </div>
         <div class="vx-compact-bar">
           <div class="vx-compact-segs">
@@ -761,6 +843,7 @@
         </div>
       </div>`;
 
+      root.querySelector('[data-vx-compact-refresh]')?.addEventListener('click', (ev) => vxCompactRefresh('ownership', ev.currentTarget));
       root.querySelectorAll('[data-vx-own-pos]').forEach(b => b.addEventListener('click', () => { st.pos = b.dataset.vxOwnPos; st.page = 0; window.renderOwnership(); }));
       root.querySelectorAll('[data-vx-own-sort]').forEach(b => b.addEventListener('click', () => { const k = b.dataset.vxOwnSort; st.dir = st.sort === k ? -st.dir : -1; st.sort = k; st.page = 0; window.renderOwnership(); }));
       root.querySelectorAll('[data-vx-own-pg]').forEach(b => b.addEventListener('click', () => { st.page += Number(b.dataset.vxOwnPg); window.renderOwnership(); }));
@@ -808,7 +891,8 @@
       if (!root) return;
       let db;
       try { db = await vxEnsureDb(root); } catch (e) {
-        root.innerHTML = `<div class="vx-compact-panel"><p class="offline">${vxEsc(e.message)}</p><button class="btn" onclick="renderPrices()">↻ Retry</button></div>`;
+        root.innerHTML = `<div class="vx-compact-panel"><p class="offline">${vxEsc(e.message)}</p><button type="button" class="btn" data-vx-compact-refresh="prices">↻ Retry</button></div>`;
+        root.querySelector('[data-vx-compact-refresh]')?.addEventListener('click', (ev) => vxCompactRefresh('prices', ev.currentTarget));
         return;
       }
       const st = compact.price;
@@ -897,7 +981,10 @@
       root.innerHTML = `<div class="vx-compact-panel">
         <div class="vx-compact-top">
           <h2>Price Watch</h2>
-          <span class="tiny">Live FPL transfer pressure · ${risers.length} risers · ${fallers.length} fallers</span>
+          <div style="display:flex;align-items:center;gap:8px">
+            <span class="tiny">Live FPL transfer pressure · ${risers.length} risers · ${fallers.length} fallers</span>
+            <button type="button" class="btn vx-compact-refresh" data-vx-compact-refresh="prices" style="min-height:28px;padding:0 10px;font-size:12px">↻ Refresh</button>
+          </div>
         </div>
         <div class="vx-compact-bar">
           <div class="vx-compact-segs">
@@ -923,6 +1010,7 @@
         </div>
       </div>`;
 
+      root.querySelector('[data-vx-compact-refresh]')?.addEventListener('click', (ev) => vxCompactRefresh('prices', ev.currentTarget));
       root.querySelectorAll('[data-vx-pr-scope]').forEach(b => b.addEventListener('click', () => { st.scope = b.dataset.vxPrScope; st.page = 0; window.renderPrices(); }));
       root.querySelectorAll('[data-vx-pr-sort]').forEach(b => b.addEventListener('click', () => { const k = b.dataset.vxPrSort; st.dir = st.sort === k ? -st.dir : -1; st.sort = k; st.page = 0; window.renderPrices(); }));
       root.querySelectorAll('[data-vx-pr-pg]').forEach(b => b.addEventListener('click', () => { st.page += Number(b.dataset.vxPrPg); window.renderPrices(); }));
@@ -941,7 +1029,8 @@
       if (!root) return;
       let db;
       try { db = await vxEnsureDb(root); } catch (e) {
-        root.innerHTML = `<div class="vx-compact-panel"><p class="offline">${vxEsc(e.message)}</p><button class="btn" onclick="renderInjuries()">↻ Retry</button></div>`;
+        root.innerHTML = `<div class="vx-compact-panel"><p class="offline">${vxEsc(e.message)}</p><button type="button" class="btn" data-vx-compact-refresh="injuries">↻ Retry</button></div>`;
+        root.querySelector('[data-vx-compact-refresh]')?.addEventListener('click', (ev) => vxCompactRefresh('injuries', ev.currentTarget));
         return;
       }
       const st = compact.inj;
@@ -968,7 +1057,10 @@
       root.innerHTML = `<div class="vx-compact-panel">
         <div class="vx-compact-top">
           <h2>Injury &amp; Availability Monitor</h2>
-          <span class="tiny">${rows.length} flagged players</span>
+          <div style="display:flex;align-items:center;gap:8px">
+            <span class="tiny">${rows.length} flagged players</span>
+            <button type="button" class="btn vx-compact-refresh" data-vx-compact-refresh="injuries" style="min-height:28px;padding:0 10px;font-size:12px">↻ Refresh</button>
+          </div>
         </div>
         <div class="vx-compact-bar">
           <div class="vx-compact-segs">
@@ -1016,6 +1108,7 @@
         </div>
       </div>`;
 
+      root.querySelector('[data-vx-compact-refresh]')?.addEventListener('click', (ev) => vxCompactRefresh('injuries', ev.currentTarget));
       root.querySelectorAll('[data-vx-inj-scope]').forEach(b => b.addEventListener('click', () => { st.scope = b.dataset.vxInjScope; st.page = 0; window.renderInjuries(); }));
       root.querySelectorAll('[data-vx-inj-filt]').forEach(b => b.addEventListener('click', () => { st.filt = b.dataset.vxInjFilt; st.page = 0; window.renderInjuries(); }));
       root.querySelectorAll('[data-vx-inj-pg]').forEach(b => b.addEventListener('click', () => { st.page += Number(b.dataset.vxInjPg); window.renderInjuries(); }));
@@ -1028,14 +1121,17 @@
     };
 
     /* --- 4. Press Room & Team News --- */
-    window.loadPress = async function (short, name) {
+    window.loadPress = async function (short, name, force = false) {
       const box = document.getElementById('pressHeadlines');
       if (!box) return;
       compact.press.activeTeam = short;
       compact.press.activeName = name;
       box.innerHTML = `<div class="vx-press-wire"><h3>${vxEsc(name || short)} Press Wire</h3><p class="tiny">Fetching latest club headlines…</p></div>`;
       try {
-        const d = await window.api(`/api/press?team=${encodeURIComponent(name || short)}&limit=7`);
+        const url = `/api/press?team=${encodeURIComponent(name || short)}&limit=7` + (force ? '&refresh=1' : '');
+        const d = force
+          ? await fetch(url, { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+          : await window.api(url);
         const items = d.items || [];
         box.innerHTML = `<div class="vx-press-wire">
           <h3>${vxEsc(name || short)} Press Wire</h3>
@@ -1055,7 +1151,8 @@
       if (!root) return;
       let db;
       try { db = await vxEnsureDb(root); } catch (e) {
-        root.innerHTML = `<div class="vx-compact-panel"><p class="offline">${vxEsc(e.message)}</p><button class="btn" onclick="renderPress()">↻ Retry</button></div>`;
+        root.innerHTML = `<div class="vx-compact-panel"><p class="offline">${vxEsc(e.message)}</p><button type="button" class="btn" data-vx-compact-refresh="press">↻ Retry</button></div>`;
+        root.querySelector('[data-vx-compact-refresh]')?.addEventListener('click', (ev) => vxCompactRefresh('press', ev.currentTarget));
         return;
       }
       const st = compact.press;
@@ -1083,7 +1180,10 @@
       root.innerHTML = `<div class="vx-compact-panel">
         <div class="vx-compact-top">
           <h2>Press Room &amp; Team News</h2>
-          <span class="tiny">FPL status + club wire</span>
+          <div style="display:flex;align-items:center;gap:8px">
+            <span class="tiny">FPL status + club wire</span>
+            <button type="button" class="btn vx-compact-refresh" data-vx-compact-refresh="press" style="min-height:28px;padding:0 10px;font-size:12px">↻ Refresh</button>
+          </div>
         </div>
         <div class="vx-compact-bar">
           <div class="vx-compact-segs">
@@ -1136,6 +1236,7 @@
         </div>
       </div>`;
 
+      root.querySelector('[data-vx-compact-refresh]')?.addEventListener('click', (ev) => vxCompactRefresh('press', ev.currentTarget));
       root.querySelectorAll('[data-vx-pr-scope]').forEach(b => b.addEventListener('click', () => { st.scope = b.dataset.vxPrScope; st.page = 0; window.renderPress(); }));
       root.querySelector('[data-vx-pr-team]')?.addEventListener('change', e => {
         st.team = e.target.value; st.page = 0;
@@ -6262,10 +6363,11 @@
     advPromise: null,
   };
 
-  function ensureInsightsAdvData() {
-    if (insightsStatsState.advData) return Promise.resolve(insightsStatsState.advData);
-    if (insightsStatsState.advPromise) return insightsStatsState.advPromise;
-    insightsStatsState.advPromise = fetch('/api/player-advanced-stats')
+  function ensureInsightsAdvData(force = false) {
+    if (!force && insightsStatsState.advData) return Promise.resolve(insightsStatsState.advData);
+    if (!force && insightsStatsState.advPromise) return insightsStatsState.advPromise;
+    const url = force ? '/api/player-advanced-stats?refresh=1' : '/api/player-advanced-stats';
+    insightsStatsState.advPromise = fetch(url, force ? { cache: 'no-store' } : undefined)
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (d && (d.players || d.teams)) {
@@ -6385,9 +6487,9 @@
     return statsRows.length ? statsRows : dbRows;
   }
 
-  async function ensurePlayerForecastData() {
+  async function ensurePlayerForecastData(force = false) {
     const current = getForecastSourceRows();
-    if (current.length && (current[0]?.weeks?.length || 0) >= 8) {
+    if (!force && current.length && (current[0]?.weeks?.length || 0) >= 8) {
       renderPlayerForecastPanel();
       return;
     }
@@ -6397,7 +6499,23 @@
     renderPlayerForecastPanel();
     try {
       const fetches = [];
-      if (typeof window.ensurePlayerDb === 'function') {
+      if (force) {
+        fetches.push(
+          fetch('/api/player-stats?refresh=1', { cache: 'no-store' })
+            .then((r) => (r.ok ? r.json() : Promise.reject(new Error('Failed to refresh players'))))
+            .then((d) => {
+              if (Array.isArray(d?.players)) {
+                if (window.vxStats) {
+                  window.vxStats.rows = d.players;
+                  window.vxStats.meta = d;
+                  window.vxStats.updated = Date.now();
+                }
+                window._vxCompactDb = d.players;
+                if (window.state) window.state.playerDb = d.players;
+              }
+            })
+        );
+      } else if (typeof window.ensurePlayerDb === 'function') {
         fetches.push(window.ensurePlayerDb(false));
       } else {
         fetches.push(
@@ -6408,15 +6526,19 @@
             })
         );
       }
-      if (!window.state?.teamMatrix && typeof window.ensureTeamMatrix === 'function') {
-        fetches.push(window.ensureTeamMatrix().catch(() => null));
+      if ((force || !window.state?.teamMatrix) && typeof window.ensureTeamMatrix === 'function') {
+        fetches.push(window.ensureTeamMatrix(force).catch(() => null));
       }
       await Promise.all(fetches);
-      if (typeof window.renderPlayers === 'function' && !(window.vxStats?.rows?.length)) {
+      if (!force && typeof window.renderPlayers === 'function' && !(window.vxStats?.rows?.length)) {
         window.renderPlayers(true, false);
+      }
+      if (force && typeof window.toast === 'function') {
+        window.toast('8-GW forecast data refreshed');
       }
     } catch (err) {
       forecastState.error = err?.message || 'Unable to load 8-GW forecasts';
+      if (force && typeof window.toast === 'function') window.toast(forecastState.error);
     } finally {
       forecastState.loading = false;
       renderPlayerForecastPanel();
@@ -6526,7 +6648,7 @@
     if (!allRows.length && forecastState.error) {
       panel.innerHTML = `<div class="vx-fc-topbar"><div class="vx-fc-left"><strong>Player Forecast</strong></div><div class="vx-fc-right"><button type="button" class="vx-fc-close" id="vxFcClose" aria-label="Close Player Forecast">✕</button></div></div><div style="padding:24px 16px;text-align:center;">${vxEsc(forecastState.error)} <button type="button" class="vx-fc-btn" id="vxFcRetry">Retry</button></div>`;
       panel.querySelector('#vxFcClose')?.addEventListener('click', closePlayerForecast);
-      panel.querySelector('#vxFcRetry')?.addEventListener('click', () => ensurePlayerForecastData());
+      panel.querySelector('#vxFcRetry')?.addEventListener('click', () => ensurePlayerForecastData(true));
       return;
     }
 
@@ -6693,6 +6815,7 @@
           <button type="button" class="vx-fc-btn ${forecastState.filtersOpen || hasFilterExtras ? 'is-on' : ''}" id="vxFcFiltersBtn">Filter Stats</button>
         </div>
         <div class="vx-fc-right">
+          <button type="button" class="vx-fc-btn" id="vxFcRefreshBtn" ${forecastState.loading ? 'disabled' : ''} title="Refresh 8-GW forecasts">${forecastState.loading ? '↻ …' : '↻ Refresh'}</button>
           <button type="button" class="vx-fc-btn ${forecastState.myTeam ? 'is-on' : ''}" id="vxFcMyTeam">My Team</button>
           <button type="button" class="vx-fc-btn ${forecastState.customOpen || hasCustom ? 'is-on' : ''}" id="vxFcCustomBtn">Customize</button>
           <button type="button" class="vx-fc-close" id="vxFcClose" aria-label="Close Player Forecast" title="Close Player Forecast">✕</button>
@@ -6769,6 +6892,7 @@
 
   function bindPlayerForecastEvents(panel) {
     panel.querySelector('#vxFcClose')?.addEventListener('click', closePlayerForecast);
+    panel.querySelector('#vxFcRefreshBtn')?.addEventListener('click', () => ensurePlayerForecastData(true));
     panel.querySelector('#vxFcEmptyReset')?.addEventListener('click', resetForecastFilters);
     panel.querySelector('#vxFcReset')?.addEventListener('click', resetForecastFilters);
 
@@ -7502,6 +7626,7 @@
                 </button>`
               : ''
           }
+          <button type="button" id="vxInsRefreshBtn" class="vx-ins-filterbtn" aria-label="Refresh statistics" title="Refresh statistics">↻ Refresh</button>
           ${minsChipHtml}
           ${attackNoteHtml}
         </div>
@@ -7590,6 +7715,40 @@
       insightsStatsState.draftMax = insightsStatsState.minsActive ? insightsStatsState.maxMins : maxSeasonMins;
       insightsStatsState.filterOpen = true;
       renderInsightsStatsPanel();
+    });
+
+    wrap.querySelector('#vxInsRefreshBtn')?.addEventListener('click', async (ev) => {
+      const btn = ev.currentTarget;
+      btn.disabled = true;
+      btn.textContent = '↻ …';
+      try {
+        const res = await fetch('/api/player-stats?refresh=1', { cache: 'no-store' });
+        if (res.ok) {
+          const d = await res.json();
+          if (Array.isArray(d?.players) && d.players.length) {
+            if (window.vxStats) {
+              window.vxStats.rows = d.players;
+              window.vxStats.meta = d;
+              window.vxStats.updated = Date.now();
+            }
+            window._vxCompactDb = d.players;
+            if (window.state) window.state.playerDb = d.players;
+          }
+        }
+        await Promise.allSettled([
+          ensureInsightsAdvData(true),
+          typeof window.ensureTeamMatrix === 'function' ? window.ensureTeamMatrix(true) : Promise.resolve(),
+        ]);
+        renderInsightsStatsPanel();
+        if (typeof window.toast === 'function') window.toast('Insights stats refreshed');
+      } catch (_e) {
+        if (typeof window.toast === 'function') window.toast('Refresh failed');
+      } finally {
+        if (btn.isConnected) {
+          btn.disabled = false;
+          btn.textContent = '↻ Refresh';
+        }
+      }
     });
 
     wrap.querySelector('#vxInsClearMins')?.addEventListener('click', () => {
@@ -7751,6 +7910,15 @@
     if (typeof window.showTab === 'function' && !window.showTab._vxForecastWrapped) {
       const origShow = window.showTab;
       const wrappedShow = function () {
+        insightsStatsState.filterOpen = false;
+        forecastState.filtersOpen = false;
+        forecastState.customOpen = false;
+        document.getElementById('moreMenu')?.classList.remove('open');
+        document.getElementById('moreBtn')?.setAttribute('aria-expanded', 'false');
+        if (typeof window.mpClosePop === 'function') window.mpClosePop();
+        document.getElementById('modal')?.classList.remove('show');
+        const td = document.getElementById('vxTeamDialog');
+        if (td && td.open) { try { td.close(); } catch (_) {} }
         const out = origShow.apply(this, arguments);
         const activeId = getActiveTabId();
         syncPlayerForecastControls(activeId);
@@ -7762,6 +7930,8 @@
             renderInsightsStatsPanel();
           }
         }
+        syncLiveNetRankTone();
+        if (activeId === 'pitch') syncPitchScheduleHeight();
         return out;
       };
       wrappedShow._vxForecastWrapped = true;
@@ -7804,6 +7974,7 @@
     const wrappedHomeRender = function () {
       const out = origHomeRender.apply(this, arguments);
       enhanceHomeOverview();
+      syncLiveNetRankTone();
       if (typeof window.vxRenderStudio === 'function') window.vxRenderStudio();
       return out;
     };

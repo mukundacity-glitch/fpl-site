@@ -713,7 +713,7 @@ async function vxTrackTick(now=Date.now()){
  }catch(_){vxTrack.next=Date.now()+15000}
  finally{vxTrack.busy=false;const current=vxTrackContext();if(current)vxTrackPaint(current)}
 }
-setInterval(vxTrackTick,1000);
+setInterval(vxTrackTick,5000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')vxTrackTick()});
 """
 

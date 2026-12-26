@@ -1629,14 +1629,14 @@ function rvDrillResetToOwn(){
 async function rvRefresh(){
  if(RV.busy||!$('#rivals')?.classList.contains('active'))return;
  const ids=[...new Set([rvOwn(),...RV.ids].filter(Boolean))];
- if(!ids.length){rvLadderLoad();return}
+ if(!ids.length){rvLadderLoad(true);return}
  RV.busy=true;rvDraw();
  try{
   for(let i=0;i<ids.length;i+=2){
    if(!$('#rivals')?.classList.contains('active'))break;
    await Promise.all(ids.slice(i,i+2).map(async id=>{
     try{
-     const d=await api('/api/rivals/'+id,{timeout:45000,retries:0});
+     const d=await api('/api/rivals/'+id+'?refresh=1',{timeout:45000,retries:0,cache:'no-store'});
      if(String(d.id)!==id)throw Error('Manager ID mismatch');
      if(RV.ids.includes(id)||id===rvOwn()){RV.data.set(id,d);RV.errors.delete(id)}
     }catch(e){
@@ -1646,21 +1646,22 @@ async function rvRefresh(){
    rvDraw();
   }
   RV.updated=Date.now();
+  if(typeof toast==='function')toast('Rival Tracker refreshed');
  }finally{
   RV.busy=false;
   const activeId=rvActiveDrillId();
-  if(activeId){rvLoadSeasonInsights(activeId)}
-  rvMarketLoad();
-  rvLadderLoad();
+  if(activeId){rvLoadSeasonInsights(activeId,true)}
+  rvMarketLoad(true);
+  rvLadderLoad(true);
   rvDraw();
  }
 }
 
-async function rvMarketLoad(){
- if(RV.marketBusy||!$('#rivals')?.classList.contains('active')||Date.now()-(RV.marketAttempt||0)<90000)return;
+async function rvMarketLoad(force=false){
+ if(RV.marketBusy||!$('#rivals')?.classList.contains('active')||(!force&&Date.now()-(RV.marketAttempt||0)<90000))return;
  RV.marketBusy=true;RV.marketAttempt=Date.now();
  try{
-  const d=await api('/api/rivals-market',{timeout:30000,retries:0});
+  const d=await api('/api/rivals-market'+(force?'?refresh=1':''),{timeout:30000,retries:0,cache:force?'no-store':'default'});
   if(Array.isArray(d?.players)){RV.market=d;RV.marketError=''}
  }catch(e){RV.marketError=e.message||'Market unavailable'}
  finally{RV.marketBusy=false;rvDraw();if(document.getElementById('rvCompareDlg')?.open)rvOpenCompare()}
@@ -1671,18 +1672,18 @@ async function rvLadderLoad(force=false){
  if(!force&&RV.ladder&&Date.now()-(RV.ladderFetchedAt||0)<180000)return;
  RV.ladderBusy=true;rvDraw();
  try{
-  const d=await api('/api/rivals/rank-ladder'+(force?'?refresh=1':''),{timeout:35000,retries:0});
+  const d=await api('/api/rivals/rank-ladder'+(force?'?refresh=1':''),{timeout:35000,retries:0,cache:force?'no-store':'default'});
   if(Array.isArray(d?.tiers)){RV.ladder=d;RV.ladderFetchedAt=Date.now()}
  }catch(_){}
  finally{RV.ladderBusy=false;rvDraw()}
 }
 
-async function rvLoadSeasonInsights(id){
+async function rvLoadSeasonInsights(id,force=false){
  const s=String(id||'');
- if(!RV_VALID(s)||RV.seasonCache.has(s)||RV.seasonBusy.has(s))return;
+ if(!RV_VALID(s)||(!force&&RV.seasonCache.has(s))||RV.seasonBusy.has(s))return;
  RV.seasonBusy.add(s);rvDraw();
  try{
-  const d=await api('/api/rivals/'+s+'/season-insights',{timeout:45000,retries:0});
+  const d=await api('/api/rivals/'+s+'/season-insights'+(force?'?refresh=1':''),{timeout:45000,retries:0,cache:force?'no-store':'default'});
   if(String(d?.id)===s)RV.seasonCache.set(s,d);
  }catch(_){}
  finally{RV.seasonBusy.delete(s);rvDraw()}

@@ -73,9 +73,9 @@ _HEAD_INJECT = (
     '<link rel="preconnect" href="https://fonts.googleapis.com">'
     '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
     '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">'
-    '<link rel="stylesheet" href="/design-system.css?v=33">'
-    '<script src="/enhancements.js?v=27" defer></script>'
-    '<script src="/optimize_tab.js?v=6" defer></script>'
+    '<link rel="stylesheet" href="/design-system.css?v=36">'
+    '<script src="/enhancements.js?v=28" defer></script>'
+    '<script src="/optimize_tab.js?v=9" defer></script>'
 )
 
 
@@ -200,11 +200,7 @@ def _handle_live_refresh(environ, start_response):
         ])
         return [payload]
     try:
-        vortex.CACHE.clear()
-        vortex.CACHE_META.clear()
-        vortex._FPL_RETRY_AFTER.clear()
-        vmb.clear_published_cache()
-        vortex_web.clear_api_cache()
+        vortex_web.bust_live_caches(clear_history=True)
 
         async def _fetch():
             return await asyncio.gather(vortex.bootstrap(), vortex.fixtures())
@@ -390,7 +386,8 @@ def _background_prewarm():
         ("/api/catalog", ""),
         ("/api/home-bootstrap", "compact=1"),
         ("/api/home-fixtures", ""),
-        ("/api/players", "horizon=6"),
+        ("/api/player-stats", ""),
+        ("/api/players", "horizon=8"),
     ]
     for ep_path, ep_query in first_wave:
         _warm_cache_entry(ep_path, ep_query)
@@ -405,7 +402,7 @@ def _background_prewarm():
         ("/api/gw-stats", ""),
         ("/api/home-history", ""),
         ("/api/plan-fixture-matrix", ""),
-        ("/api/player-stats", ""),
+        ("/api/player-advanced-stats", ""),
     ]
     for target_gw in gws:
         endpoints.extend([
@@ -415,16 +412,8 @@ def _background_prewarm():
             ("/api/home-rotation-fdr", f"gw={target_gw}&view=market"),
             ("/api/home-rotation-fdr", f"gw={target_gw}&view=home"),
         ])
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    with ThreadPoolExecutor(max_workers=2) as pool:
         list(pool.map(lambda item: _warm_cache_entry(item[0], item[1]), endpoints))
-    try:
-        import FPL_VORTEX_9_1_0 as vortex
-        res = asyncio.run(vortex.player_stats_database())
-        if isinstance(res, dict) and res.get("players"):
-            with vortex._player_job_lock:
-                vortex._player_job.update(status="complete", result=res, updated=time.time(), error=None)
-    except Exception:
-        pass
 
 
 async def _warm_fpl_feeds(vortex):

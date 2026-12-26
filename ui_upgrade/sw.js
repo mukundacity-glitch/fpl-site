@@ -5,7 +5,7 @@
    - Never caches POST requests or non-200 responses
    ========================================================================== */
 
-const CACHE_NAME = 'fpl-vortex-static-v8';
+const CACHE_NAME = 'fpl-vortex-static-v9';
 const STATIC_ASSETS = [
   '/manifest.webmanifest',
   '/assets/aistudio/logo_988005b6.png',
@@ -51,6 +51,12 @@ self.addEventListener('fetch', (event) => {
         });
       })
     );
+    return;
+  }
+
+  // Always go straight to network on explicit refresh=1 calls
+  if (url.searchParams.get('refresh') === '1') {
+    event.respondWith(fetch(request, { cache: 'no-store' }));
     return;
   }
 
