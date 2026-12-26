@@ -641,7 +641,7 @@ def _response(environ, start_response, code, body, content_type="application/jso
     headers = [("Content-Type", content_type), ("Cache-Control", cache_control),
                ("X-Content-Type-Options", "nosniff"), ("X-Frame-Options", "DENY"),
                ("Referrer-Policy", "no-referrer")]
-    if len(body) > 16384 and "gzip" in environ.get("HTTP_ACCEPT_ENCODING", "").lower() and ("json" in content_type or "text/" in content_type):
+    if len(body) > 16384 and "gzip" in environ.get("HTTP_ACCEPT_ENCODING", "").lower() and ("json" in content_type or "text/" in content_type or "javascript" in content_type):
         body = gzip.compress(body, compresslevel=3)
         headers.extend([("Content-Encoding", "gzip"), ("Vary", "Accept-Encoding")])
     headers.append(("Content-Length", str(len(body))))

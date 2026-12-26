@@ -1,3 +1,4 @@
+import gzip
 import io
 import json
 import os
@@ -14,10 +15,10 @@ from vortex_web import app
 class PreviewTests(unittest.TestCase):
     password = "unit-test-only-password-123456"
 
-    def request(self, path="/", method="GET", authenticated=True, configured=True, payload=None, origin=None, platform=None, query=""):
+    def request(self, path="/", method="GET", authenticated=True, configured=True, payload=None, origin=None, platform=None, query="", accept_encoding=""):
         env = {}
         setup_testing_defaults(env)
-        env.update(PATH_INFO=path, QUERY_STRING=query, REQUEST_METHOD=method, **{'wsgi.input': io.BytesIO()})
+        env.update(PATH_INFO=path, QUERY_STRING=query, REQUEST_METHOD=method, HTTP_ACCEPT_ENCODING=accept_encoding, **{'wsgi.input': io.BytesIO()})
         if authenticated:
             env["HTTP_AUTHORIZATION"] = "Basic " + b64encode(("vortex:" + self.password).encode()).decode()
         if payload is not None:
@@ -39,6 +40,22 @@ class PreviewTests(unittest.TestCase):
         result = self.request(authenticated=False)
         self.assertEqual(result["status"], 401)
         self.assertIn("WWW-Authenticate", result["headers"])
+
+    def test_insights_assets_and_snapshot_do_not_use_analysis_slots(self):
+        import vortex_web
+
+        with patch.object(vortex_web, "_slots") as slots, \
+             patch.dict(vortex_web.vortex.CACHE, {"bootstrap-static/": (0, {})}):
+            result = self.request("/player-insights.js", accept_encoding="gzip")
+            self.assertEqual(result["status"], 200)
+            self.assertEqual(result["headers"]["Content-Encoding"], "gzip")
+            self.assertIn(b"vxSyncPlayerInsights", gzip.decompress(result["body"]))
+            self.assertLess(len(result["body"]), 20_000)
+            snapshot = self.request("/api/player-advanced-stats")
+            self.assertEqual(snapshot["status"], 200)
+            self.assertGreaterEqual(len(json.loads(snapshot["body"])["players"]), 500)
+            self.assertEqual(self.request("/api/player-advanced-stats", authenticated=False)["status"], 401)
+            slots.acquire.assert_not_called()
 
     def test_pitch_fixtures_route_is_small_fresh_and_independent_of_analysis_queue(self):
         import vortex_web
