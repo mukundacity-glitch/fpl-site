@@ -39,6 +39,8 @@ _ENGINE_FILES = {
     'metrics.py': '7465162337f2cd4dfaeaaf37d6612eb7e422cdc547ebbdb8161f3d6eeb2851f6',
 }
 SOURCE_NAME = 'FPL Data'
+# GW17 includes distributions and planning history (~129 MB decoded).
+MAX_FORECAST_JSON_BYTES = 180_000_000
 MAX_FORECAST_AGE = timedelta(hours=8)
 LAST_GOOD_CANDIDATE = None
 LAST_GOOD_TEAM = None
@@ -210,7 +212,7 @@ def load_scenarios(source_ref, fetch=_get):
 def published_player_rows(forecast):
     """Index published player-gameweek rows when the forecast document contains them."""
     try:
-        doc = _json(_decompressed(forecast, 100_000_000), 100_000_000)
+        doc = _json(_decompressed(forecast, MAX_FORECAST_JSON_BYTES), MAX_FORECAST_JSON_BYTES)
     except (OSError, ValueError, TypeError, KeyError):
         return {}
     rows = ((doc.get('tables') or {}).get('player_gameweek')) or []
@@ -312,6 +314,199 @@ def _verified_engine(source_ref):
     return metrics
 
 
+def _published_team_side(record, side):
+    probs = [record[k + '_probability'] for k in ('home_win', 'draw', 'away_win')]
+    if (not all(_finite(v) and 0 <= v <= 1 for v in probs + [record[side + '_clean_sheet_probability']])
+            or abs(sum(probs)-1) > 1e-8
+            or not all(_finite(record[k+side]) and 1 <= record[k+side] <= 5
+                       for k in ('attack_fdr_', 'defence_fdr_', 'overall_fdr_'))
+            or not _finite(record['model_lambda_'+side]) or record['model_lambda_'+side] < 0):
+        raise ValueError('Invalid published team metrics')
+    home = side == 'home'
+    return {
+        'team_id': record[side + '_team_id'],
+        'home': home,
+        'gameweek': record['gameweek'],
+        'fixture_id': record['fixture_id'],
+        'projected_goals': record['model_lambda_' + side],
+        'attack_fdr': record['attack_fdr_' + side],
+        'defence_fdr': record['defence_fdr_' + side],
+        'overall_fdr': record['overall_fdr_' + side],
+        'clean_sheet_probability': record[side + '_clean_sheet_probability'],
+        'odds': {
+            'home_win_probability': record['home_win_probability'],
+            'draw_probability': record['draw_probability'],
+            'away_win_probability': record['away_win_probability'],
+        },
+    }
+
+
+_FIXTURE_KEEP_KEYS = (
+    'fixture_id', 'player_id', 'team_id', 'gameweek', 'opponent_team_id',
+    'home', 'venue', 'start_probability', 'goals_conceded_deduction',
+    'penalty_save_points', 'congestion_factor', 'congestion_flags',
+    'rest_days', 'set_piece_role', 'calculation_status', 'decision_ready',
+    'model_version', 'xpts_reconciled', 'forecast_timestamp',
+    'minutes_bins', 'p_min_0', 'p_min_1_59', 'p_min_60_89', 'p_min_90',
+)
+
+_GAMEWEEK_KEEP_KEYS = (
+    'player_id', 'team_id', 'gameweek', 'minutes_bins', 'p_min_0', 'p_min_1_59',
+    'p_min_60_89', 'p_min_90', 'congestion_factor', 'rest_days', 'congestion_flags',
+    'set_piece_role', 'price_change_signal',
+)
+
+
+def _map_player_fixture(row):
+    appear = row.get('appearance_probability', row.get('p_appear'))
+    sixty = row.get('sixty_probability', row.get('sixty_minute_probability', row.get('p_60+')))
+    mapped = {k: row[k] for k in _FIXTURE_KEEP_KEYS if k in row}
+    mapped.update(
+        xpts=row.get('xpts', row.get('fixture_expected_points', row.get('analytical_xpts'))),
+        xmins=row.get('xmins', row.get('expected_minutes')),
+        expected_goals=row.get('expected_goals'),
+        expected_assists=row.get('expected_assists'),
+        appearance_probability=appear,
+        p_appear=appear,
+        sixty_probability=sixty,
+        sixty_minute_probability=sixty,
+        clean_sheet_probability=row.get(
+            'clean_sheet_probability',
+            row.get('player_clean_sheet_probability', row.get('team_clean_sheet_probability'))),
+        appearance_points=row.get('appearance_points', 0.0),
+        goal_points=row.get('goal_points', 0.0),
+        assist_points=row.get('assist_points', 0.0),
+        clean_sheet_points=row.get('clean_sheet_points', 0.0),
+        save_points=row.get('save_points', row.get('gk_save_points', 0.0)),
+        bonus_points=row.get('bonus_points', 0.0),
+        defcon_points=row.get('defcon_points', 0.0),
+        discipline_points=row.get('discipline_points', row.get('negative_event_deductions', 0.0)),
+        adjustments_in_xpts=bool(row.get('adjustments_in_xpts', row.get('xpts_reconciled', True))),
+        minutes_confidence=row.get('minutes_confidence', 'published'),
+    )
+    bins = _read_bins(mapped)
+    if bins:
+        _write_bins(mapped, bins)
+    return mapped
+
+
+def _map_player_gameweek(row, fixtures):
+    mapped = {k: row[k] for k in _GAMEWEEK_KEEP_KEYS if k in row}
+    mapped.update(
+        xpts=row.get('xpts', row.get('gameweek_expected_points', row.get('analytical_xpts'))),
+        xmins=row.get('xmins', row.get('expected_minutes')),
+        expected_goals=row.get('expected_goals'),
+        expected_assists=row.get('expected_assists'),
+        coverage=row.get('coverage') or ('complete' if fixtures else 'blank'),
+        fixtures=fixtures,
+        appearance_probability=row.get('appearance_probability', row.get('appearance_any_probability', row.get('p_appear'))),
+        sixty_probability=row.get('sixty_probability', row.get('sixty_any_probability', row.get('sixty_minute_probability'))),
+    )
+    bins = _read_bins(mapped)
+    if bins:
+        _write_bins(mapped, bins)
+    return mapped
+
+
+
+def _uses_reconciled_tables(receipt):
+    # This provider version publishes its own reconciled fixture totals. Old
+    # editions continue to use the pinned engine and its exact parity checks.
+    return (receipt.get('planning_history') is True and
+            isinstance(receipt.get('selected_math'), dict) and
+            receipt['selected_math'].get('player_forecast') == 'VORTEX-V3-LIVE-ROLE-VERIFIED-DEFCON')
+
+
+class ReconciledBank:
+    """Index the receipt-verified tables, preserving explicit missing coverage."""
+
+    def __init__(self, doc, receipt, planning, metrics):
+        self.metrics = metrics
+        self.replay = doc['planning_history']
+        history = tuple(doc['metadata']['settled_history_gameweeks'])
+        events = {e['id']: e for e in self.replay['bootstrap']['events']}
+        issued = receipt['start_gameweek']
+        captured = instant(receipt['calculated_at'])
+        if (self.replay['schema_version'] != 1 or self.replay['next_gameweek'] != issued
+                or self.replay['source_snapshot_at'] != receipt['calculated_at']
+                or instant(events[issued]['deadline_time']) != instant(receipt['target_deadline'])
+                or captured >= instant(receipt['target_deadline'])
+                or not history or history[-1] >= issued or history != tuple(range(1, history[-1] + 1))
+                or set(self.replay['live']) != {str(w) for w in history}
+                or any(events[w].get('data_checked') is not True for w in history)):
+            raise ValueError('Forecast history mismatch')
+        for f in self.replay['fixtures']:
+            if f['event'] in history and (
+                    not (f['finished'] or f.get('started') and f.get('finished_provisional'))
+                    or any(type(f[k]) is not int or f[k] < 0 for k in ('team_h_score', 'team_a_score'))
+                    or instant(f['kickoff_time']) >= captured):
+                raise ValueError('Unverified historical fixture')
+        self.metadata = dict(version='published-tables', season=receipt['season'], gameweek=planning,
+                             forecast_sha256=receipt['forecast_sha256'], settled_history_gameweeks=history,
+                             history_through_gameweek=history[-1] if history else 0)
+        self.players = {p['id']: p for p in self.replay['bootstrap']['elements']}
+        self.player_ids = tuple(sorted(self.players))
+        self.teams = defaultdict(list)
+        self.weeks = {}
+        self.matches = defaultdict(dict)
+        tables = doc['tables']
+        expected = {f['id']: f for f in self.replay['fixtures']
+                    if (f.get('event') or 0) >= planning and f.get('kickoff_time')}
+        for r in tables['team_fixture']:
+            if r['gameweek'] < planning:
+                continue
+            f = expected.pop(r['fixture_id'])
+            if (f['started'] or f['finished'] or instant(f['kickoff_time']) != instant(r['kickoff_time'])
+                    or (f['team_h'], f['team_a'], f['event']) !=
+                       (r['home_team_id'], r['away_team_id'], r['gameweek'])):
+                raise ValueError('Published fixture mismatch')
+            for side in ('home', 'away'):
+                team = _published_team_side(r, side)
+                self.teams[team['team_id'], r['gameweek']].append(team)
+        if expected:
+            raise ValueError('Missing team fixture')
+        for r in tables['player_gameweek']:
+            key = r['player_id'], r['gameweek']
+            if key in self.weeks or self.players[key[0]]['team'] != r['team_id']:
+                raise ValueError('Invalid published player identity')
+            self.weeks[key] = r
+        for r in tables['player_fixture']:
+            key = r['player_id'], r['gameweek']
+            if r['fixture_id'] in self.matches[key] or r['team_id'] != self.weeks[key]['team_id']:
+                raise ValueError('Invalid published player fixture')
+            self.matches[key][r['fixture_id']] = r
+
+    def team(self, team_id, gameweek):
+        return tuple(self.teams.get((team_id, gameweek), ()))
+
+    def player(self, player_id, gameweek, *, minutes_override=None):
+        key = player_id, gameweek
+        row = self.weeks[key]
+        games = self.team(row['team_id'], gameweek)
+        matches = self.matches.get(key, {})
+        if row['coverage'] == 'pending':
+            return dict(coverage='pending')
+        if (set(matches) != {f['fixture_id'] for f in games}
+                or row['coverage'] != ('complete' if games else 'blank')):
+            raise ValueError('Incomplete player coverage')
+        if minutes_override is not None and games:
+            # Keep explicit manual scenarios on the pinned model.
+            history = [self.metrics.observation(p, w) for w in self.metadata['settled_history_gameweeks']
+                       for p in self.replay['live'][str(w)]['elements'] if p['id'] == player_id]
+            fixtures = [_plain(self.metrics.calculate(player=self.players[player_id], history=history,
+                        team_fixture=f, gameweek=gameweek, minutes_override=minutes_override)) for f in games]
+            return dict(player_id=player_id, gameweek=gameweek, team_id=row['team_id'], coverage='complete',
+                        fixtures=fixtures, scenario='manual_minutes', scenario_minutes_per_fixture=minutes_override,
+                        **{k: sum(f[k] for f in fixtures) for k in ('xpts','xmins','expected_goals','expected_assists')})
+        fixtures = [_map_player_fixture(r) for r in matches.values()]
+        result = _map_player_gameweek(row, fixtures)
+        for k in ('xpts', 'xmins'):
+            if (not _finite(result[k]) or any(not _finite(f[k]) for f in fixtures)
+                    or abs(sum(f[k] for f in fixtures) - result[k]) > 1e-7):
+                raise ValueError('Unreconciled player total')
+        return result
+
+
 @dataclass(frozen=True)
 class TeamEdition:
     source_ref: str
@@ -333,10 +528,10 @@ def _edition_covers(doc, gameweek):
 
 
 def _forecast_document(forecast, receipt, source_ref, bootstrap, clock):
-    raw = _decompressed(forecast, 100_000_000)
+    raw = _decompressed(forecast, MAX_FORECAST_JSON_BYTES)
     if receipt['schema_version'] != 1 or receipt['scope'] != 'verified_live_draft_no_consumer_activation' or _digest(raw) != receipt['forecast_sha256']:
         raise EditionUnavailable('Invalid forecast receipt', code='RECEIPT_INVALID', source_ref=source_ref)
-    doc = _json(raw, 100_000_000)
+    doc = _json(raw, MAX_FORECAST_JSON_BYTES)
     meta = doc['metadata']
     keys = ('season', 'start_gameweek', 'through_gameweek', 'calculated_at', 'target_deadline', 'provider_commit', 'selected_math')
     if (meta['scope'] != 'fresh_draft_forecast_no_model_promotion' or any(meta[k] != receipt[k] for k in keys)
@@ -404,7 +599,8 @@ def open_team_edition(*, forecast, forecast_receipt, source_ref, bootstrap, fixt
                     or instant(f['kickoff_time']) != instant(record['kickoff_time'])):
                 raise EditionUnavailable('Team forecast fixture identity changed', code='FIXTURE_CHANGED', source_ref=source_ref)
             for side, tid, opponent in (('home', home, away), ('away', away, home)):
-                result = _plain(engine._team(record, side))
+                result = (_published_team_side(record, side) if _uses_reconciled_tables(receipt)
+                          else _plain(engine._team(record, side)))
                 result.update(opponent_id=opponent, source=SOURCE_NAME, source_ref=source_ref)
                 rows[tid, f['event']].append(result)
         edition = TeamEdition(source_ref, receipt['calculated_at'], planning, rows)
@@ -699,15 +895,18 @@ def open_candidate(*, forecast, forecast_receipt, source_ref, bootstrap, fixture
             if planning_deadline != next(e['deadline_time'] for e in replay['bootstrap']['events'] if e['id']==gw):
                 raise EditionUnavailable('Official planning deadline changed', code='STALE_EDITION', source_ref=source_ref)
             changed = _check_replay_identity(replay, bootstrap, fixtures, gw, source_ref)
-            start_deadline = next(e['deadline_time'] for e in bootstrap['events'] if e['id']==start)
-            open_gw = gw if gw in (start, start + 1) else start
-            open_deadline = planning_deadline if open_gw == gw else start_deadline
-            with TemporaryDirectory(prefix='vortex-inputs-') as directory:
-                path = Path(directory)/'forecast.gz'
-                path.write_bytes(forecast)
-                bank = metrics.open_planning_bank(path, forecast_sha256=forecast_receipt['forecast_sha256'],
-                                                  season=forecast_receipt['season'], gameweek=open_gw,
-                                                  now=_engine_open_clock(now, (forecast_receipt['calculated_at'],), instant(open_deadline)))
+            if _uses_reconciled_tables(forecast_receipt):
+                bank = ReconciledBank(doc, forecast_receipt, gw, metrics)
+            else:
+                start_deadline = next(e['deadline_time'] for e in bootstrap['events'] if e['id']==start)
+                open_gw = gw if gw in (start, start + 1) else start
+                open_deadline = planning_deadline if open_gw == gw else start_deadline
+                with TemporaryDirectory(prefix='vortex-inputs-') as directory:
+                    path = Path(directory)/'forecast.gz'
+                    path.write_bytes(forecast)
+                    bank = metrics.open_planning_bank(path, forecast_sha256=forecast_receipt['forecast_sha256'],
+                                                      season=forecast_receipt['season'], gameweek=open_gw,
+                                                      now=_engine_open_clock(now, (forecast_receipt['calculated_at'],), instant(open_deadline)))
             edition = CandidateEdition(bank, source_ref, forecast_receipt['calculated_at'],
                                     planning_deadline,{p['id']:p for p in bootstrap['elements']},
                                     changed,{f['id']:f for f in fixtures}, stale, diagnostic)
@@ -790,7 +989,8 @@ def _check_replay_identity(replay, bootstrap, fixtures, gameweek, source_ref):
 
 def _attach_published(edition, inputs):
     object.__setattr__(edition, 'scenarios', load_scenarios(inputs['source_ref']))
-    object.__setattr__(edition, 'published_rows', published_player_rows(inputs['forecast']))
+    rows = edition.bank.weeks if isinstance(edition.bank, ReconciledBank) else published_player_rows(inputs['forecast'])
+    object.__setattr__(edition, 'published_rows', rows)
     return edition
 
 

@@ -1,4 +1,13 @@
-# Handoff: read first, keep current
+# Local forecast compatibility review · 2026-12-26
+
+This local branch is based on vercel-python-preview at 917070c. No push or deployment was requested. Keep the separate main-based EV solver changes on their own branch.
+
+The reader accepts bounded forecasts up to 180 MB decoded and uses the published reconciled tables for the verified DEFCON edition. It checks captured history, fixture identity, team probabilities and player point and minute totals. Older editions and manual scenarios continue to use the pinned engine. The minutes feasibility check allows floating-point error up to 1e-12 for the probability ordering.
+
+All 204 tests passed with the pinned engine and archived GW16 inputs. Hosted JavaScript parsed successfully. An offline GW17 replay of source 7a9e8cf agreed with the main reader for 686 players over ten weeks. This verifies compatibility only. Before release, recheck the serving branch, current receipt, response time and memory on a staging deployment.
+
+# Previous handoff
+
 
 ## Current task
 Allow the active Vercel preview project so the `vercel-python-preview` deployment is not blocked by the app-level 503.
@@ -28,21 +37,13 @@ Commit, push, open the PR, and watch CI until all checks pass.
 
 ## Auto log
 <!-- AUTO -->
-Updated: 2026-12-25 14:48 UTC on `cursor/allow-vercel-preview-project-bf4e`
+Updated: 2026-12-26 11:03 UTC on `codex/preview-forecast-compatibility`
 
 Files in this commit:
-- DEPLOYMENT_PREVIEW.md
-- VORTEX_DESIGN.md
-- tests/test_vortex_web.py
-- vortex_web.py
+- tests/test_reconciled_edition.py
+- vortex_math_bridge.py
+- vortex_math_site.py
 
 Previous commits:
-- a40d7ac Keep FPL Data forecasts live with stale fallback and official overlays (#86)
-- 72ebc0c Finalize FPL optimizer, FPL Data integrity, and rival-aware plans (#85)
-- 1c7c247 Merge tested VORTEX optimizer research and decision safeguards
-- f86096b Guard keeper moves and stress-test transfer policy against FT opportunity costs
-- c3e448f Freeze first prospective GW17 decision-policy shadow receipt
-- 1c21e62 Build research-only counted-squad transfer and chip decision policy
-- b4c3ecc Merge verified website mathematical integrity fixes (backend only)
-- e370e84 Validate canonical forecast inputs and correct website decision math
+- 917070c Fix Insights loading and dashboard performance (#92)
 <!-- /AUTO -->
