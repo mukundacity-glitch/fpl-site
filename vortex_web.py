@@ -211,16 +211,16 @@ PREMIUM_STYLE = r"""
    Data-cell fills, player photography, pitch art, status and action semantics
    retain their established component styles. No markup, data or JS changes. */
 :root {
-  --bg:#0A0E17;
+  --bg:#0D111A;
   --panel:#111827;
   --panel2:#172033;
-  --line:rgba(255,255,255,0.09);
-  --text:#F1F5F9;
+  --line:rgba(255,255,255,0.08);
+  --text:#F8FAFC;
   --muted:#94A3B8;
-  --vx-surface:#0A0E17;
+  --vx-surface:#0D111A;
   --vx-control:#172033;
-  --vx-control-edge:rgba(255,255,255,0.16);
-  --vx-accent:#22D3EE;
+  --vx-control-edge:rgba(255,255,255,0.14);
+  --vx-accent:#F5C451;
   --vx-action:#087d60;
   --vx-blue:#205fb7;
   --vx-danger:#be2340;
@@ -228,19 +228,19 @@ PREMIUM_STYLE = r"""
   --vx-radius:10px;
   --vx-panel-radius:14px;
   --vx-gap:8px;
-  --vx-font:'Plus Jakarta Sans',system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;
+  --vx-font:'Inter',system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;
 }
 html[data-theme="light"]{
-  --bg:#EEF2F7;
+  --bg:#F3F5F9;
   --panel:#FFFFFF;
-  --panel2:#F4F7FB;
-  --line:rgba(15,23,42,0.12);
-  --text:#090D16;
-  --muted:#334155;
-  --vx-surface:#EEF2F7;
-  --vx-control:#F4F7FB;
-  --vx-control-edge:rgba(15,23,42,0.20);
-  --vx-accent:#0369A1;
+  --panel2:#F8FAFC;
+  --line:rgba(15,23,42,0.09);
+  --text:#0B1120;
+  --muted:#475569;
+  --vx-surface:#F3F5F9;
+  --vx-control:#F8FAFC;
+  --vx-control-edge:rgba(15,23,42,0.16);
+  --vx-accent:#B45309;
 }
 html,body{font-family:var(--vx-font);-webkit-font-smoothing:antialiased}
 body{line-height:1.4}
@@ -703,8 +703,8 @@ function insXp(p,n){return horizonXP(p,n)}
     page = _replace_once(page,
         "document.addEventListener('DOMContentLoaded',()=>setTheme(document.documentElement.getAttribute('data-theme')));",
         "document.addEventListener('DOMContentLoaded',()=>setTheme(document.documentElement.getAttribute('data-theme'),false));")
-    page = page.replace("m.setAttribute('content',t==='light'?'#ffffff':'#061426')", "m.setAttribute('content',t==='light'?'#F4F6FA':'#0B0F17')")
-    page = page.replace('<meta name="theme-color" content="#061426">', '<meta name="theme-color" content="#0B0F17">')
+    page = page.replace("m.setAttribute('content',t==='light'?'#ffffff':'#061426')", "m.setAttribute('content',t==='light'?'#F3F5F9':'#0D111A')")
+    page = page.replace('<meta name="theme-color" content="#061426">', '<meta name="theme-color" content="#0D111A">')
     ui_head = (
         '<meta name="description" content="FPL VORTEX delivers live Fantasy Premier League squad intelligence, fixture difficulty ratings, projected goals, clean-sheet odds, planner tools, and rival tracking.">'
         '<meta property="og:type" content="website">'
@@ -717,9 +717,9 @@ function insXp(p,n){return horizonXP(p,n)}
         '<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"FPL VORTEX","applicationCategory":"SportsApplication","operatingSystem":"All","description":"Fantasy Premier League fixture difficulty ratings, projected goals, clean-sheet odds, squad planner, and rival tracker."}</script>'
         '<link rel="preconnect" href="https://fonts.googleapis.com">'
         '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
-        '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">'
-        '<link rel="stylesheet" href="/design-system.css?v=38">'
-        '<script src="/enhancements.js?v=30" defer></script>'
+        '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap">'
+        '<link rel="stylesheet" href="/design-system.css?v=39">'
+        '<script src="/enhancements.js?v=31" defer></script>'
         '<script src="/optimize_tab.js?v=10" defer></script>'
     )
     if '</head>' in page and '/design-system.css' not in page:

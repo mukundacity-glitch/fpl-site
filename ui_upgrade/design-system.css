@@ -11,38 +11,40 @@
    ========================================================================== */
 
 :root {
-  /* --- 1. Dark Mode Tokens (Fixtures Deep Navy Canvas + Premium Surfaces) --- */
-  --ds-bg: #071326;
-  --ds-bg-deep: #050E1D;
-  --ds-sidebar: rgba(7, 19, 38, 0.97);
-  --ds-surface: #0D1B33;
-  --ds-surface-elevated: #122442;
-  --ds-surface-hover: #182F54;
-  --ds-header-bg: rgba(7, 19, 38, 0.90);
-  --ds-dock-bg: rgba(11, 24, 46, 0.94);
-  --ds-glass-bg: rgba(13, 27, 51, 0.84);
-  --ds-glass-border: rgba(125, 211, 252, 0.14);
+  /* --- 1. Dark Mode Tokens (Sleek Obsidian Slate Canvas + Crisp Surfaces) --- */
+  --ds-bg: #0D111A;
+  --ds-bg-deep: #080C14;
+  --ds-sidebar: rgba(13, 17, 26, 0.98);
+  --ds-surface: #111827;
+  --ds-surface-elevated: #172033;
+  --ds-surface-hover: #1D273B;
+  --ds-header-bg: rgba(13, 17, 26, 0.94);
+  --ds-dock-bg: rgba(17, 24, 39, 0.96);
+  --ds-glass-bg: rgba(17, 24, 39, 0.90);
+  --ds-glass-border: rgba(255, 255, 255, 0.09);
 
-  --ds-border: rgba(148, 163, 184, 0.16);
-  --ds-border-control: rgba(125, 211, 252, 0.24);
-  --ds-border-focus: #22D3EE;
+  --ds-border: rgba(255, 255, 255, 0.08);
+  --ds-border-control: rgba(255, 255, 255, 0.14);
+  --ds-border-focus: #F5C451;
 
-  --ds-text: #F1F5F9;
+  --ds-text: #F8FAFC;
   --ds-text-muted: #94A3B8;
   --ds-text-subtle: #64748B;
 
   /* Shared Semantic Accents (Dark) */
-  --ds-cyan: #22D3EE;
-  --ds-cyan-soft: rgba(34, 211, 238, 0.14);
-  --ds-cyan-strong: #06B6D4;
-  --ds-cta-bg: #22D3EE;
-  --ds-cta-hover: #67E8F9;
-  --ds-cta-fg: #041016;
+  --ds-cyan: #38BDF8;
+  --ds-cyan-soft: rgba(56, 189, 248, 0.14);
+  --ds-cyan-strong: #0EA5E9;
+  --ds-cta-bg: #0EA5E9;
+  --ds-cta-hover: #38BDF8;
+  --ds-cta-fg: #FFFFFF;
+  --ds-gold: #F5C451;
+  --ds-gold-soft: rgba(245, 196, 81, 0.16);
   --ds-violet: #A78BFA;
   --ds-violet-soft: rgba(167, 139, 250, 0.14);
   --ds-mint: #34D399;
   --ds-mint-soft: rgba(52, 211, 153, 0.14);
-  --ds-heading-gradient: linear-gradient(92deg, #22D3EE 0%, #A78BFA 52%, #34D399 100%);
+  --ds-heading-gradient: none;
 
   --ds-blue: #2563EB;
   --ds-blue-soft: rgba(37, 99, 235, 0.18);
@@ -51,8 +53,8 @@
   --ds-success-soft: rgba(52, 211, 153, 0.16);
   --ds-danger: #BE2340;
   --ds-danger-soft: rgba(190, 35, 64, 0.18);
-  --ds-warning: #F5B942;
-  --ds-warning-soft: rgba(245, 185, 66, 0.16);
+  --ds-warning: #F5C451;
+  --ds-warning-soft: rgba(245, 196, 81, 0.16);
 
   --ds-delta-up-bg: #123024;
   --ds-delta-up-fg: #A1F4BC;
@@ -63,30 +65,31 @@
   --ds-chart-grid: rgba(255, 255, 255, 0.08);
   --ds-chart-axis: rgba(255, 255, 255, 0.18);
   --ds-chart-label: #94A3B8;
-  --ds-chart-tip-bg: rgba(7, 19, 38, 0.96);
-  --ds-chart-tip-border: rgba(34, 211, 238, 0.36);
+  --ds-chart-tip-bg: rgba(13, 17, 26, 0.96);
+  --ds-chart-tip-border: rgba(245, 196, 81, 0.36);
   --ds-skel-base: rgba(255, 255, 255, 0.06);
   --ds-skel-shine: rgba(255, 255, 255, 0.13);
 
   /* --- 2. Legacy Var Sync --- */
-  --bg: #071326;
-  --panel: #0D1B33;
-  --panel2: #122442;
-  --line: rgba(148, 163, 184, 0.16);
-  --text: #F1F5F9;
+  --bg: #0D111A;
+  --panel: #111827;
+  --panel2: #172033;
+  --line: rgba(255, 255, 255, 0.08);
+  --text: #F8FAFC;
   --muted: #94A3B8;
-  --vx-surface: #071326;
-  --vx-control: #122442;
-  --vx-control-edge: rgba(125, 211, 252, 0.24);
-  --vx-accent: #22D3EE;
-  --cyan: #22D3EE;
+  --vx-surface: #0D111A;
+  --vx-control: #172033;
+  --vx-control-edge: rgba(255, 255, 255, 0.14);
+  --vx-accent: #F5C451;
+  --cyan: #38BDF8;
   --green: #34D399;
   --red: #F43F5E;
 
   /* --- 3. Typography & 4px/8px Grid Scale --- */
-  --font-heading: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
-  --font-body: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font-heading: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  --font-body: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  --font-mono: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
   --vx-font: var(--font-body);
 
   --fs-h1: 1.125rem;     /* 18px */
@@ -141,35 +144,37 @@ html[data-sidebar-collapsed="true"] {
 @media (prefers-color-scheme: light) {
   html:not([data-theme="dark"]) {
     filter: none !important;
-    background: #F4F6FB !important;
-    color: #090D16 !important;
+    background: #F3F5F9 !important;
+    color: #0B1120 !important;
     color-scheme: light !important;
 
-    --ds-bg: #F4F6FB;
-    --ds-bg-deep: #EAEFF7;
+    --ds-bg: #F3F5F9;
+    --ds-bg-deep: #EAEEF5;
     --ds-sidebar: rgba(255, 255, 255, 0.98);
     --ds-surface: #FFFFFF;
     --ds-surface-elevated: #F8FAFC;
-    --ds-surface-hover: #EFF4FA;
-    --ds-header-bg: rgba(255, 255, 255, 0.95);
+    --ds-surface-hover: #EEF2F7;
+    --ds-header-bg: rgba(255, 255, 255, 0.96);
     --ds-dock-bg: rgba(255, 255, 255, 0.97);
     --ds-glass-bg: rgba(255, 255, 255, 0.95);
-    --ds-glass-border: rgba(15, 23, 42, 0.10);
+    --ds-glass-border: rgba(15, 23, 42, 0.09);
 
-    --ds-border: rgba(15, 23, 42, 0.10);
-    --ds-border-control: rgba(15, 23, 42, 0.18);
+    --ds-border: rgba(15, 23, 42, 0.09);
+    --ds-border-control: rgba(15, 23, 42, 0.16);
     --ds-border-focus: #0369A1;
 
-    --ds-text: #090D16;
-    --ds-text-muted: #1E293B;
-    --ds-text-subtle: #334155;
+    --ds-text: #0B1120;
+    --ds-text-muted: #475569;
+    --ds-text-subtle: #64748B;
 
     --ds-cyan: #0369A1;
-    --ds-cyan-soft: rgba(3, 105, 161, 0.11);
+    --ds-cyan-soft: rgba(3, 105, 161, 0.10);
     --ds-cyan-strong: #075985;
     --ds-cta-bg: #0369A1;
     --ds-cta-hover: #075985;
     --ds-cta-fg: #FFFFFF;
+    --ds-gold: #B45309;
+    --ds-gold-soft: rgba(245, 196, 81, 0.25);
     --ds-violet: #5B21B6;
     --ds-violet-soft: rgba(91, 33, 182, 0.10);
     --ds-mint: #047857;
@@ -194,16 +199,16 @@ html[data-sidebar-collapsed="true"] {
     --ds-skel-base: rgba(15, 23, 42, 0.05);
     --ds-skel-shine: rgba(15, 23, 42, 0.10);
 
-    --bg: #F4F6FB;
+    --bg: #F3F5F9;
     --panel: #FFFFFF;
     --panel2: #F8FAFC;
-    --line: rgba(15, 23, 42, 0.10);
-    --text: #090D16;
+    --line: rgba(15, 23, 42, 0.09);
+    --text: #0B1120;
     --muted: #475569;
-    --vx-surface: #F4F6FB;
+    --vx-surface: #F3F5F9;
     --vx-control: #F8FAFC;
-    --vx-control-edge: rgba(15, 23, 42, 0.18);
-    --vx-accent: #0369A1;
+    --vx-control-edge: rgba(15, 23, 42, 0.16);
+    --vx-accent: #B45309;
     --cyan: #0369A1;
     --green: #047857;
     --red: #BE123C;
@@ -216,35 +221,37 @@ html[data-sidebar-collapsed="true"] {
 
 html[data-theme="light"] {
   filter: none !important;
-  background: #F4F6FB !important;
-  color: #090D16 !important;
+  background: #F3F5F9 !important;
+  color: #0B1120 !important;
   color-scheme: light !important;
 
-  --ds-bg: #F4F6FB;
-  --ds-bg-deep: #EAEFF7;
+  --ds-bg: #F3F5F9;
+  --ds-bg-deep: #EAEEF5;
   --ds-sidebar: rgba(255, 255, 255, 0.98);
   --ds-surface: #FFFFFF;
   --ds-surface-elevated: #F8FAFC;
-  --ds-surface-hover: #EFF4FA;
-  --ds-header-bg: rgba(255, 255, 255, 0.95);
+  --ds-surface-hover: #EEF2F7;
+  --ds-header-bg: rgba(255, 255, 255, 0.96);
   --ds-dock-bg: rgba(255, 255, 255, 0.97);
   --ds-glass-bg: rgba(255, 255, 255, 0.95);
-  --ds-glass-border: rgba(15, 23, 42, 0.10);
+  --ds-glass-border: rgba(15, 23, 42, 0.09);
 
-  --ds-border: rgba(15, 23, 42, 0.10);
-  --ds-border-control: rgba(15, 23, 42, 0.18);
+  --ds-border: rgba(15, 23, 42, 0.09);
+  --ds-border-control: rgba(15, 23, 42, 0.16);
   --ds-border-focus: #0369A1;
 
-  --ds-text: #090D16;
-  --ds-text-muted: #1E293B;
-  --ds-text-subtle: #334155;
+  --ds-text: #0B1120;
+  --ds-text-muted: #475569;
+  --ds-text-subtle: #64748B;
 
   --ds-cyan: #0369A1;
-  --ds-cyan-soft: rgba(3, 105, 161, 0.11);
+  --ds-cyan-soft: rgba(3, 105, 161, 0.10);
   --ds-cyan-strong: #075985;
   --ds-cta-bg: #0369A1;
   --ds-cta-hover: #075985;
   --ds-cta-fg: #FFFFFF;
+  --ds-gold: #B45309;
+  --ds-gold-soft: rgba(245, 196, 81, 0.25);
   --ds-violet: #5B21B6;
   --ds-violet-soft: rgba(91, 33, 182, 0.10);
   --ds-mint: #047857;
@@ -269,16 +276,16 @@ html[data-theme="light"] {
   --ds-skel-base: rgba(15, 23, 42, 0.05);
   --ds-skel-shine: rgba(15, 23, 42, 0.10);
 
-  --bg: #F4F6FB;
+  --bg: #F3F5F9;
   --panel: #FFFFFF;
   --panel2: #F8FAFC;
-  --line: rgba(15, 23, 42, 0.10);
-  --text: #090D16;
+  --line: rgba(15, 23, 42, 0.09);
+  --text: #0B1120;
   --muted: #475569;
-  --vx-surface: #F4F6FB;
+  --vx-surface: #F3F5F9;
   --vx-control: #F8FAFC;
-  --vx-control-edge: rgba(15, 23, 42, 0.18);
-  --vx-accent: #0369A1;
+  --vx-control-edge: rgba(15, 23, 42, 0.16);
+  --vx-accent: #B45309;
   --cyan: #0369A1;
   --green: #047857;
   --red: #BE123C;
@@ -20640,20 +20647,20 @@ html[data-theme="light"] #vxForecastPanel .vx-fc-footer select {
    FINAL THEME, BUTTON HEADINGS, CONTRAST & ORIGINAL CANONICAL FDR COLORS
    ========================================================================== */
 
-/* 1. Dark Mode Background Parity with Fixtures (#fixtureinsights: #071326 / #0D1B33 / #122442) */
+/* 1. Dark Mode Background Parity (Sleek Obsidian Slate #0D111A / #111827 / #172033) */
 html:not([data-theme="light"]) body {
-  background: #071326 !important;
-  color: #E6F0FF;
+  background: #0D111A !important;
+  color: #F8FAFC;
 }
 
 html:not([data-theme="light"]) .vx-sidebar {
-  background: rgba(7, 19, 38, 0.97) !important;
-  border-right-color: rgba(56, 189, 248, 0.16) !important;
+  background: rgba(13, 17, 26, 0.98) !important;
+  border-right-color: rgba(255, 255, 255, 0.08) !important;
 }
 
 html:not([data-theme="light"]) header.top {
-  background: rgba(7, 19, 38, 0.92) !important;
-  border-bottom-color: rgba(56, 189, 248, 0.16) !important;
+  background: rgba(13, 17, 26, 0.94) !important;
+  border-bottom-color: rgba(255, 255, 255, 0.08) !important;
 }
 
 html:not([data-theme="light"]) :is(
@@ -20663,8 +20670,8 @@ html:not([data-theme="light"]) :is(
   #players .vx-ins-scroll,
   #vxForecastPanel
 ) {
-  background: #0D1B33 !important;
-  border-color: rgba(56, 189, 248, 0.22) !important;
+  background: #111827 !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
 }
 
 html:not([data-theme="light"]) :is(
@@ -20679,9 +20686,9 @@ html:not([data-theme="light"]) :is(
   #vxForecastPanel .vx-fc-footer,
   .vx-ins-drawer
 ) {
-  background: #0A172E !important;
-  border-color: rgba(56, 189, 248, 0.20) !important;
-  color: #D8E7FA !important;
+  background: #0F1522 !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+  color: #F1F5F9 !important;
 }
 
 html:not([data-theme="light"]) :is(
@@ -20691,9 +20698,9 @@ html:not([data-theme="light"]) :is(
   #players .vx-ins-table thead tr.vx-ins-subrow th,
   #vxForecastPanel .vx-fc-table thead th
 ) {
-  background: #122442 !important;
-  border-bottom-color: rgba(56, 189, 248, 0.22) !important;
-  color: #E6F0FF !important;
+  background: #111827 !important;
+  border-bottom-color: rgba(255, 255, 255, 0.09) !important;
+  color: #94A3B8 !important;
 }
 
 html:not([data-theme="light"]) :is(
@@ -20701,9 +20708,9 @@ html:not([data-theme="light"]) :is(
   #players .vx-ins-table tbody td,
   #vxForecastPanel .vx-fc-table tbody td
 ) {
-  background: #0D1B33 !important;
-  border-bottom-color: rgba(56, 189, 248, 0.14) !important;
-  color: #E6F0FF !important;
+  background: #111827 !important;
+  border-bottom-color: rgba(255, 255, 255, 0.06) !important;
+  color: #F8FAFC !important;
 }
 
 html:not([data-theme="light"]) :is(
@@ -20711,7 +20718,7 @@ html:not([data-theme="light"]) :is(
   #players .vx-ins-table tbody tr:nth-child(even) td:not(.is-sorted),
   #vxForecastPanel .vx-fc-table tbody tr:nth-child(even) td:not(.is-sorted)
 ) {
-  background: #10203C !important;
+  background: #151E2E !important;
 }
 
 html:not([data-theme="light"]) :is(
@@ -20719,18 +20726,18 @@ html:not([data-theme="light"]) :is(
   #players .vx-ins-table tbody tr:hover td,
   #vxForecastPanel .vx-fc-table tbody tr:hover td
 ) {
-  background: #162B4E !important;
+  background: #1D273B !important;
 }
 
 html:not([data-theme="light"]) #players .vx-ins-note,
 html:not([data-theme="light"]) #players .vx-meta-stamp,
 html:not([data-theme="light"]) #players .vx-person small,
 html:not([data-theme="light"]) #players .vx-ins-table tbody td.vx-ins-empty {
-  color: #B4C6E0 !important;
+  color: #94A3B8 !important;
 }
 
 html:not([data-theme="light"]) #players .vx-ins-entity:not(.is-active) {
-  color: #9FB3CE !important;
+  color: #94A3B8 !important;
 }
 
 html:not([data-theme="light"]) :is(
@@ -20751,9 +20758,9 @@ html:not([data-theme="light"]) :is(
   #vxForecastPanel .vx-fc-filters-drawer input[type="number"],
   #vxForecastPanel .vx-fc-footer select
 ) {
-  background: #122442 !important;
-  border-color: rgba(56, 189, 248, 0.28) !important;
-  color: #E6F0FF !important;
+  background: #172033 !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  color: #F8FAFC !important;
 }
 
 /* Plan Tab Right-Side Table Header: OS Light Theme Parity */
@@ -21670,3 +21677,504 @@ html[data-theme="light"] #players .vx-ins-table tbody td.vx-ins-tail-td {
     font-size: 12px !important;
   }
 }
+
+/* ==========================================================================
+   FINAL INTER TYPOGRAPHY, OBSIDIAN DARK & MATCHING CRISP LIGHT OVERRIDE
+   ========================================================================== */
+
+/* 1. Inter Sans Typography + Crisp Tabular Numerals Globally */
+html,
+body,
+button,
+input,
+select,
+textarea,
+.page,
+.card,
+table,
+th,
+td {
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif !important;
+  font-feature-settings: "cv02" 1, "cv03" 1, "cv04" 1, "cv11" 1;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+:is(
+  table td,
+  table th,
+  .miniK b,
+  .vxForecastPoints,
+  .vxFuturePoints b,
+  .vxDashScore b,
+  .vxMarketRank,
+  .vxMarketScores td,
+  .scorebar b,
+  .detailStat strong,
+  .mp-kpis strong,
+  .plannerStat strong,
+  .rv-vs-grid strong,
+  .ml-kpi strong,
+  #vxDeadlineClock,
+  .pCard .pts,
+  .pCard .vxHomePts,
+  .vxTrackSafety,
+  .vxTrackNet b,
+  .rv-chip-mini,
+  .rv-watch-table td,
+  .price,
+  .xpts,
+  .fdr-value,
+  .matrixCell,
+  .vortex-fdr
+) {
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif !important;
+  font-variant-numeric: tabular-nums !important;
+  font-feature-settings: "tnum" 1, "cv02" 1, "cv03" 1, "cv04" 1, "cv11" 1 !important;
+}
+
+/* 2. Dark Obsidian Slate Palette Across All Tabs (Matches Reference Screenshot) */
+html:not([data-theme="light"]) body,
+html:not([data-theme="light"]) .shell {
+  background: #0D111A !important;
+  color: #F8FAFC !important;
+}
+
+html:not([data-theme="light"]) :is(
+  .card,
+  #pitch .vxHomeTop,
+  #pitch .homeSquad,
+  #pitch .homeMatrix,
+  #pitch .hpCard,
+  #pitch .vxDashMatches,
+  #pitch .vxHomeGrid .hp,
+  #fixtureinsights #vxInsightsFdr,
+  #fixtureinsights .vxInsightCards .hp,
+  #manualplan .mp-main,
+  #manualplan .mp-market,
+  #manualplan .mp-grid > .mp-fixturepanel,
+  #manualplan .mp-market.vx-mp-upgraded .vx-mp-panel,
+  #players .vx-panel,
+  #players #vxInsightsStatsPanel.vx-ins-panel,
+  #vxForecastPanel,
+  #planner .tp90Landing,
+  #planner .tp90Control,
+  #planner .tp90Paths,
+  #planner .tp90Market,
+  #planner .tp90Draft,
+  #planner .tp-card,
+  #rivals .rv-panel,
+  #rivals .rv-drill,
+  #minileague .ml-panel,
+  .vx-compact-panel,
+  .vx-pr-half
+) {
+  background: #111827 !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+  color: #F8FAFC !important;
+}
+
+html:not([data-theme="light"]) :is(
+  #fixtureinsights .vxDashPanelHead,
+  #fixtureinsights .vxDashCalendarScroll,
+  #players .vx-ins-scroll,
+  #players .vx-scroll
+) {
+  background: #111827 !important;
+}
+
+html:not([data-theme="light"]) #fixtureinsights .vxDashFdrControls {
+  background: #151E2E !important;
+  border-bottom-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+html:not([data-theme="light"]) #fixtureinsights .vxDashFdrControls select {
+  background: #0D111A !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+  color: #F8FAFC !important;
+}
+
+html:not([data-theme="light"]) #fixtureinsights :is(.rolling-grid, .date-grid) thead th,
+html:not([data-theme="light"]) #manualplan .vx-mp-table thead th,
+html:not([data-theme="light"]) #manualplan .vx-mp-table thead th.vx-mp-th-subgroup,
+html:not([data-theme="light"]) #manualplan .vx-mp-table thead tr.vx-mp-hcols th.vx-mp-th-gw,
+html:not([data-theme="light"]) #manualplan .vx-mp-table thead th.vx-mp-th-subleaf {
+  background: #151E2E !important;
+  color: #CBD5E1 !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+html:not([data-theme="light"]) #fixtureinsights :is(.rolling-grid, .date-grid) th.team {
+  background: #111827 !important;
+  color: #F8FAFC !important;
+}
+
+html:not([data-theme="light"]) #fixtureinsights :is(.rolling-grid, .date-grid) tbody tr:nth-child(even) th.team,
+html:not([data-theme="light"]) #fixtureinsights :is(.rolling-grid, .date-grid) tbody tr:nth-child(even) .number.metric-plain,
+html:not([data-theme="light"]) #fixtureinsights :is(.rolling-grid, .date-grid) tbody tr:nth-child(even) td.avg-plain {
+  background: #151E2E !important;
+}
+
+html:not([data-theme="light"]) #fixtureinsights :is(.vxDetailGrid, .avg-fdr-grid) .number.metric-plain,
+html:not([data-theme="light"]) #fixtureinsights :is(.rolling-grid, .date-grid) td.avg-plain,
+html:not([data-theme="light"]) #fixtureinsights .avg-fdr-grid .avg-tier {
+  background: #111827 !important;
+  color: #F1F5F9 !important;
+}
+
+/* 3. Clean Editorial Headings (Both Dark & Light — Clear Typography, No Loud Gradient Boxes) */
+:is(
+  .page .sectionHead > h2,
+  .page .card > h2,
+  #pitch .homeHero .sectionHead h2,
+  #fixtureinsights #vxInsightsTitle,
+  #manualplan .mp-head h2,
+  #manualplan .vx-mp-headrow h2,
+  #players .vx-heading h2,
+  #planner .tp90Head h2,
+  #planner .tp90Hero h2,
+  #planner .tpRun h2,
+  #rivals h2,
+  #minileague h2,
+  .vx-compact-top h2,
+  .vx-videos-title
+):not(#teamMatrix *):not(#vxInsightsFdr *):not(.matrix *):not(.vortex-fdr *):not(.fdrStrip *):not([class*="fdr" i]) {
+  background: transparent !important;
+  border: 0 !important;
+  padding: 0 !important;
+  min-height: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  font-family: 'Inter', system-ui, sans-serif !important;
+  font-size: clamp(18px, 1.45vw, 22px) !important;
+  font-weight: 800 !important;
+  letter-spacing: -0.025em !important;
+  line-height: 1.18 !important;
+  text-transform: none !important;
+  color: var(--ds-text) !important;
+  -webkit-text-fill-color: var(--ds-text) !important;
+}
+
+:is(
+  #pitch .vxDashPanelHead h3,
+  #pitch .vxHomeGrid .hpHead h3,
+  #pitch .vxHomeMedia h3,
+  #pitch .homeMatrix .vxMatrixHeading h3,
+  #fixtureinsights .vxDashPanelHead h3,
+  #fixtureinsights .vxInsightHead h3,
+  #fixtureinsights .vxInsightCards .hpHead h3,
+  #manualplan .mp-head h3,
+  #manualplan .mp-sectionbar h3,
+  #manualplan .vx-mp-headrow .mp-replace-head h3,
+  #manualplan .mp-replace-head h3,
+  #manualplan .mp-pitch .mp-bench h3,
+  #planner .tp90ControlTitle h3,
+  #planner .tp90Paths h3,
+  #planner .tp90Market h3,
+  #planner .tp90PanelHead h3,
+  #planner .tp-card > h3,
+  #planner .tp-pr-head h4,
+  #planner .tp-rk-colhead h4,
+  #rivals h3,
+  #minileague h3,
+  #press .vx-press-wire h3,
+  #chips .strategyPitchTitle h3,
+  #chips .plannerPitchTitle h3,
+  #settings .card > h3,
+  .vx-pr-halfHead h3,
+  .vx-prof-sect h3,
+  .vx-prof-panelhead h3,
+  .vx-cmp-suggest-head h4,
+  .vx-cmp-panelhead h4,
+  .mp-profile #mpProfileDetail h3,
+  .mp-profile .mp-profsect h4,
+  .vx-ins-drawer-head h3,
+  .page .card > h3
+):not(#teamMatrix *):not(#vxInsightsFdr *):not(.matrix *):not(.vortex-fdr *):not(.fdrStrip *):not([class*="fdr" i]) {
+  background: transparent !important;
+  border: 0 !important;
+  padding: 0 !important;
+  min-height: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  font-family: 'Inter', system-ui, sans-serif !important;
+  font-size: clamp(14px, 1.15vw, 17px) !important;
+  font-weight: 750 !important;
+  letter-spacing: -0.015em !important;
+  line-height: 1.22 !important;
+  text-transform: none !important;
+  color: var(--ds-text) !important;
+  -webkit-text-fill-color: var(--ds-text) !important;
+}
+
+/* 4. Light Mode Crispness & Matching Surface Hierarchy (Fixes Washed-Out 400 Weights) */
+html[data-theme="light"] body,
+html[data-theme="light"] .shell {
+  background: #F3F5F9 !important;
+  color: #0B1120 !important;
+  font-weight: 500 !important;
+}
+
+html[data-theme="light"] :is(
+  .vx-compact-tbl tbody :is(td, b, strong),
+  .vx-table tbody :is(td, b, strong),
+  .vx-ins-table tbody :is(td, b, strong),
+  #vxForecastPanel .vx-fc-table tbody :is(td, b, strong),
+  #manualplan .vx-mp-table tbody :is(td, b, strong),
+  .rv-watch-table tbody :is(td, b, strong),
+  #minileague tbody :is(td, b, strong),
+  #pitch .vxHomeMarket tbody :is(th, td, b),
+  #pitch .vxN5Row :is(span, b, strong),
+  #players .vx-person strong,
+  #players .vx-person strong.vx-pname-row,
+  #players .vx-pname-txt,
+  #vxForecastPanel .vx-fc-pname,
+  #manualplan .vx-mp-pname,
+  #fixtureinsights :is(.rolling-grid, .date-grid) tbody :is(th, td.avg-plain, .number.metric-plain)
+):not(.fdr):not([class*="fdr" i]):not(.matrixCell):not(.matrixCell *):not(.vortex-fdr):not(.vortex-fdr *) {
+  font-weight: 600 !important;
+  color: #0B1120 !important;
+}
+
+html[data-theme="light"] :is(
+  .vx-table tbody td:not(.vx-player):not(.vx-ins-namecol),
+  .vx-ins-table tbody td:not(.vx-ins-namecol):not(.vx-ins-fxcol),
+  #vxForecastPanel .vx-fc-table tbody td:not(.vx-fc-namecol)
+) {
+  font-weight: 500 !important;
+  color: #0B1120 !important;
+}
+
+html[data-theme="light"] :is(
+  .vx-table thead th,
+  .vx-ins-table thead th,
+  #vxForecastPanel .vx-fc-table thead th,
+  #manualplan .vx-mp-table thead th,
+  #fixtureinsights :is(.rolling-grid, .date-grid) thead th
+) {
+  background: #F8FAFC !important;
+  color: #475569 !important;
+  border-color: rgba(15, 23, 42, 0.09) !important;
+  font-weight: 600 !important;
+}
+
+html[data-theme="light"] :is(
+  #players .vx-table tbody td,
+  #players .vx-ins-table tbody td,
+  #vxForecastPanel .vx-fc-table tbody td
+) {
+  background: #FFFFFF !important;
+  border-bottom-color: rgba(15, 23, 42, 0.07) !important;
+}
+
+html[data-theme="light"] :is(
+  #players .vx-table tbody tr:nth-child(even) td:not(.vx-col-xp),
+  #players .vx-ins-table tbody tr:nth-child(even) td:not(.is-sorted),
+  #vxForecastPanel .vx-fc-table tbody tr:nth-child(even) td:not(.is-sorted)
+) {
+  background: #F8FAFC !important;
+}
+
+html[data-theme="light"] :is(
+  #players .vx-table tbody tr:hover td:not(.vx-col-xp),
+  #players .vx-ins-table tbody tr:hover td,
+  #vxForecastPanel .vx-fc-table tbody tr:hover td
+) {
+  background: #EEF2F7 !important;
+}
+
+html[data-theme="light"] :is(
+  .card,
+  #pitch .vxHomeTop,
+  #pitch .homeSquad,
+  #pitch .homeMatrix,
+  #pitch .hpCard,
+  #pitch .vxDashMatches,
+  #pitch .vxHomeGrid .hp,
+  #fixtureinsights #vxInsightsFdr,
+  #fixtureinsights .vxInsightCards .hp,
+  #manualplan .mp-main,
+  #manualplan .mp-market,
+  #manualplan .mp-grid > .mp-fixturepanel,
+  #manualplan .mp-market.vx-mp-upgraded .vx-mp-panel,
+  #players .vx-panel,
+  #players #vxInsightsStatsPanel.vx-ins-panel,
+  #vxForecastPanel,
+  #planner .tp90Landing,
+  #planner .tp90Control,
+  #planner .tp90Paths,
+  #planner .tp90Market,
+  #planner .tp90Draft,
+  #planner .tp-card,
+  #rivals .rv-panel,
+  #rivals .rv-drill,
+  #minileague .ml-panel,
+  .vx-compact-panel,
+  .vx-pr-half
+) {
+  background: #FFFFFF !important;
+  border-color: rgba(15, 23, 42, 0.09) !important;
+  color: #0B1120 !important;
+}
+
+@media (prefers-color-scheme: light) {
+  html:not([data-theme="dark"]) body,
+  html:not([data-theme="dark"]) .shell {
+    background: #F3F5F9 !important;
+    color: #0B1120 !important;
+    font-weight: 500 !important;
+  }
+
+  html:not([data-theme="dark"]) :is(
+    .card,
+    #players .vx-panel,
+    #players #vxInsightsStatsPanel.vx-ins-panel,
+    #vxForecastPanel
+  ) {
+    background: #FFFFFF !important;
+    border-color: rgba(15, 23, 42, 0.09) !important;
+    color: #0B1120 !important;
+  }
+
+  html:not([data-theme="dark"]) :is(
+    #players .vx-person strong,
+    #players .vx-pname-txt,
+    #vxForecastPanel .vx-fc-pname,
+    #manualplan .vx-mp-pname,
+    #fixtureinsights :is(.rolling-grid, .date-grid) tbody th.team
+  ) {
+    font-weight: 600 !important;
+    color: #0B1120 !important;
+  }
+
+  html:not([data-theme="dark"]) :is(
+    .vx-table tbody td:not(.vx-player):not(.vx-ins-namecol),
+    .vx-ins-table tbody td:not(.vx-ins-namecol):not(.vx-ins-fxcol),
+    #vxForecastPanel .vx-fc-table tbody td:not(.vx-fc-namecol)
+  ) {
+    font-weight: 500 !important;
+    color: #0B1120 !important;
+  }
+
+  html:not([data-theme="dark"]) :is(
+    .vx-table thead th,
+    .vx-ins-table thead th,
+    #vxForecastPanel .vx-fc-table thead th
+  ) {
+    background: #F8FAFC !important;
+    color: #475569 !important;
+    border-color: rgba(15, 23, 42, 0.09) !important;
+    font-weight: 600 !important;
+  }
+
+  html:not([data-theme="dark"]) :is(
+    #players .vx-table tbody td,
+    #players .vx-ins-table tbody td,
+    #vxForecastPanel .vx-fc-table tbody td
+  ) {
+    background: #FFFFFF !important;
+    border-bottom-color: rgba(15, 23, 42, 0.07) !important;
+  }
+
+  html:not([data-theme="dark"]) :is(
+    #players .vx-table tbody tr:nth-child(even) td:not(.vx-col-xp),
+    #players .vx-ins-table tbody tr:nth-child(even) td:not(.is-sorted),
+    #vxForecastPanel .vx-fc-table tbody tr:nth-child(even) td:not(.is-sorted)
+  ) {
+    background: #F8FAFC !important;
+  }
+
+  html:not([data-theme="dark"]) :is(
+    #players .vx-table tbody tr:hover td:not(.vx-col-xp),
+    #players .vx-ins-table tbody tr:hover td,
+    #vxForecastPanel .vx-fc-table tbody tr:hover td
+  ) {
+    background: #EEF2F7 !important;
+  }
+}
+
+/* 5. Insights Attack Breakdown & Team Tables: Gold Group Headers, Gold Leaders & Preserved Team Logos */
+#players .vx-ins-table thead th.vx-ins-group-th {
+  color: #F5C451 !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  text-transform: none !important;
+  letter-spacing: 0.01em !important;
+}
+
+html[data-theme="light"] #players .vx-ins-table thead th.vx-ins-group-th {
+  color: #B45309 !important;
+}
+
+@media (prefers-color-scheme: light) {
+  html:not([data-theme="dark"]) #players .vx-ins-table thead th.vx-ins-group-th {
+    color: #B45309 !important;
+  }
+}
+
+#players .vx-ins-table thead th.vx-ins-tail-th,
+#players .vx-ins-table thead th.vx-ins-col-avg_min {
+  color: #F5C451 !important;
+}
+
+#players .vx-ins-table tbody td.vx-ins-tail-td,
+#players .vx-ins-table tbody td.vx-ins-col-avg_min {
+  color: #F5C451 !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="light"] #players .vx-ins-table thead th.vx-ins-tail-th,
+html[data-theme="light"] #players .vx-ins-table thead th.vx-ins-col-avg_min,
+html[data-theme="light"] #players .vx-ins-table tbody td.vx-ins-tail-td,
+html[data-theme="light"] #players .vx-ins-table tbody td.vx-ins-col-avg_min {
+  color: #B45309 !important;
+  font-weight: 700 !important;
+}
+
+@media (prefers-color-scheme: light) {
+  html:not([data-theme="dark"]) #players .vx-ins-table thead th.vx-ins-tail-th,
+  html:not([data-theme="dark"]) #players .vx-ins-table thead th.vx-ins-col-avg_min,
+  html:not([data-theme="dark"]) #players .vx-ins-table tbody td.vx-ins-tail-td,
+  html:not([data-theme="dark"]) #players .vx-ins-table tbody td.vx-ins-col-avg_min {
+    color: #B45309 !important;
+    font-weight: 700 !important;
+  }
+}
+
+#players .vx-ins-leader,
+html[data-theme="light"] #players .vx-ins-table tbody td .vx-ins-leader {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  min-width: 30px !important;
+  padding: 2px 7px !important;
+  border-radius: 6px !important;
+  background: #F5C451 !important;
+  color: #0B1120 !important;
+  font-weight: 700 !important;
+  line-height: 1.25 !important;
+}
+
+/* Preserve Team Logos everywhere in dark & light themes */
+#players .vx-ins-teamrow img.badge,
+#players .vx-person img.badge,
+img.badge {
+  display: inline-block !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  filter: none !important;
+}
+
+#players .vx-ins-table:is(.vx-ins-cat-teams-attack, .vx-ins-cat-teams-xg, .vx-ins-cat-teams-defence) .vx-ins-teamrow img.badge {
+  width: 20px !important;
+  height: 20px !important;
+  object-fit: contain !important;
+  flex-shrink: 0 !important;
+}
+
+#players .vx-ins-table:is(.vx-ins-cat-teams-attack, .vx-ins-cat-teams-xg, .vx-ins-cat-teams-defence) .vx-ins-teamrow .vx-pname-txt {
+  font-size: 12.5px !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.01em !important;
+}
+

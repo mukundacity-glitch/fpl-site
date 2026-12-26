@@ -2668,7 +2668,7 @@
         ctx.restore();
       } else {
         ctx.fillStyle = pal.fg;
-        ctx.font = '800 21px "Plus Jakarta Sans", Inter, system-ui, sans-serif';
+        ctx.font = '800 21px "Inter", system-ui, sans-serif';
         ctx.textAlign = 'left';
         ctx.fillText('LIVE INTELLIGENCE', logoX, curY + 32);
       }
@@ -2689,7 +2689,7 @@
       ctx.strokeStyle = pal.badgeBorder;
       ctx.stroke();
       ctx.fillStyle = pal.badgeFg;
-      ctx.font = '800 18px "Plus Jakarta Sans", Inter, system-ui, sans-serif';
+      ctx.font = '800 18px "Inter", system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText('COMPARE', W / 2, pillY + 25);
       ctx.restore();
@@ -2702,14 +2702,14 @@
         : activeEntries.map(e => e.player.web_name || e.player.name).join(' · ');
       const titleFontPx = n <= 2 ? 36 : n === 3 ? 33 : 29;
       ctx.fillStyle = pal.fg;
-      ctx.font = `800 ${titleFontPx}px "Plus Jakarta Sans", Inter, system-ui, sans-serif`;
+      ctx.font = `800 ${titleFontPx}px "Inter", system-ui, sans-serif`;
       ctx.textAlign = 'center';
       ctx.fillText(namesTitle, W / 2, curY + 34, innerW);
 
       const tabCap = tab.charAt(0).toUpperCase() + tab.slice(1);
       const modeCap = mode === 'per90' ? 'Per 90' : 'Totals';
       ctx.fillStyle = pal.muted;
-      ctx.font = '600 17.5px "Plus Jakarta Sans", Inter, system-ui, sans-serif';
+      ctx.font = '600 17.5px "Inter", system-ui, sans-serif';
       ctx.fillText(`${timeframeLabel} · ${modeCap} · ${tabCap} · ${POS_FULL[pos] || pos}`, W / 2, curY + 64, innerW);
       ctx.textAlign = 'left';
 
@@ -2762,14 +2762,14 @@
         // Player Name
         const nameY = picY + picH + Math.round(heroH * 0.115);
         ctx.fillStyle = pal.fg;
-        ctx.font = `800 ${n <= 2 ? 23 : n === 3 ? 21 : 18.5}px "Plus Jakarta Sans", Inter, system-ui, sans-serif`;
+        ctx.font = `800 ${n <= 2 ? 23 : n === 3 ? 21 : 18.5}px "Inter", system-ui, sans-serif`;
         ctx.textAlign = 'center';
         ctx.fillText(String(p.web_name || p.name), x + colW / 2, nameY, colW - 22);
 
         // Crest Badge + CLUB · POS
         const subY = nameY + Math.round(heroH * 0.095);
         const subTxt = `${p.team_short || ''} · ${p.position || pos}`;
-        ctx.font = `700 ${n >= 4 ? 14 : 15}px "Plus Jakarta Sans", Inter, system-ui, sans-serif`;
+        ctx.font = `700 ${n >= 4 ? 14 : 15}px "Inter", system-ui, sans-serif`;
         const txtW = ctx.measureText(subTxt).width;
         const hasBadge = a?.badge && (a.badge.naturalWidth || a.badge.width) > 0;
         const badgeSz = 17;
@@ -2804,7 +2804,7 @@
           ctx.strokeStyle = pal.border;
           ctx.stroke();
           ctx.fillStyle = pal.fg;
-          ctx.font = `700 ${n >= 4 ? 13 : 14}px "JetBrains Mono", monospace`;
+          ctx.font = `700 ${n >= 4 ? 13 : 14}px "Inter", system-ui, sans-serif`;
           ctx.fillText(chipTxt, cx + chipW / 2, chipY + 20, chipW - 8);
         });
         ctx.textAlign = 'left';
@@ -2844,24 +2844,24 @@
           const b1 = bestVal !== null && res[1].val !== null && Math.abs(res[1].val - bestVal) < 1e-6;
           const textBaseY = ry + Math.round(statRowH * 0.44);
 
-          ctx.font = `${b0 ? '800' : '700'} ${valFontPx}px "JetBrains Mono", monospace`;
+          ctx.font = `${b0 ? '800' : '700'} ${valFontPx}px "Inter", system-ui, sans-serif`;
           ctx.fillStyle = b0 ? pal.slotText[0] : pal.fg;
           ctx.textAlign = 'left';
           ctx.fillText(res[0].text, barPadX, textBaseY);
 
-          ctx.font = `700 ${lblFontPx}px "Plus Jakarta Sans", Inter, system-ui, sans-serif`;
+          ctx.font = `700 ${lblFontPx}px "Inter", system-ui, sans-serif`;
           ctx.fillStyle = pal.muted;
           ctx.textAlign = 'center';
           ctx.fillText(m.label, W / 2, textBaseY - 1);
 
-          ctx.font = `${b1 ? '800' : '700'} ${valFontPx}px "JetBrains Mono", monospace`;
+          ctx.font = `${b1 ? '800' : '700'} ${valFontPx}px "Inter", system-ui, sans-serif`;
           ctx.fillStyle = b1 ? pal.slotText[1] : pal.fg;
           ctx.textAlign = 'right';
           ctx.fillText(res[1].text, padX + innerW - 20, textBaseY);
         } else {
           const lblY = ry + Math.round(statRowH * 0.28);
           const valY = ry + Math.round(statRowH * 0.62);
-          ctx.font = `700 ${lblFontPx}px "Plus Jakarta Sans", Inter, system-ui, sans-serif`;
+          ctx.font = `700 ${lblFontPx}px "Inter", system-ui, sans-serif`;
           ctx.fillStyle = pal.muted;
           ctx.textAlign = 'center';
           ctx.fillText(m.label, W / 2, lblY);
@@ -2870,7 +2870,7 @@
             const xCenter = barPadX + i * (barColW + gap) + barColW / 2;
             const isBest = bestVal !== null && res[i].val !== null && Math.abs(res[i].val - bestVal) < 1e-6;
             ctx.fillStyle = isBest ? pal.slotText[i % pal.slotText.length] : pal.fg;
-            ctx.font = `${isBest ? '800' : '700'} ${valFontPx}px "JetBrains Mono", monospace`;
+            ctx.font = `${isBest ? '800' : '700'} ${valFontPx}px "Inter", system-ui, sans-serif`;
             ctx.fillText(res[i].text, xCenter, valY, barColW - 8);
           }
         }
@@ -2917,21 +2917,21 @@
 
       const gwRangeTxt = gws.length ? ` · GW ${gws[0]}–${gws[gws.length - 1]}` : '';
       ctx.fillStyle = pal.fg;
-      ctx.font = '800 18px "Plus Jakarta Sans", Inter, system-ui, sans-serif';
+      ctx.font = '800 18px "Inter", system-ui, sans-serif';
       const gwHeadLeft = 'Points by Gameweek';
       ctx.fillText(gwHeadLeft, padX + 20, gwY + 30);
       const gwTitleW = ctx.measureText(gwHeadLeft).width;
       ctx.fillStyle = pal.muted;
-      ctx.font = '600 15px "Plus Jakarta Sans", Inter, system-ui, sans-serif';
+      ctx.font = '600 15px "Inter", system-ui, sans-serif';
       ctx.fillText(`${timeframeLabel}${gwRangeTxt}`, padX + 20 + gwTitleW + 10, gwY + 29);
 
       // Legend Row
       const legY = gwY + 54;
       ctx.fillStyle = pal.muted;
-      ctx.font = '600 13.5px "Plus Jakarta Sans", Inter, system-ui, sans-serif';
+      ctx.font = '600 13.5px "Inter", system-ui, sans-serif';
       ctx.fillText('Total', padX + 20, legY);
 
-      ctx.font = '700 14px "Plus Jakarta Sans", Inter, system-ui, sans-serif';
+      ctx.font = '700 14px "Inter", system-ui, sans-serif';
       const legItems = activeEntries.map((e, idx) => {
         const nm = String(e.player.web_name || e.player.name).slice(0, n >= 4 ? 12 : 16);
         const tot = `${periodTotals[idx]} pts`;
@@ -2949,11 +2949,11 @@
         ctx.arc(lx + 5, legY - 4, 4.5, 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = pal.fgSoft;
-        ctx.font = '700 14px "Plus Jakarta Sans", Inter, system-ui, sans-serif';
+        ctx.font = '700 14px "Inter", system-ui, sans-serif';
         ctx.fillText(it.nm, lx + 14, legY);
         const nmW = ctx.measureText(it.nm + ' ').width;
         ctx.fillStyle = pal.fg;
-        ctx.font = '800 14px "JetBrains Mono", monospace';
+        ctx.font = '800 14px "Inter", system-ui, sans-serif';
         ctx.fillText(it.tot, lx + 14 + nmW, legY);
         lx += it.w + legGap;
       });
@@ -3037,7 +3037,7 @@
           }
 
           // Clean peak labels above high bars & negative bars
-          ctx.font = '800 11px "JetBrains Mono", monospace';
+          ctx.font = '800 11px "Inter", system-ui, sans-serif';
           ctx.textAlign = 'center';
           if (colBestVal >= peakThreshold) {
             ctx.fillStyle = pal.fg;
@@ -3051,14 +3051,14 @@
           // Bottom GW axis labels
           if (gi % axisStep === 0) {
             ctx.fillStyle = pal.muted;
-            ctx.font = `700 ${gws.length > 16 ? 10.5 : 12}px "Plus Jakarta Sans", Inter, system-ui, sans-serif`;
+            ctx.font = `700 ${gws.length > 16 ? 10.5 : 12}px "Inter", system-ui, sans-serif`;
             ctx.fillText(`GW ${g}`, slotLeft + slotW / 2, gwY + gwBlockH - 12);
           }
         });
         ctx.textAlign = 'left';
       } else {
         ctx.fillStyle = pal.muted;
-        ctx.font = '600 15px "Plus Jakarta Sans", Inter, system-ui, sans-serif';
+        ctx.font = '600 15px "Inter", system-ui, sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText('Gameweek points breakdown loading or unavailable', W / 2, gwY + gwBlockH * 0.62);
         ctx.textAlign = 'left';
@@ -3071,11 +3071,11 @@
       drawCardSurface(padX, fxY, innerW, fxBlockH, 16);
 
       ctx.fillStyle = pal.fg;
-      ctx.font = '800 17.5px "Plus Jakarta Sans", Inter, system-ui, sans-serif';
+      ctx.font = '800 17.5px "Inter", system-ui, sans-serif';
       ctx.fillText('NEXT 5 GAMEWEEKS · VORTEX FDR & MODEL xPts', padX + 20, fxY + 29);
 
       ctx.fillStyle = pal.muted;
-      ctx.font = '700 13px "Plus Jakarta Sans", Inter, system-ui, sans-serif';
+      ctx.font = '700 13px "Inter", system-ui, sans-serif';
       ctx.textAlign = 'right';
       ctx.fillText('Official VORTEX FDR', padX + innerW - 20, fxY + 29);
       ctx.textAlign = 'left';
@@ -3116,7 +3116,7 @@
           ctx.restore();
         }
         ctx.fillStyle = pal.fg;
-        ctx.font = '800 16px "Plus Jakarta Sans", Inter, system-ui, sans-serif';
+        ctx.font = '800 16px "Inter", system-ui, sans-serif';
         ctx.fillText(String(p.web_name || p.name), padX + 75, midY + 5, 134);
 
         // 5 Canonical VORTEX FDR Boxes WITH Model xP inside
@@ -3137,10 +3137,10 @@
 
           ctx.fillStyle = col.fg;
           ctx.textAlign = 'center';
-          ctx.font = '800 13.5px "Plus Jakarta Sans", Inter, system-ui, sans-serif';
+          ctx.font = '800 13.5px "Inter", system-ui, sans-serif';
           ctx.fillText(fx ? fx.oppShortLabel : '—', cx + chipW / 2, cy + Math.round(chipH * 0.44), chipW - 10);
           if (fx) {
-            ctx.font = '700 11.5px "JetBrains Mono", monospace';
+            ctx.font = '700 11.5px "Inter", system-ui, sans-serif';
             const xpBoxTxt = fx.xpts !== null ? `${fx.xpts.toFixed(1)} xP` : `GW ${fx.gw}`;
             ctx.fillText(xpBoxTxt, cx + chipW / 2, cy + Math.round(chipH * 0.82), chipW - 10);
           }
@@ -3150,7 +3150,7 @@
         const xpVal = entry.agg.total_xp5;
         const isXpBest = bestXp5 > -Infinity && xpVal !== null && Math.abs(xpVal - bestXp5) < 1e-6 && n >= 2;
         ctx.fillStyle = isXpBest ? pal.winFg : pal.fg;
-        ctx.font = '800 17px "JetBrains Mono", monospace';
+        ctx.font = '800 17px "Inter", system-ui, sans-serif';
         ctx.textAlign = 'right';
         ctx.fillText(xpVal !== null ? `${xpVal.toFixed(1)} xPts` : '—', padX + innerW - 20, midY + 6);
         ctx.textAlign = 'left';
@@ -3171,7 +3171,7 @@
         try { ctx.drawImage(logoIconImg, footStartX, footY - footLogoSz / 2 - 2, footLogoW, footLogoSz); } catch (_e) {}
       } else {
         ctx.fillStyle = pal.muted;
-        ctx.font = '700 15px "Plus Jakarta Sans", Inter, system-ui, sans-serif';
+        ctx.font = '700 15px "Inter", system-ui, sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText('Live Official Premier League Intelligence', Math.round(W / 2), footY + 4);
       }
@@ -8136,6 +8136,25 @@
     const groupStarts = new Set((colCfg.groups || []).map((g) => g.cols[0]?.key).filter(Boolean));
     const tailKeys = new Set((colCfg.tailCols || []).map((c) => c.key));
 
+    const leaderByCol = new Map();
+    if (entity === 'teams' && filtered.length > 1) {
+      for (const c of colCfg.cols) {
+        if (c.heat !== 'high' && c.heat !== 'low') continue;
+        let best = null;
+        for (const row of filtered) {
+          const v = c.val(row);
+          if (v === null || v === undefined || !Number.isFinite(Number(v))) continue;
+          const nv = Number(v);
+          if (c.heat === 'low' && c.key === 'avg_min' && nv <= 0) continue;
+          if (best === null) best = nv;
+          else if (c.heat === 'high' ? nv > best : nv < best) best = nv;
+        }
+        if (best !== null && (c.heat !== 'high' || best > 0)) {
+          leaderByCol.set(c.key, best);
+        }
+      }
+    }
+
     const tbodyHtml = shown.length
       ? shown
           .map((item) => {
@@ -8151,7 +8170,17 @@
                   if (raw > 0.005) clsParts.push('is-pos');
                   else if (raw < -0.005) clsParts.push('is-neg');
                 }
-                return `<td class="${clsParts.join(' ')}">${vxEsc(c.fmt(raw, item))}</td>`;
+                const leaderVal = leaderByCol.get(c.key);
+                const isLeader =
+                  entity === 'teams' &&
+                  leaderVal !== undefined &&
+                  raw !== null &&
+                  raw !== undefined &&
+                  Number.isFinite(Number(raw)) &&
+                  Math.abs(Number(raw) - leaderVal) < 1e-6;
+                const formatted = vxEsc(c.fmt(raw, item));
+                const inner = isLeader ? `<span class="vx-ins-leader">${formatted}</span>` : formatted;
+                return `<td class="${clsParts.join(' ')}">${inner}</td>`;
               })
               .join('');
 
@@ -8174,7 +8203,7 @@
               </tr>`;
             }
 
-            const clubBadge = badgeFn({ team_id: item.id, team_short: item.team_short });
+            const clubBadge = badgeFn({ team_id: item.id, team_short: item.team_short, badge_urls: item.badge_urls });
             const fxTd = showFx ? `<td class="vx-fixtures vx-ins-fxcol">${fixFn({ team_id: item.id })}</td>` : '';
             return `<tr>
               <td class="vx-player vx-ins-namecol">
@@ -8244,8 +8273,8 @@
     const attackNoteHtml =
       entity === 'players' && category === 'attack'
         ? `<span class="vx-ins-note">Conv % includes blocked shots</span>`
-        : entity === 'teams' && category === 'attack'
-          ? `<span class="vx-ins-note">Avg Min = minutes per goal</span>`
+        : entity === 'teams'
+          ? `<span class="vx-ins-note">Gold marks the league leader${category === 'attack' ? ' · Avg Min = minutes per goal' : ''}</span>`
           : '';
 
     if (!wrap._vxInsBuilt) {
