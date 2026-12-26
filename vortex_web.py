@@ -60,7 +60,7 @@ vortex._yt_feed_latest = _yt_feed_five
 _slots = threading.BoundedSemaphore(8)
 _home_fixture_slot = threading.BoundedSemaphore(4)
 # Historical safety lookups must not occupy interactive analytical request slots.
-_safety_slots = threading.BoundedSemaphore(2)
+_safety_slots = threading.BoundedSemaphore(4)
 _history_lock = threading.Lock()
 _history_cache = None
 _history_cached_at = 0.0
@@ -79,8 +79,8 @@ _CACHEABLE_TTL = {
     "/api/fantasy-deadlines": 300.0,
     "/api/home-competition-fdr": 300.0,
     "/api/home-rotation-fdr": 180.0,
-    "/api/gw-stats": 30.0,
-    "/api/home-fixtures": 25.0,
+    "/api/gw-stats": 8.0,
+    "/api/home-fixtures": 8.0,
 }
 
 
@@ -1023,7 +1023,7 @@ def app(environ, start_response):
             finally:
                 _home_fixture_slot.release()
             raw_bytes = json.dumps(data, separators=(",", ":")).encode()
-            cc = "no-store" if data["stale"] else "private, max-age=15"
+            cc = "no-store" if data["stale"] else "private, max-age=5"
             gz_bytes = gzip.compress(raw_bytes, compresslevel=3) if len(raw_bytes) > 4096 else None
             if _cache_key is not None and not data.get("stale"):
                 with _api_cache_lock:

@@ -1868,6 +1868,196 @@
       });
     }
 
+    const LIVE_BREAKDOWN_STATS = {
+      GK: [
+        ['goals_scored', 'Goals', v => `- ${v}`],
+        ['assists', 'Assists', v => `- ${v}`],
+        ['clean_sheets', 'Clean sheet', v => `- ${v}`],
+        ['saves', 'Saves', v => `- ${v}`],
+        ['penalties_saved', 'Penalties saved', v => `- ${v}`],
+        ['goals_conceded', 'Goals conceded', v => `- ${v}`],
+        ['penalties_missed', 'Missed Penalty', v => `- ${v}`],
+        ['own_goals', 'Own goals', v => `- ${v}`],
+        ['yellow_cards', 'Yellow cards', v => `- ${v}`],
+        ['red_cards', 'Red cards', v => `- ${v}`],
+        ['minutes', 'Played', v => `- ${v}min`],
+      ],
+      DEF: [
+        ['goals_scored', 'Goals', v => `- ${v}`],
+        ['assists', 'Assists', v => `- ${v}`],
+        ['clean_sheets', 'Clean sheet', v => `- ${v}`],
+        ['goals_conceded', 'Goals conceded', v => `- ${v}`],
+        ['defensive_contribution', 'Defensive contribution', v => `- ${v}`],
+        ['penalties_missed', 'Missed Penalty', v => `- ${v}`],
+        ['own_goals', 'Own goals', v => `- ${v}`],
+        ['yellow_cards', 'Yellow cards', v => `- ${v}`],
+        ['red_cards', 'Red cards', v => `- ${v}`],
+        ['minutes', 'Played', v => `- ${v}min`],
+      ],
+      MID: [
+        ['goals_scored', 'Goals', v => `- ${v}`],
+        ['assists', 'Assists', v => `- ${v}`],
+        ['clean_sheets', 'Clean sheet', v => `- ${v}`],
+        ['defensive_contribution', 'Defensive contribution', v => `- ${v}`],
+        ['penalties_missed', 'Missed Penalty', v => `- ${v}`],
+        ['own_goals', 'Own goals', v => `- ${v}`],
+        ['yellow_cards', 'Yellow cards', v => `- ${v}`],
+        ['red_cards', 'Red cards', v => `- ${v}`],
+        ['minutes', 'Played', v => `- ${v}min`],
+      ],
+      FWD: [
+        ['goals_scored', 'Goals', v => `- ${v}`],
+        ['assists', 'Assists', v => `- ${v}`],
+        ['defensive_contribution', 'Defensive contribution', v => `- ${v}`],
+        ['penalties_missed', 'Missed Penalty', v => `- ${v}`],
+        ['own_goals', 'Own goals', v => `- ${v}`],
+        ['yellow_cards', 'Yellow cards', v => `- ${v}`],
+        ['red_cards', 'Red cards', v => `- ${v}`],
+        ['minutes', 'Played', v => `- ${v}min`],
+      ],
+    };
+
+    function getLivePlayerBreakdown(p, gw) {
+      const st = _vxState();
+      const pid = +p?.id;
+      const liveEl = st?.liveMap?.[pid];
+      const fixturesById = st?.liveFixtures || {};
+      const teamId = +(p?.team_id || p?.team || 0);
+      const pos = normalizePos(p);
+      const spec = LIVE_BREAKDOWN_STATS[pos] || LIVE_BREAKDOWN_STATS.MID;
+      const explain = Array.isArray(liveEl?.explain) ? liveEl.explain : [];
+      const blocks = [];
+
+      const formatFixtureHeader = (fx) => {
+        if (!fx) return { title: 'Match', stateLabel: '' };
+        const isHome = +fx.team_h === teamId;
+        const oppShort = isHome ? (fx.team_a_short || '?') : (fx.team_h_short || '?');
+        const myScore = isHome ? fx.team_h_score : fx.team_a_score;
+        const oppScore = isHome ? fx.team_a_score : fx.team_h_score;
+        const hasScore = (fx.started || fx.finished || fx.finished_provisional) && myScore != null && oppScore != null;
+        const scorePart = hasScore ? `${myScore}-${oppScore}` : '';
+        const title = `${oppShort}[${isHome ? 'H' : 'A'}]${scorePart ? ' ' + scorePart : ''}`;
+        let stateLabel = '';
+        if (fx.finished || fx.finished_provisional) stateLabel = 'FT';
+        else if (fx.started) stateLabel = fx.minutes != null ? `LIVE ${fx.minutes}'` : 'LIVE';
+        else if (fx.kickoff_time) {
+          try {
+            stateLabel = new Date(fx.kickoff_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+          } catch (_e) { stateLabel = 'NS'; }
+        }
+        return { title, stateLabel };
+      };
+
+      const seenFixtureIds = new Set();
+      for (const ex of explain) {
+        const fid = String(ex?.fixture || '');
+        if (fid) seenFixtureIds.add(fid);
+        const fx = fixturesById[fid] || null;
+        const { title, stateLabel } = formatFixtureHeader(fx);
+        const statMap = new Map();
+        for (const row of (ex?.stats || [])) {
+          if (row?.identifier) statMap.set(row.identifier, row);
+        }
+
+        const rows = [];
+        let totalPts = 0;
+        for (const [ident, label, fmtDetail] of spec) {
+          const item = statMap.get(ident);
+          const pts = Number(item?.points || 0);
+          if (pts !== 0) {
+            const val = Number(item?.value ?? 0);
+            rows.push({ label, detail: fmtDetail(val), points: pts });
+            totalPts += pts;
+          }
+        }
+
+        const bonusItem = statMap.get('bonus');
+        const apiBonusPts = Number(bonusItem?.points || 0);
+        const provBonusPts = Number(fx?.prov_bonus?.[String(pid)] ?? 0);
+        const bonusAdded = Boolean(fx?.bonus_added || st?.liveDataChecked);
+        const effectiveBonus = bonusAdded ? apiBonusPts : (apiBonusPts || provBonusPts);
+        if (effectiveBonus !== 0) {
+          const bpsVal = Number(fx?.bps?.[String(pid)] ?? liveEl?.stats?.bps ?? 0);
+          const bonusStatus = bonusAdded ? '' : ' prov';
+          rows.push({
+            label: 'Bonus',
+            detail: `- ${bpsVal}(bps)${bonusStatus}`,
+            points: effectiveBonus,
+          });
+          totalPts += effectiveBonus;
+        }
+
+        blocks.push({
+          title,
+          stateLabel,
+          rows,
+          total: totalPts,
+          started: Boolean(fx ? (fx.started || fx.finished || fx.finished_provisional) : (rows.length > 0)),
+        });
+      }
+
+      // Include any current-GW fixture for this team not yet present in explain[]
+      const teamFixtures = Object.values(fixturesById)
+        .filter(fx => fx && (+fx.team_h === teamId || +fx.team_a === teamId) && !seenFixtureIds.has(String(fx.id)))
+        .sort((a, b) => String(a.kickoff_time || '').localeCompare(String(b.kickoff_time || '')));
+      for (const fx of teamFixtures) {
+        const { title, stateLabel } = formatFixtureHeader(fx);
+        blocks.push({
+          title,
+          stateLabel,
+          rows: [],
+          total: 0,
+          started: Boolean(fx.started || fx.finished || fx.finished_provisional),
+        });
+      }
+
+      // Fallback when fixtures_by_id wasn't populated yet
+      if (!blocks.length) {
+        const gwWeeks = Array.isArray(p?.weeks) ? p.weeks.find(w => +w.gw === +gw) : null;
+        const f0 = gwWeeks?.fixtures?.[0];
+        const title = f0 ? `${f0.opp_short || '?'}[${f0.home ? 'H' : 'A'}]` : `GW ${gw}`;
+        blocks.push({ title, stateLabel: '', rows: [], total: Number(liveEl?.stats?.total_points || 0), started: false });
+      }
+
+      return blocks;
+    }
+
+    function renderLiveBreakdownHtml(p, gw, loading = false) {
+      if (loading) {
+        return `<div class="vx-act-livebox"><p class="vx-act-live-empty">Loading live match points…</p></div>`;
+      }
+      const blocks = getLivePlayerBreakdown(p, gw);
+      return `
+        <div class="vx-act-livebox">
+          ${blocks.map(b => `
+            <div class="vx-act-liveblock">
+              <div class="vx-act-livehead">
+                <span class="vx-act-livematch">${vxEsc(b.title)}</span>
+                ${b.stateLabel ? `<span class="vx-act-livestate">${vxEsc(b.stateLabel)}</span>` : ''}
+              </div>
+              <div class="vx-act-liverows">
+                ${b.rows.length
+                  ? b.rows.map(r => `
+                    <div class="vx-act-liverow ${r.points < 0 ? 'is-neg' : 'is-pos'}">
+                      <span class="vx-act-livelabel">${vxEsc(r.label)}</span>
+                      <span class="vx-act-liveval">${vxEsc(r.detail)}</span>
+                      <span class="vx-act-livepts">${r.points}</span>
+                    </div>
+                  `).join('')
+                  : `<div class="vx-act-liverow is-empty"><span class="vx-act-livelabel">${b.started ? 'No points scored yet' : 'Match not started yet'}</span><span class="vx-act-liveval"></span><span class="vx-act-livepts">0</span></div>`
+                }
+              </div>
+              <div class="vx-act-livedivider"></div>
+              <div class="vx-act-livetotal">
+                <span>Total</span>
+                <strong>${b.total}</strong>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
     /* ----------------------------------------------------------------------
        MODAL 1: PLAYER ACTION MODAL (Ref: Image 1)
        ---------------------------------------------------------------------- */
@@ -1903,6 +2093,11 @@
         const sellTxt = caps.sellPrice != null ? (caps.sellPrice / 10).toFixed(1) : curTxt;
 
         const isHomeMode = caps.mode === 'home' || ctx === 'home';
+        const stNow = _vxState();
+        const currentGw = Number(stNow?.gw || 0);
+        const modalGw = Number(extra?.gw ?? currentGw);
+        const isLiveMode = Boolean(stNow?.liveStarted) || Object.values(stNow?.liveFixtures || {}).some(f => f && (f.started || f.finished || f.finished_provisional));
+        const isHomeLiveCurrentGw = isHomeMode && getActiveTabId() === 'pitch' && currentGw > 0 && modalGw === currentGw && isLiveMode;
         const isFromList = Boolean(extra?.fromList);
         const hideSquadTransfer = isHomeMode || isFromList || !caps.inSquad;
         const swapDisabledTip = caps.inSquad
@@ -1948,6 +2143,22 @@
               <button type="button" class="vx-act-mini" data-vx-act="chip-exclude">Exclude</button>
             ` : ''}
           </div>` : '';
+
+        const middlePanelHtml = isHomeLiveCurrentGw
+          ? renderLiveBreakdownHtml(p, currentGw, !Object.keys(stNow?.liveFixtures || {}).length && !Object.keys(stNow?.liveMap || {}).length)
+          : `
+            <div class="vx-act-fixtures">
+              ${fixtures.map(fx => `
+                <div class="vx-act-fxrow ${fdrToneClass(fx.fdr)}">
+                  <span class="vx-act-fx-gw">${vxEsc(fx.gw)}</span>
+                  <div class="vx-act-fx-opp">
+                    ${fx.oppShort ? `<img src="${vxEsc(getBadgeUrl(fx.oppShort))}" alt="">` : ''}
+                    <span>${vxEsc(fx.oppLabel)}</span>
+                  </div>
+                  <span class="vx-act-fx-xp">${fx.xpts !== null ? `${fx.xpts.toFixed(1)} xPts` : '—'}</span>
+                </div>
+              `).join('') || '<p class="tiny" style="text-align:center;margin:6px 0">Upcoming fixture forecast unavailable</p>'}
+            </div>`;
 
         card.innerHTML = `
           <div class="vx-umodal-head">
@@ -2015,18 +2226,7 @@
             ${swapTargetsHtml}
             ${squadBarHtml}
 
-            <div class="vx-act-fixtures">
-              ${fixtures.map(fx => `
-                <div class="vx-act-fxrow ${fdrToneClass(fx.fdr)}">
-                  <span class="vx-act-fx-gw">${vxEsc(fx.gw)}</span>
-                  <div class="vx-act-fx-opp">
-                    ${fx.oppShort ? `<img src="${vxEsc(getBadgeUrl(fx.oppShort))}" alt="">` : ''}
-                    <span>${vxEsc(fx.oppLabel)}</span>
-                  </div>
-                  <span class="vx-act-fx-xp">${fx.xpts !== null ? `${fx.xpts.toFixed(1)} xPts` : '—'}</span>
-                </div>
-              `).join('') || '<p class="tiny" style="text-align:center;margin:6px 0">Upcoming fixture forecast unavailable</p>'}
-            </div>
+            ${middlePanelHtml}
 
             <div class="vx-act-pricebox">
               <div class="vx-act-pricegrid">
@@ -2121,6 +2321,17 @@
 
       render();
       card.querySelector('.vx-umodal-close')?.focus({ preventScroll: true });
+      const stInit = _vxState();
+      if (stInit?.liveStarted && !Object.keys(stInit.liveFixtures || {}).length && typeof window.refreshLive === 'function') {
+        Promise.resolve(window.refreshLive(false)).then(() => {
+          if (document.getElementById('vxPlayerActionOverlay')) render();
+        }).catch(() => {});
+      }
+      const onLiveUpdated = () => {
+        if (document.getElementById('vxPlayerActionOverlay')) render();
+        else window.removeEventListener('vortex:live-updated', onLiveUpdated);
+      };
+      window.addEventListener('vortex:live-updated', onLiveUpdated);
       ensurePlayerStatsLoaded().then(() => {
         if (document.getElementById('vxPlayerActionOverlay')) render();
       });

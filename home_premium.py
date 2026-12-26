@@ -919,7 +919,7 @@ function vxObserveHomeVideo(){
 }
 setInterval(()=>{
  if(document.visibilityState==='visible'&&document.querySelector('#pitch.active'))vxDashLoadMatches()
-},45000);
+},15000);
 function vxHomeOpenProfile(id,trigger){
  const g=vxDashSelected(),current=Number(state.gw);
  let player;

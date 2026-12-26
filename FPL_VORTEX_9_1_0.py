@@ -169,29 +169,32 @@ async def fpl_get(path: str, ttl: int = 90, allow_fail: bool = False) -> Any:
         raise
 
 
-async def bootstrap() -> dict[str, Any]:
-    return await fpl_get("bootstrap-static/", 60)
+async def bootstrap(ttl: int = 15) -> dict[str, Any]:
+    return await fpl_get("bootstrap-static/", ttl)
 
-async def fixtures() -> list[dict[str, Any]]:
-    return await fpl_get("fixtures/", 120)
+async def fixtures(ttl: int = 20) -> list[dict[str, Any]]:
+    return await fpl_get("fixtures/", ttl)
 
 async def element_summary(pid: int) -> dict[str, Any]:
     return await fpl_get(f"element-summary/{pid}/", 180)
 
-async def manager_entry(mid: int) -> dict[str, Any]:
-    return await fpl_get(f"entry/{mid}/", 60)
+async def manager_entry(mid: int, ttl: int = 15) -> dict[str, Any]:
+    return await fpl_get(f"entry/{mid}/", ttl)
 
-async def manager_picks(mid: int, gw: int) -> dict[str, Any]:
-    return await fpl_get(f"entry/{mid}/event/{gw}/picks/", 60)
+async def manager_picks(mid: int, gw: int, ttl: int = 15) -> dict[str, Any]:
+    return await fpl_get(f"entry/{mid}/event/{gw}/picks/", ttl)
 
-async def manager_history(mid: int) -> dict[str, Any]:
-    return await fpl_get(f"entry/{mid}/history/", 60)
+async def manager_history(mid: int, ttl: int = 15) -> dict[str, Any]:
+    return await fpl_get(f"entry/{mid}/history/", ttl)
 
 async def manager_transfers(mid: int) -> list[dict[str, Any]]:
-    return await fpl_get(f"entry/{mid}/transfers/", 60)
+    return await fpl_get(f"entry/{mid}/transfers/", 30)
 
 async def live_event(gw: int) -> dict[str, Any] | None:
-    return await fpl_get(f"event/{gw}/live/", 15, allow_fail=True)
+    return await fpl_get(f"event/{gw}/live/", 5, allow_fail=True)
+
+async def event_status() -> dict[str, Any] | None:
+    return await fpl_get("event-status/", 10, allow_fail=True)
 
 async def set_piece_notes() -> Any:
     return await fpl_get("team/set-piece-notes/", 600, allow_fail=True)
@@ -462,6 +465,43 @@ def lineup_for_week(squad: list[dict], wi: int = 0) -> dict[str, Any]:
                 "base_xi":None,"bench_points":None,"status":"unavailable",
                 "data_note":"Vortex FPL Data: complete verified squad forecasts are required."}
     return score_squad(squad,wi)
+
+
+def official_lineup_from_picks(players: list[dict], active_chip: str | None = None, picks_data: dict | None = None) -> dict[str, Any]:
+    ordered = sorted(players, key=lambda p: (int(p.get("pick_position") or 999), int(p.get("id") or 0)))
+    starters = [p for p in ordered if 1 <= int(p.get("pick_position") or 0) <= 11]
+    bench = [p for p in ordered if 12 <= int(p.get("pick_position") or 0) <= 15]
+    if len(starters) != 11 or len(bench) != 4:
+        by_mult_star = [p for p in ordered if int(p.get("multiplier") or 0) > 0]
+        by_mult_bench = [p for p in ordered if int(p.get("multiplier") or 0) == 0]
+        if len(by_mult_star) == 11 and len(by_mult_bench) == 4:
+            starters, bench = by_mult_star, by_mult_bench
+        else:
+            return lineup_for_week(players, 0)
+    captain = next((p for p in starters if p.get("is_captain")), None) or next((p for p in ordered if p.get("is_captain")), None) or next((p for p in starters if int(p.get("multiplier") or 0) >= 2), None) or starters[0]
+    vice = next((p for p in starters if p.get("is_vice") and p["id"] != captain["id"]), None) or next((p for p in ordered if p.get("is_vice") and p["id"] != captain["id"]), None) or next((p for p in starters if p["id"] != captain["id"]), None)
+    def _xp(p: dict) -> float:
+        try:
+            v = float(p.get("next_xpts") or 0.0)
+            return v if math.isfinite(v) else 0.0
+        except (TypeError, ValueError):
+            return 0.0
+    base_xi = round(sum(_xp(p) for p in starters), 2)
+    bench_pts = round(sum(_xp(p) for p in bench), 2)
+    cap_xp = _xp(captain) if captain else 0.0
+    chip_l = str(active_chip or "").lower()
+    score = round(base_xi + cap_xp * (2.0 if chip_l == "3xc" else 1.0) + (bench_pts if chip_l == "bboost" else 0.0), 2)
+    return {
+        "starters": starters,
+        "bench": bench,
+        "base_xi": base_xi,
+        "score": score,
+        "bench_points": bench_pts,
+        "captain": captain,
+        "vice": vice,
+        "source": "official_picks",
+        "automatic_subs": (picks_data or {}).get("automatic_subs") or [],
+    }
 
 
 def shortlist(pool: list[dict], horizon_indices: list[int] | None = None, per_pos: int = 60, min_xmins: int = 0, avoid: set[int] | None = None, targets: set[int] | None = None) -> list[dict]:
@@ -2006,7 +2046,8 @@ async def manager_sync(manager_id:int,horizon:int=10):
     ft=free_transfers_at_deadline(hist,target_gw,entry.get("started_event",1))
     return {"entry":entry,"gw":gw,"pick_gw":pick_gw,"current_picks_live":(pick_gw==gw),"public_picks_available":True,"players":players,"bank":bank,"bank_m":round(bank/10,1),"entry_history":entry_hist,"history":hist,"transfers":trans,
             "planning_gw":target_gw,"free_transfers_at_deadline":ft,"pending_transfers_visible":pending_transfers(trans,target_gw),
-            "team_state_status":"last_public_deadline" if pick_gw!=gw else "current_public_picks","active_chip":picks.get("active_chip"),"lineup":lineup_for_week(players,0),"cost":sum(p["price_tenths"] for p in players)}
+            "team_state_status":"last_public_deadline" if pick_gw!=gw else "current_public_picks","active_chip":picks.get("active_chip"),
+            "automatic_subs":picks.get("automatic_subs") or [],"lineup":official_lineup_from_picks(players,picks.get("active_chip"),picks),"cost":sum(p["price_tenths"] for p in players)}
 
 async def manager_planner(manager_id:int,horizon:int=10):
     boot=await bootstrap(); current_gw=current_or_next_gw(boot); target_gw=next_planning_gw(boot)
@@ -2036,7 +2077,71 @@ async def entry_overview(mid:int):
     return await manager_entry(mid)
 
 async def live(gw:int):
-    return await live_event(gw) or {"elements":[]}
+    res = await asyncio.gather(
+        live_event(gw),
+        fpl_get(f"fixtures/?event={gw}", 5, allow_fail=True),
+        bootstrap(),
+        event_status(),
+        return_exceptions=True,
+    )
+    live_d = res[0] if isinstance(res[0], dict) else {"elements": []}
+    fx = res[1] if isinstance(res[1], list) else []
+    boot = res[2] if isinstance(res[2], dict) else {}
+    ev_st = res[3] if isinstance(res[3], dict) else {}
+    if not fx:
+        try:
+            all_fx = await fixtures()
+            fx = [f for f in (all_fx or []) if int(f.get("event") or 0) == int(gw)]
+        except Exception:
+            fx = []
+    _, tmap = maps(boot) if boot else ({}, {})
+    ev_obj = next((e for e in (boot.get("events") or []) if int(e.get("id") or 0) == int(gw)), {})
+    ev_checked = bool(ev_obj.get("data_checked"))
+    ev_finished = bool(ev_obj.get("finished"))
+    status_rows = [s for s in (ev_st.get("status") or []) if int(s.get("event") or 0) == int(gw)]
+    date_bonus_added = {str(s.get("date")): bool(s.get("bonus_added")) for s in status_rows if s.get("date")}
+    finfo = live_fixture_table(fx)
+    fixtures_by_id = {}
+    for f in fx or []:
+        fid = int(f.get("id") or 0)
+        if not fid:
+            continue
+        fi = finfo.get(fid, {})
+        th = int(f.get("team_h") or 0)
+        ta = int(f.get("team_a") or 0)
+        ko = str(f.get("kickoff_time") or "")
+        ko_date = ko[:10]
+        if ko_date in date_bonus_added:
+            bonus_added = bool(ev_checked or date_bonus_added[ko_date])
+        elif status_rows:
+            bonus_added = bool(ev_checked or all(bool(s.get("bonus_added")) for s in status_rows))
+        else:
+            bonus_added = bool(ev_checked or (fi.get("api_bonus_added") and f.get("finished")))
+        fixtures_by_id[str(fid)] = {
+            "id": fid,
+            "event": int(f.get("event") or gw),
+            "team_h": th,
+            "team_a": ta,
+            "team_h_short": tmap.get(th, {}).get("short_name", "?"),
+            "team_a_short": tmap.get(ta, {}).get("short_name", "?"),
+            "team_h_score": f.get("team_h_score"),
+            "team_a_score": f.get("team_a_score"),
+            "started": bool(f.get("started")),
+            "finished": bool(f.get("finished")),
+            "finished_provisional": bool(f.get("finished_provisional")),
+            "minutes": f.get("minutes"),
+            "kickoff_time": f.get("kickoff_time"),
+            "bonus_added": bonus_added,
+            "prov_bonus": {str(k): int(v) for k, v in (fi.get("prov") or {}).items()},
+            "bps": {str(k): int(v) for k, v in (fi.get("bps") or {}).items()},
+        }
+    out = dict(live_d or {"elements": []})
+    out["gw"] = int(gw)
+    out["event_status"] = status_rows
+    out["event_data_checked"] = ev_checked
+    out["event_finished"] = ev_finished
+    out["fixtures_by_id"] = fixtures_by_id
+    return out
 
 async def raw(kind:str):
     if kind=="bootstrap": return await bootstrap()
@@ -2456,7 +2561,7 @@ def live_target_gw(boot: dict[str, Any]) -> int | None:
 
 
 async def _live_inputs(gw: int) -> tuple[dict, list[dict]]:
-    live_d, fx = await asyncio.gather(live_event(gw), fpl_get(f"fixtures/?event={gw}", 15, allow_fail=True))
+    live_d, fx = await asyncio.gather(live_event(gw), fpl_get(f"fixtures/?event={gw}", 5, allow_fail=True))
     if not fx:
         allfx = await fixtures()
         fx = [f for f in allfx if f.get("event") == gw]
@@ -3348,7 +3453,7 @@ const PLANNER_HISTORY_KEY='vortex_v9_plan_history';
 const PLANNER_LAST_APPLIED_KEY='vortex_v9_last_applied_plan';
 const PLANNER_FT_KEY='vortex_v9_planner_ft';
 const PLANNER_BANK_KEY='vortex_v9_planner_bank_tenths';
-let state={catalog:null,playerDb:null,plannerPlayerDb:null,teamMatrix:null,matrixMode:localStorage.getItem('vortex_v4_matrix_mode')||'FDR',matrixSortGw:null,matrixSortDir:'easy',squad:[],lineup:null,planner:null,plannerBase:null,plannerChip:localStorage.getItem('vortex_v9_planner_chip')||'',plannerFreeTransfers:Math.max(1,Math.min(5,+localStorage.getItem(PLANNER_FT_KEY)||2)),plannerTransfers:[],plannerReplaceOutId:null,lastPlanApplied:null,gw:1,bank:0,managerId:localStorage.getItem('vortex_manager')||'',draft:JSON.parse(localStorage.getItem('vortex_v4_draft')||'null'),draftIds:JSON.parse(localStorage.getItem('vortex_v4_draft_ids')||'null'),manualStarterIds:JSON.parse(localStorage.getItem('vortex_v4_starters')||'[]'),manualBenchIds:JSON.parse(localStorage.getItem('vortex_v4_bench')||'[]'),manualBank:localStorage.getItem('vortex_v4_manual_bank'),overrides:JSON.parse(localStorage.getItem('vortex_v4_xmins')||'{}'),source:'manual',replaceOutId:null,dbQ:'',dbPos:'ALL',dbTeam:'ALL',dbSort:'xpts',dbPage:0,dbPageSize:50,liveMap:{},pBonus:{},liveAt:0,entry:null,history:null,activeChip:'',captainId:+localStorage.getItem('vortex_v4_captain')||0,viceId:+localStorage.getItem('vortex_v4_vice')||0,online:true,syncNote:'MANUAL GW1'};
+let state={catalog:null,playerDb:null,plannerPlayerDb:null,teamMatrix:null,matrixMode:localStorage.getItem('vortex_v4_matrix_mode')||'FDR',matrixSortGw:null,matrixSortDir:'easy',squad:[],lineup:null,planner:null,plannerBase:null,plannerChip:localStorage.getItem('vortex_v9_planner_chip')||'',plannerFreeTransfers:Math.max(1,Math.min(5,+localStorage.getItem(PLANNER_FT_KEY)||2)),plannerTransfers:[],plannerReplaceOutId:null,lastPlanApplied:null,gw:1,bank:0,managerId:localStorage.getItem('vortex_manager')||'',draft:JSON.parse(localStorage.getItem('vortex_v4_draft')||'null'),draftIds:JSON.parse(localStorage.getItem('vortex_v4_draft_ids')||'null'),manualStarterIds:JSON.parse(localStorage.getItem('vortex_v4_starters')||'[]'),manualBenchIds:JSON.parse(localStorage.getItem('vortex_v4_bench')||'[]'),manualBank:localStorage.getItem('vortex_v4_manual_bank'),overrides:JSON.parse(localStorage.getItem('vortex_v4_xmins')||'{}'),source:'manual',replaceOutId:null,dbQ:'',dbPos:'ALL',dbTeam:'ALL',dbSort:'xpts',dbPage:0,dbPageSize:50,liveMap:{},liveFixtures:{},liveEventStatus:[],liveDataChecked:false,liveGw:0,automaticSubs:[],pBonus:{},liveAt:0,entry:null,history:null,activeChip:'',captainId:+localStorage.getItem('vortex_v4_captain')||0,viceId:+localStorage.getItem('vortex_v4_vice')||0,online:true,syncNote:'MANUAL GW1'};
 function storageJson(key,fallback=null){try{let v=JSON.parse(localStorage.getItem(key)||'null');return v??fallback}catch(e){return fallback}}
 function plannerWallet(){let rawFt=localStorage.getItem(PLANNER_FT_KEY),rawBank=localStorage.getItem(PLANNER_BANK_KEY),ft=Math.max(0,Math.min(5,rawFt===null?1:(Number.isFinite(+rawFt)?+rawFt:1))),bank=Math.max(0,Math.round(rawBank===null?4:(+rawBank||0)));if(rawFt===null)localStorage.setItem(PLANNER_FT_KEY,ft);if(rawBank===null)localStorage.setItem(PLANNER_BANK_KEY,bank);return {ft,bank}}
 function plannerHistory(){let x=storageJson(PLANNER_HISTORY_KEY,[]);return Array.isArray(x)?x:[]}
@@ -3362,11 +3467,11 @@ function persistPlannerPlan(){if(!state.planner||!state.plannerBase)return;let b
 function recordPlannerTransfer(out,inp,newBank){let i=state.plannerTransfers.findIndex(m=>+m.in_id===+out.id);if(i>=0){let first=state.plannerTransfers[i];if(+first.out_id===+inp.id)state.plannerTransfers.splice(i,1);else state.plannerTransfers[i]={...first,in:inp.name,in_id:inp.id,bank:newBank}}else state.plannerTransfers.push({out:out.name,in:inp.name,bank:newBank,out_id:out.id,in_id:inp.id})}
 function archivePlan(plan){let h=plannerHistory(),i=h.findIndex(x=>+x.gw===+plan.target_gw&&String(x.manager_id||'')===String(plan.manager_id||'')),row={gw:+plan.target_gw,manager_id:String(plan.manager_id||''),chip:plan.chip||'',transfers:plan.transfers||[],move_count:+plan.move_count||0,transfer_count:+plan.ft_used||0,bank_end:+plan.bank_end||0,next_bank_tenths:+plan.next_bank_tenths||0,next_ids:plan.next_ids||[],ft_next:+plan.ft_next||1,applied_at:Date.now()};if(i>=0)h[i]=row;else h.push(row);localStorage.setItem(PLANNER_HISTORY_KEY,JSON.stringify(h.slice(-38)))}
 function homePlanBanner(){let p=state.lastPlanApplied||storageJson(PLANNER_LAST_APPLIED_KEY,null);if(!p||+p.gw!==+state.gw)return '';let chip=p.chip?CHIP_NAMES[p.chip]:'';let n=p.chip?+(p.move_count||0):+(p.transfer_count||0),move=p.chip?(n===1?'1 chip move':`${n} chip moves`):(n===1?'1 transfer':`${n} transfers`);return `<div class="homePlanBanner"><b>GW${p.gw} PLAN</b><span>${chip?esc(chip)+' · ':''}${esc(move)} · ${money(p.bank_end)} bank · next planner ${p.ft_next} FT</span></div>`}
-async function applyDuePlannerPlan(){let plan=currentStoredPlan();if(!plan)return false;let now=+state.gw||1,target=+plan.target_gw||0;if(!target||now<target)return false;if(now>target){archivePlan(plan);localStorage.setItem(PLANNER_FT_KEY,Math.max(1,Math.min(5,+plan.ft_next||1)));localStorage.setItem(PLANNER_BANK_KEY,Math.max(0,Math.round(+plan.next_bank_tenths||0)));localStorage.removeItem(PLANNER_PLAN_KEY);return false}if((plan.final_ids||[]).length!==15)return false;let r=await api('/api/squad',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({ids:plan.final_ids,horizon:10,start_gw:target,xmins_overrides:state.overrides})});if((r.players||[]).length!==15)return false;state.squad=r.players;state.lineup=r.lineup;state.bank=Math.max(0,Math.round(+plan.bank_end||0));state.activeChip=plan.chip||'';state.manualStarterIds=(plan.starter_ids||[]).filter(id=>r.players.some(p=>p.id===id));state.manualBenchIds=(plan.bench_ids||[]).filter(id=>r.players.some(p=>p.id===id));if(state.manualStarterIds.length!==11||state.manualBenchIds.length!==4){state.manualStarterIds=(r.lineup?.starters||[]).map(p=>p.id);state.manualBenchIds=(r.lineup?.bench||[]).map(p=>p.id)}state.captainId=+plan.captain_id||r.lineup?.captain?.id||0;state.viceId=+plan.vice_id||r.lineup?.vice?.id||0;state.source='planner';state.syncNote=`GW${target} SAVED PLAN`;state.lastPlanApplied={gw:target,chip:plan.chip||'',move_count:+plan.move_count||0,transfer_count:+plan.ft_used||0,transfers:plan.transfers||[],bank_end:state.bank,next_bank_tenths:+plan.next_bank_tenths||0,next_ids:plan.next_ids||[],ft_next:+plan.ft_next||1};localStorage.setItem(PLANNER_LAST_APPLIED_KEY,JSON.stringify(state.lastPlanApplied));archivePlan(plan);localStorage.setItem(PLANNER_FT_KEY,Math.max(1,Math.min(5,+plan.ft_next||1)));localStorage.setItem(PLANNER_BANK_KEY,Math.max(0,Math.round(+plan.next_bank_tenths||0)));localStorage.removeItem(PLANNER_PLAN_KEY);localStorage.removeItem('vortex_v9_planner_chip');state.plannerChip='';state.planner=null;state.plannerBase=null;state.plannerPlayerDb=null;state.plannerTransfers=[];saveSnapshot();return true}
+async function applyDuePlannerPlan(){let plan=currentStoredPlan();if(!plan)return false;let now=+state.gw||1,target=+plan.target_gw||0;if(!target||now<target)return false;if(now>target||(now===target&&state.source==='manager'&&state.picksUpdating===false)){archivePlan(plan);localStorage.setItem(PLANNER_FT_KEY,Math.max(1,Math.min(5,+plan.ft_next||1)));localStorage.setItem(PLANNER_BANK_KEY,Math.max(0,Math.round(+plan.next_bank_tenths||0)));localStorage.removeItem(PLANNER_PLAN_KEY);return false}if((plan.final_ids||[]).length!==15)return false;let r=await api('/api/squad',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({ids:plan.final_ids,horizon:10,start_gw:target,xmins_overrides:state.overrides})});if((r.players||[]).length!==15)return false;state.squad=r.players;state.lineup=r.lineup;state.bank=Math.max(0,Math.round(+plan.bank_end||0));state.activeChip=plan.chip||'';state.manualStarterIds=(plan.starter_ids||[]).filter(id=>r.players.some(p=>p.id===id));state.manualBenchIds=(plan.bench_ids||[]).filter(id=>r.players.some(p=>p.id===id));if(state.manualStarterIds.length!==11||state.manualBenchIds.length!==4){state.manualStarterIds=(r.lineup?.starters||[]).map(p=>p.id);state.manualBenchIds=(r.lineup?.bench||[]).map(p=>p.id)}state.captainId=+plan.captain_id||r.lineup?.captain?.id||0;state.viceId=+plan.vice_id||r.lineup?.vice?.id||0;state.source='planner';state.syncNote=`GW${target} SAVED PLAN`;state.lastPlanApplied={gw:target,chip:plan.chip||'',move_count:+plan.move_count||0,transfer_count:+plan.ft_used||0,transfers:plan.transfers||[],bank_end:state.bank,next_bank_tenths:+plan.next_bank_tenths||0,next_ids:plan.next_ids||[],ft_next:+plan.ft_next||1};localStorage.setItem(PLANNER_LAST_APPLIED_KEY,JSON.stringify(state.lastPlanApplied));archivePlan(plan);localStorage.setItem(PLANNER_FT_KEY,Math.max(1,Math.min(5,+plan.ft_next||1)));localStorage.setItem(PLANNER_BANK_KEY,Math.max(0,Math.round(+plan.next_bank_tenths||0)));localStorage.removeItem(PLANNER_PLAN_KEY);localStorage.removeItem('vortex_v9_planner_chip');state.plannerChip='';state.planner=null;state.plannerBase=null;state.plannerPlayerDb=null;state.plannerTransfers=[];saveSnapshot();return true}
 function toast(s){let t=$('#toast');t.textContent=s;t.style.display='block';clearTimeout(t._x);t._x=setTimeout(()=>t.style.display='none',2200)}
 async function api(url,opt={}){let {timeout=22000,retries=0,...fetchOpt}=opt;let err;for(let attempt=0;attempt<=retries;attempt++){let c=new AbortController(),tm=setTimeout(()=>c.abort(),timeout);try{let r=await fetch(url,{...fetchOpt,cache:'no-store',signal:c.signal});if(!r.ok){let t=await r.text(),msg=t;try{msg=JSON.parse(t).error||t}catch(_){}let e=Error('HTTP '+r.status+': '+msg);e.httpStatus=r.status;throw e}return await r.json()}catch(e){err=e;if(e.httpStatus&&e.httpStatus<500)throw e;if(attempt<retries)await new Promise(r=>setTimeout(r,Math.min(5000,700*2**attempt)))}finally{clearTimeout(tm)}}if(err?.name==='AbortError')throw Error('Request timed out. Check the VORTEX server in Terminal.');if(err instanceof TypeError)throw Error('Connection interrupted. Check that VORTEX is still running in Terminal.');throw err||Error('Unable to load VORTEX data.')}
 function money(t){return '£'+((+t||0)/10).toFixed(1)+'m'}
-function saveSnapshot(){try{localStorage.setItem('vortex_snapshot_v4',JSON.stringify({managerId:state.managerId,squad:state.squad,lineup:state.lineup,gw:state.gw,bank:Math.max(0,Math.round(Number(state.bank)||0)),entry:state.entry,history:state.history,homeFt:state.homeFt||null,homeChipHistory:state.homeChipHistory||null,homeHit:state.homeHit||null,source:state.source,liveMap:state.liveMap,liveAt:state.liveAt,manualStarterIds:state.manualStarterIds,manualBenchIds:state.manualBenchIds,captainId:state.captainId,viceId:state.viceId,syncNote:state.syncNote}))}catch(e){}}
+function saveSnapshot(){try{localStorage.setItem('vortex_snapshot_v4',JSON.stringify({managerId:state.managerId,squad:state.squad,lineup:state.lineup,gw:state.gw,bank:Math.max(0,Math.round(Number(state.bank)||0)),entry:state.entry,history:state.history,homeFt:state.homeFt||null,homeChipHistory:state.homeChipHistory||null,homeHit:state.homeHit||null,source:state.source,liveMap:state.liveMap,liveFixtures:state.liveFixtures||{},liveEventStatus:state.liveEventStatus||[],liveDataChecked:!!state.liveDataChecked,liveGw:+state.liveGw||0,automaticSubs:state.automaticSubs||[],activeChip:state.activeChip||'',picksUpdating:!!state.picksUpdating,liveAt:state.liveAt,manualStarterIds:state.manualStarterIds,manualBenchIds:state.manualBenchIds,captainId:state.captainId,viceId:state.viceId,syncNote:state.syncNote}))}catch(e){}}
 function loadSnapshot(){try{let s=JSON.parse(localStorage.getItem('vortex_snapshot_v4')||'null');if(s?.squad?.length){let snapId=String(s.managerId||s.entry?.id||'');if(snapId&&state.managerId&&snapId!==String(state.managerId))return false;if(!state.managerId&&/^[1-9]\d*$/.test(snapId)){state.managerId=snapId;try{localStorage.setItem('vortex_manager',snapId)}catch(_){}}Object.assign(state,s);state.bank=Math.max(0,Math.round(Number(state.bank)||0));return true}}catch(e){}return false}
 const PRIMARY_TABS=['pitch','manualplan','players','planner'];
 function tabs(){const lab=Object.fromEntries(TABS);$('#tabsBottom').innerHTML=PRIMARY_TABS.map(id=>`<button class="tab ${id==='pitch'?'active':''}" data-tab="${id}">${lab[id]}</button>`).join('')+`<button class="tab" id="moreBtn" aria-expanded="false" aria-controls="moreMenu">More ▴</button>`;let panel=$('#moreMenu');if(!panel){panel=document.createElement('div');panel.id='moreMenu';panel.className='moreMenu';document.querySelector('.footer').prepend(panel)}panel.innerHTML=TABS.filter(([id])=>!PRIMARY_TABS.includes(id)).map(([id,l])=>`<button class="moreItem" data-tab="${id}">${l}</button>`).join('');$('#moreBtn').onclick=()=>{const o=!panel.classList.contains('open');panel.classList.toggle('open',o);$('#moreBtn').setAttribute('aria-expanded',String(o))};document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>showTab(b.dataset.tab))}
@@ -3385,22 +3490,53 @@ function vxStatusIcon(p,cls=''){let items=vxStatusInfo(p);if(!items.length)retur
 function playerFixture(p){let w=p.weeks?.[0],f=w?.fixtures?.[0];return f?`${f.opp_short} ${f.home?'H':'A'}`:'—'}
 function liveInfo(p){let x=state.liveMap[p.id]?.stats||null;if(!x)return null;let actual=+x.bonus||0,pb=actual>0?0:(+state.pBonus[p.id]||0);return {pts:+x.total_points||0,mins:+x.minutes||0,bonus:actual,pbonus:pb,bps:+x.bps||0,dc:+x.defensive_contribution||+x.defensive_contributions||0}}
 function computeProvisionalBonus(elements){let groups={};for(let e of (elements||[])){let ex=(e.explain||[]).find(z=>z&&z.fixture!=null),fid=ex?.fixture;if(fid==null)continue;let bps=+(e.stats?.bps||0);if(!groups[fid])groups[fid]=[];groups[fid].push({id:e.id,bps})}let out={};for(let arr of Object.values(groups)){arr.sort((a,b)=>b.bps-a.bps);if(!arr.length||arr[0].bps<=0)continue;let vals=[...new Set(arr.map(x=>x.bps))].sort((a,b)=>b-a),top=vals[0],second=vals[1],third=vals[2],nTop=arr.filter(x=>x.bps===top).length;if(nTop>=2){arr.filter(x=>x.bps===top).forEach(x=>out[x.id]=3);if(nTop===2&&second!=null)arr.filter(x=>x.bps===second).forEach(x=>out[x.id]=1);continue}arr.filter(x=>x.bps===top).forEach(x=>out[x.id]=3);if(second!=null){let n2=arr.filter(x=>x.bps===second).length;arr.filter(x=>x.bps===second).forEach(x=>out[x.id]=2);if(n2===1&&third!=null)arr.filter(x=>x.bps===third).forEach(x=>out[x.id]=1)}}return out}
+function vxTeamFixturesFinished(teamId){let fxs=Object.values(state.liveFixtures||{}).filter(f=>+f.team_h===+teamId||+f.team_a===+teamId);return fxs.length>0&&fxs.every(f=>f.finished||f.finished_provisional)}
+function vxLiveMinutes(p){return +(state.liveMap?.[p?.id]?.stats?.minutes||0)}
+function vxPlayerLiveDnp(p){return !!p&&vxLiveMinutes(p)===0&&vxTeamFixturesFinished(p.team_id)}
+function vxEffectiveLiveLineup(starters,bench,captain,vice){
+  let xi=[...starters],bn=[...bench],cap=captain,vc=vice,capSwapped=false;
+  if(state.source!=='manager'||!state.liveStarted||xi.length!==11||bn.length!==4)return {starters:xi,bench:bn,captain:cap,vice:vc,captainSwapped:false};
+  let isLegalXi=arr=>{let c={GK:0,DEF:0,MID:0,FWD:0};for(let p of arr)c[p.position]=(c[p.position]||0)+1;return arr.length===11&&c.GK===1&&c.DEF>=3&&c.DEF<=5&&c.MID>=2&&c.MID<=5&&c.FWD>=1&&c.FWD<=3};
+  if(state.activeChip!=='BB'){
+    if(Array.isArray(state.automaticSubs)&&state.automaticSubs.length){
+      for(let sub of state.automaticSubs){
+        let si=xi.findIndex(p=>p.id===+(sub.element_out||sub.out)),bi=bn.findIndex(p=>p.id===+(sub.element_in||sub.in));
+        if(si>=0&&bi>=0){let next=[...xi];next[si]=bn[bi];if(isLegalXi(next)){let tmp=xi[si];xi[si]=bn[bi];bn[bi]=tmp}}
+      }
+    }else if(Object.keys(state.liveFixtures||{}).length){
+      let used=new Set();
+      for(let out of [...starters]){
+        if(!vxPlayerLiveDnp(out))continue;
+        let si=xi.findIndex(p=>p.id===out.id);if(si<0)continue;
+        for(let bi=0;bi<bn.length;bi++){
+          let b=bn[bi];if(used.has(b.id)||(b.position==='GK')!==(out.position==='GK'))continue;
+          let trial=[...xi];trial[si]=b;if(!isLegalXi(trial))continue;
+          if(vxLiveMinutes(b)>0){used.add(b.id);let tmp=xi[si];xi[si]=b;bn[bi]=tmp;break}
+          if(!vxTeamFixturesFinished(b.team_id))break;
+        }
+      }
+    }
+  }
+  if(cap&&vxPlayerLiveDnp(cap)&&vc&&!vxPlayerLiveDnp(vc)){cap=vc;capSwapped=true}
+  return {starters:xi,bench:bn,captain:cap,vice:vc,captainSwapped:capSwapped};
+}
 function currentLineup(){
   if(state.squad.length===15 && state.manualStarterIds?.length===11 && state.manualBenchIds?.length===4){
     let by=Object.fromEntries(state.squad.map(p=>[p.id,p]));
     let starters=state.manualStarterIds.map(id=>by[id]).filter(Boolean),bench=state.manualBenchIds.map(id=>by[id]).filter(Boolean);
     if(starters.length===11&&bench.length===4){
-      let base=starters.reduce((a,p)=>a+(+p.next_xpts||0),0),benchPts=bench.reduce((a,p)=>a+(+p.next_xpts||0),0);
       let sorted=[...starters].sort((a,b)=>(+b.next_xpts||0)-(+a.next_xpts||0));
       let captain=starters.find(p=>p.id===state.captainId)||sorted[0]||null;
       let vice=starters.find(p=>p.id===state.viceId&&p.id!==captain?.id)||sorted.find(p=>p.id!==captain?.id)||null;
-      return {starters,bench,base_xi:base,score:base+(+captain?.next_xpts||0),bench_points:benchPts,captain,vice};
+      let eff=vxEffectiveLiveLineup(starters,bench,captain,vice);
+      let base=eff.starters.reduce((a,p)=>a+(+p.next_xpts||0),0),benchPts=eff.bench.reduce((a,p)=>a+(+p.next_xpts||0),0);
+      return {starters:eff.starters,bench:eff.bench,base_xi:base,score:base+(+eff.captain?.next_xpts||0),bench_points:benchPts,captain:eff.captain,vice:eff.vice,captainSwapped:eff.captainSwapped};
     }
   }
   return state.lineup||{starters:[],bench:[],score:0,captain:null,vice:null,bench_points:0}
 }
-function capId(){let L=currentLineup(),ids=new Set((L.starters||[]).map(p=>p.id));return ids.has(state.captainId)?state.captainId:(L.captain?.id||0)}
-function viceId(){let L=currentLineup(),ids=new Set((L.starters||[]).map(p=>p.id));return ids.has(state.viceId)?state.viceId:(L.vice?.id||0)}
+function capId(){let L=currentLineup(),ids=new Set((L.starters||[]).map(p=>p.id));if(L.captainSwapped&&L.captain)return L.captain.id;return ids.has(state.captainId)?state.captainId:(L.captain?.id||0)}
+function viceId(){let L=currentLineup(),ids=new Set((L.starters||[]).map(p=>p.id));if(L.captainSwapped&&L.vice)return L.vice.id;return ids.has(state.viceId)?state.viceId:(L.vice?.id||0)}
 function pcard(p,benchIndex=-1){let li=liveInfo(p),cid=capId(),vid=viceId(),arm=p.id===cid?'C':p.id===vid?'V':'',risk=p.xmins<65?' risk':'',out=(p.status&&p.status!=='a')?' out':'';let btxt=li?(li.bonus>0?`B${li.bonus}`:li.pbonus>0?`PB${li.pbonus}`:'B0'):'';let stat=li&&state.liveStarted?`${li.pts+(li.pbonus||0)} pts · ${btxt}`:`${(+p.next_xpts||0).toFixed(1)} xPts`;let fix=state.liveStarted&&li?`${li.mins}m · BPS ${li.bps}`:`${playerFixture(p)} · ${p.xmins}m`;return `<button class="pCard${risk}${out}" onclick="mpProfile(${p.id},'home')">${arm?`<span class="arm">${arm}</span>`:''}${badgeTag(p)}${vxStatusIcon(p,'is-card')}${imgTag(p,'photo')}<div class="nm">${esc((p.name||'').toUpperCase())}</div><div class="fix">${esc(fix)}</div><div class="stat ${li&&state.liveStarted?'liveStat':''}">${esc(stat)}</div>${benchIndex>=0?`<div class="benchLabel">${benchIndex===0?'GK':'B'+benchIndex}</div>`:''}</button>`}
 function usedChipEvents(){let arr=state.history?.chips||[];let map={BB:[],TC:[],FH:[],WC:[]};for(let c of arr){let n=(c.name||c.chip||'').toLowerCase(),gw=+(c.event||c.gw||0);if(n.includes('bboost')||n.includes('bench'))map.BB.push(gw);else if(n.includes('3xc')||n.includes('triple'))map.TC.push(gw);else if(n.includes('freehit')||n.includes('free'))map.FH.push(gw);else if(n.includes('wild'))map.WC.push(gw)}for(let p of plannerHistory()){let c=p.chip;if(c&&map[c])map[c].push(+p.gw||0)}for(let c of Object.keys(map))map[c]=[...new Set(map[c].filter(Boolean))];return map}
 function chipStatus(code,gw=state.gw){let used=usedChipEvents()[code]||[],half=gw<=19?1:2,usedThis=used.some(g=>half===1?g<=19:g>=20),locked=(gw===1&&(code==='FH'||code==='WC'))||usedThis;return {used,usedThis,locked}}
@@ -3410,7 +3546,7 @@ function plannerChipStatus(code){let gw=state.planner?.target_gw||Math.min(38,st
 function plannerChipBar(){let glyph={BB:'▥',TC:'3×',FH:'⚡',WC:'↻'};return `<div class="chipbar plannerChipbar">${['BB','TC','FH','WC'].map(c=>{let s=plannerChipStatus(c),cl=s.usedNow?'used':s.active?'active':'available',label=s.usedNow?'USED':s.active?'ACTIVE':'AVAILABLE';return `<button class="plannerChip ${cl}" ${s.usedNow?'disabled':''} onclick="togglePlannerChip('${c}')"><span class="chipGlyph">${glyph[c]}</span><span><b>${c}</b><small>${label}</small></span></button>`}).join('')}</div>`}
 function togglePlannerChip(code){let s=plannerChipStatus(code);if(s.usedNow)return;state.plannerChip=state.plannerChip===code?'':code;localStorage.setItem('vortex_v9_planner_chip',state.plannerChip);persistPlannerPlan();renderPlanner();toast(state.plannerChip?CHIP_NAMES[state.plannerChip]+' active · free transfers protected':'Planner chip returned to available')}
 function projectedScore(){let L=currentLineup(),star=L.starters||[],base=+L.base_xi||star.reduce((a,p)=>a+(+p.next_xpts||0),0),c=star.find(p=>p.id===capId()),v=base+(+c?.next_xpts||0);if(state.activeChip==='BB')v+=+L.bench_points||0;if(state.activeChip==='TC')v+=+(c?.next_xpts||0);return v}
-function liveScore(){let any=Object.values(state.liveMap).some(x=>{let s=x.stats||{};return (+s.minutes||0)>0||(+s.total_points||0)!==0});state.liveStarted=any;if(!any)return {value:projectedScore(),label:'xPTS'};let official=state.source==='manager'&&state.squad.some(p=>p.multiplier!==undefined&&p.multiplier!==null);let total=0;if(official){for(let p of state.squad){let mult=+p.multiplier||0;total+=((liveInfo(p)?.pts||0)+(liveInfo(p)?.pbonus||0))*mult}}else{let L=currentLineup(),star=L.starters||[],bench=L.bench||[];for(let p of star)total+=(liveInfo(p)?.pts||0)+(liveInfo(p)?.pbonus||0);if(state.activeChip==='BB')for(let p of bench)total+=(liveInfo(p)?.pts||0)+(liveInfo(p)?.pbonus||0);let c=star.find(p=>p.id===capId());if(c)total+=((liveInfo(c)?.pts||0)+(liveInfo(c)?.pbonus||0))*(state.activeChip==='TC'?2:1)}return {value:total,label:'LIVE'}}
+function liveScore(){let any=Object.values(state.liveMap).some(x=>{let s=x.stats||{};return (+s.minutes||0)>0||(+s.total_points||0)!==0})||Object.values(state.liveFixtures||{}).some(f=>f.started||f.finished||f.finished_provisional);state.liveStarted=any;if(!any)return {value:projectedScore(),label:'xPTS'};let L=currentLineup(),star=L.starters||[],bench=L.bench||[],total=0;for(let p of star)total+=(liveInfo(p)?.pts||0)+(liveInfo(p)?.pbonus||0);if(state.activeChip==='BB')for(let p of bench)total+=(liveInfo(p)?.pts||0)+(liveInfo(p)?.pbonus||0);let cid=capId(),c=star.find(p=>p.id===cid)||bench.find(p=>p.id===cid);if(c)total+=((liveInfo(c)?.pts||0)+(liveInfo(c)?.pbonus||0))*(state.activeChip==='TC'?2:1);return {value:total,label:'LIVE'}}
 function topSummary(){let sc=liveScore(),cost=state.squad.reduce((a,p)=>a+(+p.price_tenths||0),0),total=state.entry?.summary_overall_points,rank=state.entry?.summary_overall_rank;return `<div class="scorebar"><div class="miniK"><b>GW${state.gw}</b><span>GW</span></div><div class="miniK live"><b>${(+sc.value||0).toFixed(sc.label==='LIVE'?0:1)}</b><span>${sc.label}</span></div><div class="miniK"><b>${total??'—'}</b><span>TOTAL</span></div><div class="miniK"><b>${money(state.bank)}</b><span>BANK</span></div><div class="miniK"><b>${rank?('#'+Number(rank).toLocaleString()):money(cost)}</b><span>${rank?'RANK':'SQUAD'}</span></div></div>`}
 
 
@@ -4067,7 +4203,7 @@ async function runChipRoadmap(){let o=$('#chipLegacyOut');if(!state.squad.length
 function renderSettings(){let draft=(state.draft||state.catalog?.default_draft||[]).join('\n');$('#settings').innerHTML=`<div class="card"><div class="sectionHead"><h2>My FPL</h2><span class="tiny">sync + bank + live total</span></div><label class="tiny">FPL Manager ID<input id="manager" class="input" inputmode="numeric" value="${esc(state.managerId)}" placeholder="Manager ID"></label><div class="row" style="margin-top:7px"><button class="btn primary" onclick="syncManager()">Sync public team + bank</button><button class="btn" onclick="loadDraft()">Use draft</button></div><p class="tiny">Manager ID is saved on this browser and automatically reconnects on reopening. Before the GW deadline, private picks are not public, so use HOME → MANUAL XI + BENCH.</p><label class="tiny">Draft bank / ITB £m<input id="manualBank" class="input" type="number" step="0.1" min="0" value="${esc(state.manualBank??(state.bank/10).toFixed(1))}"></label><button class="btn" style="margin-top:6px" onclick="saveManualBank()">Save bank</button></div><div class="card"><h3>Draft Fallback</h3><textarea id="draft" class="input" rows="15">${esc(draft)}</textarea><button class="btn primary" style="margin-top:6px" onclick="saveDraft()">Save & analyze</button></div><div class="card"><h3>xMins Overrides</h3><p class="tiny">One line: player ID = minutes. Use only when you have stronger team-news information than the automatic estimate.</p><textarea id="xmin" class="input" rows="6">${Object.entries(state.overrides).map(([k,v])=>k+'='+v).join('\n')}</textarea><button class="btn" onclick="saveXmins()">Save overrides</button></div><div class="card"><h3>PWA &amp; Phone Install</h3><p class="tiny">Install from Chrome/Brave while this local server is running. The shell and last squad snapshot can reopen offline; LIVE FPL refresh still needs this Python server or future hosted deployment.</p><button class="btn gold" onclick="installApp()">Install / Add to Home Screen</button></div><div class="card"><h3>Diagnostics</h3><button class="btn" onclick="diag()">Refresh</button><div id="diag" class="solverOut">FPL VORTEX V8 ${APPV}</div></div>`}
 function saveManualBank(){let v=Math.max(0,+$('#manualBank').value||0);state.manualBank=v.toFixed(1);state.bank=Math.round(v*10);localStorage.setItem('vortex_v4_manual_bank',state.manualBank);renderPitch();toast('Bank saved')}
 let managerSyncSeq=0,managerSyncPending=false,managerRestoreNeeded=!!state.managerId,vxInitSettled=false;
-async function syncManager(silent=false,idOverride){let el=$('#manager'),raw=idOverride||(silent?state.managerId:((el&&el.value)||state.managerId)),mid=+String(raw||'').trim();if(!Number.isSafeInteger(mid)||mid<=0){if(!silent)toast('Enter a valid Manager ID');return false}if(silent&&managerSyncPending)return false;let prevMid=String(state.managerId||'');let ticket=++managerSyncSeq;managerSyncPending=true;managerRestoreNeeded=true;try{localStorage.setItem('vortex_manager',String(mid))}catch(_){}state.managerId=String(mid);if(prevMid!==String(mid)){state.squad=[];state.lineup=null;state.entry=null;state.history=null;state.homeFt=null;state.homeChipHistory=null;state.homeHit=null;state.activeChip='';state.picksUpdating=false;state.apiDowntime=false}{let e2=$('#manager');if(e2)e2.value=state.managerId;let e3=$('#pitchManager');if(e3)e3.value=state.managerId}state.syncNote='ID '+mid+' · SYNCING';if(!silent)toast('Syncing FPL ID…');renderPitch();try{let d=await api('/api/manager/'+mid+'?horizon=10',{timeout:45000,retries:1});if(ticket!==managerSyncSeq||state.managerId!==String(mid))return false;state.entry=d.entry||state.entry;state.history=d.history||state.history;let m={bboost:'BB','3xc':'TC',freehit:'FH',wildcard:'WC'};state.activeChip=m[d.active_chip]||'';state.planner=null;state.plannerBase=null;state.plannerPlayerDb=null;state.plannerTransfers=[];if(!d.public_picks_available){state.picksUpdating=true;state.apiUpdating=true;state.syncNote='ID '+mid+' · MANUAL PICKS';managerRestoreNeeded=false;saveSnapshot();renderPitch();if(!silent)toast('Manager connected for total/rank/live data. Current GW picks are not public yet.');return true}state.picksUpdating=(d.current_picks_live===false);state.apiUpdating=false;state.apiDowntime=false;state.squad=d.players;state.lineup=d.lineup;state.gw=Number(d.gw)||state.catalog?.gw||state.gw;state.bank=d.bank||0;state.teamStateGW=d.planning_gw;let ftOverride=localStorage.getItem('vortex_ft_override_context');if(Number.isInteger(d.free_transfers_at_deadline)&&!d.pending_transfers_visible&&ftOverride!==String(mid)+':'+d.planning_gw){localStorage.setItem(PLANNER_FT_KEY,String(d.free_transfers_at_deadline));state.plannerFreeTransfers=d.free_transfers_at_deadline}state.teamStateStatus=d.team_state_status;state.manualBank=(state.bank/10).toFixed(1);state.manualStarterIds=(d.players||[]).filter(p=>(+p.multiplier||0)>0).sort((a,b)=>(+a.pick_position||99)-(+b.pick_position||99)).map(p=>p.id).slice(0,11);state.manualBenchIds=(d.players||[]).filter(p=>(+p.multiplier||0)===0).sort((a,b)=>(+a.pick_position||99)-(+b.pick_position||99)).map(p=>p.id);state.captainId=(d.players||[]).find(p=>p.is_captain)?.id||state.captainId;state.viceId=(d.players||[]).find(p=>p.is_vice)?.id||state.viceId;state.draftIds=d.players.map(p=>p.id);state.draft=d.players.map(p=>p.name);localStorage.setItem('vortex_v4_manual_bank',state.manualBank);localStorage.setItem('vortex_v4_draft_ids',JSON.stringify(state.draftIds));localStorage.setItem('vortex_v4_draft',JSON.stringify(state.draft));localStorage.setItem('vortex_v4_starters',JSON.stringify(state.manualStarterIds));localStorage.setItem('vortex_v4_bench',JSON.stringify(state.manualBenchIds));state.source='manager';state.syncNote='ID '+mid+' · PUBLIC PICKS';managerRestoreNeeded=false;saveSnapshot();renderPitch();await applyDuePlannerPlan().catch(()=>{});if(ticket!==managerSyncSeq)return false;saveSnapshot();renderPitch();if(!state.teamMatrix)ensureTeamMatrix(false).then(()=>{if(typeof vxRenderNextFive==='function')vxRenderNextFive()}).catch(()=>{});if(typeof vxDashLoadMatches==='function')vxDashLoadMatches(false);if(!silent)showTab('pitch');refreshLive(false).catch(()=>{});if(!silent)toast(state.source==='planner'?'Saved GW'+state.gw+' plan loaded into Home':'Official public squad + bank synced');return true}catch(e){if(ticket===managerSyncSeq){managerRestoreNeeded=true;state.apiDowntime=!state.squad.length;state.syncNote='ID '+mid+' · SAVED · RETRYING';if(!silent)toast('ID saved. Sync failed; retrying automatically.');renderPitch()}return false}finally{if(ticket===managerSyncSeq)managerSyncPending=false}}
+async function syncManager(silent=false,idOverride){let el=$('#manager'),raw=idOverride||(silent?state.managerId:((el&&el.value)||state.managerId)),mid=+String(raw||'').trim();if(!Number.isSafeInteger(mid)||mid<=0){if(!silent)toast('Enter a valid Manager ID');return false}if(silent&&managerSyncPending)return false;let prevMid=String(state.managerId||'');let ticket=++managerSyncSeq;managerSyncPending=true;managerRestoreNeeded=true;try{localStorage.setItem('vortex_manager',String(mid))}catch(_){}state.managerId=String(mid);if(prevMid!==String(mid)){state.squad=[];state.lineup=null;state.entry=null;state.history=null;state.homeFt=null;state.homeChipHistory=null;state.homeHit=null;state.activeChip='';state.picksUpdating=false;state.apiDowntime=false}{let e2=$('#manager');if(e2)e2.value=state.managerId;let e3=$('#pitchManager');if(e3)e3.value=state.managerId}state.syncNote='ID '+mid+' · SYNCING';if(!silent)toast('Syncing FPL ID…');renderPitch();try{let d=await api('/api/manager/'+mid+'?horizon=10',{timeout:45000,retries:1});if(ticket!==managerSyncSeq||state.managerId!==String(mid))return false;state.entry=d.entry||state.entry;state.history=d.history||state.history;let m={bboost:'BB','3xc':'TC',freehit:'FH',wildcard:'WC'};state.activeChip=m[d.active_chip]||'';state.planner=null;state.plannerBase=null;state.plannerPlayerDb=null;state.plannerTransfers=[];if(!d.public_picks_available){state.picksUpdating=true;state.apiUpdating=true;state.syncNote='ID '+mid+' · MANUAL PICKS';managerRestoreNeeded=false;saveSnapshot();renderPitch();if(!silent)toast('Manager connected for total/rank/live data. Current GW picks are not public yet.');return true}state.picksUpdating=(d.current_picks_live===false);state.apiUpdating=false;state.apiDowntime=false;state.squad=d.players;state.lineup=d.lineup;state.gw=Number(d.gw)||state.catalog?.gw||state.gw;state.bank=d.bank||0;state.teamStateGW=d.planning_gw;let ftOverride=localStorage.getItem('vortex_ft_override_context');if(Number.isInteger(d.free_transfers_at_deadline)&&!d.pending_transfers_visible&&ftOverride!==String(mid)+':'+d.planning_gw){localStorage.setItem(PLANNER_FT_KEY,String(d.free_transfers_at_deadline));state.plannerFreeTransfers=d.free_transfers_at_deadline}state.teamStateStatus=d.team_state_status;state.manualBank=(state.bank/10).toFixed(1);let sortedPicks=[...(d.players||[])].sort((a,b)=>(+a.pick_position||99)-(+b.pick_position||99));let starByPos=sortedPicks.filter(p=>(+p.pick_position||0)>=1&&(+p.pick_position||0)<=11);let benchByPos=sortedPicks.filter(p=>(+p.pick_position||0)>=12&&(+p.pick_position||0)<=15);if(starByPos.length===11&&benchByPos.length===4){state.manualStarterIds=starByPos.map(p=>p.id);state.manualBenchIds=benchByPos.map(p=>p.id)}else{state.manualStarterIds=sortedPicks.filter(p=>(+p.multiplier||0)>0).map(p=>p.id).slice(0,11);state.manualBenchIds=sortedPicks.filter(p=>(+p.multiplier||0)===0).map(p=>p.id)}state.automaticSubs=Array.isArray(d.automatic_subs)?d.automatic_subs:[];state.captainId=(d.players||[]).find(p=>p.is_captain)?.id||d.lineup?.captain?.id||0;state.viceId=(d.players||[]).find(p=>p.is_vice)?.id||d.lineup?.vice?.id||0;state.draftIds=d.players.map(p=>p.id);state.draft=d.players.map(p=>p.name);localStorage.setItem('vortex_v4_manual_bank',state.manualBank);localStorage.setItem('vortex_v4_draft_ids',JSON.stringify(state.draftIds));localStorage.setItem('vortex_v4_draft',JSON.stringify(state.draft));localStorage.setItem('vortex_v4_starters',JSON.stringify(state.manualStarterIds));localStorage.setItem('vortex_v4_bench',JSON.stringify(state.manualBenchIds));state.source='manager';state.syncNote='ID '+mid+' · PUBLIC PICKS';managerRestoreNeeded=false;saveSnapshot();renderPitch();await applyDuePlannerPlan().catch(()=>{});if(ticket!==managerSyncSeq)return false;saveSnapshot();renderPitch();if(!state.teamMatrix)ensureTeamMatrix(false).then(()=>{if(typeof vxRenderNextFive==='function')vxRenderNextFive()}).catch(()=>{});if(typeof vxDashLoadMatches==='function')vxDashLoadMatches(false);if(!silent)showTab('pitch');refreshLive(false).catch(()=>{});if(!silent)toast(state.source==='planner'?'Saved GW'+state.gw+' plan loaded into Home':'Official public squad + bank synced');return true}catch(e){if(ticket===managerSyncSeq){managerRestoreNeeded=true;state.apiDowntime=!state.squad.length;state.syncNote='ID '+mid+' · SAVED · RETRYING';if(!silent)toast('ID saved. Sync failed; retrying automatically.');renderPitch()}return false}finally{if(ticket===managerSyncSeq)managerSyncPending=false}}
 async function retrySavedManager(){if(!managerRestoreNeeded||managerSyncPending||!state.managerId||document.visibilityState==='hidden')return false;return syncManager(true)}
 async function syncManagerFromPitch(){let x=$('#pitchManager'),v=x&&x.value?x.value.trim():'';await syncManager(false,v||state.managerId)}
 async function saveDraft(){state.draft=$('#draft').value.split('\n').map(x=>x.trim()).filter(Boolean);state.draftIds=null;localStorage.removeItem('vortex_v4_draft_ids');localStorage.setItem('vortex_v4_draft',JSON.stringify(state.draft));await loadDraft()}

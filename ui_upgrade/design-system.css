@@ -6693,6 +6693,144 @@ html[data-theme="light"] .vx-act-fxrow.vx-fx-neutral {
   white-space: nowrap;
 }
 
+/* Home Live GW Points Breakdown (replaces FDR box on Home live GW only; compact height) */
+.vx-act-livebox {
+  border-radius: 11px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(15, 25, 42, 0.78);
+  padding: 8px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 268px;
+  overflow-y: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+html[data-theme="light"] .vx-act-livebox {
+  background: #F1F5F9;
+  border-color: rgba(15, 23, 42, 0.14);
+}
+
+@media (prefers-color-scheme: light) {
+  html:not([data-theme="dark"]) .vx-act-livebox {
+    background: #F1F5F9;
+    border-color: rgba(15, 23, 42, 0.14);
+  }
+}
+
+.vx-act-liveblock {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.vx-act-livehead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 3px;
+  margin-bottom: 2px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+  font-size: 12px;
+  font-weight: 850;
+  letter-spacing: 0.02em;
+  color: #5EEAD4;
+}
+
+html[data-theme="light"] .vx-act-livehead {
+  color: #0F766E;
+  border-bottom-color: rgba(15, 23, 42, 0.12);
+}
+
+.vx-act-livestate {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--ds-text-muted);
+}
+
+.vx-act-liverows {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.vx-act-liverow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 36px;
+  align-items: center;
+  gap: 8px;
+  min-height: 20px;
+  padding: 1.5px 0;
+  font-size: 12px;
+  line-height: 1.25;
+}
+
+.vx-act-livelabel {
+  font-weight: 650;
+  color: var(--ds-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vx-act-liveval {
+  color: var(--ds-text-muted);
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.vx-act-livepts {
+  text-align: right;
+  font-weight: 800;
+  color: var(--ds-text);
+}
+
+.vx-act-liverow.is-neg .vx-act-livepts {
+  color: #FB7185;
+}
+
+html[data-theme="light"] .vx-act-liverow.is-neg .vx-act-livepts {
+  color: #BE123C;
+}
+
+.vx-act-liverow.is-empty .vx-act-livelabel {
+  color: var(--ds-text-muted);
+}
+
+.vx-act-livedivider {
+  border-top: 1px dashed rgba(148, 163, 184, 0.38);
+  margin: 4px 0 2px;
+}
+
+html[data-theme="light"] .vx-act-livedivider {
+  border-top-color: rgba(15, 23, 42, 0.24);
+}
+
+.vx-act-livetotal {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 900;
+  padding: 1px 0;
+  color: var(--ds-text);
+}
+
+.vx-act-livetotal strong {
+  font-size: 14px;
+  font-weight: 900;
+}
+
+.vx-act-live-empty {
+  margin: 6px 0;
+  text-align: center;
+  font-size: 12px;
+  color: var(--ds-text-muted);
+}
+
 /* Price Valuation Footer (Purchase / Current / Sell) */
 .vx-act-pricebox {
   border-radius: 12px;
