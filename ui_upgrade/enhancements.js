@@ -7257,15 +7257,22 @@
   function insGetColumns(entity, category) {
     const perRate = insightsStatsState.per90;
     const fmtIntOrRate = (v) => (v === null ? '—' : perRate ? v.toFixed(2) : String(Math.round(v)));
-    const fmtSignedDec2 = (v) => (v === null ? '—' : (v > 0 && !perRate ? `+${v.toFixed(2)}` : v.toFixed(2)));
+    const fmtSignedDec2 = (v) => (v === null ? '—' : (v > 0 ? `+${v.toFixed(2)}` : v.toFixed(2)));
     const fmtDec2 = (v) => (v === null ? '—' : v.toFixed(2));
-    const fmtDec1 = (v) => (v === null ? '—' : v.toFixed(1));
     const fmtPct1 = (v) => (v === null ? '—' : `${v.toFixed(1)}%`);
     const fmtPct2 = (v) => (v === null ? '—' : `${v.toFixed(2)}%`);
+    const subPer90 = perRate ? 'per 90' : '';
 
     if (entity === 'players') {
       const getMins = (p) => insNum(p._adv?.mins) ?? insNum(p.minutes) ?? 0;
-      const getApps = (p) => insNum(p._adv?.apps) ?? insNum(p.starts) ?? null;
+      const getApps = (p) => insNum(p._adv?.apps) ?? insNum(p.appearances) ?? insNum(p.starts) ?? null;
+      const getTeamPlayed = (p) => {
+        const advTeams = insightsStatsState.advData?.teams || {};
+        const tp = insNum(advTeams[String(+p.team_id)]?.attack?.played);
+        if (tp !== null && tp > 0) return tp;
+        const maxGw = insNum(insightsStatsState.advData?.max_gw);
+        return maxGw !== null && maxGw > 0 ? maxGw : null;
+      };
 
       if (category === 'attack') {
         const goalsOf = (p) => insNum(p._adv?.goals) ?? insNum(p.goals_scored);
@@ -7273,16 +7280,29 @@
         const shotsOf = (p) => insNum(p._adv?.shots);
         const sotOf = (p) => insNum(p._adv?.sot);
         return {
+          showFixtures: true,
           groups: null,
           defaultSort: 'goals',
           cols: [
-            { key: 'apps', label: 'APPS', val: (p) => getApps(p), fmt: (v) => (v === null ? '—' : String(Math.round(v))) },
-            { key: 'mins', label: 'MINS', val: (p) => getMins(p), fmt: (v) => (v === null ? '—' : String(Math.round(v))) },
-            { key: 'goals', label: 'GOALS', val: (p) => insScalePlayer(getMins(p), goalsOf(p), true), fmt: fmtIntOrRate },
-            { key: 'xg', label: 'XG', val: (p) => insScalePlayer(getMins(p), xgOf(p), true), fmt: fmtDec2 },
+            { key: 'mins', label: 'MINS', sub: '', val: (p) => getMins(p), fmt: (v) => (v === null ? '—' : String(Math.round(v))) },
+            { key: 'goals', label: 'GOALS', sub: subPer90, val: (p) => insScalePlayer(getMins(p), goalsOf(p), true), fmt: fmtIntOrRate },
+            {
+              key: 'apps',
+              label: 'APPS',
+              sub: '',
+              val: (p) => getApps(p),
+              fmt: (v, p) => {
+                if (v === null) return '—';
+                const a = Math.round(v);
+                const tp = p ? getTeamPlayed(p) : null;
+                return tp !== null ? `${a}/${Math.max(tp, a)}` : String(a);
+              },
+            },
+            { key: 'xg', label: 'XG', sub: subPer90, val: (p) => insScalePlayer(getMins(p), xgOf(p), true), fmt: fmtDec2 },
             {
               key: 'gvsxg',
               label: 'GOALS VS XG',
+              sub: subPer90,
               val: (p) => {
                 const g = goalsOf(p);
                 const xg = xgOf(p);
@@ -7291,11 +7311,12 @@
               },
               fmt: (v) => (v === null ? '—' : v.toFixed(2)),
             },
-            { key: 'shots', label: 'SHOTS', val: (p) => insScalePlayer(getMins(p), shotsOf(p), true), fmt: fmtIntOrRate },
-            { key: 'sot', label: 'SOT', val: (p) => insScalePlayer(getMins(p), sotOf(p), true), fmt: fmtIntOrRate },
+            { key: 'shots', label: 'SHOTS', sub: subPer90, val: (p) => insScalePlayer(getMins(p), shotsOf(p), true), fmt: fmtIntOrRate },
+            { key: 'sot', label: 'SOT', sub: subPer90, val: (p) => insScalePlayer(getMins(p), sotOf(p), true), fmt: fmtIntOrRate },
             {
               key: 'conv',
               label: 'CONV %',
+              sub: '',
               val: (p) => {
                 const g = goalsOf(p);
                 const sh = shotsOf(p);
@@ -7307,6 +7328,7 @@
             {
               key: 'xgps',
               label: 'XG PER SHOT',
+              sub: '',
               val: (p) => {
                 const xg = xgOf(p);
                 const sh = shotsOf(p);
@@ -7320,98 +7342,219 @@
       }
 
       if (category === 'defence') {
-        const flat = [
-          { key: 'apps', label: 'APPS', val: (p) => getApps(p), fmt: (v) => (v === null ? '—' : String(Math.round(v))) },
-          { key: 'mins', label: 'MINS', val: (p) => getMins(p), fmt: (v) => (v === null ? '—' : String(Math.round(v))) },
-          { key: 'tackles', label: 'TACKLES', val: (p) => insScalePlayer(getMins(p), insNum(p._adv?.tackles_won), true), fmt: fmtIntOrRate },
-          { key: 'ints', label: 'INTS', val: (p) => insScalePlayer(getMins(p), insNum(p._adv?.ints), true), fmt: fmtIntOrRate },
-          { key: 'pos_won', label: 'POS WON', val: (p) => insScalePlayer(getMins(p), insNum(p._adv?.pos_won), true), fmt: fmtIntOrRate },
-          { key: 'blocks', label: 'BLOCKS', val: (p) => insScalePlayer(getMins(p), insNum(p._adv?.blocks), true), fmt: fmtIntOrRate },
-          { key: 'clearances', label: 'CLEARANCES', val: (p) => insScalePlayer(getMins(p), insNum(p._adv?.clearances), true), fmt: fmtIntOrRate },
-        ];
-        const gdGroup = [
-          { key: 'gd_total', label: 'TOTAL', val: (p) => insScalePlayer(getMins(p), insNum(p._adv?.gd_total), true), fmt: fmtIntOrRate },
-          { key: 'gd_won', label: 'WON', val: (p) => insScalePlayer(getMins(p), insNum(p._adv?.gd_won), true), fmt: fmtIntOrRate },
-          {
-            key: 'gd_pct',
-            label: '%',
-            val: (p) => {
-              const t = insNum(p._adv?.gd_total);
-              const w = insNum(p._adv?.gd_won);
-              if (t === null || w === null || t <= 0) return null;
-              return (w / t) * 100;
-            },
-            fmt: fmtPct1,
-          },
-        ];
-        const adGroup = [
-          { key: 'ad_total', label: 'TOTAL', val: (p) => insScalePlayer(getMins(p), insNum(p._adv?.ad_total), true), fmt: fmtIntOrRate },
-          { key: 'ad_won', label: 'WON', val: (p) => insScalePlayer(getMins(p), insNum(p._adv?.ad_won), true), fmt: fmtIntOrRate },
-          {
-            key: 'ad_pct',
-            label: '%',
-            val: (p) => {
-              const t = insNum(p._adv?.ad_total);
-              const w = insNum(p._adv?.ad_won);
-              if (t === null || w === null || t <= 0) return null;
-              return (w / t) * 100;
-            },
-            fmt: fmtPct1,
-          },
-        ];
+        const dcActionsOf = (p) => {
+          const dca = insNum(p.dc_actions) ?? insNum(p.defensive_contribution);
+          if (dca !== null) return dca;
+          const tck = insNum(p._adv?.tackles) ?? insNum(p._adv?.tackles_won);
+          const cl = insNum(p._adv?.clearances);
+          const bl = insNum(p._adv?.blocks);
+          const it = insNum(p._adv?.ints);
+          if (tck !== null || cl !== null || bl !== null || it !== null) {
+            return (tck || 0) + (cl || 0) + (bl || 0) + (it || 0);
+          }
+          return null;
+        };
+        const tckOf = (p) => insNum(p.tackles) ?? insNum(p._adv?.tackles) ?? insNum(p._adv?.tackles_won);
+        const cbiOf = (p) => {
+          const cbi = insNum(p.clearances_blocks_interceptions);
+          if (cbi !== null) return cbi;
+          const cl = insNum(p._adv?.clearances);
+          const bl = insNum(p._adv?.blocks);
+          const it = insNum(p._adv?.ints);
+          if (cl === null && bl === null && it === null) return null;
+          return (cl || 0) + (bl || 0) + (it || 0);
+        };
+        const duelsOf = (p) => {
+          const gw = insNum(p._adv?.gd_won);
+          const aw = insNum(p._adv?.ad_won);
+          if (gw === null && aw === null) return null;
+          return (gw || 0) + (aw || 0);
+        };
         return {
-          defaultSort: 'tackles',
-          flat,
-          groups: [
-            { label: 'GROUND DUELS', cols: gdGroup },
-            { label: 'AERIAL DUELS', cols: adGroup },
+          showFixtures: false,
+          groups: null,
+          defaultSort: 'dc_hits',
+          cols: [
+            {
+              key: 'mins',
+              label: 'Mins',
+              sub: perRate ? 'per gm' : 'total',
+              val: (p) => {
+                const m = getMins(p);
+                if (!perRate) return m;
+                const a = getApps(p);
+                return a && a > 0 ? m / a : null;
+              },
+              fmt: (v) => (v === null ? '—' : perRate ? `${Math.round(v)}'` : String(Math.round(v))),
+            },
+            {
+              key: 'pts',
+              label: 'Pts',
+              sub: subPer90,
+              val: (p) => insScalePlayer(getMins(p), insNum(p.total_points), true),
+              fmt: fmtIntOrRate,
+            },
+            {
+              key: 'dc_hits',
+              label: 'DC Hits',
+              sub: '% of apps',
+              val: (p) => {
+                const h = insNum(p.dc_hits);
+                const a = getApps(p);
+                if (h === null || a === null || a <= 0) return null;
+                const pct = Math.round((h / a) * 100);
+                return pct + Math.min(99, h) * 0.001;
+              },
+              fmt: (v, p) => {
+                if (v === null || !p) return '—';
+                const h = insNum(p.dc_hits);
+                const a = getApps(p);
+                if (h === null || !a) return '—';
+                return `${Math.round(h)} (${Math.round((h / a) * 100)}%)`;
+              },
+            },
+            {
+              key: 'dc',
+              label: 'DC',
+              sub: subPer90,
+              val: (p) => insScalePlayer(getMins(p), dcActionsOf(p), true),
+              fmt: fmtIntOrRate,
+            },
+            {
+              key: 'cs',
+              label: 'CS',
+              sub: '',
+              val: (p) => insNum(p.clean_sheets),
+              fmt: (v) => (v === null ? '—' : String(Math.round(v))),
+            },
+            {
+              key: 'gc',
+              label: 'GC',
+              sub: subPer90,
+              val: (p) => insScalePlayer(getMins(p), insNum(p.goals_conceded) ?? insNum(p._adv?.gc), true),
+              fmt: fmtIntOrRate,
+            },
+            {
+              key: 'xgc',
+              label: 'xGC',
+              sub: subPer90,
+              val: (p) => insScalePlayer(getMins(p), insNum(p.expected_goals_conceded), true),
+              fmt: fmtDec2,
+            },
+            {
+              key: 'tck',
+              label: 'Tck',
+              sub: subPer90,
+              val: (p) => insScalePlayer(getMins(p), tckOf(p), true),
+              fmt: fmtIntOrRate,
+            },
+            {
+              key: 'cbi',
+              label: 'CBI',
+              sub: subPer90,
+              val: (p) => insScalePlayer(getMins(p), cbiOf(p), true),
+              fmt: fmtIntOrRate,
+            },
+            {
+              key: 'rec',
+              label: 'Rec',
+              sub: subPer90,
+              val: (p) => insScalePlayer(getMins(p), insNum(p.recoveries), true),
+              fmt: fmtIntOrRate,
+            },
+            {
+              key: 'duels',
+              label: 'Duels',
+              sub: subPer90,
+              val: (p) => insScalePlayer(getMins(p), duelsOf(p), true),
+              fmt: fmtIntOrRate,
+            },
+            {
+              key: 'aerials',
+              label: 'Aerials',
+              sub: subPer90,
+              val: (p) => insScalePlayer(getMins(p), insNum(p._adv?.ad_won), true),
+              fmt: fmtIntOrRate,
+            },
+            {
+              key: 'og',
+              label: 'OG',
+              sub: '',
+              val: (p) => insNum(p.own_goals) ?? 0,
+              fmt: (v) => (v === null ? '0' : String(Math.round(v))),
+            },
           ],
-          cols: [...flat, ...gdGroup, ...adGroup],
         };
       }
 
       // Goalkeeping
       return {
+        showFixtures: false,
         groups: null,
-        defaultSort: 'saves',
+        defaultSort: 'pts',
         cols: [
-          { key: 'apps', label: 'APPS', val: (p) => getApps(p), fmt: (v) => (v === null ? '—' : String(Math.round(v))) },
-          { key: 'mins', label: 'MINS', val: (p) => getMins(p), fmt: (v) => (v === null ? '—' : String(Math.round(v))) },
-          { key: 'gc', label: 'GOALS CONCEDED', val: (p) => insScalePlayer(getMins(p), insNum(p._adv?.gc) ?? insNum(p.goals_conceded), true), fmt: fmtIntOrRate },
-          { key: 'saves', label: 'SAVES MADE', val: (p) => insScalePlayer(getMins(p), insNum(p._adv?.saves) ?? insNum(p.saves), true), fmt: fmtIntOrRate },
           {
-            key: 'save_pct',
-            label: 'SAVE %',
-            val: (p) => {
-              const sv = insNum(p._adv?.saves) ?? insNum(p.saves);
-              const gc = insNum(p._adv?.gc) ?? insNum(p.goals_conceded);
-              if (sv === null || gc === null || sv + gc <= 0) return null;
-              return (sv / (sv + gc)) * 100;
-            },
-            fmt: fmtDec1,
+            key: 'pts',
+            label: 'Pts',
+            sub: subPer90,
+            val: (p) => insScalePlayer(getMins(p), insNum(p.total_points), true),
+            fmt: fmtIntOrRate,
           },
           {
-            key: 'xgot',
-            label: 'XGOT CONCEDED',
-            val: (p) => insScalePlayer(getMins(p), insNum(p._adv?.xgot_faced), true),
-            fmt: (v) => (v === null ? '—' : (perRate ? v.toFixed(2) : v.toFixed(1))),
+            key: 'saves',
+            label: 'Saves',
+            sub: subPer90,
+            val: (p) => insScalePlayer(getMins(p), insNum(p.saves) ?? insNum(p._adv?.saves), true),
+            fmt: fmtIntOrRate,
           },
           {
             key: 'gp',
-            label: 'GOALS PREVENTED',
+            label: 'xGOT − G',
+            sub: subPer90,
             val: (p) => insScalePlayer(getMins(p), insNum(p._adv?.goals_prevented), true),
-            fmt: (v) => (v === null ? '—' : (perRate ? v.toFixed(2) : v.toFixed(1))),
+            fmt: fmtSignedDec2,
           },
           {
-            key: 'gp_rate',
-            label: 'GP RATE',
-            val: (p) => {
-              const gc = insNum(p._adv?.gc) ?? insNum(p.goals_conceded);
-              const gp = insNum(p._adv?.goals_prevented);
-              if (gc === null || gp === null || gc <= 0) return null;
-              return 1 + gp / gc;
-            },
-            fmt: fmtDec1,
+            key: 'cs',
+            label: 'CS',
+            sub: '',
+            val: (p) => insNum(p.clean_sheets),
+            fmt: (v) => (v === null ? '—' : String(Math.round(v))),
+          },
+          {
+            key: 'gc',
+            label: 'GC',
+            sub: subPer90,
+            val: (p) => insScalePlayer(getMins(p), insNum(p.goals_conceded) ?? insNum(p._adv?.gc), true),
+            fmt: fmtIntOrRate,
+          },
+          {
+            key: 'xgc',
+            label: 'xGC',
+            sub: subPer90,
+            val: (p) => insScalePlayer(getMins(p), insNum(p.expected_goals_conceded), true),
+            fmt: fmtDec2,
+          },
+          {
+            key: 'xgot',
+            label: 'xGOT Fcd',
+            sub: subPer90,
+            val: (p) => insScalePlayer(getMins(p), insNum(p._adv?.xgot_faced), true),
+            fmt: fmtDec2,
+          },
+          {
+            key: 'ps',
+            label: 'PS',
+            sub: '',
+            val: (p) => insNum(p.penalties_saved),
+            fmt: (v) => (v === null ? '0' : String(Math.round(v))),
+          },
+          {
+            key: 'bonus',
+            label: 'Bonus',
+            sub: subPer90,
+            val: (p) => insScalePlayer(getMins(p), insNum(p.bonus), true),
+            fmt: fmtIntOrRate,
           },
         ],
       };
@@ -7657,6 +7800,7 @@
     if (entity === 'players') {
       filtered = playerRows.filter((p) => {
         if (category === 'goalkeeping' && p.position !== 'GK' && +p.element_type !== 1) return false;
+        if (category === 'defence' && (p.position === 'GK' || +p.element_type === 1)) return false;
         if (q) {
           const hay = [p.name, p.web_name, p.first_name, p.second_name, p.team_short, p.team].join(' ').toLowerCase();
           if (!hay.includes(q)) return false;
@@ -7710,13 +7854,17 @@
       return `<span class="vx-ins-sortarr is-on">${sortDir < 0 ? '↓' : '↑'}</span>`;
     };
 
+    const showFx = colCfg.showFixtures !== false;
     const renderTh = (c, rowSpan = 1) => {
       const sorted = insightsStatsState.sortKey === c.key;
+      const subHtml = c.sub ? `<span class="vx-ins-thsub">${vxEsc(c.sub)}</span>` : '';
       return `<th ${rowSpan > 1 ? `rowspan="${rowSpan}"` : ''} class="${sorted ? 'is-sorted' : ''}" aria-sort="${sorted ? (sortDir < 0 ? 'descending' : 'ascending') : 'none'}">
-        <button type="button" class="vx-ins-sortbtn" data-ins-sort="${vxEsc(c.key)}">${vxEsc(c.label)} ${arrowFor(c.key)}</button>
+        <button type="button" class="vx-ins-sortbtn" data-ins-sort="${vxEsc(c.key)}"><span class="vx-ins-thstack"><span class="vx-ins-thmain">${vxEsc(c.label)}</span>${subHtml}</span>${arrowFor(c.key)}</button>
       </th>`;
     };
 
+    const fxThHtml = showFx ? '<th class="vx-ins-fxcol">NEXT FIXTURES</th>' : '';
+    const fxGroupThHtml = showFx ? '<th rowspan="2" class="vx-ins-fxcol">NEXT FIXTURES</th>' : '';
     let theadHtml = '';
     if (colCfg.groups) {
       const row1Flat = colCfg.flat.map((c) => renderTh(c, 2)).join('');
@@ -7726,8 +7874,8 @@
       const row2Sub = colCfg.groups.flatMap((g) => g.cols).map((c) => renderTh(c, 1)).join('');
       theadHtml = `
         <tr>
-          <th rowspan="2" class="vx-ins-namecol ${insightsStatsState.sortKey === 'name' ? 'is-sorted' : ''}"><button type="button" class="vx-ins-sortbtn" data-ins-sort="name">NAME ${arrowFor('name')}</button></th>
-          <th rowspan="2" class="vx-ins-fxcol">NEXT FIXTURES</th>
+          <th rowspan="2" class="vx-ins-namecol ${insightsStatsState.sortKey === 'name' ? 'is-sorted' : ''}"><button type="button" class="vx-ins-sortbtn" data-ins-sort="name"><span class="vx-ins-thstack"><span class="vx-ins-thmain">NAME</span></span>${arrowFor('name')}</button></th>
+          ${fxGroupThHtml}
           ${row1Flat}${row1Groups}
         </tr>
         <tr class="vx-ins-subrow">${row2Sub}</tr>
@@ -7735,8 +7883,8 @@
     } else {
       theadHtml = `
         <tr>
-          <th class="vx-ins-namecol ${insightsStatsState.sortKey === 'name' ? 'is-sorted' : ''}"><button type="button" class="vx-ins-sortbtn" data-ins-sort="name">NAME ${arrowFor('name')}</button></th>
-          <th class="vx-ins-fxcol">NEXT FIXTURES</th>
+          <th class="vx-ins-namecol ${insightsStatsState.sortKey === 'name' ? 'is-sorted' : ''}"><button type="button" class="vx-ins-sortbtn" data-ins-sort="name"><span class="vx-ins-thstack"><span class="vx-ins-thmain">NAME</span></span>${arrowFor('name')}</button></th>
+          ${fxThHtml}
           ${colCfg.cols.map((c) => renderTh(c, 1)).join('')}
         </tr>
       `;
@@ -7748,6 +7896,7 @@
     const stFn = typeof window.vxStatusIcon === 'function' ? window.vxStatusIcon : () => '';
 
     const vsObj = _vxStatsObj();
+    const emptyColSpan = colCfg.cols.length + 1 + (showFx ? 1 : 0);
     const isLoadingInitial = !shown.length && (
       (entity === 'players' && !playerRows.length && Boolean(insStatsPromise || vsObj?.loading || window._vxPlayerStatsPromise || insightsStatsState.advPromise)) ||
       (entity === 'teams' && !teamRows.length && Boolean(insTeamPromise || insightsStatsState.advPromise))
@@ -7768,17 +7917,18 @@
                 const raw = c.val(item);
                 const sorted = insightsStatsState.sortKey === c.key;
                 let cls = sorted ? 'is-sorted' : '';
-                if (c.key === 'gvsxg' && raw !== null) {
+                if ((c.key === 'gvsxg' || c.key === 'gp') && raw !== null) {
                   if (raw > 0.005) cls += ' is-pos';
                   else if (raw < -0.005) cls += ' is-neg';
                 }
-                return `<td class="${cls}">${vxEsc(c.fmt(raw))}</td>`;
+                return `<td class="${cls}">${vxEsc(c.fmt(raw, item))}</td>`;
               })
               .join('');
 
             if (entity === 'players') {
               const clubTag = badgeFn(item);
               const statusHtml = stFn(item, 'is-inline');
+              const fxTd = showFx ? `<td class="vx-fixtures vx-ins-fxcol">${fixFn(item)}</td>` : '';
               return `<tr>
                 <td class="vx-player vx-ins-namecol">
                   <button type="button" class="vx-person vx-ins-person" data-ins-pid="${item.id}">
@@ -7789,12 +7939,13 @@
                     </span>
                   </button>
                 </td>
-                <td class="vx-fixtures vx-ins-fxcol">${fixFn(item)}</td>
+                ${fxTd}
                 ${cells}
               </tr>`;
             }
 
             const clubBadge = badgeFn({ team_id: item.id, team_short: item.team_short });
+            const fxTd = showFx ? `<td class="vx-fixtures vx-ins-fxcol">${fixFn({ team_id: item.id })}</td>` : '';
             return `<tr>
               <td class="vx-player vx-ins-namecol">
                 <button type="button" class="vx-person vx-ins-person vx-ins-teamrow" data-ins-tid="${item.id}">
@@ -7805,53 +7956,41 @@
                   </span>
                 </button>
               </td>
-              <td class="vx-fixtures vx-ins-fxcol">${fixFn({ team_id: item.id })}</td>
+              ${fxTd}
               ${cells}
             </tr>`;
           })
           .join('')
       : isLoadingInitial
-        ? `<tr><td colspan="${colCfg.cols.length + 2}" class="vx-ins-empty">Loading ${entity} statistics…</td></tr>`
+        ? `<tr><td colspan="${emptyColSpan}" class="vx-ins-empty">Loading ${entity} statistics…</td></tr>`
         : unavailableMsg
-          ? `<tr><td colspan="${colCfg.cols.length + 2}" class="vx-ins-empty">${vxEsc(unavailableMsg)} <button type="button" class="vx-ins-resetbtn" id="vxInsRetryBtn">Retry</button></td></tr>`
-          : `<tr><td colspan="${colCfg.cols.length + 2}" class="vx-ins-empty">No ${entity} match your search or filter. <button type="button" class="vx-ins-resetbtn" id="vxInsEmptyReset">Reset</button></td></tr>`;
+          ? `<tr><td colspan="${emptyColSpan}" class="vx-ins-empty">${vxEsc(unavailableMsg)} <button type="button" class="vx-ins-resetbtn" id="vxInsRetryBtn">Retry</button></td></tr>`
+          : `<tr><td colspan="${emptyColSpan}" class="vx-ins-empty">No ${entity} match your search or filter. <button type="button" class="vx-ins-resetbtn" id="vxInsEmptyReset">Reset</button></td></tr>`;
 
     const rateLabel = entity === 'teams' ? 'Per Match' : 'Per 90';
-    const dMin = Math.min(insightsStatsState.draftMin, insightsStatsState.draftMax);
-    const dMax = Math.max(insightsStatsState.draftMin, insightsStatsState.draftMax);
+    const dMin = Math.min(insightsStatsState.minMins, insightsStatsState.maxMins);
+    const dMax = Math.max(insightsStatsState.minMins, insightsStatsState.maxMins);
     const minPct = maxSeasonMins > 0 ? (dMin / maxSeasonMins) * 100 : 0;
     const maxPct = maxSeasonMins > 0 ? (dMax / maxSeasonMins) * 100 : 100;
 
-    const filterDrawerHtml =
+    const inlineFilterHtml =
       entity === 'players' && insightsStatsState.filterOpen
-        ? `<div class="vx-ins-backdrop" id="vxInsFilterBackdrop"></div>
-           <aside class="vx-ins-drawer" id="vxInsFilterDrawer" role="dialog" aria-modal="true" aria-label="Filter players by minutes played">
-             <div class="vx-ins-drawer-head">
-               <h3>Filter Players</h3>
-               <button type="button" class="vx-ins-drawer-close" id="vxInsDrawerClose" aria-label="Close filter">✕</button>
-             </div>
-             <div class="vx-ins-drawer-body">
-               <div class="vx-ins-range-hdr">
-                 <span>Minutes Played</span>
-                 <strong id="vxInsRangeLabel">mins played: ${dMin} - ${dMax}</strong>
-               </div>
-               <div class="vx-ins-rangeslider">
-                 <div class="vx-ins-range-track">
-                   <div class="vx-ins-range-fill" id="vxInsRangeFill" style="left:${minPct.toFixed(1)}%;width:${Math.max(0, maxPct - minPct).toFixed(1)}%"></div>
-                 </div>
-                 <input type="range" id="vxInsSliderMin" min="0" max="${maxSeasonMins}" step="10" value="${dMin}" aria-label="Minimum minutes played">
-                 <input type="range" id="vxInsSliderMax" min="0" max="${maxSeasonMins}" step="10" value="${dMax}" aria-label="Maximum minutes played">
-               </div>
-               <div class="vx-ins-range-nums">
-                 <label>Min <input type="number" id="vxInsNumMin" min="0" max="${maxSeasonMins}" value="${dMin}"></label>
-                 <label>Max <input type="number" id="vxInsNumMax" min="0" max="${maxSeasonMins}" value="${dMax}"></label>
+        ? `<div class="vx-ins-inline-filter" id="vxInsInlineFilter" role="region" aria-label="Filter players by minutes played">
+             <div class="vx-ins-inline-head">
+               <span class="vx-ins-inline-title" id="vxInsRangeLabel">MINS PLAYED: ${dMin} - ${dMax}</span>
+               <div class="vx-ins-inline-actions">
+                 <button type="button" class="vx-ins-inline-reset" id="vxInsDrawerReset"${insightsStatsState.minsActive ? '' : ' hidden'}>Reset</button>
+                 <button type="button" class="vx-ins-inline-close" id="vxInsDrawerClose" aria-label="Close minutes filter">✕</button>
                </div>
              </div>
-             <div class="vx-ins-drawer-foot">
-               <button type="button" class="vx-ins-btn-sec" id="vxInsDrawerReset">Reset</button>
-               <button type="button" class="vx-ins-btn-pri" id="vxInsDrawerSave">Save</button>
+             <div class="vx-ins-rangeslider vx-ins-rangeslider--purple">
+               <div class="vx-ins-range-track">
+                 <div class="vx-ins-range-fill" id="vxInsRangeFill" style="left:${minPct.toFixed(1)}%;width:${Math.max(0, maxPct - minPct).toFixed(1)}%"></div>
+               </div>
+               <input type="range" id="vxInsSliderMin" min="0" max="${maxSeasonMins}" step="10" value="${dMin}" aria-label="Minimum minutes played" style="z-index:${dMin > maxSeasonMins * 0.85 ? 5 : 3}">
+               <input type="range" id="vxInsSliderMax" min="0" max="${maxSeasonMins}" step="10" value="${dMax}" aria-label="Maximum minutes played" style="z-index:4">
              </div>
-           </aside>`
+           </div>`
         : '';
 
     const catOptions =
@@ -7868,7 +8007,7 @@
 
     const minsChipHtml =
       entity === 'players' && insightsStatsState.minsActive
-        ? `<span class="vx-ins-minchip">mins played: ${insightsStatsState.minMins} - ${insightsStatsState.maxMins}<button type="button" id="vxInsClearMins" aria-label="Clear minutes filter">✕</button></span>`
+        ? `<span class="vx-ins-minchip">mins played: ${dMin} - ${dMax}<button type="button" id="vxInsClearMins" aria-label="Clear minutes filter">✕</button></span>`
         : '';
 
     const attackNoteHtml =
@@ -7908,8 +8047,10 @@
           </div>
         </div>
 
-        <div class="vx-ins-scroll" tabindex="0" aria-label="Scrollable insights statistics">
-          <table class="vx-table vx-ins-table">
+        <div id="vxInsInlineFilterSlot"></div>
+
+        <div class="vx-ins-scroll" tabindex="0" aria-label="Insights statistics table">
+          <table class="vx-table vx-ins-table vx-ins-cat-${vxEsc(entity)}-${vxEsc(category)}">
             <thead id="vxInsThead"></thead>
             <tbody id="vxInsTbody"></tbody>
           </table>
@@ -7927,10 +8068,14 @@
           <button type="button" class="vx-btn" id="vxInsPrev">‹ Prev</button>
           <button type="button" class="vx-btn" id="vxInsNext">Next ›</button>
         </div>
-        <div id="vxInsDrawerSlot"></div>
       `;
       wrap._vxInsBuilt = true;
       bindInsightsStatsEvents(wrap);
+    }
+
+    const tblEl = wrap.querySelector('.vx-ins-table');
+    if (tblEl) {
+      tblEl.className = `vx-table vx-ins-table vx-ins-cat-${entity}-${category}`;
     }
 
     wrap.querySelectorAll('[data-ins-entity]').forEach((btn) => {
@@ -7965,7 +8110,8 @@
     const filterBtn = wrap.querySelector('#vxInsFilterBtn');
     if (filterBtn) {
       filterBtn.hidden = entity !== 'players';
-      filterBtn.classList.toggle('is-active', Boolean(insightsStatsState.minsActive));
+      filterBtn.classList.toggle('is-active', Boolean(insightsStatsState.minsActive || insightsStatsState.filterOpen));
+      filterBtn.setAttribute('aria-expanded', String(Boolean(insightsStatsState.filterOpen)));
     }
 
     const metaSlot = wrap.querySelector('#vxInsMetaSlot');
@@ -7987,15 +8133,30 @@
     const nextBtn = wrap.querySelector('#vxInsNext');
     if (nextBtn) nextBtn.disabled = insightsStatsState.page >= pages - 1;
 
-    const drawerSlot = wrap.querySelector('#vxInsDrawerSlot');
-    if (drawerSlot) {
-      const drawerActive = Boolean(entity === 'players' && insightsStatsState.filterOpen);
-      const hasOpenDrawer = Boolean(drawerSlot.querySelector('#vxInsFilterDrawer'));
-      if (!drawerActive) {
-        if (hasOpenDrawer) drawerSlot.innerHTML = '';
-      } else if (!hasOpenDrawer || Number(drawerSlot.dataset.maxMins || 0) !== maxSeasonMins) {
-        drawerSlot.dataset.maxMins = String(maxSeasonMins);
-        drawerSlot.innerHTML = filterDrawerHtml;
+    const filterSlot = wrap.querySelector('#vxInsInlineFilterSlot');
+    if (filterSlot) {
+      const filterWanted = Boolean(entity === 'players' && insightsStatsState.filterOpen);
+      const hasInlineFilter = Boolean(filterSlot.querySelector('#vxInsInlineFilter'));
+      if (!filterWanted) {
+        if (hasInlineFilter) filterSlot.innerHTML = '';
+      } else if (!hasInlineFilter || Number(filterSlot.dataset.maxMins || 0) !== maxSeasonMins) {
+        filterSlot.dataset.maxMins = String(maxSeasonMins);
+        filterSlot.innerHTML = inlineFilterHtml;
+      } else {
+        const lbl = filterSlot.querySelector('#vxInsRangeLabel');
+        if (lbl) lbl.textContent = `MINS PLAYED: ${dMin} - ${dMax}`;
+        const fill = filterSlot.querySelector('#vxInsRangeFill');
+        if (fill) {
+          fill.style.left = `${minPct.toFixed(1)}%`;
+          fill.style.width = `${Math.max(0, maxPct - minPct).toFixed(1)}%`;
+        }
+        const rst = filterSlot.querySelector('#vxInsDrawerReset');
+        if (rst) rst.hidden = !insightsStatsState.minsActive;
+        const sMin = filterSlot.querySelector('#vxInsSliderMin');
+        const sMax = filterSlot.querySelector('#vxInsSliderMax');
+        if (sMin && document.activeElement !== sMin) sMin.value = String(dMin);
+        if (sMax && document.activeElement !== sMax) sMax.value = String(dMax);
+        if (sMin) sMin.style.zIndex = dMin > maxSeasonMins * 0.85 ? '5' : '3';
       }
     }
   }
@@ -8006,25 +8167,15 @@
 
     const getMaxMins = () => Number(insightsStatsState.maxSeasonMins) || 1440;
 
-    const syncDrawerUi = () => {
+    const applyInlineRange = (lo, hi) => {
       const maxSeasonMins = getMaxMins();
-      const a = Math.max(0, Math.min(maxSeasonMins, Number(insightsStatsState.draftMin) || 0));
-      const b = Math.max(0, Math.min(maxSeasonMins, Number(insightsStatsState.draftMax) || 0));
-      const lo = Math.min(a, b);
-      const hi = Math.max(a, b);
-      const lbl = wrap.querySelector('#vxInsRangeLabel');
-      if (lbl) lbl.textContent = `mins played: ${lo} - ${hi}`;
-      const fill = wrap.querySelector('#vxInsRangeFill');
-      if (fill) {
-        const lp = maxSeasonMins > 0 ? (lo / maxSeasonMins) * 100 : 0;
-        const hp = maxSeasonMins > 0 ? (hi / maxSeasonMins) * 100 : 100;
-        fill.style.left = `${lp.toFixed(1)}%`;
-        fill.style.width = `${Math.max(0, hp - lp).toFixed(1)}%`;
-      }
-      const nMin = wrap.querySelector('#vxInsNumMin');
-      const nMax = wrap.querySelector('#vxInsNumMax');
-      if (nMin && document.activeElement !== nMin) nMin.value = String(lo);
-      if (nMax && document.activeElement !== nMax) nMax.value = String(hi);
+      insightsStatsState.minMins = lo;
+      insightsStatsState.maxMins = hi;
+      insightsStatsState.draftMin = lo;
+      insightsStatsState.draftMax = hi;
+      insightsStatsState.minsActive = lo > 0 || hi < maxSeasonMins;
+      insightsStatsState.page = 0;
+      renderInsightsStatsPanel();
     };
 
     wrap.addEventListener('click', async (e) => {
@@ -8056,9 +8207,13 @@
 
       if (t.closest('#vxInsFilterBtn')) {
         const maxSeasonMins = getMaxMins();
-        insightsStatsState.draftMin = insightsStatsState.minsActive ? insightsStatsState.minMins : 0;
-        insightsStatsState.draftMax = insightsStatsState.minsActive ? insightsStatsState.maxMins : maxSeasonMins;
-        insightsStatsState.filterOpen = true;
+        if (!insightsStatsState.minsActive) {
+          insightsStatsState.minMins = 0;
+          insightsStatsState.maxMins = maxSeasonMins;
+        }
+        insightsStatsState.draftMin = insightsStatsState.minMins;
+        insightsStatsState.draftMax = insightsStatsState.maxMins;
+        insightsStatsState.filterOpen = !insightsStatsState.filterOpen;
         renderInsightsStatsPanel();
         return;
       }
@@ -8126,27 +8281,21 @@
       }
 
       if (t.closest('#vxInsClearMins')) {
-        insightsStatsState.minsActive = false;
-        insightsStatsState.minMins = 0;
-        insightsStatsState.maxMins = getMaxMins();
-        insightsStatsState.page = 0;
-        renderInsightsStatsPanel();
+        const maxSeasonMins = getMaxMins();
+        applyInlineRange(0, maxSeasonMins);
         return;
       }
 
       if (t.closest('#vxInsEmptyReset')) {
+        const maxSeasonMins = getMaxMins();
         insightsStatsState.q = '';
-        insightsStatsState.minsActive = false;
-        insightsStatsState.minMins = 0;
-        insightsStatsState.maxMins = getMaxMins();
-        insightsStatsState.page = 0;
         const searchEl = wrap.querySelector('#vxInsSearch');
         if (searchEl) searchEl.value = '';
-        renderInsightsStatsPanel();
+        applyInlineRange(0, maxSeasonMins);
         return;
       }
 
-      if (t.closest('#vxInsFilterBackdrop') || t.closest('#vxInsDrawerClose')) {
+      if (t.closest('#vxInsDrawerClose')) {
         insightsStatsState.filterOpen = false;
         renderInsightsStatsPanel();
         return;
@@ -8154,27 +8303,7 @@
 
       if (t.closest('#vxInsDrawerReset')) {
         const maxSeasonMins = getMaxMins();
-        insightsStatsState.minsActive = false;
-        insightsStatsState.minMins = 0;
-        insightsStatsState.maxMins = maxSeasonMins;
-        insightsStatsState.draftMin = 0;
-        insightsStatsState.draftMax = maxSeasonMins;
-        insightsStatsState.filterOpen = false;
-        insightsStatsState.page = 0;
-        renderInsightsStatsPanel();
-        return;
-      }
-
-      if (t.closest('#vxInsDrawerSave')) {
-        const maxSeasonMins = getMaxMins();
-        const a = Math.max(0, Math.min(maxSeasonMins, Number(insightsStatsState.draftMin) || 0));
-        const b = Math.max(0, Math.min(maxSeasonMins, Number(insightsStatsState.draftMax) || 0));
-        insightsStatsState.minMins = Math.min(a, b);
-        insightsStatsState.maxMins = Math.max(a, b);
-        insightsStatsState.minsActive = insightsStatsState.minMins > 0 || insightsStatsState.maxMins < maxSeasonMins;
-        insightsStatsState.filterOpen = false;
-        insightsStatsState.page = 0;
-        renderInsightsStatsPanel();
+        applyInlineRange(0, maxSeasonMins);
         return;
       }
 
@@ -8266,25 +8395,15 @@
       const sMax = wrap.querySelector('#vxInsSliderMax');
 
       if (t.id === 'vxInsSliderMin') {
-        const v = Number(t.value);
-        insightsStatsState.draftMin = Math.min(v, Number(sMax?.value ?? maxSeasonMins));
-        t.value = String(insightsStatsState.draftMin);
-        syncDrawerUi();
+        const curMax = Math.max(0, Math.min(maxSeasonMins, Number(sMax?.value ?? maxSeasonMins)));
+        const lo = Math.max(0, Math.min(Number(t.value) || 0, curMax));
+        t.value = String(lo);
+        applyInlineRange(lo, curMax);
       } else if (t.id === 'vxInsSliderMax') {
-        const v = Number(t.value);
-        insightsStatsState.draftMax = Math.max(v, Number(sMin?.value ?? 0));
-        t.value = String(insightsStatsState.draftMax);
-        syncDrawerUi();
-      } else if (t.id === 'vxInsNumMin') {
-        const v = Math.max(0, Math.min(maxSeasonMins, Number(t.value) || 0));
-        insightsStatsState.draftMin = v;
-        if (sMin) sMin.value = String(Math.min(v, Number(sMax?.value ?? maxSeasonMins)));
-        syncDrawerUi();
-      } else if (t.id === 'vxInsNumMax') {
-        const v = Math.max(0, Math.min(maxSeasonMins, Number(t.value) || 0));
-        insightsStatsState.draftMax = v;
-        if (sMax) sMax.value = String(Math.max(v, Number(sMin?.value ?? 0)));
-        syncDrawerUi();
+        const curMin = Math.max(0, Math.min(maxSeasonMins, Number(sMin?.value ?? 0)));
+        const hi = Math.min(maxSeasonMins, Math.max(Number(t.value) || 0, curMin));
+        t.value = String(hi);
+        applyInlineRange(curMin, hi);
       }
     });
   }

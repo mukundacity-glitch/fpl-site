@@ -1690,7 +1690,7 @@ def enrich_actuals(p, raw, records):
     def aggregate(key):
         vals=[stat_number(r['stats'].get(key)) for r in active]
         return sum(vals) if covered and all(v is not None for v in vals) else None
-    keys=('minutes','starts','goals_scored','assists','clean_sheets','goals_conceded','saves','penalties_saved','penalties_missed','bonus','bps','yellow_cards','red_cards','expected_goals','expected_assists','expected_goal_involvements','expected_goals_conceded','tackles','recoveries','clearances_blocks_interceptions')
+    keys=('minutes','starts','goals_scored','assists','clean_sheets','goals_conceded','saves','penalties_saved','penalties_missed','own_goals','bonus','bps','yellow_cards','red_cards','expected_goals','expected_assists','expected_goal_involvements','expected_goals_conceded','tackles','recoveries','clearances_blocks_interceptions')
     for k in keys:
         v=raw.get(k)
         if v is None or v=='':
