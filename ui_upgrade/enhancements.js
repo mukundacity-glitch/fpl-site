@@ -239,6 +239,9 @@
         }
       }
     }
+    if (typeof syncPlayerForecastControls === 'function') {
+      syncPlayerForecastControls(activeId);
+    }
   }
 
   /* 5. Mobile Bottom Dock (< 1024px) */
@@ -4559,9 +4562,54 @@
       return `<img class="vx-mp-clublogo" src="${vxEsc(src)}" alt="${vxEsc(p?.team_short || '')}" loading="lazy">`;
     }
 
-    function buildColumnDefs(w, mp, gws11) {
+    const LAST6_COLORS = [
+      '#0EA5E9', '#10B981', '#F59E0B', '#EC4899', '#8B5CF6',
+      '#EF4444', '#06B6D4', '#84CC16', '#F97316', '#6366F1',
+    ];
+
+    function getLast6Points(p) {
+      const hist = Array.isArray(p?.recent_history) ? [...p.recent_history] : [];
+      if (!hist.length) return [];
+      hist.sort((a, b) => (Number(a?.gw) || 0) - (Number(b?.gw) || 0));
+      return hist.slice(-6).map(h => {
+        const pts = num(h?.points ?? h?.total_points);
+        return pts !== null ? Math.round(pts) : 0;
+      });
+    }
+
+    function renderLast6Sparkline(pts, rowIdx) {
+      if (!pts.length) return '<span class="vx-mp-l6-empty">—</span>';
+      const color = LAST6_COLORS[Math.abs(Number(rowIdx) || 0) % LAST6_COLORS.length];
+      const W = 92;
+      const H = 20;
+      const padX = 5;
+      const padY = 3.5;
+      const minV = Math.min(0, ...pts);
+      const maxV = Math.max(2, ...pts);
+      const span = Math.max(1, maxV - minV);
+      const coords = pts.map((v, i) => {
+        const x = pts.length === 1
+          ? W / 2
+          : padX + (i / (pts.length - 1)) * (W - padX * 2);
+        const y = H - padY - ((v - minV) / span) * (H - padY * 2);
+        return [Number(x.toFixed(1)), Number(y.toFixed(1))];
+      });
+      const poly = coords.map(([x, y]) => `${x},${y}`).join(' ');
+      const dots = coords.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.9" fill="${color}"/>`).join('');
+      const nums = pts.map(v => `<span>${v}</span>`).join('<i aria-hidden="true">·</i>');
+      const sum = pts.reduce((a, b) => a + b, 0);
+      return `<div class="vx-mp-l6" title="Last ${pts.length} GWs: ${pts.join(', ')} (Total ${sum} pts)">
+        <svg class="vx-mp-l6-svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true">
+          ${coords.length > 1 ? `<polyline fill="none" stroke="${color}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" points="${poly}"/>` : ''}
+          ${dots}
+        </svg>
+        <div class="vx-mp-l6-pts">${nums}</div>
+      </div>`;
+    }
+
+    function buildColumnDefs(w, mp, gws7) {
       const rateTag = ui.mode === 'per90' ? '/90' : '';
-      const horizonCount = (mp?.weeks || []).length || 11;
+      const horizonCount = (mp?.weeks || []).length || 10;
       const baseCols = {
         next_xp: {
           label: 'xPts',
@@ -4572,8 +4620,17 @@
         fx_avg: {
           label: 'Avg',
           sub: 'xPts',
-          val: p => getAvgGwXpts(p, gws11),
+          val: p => getAvgGwXpts(p, gws7),
           fmt: (_p, v) => `<span class="vx-mp-pill ${getXptsBadgeClass(v)}">${v !== null ? v.toFixed(1) : '—'}</span>`,
+        },
+        last6: {
+          label: 'Last 6',
+          sub: 'Pts',
+          val: p => {
+            const pts = getLast6Points(p);
+            return pts.length ? pts.reduce((a, b) => a + b, 0) : null;
+          },
+          fmt: (p, _v, rowIdx = 0) => renderLast6Sparkline(getLast6Points(p), rowIdx),
         },
         total_xpts: {
           label: 'Total xPts',
@@ -4832,8 +4889,9 @@
         return true;
       });
 
-      const gws11 = (mp.weeks || []).slice(w.i, w.i + 11).map(x => x.gw);
-      const { baseCols, extraCols } = buildColumnDefs(w, mp, gws11);
+      const gws7 = (mp.weeks || []).slice(w.i, w.i + 7).map(x => x.gw);
+      const { baseCols, extraCols } = buildColumnDefs(w, mp, gws7);
+      const showLast6AfterAvg = ui.view === 'Overview';
       const isGwSort = typeof ui.sortKey === 'string' && ui.sortKey.startsWith('gw:');
       if (!isGwSort && !baseCols[ui.sortKey] && ui.sortKey !== 'name') {
         ui.sortKey = 'fx_avg';
@@ -4910,15 +4968,16 @@
               ${clubLogoMarkup(p)}
             </div>
           </td>
-          ${gws11.map(gw => renderGwFixtureCell(p, gw, st, ui.sortKey === `gw:${gw}`)).join('')}
+          ${gws7.map(gw => renderGwFixtureCell(p, gw, st, ui.sortKey === `gw:${gw}`)).join('')}
           ${extraCols.map(ck => {
             const def = baseCols[ck];
             const v = def ? def.val(p) : null;
-            return `<td class="${ui.sortKey === ck ? 'vx-sorted' : ''}">${def ? def.fmt(p, v) : '—'}</td>`;
+            return `<td class="${ui.sortKey === ck ? 'vx-sorted' : ''}">${def ? def.fmt(p, v, idx) : '—'}</td>`;
           }).join('')}
-          <td class="vx-mp-statcell ${ui.sortKey === 'fx_avg' ? 'vx-sorted' : ''}">${baseCols.fx_avg.fmt(p, avgVal)}</td>
+          <td class="vx-mp-statcell ${ui.sortKey === 'fx_avg' ? 'vx-sorted' : ''}">${baseCols.fx_avg.fmt(p, avgVal, idx)}</td>
+          ${showLast6AfterAvg ? `<td class="vx-mp-l6cell ${ui.sortKey === 'last6' ? 'vx-sorted' : ''}">${baseCols.last6.fmt(p, null, idx)}</td>` : ''}
         </tr>`;
-      }).join('') || `<tr><td colspan="${2 + gws11.length + extraCols.length}" class="tiny" style="padding:18px;text-align:center">No matching players. Try resetting filters.</td></tr>`;
+      }).join('') || `<tr><td colspan="${2 + gws7.length + extraCols.length + (showLast6AfterAvg ? 1 : 0)}" class="tiny" style="padding:18px;text-align:center">No matching players. Try resetting filters.</td></tr>`;
 
       const viewGroups = [
         { label: 'Players', items: ['Overview', 'Attack', 'Defence', 'Goalkeeping', 'Value'] },
@@ -4995,21 +5054,22 @@
           </div>
 
           <div class="vx-mp-scroll" tabindex="0" aria-label="Plan player market table">
-            <table class="vx-mp-table">
+            <table class="vx-mp-table ${showLast6AfterAvg ? 'is-overview' : ''}">
               <thead>
                 <tr class="vx-mp-hgroup">
                   ${thSingle('name', 'Player', '', 'vx-mp-th-player')}
-                  <th colspan="${Math.max(1, gws11.length)}" scope="colgroup" class="vx-mp-th-fxgroup ${ui.sortKey === 'fx_avg' ? 'vx-sorted' : ''}">
+                  <th colspan="${Math.max(1, gws7.length)}" scope="colgroup" class="vx-mp-th-fxgroup ${ui.sortKey === 'fx_avg' ? 'vx-sorted' : ''}">
                     <button type="button" class="vx-sort-fx" data-vx-mp-sort="fx_avg" title="Toggle Avg xPts sort (High ↔ Low)">
-                      <span>Next ${gws11.length} Fixtures (xPts)</span>
+                      <span>Next ${gws7.length} Fixtures (xPts)</span>
                       <span class="vx-fx-arrow">${vxEsc(fxArrowLabel)}</span>
                     </button>
                   </th>
                   ${extraCols.map(ck => thSingle(ck, baseCols[ck].label, baseCols[ck].sub)).join('')}
                   ${thSingle('fx_avg', 'Avg', 'xPts', 'vx-mp-th-stat')}
+                  ${showLast6AfterAvg ? thSingle('last6', 'Last 6', 'Pts', 'vx-mp-th-last6') : ''}
                 </tr>
                 <tr class="vx-mp-hcols">
-                  ${gws11.map(gw => {
+                  ${gws7.map(gw => {
                     const gk = `gw:${gw}`;
                     const active = ui.sortKey === gk;
                     return `<th scope="col" class="vx-mp-th-gw ${active ? 'vx-sorted' : ''}" aria-sort="${active ? (ui.sortDir < 0 ? 'descending' : 'ascending') : 'none'}"><button type="button" class="vx-sort vx-sort-gw" data-vx-mp-sort="${vxEsc(gk)}" title="Sort GW${vxEsc(gw)} projected xPts"><span>GW${vxEsc(gw)}${arrowGlyph(gk)}</span></button></th>`;
@@ -5735,7 +5795,641 @@
     upgradeMoreMenuDrawer();
   }
 
-  /* 15. Live Data Bootstrap */
+  /* 15. Top-Right Player Forecast View (8-GW Forecast Table) */
+  const forecastState = {
+    open: false,
+    loading: false,
+    error: '',
+    q: '',
+    metric: 'xpts',
+    pos: 'ALL',
+    team: 'ALL',
+    myTeam: false,
+    filtersOpen: false,
+    customOpen: false,
+    minMins: '',
+    maxPrice: '',
+    maxOwn: '',
+    availOnly: false,
+    hiddenGws: new Set(),
+    showFdr: true,
+    sortKey: 'gw:0',
+    sortDir: -1,
+    page: 0,
+    pageSize: 25,
+  };
+
+  function ensurePlayerForecastBtn() {
+    let btn = document.getElementById('vxPlayerForecastBtn');
+    const actions = document.querySelector('header.top .topActions');
+    const themeSw = document.getElementById('themeSw');
+    if (!btn && actions) {
+      btn = document.createElement('button');
+      btn.type = 'button';
+      btn.id = 'vxPlayerForecastBtn';
+      btn.hidden = true;
+      btn.setAttribute('aria-label', 'Open Player Forecast');
+      btn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"/><path d="M17 7h4v4"/></svg><span>Player Forecast</span>`;
+      if (themeSw && themeSw.parentNode === actions) {
+        actions.insertBefore(btn, themeSw);
+      } else {
+        actions.appendChild(btn);
+      }
+      btn.addEventListener('click', () => {
+        forecastState.open = !forecastState.open;
+        forecastState.filtersOpen = false;
+        forecastState.customOpen = false;
+        if (forecastState.open) {
+          ensurePlayerForecastData();
+        }
+        syncPlayerForecastControls(getActiveTabId());
+        renderPlayerForecastPanel();
+      });
+    }
+    return btn;
+  }
+
+  function syncPlayerForecastControls(activeId) {
+    const btn = ensurePlayerForecastBtn();
+    const isPlayers = activeId === 'players';
+    if (btn) {
+      btn.hidden = !isPlayers;
+      btn.classList.toggle('is-active', isPlayers && forecastState.open);
+      btn.setAttribute('aria-pressed', String(Boolean(isPlayers && forecastState.open)));
+    }
+    syncPlayerForecastVisibility();
+  }
+
+  function syncPlayerForecastVisibility() {
+    const root = document.getElementById('players');
+    if (!root) return;
+    const active = forecastState.open && root.classList.contains('active');
+    const panel = root.querySelector('.vx-panel');
+    const detail = root.querySelector('#dbDetail');
+    const editor = root.querySelector(':scope > details.card');
+    if (panel) panel.hidden = active;
+    if (detail) detail.hidden = active;
+    if (editor) editor.hidden = active;
+    const fcPanel = document.getElementById('vxForecastPanel');
+    if (fcPanel && !forecastState.open) {
+      fcPanel.hidden = true;
+    }
+  }
+
+  function getForecastSourceRows() {
+    const statsRows = Array.isArray(window.vxStats?.rows) ? window.vxStats.rows : [];
+    const dbRows = Array.isArray(window.state?.playerDb) ? window.state.playerDb : [];
+    if (statsRows.length && (statsRows[0]?.weeks?.length || 0) >= 8) {
+      return statsRows;
+    }
+    if (dbRows.length && (dbRows[0]?.weeks?.length || 0) >= 8) {
+      if (!statsRows.length) return dbRows;
+      const statsMap = new Map(statsRows.map((p) => [+p.id, p]));
+      return dbRows.map((p) => {
+        const s = statsMap.get(+p.id);
+        return s ? { ...p, ...s, weeks: (s.weeks?.length || 0) >= 8 ? s.weeks : p.weeks } : p;
+      });
+    }
+    return statsRows.length ? statsRows : dbRows;
+  }
+
+  async function ensurePlayerForecastData() {
+    const current = getForecastSourceRows();
+    if (current.length && (current[0]?.weeks?.length || 0) >= 8) {
+      renderPlayerForecastPanel();
+      return;
+    }
+    if (forecastState.loading) return;
+    forecastState.loading = true;
+    forecastState.error = '';
+    renderPlayerForecastPanel();
+    try {
+      const fetches = [];
+      if (typeof window.ensurePlayerDb === 'function') {
+        fetches.push(window.ensurePlayerDb(false));
+      } else {
+        fetches.push(
+          fetch('/api/players?horizon=8')
+            .then((r) => (r.ok ? r.json() : Promise.reject(new Error('Failed to load players'))))
+            .then((d) => {
+              if (window.state && Array.isArray(d?.players)) window.state.playerDb = d.players;
+            })
+        );
+      }
+      if (!window.state?.teamMatrix && typeof window.ensureTeamMatrix === 'function') {
+        fetches.push(window.ensureTeamMatrix().catch(() => null));
+      }
+      await Promise.all(fetches);
+      if (typeof window.renderPlayers === 'function' && !(window.vxStats?.rows?.length)) {
+        window.renderPlayers(true, false);
+      }
+    } catch (err) {
+      forecastState.error = err?.message || 'Unable to load 8-GW forecasts';
+    } finally {
+      forecastState.loading = false;
+      renderPlayerForecastPanel();
+    }
+  }
+
+  function fcNum(v) {
+    if (v === null || v === undefined || v === '') return null;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : null;
+  }
+
+  function fcPriceMillions(p) {
+    const pr = fcNum(p.price);
+    if (pr !== null) return pr;
+    const pt = fcNum(p.price_tenths);
+    return pt !== null ? pt / 10 : null;
+  }
+
+  function fcWeekValue(p, idx, metric) {
+    const w = Array.isArray(p.weeks) ? p.weeks[idx] : null;
+    if (metric === 'xmins') {
+      return idx === 0
+        ? fcNum(p.original_xmins ?? w?.xmins ?? p.xmins)
+        : fcNum(w?.xmins ?? p.xmins);
+    }
+    return idx === 0
+      ? fcNum(p.original_xpts ?? w?.xpts ?? p.next_xpts)
+      : fcNum(w?.xpts);
+  }
+
+  function fcVisibleGwIndices(gwList) {
+    const out = [];
+    for (let i = 0; i < gwList.length; i++) {
+      if (!forecastState.hiddenGws.has(i)) out.push(i);
+    }
+    return out.length ? out : gwList.map((_, i) => i);
+  }
+
+  function fcTotalValue(p, visibleIndices, metric) {
+    let sum = 0;
+    let has = false;
+    for (const idx of visibleIndices) {
+      const val = fcWeekValue(p, idx, metric);
+      if (val !== null) {
+        sum += val;
+        has = true;
+      }
+    }
+    return has ? sum : null;
+  }
+
+  function fcRenderFixturePills(p, idx, gwNum) {
+    if (!forecastState.showFdr) return '';
+    const matrixWeeks = window.state?.teamMatrix?.teams?.find((t) => +t.id === +p.team_id)?.weeks;
+    const w =
+      matrixWeeks?.find((x) => +x.gw === +gwNum) ||
+      p.display_fixtures?.find((x) => +x.gw === +gwNum) ||
+      p.weeks?.[idx] ||
+      null;
+    const fs = w?.fixtures || [];
+    if (!fs.length) {
+      return '<span class="vx-fc-fxpill is-blank">Blank</span>';
+    }
+    return fs
+      .map((f) => {
+        const v = typeof window.vortexMetricRound === 'function' ? window.vortexMetricRound(f.fdr, 1) : fcNum(f.fdr);
+        const cls = typeof window.fdrClassVal === 'function' ? window.fdrClassVal(v) : 'vfdrGrey';
+        const rating = v === null ? '—' : v.toFixed(1);
+        const label = `${f.opp_short || ''} (${f.home ? 'H' : 'A'})`;
+        return `<span class="vx-fc-fxpill vortex-fdr ${cls}" title="GW${gwNum} · FDR ${vxEsc(rating)}">${vxEsc(label)}</span>`;
+      })
+      .join('');
+  }
+
+  function renderPlayerForecastPanel() {
+    const root = document.getElementById('players');
+    if (!root) return;
+    if (!forecastState.open) {
+      syncPlayerForecastVisibility();
+      return;
+    }
+
+    let panel = document.getElementById('vxForecastPanel');
+    if (!panel) {
+      panel = document.createElement('section');
+      panel.id = 'vxForecastPanel';
+      panel.setAttribute('aria-label', 'Player Forecast 8-Gameweek Table');
+      root.prepend(panel);
+    }
+    panel.hidden = false;
+    syncPlayerForecastVisibility();
+
+    const activeEl = document.activeElement;
+    const focusId = activeEl && panel.contains(activeEl) ? activeEl.id : '';
+    const selStart = focusId && activeEl.type === 'text' ? activeEl.selectionStart : null;
+    const prevScroll = panel.querySelector('.vx-fc-scroll');
+    const sx = prevScroll ? prevScroll.scrollLeft : 0;
+    const sy = prevScroll ? prevScroll.scrollTop : 0;
+
+    const allRows = getForecastSourceRows();
+    if (!allRows.length && forecastState.loading) {
+      panel.innerHTML = `<div class="vx-fc-topbar"><div class="vx-fc-left"><strong>Player Forecast</strong></div><div class="vx-fc-right"><button type="button" class="vx-fc-close" id="vxFcClose" aria-label="Close Player Forecast">✕</button></div></div><div style="padding:28px 16px;text-align:center;color:var(--muted,#94A3B8);">Loading 8-gameweek player forecasts…</div>`;
+      panel.querySelector('#vxFcClose')?.addEventListener('click', closePlayerForecast);
+      return;
+    }
+    if (!allRows.length && forecastState.error) {
+      panel.innerHTML = `<div class="vx-fc-topbar"><div class="vx-fc-left"><strong>Player Forecast</strong></div><div class="vx-fc-right"><button type="button" class="vx-fc-close" id="vxFcClose" aria-label="Close Player Forecast">✕</button></div></div><div style="padding:24px 16px;text-align:center;">${vxEsc(forecastState.error)} <button type="button" class="vx-fc-btn" id="vxFcRetry">Retry</button></div>`;
+      panel.querySelector('#vxFcClose')?.addEventListener('click', closePlayerForecast);
+      panel.querySelector('#vxFcRetry')?.addEventListener('click', () => ensurePlayerForecastData());
+      return;
+    }
+
+    const baseGw = +(window.state?.teamMatrix?.gw || window.vxStats?.meta?.gw || window.state?.gw || 1);
+    const sampleWeeks = allRows.find((r) => Array.isArray(r.weeks) && r.weeks.length >= 8)?.weeks || allRows[0]?.weeks || [];
+    const gwList = Array.from({ length: 8 }, (_, i) => +(sampleWeeks[i]?.gw || baseGw + i));
+    const visibleIdx = fcVisibleGwIndices(gwList);
+
+    const teams = [...new Set(allRows.map((p) => p.team_short).filter(Boolean))].sort();
+    const squadIds = new Set((window.state?.squad || []).map((p) => +p.id));
+    const q = forecastState.q.toLowerCase().trim();
+    const posCodeMap = { GK: 1, DEF: 2, MID: 3, FWD: 4 };
+
+    const filtered = allRows.filter((p) => {
+      if (q && ![p.name, p.first_name, p.second_name, p.team_short].join(' ').toLowerCase().includes(q)) {
+        return false;
+      }
+      if (forecastState.pos !== 'ALL' && +p.element_type !== posCodeMap[forecastState.pos]) {
+        return false;
+      }
+      if (forecastState.team !== 'ALL' && p.team_short !== forecastState.team) {
+        return false;
+      }
+      if (forecastState.myTeam && !squadIds.has(+p.id)) {
+        return false;
+      }
+      if (forecastState.minMins !== '' && (fcNum(p.minutes) ?? -1) < +forecastState.minMins) {
+        return false;
+      }
+      if (forecastState.maxPrice !== '' && (fcPriceMillions(p) ?? Infinity) > +forecastState.maxPrice) {
+        return false;
+      }
+      if (forecastState.maxOwn !== '' && (fcNum(p.selected_by_percent) ?? Infinity) > +forecastState.maxOwn) {
+        return false;
+      }
+      if (forecastState.availOnly && p.status && p.status !== 'a') {
+        return false;
+      }
+      return true;
+    });
+
+    const metric = forecastState.metric;
+    const sortKey = forecastState.sortKey;
+    const sortDir = forecastState.sortDir;
+
+    filtered.sort((a, b) => {
+      if (sortKey === 'player') {
+        const cmp = String(a.name || '').localeCompare(String(b.name || ''));
+        return sortDir * cmp;
+      }
+      let av = null;
+      let bv = null;
+      if (sortKey === 'total') {
+        av = fcTotalValue(a, visibleIdx, metric);
+        bv = fcTotalValue(b, visibleIdx, metric);
+      } else if (sortKey.startsWith('gw:')) {
+        const idx = Number(sortKey.slice(3)) || 0;
+        av = fcWeekValue(a, idx, metric);
+        bv = fcWeekValue(b, idx, metric);
+      }
+      if (av === null && bv === null) return String(a.name || '').localeCompare(String(b.name || ''));
+      if (av === null) return 1;
+      if (bv === null) return -1;
+      if (av === bv) {
+        const at = fcTotalValue(a, visibleIdx, metric) ?? -1;
+        const bt = fcTotalValue(b, visibleIdx, metric) ?? -1;
+        return bt - at;
+      }
+      return sortDir * (av - bv);
+    });
+
+    const pages = Math.max(1, Math.ceil(filtered.length / forecastState.pageSize));
+    forecastState.page = Math.max(0, Math.min(forecastState.page, pages - 1));
+    const start = forecastState.page * forecastState.pageSize;
+    const shown = filtered.slice(start, start + forecastState.pageSize);
+
+    const sortArrow = (k) => (sortKey === k ? (sortDir === -1 ? '↓' : '↑') : '↕');
+    const hasFilterExtras =
+      forecastState.minMins !== '' ||
+      forecastState.maxPrice !== '' ||
+      forecastState.maxOwn !== '' ||
+      forecastState.availOnly;
+    const hasCustom = forecastState.hiddenGws.size > 0 || !forecastState.showFdr;
+
+    const headCols = visibleIdx
+      .map((idx) => {
+        const key = 'gw:' + idx;
+        const sorted = sortKey === key;
+        return `<th class="${sorted ? 'is-sorted' : ''}" aria-sort="${sorted ? (sortDir === -1 ? 'descending' : 'ascending') : 'none'}"><button type="button" class="vx-fc-sortbtn" data-fc-sort="${key}">GW ${gwList[idx]} <span>${sortArrow(key)}</span></button></th>`;
+      })
+      .join('');
+
+    const totalSorted = sortKey === 'total';
+    const playerSorted = sortKey === 'player';
+
+    const bodyHtml = shown.length
+      ? shown
+          .map((p) => {
+            const pm = fcPriceMillions(p);
+            const priceLabel = pm === null ? '—' : `£${pm.toFixed(1)}m`;
+            const imgHtml = typeof window.imgTag === 'function' ? window.imgTag(p, 'vx-fc-photo') : '';
+            const stHtml = typeof window.vxStatusIcon === 'function' ? window.vxStatusIcon(p, 'is-inline') : '';
+            const badgeHtml = typeof window.badgeTag === 'function' ? window.badgeTag(p) : '';
+            const cells = visibleIdx
+              .map((idx) => {
+                const key = 'gw:' + idx;
+                const sorted = sortKey === key;
+                const val = fcWeekValue(p, idx, metric);
+                const valTxt =
+                  val === null ? '—' : metric === 'xmins' ? `${Math.round(val)}'` : val.toFixed(1);
+                return `<td class="${sorted ? 'is-sorted' : ''}"><div class="vx-fc-cell"><span class="vx-fc-xp">${valTxt}</span>${fcRenderFixturePills(p, idx, gwList[idx])}</div></td>`;
+              })
+              .join('');
+            const tot = fcTotalValue(p, visibleIdx, metric);
+            const totTxt =
+              tot === null ? '—' : metric === 'xmins' ? `${Math.round(tot)}'` : tot.toFixed(1);
+            return `<tr><td><button type="button" class="vx-fc-player" data-fc-pid="${p.id}">${imgHtml}<span class="vx-fc-pmeta"><span class="vx-fc-pname"><span>${vxEsc(p.name)}</span>${stHtml}</span><span class="vx-fc-psub">${badgeHtml}<span>${vxEsc(p.position || '')} · ${priceLabel}</span></span></span></button></td>${cells}<td class="${totalSorted ? 'is-sorted' : ''}"><span class="vx-fc-tot">${totTxt}</span></td></tr>`;
+          })
+          .join('')
+      : `<tr><td colspan="${visibleIdx.length + 2}" style="padding:24px;color:var(--muted,#94A3B8);">No players match your filters. <button type="button" class="vx-fc-btn" id="vxFcEmptyReset">Reset filters</button></td></tr>`;
+
+    const filtersDrawer = forecastState.filtersOpen
+      ? `<div class="vx-fc-filters-drawer">
+          <label>Min mins <input id="vxFcMinMins" type="number" min="0" value="${vxEsc(forecastState.minMins)}"></label>
+          <label>Max £m <input id="vxFcMaxPrice" type="number" min="0" step="0.1" value="${vxEsc(forecastState.maxPrice)}"></label>
+          <label>Max own % <input id="vxFcMaxOwn" type="number" min="0" max="100" value="${vxEsc(forecastState.maxOwn)}"></label>
+          <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;"><input id="vxFcAvail" type="checkbox" ${forecastState.availOnly ? 'checked' : ''}> Available only</label>
+          <button type="button" class="vx-fc-btn" id="vxFcReset">Reset filters</button>
+        </div>`
+      : '';
+
+    const customDrawer = forecastState.customOpen
+      ? `<div class="vx-fc-custom-drawer">
+          <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;"><input id="vxFcShowFdr" type="checkbox" ${forecastState.showFdr ? 'checked' : ''}> Show fixtures</label>
+          ${gwList
+            .map(
+              (gw, idx) =>
+                `<label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" data-fc-gw="${idx}" ${!forecastState.hiddenGws.has(idx) ? 'checked' : ''}> GW ${gw}</label>`
+            )
+            .join('')}
+          <button type="button" class="vx-fc-btn" id="vxFcCustomReset">Reset</button>
+        </div>`
+      : '';
+
+    panel.innerHTML = `
+      <div class="vx-fc-topbar">
+        <div class="vx-fc-left">
+          <input id="vxFcSearch" class="vx-fc-input" type="text" placeholder="Search players" aria-label="Search players" value="${vxEsc(forecastState.q)}">
+          <select id="vxFcMetric" class="vx-fc-select" aria-label="Forecast metric">
+            <option value="xpts" ${metric === 'xpts' ? 'selected' : ''}>Expected points</option>
+            <option value="xmins" ${metric === 'xmins' ? 'selected' : ''}>Expected mins</option>
+          </select>
+          <select id="vxFcPos" class="vx-fc-select" aria-label="Position filter">
+            <option value="ALL" ${forecastState.pos === 'ALL' ? 'selected' : ''}>Position</option>
+            <option value="GK" ${forecastState.pos === 'GK' ? 'selected' : ''}>GK</option>
+            <option value="DEF" ${forecastState.pos === 'DEF' ? 'selected' : ''}>DEF</option>
+            <option value="MID" ${forecastState.pos === 'MID' ? 'selected' : ''}>MID</option>
+            <option value="FWD" ${forecastState.pos === 'FWD' ? 'selected' : ''}>FWD</option>
+          </select>
+          <select id="vxFcTeam" class="vx-fc-select" aria-label="Team filter">
+            <option value="ALL" ${forecastState.team === 'ALL' ? 'selected' : ''}>Teams</option>
+            ${teams.map((t) => `<option value="${vxEsc(t)}" ${forecastState.team === t ? 'selected' : ''}>${vxEsc(t)}</option>`).join('')}
+          </select>
+          <button type="button" class="vx-fc-btn ${forecastState.filtersOpen || hasFilterExtras ? 'is-on' : ''}" id="vxFcFiltersBtn">Filter Stats</button>
+        </div>
+        <div class="vx-fc-right">
+          <button type="button" class="vx-fc-btn ${forecastState.myTeam ? 'is-on' : ''}" id="vxFcMyTeam">My Team</button>
+          <button type="button" class="vx-fc-btn ${forecastState.customOpen || hasCustom ? 'is-on' : ''}" id="vxFcCustomBtn">Customize</button>
+          <button type="button" class="vx-fc-close" id="vxFcClose" aria-label="Close Player Forecast" title="Close Player Forecast">✕</button>
+        </div>
+      </div>
+      ${filtersDrawer}
+      ${customDrawer}
+      <div class="vx-fc-scroll" tabindex="0" aria-label="8-gameweek player forecasts">
+        <table class="vx-fc-table">
+          <thead>
+            <tr>
+              <th class="${playerSorted ? 'is-sorted' : ''}" aria-sort="${playerSorted ? (sortDir === -1 ? 'descending' : 'ascending') : 'none'}"><button type="button" class="vx-fc-sortbtn" data-fc-sort="player">Player <span>${sortArrow('player')}</span></button></th>
+              ${headCols}
+              <th class="${totalSorted ? 'is-sorted' : ''}" aria-sort="${totalSorted ? (sortDir === -1 ? 'descending' : 'ascending') : 'none'}"><button type="button" class="vx-fc-sortbtn" data-fc-sort="total">Total <span>${sortArrow('total')}</span></button></th>
+            </tr>
+          </thead>
+          <tbody>${bodyHtml}</tbody>
+        </table>
+      </div>
+      <div class="vx-fc-footer">
+        <label>Rows per page
+          <select id="vxFcPageSize" aria-label="Rows per page">
+            ${[25, 50, 100].map((n) => `<option value="${n}" ${forecastState.pageSize === n ? 'selected' : ''}>${n}</option>`).join('')}
+          </select>
+        </label>
+        <span>${filtered.length} players</span>
+        <span class="vx-fc-spacer"></span>
+        <span>Page ${forecastState.page + 1} of ${pages}</span>
+        <button type="button" class="vx-fc-btn" id="vxFcPrev" ${forecastState.page === 0 ? 'disabled' : ''}>‹ Prev</button>
+        <button type="button" class="vx-fc-btn" id="vxFcNext" ${forecastState.page >= pages - 1 ? 'disabled' : ''}>Next ›</button>
+      </div>
+    `;
+
+    bindPlayerForecastEvents(panel);
+
+    const nextScroll = panel.querySelector('.vx-fc-scroll');
+    if (nextScroll) {
+      nextScroll.scrollLeft = sx;
+      nextScroll.scrollTop = sy;
+    }
+    if (focusId) {
+      const f = document.getElementById(focusId);
+      if (f) {
+        f.focus({ preventScroll: true });
+        if (typeof selStart === 'number' && f.type === 'text') {
+          f.setSelectionRange(selStart, selStart);
+        }
+      }
+    }
+  }
+
+  function closePlayerForecast() {
+    forecastState.open = false;
+    forecastState.filtersOpen = false;
+    forecastState.customOpen = false;
+    syncPlayerForecastControls(getActiveTabId());
+    if (typeof window.drawPlayerDb === 'function') {
+      window.drawPlayerDb();
+    }
+  }
+
+  function resetForecastFilters() {
+    forecastState.q = '';
+    forecastState.pos = 'ALL';
+    forecastState.team = 'ALL';
+    forecastState.myTeam = false;
+    forecastState.minMins = '';
+    forecastState.maxPrice = '';
+    forecastState.maxOwn = '';
+    forecastState.availOnly = false;
+    forecastState.page = 0;
+    renderPlayerForecastPanel();
+  }
+
+  function bindPlayerForecastEvents(panel) {
+    panel.querySelector('#vxFcClose')?.addEventListener('click', closePlayerForecast);
+    panel.querySelector('#vxFcEmptyReset')?.addEventListener('click', resetForecastFilters);
+    panel.querySelector('#vxFcReset')?.addEventListener('click', resetForecastFilters);
+
+    panel.querySelector('#vxFcSearch')?.addEventListener('input', (e) => {
+      forecastState.q = e.target.value;
+      forecastState.page = 0;
+      renderPlayerForecastPanel();
+    });
+    panel.querySelector('#vxFcMetric')?.addEventListener('change', (e) => {
+      forecastState.metric = e.target.value;
+      forecastState.page = 0;
+      renderPlayerForecastPanel();
+    });
+    panel.querySelector('#vxFcPos')?.addEventListener('change', (e) => {
+      forecastState.pos = e.target.value;
+      forecastState.page = 0;
+      renderPlayerForecastPanel();
+    });
+    panel.querySelector('#vxFcTeam')?.addEventListener('change', (e) => {
+      forecastState.team = e.target.value;
+      forecastState.page = 0;
+      renderPlayerForecastPanel();
+    });
+    panel.querySelector('#vxFcFiltersBtn')?.addEventListener('click', () => {
+      forecastState.filtersOpen = !forecastState.filtersOpen;
+      if (forecastState.filtersOpen) forecastState.customOpen = false;
+      renderPlayerForecastPanel();
+    });
+    panel.querySelector('#vxFcCustomBtn')?.addEventListener('click', () => {
+      forecastState.customOpen = !forecastState.customOpen;
+      if (forecastState.customOpen) forecastState.filtersOpen = false;
+      renderPlayerForecastPanel();
+    });
+    panel.querySelector('#vxFcMyTeam')?.addEventListener('click', () => {
+      if (!forecastState.myTeam && !(window.state?.squad?.length)) {
+        if (typeof window.toast === 'function') window.toast('Sync or load your squad first to filter My Team');
+        return;
+      }
+      forecastState.myTeam = !forecastState.myTeam;
+      forecastState.page = 0;
+      renderPlayerForecastPanel();
+    });
+
+    panel.querySelector('#vxFcMinMins')?.addEventListener('change', (e) => {
+      forecastState.minMins = e.target.value;
+      forecastState.page = 0;
+      renderPlayerForecastPanel();
+    });
+    panel.querySelector('#vxFcMaxPrice')?.addEventListener('change', (e) => {
+      forecastState.maxPrice = e.target.value;
+      forecastState.page = 0;
+      renderPlayerForecastPanel();
+    });
+    panel.querySelector('#vxFcMaxOwn')?.addEventListener('change', (e) => {
+      forecastState.maxOwn = e.target.value;
+      forecastState.page = 0;
+      renderPlayerForecastPanel();
+    });
+    panel.querySelector('#vxFcAvail')?.addEventListener('change', (e) => {
+      forecastState.availOnly = e.target.checked;
+      forecastState.page = 0;
+      renderPlayerForecastPanel();
+    });
+
+    panel.querySelector('#vxFcShowFdr')?.addEventListener('change', (e) => {
+      forecastState.showFdr = e.target.checked;
+      renderPlayerForecastPanel();
+    });
+    panel.querySelectorAll('[data-fc-gw]').forEach((cb) => {
+      cb.addEventListener('change', (e) => {
+        const idx = Number(cb.dataset.fcGw);
+        if (e.target.checked) forecastState.hiddenGws.delete(idx);
+        else forecastState.hiddenGws.add(idx);
+        renderPlayerForecastPanel();
+      });
+    });
+    panel.querySelector('#vxFcCustomReset')?.addEventListener('click', () => {
+      forecastState.hiddenGws.clear();
+      forecastState.showFdr = true;
+      renderPlayerForecastPanel();
+    });
+
+    panel.querySelectorAll('[data-fc-sort]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const key = btn.dataset.fcSort;
+        if (forecastState.sortKey === key) {
+          forecastState.sortDir = -forecastState.sortDir;
+        } else {
+          forecastState.sortKey = key;
+          forecastState.sortDir = key === 'player' ? 1 : -1;
+        }
+        forecastState.page = 0;
+        renderPlayerForecastPanel();
+      });
+    });
+
+    panel.querySelectorAll('[data-fc-pid]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const pid = Number(btn.dataset.fcPid);
+        if (pid && typeof window.mpProfile === 'function') {
+          window.mpProfile(pid, 'player');
+        }
+      });
+    });
+
+    panel.querySelector('#vxFcPageSize')?.addEventListener('change', (e) => {
+      forecastState.pageSize = Number(e.target.value) || 25;
+      forecastState.page = 0;
+      renderPlayerForecastPanel();
+    });
+    panel.querySelector('#vxFcPrev')?.addEventListener('click', () => {
+      forecastState.page = Math.max(0, forecastState.page - 1);
+      renderPlayerForecastPanel();
+    });
+    panel.querySelector('#vxFcNext')?.addEventListener('click', () => {
+      forecastState.page += 1;
+      renderPlayerForecastPanel();
+    });
+  }
+
+  function installPlayerForecastView() {
+    ensurePlayerForecastBtn();
+    if (typeof window.drawPlayerDb === 'function' && !window.drawPlayerDb._vxForecastWrapped) {
+      const origDraw = window.drawPlayerDb;
+      const wrappedDraw = function () {
+        const out = origDraw.apply(this, arguments);
+        syncPlayerForecastControls(getActiveTabId());
+        if (forecastState.open) {
+          renderPlayerForecastPanel();
+        }
+        return out;
+      };
+      wrappedDraw._vxForecastWrapped = true;
+      window.drawPlayerDb = wrappedDraw;
+    }
+    if (typeof window.showTab === 'function' && !window.showTab._vxForecastWrapped) {
+      const origShow = window.showTab;
+      const wrappedShow = function () {
+        const out = origShow.apply(this, arguments);
+        syncPlayerForecastControls(getActiveTabId());
+        if (forecastState.open && getActiveTabId() === 'players') {
+          ensurePlayerForecastData();
+          renderPlayerForecastPanel();
+        }
+        return out;
+      };
+      wrappedShow._vxForecastWrapped = true;
+      window.showTab = wrappedShow;
+    }
+    syncPlayerForecastControls(getActiveTabId());
+  }
+
+  /* 16. Live Data Bootstrap */
   function init() {
     document.getElementById('ds-pulse-panel')?.remove();
     document.getElementById('vxPitchCardPreview')?.remove();
@@ -5743,6 +6437,7 @@
     installUnifiedPlayerModals();
     installPlanMarketPlayersUpgrade();
     installVideosHub();
+    installPlayerForecastView();
     buildDesktopSidebar();
     upgradeBottomDock();
     injectNavSymbols();

@@ -1283,6 +1283,20 @@ html[data-theme=light] #rivals .rv-tr-in{color:#16a34a}
 .rv-compare-kpi{background:var(--ds-surface-elevated,var(--panel2));border:1px solid var(--ds-border,var(--line));border-radius:10px;padding:8px 10px;text-align:center}
 .rv-compare-kpi span{display:block;font-size:10px;font-weight:700;text-transform:uppercase;color:var(--ds-text-muted,var(--muted))}
 .rv-compare-kpi b{display:block;font-size:18px;font-weight:850;margin-top:2px;color:var(--ds-text,var(--text))}
+.rv-cmp-fc{margin-top:8px;padding:7px 10px;border-radius:10px;border:1px solid var(--ds-border,var(--line));background:var(--ds-surface-elevated,var(--panel2));display:flex;flex-direction:column;gap:5px}
+.rv-cmp-fc-stats{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 10px;font-size:11px;font-variant-numeric:tabular-nums}
+.rv-cmp-fc-gw{font-size:10px;font-weight:850;text-transform:uppercase;letter-spacing:.04em;padding:2px 6px;border-radius:6px;background:rgba(56,189,248,.16);color:#38bdf8}
+html[data-theme=light] .rv-cmp-fc-gw{background:#E0F2FE;color:#0369A1}
+.rv-cmp-fc-meta{display:inline-flex;flex-wrap:wrap;align-items:center;gap:8px;color:var(--ds-text-muted,var(--muted));font-weight:650}
+.rv-cmp-fc-meta b{color:var(--ds-text,var(--text));font-weight:850}
+.rv-cmp-fc-moves{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-top:4px;border-top:1px solid var(--ds-border,var(--line));font-size:11.5px;font-weight:750}
+.rv-cmp-fc-lbl{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:var(--ds-text-muted,var(--muted));white-space:nowrap}
+.rv-cmp-mv{display:inline-flex;align-items:center;gap:5px;padding:2px 7px;border-radius:6px;background:var(--ds-surface,var(--panel));border:1px solid var(--ds-border,var(--line));white-space:nowrap}
+.rv-cmp-mv .rv-down{color:#F87171;font-weight:800}
+.rv-cmp-mv .rv-up{color:#34D399;font-weight:800}
+html[data-theme=light] .rv-cmp-mv .rv-down{color:#BE123C}
+html[data-theme=light] .rv-cmp-mv .rv-up{color:#047857}
+.rv-cmp-mv-arr{color:var(--ds-text-muted,var(--muted));font-weight:900}
 
 /* Home-Matched Soccer Pitch Layout (used in Drill-Down, Template XI, Chip Modal, Compare Modal) */
 .rv-pitch-shell{display:flex;flex-direction:column;gap:8px}
@@ -1649,7 +1663,7 @@ async function rvMarketLoad(){
   const d=await api('/api/rivals-market',{timeout:30000,retries:0});
   if(Array.isArray(d?.players)){RV.market=d;RV.marketError=''}
  }catch(e){RV.marketError=e.message||'Market unavailable'}
- finally{RV.marketBusy=false;rvDraw()}
+ finally{RV.marketBusy=false;rvDraw();if(document.getElementById('rvCompareDlg')?.open)rvOpenCompare()}
 }
 
 async function rvLadderLoad(force=false){
@@ -1857,10 +1871,83 @@ function rvToggleCompare(id,checked){
 }
 function rvClearCompare(){RV.compareIds=[];rvDraw()}
 
+function rvComputeProbableMoves(d){
+ const byId=new Map((Array.isArray(state.playerDb)&&state.playerDb.length?state.playerDb:(Array.isArray(state.players)?state.players:[])).map(p=>[Number(p.id),p]));
+ const pool=RV.market?.players?.length?RV.market.players:[...byId.values()].map(p=>({id:p.id,name:p.name,element_type:p.element_type,team_id:p.team_id,status:p.status||'a',price_tenths:p.price_tenths,transfers_in_event:p.transfers_in_event||0,transfers_out_event:p.transfers_out_event||0}));
+ const marketById=new Map(pool.map(p=>[Number(p.id),p]));
+ const owned=new Set((d?.players||[]).map(p=>Number(p.id)));
+ const clubCount=new Map();
+ (d?.players||[]).forEach(p=>clubCount.set(p.team_id,(clubCount.get(p.team_id)||0)+1));
+ const candidatesOut=[...(d?.players||[])].map(p=>{
+  const mk=marketById.get(Number(p.id)),vx=byId.get(Number(p.id));
+  const outCnt=Number(mk?.transfers_out_event||0);
+  const xp=vx?.next_xpts!=null?Number(vx.next_xpts):0;
+  const flagPen=p.status==='i'||p.status==='u'||p.status==='s'?300000:(p.status==='d'?120000:0);
+  const lowXpPen=xp<2.4?Math.round((2.6-xp)*25000):0;
+  return {p,mk,vx,outCnt,xp,score:outCnt+flagPen+lowXpPen};
+ }).sort((a,b)=>b.score-a.score);
+ const suggested=[],usedIn=new Set();
+ for(const item of candidatesOut){
+  if(suggested.length>=2)break;
+  const sale=(item.p.selling_price_tenths??item.p.price_tenths);
+  const budget=(d.bank!=null&&sale!=null)?(d.bank+sale):null;
+  const itemType=item.p.type||item.vx?.element_type;
+  const ins=pool.filter(m=>{
+   const mid=Number(m.id);
+   if(owned.has(mid)||usedIn.has(mid))return false;
+   if((m.element_type||m.type)!==itemType)return false;
+   if(m.status&&m.status!=='a')return false;
+   if((clubCount.get(m.team_id)||0)-(m.team_id===item.p.team_id?1:0)>=3)return false;
+   if(budget!=null&&m.price_tenths!=null&&m.price_tenths>budget)return false;
+   return (m.transfers_in_event||0)>0||((byId.get(mid)?.next_xpts||0)>item.xp+0.8);
+  }).sort((a,b)=>{
+   const xa=byId.get(Number(a.id))?.next_xpts??0,xb=byId.get(Number(b.id))?.next_xpts??0;
+   return ((b.transfers_in_event||0)+(xb*8000))-((a.transfers_in_event||0)+(xa*8000));
+  });
+  if(ins.length){
+   usedIn.add(Number(ins[0].id));
+   suggested.push({out:item.p,in:ins[0],inVx:byId.get(Number(ins[0].id)),outVx:item.vx});
+  }
+ }
+ // Estimate Next-GW projected XI xPts & predicted captain
+ const squad=(d?.players||[]).map(p=>{
+  const vx=byId.get(Number(p.id));
+  const xp=vx?.next_xpts!=null?Number(vx.next_xpts):(p.status&&p.status!=='a'?0:2.2);
+  return {...p,xp};
+ });
+ const starters=squad.filter(p=>p.position<=11);
+ const sortedStarters=[...starters].sort((a,b)=>b.xp-a.xp);
+ const projCap=sortedStarters[0]||squad.find(p=>p.is_captain)||null;
+ const curCap=squad.find(p=>p.is_captain)||projCap;
+ const baseNextXp=starters.reduce((s,p)=>s+p.xp,0)+(projCap?projCap.xp:0);
+ const ftCap=Math.max(1,Math.min(2,Number(d?.next_ft||1)));
+ return {suggested,ftCap,nextXp:byId.size?baseNextXp:null,projCap,curCap,byId};
+}
+
+function rvCompareForecastHtml(d){
+ const nextGw=d?.next_gw||(Number(d?.pick_gw||1)+1);
+ const {suggested,ftCap,nextXp,projCap,curCap}=rvComputeProbableMoves(d);
+ const showMoves=suggested.slice(0,ftCap);
+ const capName=projCap?.name||curCap?.name||'—';
+ const capNote=projCap&&curCap&&projCap.id!==curCap.id?capName:capName;
+ const xpTxt=nextXp!=null?nextXp.toFixed(1)+' xPts':'—';
+ const movesHtml=showMoves.length
+  ?showMoves.map(m=>'<span class="rv-cmp-mv"><span class="rv-down">'+esc(m.out.name)+'</span><span class="rv-cmp-mv-arr">→</span><span class="rv-up">'+esc(m.in.name)+'</span></span>').join('')
+  :'<span class="rv-tr-none">Hold FT (Roll)</span>';
+ return '<div class="rv-cmp-fc">'+
+  '<div class="rv-cmp-fc-stats">'+
+   '<span class="rv-cmp-fc-gw">GW'+rvNum(nextGw)+' Forecast</span>'+
+   '<span class="rv-cmp-fc-meta"><span>Proj <b>'+esc(xpTxt)+'</b></span><span>Cap <b>'+esc(capNote)+'</b></span><span>Bank <b>'+rvMoney(d.bank)+'</b></span><span><b>'+(d.next_ft!=null?d.next_ft+' FT':'FT —')+'</b></span></span>'+
+  '</div>'+
+  '<div class="rv-cmp-fc-moves"><span class="rv-cmp-fc-lbl">Probable Move</span>'+movesHtml+'</div>'+
+ '</div>';
+}
+
 function rvOpenCompare(){
  if(RV.compareIds.length!==2)return toast('Select 2 managers to compare');
  const a=RV.data.get(RV.compareIds[0]),b=RV.data.get(RV.compareIds[1]);
  if(!a||!b)return toast('Wait for both managers to finish loading');
+ if(!RV.market&&!RV.marketBusy)rvMarketLoad();
  const dlg=rvEnsureDialog('rvCompareDlg',true);
  const am=new Set((a.players||[]).map(x=>x.id)),bm=new Set((b.players||[]).map(x=>x.id));
  const common=(a.players||[]).filter(x=>bm.has(x.id)).length;
@@ -1873,8 +1960,8 @@ function rvOpenCompare(){
    '<div class="rv-compare-kpi"><span>Shared / Diffs</span><b>'+common+'/15 · '+(15-common)+'</b></div>'+
   '</div>'+
   '<div class="rv-compare-split">'+
-   '<div><div class="rv-sub" style="margin:0 0 6px;font-weight:750">'+esc(a.manager||a.team)+' ('+esc(a.team||'')+') · Rank '+rvNum(a.official_rank)+'</div>'+rvPitchHtml(a,b.players||[],a.pick_gw)+'</div>'+
-   '<div><div class="rv-sub" style="margin:0 0 6px;font-weight:750">'+esc(b.manager||b.team)+' ('+esc(b.team||'')+') · Rank '+rvNum(b.official_rank)+'</div>'+rvPitchHtml(b,a.players||[],b.pick_gw)+'</div>'+
+   '<div><div class="rv-sub" style="margin:0 0 6px;font-weight:750">'+esc(a.manager||a.team)+' ('+esc(a.team||'')+') · Rank '+rvNum(a.official_rank)+'</div>'+rvPitchHtml(a,b.players||[],a.pick_gw)+rvCompareForecastHtml(a)+'</div>'+
+   '<div><div class="rv-sub" style="margin:0 0 6px;font-weight:750">'+esc(b.manager||b.team)+' ('+esc(b.team||'')+') · Rank '+rvNum(b.official_rank)+'</div>'+rvPitchHtml(b,a.players||[],b.pick_gw)+rvCompareForecastHtml(b)+'</div>'+
   '</div>';
  if(!dlg.open)dlg.showModal();
 }
@@ -1934,35 +2021,7 @@ function rvMoveAnalysisHtml(d){
  const ftText=d.next_ft!=null?d.next_ft+' FT':'FT n/a';
  const bankText=rvMoney(d.bank);
  const flagged=(d.players||[]).filter(p=>p.status&&p.status!=='a');
- const byId=new Map((Array.isArray(state.players)?state.players:[]).map(p=>[Number(p.id),p]));
- const pool=RV.market?.players||[];
- const marketById=new Map(pool.map(p=>[p.id,p]));
- const owned=new Set((d.players||[]).map(p=>p.id));
- const clubCount=new Map();
- (d.players||[]).forEach(p=>clubCount.set(p.team_id,(clubCount.get(p.team_id)||0)+1));
- const candidatesOut=[...(d.players||[])].map(p=>{
-  const mk=marketById.get(p.id),vx=byId.get(Number(p.id));
-  const outCnt=Number(mk?.transfers_out_event||0);
-  const xp=vx?.next_xpts!=null?Number(vx.next_xpts):null;
-  const flagPen=p.status==='i'||p.status==='u'||p.status==='s'?300000:(p.status==='d'?120000:0);
-  return {p,mk,vx,outCnt,xp,score:outCnt+flagPen};
- }).sort((a,b)=>b.score-a.score);
- const suggested=[];
- const usedIn=new Set();
- for(const item of candidatesOut){
-  if(suggested.length>=2)break;
-  const sale=(item.p.selling_price_tenths??item.p.price_tenths);
-  const budget=(d.bank!=null&&sale!=null)?(d.bank+sale):null;
-  const ins=pool.filter(m=>!owned.has(m.id)&&!usedIn.has(m.id)&&m.element_type===item.p.type&&m.status==='a'&&(m.transfers_in_event||0)>0&&(clubCount.get(m.team_id)||0)-(m.team_id===item.p.team_id?1:0)<3&&(budget==null||m.price_tenths<=budget))
-   .sort((a,b)=>{
-    const xa=byId.get(Number(a.id))?.next_xpts??0,xb=byId.get(Number(b.id))?.next_xpts??0;
-    return (b.transfers_in_event+(xb*8000))-(a.transfers_in_event+(xa*8000));
-   });
-  if(ins.length){
-   usedIn.add(ins[0].id);
-   suggested.push({out:item.p,in:ins[0],inVx:byId.get(Number(ins[0].id)),outVx:item.vx});
-  }
- }
+ const {suggested}=rvComputeProbableMoves(d);
  const availChips=rvChipStateList(d).filter(c=>!c.played).map(c=>c.code);
  const bullets=[];
  bullets.push('GW'+nextGw+' setup: '+ftText+' available with '+bankText+' ITB'+(availChips.length?' · Unused chips: '+availChips.join(', '):' · No chips left in this half')+'.');

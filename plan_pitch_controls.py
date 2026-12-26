@@ -602,7 +602,7 @@ html[data-theme=light] :is(#manualplan .mp-market-wrap .mp-price-out,.vx-mkt-out
 
 MARKET_JS = r'''
 const mpMarketView={key:null,dir:-1,tab:null};
-function mpMarketGws(w){return MP.weeks.slice(w.i,w.i+11).map(x=>x.gw)}
+function mpMarketGws(w){return MP.weeks.slice(w.i,w.i+7).map(x=>x.gw)}
 function mpMarket5Gws(w){return MP.weeks.slice(w.i,w.i+5).map(x=>x.gw)}
 function mpMarketWeek(p,gw){
  const canonical=mpFxTeam(p.team_id,[gw]).weeks[0];

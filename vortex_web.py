@@ -469,7 +469,7 @@ def apply_forecast_availability(page):
 async function ensurePlayerDb(force=false){
  if(vxPlayersRequest)return vxPlayersRequest;
  if(!force&&state.playerDb?.length&&Date.now()-vxPlayersAt<60000)return state.playerDb;
- vxPlayersRequest=api('/api/players?horizon=6').then(data=>{
+ vxPlayersRequest=api('/api/players?horizon=8').then(data=>{
    if(!Array.isArray(data.players))throw Error('Verified player data unavailable.');
    state.playerDb=data.players;
    vxPlayersAt=Date.now();
