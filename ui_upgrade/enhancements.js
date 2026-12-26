@@ -231,9 +231,10 @@
       const nextTitle = (PAGE_TITLES[activeId] || NAV_LABELS[activeId] || 'HOME').toUpperCase();
       if (ctx.textContent !== nextTitle) ctx.textContent = nextTitle;
       const fdrTitle = document.getElementById('vxTopFdrTitle');
+      const onPitch = activeId === 'pitch';
       const onFixtures = activeId === 'fixtureinsights';
       const onPlayers = activeId === 'players';
-      ctx.hidden = !!(onPlayers || (fdrTitle && onFixtures));
+      ctx.hidden = !!(onPitch || onPlayers || (fdrTitle && onFixtures));
       if (fdrTitle) {
         if (fdrTitle.hidden !== !onFixtures) fdrTitle.hidden = !onFixtures;
         if (ctx.nextElementSibling !== fdrTitle) {
@@ -497,6 +498,7 @@
         syncWorkspaceState();
         syncLiveNetRankTone();
         syncPitchScheduleHeight();
+        ensureHomeEditorialHero();
         enhanceHomeOverview();
       } finally {
         running = false;
@@ -6092,8 +6094,29 @@
     </div>`;
   }
 
+  /* Editorial Home Hero Header strictly scoped to #pitch */
+  function ensureHomeEditorialHero() {
+    const pitch = document.getElementById('pitch');
+    if (!pitch) return;
+    let hero = pitch.querySelector(':scope > .vxHomeEditorial');
+    if (!hero) {
+      hero = document.createElement('header');
+      hero.className = 'vxHomeEditorial';
+      hero.setAttribute('data-vx-home-hero', '1');
+      hero.innerHTML = `<div class="vxHomeEditorialText">
+        <span class="vxHomeEyebrow">FPL VORTEX</span>
+        <h1 class="vxHomeH1">Squad &amp; Matchday</h1>
+        <p class="vxHomeSubtitle">Official FPL picks, matchday odds and next-5 difficulty projections.</p>
+      </div>`;
+      pitch.prepend(hero);
+    } else if (pitch.firstElementChild !== hero) {
+      pitch.prepend(hero);
+    }
+  }
+
   /* Add responsive Attack vs Clean Sheet summary chart inside #homeProj */
   function enhanceHomeOverview() {
+    ensureHomeEditorialHero();
     const homeProj = document.getElementById('homeProj');
     if (!homeProj) return;
     const hp = homeProj.querySelector('.hp');
@@ -8775,7 +8798,18 @@
     syncWorkspaceState();
     syncLiveNetRankTone();
     syncPitchScheduleHeight();
+    ensureHomeEditorialHero();
     enhanceHomeOverview();
+    if (typeof window.renderPitch === 'function' && !window.renderPitch._vxHeroWrapped) {
+      const origRenderPitch = window.renderPitch;
+      const wrappedRenderPitch = function () {
+        const out = origRenderPitch.apply(this, arguments);
+        ensureHomeEditorialHero();
+        return out;
+      };
+      wrappedRenderPitch._vxHeroWrapped = true;
+      window.renderPitch = wrappedRenderPitch;
+    }
     attachKeyboardShortcuts();
     attachRipple();
     attachMetricMotion();
