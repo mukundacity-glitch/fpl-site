@@ -8928,8 +8928,9 @@ html[data-theme="light"] .vx-prof-tbl th {
 
 #manualplan .vx-mp-searchbox {
   position: relative;
-  flex: 1 1 160px;
-  min-width: 135px;
+  flex: 0 0 auto;
+  width: 162px;
+  min-width: 152px;
   display: flex;
   align-items: center;
 }
@@ -8938,12 +8939,12 @@ html[data-theme="light"] .vx-prof-tbl th {
   width: 100%;
   height: 32px;
   min-height: 32px;
-  padding: 0 26px 0 10px;
+  padding: 0 22px 0 9px;
   border-radius: 8px;
   border: 1px solid var(--ds-border-control);
   background: var(--ds-bg-deep);
   color: var(--ds-text);
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
 }
 
@@ -8954,18 +8955,131 @@ html[data-theme="light"] .vx-prof-tbl th {
 
 #manualplan .vx-mp-clearsearch {
   position: absolute;
-  right: 5px;
-  width: 22px;
-  height: 22px;
+  right: 4px;
+  width: 20px;
+  height: 20px;
   border: 0;
   border-radius: 6px;
   background: rgba(148, 163, 184, 0.22);
   color: var(--ds-text);
-  font-size: 14px;
+  font-size: 13px;
   line-height: 1;
   cursor: pointer;
   display: grid;
   place-items: center;
+}
+
+#manualplan .vx-mp-subtabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px;
+  border-radius: 9px;
+  border: 1px solid var(--ds-border-control);
+  background: var(--ds-bg-deep);
+  flex-shrink: 0;
+}
+
+#manualplan .vx-mp-subtab {
+  height: 26px;
+  min-height: 26px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ds-text-muted);
+  font-size: 11.5px;
+  font-weight: 750;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+}
+
+#manualplan .vx-mp-subtab:hover {
+  color: var(--ds-text);
+}
+
+#manualplan .vx-mp-subtab.is-on {
+  background: linear-gradient(135deg, #EC4899 0%, #DB2777 100%) !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 2px 10px rgba(219, 39, 119, 0.38);
+}
+
+html[data-theme="light"] #manualplan .vx-mp-subtabs {
+  background: #F1F5F9;
+  border-color: rgba(15, 23, 42, 0.14);
+}
+
+html[data-theme="light"] #manualplan .vx-mp-subtab {
+  color: #334155;
+}
+
+html[data-theme="light"] #manualplan .vx-mp-subtab:hover {
+  color: #0F172A;
+}
+
+html[data-theme="light"] #manualplan .vx-mp-subtab.is-on {
+  background: linear-gradient(135deg, #EC4899 0%, #DB2777 100%) !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 2px 8px rgba(219, 39, 119, 0.28);
+}
+
+#manualplan .vx-mp-p90toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 8px 0 9px;
+  border-radius: 999px;
+  border: 1px solid var(--ds-border-control);
+  background: var(--ds-surface-elevated);
+  color: var(--ds-text);
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+#manualplan .vx-mp-p90switch {
+  position: relative;
+  width: 24px;
+  height: 14px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.38);
+  transition: background 0.15s ease;
+}
+
+#manualplan .vx-mp-p90switch i {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #FFFFFF;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  transition: transform 0.15s ease;
+}
+
+#manualplan .vx-mp-p90toggle.is-on {
+  background: linear-gradient(135deg, #EC4899 0%, #DB2777 100%);
+  border-color: #EC4899;
+  color: #FFFFFF;
+}
+
+#manualplan .vx-mp-p90toggle.is-on .vx-mp-p90switch {
+  background: rgba(255, 255, 255, 0.34);
+}
+
+#manualplan .vx-mp-p90toggle.is-on .vx-mp-p90switch i {
+  transform: translateX(10px);
+}
+
+html[data-theme="light"] #manualplan .vx-mp-p90toggle:not(.is-on) {
+  background: #FFFFFF;
+  border-color: rgba(15, 23, 42, 0.16);
+  color: #0F172A;
 }
 
 #manualplan .vx-mp-panel .vx-mp-controlsrow select {
@@ -9124,15 +9238,16 @@ html[data-theme="light"] .vx-prof-tbl th {
 
 #manualplan .vx-mp-table thead th {
   height: auto !important;
-  padding: 4px 3px !important;
-  background: var(--ds-surface-elevated) !important;
-  border-bottom: 1px solid var(--ds-border) !important;
-  font-size: 11px !important;
-  font-weight: 800 !important;
+  padding: 4px 4px !important;
+  background: #FFFFFF !important;
+  color: #090D16 !important;
+  border-bottom: 1px solid #CBD5E1 !important;
+  font-size: 10.5px !important;
+  font-weight: 850 !important;
   text-align: center !important;
   white-space: nowrap !important;
-  text-transform: none !important;
-  letter-spacing: 0 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.02em !important;
 }
 
 #manualplan .vx-mp-table thead tr.vx-mp-hgroup th {
@@ -9140,16 +9255,38 @@ html[data-theme="light"] .vx-prof-tbl th {
   padding-bottom: 4px !important;
 }
 
+#manualplan .vx-mp-table thead th.vx-mp-th-subgroup {
+  background: #FFFFFF !important;
+  color: #090D16 !important;
+  border-left: 1px solid #CBD5E1 !important;
+  border-bottom: 1px solid #CBD5E1 !important;
+  font-size: 10.5px !important;
+  font-weight: 900 !important;
+}
+
 #manualplan .vx-mp-table thead tr.vx-mp-hcols th.vx-mp-th-gw {
   padding: 3px 1px !important;
   font-size: 10px !important;
-  font-weight: 800 !important;
-  color: var(--ds-text-muted) !important;
-  background: var(--ds-bg-deep) !important;
+  font-weight: 850 !important;
+  color: #090D16 !important;
+  background: #FFFFFF !important;
   width: 44px !important;
   min-width: 42px !important;
   text-align: center !important;
   box-sizing: border-box !important;
+}
+
+#manualplan .vx-mp-table thead th.vx-mp-th-subleaf {
+  background: #FFFFFF !important;
+  color: #090D16 !important;
+  border-left: 1px solid #E2E8F0 !important;
+}
+
+#manualplan .vx-mp-table thead th.vx-mp-th-num,
+#manualplan .vx-mp-table tbody td.vx-mp-numcell {
+  padding: 2px 5px !important;
+  text-align: center !important;
+  font-variant-numeric: tabular-nums;
 }
 
 #manualplan .vx-mp-table thead th .vx-sort,
@@ -9161,9 +9298,10 @@ html[data-theme="light"] .vx-prof-tbl th {
   gap: 1px;
   border: 0;
   background: transparent;
-  color: inherit;
+  color: #090D16 !important;
   font: inherit;
-  font-weight: 800;
+  font-weight: 850;
+  text-transform: uppercase !important;
   cursor: pointer;
   padding: 1px 4px;
   border-radius: 5px;
@@ -9176,26 +9314,33 @@ html[data-theme="light"] .vx-prof-tbl th {
 }
 
 #manualplan .vx-mp-table thead th .vx-fx-arrow {
-  font-size: 10.5px;
-  font-weight: 750;
-  color: #38BDF8;
+  font-size: 10px;
+  font-weight: 800;
+  color: #DB2777;
 }
 
 #manualplan .vx-mp-table thead th .vx-sort small {
-  font-size: 9.5px;
-  font-weight: 700;
-  color: var(--ds-text-muted);
+  font-size: 9px;
+  font-weight: 800;
+  color: #334155 !important;
+  text-transform: uppercase !important;
 }
 
 #manualplan .vx-mp-table thead .vx-sort-arrow {
   margin-left: 3px;
   font-size: 10px;
-  opacity: 0.6;
+  color: #475569;
+  opacity: 0.75;
 }
 
 #manualplan .vx-mp-table thead .vx-sort-arrow.is-active {
   opacity: 1;
-  color: #38BDF8;
+  color: #DB2777;
+}
+
+#manualplan .vx-mp-table thead th.vx-sorted {
+  background: #F8FAFC !important;
+  color: #090D16 !important;
 }
 
 #manualplan .vx-mp-table tbody tr.vx-mp-row {
@@ -9301,7 +9446,46 @@ html[data-theme="light"] #manualplan .vx-mp-table tbody tr.vx-mp-row.mp-replace-
 
 #manualplan .vx-mp-table th.vx-mp-th-player {
   z-index: 8 !important;
-  background: var(--ds-surface-elevated) !important;
+  background: #FFFFFF !important;
+  color: #090D16 !important;
+}
+
+#manualplan .vx-mp-footrow {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 10px;
+  border-top: 1px solid var(--ds-border);
+  background: var(--ds-surface-elevated);
+}
+
+#manualplan .vx-mp-allplayers-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid rgba(236, 72, 153, 0.45);
+  background: linear-gradient(135deg, #EC4899 0%, #DB2777 100%);
+  color: #FFFFFF;
+  font-size: 12.5px;
+  font-weight: 850;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  box-shadow: 0 2px 10px rgba(219, 39, 119, 0.28);
+  transition: transform 0.12s ease, box-shadow 0.15s ease;
+}
+
+#manualplan .vx-mp-allplayers-tab:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 14px rgba(219, 39, 119, 0.42);
+}
+
+html[data-theme="light"] #manualplan .vx-mp-footrow {
+  background: #F8FAFC;
+  border-top-color: rgba(15, 23, 42, 0.12);
 }
 
 #manualplan .vx-mp-table th.vx-mp-th-player .vx-sort {
@@ -10631,6 +10815,12 @@ html[data-theme="light"] #manualplan .mp-pitch .mp-bench {
 
   #manualplan .vx-mp-searchbox {
     grid-column: 1 / -1 !important;
+    width: 100% !important;
+  }
+
+  #manualplan .vx-mp-subtabs {
+    grid-column: 1 / -1 !important;
+    width: fit-content;
   }
 
   #manualplan .vx-mp-searchinput {

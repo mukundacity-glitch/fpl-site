@@ -533,8 +533,9 @@ function mpAlignMarket(){
  market.style.setProperty('height',totalH+'px','important');
  market.style.setProperty('max-height',totalH+'px','important');
  const wrapRect=wrap.getBoundingClientRect();
- const footer=market.querySelector('.vx-mp-loadmore,.vx-mp-pager');
- const footerH=footer?footer.getBoundingClientRect().height:0;
+ const footer=market.querySelector('.vx-mp-loadmore,.vx-mp-pager,.vx-mp-footrow');
+ const footRow=market.querySelector('.vx-mp-footrow');
+ const footerH=(footRow?footRow.getBoundingClientRect().height:0)+(footer&&footer!==footRow?footer.getBoundingClientRect().height:0);
  const available=mainRect.bottom-wrapRect.top-footerH;
  const h=Math.max(200,Math.floor(available));
  market.style.setProperty('--mp-market-height',h+'px');

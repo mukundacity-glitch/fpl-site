@@ -29,6 +29,7 @@ import asyncio
 import site_competitions
 import site_market
 import home_live_tracker
+import player_advanced_stats
 from pathlib import Path
 
 def _yt_feed_five(xml, cid):
@@ -67,6 +68,7 @@ _api_cache = {}
 _CACHEABLE_TTL = {
     "/api/players": 300.0,
     "/api/player-stats": 300.0,
+    "/api/player-advanced-stats": 300.0,
     "/api/team-matrix": 300.0,
     "/api/plan-fixture-matrix": 300.0,
     "/api/home-bootstrap": 180.0,
@@ -1144,6 +1146,18 @@ def app(environ, start_response):
             return _cached_ok(
                 json.dumps({**boot, "_vortex_source": meta}, ensure_ascii=False, separators=(",", ":")).encode()
             )
+        if path == "/api/player-advanced-stats" and method in ("GET", "HEAD"):
+            finished_gw = None
+            try:
+                boot = asyncio.run(vortex.bootstrap())
+                finished_gw = max(
+                    (int(e["id"]) for e in boot.get("events", []) if e.get("finished") or e.get("is_current")),
+                    default=None,
+                )
+            except Exception:
+                finished_gw = None
+            data = player_advanced_stats.get_player_advanced_stats(finished_gw)
+            return _cached_ok(json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode())
         if path == "/api/home-history" and method != "POST":
             with _history_lock:
                 now = time.monotonic()

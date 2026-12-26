@@ -4349,7 +4349,7 @@
     });
   }
 
-  /* 15. Plan Tab Market -> Clean Player Market with Dropdown Grouping, 5-GW FDR, xPts & Avg */
+  /* 15. Plan Tab Market -> Clean Player Market with FDR, Attack/Defence/Goalkeeping Overall & Non-Penalty/Discipline, Per 90 & All Players */
   function installPlanMarketPlayersUpgrade() {
     if (window.__vxPlanMarketPlayersInstalled) return;
     window.__vxPlanMarketPlayersInstalled = true;
@@ -4359,14 +4359,17 @@
     const getVs = () => _vxStatsObj();
 
     const ui = {
-      view: 'Overview',
-      mode: 'total',
+      view: 'FDR',          // 'FDR' | 'Attack' | 'Defence' | 'Goalkeeping'
+      subMode: 'fdr',       // 'fdr' | 'overall' | 'nonpenalty'
+      mode: 'total',        // 'total' | 'per90'
       scope: 'all',
       sortKey: 'fx_avg',
       sortDir: -1,
       minMins: '',
       availOnly: false,
       statsPromise: null,
+      advStats: null,
+      advPromise: null,
     };
 
     const num = (v) => {
@@ -4423,6 +4426,20 @@
         .finally(() => { ui.statsPromise = null; });
     }
 
+    function ensureAdvancedStats() {
+      if (ui.advStats || ui.advPromise) return;
+      ui.advPromise = fetch('/api/player-advanced-stats')
+        .then(r => (r.ok ? r.json() : null))
+        .then(d => {
+          if (d && d.players && typeof d.players === 'object') {
+            ui.advStats = d.players;
+            if (document.querySelector('#manualplan.active')) renderUpgradedMarket();
+          }
+        })
+        .catch(() => {})
+        .finally(() => { ui.advPromise = null; });
+    }
+
     function getTotalXpts(p) {
       if (typeof window.mpTotal === 'function') {
         const t = window.mpTotal(p);
@@ -4475,7 +4492,6 @@
       if (gwXp === null) return null;
       const count = Array.isArray(fs) && fs.length ? fs.length : 1;
       if (count === 1) return gwXp;
-      // Split DGW projected xPts cleanly across fixtures if per-fixture split isn't stored
       const invWeights = fs.map(item => {
         const fd = num(item?.fdr);
         return fd && fd > 0 ? (6 - Math.min(5, fd)) : 1;
@@ -4483,6 +4499,22 @@
       const totalW = invWeights.reduce((a, b) => a + b, 0) || count;
       const idx = fs.indexOf(f);
       return (gwXp * (invWeights[idx >= 0 ? idx : 0] || 1)) / totalW;
+    }
+
+    function getMatchCsPct(f) {
+      const pct = num(f?.cs_pct);
+      if (pct !== null) return pct;
+      const prob = num(f?.cs_probability ?? f?.clean_sheet_probability);
+      return prob !== null ? Math.round(prob * 100) : null;
+    }
+
+    function getGwCsPct(p, gw, st) {
+      const wk = getMarketWeek(p, gw, st);
+      const fs = wk?.fixtures || [];
+      if (!fs.length) return null;
+      const vals = fs.map(getMatchCsPct).filter(v => v !== null);
+      if (!vals.length) return null;
+      return vals.reduce((a, b) => a + b, 0) / vals.length;
     }
 
     function getAvgGwXpts(p, gws) {
@@ -4500,24 +4532,66 @@
       return sum / count;
     }
 
-    function getRate(p, key) {
-      const v = num(p?.[key]);
-      if (v === null) return null;
-      if (ui.mode !== 'per90') return v;
-      const mins = num(p?.minutes);
+    function getAvgGwCsPct(p, gws, st) {
+      if (!gws || !gws.length) return null;
+      let sum = 0;
+      let count = 0;
+      for (const gw of gws) {
+        const val = getGwCsPct(p, gw, st);
+        if (val !== null) {
+          sum += val;
+          count += 1;
+        }
+      }
+      if (!count) return null;
+      return sum / count;
+    }
+
+    function getPlayerMins(p) {
+      return num(p?._adv?.mins) ?? num(p?.minutes) ?? 0;
+    }
+
+    function getPlayerApps(p) {
+      return num(p?._adv?.apps) ?? num(p?.appearances) ?? num(p?.starts);
+    }
+
+    function scaleVal(p, rawVal, applyPer90 = true) {
+      if (rawVal === null || rawVal === undefined) return null;
+      const v = Number(rawVal);
+      if (!Number.isFinite(v)) return null;
+      if (!applyPer90 || ui.mode !== 'per90') return v;
+      const mins = getPlayerMins(p);
       if (!mins || mins <= 0) return null;
       return (v * 90) / mins;
     }
 
-    function getPricePressureScore(p) {
-      const pp = p?.price_pressure || {};
-      const raw = num(pp.score);
-      if (raw !== null) return raw;
-      const ins = num(p?.transfers_in_event);
-      const outs = num(p?.transfers_out_event);
-      if (ins === null || outs === null) return 0;
-      const own = Math.max(0.1, num(p?.selected_by_percent) || 0.1);
-      return Math.max(-150, Math.min(150, (100 * (ins - outs)) / Math.max(2200, own * 1250)));
+    function getRate(p, key) {
+      const v = num(p?.[key]);
+      if (v === null) return null;
+      return scaleVal(p, v, true);
+    }
+
+    function getAdvAttack(p, nonPenalty) {
+      const adv = p?._adv || null;
+      const baseGoals = num(adv?.goals) ?? num(p?.goals_scored);
+      const baseXgRaw = num(p?.expected_goals);
+      const baseXg = (baseXgRaw !== null && (baseXgRaw > 0 || !adv || !adv.xg)) ? baseXgRaw : num(adv?.xg);
+      const baseShots = num(adv?.shots);
+      const baseSot = num(adv?.sot);
+
+      const penGoals = nonPenalty ? (num(adv?.pen_goals) ?? 0) : 0;
+      const penXg = nonPenalty ? (num(adv?.pen_xg) ?? 0) : 0;
+      const penShots = nonPenalty ? (num(adv?.pen_shots) ?? 0) : 0;
+      const penSot = nonPenalty ? (num(adv?.pen_sot) ?? 0) : 0;
+
+      const goals = baseGoals !== null ? Math.max(0, baseGoals - penGoals) : null;
+      const xg = baseXg !== null ? Math.max(0, baseXg - penXg) : null;
+      const shots = baseShots !== null ? Math.max(0, baseShots - penShots) : null;
+      const sot = baseSot !== null ? Math.max(0, baseSot - penSot) : null;
+      const gVsXg = (goals !== null && xg !== null) ? (goals - xg) : null;
+      const convPct = (goals !== null && shots !== null && shots > 0) ? (goals / shots) * 100 : null;
+      const xgPerShot = (xg !== null && shots !== null && shots > 0) ? (xg / shots) : null;
+      return { goals, xg, shots, sot, gVsXg, convPct, xgPerShot };
     }
 
     function getFdrBadgeClass(fdr) {
@@ -4539,7 +4613,17 @@
       return 'vortex-fdr vfdrRed';
     }
 
-    function renderGwFixtureCell(p, gw, st, sortedCol) {
+    function getCsBadgeClass(csPct) {
+      const v = num(csPct);
+      if (v === null) return 'vortex-fdr vfdrUnknown';
+      if (typeof window.csFillClass === 'function') return `vortex-fdr ${window.csFillClass(v)}`;
+      if (v > 40) return 'vortex-fdr vfdrGreen';
+      if (v >= 29) return 'vortex-fdr vfdrCyan';
+      if (v >= 16) return 'vortex-fdr vfdrGrey';
+      return 'vortex-fdr vfdrRed';
+    }
+
+    function renderGwFixtureCell(p, gw, st, sortedCol, useCsMode) {
       const wk = getMarketWeek(p, gw, st);
       const fs = wk?.fixtures || [];
       const sortCls = sortedCol ? ' vx-sorted' : '';
@@ -4548,9 +4632,14 @@
         const r = typeof window.vortexMetricRound === 'function' ? window.vortexMetricRound(f.fdr, 1) : (num(f.fdr) !== null ? Math.round(num(f.fdr) * 10) / 10 : null);
         const opp = String(f.opp_short || '').toUpperCase();
         const ha = f.home ? 'H' : 'A';
+        const fdrTxt = r !== null ? r.toFixed(1) : '—';
+        if (useCsMode) {
+          const csVal = getMatchCsPct(f);
+          const csTxt = csVal !== null ? `${Math.round(csVal)}%` : '—';
+          return `<span class="vx-mp-fxcell ${getCsBadgeClass(csVal)}" title="GW${vxEsc(gw)} · ${vxEsc(opp)} (${ha}) · ${vxEsc(csTxt)} CS · FDR ${vxEsc(fdrTxt)}"><span class="vx-mp-fxopp">${vxEsc(opp)} [${ha}]</span><span class="vx-mp-fxfdr">${vxEsc(csTxt)}</span></span>`;
+        }
         const matchXp = getMatchXpts(p, gw, f, fs);
         const xpTxt = matchXp !== null ? matchXp.toFixed(1) : '—';
-        const fdrTxt = r !== null ? r.toFixed(1) : '—';
         return `<span class="vx-mp-fxcell ${getFdrBadgeClass(f.fdr)}" title="GW${vxEsc(gw)} · ${vxEsc(opp)} (${ha}) · ${vxEsc(xpTxt)} xPts · FDR ${vxEsc(fdrTxt)}"><span class="vx-mp-fxopp">${vxEsc(opp)} [${ha}]</span><span class="vx-mp-fxfdr">${vxEsc(xpTxt)}</span></span>`;
       }).join('');
       return `<td class="vx-mp-fxcol${sortCls}">${chips}</td>`;
@@ -4607,200 +4696,410 @@
       </div>`;
     }
 
-    function buildColumnDefs(w, mp, gws7) {
+    function buildColumnDefs(w, mp, gws7, st) {
       const rateTag = ui.mode === 'per90' ? '/90' : '';
-      const horizonCount = (mp?.weeks || []).length || 10;
+      const isPer90 = ui.mode === 'per90';
+      const useCsFdr = ui.subMode === 'fdr' && (ui.view === 'Defence' || ui.view === 'Goalkeeping');
+      const nonPen = ui.subMode === 'nonpenalty';
+      const fmtIntOrRate = (v) => (v !== null ? (isPer90 ? v.toFixed(2) : String(Math.round(v))) : '—');
+      const fmtDec2 = (v) => (v !== null ? v.toFixed(2) : '—');
+      const fmtDec1 = (v) => (v !== null ? v.toFixed(1) : '—');
+
       const baseCols = {
         next_xp: {
-          label: 'xPts',
+          label: 'XPTS',
           sub: `GW${w.gw}`,
           val: p => getNextGwXpts(p, w, true),
           fmt: (_p, v) => `<span class="vx-mp-pill ${getXptsBadgeClass(v)}">${v !== null ? v.toFixed(1) : '—'}</span>`,
         },
         fx_avg: {
-          label: 'Avg',
-          sub: 'xPts',
-          val: p => getAvgGwXpts(p, gws7),
-          fmt: (_p, v) => `<span class="vx-mp-pill ${getXptsBadgeClass(v)}">${v !== null ? v.toFixed(1) : '—'}</span>`,
+          label: 'AVG',
+          sub: useCsFdr ? 'CS%' : 'XPTS',
+          val: p => (useCsFdr ? getAvgGwCsPct(p, gws7, st) : getAvgGwXpts(p, gws7)),
+          fmt: (_p, v) => useCsFdr
+            ? `<span class="vx-mp-pill ${getCsBadgeClass(v)}">${v !== null ? `${Math.round(v)}%` : '—'}</span>`
+            : `<span class="vx-mp-pill ${getXptsBadgeClass(v)}">${v !== null ? v.toFixed(1) : '—'}</span>`,
         },
         last6: {
-          label: 'Last 6',
-          sub: 'Pts',
+          label: 'LAST 6',
+          sub: 'PTS',
           val: p => {
             const pts = getLast6Points(p);
             return pts.length ? pts.reduce((a, b) => a + b, 0) : null;
           },
           fmt: (p, _v, rowIdx = 0) => renderLast6Sparkline(getLast6Points(p), rowIdx),
         },
-        total_xpts: {
-          label: 'Total xPts',
-          sub: `${horizonCount} GW`,
-          val: p => getTotalXpts(p),
-          fmt: (_p, v) => v !== null ? `<span class="vx-mp-totxp">${v.toFixed(1)}</span>` : '—',
-        },
-        price: {
-          label: 'Price',
-          sub: '£m',
-          val: p => num(p.price_tenths),
-          fmt: (_p, v) => v !== null ? `£${(v / 10).toFixed(1)}` : '—',
-        },
-        own: {
-          label: 'Own %',
+        apps: {
+          label: 'APPS',
           sub: '',
-          val: p => num(p.selected_by_percent),
-          fmt: (_p, v) => v !== null ? `${v.toFixed(1)}%` : '—',
+          val: p => getPlayerApps(p),
+          fmt: (_p, v) => (v !== null ? String(Math.round(v)) : '—'),
         },
-        xmins: {
-          label: 'xMins',
-          sub: `GW${w.gw}`,
-          val: p => num(p.original_xmins ?? p.xmins),
-          fmt: (_p, v) => v !== null ? String(Math.round(v)) : '—',
-        },
-        pts: {
-          label: 'Pts',
-          sub: rateTag || 'season',
-          val: p => getRate(p, 'total_points'),
-          fmt: (_p, v) => v !== null ? (ui.mode === 'per90' ? v.toFixed(2) : String(Math.round(v))) : '—',
-        },
-        form: {
-          label: 'Form',
+        mins: {
+          label: 'MINS',
           sub: '',
-          val: p => num(p.form),
-          fmt: (_p, v) => v !== null ? v.toFixed(1) : '—',
+          val: p => num(p?._adv?.mins) ?? num(p?.minutes),
+          fmt: (_p, v) => (v !== null ? String(Math.round(v)) : '—'),
         },
         goals: {
-          label: 'Goals',
+          label: 'GOALS',
           sub: rateTag,
           val: p => getRate(p, 'goals_scored'),
-          fmt: (_p, v) => v !== null ? (ui.mode === 'per90' ? v.toFixed(2) : String(Math.round(v))) : '—',
+          fmt: (_p, v) => fmtIntOrRate(v),
         },
         assists: {
-          label: 'Assists',
+          label: 'ASSISTS',
           sub: rateTag,
           val: p => getRate(p, 'assists'),
-          fmt: (_p, v) => v !== null ? (ui.mode === 'per90' ? v.toFixed(2) : String(Math.round(v))) : '—',
+          fmt: (_p, v) => fmtIntOrRate(v),
         },
         xg: {
-          label: 'xG',
+          label: 'XG',
           sub: rateTag,
           val: p => getRate(p, 'expected_goals'),
-          fmt: (_p, v) => v !== null ? v.toFixed(2) : '—',
+          fmt: (_p, v) => fmtDec2(v),
         },
         xa: {
-          label: 'xA',
+          label: 'XA',
           sub: rateTag,
           val: p => getRate(p, 'expected_assists'),
-          fmt: (_p, v) => v !== null ? v.toFixed(2) : '—',
+          fmt: (_p, v) => fmtDec2(v),
         },
         xgi: {
-          label: 'xGI',
+          label: 'XGI',
           sub: rateTag,
           val: p => getRate(p, 'expected_goal_involvements'),
-          fmt: (_p, v) => v !== null ? v.toFixed(2) : '—',
+          fmt: (_p, v) => fmtDec2(v),
+        },
+        pts: {
+          label: 'PTS',
+          sub: rateTag || 'SEASON',
+          val: p => getRate(p, 'total_points'),
+          fmt: (_p, v) => fmtIntOrRate(v),
         },
         cs: {
           label: 'CS',
           sub: rateTag,
           val: p => getRate(p, 'clean_sheets'),
-          fmt: (_p, v) => v !== null ? (ui.mode === 'per90' ? v.toFixed(2) : String(Math.round(v))) : '—',
+          fmt: (_p, v) => fmtIntOrRate(v),
         },
         gc: {
           label: 'GC',
           sub: rateTag,
           val: p => getRate(p, 'goals_conceded'),
-          fmt: (_p, v) => v !== null ? (ui.mode === 'per90' ? v.toFixed(2) : String(Math.round(v))) : '—',
+          fmt: (_p, v) => fmtIntOrRate(v),
         },
         xgc: {
-          label: 'xGC',
+          label: 'XGC',
           sub: rateTag,
           val: p => getRate(p, 'expected_goals_conceded'),
-          fmt: (_p, v) => v !== null ? v.toFixed(2) : '—',
+          fmt: (_p, v) => fmtDec2(v),
         },
         dc: {
           label: 'DC',
           sub: rateTag,
           val: p => (p.position === 'GK' ? null : getRate(p, 'dc_actions') ?? getRate(p, 'defensive_contribution')),
-          fmt: (_p, v) => v !== null ? (ui.mode === 'per90' ? v.toFixed(2) : String(Math.round(v))) : '—',
+          fmt: (_p, v) => fmtIntOrRate(v),
         },
         saves: {
-          label: 'Saves',
+          label: 'SAVES',
           sub: rateTag,
           val: p => (p.position === 'GK' ? getRate(p, 'saves') : null),
-          fmt: (_p, v) => v !== null ? (ui.mode === 'per90' ? v.toFixed(2) : String(Math.round(v))) : '—',
+          fmt: (_p, v) => fmtIntOrRate(v),
         },
         bonus: {
-          label: 'Bonus',
+          label: 'BONUS',
           sub: rateTag,
           val: p => getRate(p, 'bonus'),
-          fmt: (_p, v) => v !== null ? (ui.mode === 'per90' ? v.toFixed(2) : String(Math.round(v))) : '—',
+          fmt: (_p, v) => fmtIntOrRate(v),
         },
-        mins: {
-          label: 'Mins',
+        /* Attack Overall / Non-Penalty */
+        att_goals: {
+          label: 'GOALS',
+          sub: rateTag,
+          val: p => scaleVal(p, getAdvAttack(p, nonPen).goals, true),
+          fmt: (_p, v) => fmtIntOrRate(v),
+        },
+        att_xg: {
+          label: 'XG',
+          sub: rateTag,
+          val: p => scaleVal(p, getAdvAttack(p, nonPen).xg, true),
+          fmt: (_p, v) => fmtDec2(v),
+        },
+        att_gvsxg: {
+          label: 'GOALS VS XG',
+          sub: rateTag,
+          val: p => scaleVal(p, getAdvAttack(p, nonPen).gVsXg, true),
+          fmt: (_p, v) => fmtDec2(v),
+        },
+        att_shots: {
+          label: 'SHOTS',
+          sub: rateTag,
+          val: p => scaleVal(p, getAdvAttack(p, nonPen).shots, true),
+          fmt: (_p, v) => fmtIntOrRate(v),
+        },
+        att_sot: {
+          label: 'SOT',
+          sub: rateTag,
+          val: p => scaleVal(p, getAdvAttack(p, nonPen).sot, true),
+          fmt: (_p, v) => fmtIntOrRate(v),
+        },
+        att_conv: {
+          label: 'CONV %',
           sub: '',
-          val: p => num(p.minutes),
-          fmt: (_p, v) => v !== null ? String(Math.round(v)) : '—',
+          val: p => getAdvAttack(p, nonPen).convPct,
+          fmt: (_p, v) => (v !== null ? `${v.toFixed(2)}%` : '—'),
         },
-        value: {
-          label: 'xP/£m',
-          sub: `${horizonCount} GW`,
+        att_xgps: {
+          label: 'XG PER SHOT',
+          sub: '',
+          val: p => getAdvAttack(p, nonPen).xgPerShot,
+          fmt: (_p, v) => fmtDec2(v),
+        },
+        /* Defence Overall */
+        def_tackles: {
+          label: 'TACKLES',
+          sub: rateTag,
+          val: p => scaleVal(p, num(p?.tackles) ?? num(p?._adv?.tackles_won) ?? num(p?._adv?.tackles), true),
+          fmt: (_p, v) => fmtIntOrRate(v),
+        },
+        def_ints: {
+          label: 'INTS',
+          sub: rateTag,
+          val: p => scaleVal(p, num(p?._adv?.ints), true),
+          fmt: (_p, v) => fmtIntOrRate(v),
+        },
+        def_poswon: {
+          label: 'POS WON',
+          sub: rateTag,
+          val: p => scaleVal(p, num(p?._adv?.pos_won), true),
+          fmt: (_p, v) => fmtIntOrRate(v),
+        },
+        def_blocks: {
+          label: 'BLOCKS',
+          sub: rateTag,
+          val: p => scaleVal(p, num(p?._adv?.blocks), true),
+          fmt: (_p, v) => fmtIntOrRate(v),
+        },
+        def_clearances: {
+          label: 'CLEARANCES',
+          sub: rateTag,
+          val: p => scaleVal(p, num(p?._adv?.clearances), true),
+          fmt: (_p, v) => fmtIntOrRate(v),
+        },
+        def_gd_total: {
+          label: 'TOTAL',
+          sub: rateTag,
+          val: p => scaleVal(p, num(p?._adv?.gd_total), true),
+          fmt: (_p, v) => fmtIntOrRate(v),
+        },
+        def_gd_won: {
+          label: 'WON',
+          sub: rateTag,
+          val: p => scaleVal(p, num(p?._adv?.gd_won), true),
+          fmt: (_p, v) => fmtIntOrRate(v),
+        },
+        def_gd_pct: {
+          label: '%',
+          sub: '',
           val: p => {
-            const t = getTotalXpts(p);
-            const pr = num(p.price_tenths);
-            return t !== null && pr && pr > 0 ? t / (pr / 10) : null;
+            const tot = num(p?._adv?.gd_total);
+            const won = num(p?._adv?.gd_won);
+            if (tot === null || won === null || tot <= 0) return null;
+            return (won / tot) * 100;
           },
-          fmt: (_p, v) => v !== null ? v.toFixed(2) : '—',
+          fmt: (_p, v) => (v !== null ? `${v.toFixed(1)}%` : '—'),
         },
-        in_tr: {
-          label: 'In',
-          sub: `GW${w.gw}`,
-          val: p => num(p.transfers_in_event),
-          fmt: (_p, v) => v !== null ? `<span class="vx-mkt-in">${vxEsc(v.toLocaleString())}</span>` : '—',
+        def_ad_total: {
+          label: 'TOTAL',
+          sub: rateTag,
+          val: p => scaleVal(p, num(p?._adv?.ad_total), true),
+          fmt: (_p, v) => fmtIntOrRate(v),
         },
-        out_tr: {
-          label: 'Out',
-          sub: `GW${w.gw}`,
-          val: p => num(p.transfers_out_event),
-          fmt: (_p, v) => v !== null ? `<span class="vx-mkt-out">${vxEsc(v.toLocaleString())}</span>` : '—',
+        def_ad_won: {
+          label: 'WON',
+          sub: rateTag,
+          val: p => scaleVal(p, num(p?._adv?.ad_won), true),
+          fmt: (_p, v) => fmtIntOrRate(v),
         },
-        pressure: {
-          label: 'Trend',
-          sub: 'Live',
-          val: p => getPricePressureScore(p),
-          fmt: (p) => {
-            const score = getPricePressureScore(p);
-            const tone = score > 0 ? 'rise' : score < 0 ? 'fall' : 'flat';
-            const barW = score !== 0 ? Math.max(4, Math.min(100, Math.round(Math.abs(score)))) : 0;
-            const signPct = `${score > 0 ? '+' : ''}${Math.round(score)}%`;
-            return `<div class="vx-mkt-trend ${tone}"><span class="vx-mkt-trend-pct">${vxEsc(signPct)}</span><span class="vx-mkt-trend-bar" aria-hidden="true"><i style="width:${barW}%"></i></span></div>`;
-          },
-        },
-        chance: {
-          label: 'Chance',
+        def_ad_pct: {
+          label: '%',
           sub: '',
-          val: p => num(p.chance) ?? (p.status === 'a' ? 100 : 0),
-          fmt: (p) => {
-            if (p.chance != null) return `${Math.round(+p.chance)}%`;
-            return p.status === 'a' ? '100%' : vxEsc(String(p.status || '—').toUpperCase());
+          val: p => {
+            const tot = num(p?._adv?.ad_total);
+            const won = num(p?._adv?.ad_won);
+            if (tot === null || won === null || tot <= 0) return null;
+            return (won / tot) * 100;
           },
+          fmt: (_p, v) => (v !== null ? `${v.toFixed(1)}%` : '—'),
         },
-        news: {
-          label: 'Status / News',
+        /* Defence Discipline */
+        disc_yellow: {
+          label: 'YELLOW',
+          sub: rateTag,
+          val: p => scaleVal(p, num(p?.yellow_cards), true),
+          fmt: (_p, v) => fmtIntOrRate(v),
+        },
+        disc_red: {
+          label: 'RED',
+          sub: rateTag,
+          val: p => scaleVal(p, num(p?.red_cards), true),
+          fmt: (_p, v) => fmtIntOrRate(v),
+        },
+        disc_fouls: {
+          label: 'FOULS',
+          sub: rateTag,
+          val: p => scaleVal(p, num(p?._adv?.fouls), true),
+          fmt: (_p, v) => fmtIntOrRate(v),
+        },
+        disc_fouled: {
+          label: 'FOULED',
+          sub: rateTag,
+          val: p => scaleVal(p, num(p?._adv?.was_fouled), true),
+          fmt: (_p, v) => fmtIntOrRate(v),
+        },
+        disc_dribbled: {
+          label: 'DRIBBLED PAST',
+          sub: rateTag,
+          val: p => scaleVal(p, num(p?._adv?.dribbled_past), true),
+          fmt: (_p, v) => fmtIntOrRate(v),
+        },
+        disc_og: {
+          label: 'OWN GOALS',
+          sub: rateTag,
+          val: p => scaleVal(p, num(p?.own_goals), true),
+          fmt: (_p, v) => fmtIntOrRate(v),
+        },
+        disc_dchits: {
+          label: 'DC HITS',
+          sub: rateTag,
+          val: p => scaleVal(p, num(p?.dc_hits) ?? num(p?.dc_actions) ?? num(p?.defensive_contribution), true),
+          fmt: (_p, v) => fmtIntOrRate(v),
+        },
+        /* Goalkeeping Overall */
+        gk_gc: {
+          label: 'GOALS CONCEDED',
+          sub: rateTag,
+          val: p => scaleVal(p, num(p?._adv?.gc) ?? num(p?.goals_conceded), true),
+          fmt: (_p, v) => fmtIntOrRate(v),
+        },
+        gk_saves: {
+          label: 'SAVES MADE',
+          sub: rateTag,
+          val: p => scaleVal(p, num(p?._adv?.saves) ?? num(p?.saves), true),
+          fmt: (_p, v) => fmtIntOrRate(v),
+        },
+        gk_savepct: {
+          label: 'SAVE %',
           sub: '',
-          val: p => String(p.news || p.status || ''),
-          fmt: (p) => `<div class="mp-injury-news">${vxEsc(p.news || p.status || 'Flagged')}</div>`,
+          val: p => {
+            const sv = num(p?._adv?.saves) ?? num(p?.saves);
+            const gc = num(p?._adv?.gc) ?? num(p?.goals_conceded);
+            if (sv === null || gc === null || (sv + gc) <= 0) return null;
+            return (sv / (sv + gc)) * 100;
+          },
+          fmt: (_p, v) => (v !== null ? `${v.toFixed(1)}%` : '—'),
+        },
+        gk_xgot: {
+          label: 'XGOT CONCEDED',
+          sub: rateTag,
+          val: p => scaleVal(p, num(p?._adv?.xgot_faced), true),
+          fmt: (_p, v) => (v !== null ? (isPer90 ? v.toFixed(2) : v.toFixed(1)) : '—'),
+        },
+        gk_gp: {
+          label: 'GOALS PREVENTED',
+          sub: rateTag,
+          val: p => scaleVal(p, num(p?._adv?.goals_prevented), true),
+          fmt: (_p, v) => (v !== null ? (isPer90 ? v.toFixed(2) : v.toFixed(1)) : '—'),
+        },
+        gk_gprate: {
+          label: 'GP RATE',
+          sub: '',
+          val: p => {
+            const gc = num(p?._adv?.gc) ?? num(p?.goals_conceded);
+            const gp = num(p?._adv?.goals_prevented);
+            if (gc === null || gp === null || gc <= 0) return null;
+            return 1 + (gp / gc);
+          },
+          fmt: (_p, v) => fmtDec1(v),
         },
       };
 
-      const extraMap = {
-        Overview: [],
-        Attack: ['goals', 'xg', 'assists', 'xa', 'xgi', 'pts'],
-        Defence: ['cs', 'gc', 'xgc', 'dc', 'bonus', 'pts'],
-        Goalkeeping: ['saves', 'cs', 'gc', 'xgc', 'bonus', 'pts'],
-        Value: ['total_xpts', 'value', 'own', 'form', 'pts'],
-        'Price Changes': ['price', 'pressure', 'in_tr', 'out_tr', 'own'],
-        Injuries: ['chance', 'xmins', 'news'],
+      const isFdrMode = ui.subMode === 'fdr';
+      if (isFdrMode) {
+        const extraMap = {
+          FDR: [],
+          Attack: ['goals', 'xg', 'assists', 'xa', 'xgi', 'pts'],
+          Defence: ['cs', 'gc', 'xgc', 'dc', 'bonus', 'pts'],
+          Goalkeeping: ['saves', 'cs', 'gc', 'xgc', 'bonus', 'pts'],
+        };
+        return {
+          baseCols,
+          isFdrMode: true,
+          useCsFdr,
+          hasGroupedHeaders: false,
+          extraCols: extraMap[ui.view] || [],
+          statCols: [],
+        };
+      }
+
+      if (ui.view === 'Attack') {
+        return {
+          baseCols,
+          isFdrMode: false,
+          useCsFdr: false,
+          hasGroupedHeaders: false,
+          extraCols: [],
+          statCols: ['apps', 'mins', 'att_goals', 'att_xg', 'att_gvsxg', 'att_shots', 'att_sot', 'att_conv', 'att_xgps'],
+        };
+      }
+
+      if (ui.view === 'Defence') {
+        if (ui.subMode === 'nonpenalty') {
+          return {
+            baseCols,
+            isFdrMode: false,
+            useCsFdr: false,
+            hasGroupedHeaders: false,
+            extraCols: [],
+            statCols: ['apps', 'mins', 'disc_yellow', 'disc_red', 'disc_fouls', 'disc_fouled', 'disc_dribbled', 'disc_og', 'disc_dchits'],
+          };
+        }
+        return {
+          baseCols,
+          isFdrMode: false,
+          useCsFdr: false,
+          hasGroupedHeaders: true,
+          extraCols: [],
+          flatBeforeGroups: ['apps', 'mins', 'def_tackles', 'def_ints', 'def_poswon', 'def_blocks', 'def_clearances'],
+          groups: [
+            { label: 'GROUND DUELS', cols: ['def_gd_total', 'def_gd_won', 'def_gd_pct'] },
+            { label: 'AERIAL DUELS', cols: ['def_ad_total', 'def_ad_won', 'def_ad_pct'] },
+          ],
+          statCols: [
+            'apps', 'mins', 'def_tackles', 'def_ints', 'def_poswon', 'def_blocks', 'def_clearances',
+            'def_gd_total', 'def_gd_won', 'def_gd_pct',
+            'def_ad_total', 'def_ad_won', 'def_ad_pct',
+          ],
+        };
+      }
+
+      return {
+        baseCols,
+        isFdrMode: false,
+        useCsFdr: false,
+        hasGroupedHeaders: false,
+        extraCols: [],
+        statCols: ['apps', 'mins', 'gk_gc', 'gk_saves', 'gk_savepct', 'gk_xgot', 'gk_gp', 'gk_gprate'],
       };
-      return { baseCols, extraCols: extraMap[ui.view] || [] };
+    }
+
+    function getDefaultSortKey(colCfg) {
+      if (colCfg.isFdrMode) return 'fx_avg';
+      if (ui.view === 'Attack') return 'att_goals';
+      if (ui.view === 'Defence') return ui.subMode === 'nonpenalty' ? 'disc_dchits' : 'def_tackles';
+      if (ui.view === 'Goalkeeping') return 'gk_gp';
+      return 'fx_avg';
     }
 
     function renderUpgradedMarket() {
@@ -4810,6 +5109,7 @@
       if (!marketEl || !mp?.data?.candidates || !w) return;
 
       ensureFullStats();
+      ensureAdvancedStats();
       const st = getSt();
 
       const activeEl = document.activeElement;
@@ -4833,12 +5133,20 @@
         mp.team = 'ALL';
         mp.tab = 'players';
         mp.page = 0;
-        ui.view = 'Overview';
+        ui.view = 'FDR';
+        ui.subMode = 'fdr';
         ui.scope = 'all';
         ui.availOnly = false;
+        ui.sortKey = 'fx_avg';
+        ui.sortDir = -1;
       }
-      if (mp.tab === 'market' && ui.view !== 'Price Changes') ui.view = 'Price Changes';
-      else if (mp.tab === 'injuries' && ui.view !== 'Injuries') ui.view = 'Injuries';
+      if (!['FDR', 'Attack', 'Defence', 'Goalkeeping'].includes(ui.view)) {
+        ui.view = 'FDR';
+        ui.subMode = 'fdr';
+      }
+      if (ui.view === 'FDR') ui.subMode = 'fdr';
+      if (ui.view === 'Goalkeeping' && ui.subMode === 'nonpenalty') ui.subMode = 'overall';
+      mp.tab = 'players';
 
       const owned = new Set(w.players.map(p => +p.id));
       const sold = new Set((w.moves || []).map(m => +m.out_id));
@@ -4848,9 +5156,12 @@
       }
 
       const statsIdx = buildStatsIndex();
+      const advMap = ui.advStats || {};
       const enriched = mp.data.candidates.map(c => {
         const s = statsIdx.get(+c.id);
-        return s ? { ...s, ...c, weeks: c.weeks?.length ? c.weeks : s.weeks } : c;
+        const merged = s ? { ...s, ...c, weeks: c.weeks?.length ? c.weeks : s.weeks } : { ...c };
+        merged._adv = advMap[String(+c.id)] || null;
+        return merged;
       });
 
       const teamsMap = new Map();
@@ -4866,21 +5177,21 @@
       const teamsList = [...teamsMap.values()].sort((a, b) => a.name.localeCompare(b.name));
 
       const activePos = out ? out.position : (mp.pos || 'ALL');
+      const effectivePos = (ui.view === 'Goalkeeping' && activePos === 'ALL' && !out) ? 'GK' : activePos;
       const q = String(mp.q || '').trim().toLowerCase();
       const minMinsVal = num(ui.minMins);
       const availBudget = out ? (typeof window.mpAvailable === 'function' ? window.mpAvailable(w, out) : (w.bank + (out.selling_price_tenths ?? out.price_tenths ?? 0))) : null;
 
       const filtered = enriched.filter(p => {
         if (q && ![p.name, p.web_name, p.first_name, p.second_name, p.team_short, p.team].join(' ').toLowerCase().includes(q)) return false;
-        if (activePos !== 'ALL' && p.position !== activePos) return false;
+        if (effectivePos !== 'ALL' && p.position !== effectivePos) return false;
         if (mp.team && mp.team !== 'ALL' && String(p.team_id) !== String(mp.team)) return false;
         if (ui.scope === 'squad' && !owned.has(+p.id)) return false;
         if (ui.scope === 'other' && owned.has(+p.id)) return false;
         if (p.price_tenths != null && mp.maxPrice != null && +p.price_tenths > +mp.maxPrice) return false;
         if (mp.maxOwn != null && +mp.maxOwn < 100 && (num(p.selected_by_percent) ?? 101) > +mp.maxOwn) return false;
-        if (minMinsVal !== null && minMinsVal > 0 && (num(p.minutes) ?? 0) < minMinsVal) return false;
+        if (minMinsVal !== null && minMinsVal > 0 && getPlayerMins(p) < minMinsVal) return false;
         if (ui.availOnly && p.status && p.status !== 'a') return false;
-        if (ui.view === 'Injuries' && (!p.status || p.status === 'a') && !p.news) return false;
         if (out) {
           if (owned.has(+p.id) || sold.has(+p.id)) return false;
           if ((clubs.get(+p.team_id) || 0) >= 3) return false;
@@ -4890,16 +5201,34 @@
       });
 
       const gws7 = (mp.weeks || []).slice(w.i, w.i + 7).map(x => x.gw);
-      const { baseCols, extraCols } = buildColumnDefs(w, mp, gws7);
-      const showLast6AfterAvg = ui.view === 'Overview';
-      const isGwSort = typeof ui.sortKey === 'string' && ui.sortKey.startsWith('gw:');
-      if (!isGwSort && !baseCols[ui.sortKey] && ui.sortKey !== 'name') {
-        ui.sortKey = 'fx_avg';
+      const colCfg = buildColumnDefs(w, mp, gws7, st);
+      const { baseCols, extraCols, isFdrMode, useCsFdr } = colCfg;
+      const showLast6AfterAvg = isFdrMode && ui.view === 'FDR';
+
+      const visibleKeys = new Set(['name']);
+      if (isFdrMode) {
+        visibleKeys.add('fx_avg');
+        extraCols.forEach(k => visibleKeys.add(k));
+        if (showLast6AfterAvg) visibleKeys.add('last6');
+      } else {
+        colCfg.statCols.forEach(k => visibleKeys.add(k));
+      }
+
+      const isGwSort = isFdrMode && typeof ui.sortKey === 'string' && ui.sortKey.startsWith('gw:');
+      if (!isGwSort && !visibleKeys.has(ui.sortKey)) {
+        ui.sortKey = getDefaultSortKey(colCfg);
         ui.sortDir = -1;
       }
+
       const sortDef = isGwSort
-        ? { val: p => getNextGwXpts(p, { gw: +ui.sortKey.slice(3) }, false) }
-        : (baseCols[ui.sortKey] || baseCols.fx_avg);
+        ? {
+            val: p => {
+              const gwNum = +ui.sortKey.slice(3);
+              return useCsFdr ? getGwCsPct(p, gwNum, st) : getNextGwXpts(p, { gw: gwNum }, false);
+            },
+          }
+        : (baseCols[ui.sortKey] || baseCols[getDefaultSortKey(colCfg)]);
+
       const sortValMap = new Map();
       for (const p of filtered) {
         sortValMap.set(+p.id, ui.sortKey === 'name' ? String(p.name || '') : sortDef.val(p));
@@ -4931,15 +5260,20 @@
       };
 
       const fxArrowLabel = ui.sortKey === 'fx_avg'
-        ? (ui.sortDir < 0 ? 'High → Low ↓' : 'Low → High ↑')
-        : 'Sort xPts';
+        ? (ui.sortDir < 0 ? 'HIGH → LOW ↓' : 'LOW → HIGH ↑')
+        : (useCsFdr ? 'SORT CS%' : 'SORT XPTS');
 
-      const thSingle = (key, label, sub = '', extraCls = '') => {
+      const thCell = (key, label, sub = '', extraCls = '', rowspan = 1) => {
         const active = ui.sortKey === key;
-        return `<th rowspan="2" scope="col" class="${extraCls} ${active ? 'vx-sorted' : ''}" aria-sort="${active ? (ui.sortDir < 0 ? 'descending' : 'ascending') : 'none'}">
+        const rsAttr = rowspan > 1 ? ` rowspan="${rowspan}"` : '';
+        return `<th${rsAttr} scope="col" class="${extraCls} ${active ? 'vx-sorted' : ''}" aria-sort="${active ? (ui.sortDir < 0 ? 'descending' : 'ascending') : 'none'}">
           <button type="button" class="vx-sort" data-vx-mp-sort="${vxEsc(key)}"><span>${vxEsc(label)}${arrowGlyph(key)}</span>${sub ? `<small>${vxEsc(sub)}</small>` : ''}</button>
         </th>`;
       };
+
+      const colCount = isFdrMode
+        ? (2 + gws7.length + extraCols.length + (showLast6AfterAvg ? 1 : 0))
+        : (1 + colCfg.statCols.length);
 
       const rowsHtml = shown.map((p, idx) => {
         const isOwned = owned.has(+p.id);
@@ -4951,12 +5285,26 @@
         const priceFmt = p.price_tenths != null ? `£${(Number(p.price_tenths) / 10).toFixed(1)}m` : '—';
         const posCode = String(p.position || 'MID').toUpperCase();
         const posLower = posCode.toLowerCase();
-        const avgVal = baseCols.fx_avg.val(p);
         const isCandidate = Boolean(out && !blocked && posCode === String(out.position || '').toUpperCase());
         const isAffordable = Boolean(isCandidate && !overPrice);
         const rowTitle = out
           ? (blocked ? 'Unavailable for this transfer' : `Click to substitute ${out.name} with ${p.name} in 1 click`)
           : `Open ${p.name} player card`;
+
+        const statCellsHtml = isFdrMode
+          ? `${gws7.map(gw => renderGwFixtureCell(p, gw, st, ui.sortKey === `gw:${gw}`, useCsFdr)).join('')}
+             ${extraCols.map(ck => {
+               const def = baseCols[ck];
+               const v = def ? def.val(p) : null;
+               return `<td class="${ui.sortKey === ck ? 'vx-sorted' : ''}">${def ? def.fmt(p, v, idx) : '—'}</td>`;
+             }).join('')}
+             <td class="vx-mp-statcell ${ui.sortKey === 'fx_avg' ? 'vx-sorted' : ''}">${baseCols.fx_avg.fmt(p, baseCols.fx_avg.val(p), idx)}</td>
+             ${showLast6AfterAvg ? `<td class="vx-mp-l6cell ${ui.sortKey === 'last6' ? 'vx-sorted' : ''}">${baseCols.last6.fmt(p, null, idx)}</td>` : ''}`
+          : colCfg.statCols.map(ck => {
+              const def = baseCols[ck];
+              const v = def ? def.val(p) : null;
+              return `<td class="vx-mp-numcell ${ui.sortKey === ck ? 'vx-sorted' : ''}">${def ? def.fmt(p, v, idx) : '—'}</td>`;
+            }).join('');
 
         return `<tr class="vx-mp-row ${idx % 2 === 0 ? 'is-even' : ''} ${isOwned ? 'mp-owned-row' : ''} ${overPrice ? 'mp-overprice' : ''} ${blocked ? 'mp-blocked' : ''} ${isCandidate ? 'mp-replace-candidate' : ''} ${isAffordable ? 'mp-replace-affordable' : ''}" data-vx-mp-row="${+p.id}" tabindex="0" role="button" title="${vxEsc(rowTitle)}">
           <td class="vx-mp-player">
@@ -4968,21 +5316,56 @@
               ${clubLogoMarkup(p)}
             </div>
           </td>
-          ${gws7.map(gw => renderGwFixtureCell(p, gw, st, ui.sortKey === `gw:${gw}`)).join('')}
-          ${extraCols.map(ck => {
-            const def = baseCols[ck];
-            const v = def ? def.val(p) : null;
-            return `<td class="${ui.sortKey === ck ? 'vx-sorted' : ''}">${def ? def.fmt(p, v, idx) : '—'}</td>`;
-          }).join('')}
-          <td class="vx-mp-statcell ${ui.sortKey === 'fx_avg' ? 'vx-sorted' : ''}">${baseCols.fx_avg.fmt(p, avgVal, idx)}</td>
-          ${showLast6AfterAvg ? `<td class="vx-mp-l6cell ${ui.sortKey === 'last6' ? 'vx-sorted' : ''}">${baseCols.last6.fmt(p, null, idx)}</td>` : ''}
+          ${statCellsHtml}
         </tr>`;
-      }).join('') || `<tr><td colspan="${2 + gws7.length + extraCols.length + (showLast6AfterAvg ? 1 : 0)}" class="tiny" style="padding:18px;text-align:center">No matching players. Try resetting filters.</td></tr>`;
+      }).join('') || `<tr><td colspan="${colCount}" class="tiny" style="padding:18px;text-align:center">No matching players. Try resetting filters.</td></tr>`;
 
-      const viewGroups = [
-        { label: 'Players', items: ['Overview', 'Attack', 'Defence', 'Goalkeeping', 'Value'] },
-        { label: 'Market & Injuries', items: ['Price Changes', 'Injuries'] },
-      ];
+      let theadHtml = '';
+      if (isFdrMode) {
+        const fxGroupLabel = useCsFdr ? `NEXT ${gws7.length} FIXTURES (CS%)` : `NEXT ${gws7.length} FIXTURES (XPTS)`;
+        const fxSortTitle = useCsFdr ? 'Toggle Avg CS% sort (High ↔ Low)' : 'Toggle Avg xPts sort (High ↔ Low)';
+        const gwSortTitlePrefix = useCsFdr ? 'projected CS%' : 'projected xPts';
+        theadHtml = `
+          <tr class="vx-mp-hgroup">
+            ${thCell('name', 'PLAYER', '', 'vx-mp-th-player', 2)}
+            <th colspan="${Math.max(1, gws7.length)}" scope="colgroup" class="vx-mp-th-fxgroup ${ui.sortKey === 'fx_avg' ? 'vx-sorted' : ''}">
+              <button type="button" class="vx-sort-fx" data-vx-mp-sort="fx_avg" title="${vxEsc(fxSortTitle)}">
+                <span>${vxEsc(fxGroupLabel)}</span>
+                <span class="vx-fx-arrow">${vxEsc(fxArrowLabel)}</span>
+              </button>
+            </th>
+            ${extraCols.map(ck => thCell(ck, baseCols[ck].label, baseCols[ck].sub, '', 2)).join('')}
+            ${thCell('fx_avg', 'AVG', useCsFdr ? 'CS%' : 'XPTS', 'vx-mp-th-stat', 2)}
+            ${showLast6AfterAvg ? thCell('last6', 'LAST 6', 'PTS', 'vx-mp-th-last6', 2) : ''}
+          </tr>
+          <tr class="vx-mp-hcols">
+            ${gws7.map(gw => {
+              const gk = `gw:${gw}`;
+              const active = ui.sortKey === gk;
+              return `<th scope="col" class="vx-mp-th-gw ${active ? 'vx-sorted' : ''}" aria-sort="${active ? (ui.sortDir < 0 ? 'descending' : 'ascending') : 'none'}"><button type="button" class="vx-sort vx-sort-gw" data-vx-mp-sort="${vxEsc(gk)}" title="Sort GW${vxEsc(gw)} ${vxEsc(gwSortTitlePrefix)}"><span>GW${vxEsc(gw)}${arrowGlyph(gk)}</span></button></th>`;
+            }).join('')}
+          </tr>`;
+      } else if (colCfg.hasGroupedHeaders) {
+        theadHtml = `
+          <tr class="vx-mp-hgroup">
+            ${thCell('name', 'PLAYER', '', 'vx-mp-th-player', 2)}
+            ${colCfg.flatBeforeGroups.map(ck => thCell(ck, baseCols[ck].label, baseCols[ck].sub, 'vx-mp-th-num', 2)).join('')}
+            ${colCfg.groups.map(grp => `<th colspan="${grp.cols.length}" scope="colgroup" class="vx-mp-th-subgroup">${vxEsc(grp.label)}</th>`).join('')}
+          </tr>
+          <tr class="vx-mp-hcols">
+            ${colCfg.groups.flatMap(grp => grp.cols.map(ck => thCell(ck, baseCols[ck].label, baseCols[ck].sub, 'vx-mp-th-num vx-mp-th-subleaf', 1))).join('')}
+          </tr>`;
+      } else {
+        theadHtml = `
+          <tr class="vx-mp-hgroup vx-mp-hsingle">
+            ${thCell('name', 'PLAYER', '', 'vx-mp-th-player', 1)}
+            ${colCfg.statCols.map(ck => thCell(ck, baseCols[ck].label, baseCols[ck].sub, 'vx-mp-th-num', 1)).join('')}
+          </tr>`;
+      }
+
+      const viewItems = ['FDR', 'Attack', 'Defence', 'Goalkeeping'];
+      const secondTabLabel = ui.view === 'Defence' ? 'Discipline' : 'Non Penalty';
+      const showSecondTab = ui.view !== 'Goalkeeping';
 
       marketEl.innerHTML = `
         <div class="vx-mp-panel">
@@ -4995,6 +5378,10 @@
                   <button type="button" class="vx-btn" id="vxMpCancelOut">✕ Cancel</button>
                 </div>
               ` : ''}
+              <button type="button" id="vxMpPer90" class="vx-mp-p90toggle ${ui.mode === 'per90' ? 'is-on' : ''}" aria-pressed="${ui.mode === 'per90'}" title="Toggle Per 90 stats (click again for Overall totals)">
+                <span class="vx-mp-p90label">Per 90</span>
+                <span class="vx-mp-p90switch" aria-hidden="true"><i></i></span>
+              </button>
               ${filtered.length > 0 ? `
                 <div class="vx-mp-pager">
                   <button type="button" class="vx-btn vx-mp-pagebtn" id="vxMpPrev" aria-label="Previous page" ${currentPage <= 0 ? 'disabled' : ''}>‹</button>
@@ -5008,12 +5395,17 @@
           <div class="vx-toolbar">
             <div class="vx-tools vx-mp-controlsrow">
               <div class="vx-mp-searchbox">
-                <input id="vxMpSearch" class="vx-mp-searchinput" type="search" placeholder="⌕ Search player or club" value="${vxEsc(mp.q || '')}">
+                <input id="vxMpSearch" class="vx-mp-searchinput" type="search" placeholder="Search Player or Club" value="${vxEsc(mp.q || '')}">
                 ${mp.q ? `<button type="button" class="vx-mp-clearsearch" id="vxMpClearQ" aria-label="Clear search">×</button>` : ''}
               </div>
 
+              <div class="vx-mp-subtabs" role="tablist" aria-label="Stat Breakdown Mode">
+                <button type="button" role="tab" class="vx-mp-subtab ${ui.subMode === 'overall' ? 'is-on' : ''}" data-vx-mp-submode="overall" aria-selected="${ui.subMode === 'overall'}">Overall</button>
+                ${showSecondTab ? `<button type="button" role="tab" class="vx-mp-subtab ${ui.subMode === 'nonpenalty' ? 'is-on' : ''}" data-vx-mp-submode="nonpenalty" aria-selected="${ui.subMode === 'nonpenalty'}">${vxEsc(secondTabLabel)}</button>` : ''}
+              </div>
+
               <select id="vxMpView" aria-label="Player view grouping">
-                ${viewGroups.map(g => `<optgroup label="${vxEsc(g.label)}">${g.items.map(it => `<option value="${vxEsc(it)}" ${ui.view === it ? 'selected' : ''}>${vxEsc(it)}</option>`).join('')}</optgroup>`).join('')}
+                ${viewItems.map(it => `<option value="${vxEsc(it)}" ${ui.view === it ? 'selected' : ''}>${vxEsc(it)}</option>`).join('')}
               </select>
 
               <select id="vxMpPos" aria-label="Filter by position" ${out ? 'disabled title="Locked to transfer position"' : ''}>
@@ -5038,7 +5430,7 @@
                   </label>
                   <label>Stats
                     <select id="vxMpMode">
-                      <option value="total" ${ui.mode === 'total' ? 'selected' : ''}>Totals</option>
+                      <option value="total" ${ui.mode === 'total' ? 'selected' : ''}>Overall</option>
                       <option value="per90" ${ui.mode === 'per90' ? 'selected' : ''}>Per 90</option>
                     </select>
                   </label>
@@ -5054,32 +5446,15 @@
           </div>
 
           <div class="vx-mp-scroll" tabindex="0" aria-label="Plan player market table">
-            <table class="vx-mp-table ${showLast6AfterAvg ? 'is-overview' : ''}">
-              <thead>
-                <tr class="vx-mp-hgroup">
-                  ${thSingle('name', 'Player', '', 'vx-mp-th-player')}
-                  <th colspan="${Math.max(1, gws7.length)}" scope="colgroup" class="vx-mp-th-fxgroup ${ui.sortKey === 'fx_avg' ? 'vx-sorted' : ''}">
-                    <button type="button" class="vx-sort-fx" data-vx-mp-sort="fx_avg" title="Toggle Avg xPts sort (High ↔ Low)">
-                      <span>Next ${gws7.length} Fixtures (xPts)</span>
-                      <span class="vx-fx-arrow">${vxEsc(fxArrowLabel)}</span>
-                    </button>
-                  </th>
-                  ${extraCols.map(ck => thSingle(ck, baseCols[ck].label, baseCols[ck].sub)).join('')}
-                  ${thSingle('fx_avg', 'Avg', 'xPts', 'vx-mp-th-stat')}
-                  ${showLast6AfterAvg ? thSingle('last6', 'Last 6', 'Pts', 'vx-mp-th-last6') : ''}
-                </tr>
-                <tr class="vx-mp-hcols">
-                  ${gws7.map(gw => {
-                    const gk = `gw:${gw}`;
-                    const active = ui.sortKey === gk;
-                    return `<th scope="col" class="vx-mp-th-gw ${active ? 'vx-sorted' : ''}" aria-sort="${active ? (ui.sortDir < 0 ? 'descending' : 'ascending') : 'none'}"><button type="button" class="vx-sort vx-sort-gw" data-vx-mp-sort="${vxEsc(gk)}" title="Sort GW${vxEsc(gw)} projected xPts"><span>GW${vxEsc(gw)}${arrowGlyph(gk)}</span></button></th>`;
-                  }).join('')}
-                </tr>
-              </thead>
+            <table class="vx-mp-table ${isFdrMode && showLast6AfterAvg ? 'is-overview' : ''}">
+              <thead>${theadHtml}</thead>
               <tbody>${rowsHtml}</tbody>
             </table>
           </div>
 
+          <div class="vx-mp-footrow">
+            <button type="button" id="vxMpAllPlayers" class="vx-mp-allplayers-tab">All Players</button>
+          </div>
         </div>
       `;
 
@@ -5100,11 +5475,46 @@
         if (typeof window.mpCancelReplace === 'function') window.mpCancelReplace();
       });
 
+      marketEl.querySelector('#vxMpPer90')?.addEventListener('click', () => {
+        ui.mode = ui.mode === 'per90' ? 'total' : 'per90';
+        renderUpgradedMarket();
+      });
+
+      marketEl.querySelectorAll('[data-vx-mp-submode]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const nextMode = btn.dataset.vxMpSubmode;
+          if (!nextMode) return;
+          if (ui.subMode === nextMode && ui.view !== 'FDR') {
+            ui.subMode = 'fdr';
+            ui.sortKey = 'fx_avg';
+            ui.sortDir = -1;
+          } else {
+            if (ui.view === 'FDR') {
+              if (activePos === 'DEF') ui.view = 'Defence';
+              else if (activePos === 'GK') ui.view = 'Goalkeeping';
+              else ui.view = 'Attack';
+            }
+            ui.subMode = (ui.view === 'Goalkeeping' && nextMode === 'nonpenalty') ? 'overall' : nextMode;
+            const nextCfg = buildColumnDefs(w, mp, gws7, st);
+            ui.sortKey = getDefaultSortKey(nextCfg);
+            ui.sortDir = -1;
+          }
+          mp.page = 0;
+          renderUpgradedMarket();
+        });
+      });
+
       marketEl.querySelector('#vxMpView')?.addEventListener('change', (e) => {
         ui.view = e.target.value;
-        mp.tab = ui.view === 'Price Changes' ? 'market' : ui.view === 'Injuries' ? 'injuries' : 'players';
-        if (ui.view === 'Price Changes') { ui.sortKey = 'pressure'; ui.sortDir = -1; }
-        else if (ui.view === 'Injuries') { ui.sortKey = 'next_xp'; ui.sortDir = -1; }
+        mp.tab = 'players';
+        if (ui.view === 'FDR') {
+          ui.subMode = 'fdr';
+        } else if (ui.view === 'Goalkeeping' && ui.subMode === 'nonpenalty') {
+          ui.subMode = 'overall';
+        }
+        const nextCfg = buildColumnDefs(w, mp, gws7, st);
+        ui.sortKey = getDefaultSortKey(nextCfg);
+        ui.sortDir = -1;
         mp.page = 0;
         renderUpgradedMarket();
       });
@@ -5133,13 +5543,17 @@
         renderUpgradedMarket();
       });
 
+      marketEl.querySelector('#vxMpAllPlayers')?.addEventListener('click', () => {
+        activateTab('players');
+      });
+
       marketEl.querySelectorAll('[data-vx-mp-sort]').forEach(btn => {
         btn.addEventListener('click', () => {
           const k = btn.dataset.vxMpSort;
           if (ui.sortKey === k) ui.sortDir *= -1;
           else {
             ui.sortKey = k;
-            ui.sortDir = (k === 'name' || k === 'news') ? 1 : -1;
+            ui.sortDir = (k === 'name') ? 1 : -1;
           }
           mp.page = 0;
           renderUpgradedMarket();
@@ -5165,7 +5579,8 @@
         mp.withinBudget = false;
         mp.tab = 'players';
         mp.page = 0;
-        ui.view = 'Overview';
+        ui.view = 'FDR';
+        ui.subMode = 'fdr';
         ui.mode = 'total';
         ui.scope = 'all';
         ui.minMins = '';
