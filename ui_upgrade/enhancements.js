@@ -8226,7 +8226,7 @@
           ? `<tr><td colspan="${emptyColSpan}" class="vx-ins-empty">${vxEsc(unavailableMsg)} <button type="button" class="vx-ins-resetbtn" id="vxInsRetryBtn">Retry</button></td></tr>`
           : `<tr><td colspan="${emptyColSpan}" class="vx-ins-empty">No ${entity} match your search or filter. <button type="button" class="vx-ins-resetbtn" id="vxInsEmptyReset">Reset</button></td></tr>`;
 
-    const rateLabel = entity === 'teams' ? 'Per Match' : 'Per 90';
+    const rateLabel = 'Per 90';
     const dMin = Math.min(insightsStatsState.minMins, insightsStatsState.maxMins);
     const dMax = Math.max(insightsStatsState.minMins, insightsStatsState.maxMins);
     const minPct = maxSeasonMins > 0 ? (dMin / maxSeasonMins) * 100 : 0;
@@ -8270,11 +8270,16 @@
         ? `<span class="vx-ins-minchip">mins played: ${dMin} - ${dMax}<button type="button" id="vxInsClearMins" aria-label="Clear minutes filter">✕</button></span>`
         : '';
 
+    const fdrLegendHtml =
+      entity === 'teams'
+        ? `<span class="vx-fdr-legend" aria-label="Fixture difficulty scale"><span>Easier fixture</span><i class="vx-fdr-sw green"></i><i class="vx-fdr-sw cyan"></i><i class="vx-fdr-sw grey"></i><i class="vx-fdr-sw red"></i><span>Harder</span></span>`
+        : '';
+
     const attackNoteHtml =
       entity === 'players' && category === 'attack'
         ? `<span class="vx-ins-note">Conv % includes blocked shots</span>`
         : entity === 'teams'
-          ? `<span class="vx-ins-note">Gold marks the league leader${category === 'attack' ? ' · Avg Min = minutes per goal' : ''}</span>`
+          ? `${fdrLegendHtml}<span class="vx-ins-note vx-ins-note-gold">Gold marks the league leader${category === 'attack' ? ' · Avg Min = minutes per goal' : ''}</span>`
           : '';
 
     if (!wrap._vxInsBuilt) {
@@ -8357,7 +8362,10 @@
 
     const rateToggle = wrap.querySelector('#vxInsRateToggle');
     if (rateToggle) {
-      rateToggle.hidden = entity === 'teams';
+      const hideRate = entity === 'teams';
+      rateToggle.hidden = hideRate;
+      rateToggle.style.display = hideRate ? 'none' : '';
+      rateToggle.setAttribute('aria-hidden', String(hideRate));
       rateToggle.classList.toggle('is-blue', Boolean(insightsStatsState.per90));
       rateToggle.setAttribute('aria-pressed', String(Boolean(insightsStatsState.per90)));
     }
@@ -8366,7 +8374,10 @@
 
     const teamSeg = wrap.querySelector('#vxInsTeamModeSeg');
     if (teamSeg) {
-      teamSeg.hidden = entity !== 'teams';
+      const hideTeamSeg = entity !== 'teams';
+      teamSeg.hidden = hideTeamSeg;
+      teamSeg.style.display = hideTeamSeg ? 'none' : '';
+      teamSeg.setAttribute('aria-hidden', String(hideTeamSeg));
       teamSeg.querySelectorAll('[data-ins-teammode]').forEach((b) => {
         const active = b.dataset.insTeammode === (insightsStatsState.teamPerMatch ? 'match' : 'total');
         b.classList.toggle('is-active', active);
@@ -8386,7 +8397,10 @@
 
     const filterBtn = wrap.querySelector('#vxInsFilterBtn');
     if (filterBtn) {
-      filterBtn.hidden = entity !== 'players';
+      const hideFilter = entity !== 'players';
+      filterBtn.hidden = hideFilter;
+      filterBtn.style.display = hideFilter ? 'none' : '';
+      filterBtn.setAttribute('aria-hidden', String(hideFilter));
       filterBtn.classList.toggle('is-active', Boolean(insightsStatsState.minsActive || insightsStatsState.filterOpen));
       filterBtn.setAttribute('aria-expanded', String(Boolean(insightsStatsState.filterOpen)));
     }

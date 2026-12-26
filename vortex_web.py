@@ -211,14 +211,14 @@ PREMIUM_STYLE = r"""
    Data-cell fills, player photography, pitch art, status and action semantics
    retain their established component styles. No markup, data or JS changes. */
 :root {
-  --bg:#0D111A;
-  --panel:#111827;
-  --panel2:#172033;
+  --bg:#0B101D;
+  --panel:#0E1525;
+  --panel2:#141D30;
   --line:rgba(255,255,255,0.08);
   --text:#F8FAFC;
   --muted:#94A3B8;
-  --vx-surface:#0D111A;
-  --vx-control:#172033;
+  --vx-surface:#0B101D;
+  --vx-control:#151F33;
   --vx-control-edge:rgba(255,255,255,0.14);
   --vx-accent:#F5C451;
   --vx-action:#087d60;
@@ -703,8 +703,8 @@ function insXp(p,n){return horizonXP(p,n)}
     page = _replace_once(page,
         "document.addEventListener('DOMContentLoaded',()=>setTheme(document.documentElement.getAttribute('data-theme')));",
         "document.addEventListener('DOMContentLoaded',()=>setTheme(document.documentElement.getAttribute('data-theme'),false));")
-    page = page.replace("m.setAttribute('content',t==='light'?'#ffffff':'#061426')", "m.setAttribute('content',t==='light'?'#F3F5F9':'#0D111A')")
-    page = page.replace('<meta name="theme-color" content="#061426">', '<meta name="theme-color" content="#0D111A">')
+    page = page.replace("m.setAttribute('content',t==='light'?'#ffffff':'#061426')", "m.setAttribute('content',t==='light'?'#F3F5F9':'#0B101D')")
+    page = page.replace('<meta name="theme-color" content="#061426">', '<meta name="theme-color" content="#0B101D">')
     ui_head = (
         '<meta name="description" content="FPL VORTEX delivers live Fantasy Premier League squad intelligence, fixture difficulty ratings, projected goals, clean-sheet odds, planner tools, and rival tracking.">'
         '<meta property="og:type" content="website">'
@@ -718,8 +718,8 @@ function insXp(p,n){return horizonXP(p,n)}
         '<link rel="preconnect" href="https://fonts.googleapis.com">'
         '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
         '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap">'
-        '<link rel="stylesheet" href="/design-system.css?v=39">'
-        '<script src="/enhancements.js?v=31" defer></script>'
+        '<link rel="stylesheet" href="/design-system.css?v=42">'
+        '<script src="/enhancements.js?v=33" defer></script>'
         '<script src="/optimize_tab.js?v=10" defer></script>'
     )
     if '</head>' in page and '/design-system.css' not in page:

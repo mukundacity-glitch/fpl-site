@@ -463,7 +463,7 @@ function vxFitFdrRows(root){
  const top=tbody.getBoundingClientRect().top;
  if(top<=0||top>=window.innerHeight-80)return;
  const avail=Math.floor(window.innerHeight-top-(count+1)*1-6);
- const rowMin=Math.max(26,Math.min(48,Math.floor(avail/count)));
+ const rowMin=Math.max(30,Math.min(42,Math.floor(avail/count)));
  const next=rowMin+'px';
  if(root.style.getPropertyValue('--vx-fdr-row-min')!==next){
    root.style.setProperty('--vx-fdr-row-min',next);
@@ -482,8 +482,9 @@ function vxDashDrawFdr(root,first){
  const savedView=vxDashFdrView.get(key);
  const defaultGroup=mode==='allcomp'?'allcomp':mode==='summary'?'summary':(savedView==='rolling'||savedView==='allcomp'||savedView==='summary'?savedView:'rolling');
  const view='<div><label for="vxRotationView">View</label><select id="vxRotationView"><option value="rolling">FDR · Detailed Grid</option><option value="allcomp">FDR · All Competitions</option><option value="summary">Easy Fixtures</option></select></div>';
+ const legend='<div class="vx-fdr-legend" aria-label="Fixture difficulty scale"><span>Easier fixture</span><i class="vx-fdr-sw green"></i><i class="vx-fdr-sw cyan"></i><i class="vx-fdr-sw grey"></i><i class="vx-fdr-sw red"></i><span>Harder</span></div>';
  const refreshBtn='<button type="button" class="vx-sym-btn vx-fdr-sym-refresh" data-vx-rotation-refresh title="Refresh fixture projections" aria-label="Refresh fixture projections">'+VX_REFRESH_SYM_SVG+'</button>';
- const controls='<div class="vxDashFdrControls"><div><label for="vxRotationStart">Start gameweek</label><select id="vxRotationStart">'+chooseStart+'</select></div><div><label for="vxRotationCount">Number of weeks</label><select id="vxRotationCount">'+chooseCount+'</select></div>'+view+refreshBtn+'</div>';
+ const controls='<div class="vxDashFdrControls"><div><label for="vxRotationStart">Start gameweek</label><select id="vxRotationStart">'+chooseStart+'</select></div><div><label for="vxRotationCount">Number of weeks</label><select id="vxRotationCount">'+chooseCount+'</select></div>'+view+legend+refreshBtn+'</div>';
  const body=d?'<div class="vxDashCalendarScroll" data-fdr-mode="'+mode+'" style="--vx-board-columns:'+count+'" data-week-count="'+count+'" role="region" tabindex="0" aria-label="Premier League fixture projections">'+d.html+'</div>':'<p class="vxDashNotice" role="status">'+(hit&&!vxDashFdrPending.has(key)?esc(hit.error):'Loading fixture projections…')+'</p>';
  const markup=controls+body;
  const group=defaultGroup;
@@ -1169,36 +1170,36 @@ body:has(#fixtureinsights.active) .shell{max-width:1600px!important}
 #fixtureinsights .vxDashPanelHead .btn,#fixtureinsights .vxDashFdrControls select{min-height:32px;font-size:13px}
 #fixtureinsights .vxDashFdrControls{display:flex;align-items:center;gap:10px;padding:6px 12px;background:var(--panel);border-bottom:1px solid var(--line);font-size:13px;font-weight:700}
 #fixtureinsights .vxDashFdrControls select{min-width:0;max-width:100%;padding:4px 26px 4px 8px;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:8px;font-family:inherit}
-#fixtureinsights .vxDashCalendarScroll{min-width:0;overflow-x:auto;overscroll-behavior-x:contain;background:#091827;color:#f3f8ff}
+#fixtureinsights .vxDashCalendarScroll{min-width:0;overflow-x:auto;overscroll-behavior-x:contain;background:#0B101D;color:#F8FAFC}
 #fixtureinsights .vxDashCalendarScroll:focus-visible,#fixtureinsights :is(button,select,summary):focus-visible{outline:2px solid #70dbe8;outline-offset:-2px}
-#fixtureinsights :is(.rolling-grid,.date-grid){width:100%;min-width:0;border-collapse:separate;border-spacing:2px;text-align:center;font:750 14px/1.15 var(--vx-font,system-ui,sans-serif);font-variant-numeric:tabular-nums;counter-reset:club-rank;table-layout:fixed}
+#fixtureinsights :is(.rolling-grid,.date-grid){width:100%;min-width:0;border-collapse:separate;border-spacing:3px;text-align:center;font:600 14px/1.15 var(--vx-font,system-ui,sans-serif);font-variant-numeric:tabular-nums;counter-reset:club-rank;table-layout:fixed}
 #fixtureinsights :is(.rolling-grid,.date-grid) [hidden]{display:none!important}
-#fixtureinsights :is(.rolling-grid,.date-grid) thead{position:sticky;top:0;z-index:3;background:#091827}
-#fixtureinsights :is(.rolling-grid,.date-grid) th{padding:2px;background:#203c58;color:#f3f8ff;border-radius:3px}
-#fixtureinsights :is(.rolling-grid,.date-grid) th.avg{background:#584b2d;color:#fff3c7}
-#fixtureinsights :is(.rolling-grid,.date-grid) th button[data-sort]{display:block;width:100%;min-height:28px;padding:2px;color:inherit;background:none;border:0;font:800 12px/1.1 var(--vx-font,system-ui,sans-serif);cursor:pointer;text-transform:uppercase}
-#fixtureinsights :is(.rolling-grid,.date-grid) button[data-direction=asc]::after{content:' ↑';color:#9cf6ca}
-#fixtureinsights :is(.rolling-grid,.date-grid) button[data-direction=desc]::after{content:' ↓';color:#9cf6ca}
-#fixtureinsights :is(.rolling-grid,.date-grid) tbody tr{counter-increment:club-rank;height:38px}
-#fixtureinsights :is(.rolling-grid,.date-grid) .team{position:sticky;left:0;z-index:2;padding:3px 6px;text-align:center;background:#152d44;color:#f3f8ff;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-radius:3px}
-#fixtureinsights :is(.rolling-grid,.date-grid) tbody tr:nth-child(even) .team{background:#1d3852}
-#fixtureinsights :is(.rolling-grid,.date-grid) .team img{width:18px;height:18px;object-fit:contain;vertical-align:middle;margin:0 4px 0 2px}
-#fixtureinsights :is(.rolling-grid,.date-grid) .rank{color:#bdd4e6;margin-right:3px;font-size:11px}
+#fixtureinsights :is(.rolling-grid,.date-grid) thead{position:sticky;top:0;z-index:3;background:#0B101D}
+#fixtureinsights :is(.rolling-grid,.date-grid) th{padding:4px 3px;background:#0D1322;color:#94A3B8;border-radius:6px}
+#fixtureinsights :is(.rolling-grid,.date-grid) th.avg{background:#0D1322;color:#F5C451}
+#fixtureinsights :is(.rolling-grid,.date-grid) th button[data-sort]{display:block;width:100%;min-height:28px;padding:2px;color:inherit;background:none;border:0;font:600 12px/1.15 var(--vx-font,system-ui,sans-serif);cursor:pointer;text-transform:none}
+#fixtureinsights :is(.rolling-grid,.date-grid) button[data-direction=asc]::after{content:' ↑';color:#F5C451}
+#fixtureinsights :is(.rolling-grid,.date-grid) button[data-direction=desc]::after{content:' ↓';color:#F5C451}
+#fixtureinsights :is(.rolling-grid,.date-grid) tbody tr{counter-increment:club-rank;height:var(--vx-fdr-row-min,34px)}
+#fixtureinsights :is(.rolling-grid,.date-grid) .team{position:sticky;left:0;z-index:2;padding:3px 8px;text-align:left;background:#0E1525;color:#F8FAFC;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-radius:6px}
+#fixtureinsights :is(.rolling-grid,.date-grid) tbody tr:nth-child(even) .team{background:#141D30}
+#fixtureinsights :is(.rolling-grid,.date-grid) .team img{width:20px;height:20px;object-fit:contain;vertical-align:middle;margin:0 6px 0 2px}
+#fixtureinsights :is(.rolling-grid,.date-grid) .rank{color:#94A3B8;margin-right:5px;font-size:11.5px}
 #fixtureinsights :is(.rolling-grid,.date-grid) .rank::before{content:counter(club-rank,decimal-leading-zero)}
 #fixtureinsights :is(.rolling-grid,.date-grid) td{padding:0;vertical-align:middle}
-#fixtureinsights :is(.rolling-grid,.date-grid) :is(.avg,.blank){font-weight:800;border-radius:3px}
-#fixtureinsights :is(.rolling-grid,.date-grid) .blank{background:#182e46;color:#c1d1df}
-#fixtureinsights :is(.rolling-grid,.date-grid) :is(.fixture,.number){display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:100%;min-height:36px;padding:2px;border:0;border-radius:3px;font:800 14px/1.1 var(--vx-font,system-ui,sans-serif);font-variant-numeric:tabular-nums}
+#fixtureinsights :is(.rolling-grid,.date-grid) :is(.avg,.blank){font-weight:700;border-radius:6px}
+#fixtureinsights :is(.rolling-grid,.date-grid) .blank{background:#141D30;color:#64748B}
+#fixtureinsights :is(.rolling-grid,.date-grid) :is(.fixture,.number){display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:100%;min-height:var(--vx-fdr-row-min,34px);padding:2px 4px;border:0;border-radius:6px;font:700 13.5px/1.1 var(--vx-font,system-ui,sans-serif);font-variant-numeric:tabular-nums}
 #fixtureinsights :is(.rolling-grid,.date-grid) .fixture{flex-direction:column;white-space:nowrap;gap:1px}
-#fixtureinsights :is(.rolling-grid,.date-grid) .fixture b{font-size:11px}
+#fixtureinsights :is(.rolling-grid,.date-grid) .fixture b{font-size:11.5px}
 #fixtureinsights :is(.rolling-grid,.date-grid) .fixture:focus-visible{outline:3px solid #111827;outline-offset:-3px;box-shadow:inset 0 0 0 5px #fff}
 #fixtureinsights :is(.rolling-grid,.date-grid) .fixture+.fixture,#fixtureinsights :is(.rolling-grid,.date-grid) .number+.number{margin-top:2px}
-/* Rolling FDR export palette. Apply it to rating values only. */
-:is(#fixtureinsights .rolling-grid,#fixtureinsights .date-grid,#pitch .vxFdrBands) .green{background:#47df81;color:#000}
-:is(#fixtureinsights .rolling-grid,#fixtureinsights .date-grid,#pitch .vxFdrBands) .cyan{background:#61d9f1;color:#000}
-:is(#fixtureinsights .rolling-grid,#fixtureinsights .date-grid,#pitch .vxFdrBands) .grey{background:#d8dee9;color:#000}
-:is(#fixtureinsights .rolling-grid,#fixtureinsights .date-grid,#pitch .vxFdrBands) .red{background:#da265c;color:#fff}
-:is(#fixtureinsights .rolling-grid,#fixtureinsights .date-grid,#pitch .vxFdrBands) .unknown{background:#c9d5df;color:#111923}
+/* Reference-matched 4-tier FDR palette. */
+:is(#fixtureinsights .rolling-grid,#fixtureinsights .date-grid,#pitch .vxFdrBands) .green{background:#20C967;color:#06130C}
+:is(#fixtureinsights .rolling-grid,#fixtureinsights .date-grid,#pitch .vxFdrBands) .cyan{background:#35BFF2;color:#061320}
+:is(#fixtureinsights .rolling-grid,#fixtureinsights .date-grid,#pitch .vxFdrBands) .grey{background:#2D3C56;color:#F8FAFC}
+:is(#fixtureinsights .rolling-grid,#fixtureinsights .date-grid,#pitch .vxFdrBands) .red{background:#DA2C49;color:#FFFFFF}
+:is(#fixtureinsights .rolling-grid,#fixtureinsights .date-grid,#pitch .vxFdrBands) .unknown{background:#1A2438;color:#94A3B8}
 #fixtureinsights .vxSubSortBar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px}
 #fixtureinsights .vxSubSortBar button{min-height:22px!important;font-size:10px!important;padding:1px!important}
 #fixtureinsights .vxFxCard{display:flex;flex-direction:column;gap:1px;border-radius:4px;overflow:hidden}
@@ -1304,11 +1305,11 @@ body:has(#fixtureinsights.active) .shell{max-width:1600px!important}
 #pitch .vxMarketClub .vxDashClub{flex:none;flex-direction:row;font:inherit;gap:3px}
 #pitch .vxMarketClub .vxDashClub img{width:13px;height:13px}
 #pitch .vxMarketOpponent{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#c4d6e8;font-size:.84em}
-#pitch .vxHomeMarket tbody td.green{background:#47df81;color:#091424}
-#pitch .vxHomeMarket tbody td.cyan{background:#61d9f1;color:#091424}
-#pitch .vxHomeMarket tbody td.grey{background:#d8dee9;color:#091424}
-#pitch .vxHomeMarket tbody td.red{background:#da265c;color:#fff}
-#pitch .vxHomeMarket tbody td.unknown{background:#8796a8;color:#091424}
+#pitch .vxHomeMarket tbody td.green{background:#20C967;color:#06130C}
+#pitch .vxHomeMarket tbody td.cyan{background:#35BFF2;color:#061320}
+#pitch .vxHomeMarket tbody td.grey{background:#2D3C56;color:#F8FAFC}
+#pitch .vxHomeMarket tbody td.red{background:#DA2C49;color:#FFFFFF}
+#pitch .vxHomeMarket tbody td.unknown{background:#1A2438;color:#94A3B8}
 #pitch .vxHomeMarket tbody td.vxMarketDelta.above{background:#123024;color:#a1f4bc}
 #pitch .vxHomeMarket tbody td.vxMarketDelta.below{background:#351926;color:#ffb0bd}
 #pitch .vxMarketScores tbody td:nth-child(2){color:#ffda87}
