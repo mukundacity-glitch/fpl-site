@@ -103,7 +103,7 @@ const {execFileSync}=require('node:child_process');
   assert(await community.evaluate(e=>e.parentElement.tagName==='MAIN'&&e===e.parentElement.lastElementChild));
   assert(await page.locator('#pitch').evaluate(e=>!e.textContent.includes('Actual official FPL statistics. AVG = earlier played gameweeks')));
 
-  assert.deepEqual(await page.locator('#tabsBottom [data-tab]').evaluateAll(es=>es.map(e=>e.dataset.tab)),['pitch','fixtureinsights','manualplan','rivals','players','planner']);
+  assert.deepEqual(await page.locator('#tabsBottom [data-tab]').evaluateAll(es=>es.map(e=>e.dataset.tab)),['pitch','fixtureinsights','manualplan','rivals','playerinsights','planner']);
   assert.equal(await page.locator('#moreMenu [data-tab=rivals]').count(),0);
   await page.locator('#tabsBottom [data-tab=rivals]').click();
   assert.equal(await page.locator('.mp-top-title').isVisible(),false);

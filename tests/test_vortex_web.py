@@ -257,6 +257,7 @@ const api=async()=>{calls++;return new Promise(r=>{release=r})};
             self.skipTest("Node.js is needed for browser startup regression")
         page = web_html()
         start = next(line for line in page.splitlines() if line.startswith("async function init(){"))
+        catalog_loader = page.split("let vxCatalogRequest=null;", 1)[1].split("let vxInsightsAssets=null;", 1)[0]
         harness = """
 const assert = require('node:assert/strict');
 let calls=[];
@@ -273,7 +274,7 @@ const loadDraft=async()=>{calls.push('draft');throw Error('draft')};
 const applyDuePlannerPlan=async()=>{};
 const refreshLive=async()=>{},ensureTeamMatrix=async()=>{},ensurePlayerDb=async()=>{};
 const $=()=>({textContent:'',classList:{add:()=>{}}});
-""" + start + """
+""" + "let vxCatalogRequest=null;" + catalog_loader + start + """
 init().then(()=>{assert.deepEqual(calls,['fixtures','manager','catalog']);assert.equal(state.managerId,'12345');assert.equal(state.squad.length,1)}).catch(e=>{console.error(e);process.exitCode=1});
 """
         run = subprocess.run(["node", "-e", harness], capture_output=True, text=True, timeout=10)
@@ -338,7 +339,7 @@ init().then(()=>{assert.deepEqual(calls,['fixtures','manager','catalog']);assert
         self.assertNotIn('class="vxBrandPurpose"', page)
         self.assertIn('function rvVs(a,b)', page)
         self.assertNotIn('<h1 class="wordmark">FPL VORTEX</h1>', page)
-        self.assertIn('class="brandLogo" src="/1.png" alt="FPL VORTEX" width="2172" height="724"', page)
+        self.assertIn('class="brandLogo" src="/1.png" alt="FPL VORTEX" width="675" height="225"', page)
 
     def test_compact_home_toolbar_and_chips(self):
         from vortex_web import web_html
@@ -605,7 +606,7 @@ const api=async()=>{throw Error('feed unavailable')};
         self.assertEqual(result["status"], 200)
         self.assertTrue(result["body"].startswith(b"\x89PNG"))
         self.assertEqual(result["body"], self.request("/1.png")["body"])
-        self.assertEqual(len(result["body"]), 1794600)
+        self.assertLess(len(result["body"]), 250_000)
 
     def test_original_chip_artwork(self):
         from hashlib import sha1

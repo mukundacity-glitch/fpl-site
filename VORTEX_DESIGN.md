@@ -135,3 +135,10 @@ Scope: presentation only. `ui_upgrade/design-system.css` gains a marked "UI/UX U
 - Preview runtime access now accepts Vercel project `prj_4a5EcSLCLs7rttuB4hZ3zZMCLOmw` as well as `prj_TnVh4fWpTcoLHSsa3JdVspTMscbU`. `VERCEL=1` and `VERCEL_ENV=preview` remain required.
 - The active stable preview branch URL is https://fpl-site-git-vercel-python-preview-mukundacity-3793s-projects.vercel.app/. Keep Vercel Authentication enabled. Production, unknown projects, and non-preview environments still fail closed without `VORTEX_PREVIEW_PASSWORD`.
 - Local unit tests: 196 passed, 22 skipped. Live deployment remains a separate check after merge.
+
+## December 26, 2026 • Player Insights responsiveness
+
+- The dock opens Insights with player and team Stats and the eight-gameweek Prediction view. Players remains available in More, along with Squad Brief and its existing exports.
+- Insights loads its assets on entry. Stats uses the official catalog and an included advanced-statistics snapshot, with optional fixture data loaded separately. Prediction uses the canonical forecast endpoint. Requests start from navigation or explicit refresh, and empty responses settle with retry controls.
+- Interactive reads keep bounded wait times. Planner computation retains its explicit request budget. The header logo uses the existing artwork at 675 × 225 pixels and browser caching.
+- Regression coverage exercises 800 player rows, failed and empty responses, explicit retry, search, team stats, eight-week forecast pagination and switching between tabs. Confirm the matching deployment and protected URL after merge.
