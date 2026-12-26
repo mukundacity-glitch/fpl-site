@@ -21450,4 +21450,325 @@ html[data-theme="light"] #manualplan .mp-pitch .vortex-fdr {
   opacity: 1 !important;
 }
 
+/* ==========================================================================
+   INSIGHTS TEAMS: Auto Total / Per Match Segmented Switch, Fit-In-Page Grid & FDR Heatmap
+   ========================================================================== */
+
+#players .vx-ins-modeseg {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 2px !important;
+  padding: 2px !important;
+  border-radius: 9px !important;
+  border: 1px solid rgba(56, 189, 248, 0.28) !important;
+  background: #122442 !important;
+}
+
+#players .vx-ins-modeseg[hidden] {
+  display: none !important;
+}
+
+#players .vx-ins-modebtn-seg {
+  height: 24px !important;
+  min-height: 24px !important;
+  padding: 0 11px !important;
+  border: 0 !important;
+  border-radius: 7px !important;
+  background: transparent !important;
+  color: #CBD5E1 !important;
+  font-size: 11.5px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.02em !important;
+  cursor: pointer !important;
+  transition: background 0.14s ease, color 0.14s ease, box-shadow 0.14s ease !important;
+}
+
+#players .vx-ins-modebtn-seg:hover:not(.is-active) {
+  color: #FFFFFF !important;
+  background: rgba(56, 189, 248, 0.12) !important;
+}
+
+#players .vx-ins-modebtn-seg.is-active {
+  background: linear-gradient(135deg, #2563EB 0%, #0EA5E9 100%) !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 2px 8px rgba(14, 165, 233, 0.35) !important;
+}
+
+html[data-theme="light"] #players .vx-ins-modeseg {
+  background: #F1F5F9 !important;
+  border-color: #CBD5E1 !important;
+}
+
+html[data-theme="light"] #players .vx-ins-modebtn-seg {
+  color: #334155 !important;
+}
+
+html[data-theme="light"] #players .vx-ins-modebtn-seg.is-active {
+  background: linear-gradient(135deg, #059669 0%, #0284C7 100%) !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 2px 8px rgba(2, 132, 199, 0.25) !important;
+}
+
+@media (prefers-color-scheme: light) {
+  html:not([data-theme="dark"]) #players .vx-ins-modeseg {
+    background: #F1F5F9 !important;
+    border-color: #CBD5E1 !important;
+  }
+
+  html:not([data-theme="dark"]) #players .vx-ins-modebtn-seg {
+    color: #334155 !important;
+  }
+
+  html:not([data-theme="dark"]) #players .vx-ins-modebtn-seg.is-active {
+    background: linear-gradient(135deg, #059669 0%, #0284C7 100%) !important;
+    color: #FFFFFF !important;
+  }
+}
+
+/* TEAMS Grouped Header & Fit-In-One-Page Desktop Geometry */
+#players .vx-ins-table thead th.vx-ins-group-th {
+  height: 26px !important;
+  padding: 2px 4px !important;
+  font-size: 10px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.04em !important;
+  text-transform: uppercase !important;
+  border-bottom: 1px solid rgba(56, 189, 248, 0.22) !important;
+}
+
+#players .vx-ins-table thead th.vx-ins-group-th,
+#players .vx-ins-table thead th.vx-ins-grp-start,
+#players .vx-ins-table thead th.vx-ins-tail-th,
+#players .vx-ins-table tbody td.vx-ins-grp-start,
+#players .vx-ins-table tbody td.vx-ins-tail-td {
+  border-left: 1px solid rgba(148, 163, 184, 0.24) !important;
+}
+
+html[data-theme="light"] #players .vx-ins-table thead th.vx-ins-group-th {
+  border-bottom-color: #CBD5E1 !important;
+}
+
+html[data-theme="light"] #players .vx-ins-table thead th.vx-ins-group-th,
+html[data-theme="light"] #players .vx-ins-table thead th.vx-ins-grp-start,
+html[data-theme="light"] #players .vx-ins-table thead th.vx-ins-tail-th,
+html[data-theme="light"] #players .vx-ins-table tbody td.vx-ins-grp-start,
+html[data-theme="light"] #players .vx-ins-table tbody td.vx-ins-tail-td {
+  border-left-color: #CBD5E1 !important;
+}
+
+#players .vx-ins-table:is(.vx-ins-cat-teams-attack, .vx-ins-cat-teams-xg, .vx-ins-cat-teams-defence) .vx-ins-teamrow small {
+  display: none !important;
+}
+
+#players .vx-ins-table:is(.vx-ins-cat-teams-attack, .vx-ins-cat-teams-xg, .vx-ins-cat-teams-defence) .vx-ins-teamrow img.badge {
+  width: 20px !important;
+  height: 20px !important;
+}
+
+#players .vx-ins-table:is(.vx-ins-cat-teams-attack, .vx-ins-cat-teams-xg, .vx-ins-cat-teams-defence) .vx-ins-teamrow .vx-pname-txt {
+  font-size: 12px !important;
+}
+
+@media (min-width: 1024px) {
+  #players .vx-ins-table.vx-ins-cat-teams-attack {
+    width: 100% !important;
+    min-width: 0 !important;
+    table-layout: fixed !important;
+  }
+
+  #players .vx-ins-table.vx-ins-cat-teams-attack th.vx-ins-namecol,
+  #players .vx-ins-table.vx-ins-cat-teams-attack td.vx-ins-namecol {
+    min-width: 122px !important;
+    width: 126px !important;
+    max-width: 132px !important;
+    padding: 2px 6px !important;
+  }
+
+  #players .vx-ins-table.vx-ins-cat-teams-attack th.vx-ins-fxcol,
+  #players .vx-ins-table.vx-ins-cat-teams-attack td.vx-ins-fxcol {
+    width: 162px !important;
+    min-width: 162px !important;
+    padding: 2px 3px !important;
+  }
+
+  #players .vx-ins-table.vx-ins-cat-teams-attack .vx-fixtures .vx-fixture-strip {
+    gap: 2px !important;
+    justify-content: center !important;
+  }
+
+  #players .vx-ins-table.vx-ins-cat-teams-attack .vx-fixtures .matrixCell {
+    min-width: 28px !important;
+    width: 28px !important;
+    min-height: 21px !important;
+    padding: 1px 1.5px !important;
+    font-size: 8px !important;
+    line-height: 1.05 !important;
+  }
+
+  #players .vx-ins-table.vx-ins-cat-teams-attack thead tr:first-child th {
+    height: 28px !important;
+    padding: 2px 2px !important;
+  }
+
+  #players .vx-ins-table.vx-ins-cat-teams-attack thead tr.vx-ins-subrow th {
+    top: 28px !important;
+    height: 24px !important;
+    padding: 2px 2px !important;
+  }
+
+  #players .vx-ins-table.vx-ins-cat-teams-attack thead th {
+    font-size: 9.5px !important;
+  }
+
+  #players .vx-ins-table.vx-ins-cat-teams-attack .vx-ins-thmain {
+    font-size: 9.5px !important;
+  }
+
+  #players .vx-ins-table.vx-ins-cat-teams-attack .vx-ins-thsub {
+    font-size: 8.5px !important;
+  }
+
+  #players .vx-ins-table.vx-ins-cat-teams-attack .vx-ins-sortbtn {
+    gap: 2px !important;
+    padding: 1px !important;
+  }
+
+  #players .vx-ins-table.vx-ins-cat-teams-attack .vx-ins-sortarr {
+    font-size: 9px !important;
+  }
+
+  #players .vx-ins-table.vx-ins-cat-teams-attack th.vx-ins-col-played,
+  #players .vx-ins-table.vx-ins-cat-teams-attack td.vx-ins-col-played {
+    width: 34px !important;
+  }
+
+  #players .vx-ins-table.vx-ins-cat-teams-attack th.vx-ins-col-touches_box,
+  #players .vx-ins-table.vx-ins-cat-teams-attack td.vx-ins-col-touches_box {
+    width: 56px !important;
+  }
+
+  #players .vx-ins-table.vx-ins-cat-teams-attack th.vx-ins-col-woodwork,
+  #players .vx-ins-table.vx-ins-cat-teams-attack td.vx-ins-col-woodwork {
+    width: 62px !important;
+  }
+
+  #players .vx-ins-table.vx-ins-cat-teams-attack th.vx-ins-col-offsides,
+  #players .vx-ins-table.vx-ins-cat-teams-attack td.vx-ins-col-offsides {
+    width: 54px !important;
+  }
+
+  #players .vx-ins-table.vx-ins-cat-teams-attack th.vx-ins-col-avg_min,
+  #players .vx-ins-table.vx-ins-cat-teams-attack td.vx-ins-col-avg_min {
+    width: 54px !important;
+  }
+
+  #players .vx-ins-table:is(.vx-ins-cat-teams-attack, .vx-ins-cat-teams-xg, .vx-ins-cat-teams-defence) tbody tr,
+  #players .vx-ins-table:is(.vx-ins-cat-teams-attack, .vx-ins-cat-teams-xg, .vx-ins-cat-teams-defence) tbody td {
+    height: clamp(25px, calc((100dvh - 242px) / 20), 33px) !important;
+    min-height: 25px !important;
+    padding: 2px 3px !important;
+    font-size: 12px !important;
+  }
+}
+
+/* Canonical VORTEX FDR 4-Tier Cell Color Fills (Dark & Light Themes) */
+#players .vx-ins-table tbody tr td.vx-fdr-tier-green,
+#players .vx-ins-table tbody tr:nth-child(even) td.vx-fdr-tier-green,
+#players .vx-ins-table tbody tr:hover td.vx-fdr-tier-green,
+html[data-theme="light"] #players .vx-ins-table tbody tr td.vx-fdr-tier-green,
+html[data-theme="light"] #players .vx-ins-table tbody tr:nth-child(even) td.vx-fdr-tier-green,
+html[data-theme="light"] #players .vx-ins-table tbody tr:hover td.vx-fdr-tier-green {
+  background: #47DF81 !important;
+  color: #051126 !important;
+  box-shadow: inset 0 0 0 0.5px rgba(5, 17, 38, 0.14) !important;
+}
+
+#players .vx-ins-table tbody tr td.vx-fdr-tier-cyan,
+#players .vx-ins-table tbody tr:nth-child(even) td.vx-fdr-tier-cyan,
+#players .vx-ins-table tbody tr:hover td.vx-fdr-tier-cyan,
+html[data-theme="light"] #players .vx-ins-table tbody tr td.vx-fdr-tier-cyan,
+html[data-theme="light"] #players .vx-ins-table tbody tr:nth-child(even) td.vx-fdr-tier-cyan,
+html[data-theme="light"] #players .vx-ins-table tbody tr:hover td.vx-fdr-tier-cyan {
+  background: #61D9F1 !important;
+  color: #051126 !important;
+  box-shadow: inset 0 0 0 0.5px rgba(5, 17, 38, 0.14) !important;
+}
+
+#players .vx-ins-table tbody tr td.vx-fdr-tier-grey,
+#players .vx-ins-table tbody tr:nth-child(even) td.vx-fdr-tier-grey,
+#players .vx-ins-table tbody tr:hover td.vx-fdr-tier-grey,
+html[data-theme="light"] #players .vx-ins-table tbody tr td.vx-fdr-tier-grey,
+html[data-theme="light"] #players .vx-ins-table tbody tr:nth-child(even) td.vx-fdr-tier-grey,
+html[data-theme="light"] #players .vx-ins-table tbody tr:hover td.vx-fdr-tier-grey {
+  background: #D8DEE9 !important;
+  color: #051126 !important;
+  box-shadow: inset 0 0 0 0.5px rgba(5, 17, 38, 0.14) !important;
+}
+
+#players .vx-ins-table tbody tr td.vx-fdr-tier-red,
+#players .vx-ins-table tbody tr:nth-child(even) td.vx-fdr-tier-red,
+#players .vx-ins-table tbody tr:hover td.vx-fdr-tier-red,
+html[data-theme="light"] #players .vx-ins-table tbody tr td.vx-fdr-tier-red,
+html[data-theme="light"] #players .vx-ins-table tbody tr:nth-child(even) td.vx-fdr-tier-red,
+html[data-theme="light"] #players .vx-ins-table tbody tr:hover td.vx-fdr-tier-red {
+  background: #DA265C !important;
+  color: #FFFFFF !important;
+  box-shadow: inset 0 0 0 0.5px rgba(5, 17, 38, 0.18) !important;
+}
+
+html[data-theme="light"] #players .vx-ins-table tbody td:is(.vx-fdr-tier-green, .vx-fdr-tier-cyan, .vx-fdr-tier-grey) {
+  color: #000000 !important;
+  font-weight: 400 !important;
+}
+
+html[data-theme="light"] #players .vx-ins-table tbody td.vx-fdr-tier-red {
+  color: #FFFFFF !important;
+  font-weight: 400 !important;
+}
+
+@media (prefers-color-scheme: light) {
+  html:not([data-theme="dark"]) #players .vx-ins-table tbody tr td.vx-fdr-tier-green,
+  html:not([data-theme="dark"]) #players .vx-ins-table tbody tr:nth-child(even) td.vx-fdr-tier-green,
+  html:not([data-theme="dark"]) #players .vx-ins-table tbody tr:hover td.vx-fdr-tier-green {
+    background: #47DF81 !important;
+    color: #000000 !important;
+    font-weight: 400 !important;
+  }
+
+  html:not([data-theme="dark"]) #players .vx-ins-table tbody tr td.vx-fdr-tier-cyan,
+  html:not([data-theme="dark"]) #players .vx-ins-table tbody tr:nth-child(even) td.vx-fdr-tier-cyan,
+  html:not([data-theme="dark"]) #players .vx-ins-table tbody tr:hover td.vx-fdr-tier-cyan {
+    background: #61D9F1 !important;
+    color: #000000 !important;
+    font-weight: 400 !important;
+  }
+
+  html:not([data-theme="dark"]) #players .vx-ins-table tbody tr td.vx-fdr-tier-grey,
+  html:not([data-theme="dark"]) #players .vx-ins-table tbody tr:nth-child(even) td.vx-fdr-tier-grey,
+  html:not([data-theme="dark"]) #players .vx-ins-table tbody tr:hover td.vx-fdr-tier-grey {
+    background: #D8DEE9 !important;
+    color: #000000 !important;
+    font-weight: 400 !important;
+  }
+
+  html:not([data-theme="dark"]) #players .vx-ins-table tbody tr td.vx-fdr-tier-red,
+  html:not([data-theme="dark"]) #players .vx-ins-table tbody tr:nth-child(even) td.vx-fdr-tier-red,
+  html:not([data-theme="dark"]) #players .vx-ins-table tbody tr:hover td.vx-fdr-tier-red {
+    background: #DA265C !important;
+    color: #FFFFFF !important;
+    font-weight: 400 !important;
+  }
+}
+
+html:not([data-theme="light"]) #players .vx-ins-table tbody td:is(.vx-fdr-tier-green, .vx-fdr-tier-cyan, .vx-fdr-tier-grey) {
+  color: #051126 !important;
+  font-weight: 600 !important;
+}
+
+html:not([data-theme="light"]) #players .vx-ins-table tbody td.vx-fdr-tier-red {
+  color: #FFFFFF !important;
+  font-weight: 600 !important;
+}
+
+
 

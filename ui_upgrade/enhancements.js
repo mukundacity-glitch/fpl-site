@@ -6425,6 +6425,7 @@
     entity: 'players',
     category: 'attack',
     per90: false,
+    teamPerMatch: false,
     q: '',
     sortKey: 'goals',
     sortDir: -1,
@@ -7161,9 +7162,50 @@
 
   function insScaleTeam(played, val, isRate) {
     if (val === null || !Number.isFinite(val)) return null;
-    if (!insightsStatsState.per90 || !isRate) return val;
+    if (!insightsStatsState.teamPerMatch || !isRate) return val;
     if (!played || played <= 0) return null;
     return val / played;
+  }
+
+  function insComputeFdrTiers(rows, cols) {
+    const map = new Map();
+    if (!Array.isArray(rows) || rows.length < 2) return map;
+    for (const c of cols) {
+      if (c.heat !== 'high' && c.heat !== 'low') continue;
+      const vals = [];
+      for (const r of rows) {
+        const v = c.val(r);
+        if (v !== null && Number.isFinite(v)) vals.push(v);
+      }
+      const n = vals.length;
+      if (n < 2) continue;
+      let minV = vals[0];
+      let maxV = vals[0];
+      for (let i = 1; i < n; i++) {
+        if (vals[i] < minV) minV = vals[i];
+        if (vals[i] > maxV) maxV = vals[i];
+      }
+      if (maxV - minV < 1e-9) continue;
+      const colMap = new Map();
+      for (const r of rows) {
+        const v = c.val(r);
+        if (v === null || !Number.isFinite(v)) continue;
+        let betterCount = 0;
+        if (c.heat === 'high') {
+          for (let i = 0; i < n; i++) if (vals[i] < v - 1e-9) betterCount++;
+        } else {
+          for (let i = 0; i < n; i++) if (vals[i] > v + 1e-9) betterCount++;
+        }
+        const pct = betterCount / n;
+        let tier = 'vx-fdr-tier-red';
+        if (pct >= 0.80) tier = 'vx-fdr-tier-green';
+        else if (pct >= 0.55) tier = 'vx-fdr-tier-cyan';
+        else if (pct >= 0.30) tier = 'vx-fdr-tier-grey';
+        colMap.set(r.id, tier);
+      }
+      map.set(c.key, colMap);
+    }
+    return map;
   }
 
   let insCachedBase = null;
@@ -7561,33 +7603,196 @@
     }
 
     // TEAMS entity
+    const perMatch = Boolean(insightsStatsState.teamPerMatch);
+    const subPerMatch = perMatch ? 'per gm' : '';
     const sec = category === 'defence' ? 'defence' : 'attack';
     const playedOf = (t) => insNum(t._adv?.[sec]?.played);
-    const goalsOf = (t) => insNum(t._adv?.[sec]?.goals);
-    const xgOf = (t) => insNum(t._adv?.[sec]?.xg);
-    const shotsOf = (t) => insNum(t._adv?.[sec]?.shots);
-    const sotOf = (t) => insNum(t._adv?.[sec]?.sot);
+    const atkVal = (t, k) => insNum(t._adv?.attack?.[k]);
+    const secVal = (t, k) => insNum(t._adv?.[sec]?.[k]);
+    const fmtTeamCount = (v) => (v === null ? '—' : perMatch ? v.toFixed(2) : String(Math.round(v)));
+    const fmtTeamDec1OrInt = (v) => (v === null ? '—' : perMatch ? v.toFixed(1) : String(Math.round(v)));
+    const fmtTeamAvgMin = (v) => (v === null ? '—' : `${v.toFixed(1)}'`);
+    const avgMinCol = (srcSec, heatMode) => ({
+      key: 'avg_min',
+      label: 'Avg',
+      sub: 'Min',
+      heat: heatMode,
+      val: (t) => {
+        const pl = playedOf(t);
+        const g = insNum(t._adv?.[srcSec]?.goals);
+        if (pl === null || g === null || g <= 0) return null;
+        return (pl * 90) / g;
+      },
+      fmt: fmtTeamAvgMin,
+    });
 
-    const commonTeamCols = [
-      { key: 'played', label: 'PLAYED', val: (t) => playedOf(t), fmt: (v) => (v === null ? '—' : String(Math.round(v))) },
-      { key: 'goals', label: 'GOALS', val: (t) => insScaleTeam(playedOf(t), goalsOf(t), true), fmt: fmtIntOrRate },
-      { key: 'xg', label: 'XG', val: (t) => insScaleTeam(playedOf(t), xgOf(t), true), fmt: fmtDec2 },
+    if (category === 'attack') {
+      const flat = [
+        {
+          key: 'played',
+          label: 'MP',
+          sub: '',
+          heat: null,
+          val: (t) => playedOf(t),
+          fmt: (v) => (v === null ? '—' : String(Math.round(v))),
+        },
+        {
+          key: 'touches_box',
+          label: 'Box',
+          sub: perMatch ? 'Touch/gm' : 'Touches',
+          heat: 'high',
+          val: (t) => insScaleTeam(playedOf(t), atkVal(t, 'touches_box'), true),
+          fmt: fmtTeamDec1OrInt,
+        },
+        {
+          key: 'woodwork',
+          label: 'Woodwork',
+          sub: subPerMatch,
+          heat: 'high',
+          val: (t) => insScaleTeam(playedOf(t), atkVal(t, 'woodwork'), true),
+          fmt: fmtTeamCount,
+        },
+        {
+          key: 'offsides',
+          label: 'Offsides',
+          sub: subPerMatch,
+          heat: null,
+          val: (t) => insScaleTeam(playedOf(t), atkVal(t, 'offsides'), true),
+          fmt: fmtTeamCount,
+        },
+      ];
+      const groups = [
+        {
+          label: 'Penalties',
+          cols: [
+            {
+              key: 'pen_att',
+              label: 'Taken',
+              sub: '',
+              heat: 'high',
+              val: (t) => insScaleTeam(playedOf(t), atkVal(t, 'pen_att'), true),
+              fmt: fmtTeamCount,
+            },
+            {
+              key: 'pen_goals',
+              label: 'Scored',
+              sub: '',
+              heat: 'high',
+              val: (t) => insScaleTeam(playedOf(t), atkVal(t, 'pen_goals'), true),
+              fmt: fmtTeamCount,
+            },
+          ],
+        },
+        {
+          label: 'Free Kicks',
+          cols: [
+            {
+              key: 'fk_att',
+              label: 'Taken',
+              sub: '',
+              heat: 'high',
+              val: (t) => insScaleTeam(playedOf(t), atkVal(t, 'fk_att'), true),
+              fmt: fmtTeamCount,
+            },
+            {
+              key: 'fk_goals',
+              label: 'Scored',
+              sub: '',
+              heat: 'high',
+              val: (t) => insScaleTeam(playedOf(t), atkVal(t, 'fk_goals'), true),
+              fmt: fmtTeamCount,
+            },
+          ],
+        },
+        {
+          label: 'Headers',
+          cols: [
+            {
+              key: 'hdr_att',
+              label: 'Att',
+              sub: '',
+              heat: 'high',
+              val: (t) => insScaleTeam(playedOf(t), atkVal(t, 'hdr_att'), true),
+              fmt: fmtTeamCount,
+            },
+            {
+              key: 'hdr_goals',
+              label: 'Goals',
+              sub: '',
+              heat: 'high',
+              val: (t) => insScaleTeam(playedOf(t), atkVal(t, 'hdr_goals'), true),
+              fmt: fmtTeamCount,
+            },
+          ],
+        },
+        {
+          label: 'Fast Breaks',
+          cols: [
+            {
+              key: 'fb_att',
+              label: 'Att',
+              sub: '',
+              heat: 'high',
+              val: (t) => insScaleTeam(playedOf(t), atkVal(t, 'fb_att'), true),
+              fmt: fmtTeamCount,
+            },
+            {
+              key: 'fb_goals',
+              label: 'Goals',
+              sub: '',
+              heat: 'high',
+              val: (t) => insScaleTeam(playedOf(t), atkVal(t, 'fb_goals'), true),
+              fmt: fmtTeamCount,
+            },
+          ],
+        },
+      ];
+      const tailCols = [avgMinCol('attack', 'low')];
+      return {
+        showFixtures: true,
+        nameLabel: 'Club',
+        fixturesLabel: 'Next Fixtures',
+        flat,
+        groups,
+        tailCols,
+        defaultSort: 'touches_box',
+        cols: [...flat, ...groups.flatMap((g) => g.cols), ...tailCols],
+      };
+    }
+
+    const goalsOf = (t) => secVal(t, 'goals');
+    const xgOf = (t) => secVal(t, 'xg');
+    const shotsOf = (t) => secVal(t, 'shots');
+    const sotOf = (t) => secVal(t, 'sot');
+    const isDef = sec === 'defence';
+    const heatDir = isDef ? 'low' : 'high';
+    const fmtTeamNum = (v) => (v === null ? '—' : perMatch ? v.toFixed(2) : String(Math.round(v)));
+    const fmtTeamDec2 = (v) => (v === null ? '—' : v.toFixed(2));
+
+    const teamCols = [
+      { key: 'played', label: 'MP', sub: '', heat: null, val: (t) => playedOf(t), fmt: (v) => (v === null ? '—' : String(Math.round(v))) },
+      { key: 'goals', label: isDef ? 'GA' : 'Goals', sub: subPerMatch, heat: heatDir, val: (t) => insScaleTeam(playedOf(t), goalsOf(t), true), fmt: fmtTeamNum },
+      { key: 'xg', label: isDef ? 'xGA' : 'xG', sub: subPerMatch, heat: heatDir, val: (t) => insScaleTeam(playedOf(t), xgOf(t), true), fmt: fmtTeamDec2 },
       {
         key: 'gvsxg',
-        label: 'GOALS VS XG',
+        label: isDef ? 'GA vs xGA' : 'G vs xG',
+        sub: subPerMatch,
+        heat: heatDir,
         val: (t) => {
           const g = goalsOf(t);
           const xg = xgOf(t);
           if (g === null || xg === null) return null;
           return insScaleTeam(playedOf(t), g - xg, true);
         },
-        fmt: (v) => (v === null ? '—' : v.toFixed(2)),
+        fmt: (v) => (v === null ? '—' : (v > 0 ? `+${v.toFixed(2)}` : v.toFixed(2))),
       },
-      { key: 'shots', label: 'SHOTS', val: (t) => insScaleTeam(playedOf(t), shotsOf(t), true), fmt: fmtIntOrRate },
-      { key: 'sot', label: 'SOT', val: (t) => insScaleTeam(playedOf(t), sotOf(t), true), fmt: fmtIntOrRate },
+      { key: 'shots', label: isDef ? 'Shots Fcd' : 'Shots', sub: subPerMatch, heat: heatDir, val: (t) => insScaleTeam(playedOf(t), shotsOf(t), true), fmt: fmtTeamNum },
+      { key: 'sot', label: isDef ? 'SoT Fcd' : 'SoT', sub: subPerMatch, heat: heatDir, val: (t) => insScaleTeam(playedOf(t), sotOf(t), true), fmt: fmtTeamNum },
       {
         key: 'conv',
-        label: 'CONV %',
+        label: 'Conv %',
+        sub: '',
+        heat: heatDir,
         val: (t) => {
           const g = goalsOf(t);
           const sh = shotsOf(t);
@@ -7598,7 +7803,9 @@
       },
       {
         key: 'xgps',
-        label: 'XG PER SHOT',
+        label: isDef ? 'xGA / Shot' : 'xG / Shot',
+        sub: '',
+        heat: heatDir,
         val: (t) => {
           const xg = xgOf(t);
           const sh = shotsOf(t);
@@ -7609,11 +7816,13 @@
       },
     ];
 
-    if (sec === 'defence') {
-      commonTeamCols.push(
+    if (isDef) {
+      teamCols.push(
         {
           key: 'shots_box_pct',
-          label: 'SHOTS IN BOX %',
+          label: 'Box Shots %',
+          sub: '',
+          heat: 'low',
           val: (t) => {
             const sib = insNum(t._adv?.defence?.shots_in_box);
             const sh = shotsOf(t);
@@ -7624,7 +7833,9 @@
         },
         {
           key: 'goals_box_pct',
-          label: 'GOALS IN BOX %',
+          label: 'Box Goals %',
+          sub: '',
+          heat: 'low',
           val: (t) => {
             const gib = insNum(t._adv?.defence?.goals_in_box);
             const g = goalsOf(t);
@@ -7634,12 +7845,17 @@
           fmt: fmtPct2,
         }
       );
+    } else {
+      teamCols.push(avgMinCol('attack', 'low'));
     }
 
     return {
+      showFixtures: true,
+      nameLabel: 'Club',
+      fixturesLabel: 'Next Fixtures',
       groups: null,
-      defaultSort: 'goals',
-      cols: commonTeamCols,
+      defaultSort: isDef ? 'xg' : 'goals',
+      cols: teamCols,
     };
   }
 
@@ -7781,13 +7997,15 @@
     const entity = insightsStatsState.entity === 'teams' ? 'teams' : 'players';
     if (entity === 'teams' && insightsStatsState.category === 'goalkeeping') {
       insightsStatsState.category = 'attack';
+    } else if (entity === 'players' && insightsStatsState.category === 'xg') {
+      insightsStatsState.category = 'attack';
     }
     const category = insightsStatsState.category;
     const colCfg = insGetColumns(entity, category);
     const validKeys = new Set(['name', ...colCfg.cols.map((c) => c.key)]);
     if (!validKeys.has(insightsStatsState.sortKey)) {
       insightsStatsState.sortKey = colCfg.defaultSort;
-      insightsStatsState.sortDir = -1;
+      insightsStatsState.sortDir = (colCfg.defaultSort === 'avg_min' && entity === 'teams') ? 1 : -1;
     }
 
     const q = insightsStatsState.q.trim().toLowerCase();
@@ -7848,6 +8066,7 @@
     insightsStatsState.page = Math.max(0, Math.min(insightsStatsState.page, pages - 1));
     const start = insightsStatsState.page * insightsStatsState.pageSize;
     const shown = filtered.slice(start, start + insightsStatsState.pageSize);
+    const tierMap = entity === 'teams' ? insComputeFdrTiers(teamRows, colCfg.cols) : null;
 
     const arrowFor = (key) => {
       if (insightsStatsState.sortKey !== key) return '<span class="vx-ins-sortarr">↕</span>';
@@ -7855,35 +8074,41 @@
     };
 
     const showFx = colCfg.showFixtures !== false;
-    const renderTh = (c, rowSpan = 1) => {
+    const nameLabel = colCfg.nameLabel || 'NAME';
+    const fxLabel = colCfg.fixturesLabel || 'NEXT FIXTURES';
+    const renderTh = (c, rowSpan = 1, extraCls = '') => {
       const sorted = insightsStatsState.sortKey === c.key;
       const subHtml = c.sub ? `<span class="vx-ins-thsub">${vxEsc(c.sub)}</span>` : '';
-      return `<th ${rowSpan > 1 ? `rowspan="${rowSpan}"` : ''} class="${sorted ? 'is-sorted' : ''}" aria-sort="${sorted ? (sortDir < 0 ? 'descending' : 'ascending') : 'none'}">
+      const colCls = `vx-ins-col-${c.key}`;
+      return `<th ${rowSpan > 1 ? `rowspan="${rowSpan}"` : ''} class="${colCls}${extraCls ? ` ${extraCls}` : ''}${sorted ? ' is-sorted' : ''}" aria-sort="${sorted ? (sortDir < 0 ? 'descending' : 'ascending') : 'none'}">
         <button type="button" class="vx-ins-sortbtn" data-ins-sort="${vxEsc(c.key)}"><span class="vx-ins-thstack"><span class="vx-ins-thmain">${vxEsc(c.label)}</span>${subHtml}</span>${arrowFor(c.key)}</button>
       </th>`;
     };
 
-    const fxThHtml = showFx ? '<th class="vx-ins-fxcol">NEXT FIXTURES</th>' : '';
-    const fxGroupThHtml = showFx ? '<th rowspan="2" class="vx-ins-fxcol">NEXT FIXTURES</th>' : '';
+    const fxThHtml = showFx ? `<th class="vx-ins-fxcol">${vxEsc(fxLabel)}</th>` : '';
+    const fxGroupThHtml = showFx ? `<th rowspan="2" class="vx-ins-fxcol">${vxEsc(fxLabel)}</th>` : '';
     let theadHtml = '';
     if (colCfg.groups) {
-      const row1Flat = colCfg.flat.map((c) => renderTh(c, 2)).join('');
+      const row1Flat = (colCfg.flat || []).map((c) => renderTh(c, 2)).join('');
       const row1Groups = colCfg.groups
-        .map((g) => `<th colspan="${g.cols.length}" class="vx-ins-group-th">${vxEsc(g.label)}</th>`)
+        .map((g, idx) => `<th colspan="${g.cols.length}" class="vx-ins-group-th${idx === 0 ? ' is-first-group' : ''}">${vxEsc(g.label)}</th>`)
         .join('');
-      const row2Sub = colCfg.groups.flatMap((g) => g.cols).map((c) => renderTh(c, 1)).join('');
+      const row1Tail = (colCfg.tailCols || []).map((c) => renderTh(c, 2, 'vx-ins-tail-th')).join('');
+      const row2Sub = colCfg.groups
+        .flatMap((g) => g.cols.map((c, idx) => renderTh(c, 1, idx === 0 ? 'vx-ins-grp-start' : '')))
+        .join('');
       theadHtml = `
         <tr>
-          <th rowspan="2" class="vx-ins-namecol ${insightsStatsState.sortKey === 'name' ? 'is-sorted' : ''}"><button type="button" class="vx-ins-sortbtn" data-ins-sort="name"><span class="vx-ins-thstack"><span class="vx-ins-thmain">NAME</span></span>${arrowFor('name')}</button></th>
+          <th rowspan="2" class="vx-ins-namecol ${insightsStatsState.sortKey === 'name' ? 'is-sorted' : ''}"><button type="button" class="vx-ins-sortbtn" data-ins-sort="name"><span class="vx-ins-thstack"><span class="vx-ins-thmain">${vxEsc(nameLabel)}</span></span>${arrowFor('name')}</button></th>
           ${fxGroupThHtml}
-          ${row1Flat}${row1Groups}
+          ${row1Flat}${row1Groups}${row1Tail}
         </tr>
         <tr class="vx-ins-subrow">${row2Sub}</tr>
       `;
     } else {
       theadHtml = `
         <tr>
-          <th class="vx-ins-namecol ${insightsStatsState.sortKey === 'name' ? 'is-sorted' : ''}"><button type="button" class="vx-ins-sortbtn" data-ins-sort="name"><span class="vx-ins-thstack"><span class="vx-ins-thmain">NAME</span></span>${arrowFor('name')}</button></th>
+          <th class="vx-ins-namecol ${insightsStatsState.sortKey === 'name' ? 'is-sorted' : ''}"><button type="button" class="vx-ins-sortbtn" data-ins-sort="name"><span class="vx-ins-thstack"><span class="vx-ins-thmain">${vxEsc(nameLabel)}</span></span>${arrowFor('name')}</button></th>
           ${fxThHtml}
           ${colCfg.cols.map((c) => renderTh(c, 1)).join('')}
         </tr>
@@ -7909,6 +8134,9 @@
           : ''
     );
 
+    const groupStarts = new Set((colCfg.groups || []).map((g) => g.cols[0]?.key).filter(Boolean));
+    const tailKeys = new Set((colCfg.tailCols || []).map((c) => c.key));
+
     const tbodyHtml = shown.length
       ? shown
           .map((item) => {
@@ -7916,12 +8144,18 @@
               .map((c) => {
                 const raw = c.val(item);
                 const sorted = insightsStatsState.sortKey === c.key;
-                let cls = sorted ? 'is-sorted' : '';
-                if ((c.key === 'gvsxg' || c.key === 'gp') && raw !== null) {
-                  if (raw > 0.005) cls += ' is-pos';
-                  else if (raw < -0.005) cls += ' is-neg';
+                const clsParts = [`vx-ins-col-${c.key}`];
+                if (sorted) clsParts.push('is-sorted');
+                if (groupStarts.has(c.key)) clsParts.push('vx-ins-grp-start');
+                if (tailKeys.has(c.key)) clsParts.push('vx-ins-tail-td');
+                const tierCls = tierMap ? tierMap.get(c.key)?.get(item.id) : '';
+                if (tierCls) {
+                  clsParts.push(tierCls);
+                } else if ((c.key === 'gvsxg' || c.key === 'gp') && raw !== null) {
+                  if (raw > 0.005) clsParts.push('is-pos');
+                  else if (raw < -0.005) clsParts.push('is-neg');
                 }
-                return `<td class="${cls}">${vxEsc(c.fmt(raw, item))}</td>`;
+                return `<td class="${clsParts.join(' ')}">${vxEsc(c.fmt(raw, item))}</td>`;
               })
               .join('');
 
@@ -8001,7 +8235,8 @@
             ['goalkeeping', 'GOALKEEPING'],
           ]
         : [
-            ['attack', 'ATTACK'],
+            ['attack', 'ATTACK BREAKDOWN'],
+            ['xg', 'XG & SHOTS'],
             ['defence', 'DEFENCE'],
           ];
 
@@ -8013,7 +8248,9 @@
     const attackNoteHtml =
       entity === 'players' && category === 'attack'
         ? `<span class="vx-ins-note">Conv % includes blocked shots</span>`
-        : '';
+        : entity === 'teams' && category === 'attack'
+          ? `<span class="vx-ins-note">Avg Min = minutes per goal · VORTEX FDR tier shading</span>`
+          : '';
 
     if (!wrap._vxInsBuilt) {
       wrap.innerHTML = `
@@ -8032,6 +8269,10 @@
               <span class="vx-ins-dot" aria-hidden="true"></span>
               <span id="vxInsRateLabel"></span>
             </button>
+            <div id="vxInsTeamModeSeg" class="vx-ins-modeseg" role="group" aria-label="Team stat aggregation mode" hidden>
+              <button type="button" class="vx-ins-modebtn-seg" data-ins-teammode="total">Total</button>
+              <button type="button" class="vx-ins-modebtn-seg" data-ins-teammode="match">Per Match</button>
+            </div>
           </div>
         </div>
 
@@ -8091,11 +8332,22 @@
 
     const rateToggle = wrap.querySelector('#vxInsRateToggle');
     if (rateToggle) {
+      rateToggle.hidden = entity === 'teams';
       rateToggle.classList.toggle('is-blue', Boolean(insightsStatsState.per90));
       rateToggle.setAttribute('aria-pressed', String(Boolean(insightsStatsState.per90)));
     }
     const rateLabelEl = wrap.querySelector('#vxInsRateLabel');
     if (rateLabelEl && rateLabelEl.textContent !== rateLabel) rateLabelEl.textContent = rateLabel;
+
+    const teamSeg = wrap.querySelector('#vxInsTeamModeSeg');
+    if (teamSeg) {
+      teamSeg.hidden = entity !== 'teams';
+      teamSeg.querySelectorAll('[data-ins-teammode]').forEach((b) => {
+        const active = b.dataset.insTeammode === (insightsStatsState.teamPerMatch ? 'match' : 'total');
+        b.classList.toggle('is-active', active);
+        b.setAttribute('aria-pressed', String(active));
+      });
+    }
 
     const catSel = wrap.querySelector('#vxInsCat');
     if (catSel) {
@@ -8187,14 +8439,23 @@
         const nextEntity = entityBtn.dataset.insEntity;
         if (!nextEntity || insightsStatsState.entity === nextEntity) return;
         insightsStatsState.entity = nextEntity;
-        if (nextEntity === 'teams' && insightsStatsState.category === 'goalkeeping') {
-          insightsStatsState.category = 'attack';
+        if (nextEntity === 'teams') {
+          if (insightsStatsState.category === 'goalkeeping') insightsStatsState.category = 'attack';
+        } else {
+          if (insightsStatsState.category === 'xg') insightsStatsState.category = 'attack';
         }
         insightsStatsState.filterOpen = false;
         insightsStatsState.page = 0;
         const cfg = insGetColumns(insightsStatsState.entity, insightsStatsState.category);
         insightsStatsState.sortKey = cfg.defaultSort;
         insightsStatsState.sortDir = -1;
+        renderInsightsStatsPanel();
+        return;
+      }
+
+      const teamModeBtn = t.closest('[data-ins-teammode]');
+      if (teamModeBtn) {
+        insightsStatsState.teamPerMatch = teamModeBtn.dataset.insTeammode === 'match';
         renderInsightsStatsPanel();
         return;
       }
@@ -8315,7 +8576,7 @@
           insightsStatsState.sortDir = -insightsStatsState.sortDir;
         } else {
           insightsStatsState.sortKey = key;
-          insightsStatsState.sortDir = key === 'name' ? 1 : -1;
+          insightsStatsState.sortDir = (key === 'name' || key === 'avg_min') ? 1 : -1;
         }
         insightsStatsState.page = 0;
         renderInsightsStatsPanel();

@@ -79,6 +79,17 @@ def _empty_team_rec() -> dict:
             "xg": 0.0,
             "shots": 0,
             "sot": 0,
+            "touches_box": 0,
+            "woodwork": 0,
+            "offsides": 0,
+            "pen_att": 0,
+            "pen_goals": 0,
+            "fk_att": 0,
+            "fk_goals": 0,
+            "hdr_att": 0,
+            "hdr_goals": 0,
+            "fb_att": 0,
+            "fb_goals": 0,
         },
         "defence": {
             "played": 0,
@@ -162,12 +173,18 @@ def aggregate_gws(max_gw: int, start_gw: int = 1, seed: dict | None = None) -> d
             h_rec["attack"]["xg"] = round(h_rec["attack"]["xg"] + h_xg, 4)
             h_rec["attack"]["shots"] += h_shots
             h_rec["attack"]["sot"] += h_sot
+            h_rec["attack"]["touches_box"] = h_rec["attack"].get("touches_box", 0) + int(round(_f(m.get("home_touches_in_opposition_box"))))
+            h_rec["attack"]["woodwork"] = h_rec["attack"].get("woodwork", 0) + int(round(_f(m.get("home_hit_woodwork"))))
+            h_rec["attack"]["offsides"] = h_rec["attack"].get("offsides", 0) + int(round(_f(m.get("home_offsides"))))
 
             a_rec["attack"]["played"] += 1
             a_rec["attack"]["goals"] += a_score
             a_rec["attack"]["xg"] = round(a_rec["attack"]["xg"] + a_xg, 4)
             a_rec["attack"]["shots"] += a_shots
             a_rec["attack"]["sot"] += a_sot
+            a_rec["attack"]["touches_box"] = a_rec["attack"].get("touches_box", 0) + int(round(_f(m.get("away_touches_in_opposition_box"))))
+            a_rec["attack"]["woodwork"] = a_rec["attack"].get("woodwork", 0) + int(round(_f(m.get("away_hit_woodwork"))))
+            a_rec["attack"]["offsides"] = a_rec["attack"].get("offsides", 0) + int(round(_f(m.get("away_offsides"))))
 
             h_rec["defence"]["played"] += 1
             h_rec["defence"]["goals"] += a_score
@@ -185,7 +202,7 @@ def aggregate_gws(max_gw: int, start_gw: int = 1, seed: dict | None = None) -> d
             if has_sib:
                 a_rec["defence"]["shots_in_box"] += int(round(_f(h_sib_raw)))
 
-        # Aggregate penalties per player + team goals_in_box from shots.csv
+        # Aggregate penalties per player + team attacking/defending shot breakdowns from shots.csv
         gw_pen_shots: dict[int, int] = defaultdict(int)
         gw_pen_sot: dict[int, int] = defaultdict(int)
         gw_pen_xg: dict[int, float] = defaultdict(float)
@@ -195,11 +212,33 @@ def aggregate_gws(max_gw: int, start_gw: int = 1, seed: dict | None = None) -> d
                 continue
             outcome = (s.get("outcome") or "").strip().lower()
             situation = (s.get("situation") or "").strip().lower()
+            body_part = (s.get("body_part") or "").strip().lower()
+            is_goal = outcome == "goal"
 
             if mid in match_teams:
                 hid, aid = match_teams[mid]
                 is_home = str(s.get("is_home") or "").strip().lower() == "true"
+                att_id = hid if is_home else aid
                 dfn_id = aid if is_home else hid
+
+                att_rec = teams.setdefault(str(att_id), _empty_team_rec())["attack"]
+                if situation == "penalty":
+                    att_rec["pen_att"] = att_rec.get("pen_att", 0) + 1
+                    if is_goal:
+                        att_rec["pen_goals"] = att_rec.get("pen_goals", 0) + 1
+                elif situation == "free-kick":
+                    att_rec["fk_att"] = att_rec.get("fk_att", 0) + 1
+                    if is_goal:
+                        att_rec["fk_goals"] = att_rec.get("fk_goals", 0) + 1
+                elif situation == "fast-break":
+                    att_rec["fb_att"] = att_rec.get("fb_att", 0) + 1
+                    if is_goal:
+                        att_rec["fb_goals"] = att_rec.get("fb_goals", 0) + 1
+                if body_part == "head":
+                    att_rec["hdr_att"] = att_rec.get("hdr_att", 0) + 1
+                    if is_goal:
+                        att_rec["hdr_goals"] = att_rec.get("hdr_goals", 0) + 1
+
                 sx = _f(s.get("start_x"))
                 sy = _f(s.get("start_y"))
                 in_box = sx <= 17.0 and 20.0 <= sy <= 80.0
@@ -207,7 +246,7 @@ def aggregate_gws(max_gw: int, start_gw: int = 1, seed: dict | None = None) -> d
                     d_rec = teams.setdefault(str(dfn_id), _empty_team_rec())["defence"]
                     if mid not in match_has_sib:
                         d_rec["shots_in_box"] += 1
-                    if outcome == "goal":
+                    if is_goal:
                         d_rec["goals_in_box"] += 1
 
             if situation != "penalty":
@@ -346,13 +385,13 @@ def _load_disk() -> dict:
     return {"season": "2026-2027", "max_gw": 0, "updated_at": 0, "players": {}, "teams": {}}
 
 
-def _maybe_refresh_async(target_gw: int) -> None:
+def _maybe_refresh_async(target_gw: int, full_rebuild: bool = False) -> None:
     global _REFRESHING, _CACHE
     with _LOCK:
         if _REFRESHING:
             return
         cur_gw = int((_CACHE or {}).get("max_gw", 0))
-        if target_gw <= cur_gw:
+        if not full_rebuild and target_gw <= cur_gw:
             return
         _REFRESHING = True
 
@@ -362,7 +401,11 @@ def _maybe_refresh_async(target_gw: int) -> None:
             with _LOCK:
                 seed = _CACHE or _load_disk()
             cur = int(seed.get("max_gw", 0))
-            if target_gw > cur:
+            if full_rebuild:
+                updated = aggregate_gws(max(target_gw, cur, 1))
+                with _LOCK:
+                    _CACHE = updated
+            elif target_gw > cur:
                 updated = aggregate_gws(target_gw, start_gw=cur + 1, seed=seed)
                 with _LOCK:
                     _CACHE = updated
@@ -381,7 +424,13 @@ def get_player_advanced_stats(current_finished_gw: int | None = None) -> dict:
         if _CACHE is None:
             _CACHE = _load_disk()
         data = _CACHE
-    if current_finished_gw and current_finished_gw > int(data.get("max_gw", 0)):
+    missing_team_fields = any(
+        "touches_box" not in (v.get("attack") or {})
+        for v in (data.get("teams") or {}).values()
+    )
+    if missing_team_fields:
+        _maybe_refresh_async(int(current_finished_gw or data.get("max_gw", 0) or 1), full_rebuild=True)
+    elif current_finished_gw and current_finished_gw > int(data.get("max_gw", 0)):
         _maybe_refresh_async(current_finished_gw)
     return data
 
