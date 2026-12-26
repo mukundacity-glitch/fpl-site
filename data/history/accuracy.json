@@ -6,7 +6,15 @@
     "players": 679,
     "mean_prediction": 1.277,
     "mean_actual": 1.361,
-    "source": "FPL ep_next"
+    "source": "FPL ep_next",
+    "vortex_mae": 1.1385,
+    "ep_next_mae_same_players": 1.1649,
+    "matched_players": 679,
+    "minutes_mae": 12.7063,
+    "minutes_matched": 679,
+    "forecast_at": "2026-12-11T20:38:23.387077+00:00",
+    "forecast_sha256": "a2a39255a0377610d69bcdce0ac3b3a61a66c7d277022874995a30ef7d7cf3cf",
+    "ep_next_at": null
   },
   {
     "gw": 16,
@@ -15,6 +23,14 @@
     "players": 683,
     "mean_prediction": 1.25,
     "mean_actual": 1.348,
-    "source": "FPL ep_next"
+    "source": "FPL ep_next",
+    "vortex_mae": 1.0617,
+    "ep_next_mae_same_players": 1.06,
+    "matched_players": 683,
+    "minutes_mae": 11.9158,
+    "minutes_matched": 683,
+    "forecast_at": "2026-12-19T05:19:47.327989+00:00",
+    "forecast_sha256": "e10ed2caf5d50c9c1e78f1e7ca119567ca1aa89a7f32adcf056dd54837145a20",
+    "ep_next_at": null
   }
 ]
