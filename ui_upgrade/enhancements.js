@@ -231,10 +231,9 @@
       const nextTitle = (PAGE_TITLES[activeId] || NAV_LABELS[activeId] || 'HOME').toUpperCase();
       if (ctx.textContent !== nextTitle) ctx.textContent = nextTitle;
       const fdrTitle = document.getElementById('vxTopFdrTitle');
-      const onPitch = activeId === 'pitch';
       const onFixtures = activeId === 'fixtureinsights';
       const onPlayers = activeId === 'players';
-      ctx.hidden = !!(onPitch || onPlayers || (fdrTitle && onFixtures));
+      ctx.hidden = !!(onPlayers || (fdrTitle && onFixtures));
       if (fdrTitle) {
         if (fdrTitle.hidden !== !onFixtures) fdrTitle.hidden = !onFixtures;
         if (ctx.nextElementSibling !== fdrTitle) {
@@ -6094,24 +6093,11 @@
     </div>`;
   }
 
-  /* Editorial Home Hero Header strictly scoped to #pitch */
+  /* Remove separate Home editorial hero row so SQUAD & MATCHDAY lives in header.top */
   function ensureHomeEditorialHero() {
     const pitch = document.getElementById('pitch');
     if (!pitch) return;
-    let hero = pitch.querySelector(':scope > .vxHomeEditorial');
-    if (!hero) {
-      hero = document.createElement('header');
-      hero.className = 'vxHomeEditorial';
-      hero.setAttribute('data-vx-home-hero', '1');
-      hero.innerHTML = `<div class="vxHomeEditorialText">
-        <span class="vxHomeEyebrow">FPL VORTEX</span>
-        <h1 class="vxHomeH1">Squad &amp; Matchday</h1>
-        <p class="vxHomeSubtitle">Official FPL picks, matchday odds and next-5 difficulty projections.</p>
-      </div>`;
-      pitch.prepend(hero);
-    } else if (pitch.firstElementChild !== hero) {
-      pitch.prepend(hero);
-    }
+    pitch.querySelector(':scope > .vxHomeEditorial')?.remove();
   }
 
   /* Add responsive Attack vs Clean Sheet summary chart inside #homeProj */
