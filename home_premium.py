@@ -21,7 +21,7 @@ RENDER_PAIRS = [
     "let head=`<aside class=\"vxStudioLeft\"><div class=\"vxHomeTop\"><div class=\"vxHomeHeadline\"><small>MY TEAM</small><div class=\"vxDashNav\"><button type=\"button\" data-vx-gw-step=\"-1\" aria-label=\"Previous gameweek\" onclick=\"vxDashStep(-1)\">‹</button><h2 id=\"vxDashGw\">GW ${esc(state.gw)}</h2><button type=\"button\" data-vx-gw-step=\"1\" aria-label=\"Next gameweek\" onclick=\"vxDashStep(1)\">›</button></div></div><div class=\"vxHomeActions\"></div><div class=\"vxHomeMetrics\">${topSummary()}${vxHomeChipBar(vxDashSelected())}</div></div>${homePlanBanner()}<section class=\"card vxSpotlightCard\" id=\"vxHomeSpotlight\" aria-label=\"Player spotlight\"></section></aside>`;"
   ],
   [
-    "<h2>MY PITCH</h2><div class=\"tools\"><button class=\"iconBtn loadBtn\" id=\"loadBtn\" onclick=\"loadAndRefresh()\">↻ LOAD</button><button class=\"iconBtn manualBtn\" onclick=\"openManualLineup()\">✎ MANUAL</button><button class=\"iconBtn swapBtn\" onclick=\"showTab('players')\">⇄ PLAYERS</button>${hasUndo?'<button class=\"iconBtn\" onclick=\"undoLastTransfer()\">↺ UNDO</button>':''}${state.managerId?'<button class=\"iconBtn\" onclick=\"resetToOfficialSquad()\">⟲ RESET TO OFFICIAL</button>':''}</div></div>",
+    "<h2>MY PITCH</h2><div class=\"tools\"><button class=\"iconBtn loadBtn\" id=\"loadBtn\" onclick=\"loadAndRefresh()\">↻ LOAD</button><button class=\"iconBtn manualBtn\" onclick=\"openManualLineup()\">✎ MANUAL</button><button class=\"iconBtn swapBtn\" onclick=\"showTab('players')\">⇄ INSIGHTS</button>${hasUndo?'<button class=\"iconBtn\" onclick=\"undoLastTransfer()\">↺ UNDO</button>':''}${state.managerId?'<button class=\"iconBtn\" onclick=\"resetToOfficialSquad()\">⟲ RESET TO OFFICIAL</button>':''}</div></div>",
     "<div class=\"vxHomeIdentity\"><h2>Starting XI</h2>${idBar}${vxHomeToolbar()}</div><div class=\"tools vxHomeResetTools\">${vxHomeLineupTools(hasUndo)}${state.managerId?'<button type=\"button\" class=\"iconBtn vxHomeReset\" onclick=\"resetToOfficialSquad()\">Reset</button>':''}</div></div>"
   ],
   [
@@ -199,7 +199,7 @@ function vxHomeMountManager(account,squad,view,other,focused){
 // retain separate Optimize/Reset actions so current picks are not edited.
 function vxHomeLineupTools(hasUndo){
  const tool=(cls,id,action,icon,label,description)=>'<button type="button" class="iconBtn vxHomeLineupTool '+cls+'"'+(id?' id="'+id+'"':'')+' onclick="'+action+'" aria-label="'+esc(description)+'" title="'+esc(description)+'"><span aria-hidden="true" class="vxHomeToolIcon">'+icon+'</span><span class="vxHomeToolLabel">'+label+'</span></button>';
- return tool('manualBtn','','openManualLineup()','✎','Edit XI','Manual GW'+state.gw+' XI / bench / captain — edit 11 starters and 4 bench')+tool('swapBtn','','showTab(&quot;players&quot;)','⇄','Players','Players')+(hasUndo?tool('vxHomeUndo','','undoLastTransfer()','↺','Undo','Undo last transfer'):'')
+ return tool('manualBtn','','openManualLineup()','✎','Edit XI','Manual GW'+state.gw+' XI / bench / captain — edit 11 starters and 4 bench')+tool('swapBtn','','showTab(&quot;players&quot;)','⇄','INSIGHTS','INSIGHTS')+(hasUndo?tool('vxHomeUndo','','undoLastTransfer()','↺','Undo','Undo last transfer'):'')
 }
 
 function vxHomeToolbar(){
@@ -692,7 +692,7 @@ function vxRenderInsightCards(players,teams,events){
    '</div>'+
    vxInsightRanked(topRows,topRows[0]?.value||1,r=>vxInsightPlayer(r.p,teams,ownership(r.p)),fmt,per90,
      isGW&&!HOME.gs?'Gameweek stats are loading.':'No published values for this metric.')+
-   '<div class="vxInsightFoot"><button type="button" class="vxInsightLink" onclick="showTab(&quot;players&quot;)">See all player stats</button></div></div>');
+   '<div class="vxInsightFoot"><button type="button" class="vxInsightLink" onclick="showTab(&quot;players&quot;)">INSIGHTS →</button></div></div>');
  requestAnimationFrame(vxMetricRestore);
 
  const priceRows=valid.map(p=>{
