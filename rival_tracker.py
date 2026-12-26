@@ -1447,7 +1447,11 @@ JS = r'''
 const RV_KEY='vortex_rivals_v1';
 const RV_VALID=v=>/^[1-9][0-9]{0,7}$/.test(String(v));
 const RV_REFRESH_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>';
-const RV={ids:[],ladderIds:new Set(),ladderMeta:new Map(),data:new Map(),errors:new Map(),gwCache:new Map(),seasonCache:new Map(),seasonBusy:new Set(),drillId:null,drillGw:null,viewMode:'manager',templateLimit:null,templateCache:new Map(),templateBusy:false,templateError:'',journeyMode:'rank',compareIds:[],ladder:null,ladderBusy:false,market:null,marketBusy:false,marketError:'',busy:false,updated:null,editingOwn:false};
+const RV={ids:[],ladderIds:new Set(),ladderMeta:new Map(),data:new Map(),errors:new Map(),gwCache:new Map(),seasonCache:new Map(),seasonBusy:new Set(),drillId:null,drillGw:null,viewMode:'manager',templateLimit:null,templateCache:new Map(),templateBusy:false,templateError:'',journeyMode:'rank',compareIds:[],ladder:null,ladderBusy:false,market:null,marketBusy:false,marketError:'',busy:false,updated:null,editingOwn:false,abortCtrl:null};
+function rvIsActive(){return Boolean($('#rivals')?.classList.contains('active'))}
+function rvAbortBackground(){try{RV.abortCtrl?.abort()}catch(_){}RV.abortCtrl=null;RV.busy=false;RV.marketBusy=false;RV.ladderBusy=false;RV.seasonBusy.clear()}
+window.rvAbortBackground=rvAbortBackground;
+function rvSignal(){if(!RV.abortCtrl||RV.abortCtrl.signal.aborted)RV.abortCtrl=new AbortController();return RV.abortCtrl.signal}
 
 function rvLoadIds(){
  const d=storageJson(RV_KEY,[]);
@@ -1477,7 +1481,7 @@ function rvSaveOwn(){
  RV.drillGw=null;
  rvSave();
  rvDraw();
- rvRefresh();
+ rvRefresh(true);
  if(typeof syncManager==='function')void syncManager(true,id);
  toast('Manager ID #'+id+' saved');
 }
@@ -1510,12 +1514,19 @@ function rvActiveDrillId(){
 
 function rvEnsurePlayersAndMatrix(){
  if(typeof ensureTeamMatrix==='function'&&!state.teamMatrix){
-  ensureTeamMatrix().then(()=>{if($('#rivals')?.classList.contains('active'))rvDraw()}).catch(()=>{});
+  ensureTeamMatrix().then(()=>{if(rvIsActive())rvDraw()}).catch(()=>{});
+ }
+ const shared=(window.vxStats?.rows?.length?window.vxStats.rows:null)||(window._vxCompactDb?.length?window._vxCompactDb:null)||(state.playerDb?.length?state.playerDb:null);
+ if(shared&&(!Array.isArray(state.players)||!state.players.length)){
+  state.players=shared;
+  return;
  }
  if((!Array.isArray(state.players)||!state.players.length)&&!RV.playersLoading){
   RV.playersLoading=true;
-  api('/api/players?horizon=6',{timeout:25000,retries:0}).then(d=>{
-   if(Array.isArray(d?.players)){state.players=d.players;if($('#rivals')?.classList.contains('active'))rvDraw()}
+  const loader=typeof ensurePlayerDb==='function'?ensurePlayerDb(false):api('/api/players?horizon=6',{timeout:25000,retries:0,signal:rvSignal()}).then(d=>d?.players||[]);
+  Promise.resolve(loader).then(list=>{
+   const rows=Array.isArray(list)?list:(Array.isArray(list?.players)?list.players:null);
+   if(rows?.length){state.players=rows;if(rvIsActive())rvDraw()}
   }).catch(()=>{}).finally(()=>{RV.playersLoading=false});
  }
 }
@@ -1528,8 +1539,8 @@ function rvOpen(){
  RV.drillId=rvActiveDrillId();
  rvEnsurePlayersAndMatrix();
  rvDraw();
- rvLadderLoad();
- rvRefresh();
+ rvLadderLoad(false);
+ rvRefresh(false);
 }
 function rvAdd(){
  const input=$('#rvId'),id=(input?.value||'').trim();
@@ -1538,7 +1549,7 @@ function rvAdd(){
  if(RV.ids.length>=20)return toast('Maximum 20 rivals');
  RV.ids.push(id);
  if(input)input.value='';
- rvSave();rvDraw();rvRefresh();
+ rvSave();rvDraw();rvRefresh(false);
 }
 function rvAddTracked(id){
  const s=String(id||'');
@@ -1626,67 +1637,85 @@ function rvDrillResetToOwn(){
  RV.drillId=own;RV.drillGw=null;rvDraw();rvLoadSeasonInsights(own);
 }
 
-async function rvRefresh(){
- if(RV.busy||!$('#rivals')?.classList.contains('active'))return;
+async function rvRefresh(force=false){
+ if(RV.busy||!rvIsActive())return;
  const ids=[...new Set([rvOwn(),...RV.ids].filter(Boolean))];
- if(!ids.length){rvLadderLoad(true);return}
+ if(!ids.length){rvLadderLoad(force);return}
+ const targets=force?ids:ids.filter(id=>!RV.data.has(id)||!RV.updated||(Date.now()-RV.updated)>90000);
+ if(!targets.length){
+  const activeId=rvActiveDrillId();
+  if(activeId)rvLoadSeasonInsights(activeId,false);
+  rvMarketLoad(false);
+  rvLadderLoad(false);
+  return;
+ }
+ const sig=rvSignal();
  RV.busy=true;rvDraw();
  try{
-  for(let i=0;i<ids.length;i+=2){
-   if(!$('#rivals')?.classList.contains('active'))break;
-   await Promise.all(ids.slice(i,i+2).map(async id=>{
+  for(let i=0;i<targets.length;i+=2){
+   if(!rvIsActive()||sig.aborted)break;
+   await Promise.all(targets.slice(i,i+2).map(async id=>{
     try{
-     const d=await api('/api/rivals/'+id+'?refresh=1',{timeout:45000,retries:0,cache:'no-store'});
+     const d=await api('/api/rivals/'+id+(force?'?refresh=1':''),{timeout:45000,retries:0,cache:force?'no-store':'default',signal:sig});
+     if(sig.aborted)return;
      if(String(d.id)!==id)throw Error('Manager ID mismatch');
      if(RV.ids.includes(id)||id===rvOwn()){RV.data.set(id,d);RV.errors.delete(id)}
     }catch(e){
+     if(sig.aborted||!rvIsActive())return;
      if(RV.ids.includes(id)||id===rvOwn())RV.errors.set(id,'Refresh failed · '+(e.message||'retry'));
     }
    }));
-   rvDraw();
+   if(rvIsActive()&&!sig.aborted)rvDraw();
   }
-  RV.updated=Date.now();
-  if(typeof toast==='function')toast('Rival Tracker refreshed');
+  if(!sig.aborted){
+   RV.updated=Date.now();
+   if(force&&typeof toast==='function')toast('Rival Tracker refreshed');
+  }
  }finally{
   RV.busy=false;
-  const activeId=rvActiveDrillId();
-  if(activeId){rvLoadSeasonInsights(activeId,true)}
-  rvMarketLoad(true);
-  rvLadderLoad(true);
-  rvDraw();
+  if(rvIsActive()&&!sig.aborted){
+   const activeId=rvActiveDrillId();
+   if(activeId)rvLoadSeasonInsights(activeId,force);
+   rvMarketLoad(force);
+   rvLadderLoad(force);
+   rvDraw();
+  }
  }
 }
 
 async function rvMarketLoad(force=false){
- if(RV.marketBusy||!$('#rivals')?.classList.contains('active')||(!force&&Date.now()-(RV.marketAttempt||0)<90000))return;
+ if(RV.marketBusy||!rvIsActive()||(!force&&RV.market&&Date.now()-(RV.marketAttempt||0)<90000)||(!force&&!RV.market&&Date.now()-(RV.marketAttempt||0)<15000))return;
+ const sig=rvSignal();
  RV.marketBusy=true;RV.marketAttempt=Date.now();
  try{
-  const d=await api('/api/rivals-market'+(force?'?refresh=1':''),{timeout:30000,retries:0,cache:force?'no-store':'default'});
-  if(Array.isArray(d?.players)){RV.market=d;RV.marketError=''}
- }catch(e){RV.marketError=e.message||'Market unavailable'}
- finally{RV.marketBusy=false;rvDraw();if(document.getElementById('rvCompareDlg')?.open)rvOpenCompare()}
+  const d=await api('/api/rivals-market'+(force?'?refresh=1':''),{timeout:30000,retries:0,cache:force?'no-store':'default',signal:sig});
+  if(!sig.aborted&&Array.isArray(d?.players)){RV.market=d;RV.marketError=''}
+ }catch(e){if(!sig.aborted&&rvIsActive())RV.marketError=e.message||'Market unavailable'}
+ finally{RV.marketBusy=false;if(rvIsActive()&&!sig.aborted){rvDraw();if(document.getElementById('rvCompareDlg')?.open)rvOpenCompare()}}
 }
 
 async function rvLadderLoad(force=false){
- if(RV.ladderBusy||!$('#rivals')?.classList.contains('active'))return;
+ if(RV.ladderBusy||!rvIsActive())return;
  if(!force&&RV.ladder&&Date.now()-(RV.ladderFetchedAt||0)<180000)return;
+ const sig=rvSignal();
  RV.ladderBusy=true;rvDraw();
  try{
-  const d=await api('/api/rivals/rank-ladder'+(force?'?refresh=1':''),{timeout:35000,retries:0,cache:force?'no-store':'default'});
-  if(Array.isArray(d?.tiers)){RV.ladder=d;RV.ladderFetchedAt=Date.now()}
+  const d=await api('/api/rivals/rank-ladder'+(force?'?refresh=1':''),{timeout:35000,retries:0,cache:force?'no-store':'default',signal:sig});
+  if(!sig.aborted&&Array.isArray(d?.tiers)){RV.ladder=d;RV.ladderFetchedAt=Date.now()}
  }catch(_){}
- finally{RV.ladderBusy=false;rvDraw()}
+ finally{RV.ladderBusy=false;if(rvIsActive()&&!sig.aborted)rvDraw()}
 }
 
 async function rvLoadSeasonInsights(id,force=false){
  const s=String(id||'');
- if(!RV_VALID(s)||(!force&&RV.seasonCache.has(s))||RV.seasonBusy.has(s))return;
+ if(!RV_VALID(s)||!rvIsActive()||(!force&&RV.seasonCache.has(s))||RV.seasonBusy.has(s))return;
+ const sig=rvSignal();
  RV.seasonBusy.add(s);rvDraw();
  try{
-  const d=await api('/api/rivals/'+s+'/season-insights'+(force?'?refresh=1':''),{timeout:45000,retries:0,cache:force?'no-store':'default'});
-  if(String(d?.id)===s)RV.seasonCache.set(s,d);
+  const d=await api('/api/rivals/'+s+'/season-insights'+(force?'?refresh=1':''),{timeout:45000,retries:0,cache:force?'no-store':'default',signal:sig});
+  if(!sig.aborted&&String(d?.id)===s)RV.seasonCache.set(s,d);
  }catch(_){}
- finally{RV.seasonBusy.delete(s);rvDraw()}
+ finally{RV.seasonBusy.delete(s);if(rvIsActive()&&!sig.aborted)rvDraw()}
 }
 
 async function rvLoadDrillGw(id,gw){
@@ -2198,7 +2227,8 @@ function rvSquadTableHtml(d,isTemplate=false,gwView=null){
  const players=[...(d?.players||[])].sort((a,b)=>(a.position||99)-(b.position||99));
  if(!players.length)return '';
  const posName={1:'GK',2:'DEF',3:'MID',4:'FWD'};
- const vxById=new Map((Array.isArray(state.players)?state.players:[]).map(p=>[Number(p.id),p]));
+ const vxPool=(Array.isArray(state.players)&&state.players.length?state.players:null)||(Array.isArray(window.vxStats?.rows)&&window.vxStats.rows.length?window.vxStats.rows:null)||(Array.isArray(state.playerDb)&&state.playerDb.length?state.playerDb:[]);
+ const vxById=new Map(vxPool.map(p=>[Number(p.id),p]));
  const gw=gwView||d?.pick_gw||d?.gw||1;
  return '<div class="rv-card-box"><div class="rv-subhead-row"><span class="rv-subhead-btn" style="cursor:default">'+(isTemplate?esc(d.label||'Template')+' Squad Data Table':'Squad Data Table')+' <small>GW'+rvNum(gw)+'</small></span></div>'+
   '<div class="rv-squad-wrap"><table class="rv-squad-table"><thead><tr>'+
@@ -2480,7 +2510,7 @@ function rvDraw(){
    myControlHtml+
    '<input class="input" id="rvId" aria-label="Rival FPL manager ID" inputmode="numeric" placeholder="Add Rival ID" onkeydown="if(event.key===\'Enter\')rvAdd()">'+
    '<button type="button" class="btn primary rv-add-btn" onclick="rvAdd()">Add</button>'+
-   '<button type="button" class="rv-refresh-sym '+(RV.busy?'is-busy':'')+'" onclick="rvRefresh()" '+(RV.busy?'disabled':'')+' title="Refresh rivals" aria-label="Refresh rivals">'+RV_REFRESH_SVG+'</button>'+
+   '<button type="button" class="rv-refresh-sym '+(RV.busy?'is-busy':'')+'" onclick="rvRefresh(true)" '+(RV.busy?'disabled':'')+' title="Refresh rivals" aria-label="Refresh rivals">'+RV_REFRESH_SVG+'</button>'+
    '<div class="rv-meta-right">'+
     (cmpReady?'<button type="button" class="rv-compare-launch" onclick="rvOpenCompare()">Compare (2)</button><button type="button" class="btn rv-compare-clear" onclick="rvClearCompare()">Clear</button>':(RV.compareIds.length===1?'<span class="rv-count-pill">Select 1 more to compare</span>':''))+
     '<span class="rv-count-pill">'+RV.ids.length+'/20 rivals'+(RV.updated?' · '+new Date(RV.updated).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):'')+'</span>'+
@@ -2495,6 +2525,6 @@ function rvDraw(){
  const next=$('#rvId');if(next){next.value=typed;if(focused)next.focus()}
 }
 
-setInterval(()=>{if(document.visibilityState==='visible'&&$('#rivals')?.classList.contains('active'))rvRefresh()},60000);
+setInterval(()=>{if(document.visibilityState==='visible'&&rvIsActive())rvRefresh(false)},60000);
 '''
 

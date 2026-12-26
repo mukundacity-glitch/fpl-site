@@ -418,10 +418,13 @@ def web_html(local_jobs=False):
         "let final={result:await api('/api/planner-paths',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body),timeout:295000,retries:2})};")
     page = _replace_between(page, "  try{let failures=0,first=true;", "  }catch(e){v.refreshMessage='Refresh failed",
         """  try{
-    let data=await api('/api/player-stats'+(force?'?refresh=1':''),{timeout:295000,retries:0});
-    v.rows=data.players||[];v.meta=data;v.updated=Date.now()/1000;state.playerDb=v.rows;window._vxCompactDb=v.rows;
-    state.forecastDiagnostic=data.stale_diagnostic?.reason||'';state.forecastStale=!!data.stale;
-    if(data.matrix){state.teamMatrix=data.matrix;HOME.tm=data.matrix;try{renderTeamMatrix();homeRender()}catch(e){console.warn('Home matrix repaint',e)}}
+    if(!force&&v.rows?.length>=100&&v.updated&&(Date.now()/1000-v.updated)<180){v.refreshMessage='';drawPlayerDb();return}
+    let data=typeof window.vxFetchPlayerStats==='function'?await window.vxFetchPlayerStats(force):await api('/api/player-stats'+(force?'?refresh=1':''),{timeout:295000,retries:0});
+    if(data&&Array.isArray(data.players)){
+      v.rows=data.players;v.meta=data;v.updated=Date.now()/1000;state.playerDb=v.rows;window._vxCompactDb=v.rows;
+      state.forecastDiagnostic=data.stale_diagnostic?.reason||'';state.forecastStale=!!data.stale;
+      if(data.matrix){state.teamMatrix=data.matrix;HOME.tm=data.matrix;try{renderTeamMatrix();homeRender()}catch(e){console.warn('Home matrix repaint',e)}}
+    }
     v.refreshMessage='';drawPlayerDb();
     if(force&&typeof toast==='function')toast('Insights stats & projections refreshed');
 """)
@@ -526,6 +529,24 @@ def apply_forecast_availability(page):
     """Use verified player forecasts in the hosted views and preserve missing values."""
     page = _replace_between(page, "function fallbackPlayerDb(){", "function teamCountAfterOut(",
         """let vxPlayersRequest=null,vxPlayersAt=0;
+window._vxPlayerStatsPromise=window._vxPlayerStatsPromise||null;
+window.vxFetchPlayerStats=async function vxFetchPlayerStats(force=false){
+ if(!force&&window._vxPlayerStatsPromise)return window._vxPlayerStatsPromise;
+ if(!force&&vxStats?.rows?.length>=100&&vxStats.updated&&(Date.now()/1000-vxStats.updated)<180){
+  return vxStats.meta||{players:vxStats.rows};
+ }
+ const p=api('/api/player-stats'+(force?'?refresh=1':''),{timeout:295000,retries:0,cache:force?'no-store':'default'}).then(data=>{
+  if(data&&Array.isArray(data.players)&&data.players.length){
+   if(vxStats){vxStats.rows=data.players;vxStats.meta=data;vxStats.updated=Date.now()/1000}
+   state.playerDb=data.players;window._vxCompactDb=data.players;vxPlayersAt=Date.now();
+   state.forecastDiagnostic=data.stale_diagnostic?.reason||'';state.forecastStale=!!data.stale;
+   if(data.matrix){state.teamMatrix=data.matrix;HOME.tm=data.matrix}
+  }
+  return data;
+ }).finally(()=>{if(window._vxPlayerStatsPromise===p)window._vxPlayerStatsPromise=null});
+ window._vxPlayerStatsPromise=p;
+ return p;
+};
 async function ensurePlayerDb(force=false){
  if(!force&&vxStats?.rows?.length>=100&&(vxStats.rows[0]?.weeks?.length||0)>=8){
    state.playerDb=vxStats.rows;
@@ -537,6 +558,10 @@ async function ensurePlayerDb(force=false){
    state.playerDb=window._vxCompactDb;
    vxPlayersAt=vxPlayersAt||Date.now();
    return state.playerDb;
+ }
+ if(!force&&window._vxPlayerStatsPromise){
+   const d=await window._vxPlayerStatsPromise.catch(()=>null);
+   if(Array.isArray(d?.players)&&d.players.length)return d.players;
  }
  if(vxPlayersRequest&&!force)return vxPlayersRequest;
  if(!force&&state.playerDb?.length&&Date.now()-vxPlayersAt<60000)return state.playerDb;
@@ -579,8 +604,8 @@ function horizonXP(player,weeks=6){
 }
 """)
     page = _replace_between(page, "async function insLoad(){", "function insStamp(){",
-        """async function insLoad(){
- state.insDb=await ensurePlayerDb(true);
+        """async function insLoad(force=false){
+ state.insDb=await ensurePlayerDb(force);
  state.insAt=Date.now();
  state.insLive=true;
  return state.insDb;
@@ -680,8 +705,8 @@ function insXp(p,n){return horizonXP(p,n)}
         '<link rel="preconnect" href="https://fonts.googleapis.com">'
         '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
         '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">'
-        '<link rel="stylesheet" href="/design-system.css?v=36">'
-        '<script src="/enhancements.js?v=28" defer></script>'
+        '<link rel="stylesheet" href="/design-system.css?v=37">'
+        '<script src="/enhancements.js?v=29" defer></script>'
         '<script src="/optimize_tab.js?v=9" defer></script>'
     )
     if '</head>' in page and '/design-system.css' not in page:

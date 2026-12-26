@@ -19152,11 +19152,11 @@ html[data-theme="light"] #players #vxInsightsStatsPanel.vx-ins-panel {
 
 #players .vx-ins-row1 {
   display: flex !important;
-  align-items: flex-start !important;
+  align-items: center !important;
   justify-content: space-between !important;
   flex-wrap: wrap !important;
-  gap: 10px 16px !important;
-  padding: 10px 14px 8px !important;
+  gap: 8px 14px !important;
+  padding: 7px 14px !important;
   background: #11161B !important;
   border-bottom: 1px solid #1C242B !important;
 }
@@ -19237,10 +19237,18 @@ html[data-theme="light"] #players .vx-ins-sep {
 
 #players .vx-ins-searchstack {
   display: flex !important;
-  flex-direction: column !important;
-  align-items: flex-end !important;
-  gap: 6px !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  flex-wrap: wrap !important;
+  gap: 8px !important;
   margin-left: auto !important;
+}
+
+#players .vx-ins-meta {
+  display: inline-flex !important;
+  align-items: center !important;
+  flex-wrap: wrap !important;
+  gap: 8px !important;
 }
 
 #players .vx-ins-searchbox {
@@ -19464,8 +19472,8 @@ html[data-theme="light"] #players .vx-ins-minchip {
 /* INSIGHTS Table + Narrow Player Column */
 #players .vx-ins-scroll {
   overflow: auto !important;
-  max-height: calc(100dvh - 220px) !important;
-  min-height: 440px !important;
+  max-height: calc(100dvh - 210px) !important;
+  min-height: 240px !important;
   background: #0D1114 !important;
 }
 
@@ -19606,6 +19614,12 @@ html[data-theme="light"] #players .vx-ins-table thead th.is-sorted {
   height: 24px !important;
   object-fit: contain !important;
   flex: none !important;
+}
+
+#players .vx-ins-table tbody tr,
+#players .vx-ins-table tbody td {
+  height: 36px !important;
+  min-height: 36px !important;
 }
 
 #players .vx-ins-table tbody td {
@@ -20071,8 +20085,8 @@ html[data-theme="light"] #vxForecastPanel .vx-fc-filters-drawer input[type="numb
 
 #vxForecastPanel .vx-fc-scroll {
   overflow: auto;
-  max-height: calc(100dvh - 188px);
-  min-height: 440px;
+  max-height: calc(100dvh - 210px);
+  min-height: 240px;
 }
 
 #vxForecastPanel .vx-fc-table {
@@ -20341,5 +20355,73 @@ html[data-theme="light"] #vxForecastPanel .vx-fc-footer select {
   flex: 1 1 auto;
 }
 
+#players .vx-bottom.vx-ins-bottom {
+  padding: 6px 12px !important;
+  gap: 8px !important;
+  margin-top: 0 !important;
+}
 
+@media (min-width: 1024px) {
+  body:has(#players.active) header.top {
+    margin-bottom: 6px !important;
+  }
 
+  body:has(#players.active) .shell {
+    max-width: 1460px !important;
+    padding: 0 20px 8px !important;
+    margin-bottom: 0 !important;
+  }
+
+  #players.page.active {
+    display: flex !important;
+    flex-direction: column !important;
+    height: calc(100dvh - 76px) !important;
+    min-height: 500px !important;
+    max-height: calc(100dvh - 76px) !important;
+    overflow: hidden !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  #players.page.active > #vxInsightsStatsPanel.vx-ins-panel:not([hidden]),
+  #players.page.active > #vxForecastPanel:not([hidden]) {
+    display: flex !important;
+    flex-direction: column !important;
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    height: 100% !important;
+    max-height: 100% !important;
+    width: 100% !important;
+    margin: 0 !important;
+  }
+
+  #players.page.active .vx-ins-row1,
+  #players.page.active .vx-ins-row2,
+  #players.page.active .vx-ins-bottom,
+  #players.page.active #vxForecastPanel .vx-fc-topbar,
+  #players.page.active #vxForecastPanel .vx-fc-filters-drawer,
+  #players.page.active #vxForecastPanel .vx-fc-custom-drawer,
+  #players.page.active #vxForecastPanel .vx-fc-footer {
+    flex: 0 0 auto !important;
+  }
+
+  #players.page.active .vx-ins-scroll,
+  #players.page.active #vxForecastPanel .vx-fc-scroll {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: auto !important;
+  }
+}
+
+@media (max-width: 639px) {
+  #players .vx-ins-searchstack {
+    width: 100% !important;
+    justify-content: space-between !important;
+  }
+
+  #players .vx-ins-searchbox {
+    flex: 1 1 160px !important;
+    width: auto !important;
+  }
+}
