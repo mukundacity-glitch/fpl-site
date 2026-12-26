@@ -4862,7 +4862,7 @@
       </div>`;
     }
 
-    function buildColumnDefs(w, mp, gws7, st) {
+    function buildColumnDefs(w, mp, gws5, st) {
       const rateTag = ui.mode === 'per90' ? '/90' : '';
       const isPer90 = ui.mode === 'per90';
       const useCsFdr = ui.subMode === 'fdr' && (ui.view === 'Defence' || ui.view === 'Goalkeeping');
@@ -4881,7 +4881,7 @@
         fx_avg: {
           label: 'AVG',
           sub: useCsFdr ? 'CS%' : 'XPTS',
-          val: p => (useCsFdr ? getAvgGwCsPct(p, gws7, st) : getAvgGwXpts(p, gws7)),
+          val: p => (useCsFdr ? getAvgGwCsPct(p, gws5, st) : getAvgGwXpts(p, gws5)),
           fmt: (_p, v) => useCsFdr
             ? `<span class="vx-mp-pill ${getCsBadgeClass(v)}">${v !== null ? `${Math.round(v)}%` : '—'}</span>`
             : `<span class="vx-mp-pill ${getXptsBadgeClass(v)}">${v !== null ? v.toFixed(1) : '—'}</span>`,
@@ -5375,8 +5375,8 @@
         return true;
       });
 
-      const gws7 = (mp.weeks || []).slice(w.i, w.i + 7).map(x => x.gw);
-      const colCfg = buildColumnDefs(w, mp, gws7, st);
+      const gws5 = (mp.weeks || []).slice(w.i, w.i + 5).map(x => x.gw);
+      const colCfg = buildColumnDefs(w, mp, gws5, st);
       const { baseCols, extraCols, isFdrMode, useCsFdr } = colCfg;
       const showLast6AfterAvg = isFdrMode && ui.view === 'FDR';
 
@@ -5447,7 +5447,7 @@
       };
 
       const colCount = isFdrMode
-        ? (2 + gws7.length + extraCols.length + (showLast6AfterAvg ? 1 : 0))
+        ? (2 + gws5.length + extraCols.length + (showLast6AfterAvg ? 1 : 0))
         : (1 + colCfg.statCols.length);
 
       const rowsHtml = shown.map((p, idx) => {
@@ -5467,7 +5467,7 @@
           : `Open ${p.name} player card`;
 
         const statCellsHtml = isFdrMode
-          ? `${gws7.map(gw => renderGwFixtureCell(p, gw, st, ui.sortKey === `gw:${gw}`, useCsFdr)).join('')}
+          ? `${gws5.map(gw => renderGwFixtureCell(p, gw, st, ui.sortKey === `gw:${gw}`, useCsFdr)).join('')}
              ${extraCols.map(ck => {
                const def = baseCols[ck];
                const v = def ? def.val(p) : null;
@@ -5497,13 +5497,13 @@
 
       let theadHtml = '';
       if (isFdrMode) {
-        const fxGroupLabel = useCsFdr ? `NEXT ${gws7.length} FIXTURES (CS%)` : `NEXT ${gws7.length} FIXTURES (XPTS)`;
+        const fxGroupLabel = useCsFdr ? `NEXT ${gws5.length} FIXTURES (CS%)` : `NEXT ${gws5.length} FIXTURES (XPTS)`;
         const fxSortTitle = useCsFdr ? 'Toggle Avg CS% sort (High ↔ Low)' : 'Toggle Avg xPts sort (High ↔ Low)';
         const gwSortTitlePrefix = useCsFdr ? 'projected CS%' : 'projected xPts';
         theadHtml = `
           <tr class="vx-mp-hgroup">
             ${thCell('name', 'PLAYER', '', 'vx-mp-th-player', 2)}
-            <th colspan="${Math.max(1, gws7.length)}" scope="colgroup" class="vx-mp-th-fxgroup ${ui.sortKey === 'fx_avg' ? 'vx-sorted' : ''}">
+            <th colspan="${Math.max(1, gws5.length)}" scope="colgroup" class="vx-mp-th-fxgroup ${ui.sortKey === 'fx_avg' ? 'vx-sorted' : ''}">
               <button type="button" class="vx-sort-fx" data-vx-mp-sort="fx_avg" title="${vxEsc(fxSortTitle)}">
                 <span>${vxEsc(fxGroupLabel)}</span>
                 <span class="vx-fx-arrow">${vxEsc(fxArrowLabel)}</span>
@@ -5514,7 +5514,7 @@
             ${showLast6AfterAvg ? thCell('last6', 'LAST 6', 'PTS', 'vx-mp-th-last6', 2) : ''}
           </tr>
           <tr class="vx-mp-hcols">
-            ${gws7.map(gw => {
+            ${gws5.map(gw => {
               const gk = `gw:${gw}`;
               const active = ui.sortKey === gk;
               return `<th scope="col" class="vx-mp-th-gw ${active ? 'vx-sorted' : ''}" aria-sort="${active ? (ui.sortDir < 0 ? 'descending' : 'ascending') : 'none'}"><button type="button" class="vx-sort vx-sort-gw" data-vx-mp-sort="${vxEsc(gk)}" title="Sort GW${vxEsc(gw)} ${vxEsc(gwSortTitlePrefix)}"><span>GW${vxEsc(gw)}${arrowGlyph(gk)}</span></button></th>`;
@@ -5682,7 +5682,7 @@
               else ui.view = 'Attack';
             }
             ui.subMode = (ui.view === 'Goalkeeping' && nextMode === 'nonpenalty') ? 'overall' : nextMode;
-            const nextCfg = buildColumnDefs(w, mp, gws7, st);
+            const nextCfg = buildColumnDefs(w, mp, gws5, st);
             ui.sortKey = getDefaultSortKey(nextCfg);
             ui.sortDir = -1;
           }
@@ -5699,7 +5699,7 @@
         } else if (ui.view === 'Goalkeeping' && ui.subMode === 'nonpenalty') {
           ui.subMode = 'overall';
         }
-        const nextCfg = buildColumnDefs(w, mp, gws7, st);
+        const nextCfg = buildColumnDefs(w, mp, gws5, st);
         ui.sortKey = getDefaultSortKey(nextCfg);
         ui.sortDir = -1;
         mp.page = 0;

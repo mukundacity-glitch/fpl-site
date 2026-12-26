@@ -425,10 +425,11 @@ function mpCardForecasts(p,w){
   const rounded=vortexMetricRound(avgFdr,1);
   const fdrCls='vortex-fdr '+fdrClassVal(rounded);
   const oppRaw=String(first?.opp_short||first?.opponent_short||'TBD').toUpperCase().slice(0,3);
-  const oppLabel=fs.length>1?(oppRaw+'+'):(first?.home?oppRaw:oppRaw.toLowerCase());
+  const ha=first?.home?'H':'A';
+  const haTag=fs.length>1?(ha+'+'):ha;
   const tipFx=fs.map(f=>String(f?.opp_short||'TBD').toUpperCase()+' ('+(f?.home?'H':'A')+')').join(' + ');
   const tip='GW'+g+' · '+tipFx+(xp!=null?' · '+mpFmt(xp)+' xPts':'')+(rounded!=null?' · FDR '+rounded.toFixed(1):'');
-  return '<div class="mp-gwcell" title="'+esc(tip)+'"><div class="mp-fdrbox '+fdrCls+'">'+esc(oppLabel)+'</div><div class="mp-gwxp">'+esc(xpText)+'</div></div>';
+  return '<div class="mp-gwcell" title="'+esc(tip)+'"><div class="mp-fdrbox '+fdrCls+'"><span class="mp-fdr-opp">'+esc(oppRaw)+'</span><span class="mp-fdr-ha">('+esc(haTag)+')</span></div><div class="mp-gwxp">'+esc(xpText)+'</div></div>';
  }).join('');
  return '<div class="mp-cardforecasts">'+cols+'</div>';
 }
@@ -602,7 +603,7 @@ html[data-theme=light] :is(#manualplan .mp-market-wrap .mp-price-out,.vx-mkt-out
 
 MARKET_JS = r'''
 const mpMarketView={key:null,dir:-1,tab:null};
-function mpMarketGws(w){return MP.weeks.slice(w.i,w.i+7).map(x=>x.gw)}
+function mpMarketGws(w){return MP.weeks.slice(w.i,w.i+5).map(x=>x.gw)}
 function mpMarket5Gws(w){return MP.weeks.slice(w.i,w.i+5).map(x=>x.gw)}
 function mpMarketWeek(p,gw){
  const canonical=mpFxTeam(p.team_id,[gw]).weeks[0];
