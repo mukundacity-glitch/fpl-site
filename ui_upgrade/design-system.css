@@ -25463,11 +25463,6 @@ html[data-theme="light"] #players .vx-ins-table tbody td .vx-ins-leader {
 /* ==========================================================================
    MINI-LEAGUE ELITE LANDING PAGE + 1-PAGE VIEWPORT FIT
    ========================================================================== */
-body:has(#minileague.active) #vxCommunityStrip,
-body:has(#minileague.active) .vx-soc-note {
-  display: none !important;
-}
-
 body:has(#minileague.active) main.shell {
   padding-bottom: 10px !important;
 }

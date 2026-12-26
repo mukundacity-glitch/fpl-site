@@ -647,11 +647,62 @@ def _enrich_manager_workspace(
     }
 
 
+def _build_phases(boot, target_gw):
+    """Build started official FPL monthly phases + Start to Date option."""
+    raw_phases = [p for p in (boot.get("phases") or []) if isinstance(p, dict)]
+    months = []
+    for p in raw_phases:
+        pid = p.get("id")
+        name = str(p.get("name") or "").strip()
+        s = number(p.get("start_event"))
+        e = number(p.get("stop_event"))
+        if not name or name.lower() == "overall" or pid == 1 or not isinstance(s, int) or not isinstance(e, int):
+            continue
+        if pid in range(2, 12) and 1 <= s <= target_gw:
+            months.append({
+                "key": str(pid),
+                "id": pid,
+                "name": name,
+                "start_event": s,
+                "stop_event": min(e, target_gw),
+                "official_stop": e,
+            })
+    active = next((m for m in months if m["start_event"] <= target_gw <= m["official_stop"]), None)
+    if active is None and months:
+        active = months[-1]
+    items = [{
+        "key": "start_to_date",
+        "id": 0,
+        "name": "Start to Date",
+        "start_event": 1,
+        "stop_event": target_gw,
+    }] + list(reversed(months))
+    return {
+        "default_key": active["key"] if active else "start_to_date",
+        "active": active,
+        "items": items,
+    }
+
+
+def _phase_points(rich_history, start_gw, stop_gw):
+    """Exact net FPL points (points + tc) across [start_gw, stop_gw]."""
+    if not rich_history or not isinstance(start_gw, int) or not isinstance(stop_gw, int):
+        return None
+    pts = 0
+    seen = False
+    for r in rich_history:
+        g = r.get("gw")
+        if isinstance(g, int) and start_gw <= g <= stop_gw:
+            if r.get("points") is not None:
+                pts += int(r.get("points") or 0) + int(r.get("tc") or 0)
+                seen = True
+    return pts if seen else None
+
+
 def _compute_stats_and_feed(my_id, teams_by_id, pmap, tmap, scores, live, fx, gw, league_eo_pct):
-    """Build exact Stats tab comparison (Overview, Used Chips, Captains) + Live My Feed."""
+    """Build exact Stats tab comparison (Overview, Used Chips, Captains) + compact Matchday Brief."""
     my_team = teams_by_id.get(my_id)
     rest = [t for tid, t in teams_by_id.items() if tid != my_id]
-    n_rest = max(1, len(rest))
     rest_all = rest if rest else ([my_team] if my_team else [])
 
     def avg_field(lst, key):
@@ -713,7 +764,7 @@ def _compute_stats_and_feed(my_id, teams_by_id, pmap, tmap, scores, live, fx, gw
             "pct": round(100.0 * cnt / n_teams, 1),
         })
 
-    # Live My Feed events
+    # Compact Matchday Brief: one row per player-fixture
     my_mult_by_id = {p["id"]: p.get("mult", 0) for p in (my_team or {}).get("players", [])}
     rest_eo = Counter()
     for t in rest_all:
@@ -732,44 +783,59 @@ def _compute_stats_and_feed(my_id, teams_by_id, pmap, tmap, scores, live, fx, gw
         if my_m == 0 and r_eo < 0.08:
             continue
         raw = pmap[pid]
-        tm_name = tmap.get(raw.get("team"), {}).get("name") or tmap.get(raw.get("team"), {}).get("short_name") or ""
+        vis = player_visual(pid, pmap, tmap) or {"id": pid, "name": raw.get("web_name") or "Player", "badge_urls": []}
+        tm_name = tmap.get(raw.get("team"), {}).get("short_name") or tmap.get(raw.get("team"), {}).get("name") or ""
+        el_mins = int((el.get("stats") or {}).get("minutes") or 0)
         for ex in el.get("explain") or []:
             fi = fx_by_fid.get(int(ex.get("fixture") or 0), {})
             if not fi.get("started") and not fi.get("finished"):
                 continue
             ko_short, _ = _format_kickoff(fi.get("kickoff_time"))
+            mins = None
+            tot_pts = 0
+            parts = []
             for st in ex.get("stats") or []:
                 ident = st.get("identifier")
                 pts = int(st.get("points") or 0)
-                if pts == 0:
-                    continue
                 if ident == "minutes":
-                    ev_label, ev_pts = "Played", f"+{pts} pts" if pts > 0 else f"{pts} pts"
-                elif ident == "goals_scored":
-                    ev_label, ev_pts = "Goal", f"+{pts} pts"
-                elif ident == "assists":
-                    ev_label, ev_pts = "Assist", f"+{pts} pts"
-                elif ident == "clean_sheets":
-                    ev_label, ev_pts = "Clean sheet", f"+{pts} pts"
-                elif ident == "bonus":
-                    ev_label, ev_pts = "Bonus", f"+{pts} pts"
-                elif ident in ("yellow_cards", "red_cards", "own_goals", "penalties_missed"):
-                    ev_label, ev_pts = ident.replace("_", " ").title(), f"{pts} pts"
-                else:
-                    continue
-                imp = round(pts * (my_m - r_eo), 1)
-                if abs(imp) < 0.05 and my_m == 0:
-                    continue
-                feed_events.append({
-                    "time": ko_short,
-                    "kickoff": fi.get("kickoff_time") or "",
-                    "player": raw.get("web_name") or "Player",
-                    "club": tm_name,
-                    "event": ev_label,
-                    "pts_text": ev_pts,
-                    "impact": imp,
-                })
-    feed_events.sort(key=lambda e: (e["kickoff"], abs(e["impact"])), reverse=True)
+                    mins = int(st.get("value") or 0)
+                tot_pts += pts
+                if pts != 0:
+                    lbl = {
+                        "minutes": "Played",
+                        "goals_scored": "Goal",
+                        "assists": "Assist",
+                        "clean_sheets": "CS",
+                        "bonus": "Bonus",
+                        "saves": "Saves",
+                        "penalties_saved": "Pen Save",
+                        "yellow_cards": "YC",
+                        "red_cards": "RC",
+                        "own_goals": "OG",
+                        "penalties_missed": "Pen Miss",
+                    }.get(ident, str(ident or "").replace("_", " ").title())
+                    parts.append(f"{lbl} {'+' if pts > 0 else ''}{pts}")
+            if mins is None:
+                mins = el_mins
+            if tot_pts == 0 and mins == 0:
+                continue
+            imp = round(tot_pts * (my_m - r_eo), 1)
+            if abs(imp) < 0.05 and my_m == 0:
+                continue
+            feed_events.append({
+                "gw": gw,
+                "minutes": mins,
+                "time": ko_short,
+                "kickoff": fi.get("kickoff_time") or "",
+                "player": vis.get("name") or raw.get("web_name") or "Player",
+                "badge_urls": vis.get("badge_urls") or [],
+                "club": tm_name,
+                "pts": tot_pts,
+                "pts_text": f"+{tot_pts}" if tot_pts > 0 else str(tot_pts),
+                "detail": ", ".join(parts) if parts else f"{mins} min",
+                "impact": imp,
+            })
+    feed_events.sort(key=lambda e: (abs(e["impact"]), abs(e["pts"]), e["kickoff"]), reverse=True)
 
     return {
         "overview": overview,
@@ -778,7 +844,7 @@ def _compute_stats_and_feed(my_id, teams_by_id, pmap, tmap, scores, live, fx, gw
         "my_feed": {
             "points_diff": round(overview["my_gw_net"] - overview["rest_gw_net"], 1),
             "players_left_diff": round(overview["my_players_left"] - overview["rest_players_left"], 1),
-            "events": feed_events[:24],
+            "events": feed_events[:12],
         },
     }
 
@@ -861,9 +927,9 @@ async def workspace(mid, category, kind, lid_or_key, page=1, gw=None):
     raw_rows = (block.get("results") or [])[:WORKSPACE_ROWS]
     league_meta["name"] = league_obj.get("name") or league_meta["name"]
     if category == "tier" and lid_or_key in TIER_PAGES:
-        league_meta["name"] = f"Your Team vs {TIER_PAGES[lid_or_key][1]}"
+        league_meta["name"] = TIER_PAGES[lid_or_key][1]
     elif category == "special" and lid_or_key == "content_creators":
-        league_meta["name"] = f"Content Creators · {league_obj.get('name') or 'FPL Harry League'}"
+        league_meta["name"] = league_obj.get("name") or "FPL Harry League"
 
     # Build base standings rows & ensure own manager mid is included for comparison
     base_rows = {}
@@ -947,16 +1013,24 @@ async def workspace(mid, category, kind, lid_or_key, page=1, gw=None):
                 eo_sum[pid] += mult
     eo_pct_map = {pid: 100.0 * total / denom for pid, total in eo_sum.items()}
 
+    phases_payload = _build_phases(boot, target_gw)
+    active_phase = phases_payload.get("active")
+
     # Second pass: build rich workspace profiles
     teams_by_id = {}
     for eid in enrich_ids:
         ent, picks_d, hist_d = fetched.get(eid, ({}, {}, {}))
         if not picks_d.get("picks"):
             continue
-        teams_by_id[eid] = _enrich_manager_workspace(
+        prof = _enrich_manager_workspace(
             eid, ent, picks_d, hist_d, base_rows[eid], pmap, tmap, scores, tfx,
             target_gw, event, fx_by_team, fdr_map, xpts_map, eo_pct_map, safety_val,
         )
+        if active_phase and prof.get("history"):
+            exact_mo = _phase_points(prof["history"], active_phase["start_event"], active_phase["stop_event"])
+            if exact_mo is not None:
+                prof["month_total"] = exact_mo
+        teams_by_id[eid] = prof
 
     # Merge enriched summary metrics back into standings rows
     standings_rows = []
@@ -989,6 +1063,7 @@ async def workspace(mid, category, kind, lid_or_key, page=1, gw=None):
         "page": page,
         "has_next": bool(block.get("has_next")),
         "my_id": mid,
+        "phases": phases_payload,
         "standings": standings_rows,
         "my_team": my_team,
         "teams": {str(k): v for k, v in teams_by_id.items()},
@@ -1095,10 +1170,8 @@ html[data-theme=light] #rivals .ml-launch-btn{background:#047857;color:#ffffff;b
    MAIN MINI-LEAGUES LANDING
    =========================== */
 #minileague{font-size:16px;min-width:0}
-body:has(#minileague.active) #vxCommunityStrip,
-body:has(#minileague.active) .vx-soc-note{display:none!important}
-body:has(#minileague.active) .shell{padding-bottom:10px!important}
-#minileague#minileague .ml-panel{background:var(--vx-surface,var(--panel));border:1px solid var(--vx-border,var(--line));border-radius:16px;padding:clamp(14px,1.8vw,24px);margin:8px 0;min-width:0;box-shadow:0 12px 32px rgba(2,6,23,.22)}
+body:has(#minileague.active) .shell{padding-left:8px!important;padding-right:12px!important;padding-bottom:10px!important}
+#minileague#minileague .ml-panel{background:var(--vx-surface,var(--panel));border:1px solid var(--vx-border,var(--line));border-radius:16px;padding:10px 12px;margin:8px 0;min-width:0;box-shadow:0 12px 32px rgba(2,6,23,.22)}
 html[data-theme=light] #minileague#minileague .ml-panel{box-shadow:0 8px 24px rgba(15,23,42,.06);background:#ffffff;border-color:rgba(15,23,42,.12)}
 
 #minileague#minileague .ml-panel.ml-landing{position:relative;overflow:hidden;margin:2px 0;padding:clamp(18px,2.5vw,30px) clamp(20px,3vw,38px);border-radius:16px;border:1px solid rgba(114,215,234,.14);background:radial-gradient(520px 340px at 7% 10%,rgba(16,120,98,.26) 0%,transparent 65%),radial-gradient(480px 360px at 88% 22%,rgba(22,108,130,.28) 0%,transparent 68%),linear-gradient(152deg,#06141e 0%,#071925 50%,#091b29 100%);box-shadow:0 18px 44px rgba(2,8,16,.45)}
@@ -1108,6 +1181,9 @@ html[data-theme=light] #minileague#minileague .ml-panel.ml-landing{background:ra
 #minileague#minileague .ml-hero-eyebrow{font-family:var(--vx-font-sans,system-ui,sans-serif);font-size:clamp(10.5px,.9vw,12px);font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#d8b46a;line-height:1.2}
 html[data-theme=light] #minileague#minileague .ml-hero-eyebrow{color:#9a6b16}
 #minileague#minileague .ml-hero-title-row{display:inline-flex;align-items:center;gap:12px;flex-wrap:wrap}
+#minileague#minileague .ml-hero-brand{display:inline-flex;align-items:center;border-radius:10px;padding:2px 6px}
+html[data-theme=light] #minileague#minileague .ml-hero-brand{background:#111b30;padding:4px 10px}
+#minileague#minileague .ml-hero-logo{display:block;height:clamp(42px,4.4vw,62px);width:auto;aspect-ratio:3/1;object-fit:contain}
 #minileague#minileague .ml-hero-title{margin:0;padding:0;font-family:Georgia,"Times New Roman",serif;font-size:clamp(30px,3.3vw,46px);font-weight:800;letter-spacing:.025em;line-height:1.05;background:linear-gradient(92deg,#f3d79e 0%,#f6e3ba 34%,#a7e4ea 66%,#73d7ea 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:#f3d79e}
 html[data-theme=light] #minileague#minileague .ml-hero-title{background:linear-gradient(92deg,#9a6715 0%,#0f766e 55%,#0369a1 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:#0f172a}
 #minileague#minileague .ml-hero-crown{width:clamp(26px,2.4vw,34px);height:clamp(22px,2vw,28px);color:#e6bd6b;filter:drop-shadow(0 0 10px rgba(230,189,107,.45));flex:none}
@@ -1176,15 +1252,17 @@ html[data-theme=light] #minileague#minileague .ml-ws-title{color:#0f172a}
 #minileague#minileague .ml-ws-select,#minileague#minileague .ml-ws-search{min-height:34px;padding:5px 10px;border-radius:8px;border:1px solid var(--vx-border,var(--line));background:var(--vx-surface,var(--panel));color:var(--vx-text,var(--text));font:inherit;font-size:12.5px;font-weight:700}
 html[data-theme=light] #minileague#minileague .ml-ws-select,html[data-theme=light] #minileague#minileague .ml-ws-search{background:#ffffff;border-color:#cbd5e1;color:#0f172a}
 
-#minileague#minileague .ml-ws-grid{display:grid;grid-template-columns:minmax(275px,0.98fr) minmax(305px,1.08fr) minmax(305px,1.08fr) minmax(235px,0.86fr);gap:10px;align-items:start;min-width:0}
-@media(max-width:1340px){#minileague#minileague .ml-ws-grid{grid-template-columns:minmax(265px,0.98fr) minmax(295px,1.06fr) minmax(295px,1.06fr)}#minileague#minileague .ml-col-rail{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}}
-@media(max-width:1020px){#minileague#minileague .ml-ws-grid{grid-template-columns:repeat(2,minmax(0,1fr))}#minileague#minileague .ml-col-standings{grid-column:1/-1}}
-@media(max-width:720px){#minileague#minileague .ml-ws-grid{grid-template-columns:minmax(0,1fr)}#minileague#minileague .ml-col-rail{grid-template-columns:minmax(0,1fr)}}
+#minileague#minileague .ml-ws-grid{display:grid;grid-template-columns:minmax(295px,1.08fr) minmax(292px,1.03fr) minmax(292px,1.03fr) minmax(236px,0.86fr);gap:8px;align-items:start;min-width:0}
+#minileague#minileague .ml-col-standings{display:flex;flex-direction:column;gap:10px;min-width:0}
+@media(max-width:1240px){#minileague#minileague .ml-ws-grid{grid-template-columns:minmax(285px,1.06fr) minmax(280px,1fr) minmax(280px,1fr)}#minileague#minileague .ml-col-rail{grid-column:1/-1}}
+@media(max-width:980px){#minileague#minileague .ml-ws-grid{grid-template-columns:repeat(2,minmax(0,1fr))}#minileague#minileague .ml-col-standings{grid-column:1/-1}}
+@media(max-width:680px){#minileague#minileague .ml-ws-grid{grid-template-columns:minmax(0,1fr)}}
 
 #minileague#minileague .ml-card{border-radius:10px;border:1px solid var(--vx-border,var(--line));background:var(--vx-surface,var(--panel));overflow:hidden;min-width:0;box-sizing:border-box}
 html[data-theme=light] #minileague#minileague .ml-card{background:#ffffff;border-color:#cbd5e1}
-#minileague#minileague .ml-cardhead{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 11px;background:#1e3a5f;color:#ffffff;font-weight:850;font-size:13.5px;min-height:36px;box-sizing:border-box}
+#minileague#minileague .ml-cardhead{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;background:#1e3a5f;color:#ffffff;font-weight:850;font-size:13.5px;min-height:36px;box-sizing:border-box}
 #minileague#minileague .ml-cardhead-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#minileague#minileague .ml-cardhead-badge{font-size:10.5px;font-weight:650;color:#cbd5e1;white-space:nowrap;flex:none}
 #minileague#minileague .ml-toggle{display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:11.5px;font-weight:750;color:#e2e8f0;background:transparent;border:0;padding:0;white-space:nowrap}
 #minileague#minileague .ml-switch{position:relative;width:30px;height:16px;border-radius:999px;background:rgba(255,255,255,.35);display:inline-block;transition:background .15s}
 #minileague#minileague .ml-switch::after{content:'';position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:#ffffff;transition:transform .15s}
@@ -1193,34 +1271,40 @@ html[data-theme=light] #minileague#minileague .ml-card{background:#ffffff;border
 
 #minileague#minileague .ml-ws-league-select{max-width:260px;text-overflow:ellipsis}
 
-/* Standings table */
+/* Standings & Monthly Highest Score Tables */
 #minileague#minileague .ml-tbl-wrap{overflow-x:hidden;scrollbar-width:thin}
 #minileague#minileague .ml-standings-wrap{overflow-x:hidden}
-#minileague#minileague .ml-tbl{width:100%!important;min-width:0!important;border-collapse:collapse!important;font-size:11.5px;font-variant-numeric:tabular-nums}
-#minileague#minileague .ml-tbl th{height:auto!important;padding:5px 3px!important;text-align:left;font-size:10px!important;font-weight:700!important;text-transform:none!important;letter-spacing:0!important;color:var(--vx-text-secondary,var(--muted));border-bottom:1px solid var(--vx-border,var(--line));white-space:nowrap;position:static!important;background:var(--vx-surface-alt,var(--panel2))!important}
+#minileague#minileague .ml-tbl{width:100%!important;min-width:0!important;max-width:100%!important;table-layout:fixed!important;border-collapse:collapse!important;font-size:11px;font-variant-numeric:tabular-nums}
+#minileague#minileague .ml-tbl th{height:auto!important;padding:5px 2px!important;text-align:left;font-size:9.5px!important;font-weight:700!important;text-transform:none!important;letter-spacing:0!important;line-height:1.15!important;color:var(--vx-text-secondary,var(--muted));border-bottom:1px solid var(--vx-border,var(--line));white-space:normal;position:static!important;background:var(--vx-surface-alt,var(--panel2))!important}
 html[data-theme=light] #minileague#minileague .ml-tbl th{background:#f1f5f9!important;color:#334155!important;font-weight:700!important}
 #minileague#minileague .ml-tbl th.num,#minileague#minileague .ml-tbl td.num{text-align:right!important}
-#minileague#minileague .ml-tbl td{height:auto!important;padding:5px 3px!important;font-size:11px!important;font-weight:400!important;line-height:1.25!important;border-bottom:1px solid color-mix(in srgb,var(--vx-border,var(--line)) 55%,transparent);vertical-align:middle;white-space:nowrap}
+#minileague#minileague .ml-tbl th:last-child,#minileague#minileague .ml-tbl td:last-child{padding-right:6px!important}
+#minileague#minileague .ml-tbl th:first-child,#minileague#minileague .ml-tbl td:first-child{padding-left:6px!important}
+#minileague#minileague .ml-tbl td{height:auto!important;padding:5px 2px!important;font-size:10.8px!important;font-weight:400!important;line-height:1.25!important;border-bottom:1px solid color-mix(in srgb,var(--vx-border,var(--line)) 55%,transparent);vertical-align:middle;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 html[data-theme=light] #minileague#minileague .ml-tbl td{font-weight:400!important;color:#0f172a}
-#minileague#minileague .ml-standings tbody tr{height:auto!important;min-height:0!important;cursor:pointer;transition:background-color .12s}
-#minileague#minileague .ml-standings tbody tr:hover td{background:color-mix(in srgb,#38bdf8 12%,transparent)!important}
-#minileague#minileague .ml-standings tbody tr.is-self td{background:color-mix(in srgb,#94a3b8 22%,transparent)!important}
-#minileague#minileague .ml-standings tbody tr.is-active td{background:color-mix(in srgb,#3b82f6 22%,transparent)!important}
-html[data-theme=light] #minileague#minileague .ml-standings tbody tr.is-self td{background:#e2e8f0!important}
-html[data-theme=light] #minileague#minileague .ml-standings tbody tr.is-active td{background:#dbeafe!important}
+#minileague#minileague .ml-standings tbody tr,#minileague#minileague .ml-month-tbl tbody tr{height:auto!important;min-height:0!important;cursor:pointer;transition:background-color .12s}
+#minileague#minileague .ml-standings tbody tr:hover td,#minileague#minileague .ml-month-tbl tbody tr:hover td{background:color-mix(in srgb,#38bdf8 12%,transparent)!important}
+#minileague#minileague .ml-standings tbody tr.is-self td,#minileague#minileague .ml-month-tbl tbody tr.is-self td{background:color-mix(in srgb,#94a3b8 22%,transparent)!important}
+#minileague#minileague .ml-standings tbody tr.is-active td,#minileague#minileague .ml-month-tbl tbody tr.is-active td{background:color-mix(in srgb,#3b82f6 22%,transparent)!important}
+html[data-theme=light] #minileague#minileague .ml-standings tbody tr.is-self td,html[data-theme=light] #minileague#minileague .ml-month-tbl tbody tr.is-self td{background:#e2e8f0!important}
+html[data-theme=light] #minileague#minileague .ml-standings tbody tr.is-active td,html[data-theme=light] #minileague#minileague .ml-month-tbl tbody tr.is-active td{background:#dbeafe!important}
 #minileague#minileague .ml-st-rank{font-weight:700!important}
-#minileague#minileague .ml-st-team{min-width:96px;max-width:168px;line-height:1.25}
-#minileague#minileague .ml-st-line1{display:flex;align-items:baseline;gap:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
-#minileague#minileague .ml-st-tname{font-size:11.5px;font-weight:700;color:var(--vx-text,var(--text));overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#minileague#minileague .ml-st-team{min-width:0;max-width:none;overflow:hidden;line-height:1.25}
+#minileague#minileague .ml-st-line1{display:flex;align-items:baseline;gap:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+#minileague#minileague .ml-st-tname{font-size:11px;font-weight:700;color:var(--vx-text,var(--text));overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:0 1 auto;min-width:0}
 html[data-theme=light] #minileague#minileague .ml-st-tname{color:#0f172a}
-#minileague#minileague .ml-st-mgr-btn{appearance:none;border:0;background:none;padding:0;margin:0;font:inherit;font-size:11px;font-weight:400!important;color:var(--vx-text-secondary,var(--muted));cursor:pointer;white-space:nowrap;flex:0 1 auto;overflow:hidden;text-overflow:ellipsis}
+#minileague#minileague .ml-st-mgr-btn{appearance:none;border:0;background:none;padding:0;margin:0;font:inherit;font-size:10.5px;font-weight:400!important;color:var(--vx-text-secondary,var(--muted));cursor:pointer;white-space:nowrap;flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
 #minileague#minileague .ml-st-mgr-btn:hover{text-decoration:underline;color:#60a5fa}
 html[data-theme=light] #minileague#minileague .ml-st-mgr-btn{color:#334155}
 html[data-theme=light] #minileague#minileague .ml-st-mgr-btn:hover{color:#0000ee}
-#minileague#minileague .ml-st-cap{display:inline-flex;align-items:center;gap:4px;font-size:10.5px;font-weight:400;color:var(--vx-text-secondary,var(--muted));margin-top:2px;white-space:nowrap}
-#minileague#minileague .ml-st-cap .ml-cap-dot{display:inline-grid;place-items:center;width:13px;height:13px;border-radius:50%;background:#0f172a;color:#fff;font-size:8.5px;font-weight:900}
+#minileague#minileague .ml-st-cap{display:inline-flex;align-items:center;gap:4px;font-size:10px;font-weight:400;color:var(--vx-text-secondary,var(--muted));margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+#minileague#minileague .ml-st-cap .ml-cap-dot{display:inline-grid;place-items:center;width:13px;height:13px;border-radius:50%;background:#0f172a;color:#fff;font-size:8.5px;font-weight:900;flex:none}
 html[data-theme=light] #minileague#minileague .ml-st-cap .ml-cap-dot{background:#1e293b}
-#minileague#minileague .ml-chip-tag{display:inline-block;padding:1px 4px;border-radius:3px;font-size:9px;font-weight:700;color:#fff;line-height:1.2}
+#minileague#minileague .ml-month-sel{max-width:100%;padding:2px 6px;border-radius:5px;border:1px solid var(--vx-border,rgba(148,163,184,.45));background:var(--vx-surface,var(--panel));color:var(--vx-text,var(--text));font:inherit;font-size:10px;font-weight:700;cursor:pointer}
+html[data-theme=light] #minileague#minileague .ml-month-sel{background:#ffffff;border-color:#94a3b8;color:#0f172a}
+#minileague#minileague .ml-month-top{color:#10b981;font-weight:800!important}
+html[data-theme=light] #minileague#minileague .ml-month-top{color:#047857}
+#minileague#minileague .ml-chip-tag{display:inline-block;padding:1px 3.5px;border-radius:3px;font-size:8.5px;font-weight:700;color:#fff;line-height:1.2}
 #minileague#minileague .ml-chip-tag[data-c^="WC"]{background:#be123c}
 #minileague#minileague .ml-chip-tag[data-c^="BB"]{background:#0f766e}
 #minileague#minileague .ml-chip-tag[data-c^="FH"]{background:#0369a1}
@@ -1230,8 +1314,8 @@ html[data-theme=light] #minileague#minileague .ml-st-cap .ml-cap-dot{background:
 #minileague#minileague .ml-pager button:disabled{opacity:.45;cursor:default}
 
 /* Manager Profile Summary + GW Net & Safety & Players Left Box */
-#minileague#minileague .ml-summary{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;padding:8px 10px;border-bottom:1px solid var(--vx-border,var(--line));font-size:11.5px;line-height:1.25;min-height:178px;box-sizing:border-box}
-#minileague#minileague .ml-meta-grid{display:grid;grid-template-columns:82px minmax(0,1fr);row-gap:3px;column-gap:6px;flex:1;min-width:0;align-items:center}
+#minileague#minileague .ml-summary{display:flex;align-items:flex-start;justify-content:space-between;gap:6px;padding:7px 8px;border-bottom:1px solid var(--vx-border,var(--line));font-size:11px;line-height:1.25;min-height:174px;box-sizing:border-box}
+#minileague#minileague .ml-meta-grid{display:grid;grid-template-columns:72px minmax(0,1fr);row-gap:3px;column-gap:4px;flex:1;min-width:0;align-items:center}
 #minileague#minileague .ml-meta-k{color:var(--vx-text-secondary,var(--muted));font-weight:400!important;white-space:nowrap;height:18px;line-height:18px}
 #minileague#minileague .ml-meta-v{color:var(--vx-text,var(--text));font-weight:400!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;height:18px;line-height:18px;display:flex;align-items:center;gap:4px;min-width:0}
 html[data-theme=light] #minileague#minileague .ml-meta-v{color:#0f172a}
@@ -1246,8 +1330,8 @@ html[data-theme=light] #minileague#minileague .ml-link-btn{color:#0000ee}
 #minileague#minileague .ml-meta-v .ml-blue{color:#60a5fa;font-weight:400!important}
 html[data-theme=light] #minileague#minileague .ml-meta-v .ml-blue{color:#0000ee}
 #minileague#minileague .ml-used-chips{display:inline-flex;align-items:center;gap:2px;flex-wrap:nowrap;overflow:hidden}
-#minileague#minileague .ml-kpi-stack{flex:0 0 66px;display:flex;flex-direction:column;border-radius:6px;overflow:hidden;border:1px solid var(--vx-border,var(--line));text-align:center;font-variant-numeric:tabular-nums}
-#minileague#minileague .ml-kpi-net{padding:4px 4px;background:var(--vx-surface-alt,var(--panel2));color:var(--vx-text,var(--text))}
+#minileague#minileague .ml-kpi-stack{flex:0 0 60px;display:flex;flex-direction:column;border-radius:6px;overflow:hidden;border:1px solid var(--vx-border,var(--line));text-align:center;font-variant-numeric:tabular-nums}
+#minileague#minileague .ml-kpi-net{padding:4px 3px;background:var(--vx-surface-alt,var(--panel2));color:var(--vx-text,var(--text))}
 html[data-theme=light] #minileague#minileague .ml-kpi-net{background:#f1f5f9;color:#0f172a}
 #minileague#minileague .ml-kpi-net small{display:block;font-size:9px;font-weight:700;color:var(--vx-text-secondary,var(--muted))}
 #minileague#minileague .ml-kpi-net b{display:block;font-size:18px;font-weight:800;line-height:1.1}
@@ -1347,11 +1431,13 @@ html[data-theme=light] #minileague#minileague .ml-race-item{background:#f8fafc;b
 html[data-theme=light] #minileague#minileague .ml-stats-sec{color:#0f172a;background:#f8fafc}
 #minileague#minileague .ml-stat-tbl{width:100%!important;min-width:0!important;max-width:100%!important;border-collapse:collapse!important;font-size:11px;font-variant-numeric:tabular-nums;table-layout:fixed!important}
 #minileague#minileague .ml-stat-tbl tr{height:auto!important;min-height:0!important}
-#minileague#minileague .ml-stat-tbl th{position:static!important;height:auto!important;padding:6px 4px!important;text-align:left;font-size:10px!important;font-weight:700!important;text-transform:none!important;letter-spacing:0!important;line-height:1.2!important;color:var(--vx-text-secondary,var(--muted))!important;border-bottom:1px solid var(--vx-border,var(--line));background:var(--vx-surface-alt,var(--panel2))!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#minileague#minileague .ml-stat-tbl th{position:static!important;height:auto!important;padding:5px 4px!important;text-align:left;font-size:10px!important;font-weight:700!important;text-transform:none!important;letter-spacing:0!important;line-height:1.2!important;color:var(--vx-text-secondary,var(--muted))!important;border-bottom:1px solid var(--vx-border,var(--line));background:var(--vx-surface-alt,var(--panel2))!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 html[data-theme=light] #minileague#minileague .ml-stat-tbl th{color:#334155!important;background:#f1f5f9!important}
 #minileague#minileague .ml-stat-tbl th.num,#minileague#minileague .ml-stat-tbl td.num{text-align:right!important}
+#minileague#minileague .ml-stat-tbl th:last-child,#minileague#minileague .ml-stat-tbl td:last-child{padding-right:6px!important}
+#minileague#minileague .ml-stat-tbl th:first-child,#minileague#minileague .ml-stat-tbl td:first-child{padding-left:6px!important}
 #minileague#minileague .ml-stat-tbl th small{display:block;font-size:8.5px;font-weight:500;opacity:.85}
-#minileague#minileague .ml-stat-tbl td{height:auto!important;padding:6px 4px!important;font-size:10.8px!important;font-weight:400!important;line-height:1.25!important;border-bottom:1px solid color-mix(in srgb,var(--vx-border,var(--line)) 45%,transparent);color:var(--vx-text,var(--text));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#minileague#minileague .ml-stat-tbl td{height:auto!important;padding:5px 4px!important;font-size:10.8px!important;font-weight:400!important;line-height:1.25!important;border-bottom:1px solid color-mix(in srgb,var(--vx-border,var(--line)) 45%,transparent);color:var(--vx-text,var(--text));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 html[data-theme=light] #minileague#minileague .ml-stat-tbl td{color:#0f172a;font-weight:400!important}
 #minileague#minileague .ml-stat-tbl td.ml-my-val{font-weight:700!important;color:#38bdf8!important}
 html[data-theme=light] #minileague#minileague .ml-stat-tbl td.ml-my-val{color:#0369a1!important}
@@ -1411,18 +1497,19 @@ html[data-theme=light] .ml-tr-diff.is-neg{color:#be123c!important}
 .ml-hist-tbl td:first-child{text-align:left;font-weight:700!important}
 .ml-dlg-ok{display:block!important;width:100%!important;margin-top:10px;padding:9px 14px!important;border:0!important;border-radius:8px!important;background:#0b6efd!important;color:#ffffff!important;-webkit-text-fill-color:#ffffff!important;font:inherit;font-size:14px!important;font-weight:700!important;cursor:pointer}
 .ml-dlg-ok:hover{background:#0958d0!important}
-.ml-left-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(205px,1fr));gap:8px;width:100%;box-sizing:border-box}
-.ml-left-card{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:8px 9px;border:1px solid var(--vx-border,rgba(148,163,184,.32));border-radius:10px;background:var(--vx-surface-alt,rgba(20,29,48,.55));box-sizing:border-box;min-width:0}
+.ml-left-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;width:100%;box-sizing:border-box}
+@media(max-width:480px){.ml-left-grid{grid-template-columns:minmax(0,1fr)}}
+.ml-left-card{display:flex;align-items:center;justify-content:space-between;gap:5px;padding:7px 8px;border:1px solid var(--vx-border,rgba(148,163,184,.32));border-radius:10px;background:var(--vx-surface-alt,rgba(20,29,48,.55));box-sizing:border-box;min-width:0;overflow:hidden}
 html[data-theme=light] .ml-left-card{background:#f8fafc;border-color:#cbd5e1}
 .ml-left-player{display:flex;align-items:center;gap:6px;min-width:0;flex:1}
-.ml-left-photo{width:34px;height:40px;object-fit:contain;object-position:bottom center;border-radius:6px;background:linear-gradient(180deg,#1e3a8a,#60a5fa);flex:none}
+.ml-left-photo{width:32px;height:38px;object-fit:contain;object-position:bottom center;border-radius:6px;background:linear-gradient(180deg,#1e3a8a,#60a5fa);flex:none}
 .ml-left-pinfo{min-width:0;display:flex;flex-direction:column;gap:1px}
-.ml-left-pname{font-size:11.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ml-left-ko{font-size:10px;color:var(--vx-text-secondary,#94a3b8);white-space:nowrap}
-.ml-left-vs{font-size:10px;font-weight:700;color:var(--vx-text-secondary,#94a3b8);flex:none;padding:0 2px}
-.ml-left-opp{display:flex;flex-direction:column;align-items:center;gap:3px;flex:none}
-.ml-left-crest{width:24px;height:24px;object-fit:contain}
-.ml-left-fx{display:inline-block;padding:2px 6px;border-radius:4px;font-size:10px;font-weight:800;white-space:nowrap;line-height:1.15}
+.ml-left-pname{font-size:11px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ml-left-ko{font-size:9.5px;color:var(--vx-text-secondary,#94a3b8);white-space:nowrap}
+.ml-left-vs{font-size:9.5px;font-weight:700;color:var(--vx-text-secondary,#94a3b8);flex:none;padding:0 1px}
+.ml-left-opp{display:flex;flex-direction:column;align-items:center;gap:3px;flex:0 0 auto;max-width:68px;overflow:hidden}
+.ml-left-crest{width:22px;height:22px;object-fit:contain}
+.ml-left-fx{display:inline-block;max-width:100%;padding:2px 5px;border-radius:4px;font-size:9.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.15}
 
 /* Live Rank Gameweek History Chart & Table (2.49) */
 .ml-gh-chart-wrap{position:relative;margin-bottom:10px;padding:8px 8px 4px;border:1px solid var(--vx-border,rgba(148,163,184,.28));border-radius:10px;background:var(--vx-surface-alt,rgba(15,23,42,.35));box-sizing:border-box}
@@ -1444,16 +1531,21 @@ html[data-theme=light] .ml-gh-tip{background:#ffffff;border-color:#0284c7;color:
 html[data-theme=light] .ml-gh-arrow.up{color:#047857}
 html[data-theme=light] .ml-gh-arrow.down{color:#be123c}
 
-/* Rail: My Feed + Matches */
-#minileague#minileague .ml-feed-head{padding:8px 10px;border-bottom:1px solid var(--vx-border,var(--line));font-size:11px;line-height:1.4}
-#minileague#minileague .ml-feed-head b{font-weight:850}
-#minileague#minileague .ml-match-sub{padding:6px 10px;font-size:11px;font-weight:850;color:var(--vx-text,var(--text));background:var(--vx-surface-alt,var(--panel2));border-bottom:1px solid var(--vx-border,var(--line))}
-html[data-theme=light] #minileague#minileague .ml-match-sub{background:#f1f5f9;color:#0f172a}
-#minileague#minileague .ml-match-row{display:grid;grid-template-columns:1fr auto 1fr auto;align-items:center;gap:6px;padding:6px 10px;border-bottom:1px solid color-mix(in srgb,var(--vx-border,var(--line)) 45%,transparent);font-size:11px}
-#minileague#minileague .ml-match-h{text-align:right;font-weight:700}
-#minileague#minileague .ml-match-s{font-weight:900;font-variant-numeric:tabular-nums;padding:0 4px}
-#minileague#minileague .ml-match-a{text-align:left;font-weight:700}
-#minileague#minileague .ml-match-st{font-size:10px;color:var(--vx-text-secondary,var(--muted));white-space:nowrap}
+/* Rail: Matchday Brief (compact single-row-per-player table) */
+#minileague#minileague .ml-feed-head{padding:7px 9px;border-bottom:1px solid var(--vx-border,var(--line));font-size:10.8px;line-height:1.35;color:var(--vx-text-secondary,var(--muted))}
+#minileague#minileague .ml-feed-head b{font-weight:800;color:var(--vx-text,var(--text))}
+html[data-theme=light] #minileague#minileague .ml-feed-head b{color:#0f172a}
+#minileague#minileague .ml-brief-tbl th,#minileague#minileague .ml-brief-tbl td{padding:4px 3px!important}
+#minileague#minileague .ml-brief-tbl th:last-child,#minileague#minileague .ml-brief-tbl td:last-child{padding-right:6px!important}
+#minileague#minileague .ml-brief-gw{display:flex;flex-direction:column;line-height:1.1}
+#minileague#minileague .ml-brief-gw b{font-size:10px;font-weight:750;color:var(--vx-text,var(--text))}
+html[data-theme=light] #minileague#minileague .ml-brief-gw b{color:#0f172a}
+#minileague#minileague .ml-brief-gw small{font-size:9px;color:var(--vx-text-secondary,var(--muted))}
+#minileague#minileague .ml-brief-imp{font-weight:700;font-variant-numeric:tabular-nums}
+#minileague#minileague .ml-brief-imp.is-pos{color:#10b981}
+#minileague#minileague .ml-brief-imp.is-neg{color:#f43f5e}
+html[data-theme=light] #minileague#minileague .ml-brief-imp.is-pos{color:#047857}
+html[data-theme=light] #minileague#minileague .ml-brief-imp.is-neg{color:#be123c}
 
 @media(max-width:700px){
  #minileague#minileague .ml-panel.ml-landing{padding:14px 12px}
@@ -1497,6 +1589,7 @@ const ML={
  opponentId:null,opponentLoading:false,
  pitchSelf:false,pitchOpp:false,
  selfSubTab:'important',rightTab:'opponent',
+ selectedMonth:null,
  transfersCache:new Map(),
  historyCache:new Map()
 };
@@ -2142,7 +2235,7 @@ function mlExtraTabHtml(ws,tab){
     '<td class="num"><b>'+mlFmtNum(t.gw_net)+'</b></td>'+
    '</tr>';
   }).join('');
-  return '<div class="ml-card"><div class="ml-cardhead"><span class="ml-cardhead-title">In Play &amp; Remaining</span></div><table class="ml-stat-tbl"><colgroup><col style="width:48%"><col style="width:16%"><col style="width:18%"><col style="width:18%"></colgroup><thead><tr><th>Team</th><th class="num">Live</th><th class="num">Left</th><th class="num">GW</th></tr></thead><tbody>'+rows+'</tbody></table></div>';
+  return '<div class="ml-card"><div class="ml-cardhead"><span class="ml-cardhead-title">In Play &amp; Remaining</span></div><table class="ml-stat-tbl"><colgroup><col style="width:45%"><col style="width:16%"><col style="width:19%"><col style="width:20%"></colgroup><thead><tr><th>Team</th><th class="num">Live</th><th class="num">Left</th><th class="num">GW</th></tr></thead><tbody>'+rows+'</tbody></table></div>';
  }
  if(tab==='race'){
   const sorted=[...teams].sort((a,b)=>(b.total_points||0)-(a.total_points||0)).slice(0,15);
@@ -2165,20 +2258,79 @@ function mlExtraTabHtml(ws,tab){
  }
  return '';
 }
+function mlExactPhaseScore(tm,phase){
+ if(!tm||!phase)return null;
+ const s=Number(phase.start_event||1),e=Number(phase.stop_event||ML.ws?.gw||38);
+ const hist=tm.history||[];
+ if(hist.length){
+  let sum=0,seen=false;
+  for(const r of hist){
+   const g=Number(r.gw||0);
+   if(g>=s&&g<=e&&r.points!=null){
+    sum+=Number(r.points||0)+Number(r.tc||0);
+    seen=true;
+   }
+  }
+  if(seen)return sum;
+ }
+ if(phase.key==='start_to_date'&&tm.total_points!=null)return Number(tm.total_points);
+ return tm.month_total!=null?Number(tm.month_total):null;
+}
+function mlMonthlyScoresHtml(ws){
+ const phases=ws?.phases||{};
+ const items=phases.items||[];
+ const validKeys=new Set(items.map(p=>p.key));
+ const selKey=(ML.selectedMonth&&validKeys.has(ML.selectedMonth))?ML.selectedMonth:(phases.default_key||items[0]?.key||'start_to_date');
+ const activePhase=items.find(p=>p.key===selKey)||{key:'start_to_date',name:'Start to Date',start_event:1,stop_event:Number(ws?.gw||1)};
+ const q=ML.wsFilter.trim().toLowerCase();
+ const seen=new Set();
+ const teams=[];
+ for(const r of (ws?.standings||[])){
+  const tm=ws?.teams?.[String(r.id)];
+  if(tm&&!seen.has(Number(tm.id))){seen.add(Number(tm.id));teams.push(tm)}
+ }
+ if(!teams.length){
+  for(const tm of Object.values(ws?.teams||{})){
+   if(tm&&!seen.has(Number(tm.id))){seen.add(Number(tm.id));teams.push(tm)}
+  }
+ }
+ const scored=teams
+  .filter(t=>!q||String(t.team||'').toLowerCase().includes(q)||String(t.manager||'').toLowerCase().includes(q))
+  .map(t=>({tm:t,score:mlExactPhaseScore(t,activePhase)}))
+  .sort((a,b)=>((b.score??-999999)-(a.score??-999999))||((b.tm.total_points||0)-(a.tm.total_points||0)));
+ const optHtml=items.map(p=>'<option value="'+esc(p.key)+'" '+(p.key===selKey?'selected':'')+'>'+esc(p.name)+'</option>').join('');
+ const rowsHtml=scored.length?scored.map((x,idx)=>{
+  const t=x.tm;
+  const isSelf=Number(t.id)===Number(ws?.my_id);
+  const isAct=Number(t.id)===Number(ML.opponentId);
+  const cls=(isSelf?'is-self ':'')+(isAct?'is-active':'');
+  const scoreTxt=x.score!=null?mlFmtNum(x.score):'—';
+  return '<tr class="'+cls.trim()+'" onclick="mlSelectOpponent('+t.id+')">'+
+   '<td><div class="ml-st-line1"><span class="ml-st-rank" style="margin-right:4px">'+(idx+1)+'.</span><button type="button" class="ml-st-mgr-btn" onclick="event.stopPropagation();mlOpenManagerPopup('+t.id+')" title="'+esc(t.manager)+'">'+esc(t.manager||t.team)+'</button><span class="ml-btn-sub" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">('+esc(t.team)+')</span></div></td>'+
+   '<td class="num '+(idx===0?'ml-month-top':'')+'"><b>'+scoreTxt+'</b></td>'+
+  '</tr>';
+ }).join(''):'<tr><td colspan="2" style="text-align:center;padding:10px 4px">No monthly scores available.</td></tr>';
+ const gwSpan='GW '+activePhase.start_event+(activePhase.stop_event>activePhase.start_event?('–'+activePhase.stop_event):'');
+ return '<div class="ml-card ml-month-card"><div class="ml-cardhead"><span class="ml-cardhead-title">Monthly Highest Score</span><span class="ml-cardhead-badge">'+esc(gwSpan)+'</span></div>'+
+  '<div class="ml-tbl-wrap"><table class="ml-tbl ml-month-tbl"><colgroup><col style="width:60%"><col style="width:40%"></colgroup>'+
+  '<thead><tr><th>Manager</th><th class="num"><select id="mlMonthSelect" class="ml-month-sel" aria-label="Month" onchange="ML.selectedMonth=this.value;mlDraw()">'+optHtml+'</select></th></tr></thead>'+
+  '<tbody>'+rowsHtml+'</tbody></table></div></div>';
+}
 function mlWorkspaceHtml(){
  const ws=ML.ws;
  const metaLabel=ML.target?.label||'League';
- const topBar='<div class="ml-ws-bar"><div class="ml-ws-left"><button type="button" class="ml-ws-back" onclick="mlBackHome()">← Mini-Leagues</button><div><h2 class="ml-ws-title">'+esc(ws?.league?.name||metaLabel)+'</h2><div class="ml-ws-meta">GW '+(ws?.gw||ML.wsGw||state.gw||'—')+' · Live standings &amp; manager comparison</div></div>'+mlLeagueSwitcherHtml()+'</div>'+
+ const leagueTitle=ws?.league?.name||metaLabel;
+ const topBar='<div class="ml-ws-bar"><div class="ml-ws-left"><button type="button" class="ml-ws-back" onclick="mlBackHome()">← Mini-Leagues</button><div><h2 class="ml-ws-title">'+esc(leagueTitle)+'</h2><div class="ml-ws-meta">GW '+(ws?.gw||ML.wsGw||state.gw||'—')+' · Live standings &amp; manager comparison</div></div>'+mlLeagueSwitcherHtml()+'</div>'+
   '<div class="ml-ws-right"><input id="mlWsSearch" class="ml-ws-search" type="search" placeholder="Filter teams..." value="'+esc(ML.wsFilter)+'" oninput="ML.wsFilter=this.value;mlDraw()">'+
   '<select class="ml-ws-select" aria-label="Gameweek" onchange="ML.wsGw=+this.value;mlLoadWorkspace(true)">'+Array.from({length:Math.max(1,Number(ws?.current_gw||state.gw||17))},(_,i)=>i+1).reverse().map(g=>'<option value="'+g+'" '+(Number(ws?.gw||ML.wsGw)===g?'selected':'')+'>GW '+g+'</option>').join('')+'</select>'+
   '<button type="button" class="ml-ws-back" onclick="mlLoadWorkspace(false)">↻ Refresh</button></div></div>';
 
- if(ML.wsBusy&&!ws)return '<div class="ml-panel"><div class="ml-ws">'+topBar+'<p class="ml-empty-note" role="status">Loading league standings, live match scores &amp; team comparisons…</p></div></div>';
+ if(ML.wsBusy&&!ws)return '<div class="ml-panel"><div class="ml-ws">'+topBar+'<p class="ml-empty-note" role="status">Loading league standings &amp; team comparisons…</p></div></div>';
  if(ML.wsError&&!ws)return '<div class="ml-panel"><div class="ml-ws">'+topBar+'<p class="ml-empty-note" role="alert">'+esc(ML.wsError)+'</p></div></div>';
 
  const q=ML.wsFilter.trim().toLowerCase();
  const stRows=(ws?.standings||[]).filter(r=>!q||String(r.team||'').toLowerCase().includes(q)||String(r.manager||'').toLowerCase().includes(q));
- const standingsHtml='<div class="ml-col-standings"><div class="ml-card"><div class="ml-cardhead"><span class="ml-cardhead-title">League Standings</span></div><div class="ml-tbl-wrap ml-standings-wrap"><table class="ml-tbl ml-standings"><thead><tr><th>#</th><th>Captain</th><th>Chip</th><th class="num">In<br>Play</th><th class="num">To<br>Start</th><th class="num">GW<br>Net</th><th class="num">Month<br>Total</th><th class="num">Total</th></tr></thead><tbody>'+
+ const standingsHtml='<div class="ml-col-standings"><div class="ml-card"><div class="ml-cardhead"><span class="ml-cardhead-title">'+esc(leagueTitle)+'</span></div><div class="ml-tbl-wrap ml-standings-wrap"><table class="ml-tbl ml-standings"><colgroup><col style="width:7%"><col style="width:34%"><col style="width:9%"><col style="width:9%"><col style="width:10%"><col style="width:9%"><col style="width:10%"><col style="width:12%"></colgroup><thead><tr><th>#</th><th>Manager</th><th>Chip</th><th class="num">In<br>Play</th><th class="num">To<br>Start</th><th class="num">GW<br>Net</th><th class="num">Month<br>Total</th><th class="num">Total</th></tr></thead><tbody>'+
   stRows.map(r=>{
    const isSelf=Number(r.id)===Number(ws?.my_id);
    const isAct=Number(r.id)===Number(ML.opponentId);
@@ -2194,14 +2346,14 @@ function mlWorkspaceHtml(){
     '<td class="num">'+mlFmtNum(r.total)+'</td>'+
    '</tr>';
   }).join('')+'</tbody></table></div>'+
-  '<div class="ml-pager"><button type="button" '+(ML.wsPage<=1?'disabled':'')+' onclick="ML.wsPage=Math.max(1,ML.wsPage-1);mlLoadWorkspace(true)">‹ Prev</button><span>Page '+ML.wsPage+'</span><button type="button" '+(ws?.has_next?'':'disabled')+' onclick="ML.wsPage++;mlLoadWorkspace(true)">Next ›</button></div></div></div>';
+  '<div class="ml-pager"><button type="button" '+(ML.wsPage<=1?'disabled':'')+' onclick="ML.wsPage=Math.max(1,ML.wsPage-1);mlLoadWorkspace(true)">‹ Prev</button><span>Page '+ML.wsPage+'</span><button type="button" '+(ws?.has_next?'':'disabled')+' onclick="ML.wsPage++;mlLoadWorkspace(true)">Next ›</button></div></div>'+mlMonthlyScoresHtml(ws)+'</div>';
 
  const my=ws?.my_team;
  const myBody=ML.pitchSelf?mlPitchViewHtml(my):mlRosterTableHtml(my?.players);
  const myExtras=ML.selfSubTab==='suggest'?mlBottomExtrasHtml(ws?.transfer_suggestions,'suggest'):mlBottomExtrasHtml(my?.other_important,'important');
  const myTabs='<div class="ml-col-tabs"><button type="button" class="ml-rtab is-on">My Team</button></div>';
  const myCol='<div class="ml-col-my">'+myTabs+'<div class="ml-card"><div class="ml-cardhead"><span class="ml-cardhead-title">'+esc(my?.team||'My Team')+'</span><button type="button" class="ml-toggle" aria-pressed="'+(ML.pitchSelf?'true':'false')+'" onclick="ML.pitchSelf=!ML.pitchSelf;mlDraw()"><span>Pitch View</span><span class="ml-switch" aria-hidden="true"></span></button></div>'+mlTeamMetaHtml(my)+myBody+
-  '<div class="ml-subtabs"><button type="button" class="ml-subtab '+(ML.selfSubTab==='important'?'is-on':'')+'" onclick="ML.selfSubTab=\'important\';mlDraw()">Other Important Players</button><button type="button" class="ml-subtab '+(ML.selfSubTab==='suggest'?'is-on':'')+'" onclick="ML.selfSubTab=\'suggest\';mlDraw()">Transfer Suggestions</button></div>'+myExtras+'</div></div>';
+  '<div class="ml-subtabs"><button type="button" class="ml-subtab '+(ML.selfSubTab==='important'?'is-on':'')+'" onclick="ML.selfSubTab=\'important\';mlDraw()">Threat</button><button type="button" class="ml-subtab '+(ML.selfSubTab==='suggest'?'is-on':'')+'" onclick="ML.selfSubTab=\'suggest\';mlDraw()">Recommended Transfer</button></div>'+myExtras+'</div></div>';
 
  const opp=ML.opponentId?(ws?.teams?.[String(ML.opponentId)]||null):null;
  const rTabs='<div class="ml-col-tabs ml-right-tabs">'+[
@@ -2219,7 +2371,7 @@ function mlWorkspaceHtml(){
   }else{
    const oppBody=ML.pitchOpp?mlPitchViewHtml(opp):mlRosterTableHtml(opp?.players);
    rContent='<div class="ml-card"><div class="ml-cardhead"><span class="ml-cardhead-title">'+esc(opp?.team||'Selected Team')+'</span><button type="button" class="ml-toggle" aria-pressed="'+(ML.pitchOpp?'true':'false')+'" onclick="ML.pitchOpp=!ML.pitchOpp;mlDraw()"><span>Pitch View</span><span class="ml-switch" aria-hidden="true"></span></button></div>'+mlTeamMetaHtml(opp)+oppBody+
-    '<div class="ml-subtabs"><button type="button" class="ml-subtab is-on">Other important players</button></div>'+mlBottomExtrasHtml(opp?.other_important,'important')+'</div>';
+    '<div class="ml-subtabs"><button type="button" class="ml-subtab is-on">Threat</button></div>'+mlBottomExtrasHtml(opp?.other_important,'important')+'</div>';
   }
  }else if(ML.rightTab==='stats'){
   rContent=mlStatsTabHtml(ws);
@@ -2229,20 +2381,22 @@ function mlWorkspaceHtml(){
  const rightCol='<div class="ml-col-opp">'+rTabs+rContent+'</div>';
 
  const feed=ws?.my_feed||{};
- const feedHtml='<div class="ml-card"><div class="ml-cardhead"><span class="ml-cardhead-title">My Feed</span></div><div class="ml-feed-head"><div>Impact: You vs. rest of League (GW avg.)</div><div><b>Points: '+mlSigned(feed.points_diff)+'</b>, <b>Players left: '+mlSigned(feed.players_left_diff)+'</b></div></div>'+
-  '<div class="ml-tbl-wrap"><table class="ml-tbl ml-feed-tbl" style="table-layout:fixed"><colgroup><col style="width:18%"><col style="width:32%"><col style="width:28%"><col style="width:22%"></colgroup><thead><tr><th>Time</th><th>Player</th><th>Event</th><th class="num">Impact</th></tr></thead><tbody>'+
-  ((feed.events||[]).length?(feed.events||[]).map(ev=>'<tr><td>'+esc(ev.time)+'</td><td style="overflow:hidden;text-overflow:ellipsis">'+esc(ev.player)+'<br><small>'+esc(ev.club)+'</small></td><td style="overflow:hidden;text-overflow:ellipsis">'+esc(ev.event)+'<br><small>'+esc(ev.pts_text)+'</small></td><td class="num">'+mlSigned(ev.impact)+' pts</td></tr>').join(''):'<tr><td colspan="4" style="padding:12px!important">No live match events yet for GW '+(ws?.gw||'')+'.</td></tr>')+
+ const feedHtml='<div class="ml-card"><div class="ml-cardhead"><span class="ml-cardhead-title">Matchday Brief</span></div><div class="ml-feed-head"><div>vs League Avg · <b>Pts '+mlSigned(feed.points_diff)+'</b> · <b>Left '+mlSigned(feed.players_left_diff)+'</b></div></div>'+
+  '<div class="ml-tbl-wrap"><table class="ml-tbl ml-brief-tbl"><colgroup><col style="width:19%"><col style="width:37%"><col style="width:20%"><col style="width:24%"></colgroup><thead><tr><th>GW</th><th>Player</th><th class="num">Point</th><th class="num">Gain/Loss</th></tr></thead><tbody>'+
+  ((feed.events||[]).length?(feed.events||[]).map(ev=>{
+   const gwNum=ev.gw||ws?.gw||'';
+   const minsTxt=ev.minutes!=null?(ev.minutes+' min'):'—';
+   const impCls=Number(ev.impact)>0?'is-pos':Number(ev.impact)<0?'is-neg':'';
+   return '<tr>'+
+    '<td><div class="ml-brief-gw"><b>GW'+esc(gwNum)+'</b><small>'+esc(minsTxt)+'</small></div></td>'+
+    '<td><div class="ml-pcell" title="'+esc((ev.player||'')+(ev.club?' · '+ev.club:''))+'">'+mlBadgeHtml(ev)+'<span class="ml-pname">'+esc(ev.player)+'</span></div></td>'+
+    '<td class="num" title="'+esc(ev.detail||'')+'">'+esc(ev.pts_text||(ev.pts+' pts'))+'</td>'+
+    '<td class="num"><span class="ml-brief-imp '+impCls+'">'+mlSigned(ev.impact)+'</span></td>'+
+   '</tr>';
+  }).join(''):'<tr><td colspan="4" style="padding:10px 6px!important;text-align:center">No live match events yet for GW '+(ws?.gw||'')+'.</td></tr>')+
   '</tbody></table></div></div>';
 
- const matches=ws?.matches||{};
- const renderMatchRows=arr=>(arr||[]).map(m=>'<div class="ml-match-row"><span class="ml-match-h">'+esc(m.home_full||m.home)+'</span><span class="ml-match-s">'+(m.home_score!=null?m.home_score:'?')+' - '+(m.away_score!=null?m.away_score:'?')+'</span><span class="ml-match-a">'+esc(m.away_full||m.away)+'</span><span class="ml-match-st '+(m.started&&!m.finished?'ml-status-live':'')+'">'+esc(m.started?m.status:m.kickoff_long)+'</span></div>').join('');
- const matchesHtml='<div class="ml-card"><div class="ml-cardhead"><span class="ml-cardhead-title">Matches</span></div>'+
-  ((matches.live_finished||[]).length?'<div class="ml-match-sub">Live/Finished Provisional</div>'+renderMatchRows(matches.live_finished):'')+
-  ((matches.upcoming||[]).length?'<div class="ml-match-sub">Upcoming</div>'+renderMatchRows(matches.upcoming):'')+
-  ((!(matches.live_finished||[]).length&&!(matches.upcoming||[]).length)?'<div class="ml-empty-opp">No matches scheduled.</div>':'')+
- '</div>';
-
- const railCol='<div class="ml-col-rail">'+feedHtml+matchesHtml+'</div>';
+ const railCol='<div class="ml-col-rail">'+feedHtml+'</div>';
  return '<div class="ml-panel"><div class="ml-ws">'+topBar+'<div class="ml-ws-grid">'+standingsHtml+myCol+rightCol+railCol+'</div></div></div>';
 }
 const ML_HERO_CROWN='<svg class="ml-hero-crown" viewBox="0 0 32 26" fill="currentColor" aria-hidden="true"><path d="M3 19.5L1.2 6.8a1.1 1.1 0 0 1 1.85-.94l6.25 5.45 5.64-8.45a1.25 1.25 0 0 1 2.12 0l5.64 8.45 6.25-5.45a1.1 1.1 0 0 1 1.85.94L29 19.5H3zm1 2.5h24a1.2 1.2 0 0 1 0 2.4H4a1.2 1.2 0 0 1 0-2.4zm12-10.2l-2.3 3.2 2.3 2.5 2.3-2.5-2.3-3.2z"/></svg>';
@@ -2294,7 +2448,7 @@ function mlDraw(){
  const rightCol='<div class="ml-col ml-col-right">'+
   '<div class="ml-group"><h3 class="ml-subheading" data-ml-group="overall">'+ML_ICON_TREND+'<span>GLOBAL RANK BENCHMARKS</span></h3><div class="ml-btn-list">'+ML_TIER_ITEMS.map(([k,label])=>mlLeagueBtn('tier',k,label,k,'classic',k==='top_1000')).join('')+'</div></div>'+
  '</div>';
- const hero='<div class="ml-hero"><div class="ml-hero-eyebrow">WELCOME TO THE ELITE TIER</div><div class="ml-hero-title-row"><div class="ml-hero-title">FPLVORTEX</div>'+ML_HERO_CROWN+'</div><p class="ml-hero-sub">Mini-League Intelligence &amp; Comparative Rank Analytics</p></div>';
+ const hero='<div class="ml-hero"><div class="ml-hero-eyebrow">WELCOME TO THE ELITE TIER</div><div class="ml-hero-title-row"><div class="ml-hero-brand"><img class="ml-hero-logo" src="/assets/aistudio/logo_988005b6.png" alt="FPL VORTEX" width="2172" height="724" decoding="async"></div>'+ML_HERO_CROWN+'</div><p class="ml-hero-sub">Mini-League Intelligence &amp; Comparative Rank Analytics</p></div>';
  root.innerHTML='<div class="ml-panel ml-landing">'+hero+'<div class="ml-columns-layout">'+leftCol+rightCol+'</div></div>';
 }
 '''
