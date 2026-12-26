@@ -2231,6 +2231,44 @@
       + `</div></div>`;
   }
 
+  function decisionSummary(data) {
+    const d = data?.decision;
+    if (!d || d.ft_after == null) return '';
+    const choice = data.paths.find(p => p.id === data.recommended_path_id);
+    const first = choice?.weeks?.[0];
+    if (!first) return '';
+    const chipNames = {TC: 'Triple Captain', BB: 'Bench Boost', FH: 'Free Hit', WC: 'Wildcard'};
+    const action = d.active_chip ? chipNames[d.active_chip] : d.verdict === 'ROLL'
+      ? 'Roll' : d.opening_hit_cost ? 'Take a hit' : 'Transfer';
+    const bits = ['GW' + first.gw + ' · ' + action];
+    if (first.transfers?.length) bits.push(first.transfers.map(m => m.out + ' → ' + m.in).join(', '));
+    if (d.opening_hit_cost) bits.push('−' + d.opening_hit_cost + ' points');
+    bits.push('FT ' + d.ft_before + ' → ' + d.ft_after);
+    const gain = (n, label) => (n > 0 ? '+' : '') + n.toFixed(2) + ' net xPts vs ' + label;
+    if (d.verdict === 'ROLL') {
+      if (d.ft_before === 5) bits.push('Already at the 5 FT cap');
+      const alternative = data.paths.find(p => p.is_top_plan && !p.is_roll && p.id !== choice.id);
+      if (alternative && Number.isFinite(alternative.net_points_vs_roll)) {
+        bits.push(gain(-alternative.net_points_vs_roll, 'Plan ' + alternative.plan_rank));
+        if (alternative.net_points_vs_roll > 0) bits.push('Saved transfers and timing affect the ranking');
+      }
+      const next = choice.weeks.slice(1).find(w => w.transfers?.length);
+      if (next) bits.push('Next planned move GW' + next.gw);
+    } else if (d.net_points_vs_roll != null) bits.push(gain(d.net_points_vs_roll, 'rolling now'));
+    if (d.vs_no_hit_now) {
+      bits.push(gain(d.vs_no_hit_now.net_gain, 'avoiding a hit now'));
+      if (d.vs_no_hit_now.net_gain <= 0) bits.push('No net points advantage from the hit');
+    }
+    if (d.vs_no_chips) bits.push(gain(d.vs_no_chips.net_gain, 'saving all chips'));
+    if (d.chip_status === 'history_missing') bits.push('Sync chip history for automatic chip advice');
+    if (d.chip_status === 'manual_unverified') bits.push('Check chip availability before playing');
+    if (d.chip_status?.startsWith('manual')) bits.push('Manual chip selection');
+    const later = (d.chip_events || []).filter(e => e.gw !== first.gw);
+    if (later.length) bits.push('Later · ' + later.map(e => chipNames[e.chip] + ' GW' + e.gw).join(', '));
+    if (d.chip_events?.length && d.chip_status === 'auto') bits.push('Chip comparison covers this horizon only');
+    return bits.map(v => optEsc(String(v))).join(' · ');
+  }
+
   function renderComparePlansGraphic() {
     const t = state.teamPlanner;
     const o = optState();
@@ -2266,7 +2304,7 @@
       ].join('');
 
       const hmc = plan.horizon_mc || null;
-      const chipTags = Object.entries(plan.chip_plan || {}).map(([c, g]) => `${c}${g}`).join(' ');
+      const chipTags = (plan.weeks || []).filter(w => w.active_chip).map(w => optEsc(w.active_chip) + ' GW' + Number(w.gw)).join(' ');
       const distBits = [];
       if (plan.is_roll) distBits.push('Roll now');
       else if (hmc && hmc.p_beats_roll != null) distBits.push(`${Math.round(hmc.p_beats_roll * 100)}% beat Roll (sim.)`);
@@ -2344,7 +2382,7 @@
 
     return `<section class="tp-solve-compare" aria-label="Solved plans comparison">`
       + `<div class="tp-cmp-bar">`
-      + `<div class="tp-cmp-bar-title"><strong>Compare Solved Plans</strong><span>Click any GW cell to inspect that squad on the pitch · Save any plan to Current or a Draft</span></div>`
+      + `<div class="tp-cmp-bar-title"><strong>Compare Solved Plans</strong><span>${decisionSummary(t.data) || 'Click any GW cell to inspect that squad on the pitch'}</span></div>`
       + `<button type="button" class="tp-btn-xs" onclick="tpSetTab('planner')">Open Planner Matrix →</button>`
       + `</div>`
       + `<div class="tp-cmp-scroll">`
@@ -2433,7 +2471,7 @@
       + `<label class="tp-field"><span>Risk</span><select class="input" onchange="state.tpSolverCfg.rank_mode=this.value">${[['protect', 'Safe'], ['balanced', 'Neutral'], ['chase', 'Aggressive']].map(([k, l]) => `<option value="${k}" ${cfg.rank_mode === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`
       + `<label class="tp-field"><span>Max Hits</span><select class="input" onchange="state.tpSolverCfg.max_hits=+this.value">${[[0, '0 Hits'], [1, '1 Hit (-4)'], [2, '2 Hits (-8)'], [3, '3 Hits (-12)']].map(([k, l]) => `<option value="${k}" ${+cfg.max_hits === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`
       + `<label class="tp-field"><span>FT</span><select class="input" ${busy ? 'disabled' : ''} onchange="tp90SetFT(this.value)">${[0, 1, 2, 3, 4, 5].map(n => `<option value="${n}" ${plannerWallet().ft === n ? 'selected' : ''}>${n} FT</option>`).join('')}</select></label>`
-      + `<label class="tp-field"><span>Chip</span><select class="input" onchange="const val=this.value;if(val==='none'){state.tpOpt.autoChips=false;tpOptClearChips()}else if(val==='auto'){state.tpOpt.autoChips=true;state.tpOpt.chipPlan={};saveChipPlan();renderPlanner()}else{state.tpOpt.autoChips=false;const [c,g]=val.split(':');tpOptSetChip(c,g)}"><option value="none" ${chipSelVal === 'none' ? 'selected' : ''}>No Chip</option><option value="auto" ${chipSelVal === 'auto' ? 'selected' : ''}>Auto-Optimal Chips (Outer Loop)</option>${['WC', 'FH', 'BB', 'TC'].map(c => gws.slice(0, 10).map(w => `<option value="${c}:${w.gw}" ${chipSelVal === `${c}:${w.gw}` ? 'selected' : ''}>${c} · GW${w.gw}</option>`).join('')).join('')}</select></label>`
+      + `<label class="tp-field"><span>Chip</span><select class="input" onchange="const val=this.value;if(val==='none'){state.tpOpt.autoChips=false;tpOptClearChips()}else if(val==='auto'){state.tpOpt.autoChips=true;state.tpOpt.chipPlan={};saveChipPlan();renderPlanner()}else{state.tpOpt.autoChips=false;const [c,g]=val.split(':');tpOptSetChip(c,g)}"><option value="none" ${chipSelVal === 'none' ? 'selected' : ''}>No Chip</option><option value="auto" ${chipSelVal === 'auto' ? 'selected' : ''}>Compare chip schedules</option>${['WC', 'FH', 'BB', 'TC'].map(c => gws.slice(0, 10).map(w => `<option value="${c}:${w.gw}" ${chipSelVal === `${c}:${w.gw}` ? 'selected' : ''}>${c} · GW${w.gw}</option>`).join('')).join('')}</select></label>`
       + `</div>`
       + (o.solverSettingsOpen ? `<div class="tp-solver-adv"><label class="tp-field"><span>Optimizer Engine</span><select class="input" onchange="state.tpSolverCfg.solver_mode=this.value;renderPlanner()"><option value="ev" ${cfg.solver_mode !== 'vortex' ? 'selected' : ''}>Stochastic EV (Plan 1–3)</option><option value="vortex" ${cfg.solver_mode === 'vortex' ? 'selected' : ''}>VORTEX Strict Roll Sensitivity</option></select></label><label class="tp-field"><span>Legacy Adjustments</span><select class="input" onchange="state.tpSolverCfg.use_calibration=(this.value==='1')"><option value="1" ${cfg.use_calibration === true ? 'selected' : ''}>Legacy inputs only</option><option value="0" ${cfg.use_calibration === false ? 'selected' : ''}>Published xPts</option></select></label><label class="tp-field"><span>Disruption Prob</span><select class="input" onchange="state.tpSolverCfg.disruption_prob=+this.value">${[[0.0, '0% Deterministic'], [0.08, '8% Low'], [0.15, '15% Standard'], [0.25, '25% High'], [0.35, '35% Volatile']].map(([v, l]) => `<option value="${v}" ${Math.abs((+(cfg.disruption_prob ?? 0.15)) - v) < 0.01 ? 'selected' : ''}>${l}</option>`).join('')}</select></label><label class="tp-field"><span>FT Value</span><select class="input" onchange="state.tpSolverCfg.ft_value=+this.value">${[[1.0, '1.0x Aggressive'], [1.4, '1.4x Active'], [1.75, '1.75x Balanced'], [2.2, '2.2x Patient'], [2.6, '2.6x Hold']].map(([v, l]) => `<option value="${v}" ${Math.abs((+(cfg.ft_value ?? 1.75)) - v) < 0.05 ? 'selected' : ''}>${l}</option>`).join('')}</select></label><label class="tp-field"><span>ITB Value (£1m)</span><select class="input" onchange="state.tpSolverCfg.bank_value=+this.value">${[[0.0, '0.00 (None)'], [0.10, '0.10 (Std)'], [0.20, '0.20 (Flex)'], [0.35, '0.35 (Dry Powder)']].map(([v, l]) => `<option value="${v}" ${Math.abs((+(cfg.bank_value ?? 0.10)) - v) < 0.01 ? 'selected' : ''}>${l}</option>`).join('')}</select></label><label class="tp-field"><span>Horizon</span><select class="input" onchange="state.tpSolverCfg.horizon=+this.value">${[6, 8, 10].map(h => `<option value="${h}" ${+cfg.horizon === h ? 'selected' : ''}>${h} GWs</option>`).join('')}</select></label><label class="tp-field"><span>Decay (γ)</span><select class="input" onchange="state.tpSolverCfg.gamma=+this.value">${[0.85, 0.90, 0.95, 1.00].map(g => `<option value="${g}" ${Math.abs(+cfg.gamma - g) < 0.01 ? 'selected' : ''}>${g.toFixed(2)}</option>`).join('')}</select></label><label class="tp-field"><span>Min xMins</span><select class="input" onchange="state.tpSolverCfg.min_xmins=+this.value">${[0, 30, 45, 55, 65, 75].map(m => `<option value="${m}" ${+cfg.min_xmins === m ? 'selected' : ''}>${m}m+</option>`).join('')}</select></label></div>` : '')
       + `<div class="tp-subtabs-inline tp-solver-tabs">${[['exclusions', `Exclusions (${bans.size})`], ['hold', `Hold (${locks.size})`], ['sell', `Sell (${sells.size})`], ['avoid_team', `Avoid Team (${avoidTeams.size})`], ['more', `More (${(cfg.forced_moves || []).length})`]].map(([k, l]) => `<button type="button" class="${sub === k ? 'active' : ''}" onclick="state.tpOpt.solverTab='${k}';renderPlanner()">${l}</button>`).join('')}</div>`

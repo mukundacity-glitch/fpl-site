@@ -1060,15 +1060,21 @@ def solve_joint_chip_sequence(
 
     horizon = max(1, min(int(horizon), max((len(p.get("weeks") or []) for p in squad), default=0)))
     gws = [int(squad[0]["weeks"][wi]["gw"]) for wi in range(horizon)]
-    budget = sum(int(p["price_tenths"]) for p in squad) + int(bank)
-    used = used or {}
+    budget = sum((sale_prices or {}).get(int(p["id"]), int(p["price_tenths"])) for p in squad) + int(bank)
+    from decision_optimizer import chip_history
+    prior = chip_history(used)
+    marks, last_fh = prior if prior is not None else (set(), 0)
 
     def _chip_half(gw: int) -> int:
         return 1 if int(gw) <= 19 else 2
 
     def _available_in_half(code: str, gw: int) -> bool:
         h = _chip_half(gw)
-        return not any(_chip_half(int(g)) == h for g in (used.get(code) or []) if g)
+        if int(gw) == 1 and code in ("WC", "FH"):
+            return False
+        if code == "FH" and int(gw) == last_fh + 1:
+            return False
+        return (h, code) not in marks
 
     # Precompute Hold weekly lineups + BB/TC gains on current squad.
     hold_lu = [lineup_fn(squad, wi) if lineup_fn else _lu_dict(squad, wi) for wi in range(horizon)]
@@ -1143,11 +1149,12 @@ def solve_joint_chip_sequence(
 
         # Now jointly choose optimal non-overlapping (FH, BB, TC) per half-season!
         # Since horizon <= 10, exact search over (fh_wi, bb_wi, tc_wi) per half-season is < 500 combos!
-        def _pick_chips_for_half(half_wis: list[int], fixed_wc: int | None) -> tuple[float, list[dict[str, Any]]]:
+        def _pick_chips_for_half(half_wis: list[int], fixed_wc: int | None, blocked_fh=None) -> tuple[float, list[dict[str, Any]]]:
             if not half_wis:
                 return 0.0, []
             h_gw = gws[half_wis[0]]
-            avail_fh = [wi for wi in half_wis if wi != fixed_wc and wi in fh_by_wi and fh_by_wi[wi]["gain"] > 0] if _available_in_half("FH", h_gw) else []
+            avail_fh = [wi for wi in half_wis if wi != fixed_wc and gws[wi] != blocked_fh
+                        and wi in fh_by_wi and fh_by_wi[wi]["gain"] > 0 and _available_in_half("FH", gws[wi])]
             avail_bb = [wi for wi in half_wis if wi != fixed_wc] if _available_in_half("BB", h_gw) else []
             avail_tc = [wi for wi in half_wis if wi != fixed_wc] if _available_in_half("TC", h_gw) else []
 
@@ -1169,7 +1176,8 @@ def solve_joint_chip_sequence(
                             extra += fh_g
                             events.append({"chip": "FH", "wi": fh_wi, "gw": gws[fh_wi], "gain": round(fh_g, 2), "players": fh_by_wi[fh_wi]["players"]})
                         if bb_wi is not None:
-                            bb_g = float(week_lu[bb_wi].get("bench_points") or 0.0)
+                            bb_g = (float(week_lu[bb_wi].get("bench_points") or 0.0)
+                                    - float(week_lu[bb_wi].get("autosub_ev") or 0.0))
                             if bb_g <= 0:
                                 continue
                             extra += bb_g
@@ -1189,7 +1197,18 @@ def solve_joint_chip_sequence(
         half1 = [wi for wi in range(horizon) if _chip_half(gws[wi]) == 1]
         half2 = [wi for wi in range(horizon) if _chip_half(gws[wi]) == 2]
         ex1, ev1 = _pick_chips_for_half(half1, wc_wi if (wc_wi is not None and wc_wi in half1) else None)
-        ex2, ev2 = _pick_chips_for_half(half2, wc_wi if (wc_wi is not None and wc_wi in half2) else None)
+        wc1 = wc_wi if wc_wi in half1 else None
+        wc2 = wc_wi if wc_wi in half2 else None
+        ex2, ev2 = _pick_chips_for_half(half2, wc2)
+        if (any(e["chip"] == "FH" and e["gw"] == 19 for e in ev1)
+                and any(e["chip"] == "FH" and e["gw"] == 20 for e in ev2)):
+            # Either side of the boundary may be the more valuable Free Hit.
+            left = _pick_chips_for_half(half1, wc1, blocked_fh=19)
+            right = _pick_chips_for_half(half2, wc2, blocked_fh=20)
+            if left[0] + ex2 > ex1 + right[0]:
+                ex1, ev1 = left
+            else:
+                ex2, ev2 = right
 
         base_sum = sum(float(lu["score"]) for lu in week_lu)
         total_score = base_sum + ex1 + ex2
@@ -1989,6 +2008,11 @@ def include_roll(plans, limit):
     selected = ranked[:limit]
     if limit > 1 and selected and roll and not any(map(is_opening_roll, selected)):
         selected[-1] = dict(roll, plan_rank=len(selected))
+    if limit >= 3 and selected and selected[0]["moves"][0].get("hits"):
+        free = next((p for p in ranked if not p["moves"][0].get("hits")), None)
+        if free and free not in selected:
+            selected[1] = free
+            selected = rank_transfer_plans(selected)
     return selected
 
 
@@ -2214,7 +2238,7 @@ def plan_multi_gw_transfers(
     hit_cost = max(0.0, min(12.0, float(hit_cost)))
     top_k = max(1, min(8, int(top_k or 1)))
     if top_k > 1:
-        beam_width = max(int(beam_width), 64)
+        beam_width = max(int(beam_width), 32 if ev_mode else 64)
 
     forced_by_gw: dict[int, list[dict[str, int]]] = {}
     for fm in (forced_moves or []):
@@ -2233,7 +2257,7 @@ def plan_multi_gw_transfers(
     for code, cgw in (chip_plan or {}).items():
         try:
             gwi = int(cgw or 0)
-            ncode = str(code or "").upper()
+            ncode = str(code or "").upper().removesuffix("_2")
             if gwi > 0 and ncode in ("WC", "FH", "BB", "TC") and gwi not in chip_by_gw:
                 chip_by_gw[gwi] = ncode
         except (TypeError, ValueError):
@@ -2429,6 +2453,7 @@ def plan_multi_gw_transfers(
     ]
 
     for wi in range(horizon):
+        chip_cache = {}
         nxt = []
         lu_cache: dict[tuple[tuple[int, ...], str], tuple[float, float]] = {}
         disc = float(gamma) ** wi
@@ -2584,7 +2609,7 @@ def plan_multi_gw_transfers(
                     for freed, out1, in1, ids1, nb1, mv1 in downgrades[:4]:
                         club1 = Counter(int(pby[i]["team_id"]) for i in ids1)
                         owned1 = set(ids1)
-                        reinvest_cands: list[tuple[float, list[int], int, dict[str, int]]] = []
+                        reinvest_cands = []
                         for out2 in ids1:
                             if out2 == in1 or out2 in locked_ids:
                                 continue
@@ -2592,7 +2617,7 @@ def plan_multi_gw_transfers(
                             s2 = sale_map.get(out2, int(op2["price_tenths"]))
                             for ip2 in top_by_pos[p_pos_map[out2]][:14]:
                                 in2 = int(ip2["id"])
-                                if in2 in owned1:
+                                if in2 in owned1 or in2 == out1:
                                     continue
                                 if int(ip2["price_tenths"]) <= s2:
                                     continue
@@ -2603,12 +2628,17 @@ def plan_multi_gw_transfers(
                                     continue
                                 g2 = decayed_rem_vals[in2][wi] - decayed_rem_vals[out2][wi]
                                 if g2 > 0:
-                                    ids2 = [in2 if x == out2 else x for x in ids1]
-                                    if squad_ok(ids2):
-                                        reinvest_cands.append((g2, ids2, nb2, {"out": out2, "in": in2}))
+                                    reinvest_cands.append((g2, out2, in2, nb2))
                         reinvest_cands.sort(key=lambda x: x[0], reverse=True)
-                        for _, ids2, nb2, mv2 in reinvest_cands[:6]:
-                            options.append((ids2, nb2, [mv1, mv2]))
+                        # Only materialize the strongest legal pairs.
+                        kept = 0
+                        for _, out2, in2, nb2 in reinvest_cands:
+                            ids2 = [in2 if x == out2 else x for x in ids1]
+                            if squad_ok(ids2):
+                                options.append((ids2, nb2, [mv1, {"out": out2, "in": in2}]))
+                                kept += 1
+                                if kept == 6:
+                                    break
 
                 # Triple-transfer option on Wildcard / Free Hit weeks for deeper restructuring.
                 if chip_free_transfers and len(singles) >= 3:
@@ -2641,14 +2671,19 @@ def plan_multi_gw_transfers(
                         if int(p["id"]) not in banned_ids
                         and int(p.get("team_id") or 0) not in avoid_team_ids
                     ]
-                    milp_req = {i for i in ids if i in locked_ids} if active_chip != "FH" else None
-                    milp_sol = solve_milp_squad(
-                        milp_pool, milp_weeks, budget=milp_budget,
-                        min_xmins=max(35, min_xmins),
-                        bench_weight=0.02 if active_chip == "FH" else 0.08,
-                        rank_mode=rank_mode, eo_map=eo_map,
-                        targets=(milp_req or None), quick=True,
-                    )
+                    milp_req = locked_ids.intersection(ids)
+                    # The draft solver depends on the budget, locked IDs and week,
+                    # not on the transfer sequence used to reach this state.
+                    draft_key = (milp_budget, tuple(sorted(milp_req)))
+                    if draft_key not in chip_cache:
+                        chip_cache[draft_key] = solve_milp_squad(
+                            milp_pool, milp_weeks, budget=milp_budget,
+                            min_xmins=max(35, min_xmins),
+                            bench_weight=0.02 if active_chip == "FH" else 0.08,
+                            rank_mode=rank_mode, eo_map=eo_map,
+                            targets=(milp_req or None), quick=True,
+                        )
+                    milp_sol = chip_cache[draft_key]
                     m_ids = [int(p["id"]) for p in (milp_sol.get("players") or [])]
                     if len(m_ids) == 15 and squad_ok(m_ids):
                         # Pair outgoing & incoming players by position so replay & UI stay 100% legal
@@ -2667,12 +2702,17 @@ def plan_multi_gw_transfers(
                             for oi, ii in zip(cur_by_pos[pos_k], m_by_pos[pos_k]):
                                 chip_moves.append({"out": oi, "in": ii})
                         if chip_moves and len(chip_moves) == len(out_set):
-                            chip_nb = milp_budget - sum(int(pby[i]["price_tenths"]) for i in m_ids)
+                            chip_nb = (bnk + sum(sale_map[i] for i in out_set)
+                                       - sum(int(pby[i]["price_tenths"]) for i in in_set))
                             if chip_nb >= 0:
                                 options.append((m_ids, chip_nb, chip_moves))
 
             seen_opt: set[tuple[tuple[int, ...], int]] = set()
             for ni, nb, mv in options:
+                if any(m["out"] in locked_ids or m["in"] in banned_ids for m in mv):
+                    continue
+                if len(mv) > len(set(pre_ids) - set(ni)):
+                    continue  # No same-week transfer chains or buying back an outgoing player.
                 if mv and not chip_free_transfers:
                     if any(
                         not backup_gk_transfer_allowed(ids, int(mm["out"]), int(mm["in"]), pby, wi, active_chip, bb_horizon)
@@ -2745,6 +2785,9 @@ def plan_multi_gw_transfers(
                     next_skey = tuple(sorted(pre_ids))
                     next_bank = pre_bank
                     next_sale_t = tuple(sorted(pre_sale.items()))
+                    # Temporary moves must not penalize later permanent moves.
+                    new_hist = list(sold_hist)
+                    rev_pen = 0.0
                 else:
                     next_skey = skey
                     next_bank = nb
@@ -2805,12 +2848,15 @@ def plan_multi_gw_transfers(
                 ))
 
         nxt.sort(key=lambda s: s[2], reverse=True)
-        if ev_mode and not chip_by_gw.get(pool[0]["weeks"][0].get("gw", 1)):
+        if ev_mode:
             # Independent, equal-width beams. Even identical later squads may
             # have different first actions, acquisition prices and FT balances.
             rolls = (s for s in nxt if not s[9])
-            spends = (s for s in nxt if s[9])
-            states = _beam(rolls, beam_width, False) + _beam(spends, beam_width, top_k > 1)
+            transfers = (s for s in nxt if s[9] and not s[8][0]["hits"])
+            hits = (s for s in nxt if s[8][0]["hits"])
+            states = (_beam(rolls, beam_width, False)
+                      + _beam(transfers, beam_width, top_k > 1)
+                      + _beam(hits, beam_width, top_k > 1))
         else:
             states = _beam(nxt, beam_width, top_k > 1)
         if on_week is not None:
@@ -2862,6 +2908,10 @@ def plan_multi_gw_transfers(
         }
 
     out = _pack_state(best, with_mc=True)
+    if ev_mode:
+        # Retain a legal no-hit opening even if the top slots are all hits.
+        free = next((st for st in ranked_states if not st[8][0]["hits"]), None)
+        out["best_no_hit"] = _pack_state(free, with_mc=False) if free else None
     if top_k > 1:
         def _sched_sig(mvs: list[dict[str, Any]]) -> tuple[Any, ...]:
             return tuple((int(s["gw_offset"]), tuple(sorted((int(m["out_id"]), int(m["in_id"])) for m in (s.get("moves") or [])))) for s in mvs)
@@ -2875,6 +2925,10 @@ def plan_multi_gw_transfers(
                 picked.append(roll)
                 seen_sched.add(_sched_sig(roll[8]))
                 seen_roots.add(roll[9])
+        if ev_mode and top_k >= 3 and best[8][0]["hits"] and free and free[9] not in seen_roots:
+            picked.append(free)
+            seen_sched.add(_sched_sig(free[8]))
+            seen_roots.add(free[9])
         # First pass: prefer distinct GW0 opening actions (e.g. Plan 1 Transfer A, Plan 2 Roll, Plan 3 Transfer B).
         for st in ranked_states[1:]:
             if len(picked) >= top_k:
@@ -2900,7 +2954,7 @@ def plan_multi_gw_transfers(
         packed = [_pack_state(st, with_mc=(idx < 3)) for idx, st in enumerate(picked)]
         out["top_plans"] = rank_transfer_plans(packed)
         if chip_by_gw:
-            rev_chip = {code: gwi for gwi, code in chip_by_gw.items()}
+            rev_chip = dict(chip_plan)
             for tp in out["top_plans"]:
                 tp["chip_plan"] = dict(rev_chip)
             out["chip_plan"] = dict(rev_chip)
@@ -3058,25 +3112,35 @@ def plan_with_auto_chips(
 
     joint = solve_joint_chip_sequence(
         pool, current_ids, bank, horizon=horizon, used=used, ft_start=ft_start,
-        sale_prices=sale_prices, eo_map=eo_map, rank_mode=rank_mode,
+        sale_prices=sale_prices, eo_map=eo_map, rank_mode=rank_mode, lineup_fn=counted_xi_eval,
     )
     events = joint.get("chip_events") or []
     candidate_maps: list[dict[str, int]] = [{}]
     if events:
-        full_map = {str(ev["chip"]): int(ev["gw"]) for ev in events if ev.get("chip") and ev.get("gw")}
+        full_map = {}
+        for ev in sorted(events, key=lambda e: e["gw"]):
+            code = str(ev["chip"])
+            full_map[code if code not in full_map else code + "_2"] = int(ev["gw"])
         if full_map:
             candidate_maps.append(full_map)
-        # Also include the strongest single chip option so Plan 1-3 show e.g. WC+BB vs WC-only vs Hold
-        best_single = max(events, key=lambda e: float(e.get("gain") or 0.0))
-        single_map = {str(best_single["chip"]): int(best_single["gw"])}
-        if single_map and single_map not in candidate_maps:
-            candidate_maps.append(single_map)
+        # Compare deferring today's chip without also removing every later chip.
+        opening_gw = pool[0]["weeks"][0]["gw"]
+        deferred = {code: gw for code, gw in full_map.items() if gw != opening_gw}
+        if deferred not in candidate_maps:
+            candidate_maps.append(deferred)
+        else:
+            best_single = max(events, key=lambda e: float(e.get("gain") or 0.0))
+            single_map = {str(best_single["chip"]): int(best_single["gw"])}
+            if single_map not in candidate_maps:
+                candidate_maps.append(single_map)
 
     all_plans: list[dict[str, Any]] = []
+    free_openings = []
+    no_chip = None
     for idx_c, cmap in enumerate(candidate_maps):
         res = plan_multi_gw_transfers(
             pool, current_ids, bank, horizon=horizon, ft_start=ft_start, max_hits=max_hits,
-            beam_width=56, sale_prices=sale_prices, banned_ids=banned_ids,
+            beam_width=32, sale_prices=sale_prices, banned_ids=banned_ids,
             locked_ids=locked_ids, min_xmins=min_xmins,
             on_week=(on_week if idx_c == 0 else None),
             rank_mode=rank_mode, eo_map=eo_map, gamma=gamma, search_horizon=search_horizon,
@@ -3085,6 +3149,11 @@ def plan_with_auto_chips(
             ev_mode=True, top_k=max(3, top_k),
             disruption_prob=disruption_prob, ft_value=ft_value, bank_value=bank_value,
         )
+        if not cmap and not res.get("error"):
+            no_chip = {k: res[k] for k in ("decayed_objective", "score", "moves")}
+        if res.get("best_no_hit"):
+            free_openings.append(res["best_no_hit"])
+            all_plans.append(dict(res["best_no_hit"], chip_plan=dict(cmap)))
         for p_item in (res.get("top_plans") or ([res] if not res.get("error") else [])):
             pcopy = dict(p_item)
             pcopy["chip_plan"] = dict(cmap)
@@ -3109,6 +3178,8 @@ def plan_with_auto_chips(
     best_p = dict(picked[0])
     best_p["top_plans"] = picked
     best_p["auto_chip_candidates"] = candidate_maps
+    best_p["best_no_hit"] = rank_transfer_plans(free_openings)[0] if free_openings else None
+    best_p["best_no_chip"] = no_chip
     return best_p
 
 

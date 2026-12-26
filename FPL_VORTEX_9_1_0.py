@@ -1032,17 +1032,23 @@ async def planner_paths(data: dict, report=None) -> dict:
 
     if any(m.get("out_id") in unknown_sales for m in (c_kwargs.get("forced_moves") or [])):
         raise ValueError("Enter a verified selling price before forcing that transfer.")
-    if c_chip_plan and data.get("used") is not None:
-        marks,last=chip_history(data["used"])
-        events=list(c_chip_plan.values())
-        if len(events)!=len(set(events)) or any((1 if g<=19 else 2,c) in marks or (c=="FH" and g==last+1) for c,g in c_chip_plan.items()):
+    history = data.get("used")
+    if c_chip_plan:
+        marks, last = chip_history(history) if history is not None else (set(), 0)
+        events = list(c_chip_plan.values())
+        valid_weeks = {w["gw"] for w in pool[0]["weeks"][:horizon]}
+        if (len(events) != len(set(events)) or any(
+                g not in valid_weeks or (1 if g <= 19 else 2, c) in marks
+                or (c in ("WC", "FH") and g == 1)
+                or (c == "FH" and g == last + 1) for c, g in c_chip_plan.items())):
             raise ValueError("Selected chip is not available in that gameweek.")
 
     c_disruption = max(0.0, min(0.50, float(spec.get("disruption_prob", 0.15))))
     c_ft_val = max(0.5, min(3.5, float(spec.get("ft_value", 1.75))))
     c_bank_val = max(0.0, min(0.5, float(spec.get("bank_value", 0.10))))
     c_use_cal = spec.get("use_calibration") is True
-    c_auto_chips = bool(spec.get("auto_chips")) and not bool(c_chip_plan)
+    requested_auto = bool(spec.get("auto_chips")) and not bool(c_chip_plan)
+    c_auto_chips = requested_auto and history is not None
 
     eval_pool = vortex_agent.calibrate_pool(pool, enabled=c_use_cal) if c_use_cal else pool
     eval_pby = {p["id"]: p for p in eval_pool}
@@ -1176,7 +1182,27 @@ async def planner_paths(data: dict, report=None) -> dict:
                 path['horizon_std'] = round(math.sqrt(max(0.0, sum(wk_vars) * scale)), 1)
     top_rec = plan_paths[0] if plan_paths else base
     first = top_rec["weeks"][0]
+    free = ev_res.get("best_no_hit")
+    no_chip = ev_res.get("best_no_chip")
+    chip_events = [{"chip": w["active_chip"], "gw": w["gw"]} for w in top_rec["weeks"] if w["active_chip"]]
+    def compare(alternative):
+        if not alternative:
+            return None
+        step = alternative["moves"][0]
+        return {
+            "net_gain": round(top_rec["horizon_score"] - alternative["score"], 2),
+            "objective_gain": round(top_rec["decayed_objective"] - alternative["decayed_objective"], 2),
+            "transfers": step["moves"], "chip": step["active_chip"] or None,
+        }
     ev_decision = {
+        "opening_hit_cost": 4 * first["hits"],
+        "ft_before": first["ft_before"], "ft_after": first["ft_after"],
+        "vs_no_hit_now": compare(free) if first["hits"] else None,
+        "vs_no_chips": compare(no_chip) if chip_events else None,
+        "chip_events": chip_events,
+        "chip_status": ("manual" if c_chip_plan and history is not None else
+                        "manual_unverified" if c_chip_plan else "auto" if c_auto_chips else
+                        "history_missing" if requested_auto else "off"),
         "verdict": "CHIP" if first["active_chip"] else "HIT" if first["hits"] else "TRANSFER" if first["transfers"] else "ROLL",
         "active_chip": first["active_chip"] or None,
         "roll_path_id": roll["id"] if roll else None,
