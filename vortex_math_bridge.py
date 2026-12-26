@@ -574,14 +574,18 @@ def _apply_minutes_override(row, minutes_override):
         return updated
     published = updated.get('xmins')
     if not fixtures:
-        updated['xmins'] = float(minutes_override)
+        # A blank gameweek remains blank regardless of per-fixture overrides.
         updated['scenario'] = 'manual_minutes'
         updated['scenario_minutes_per_fixture'] = minutes_override
         return updated
+    # Manual minutes are fixed per fixture. Scale the published rates once.
+    bins = {'0': 0.0, '1-59': float(minutes_override < 60),
+            '60-89': float(60 <= minutes_override < 90), '90': float(minutes_override == 90)}
+    _write_bins(updated, bins)
     for fixture in fixtures:
+        _write_bins(fixture, bins)
         current = fixture.get('xmins')
         if _finite(current) and current > 0:
-            _scale_minutes_row(fixture, min(1.0, minutes_override / 90.0), implied_availability(fixture) or 1.0)
             factor = minutes_override / float(current)
             fixture['xmins'] = float(minutes_override)
             for key in ('xpts', 'expected_goals', 'expected_assists',
@@ -615,7 +619,36 @@ def _published_metadata(doc, receipt, planning):
                 engine_commit=receipt.get('engine_commit'))
 
 
+def _validate_planning_history(doc, receipt):
+    replay = doc['planning_history']
+    # Legacy V3 tables have an identity snapshot only, with no results to replay.
+    if (receipt['selected_math'].get('player_forecast') == 'VORTEX-V3'
+            and 'live' not in replay and 'schema_version' not in replay
+            and replay['source_snapshot_at'] == receipt['calculated_at']):
+        return
+    history = tuple(doc['metadata']['settled_history_gameweeks'])
+    events = {e['id']: e for e in replay['bootstrap']['events']}
+    issued = receipt['start_gameweek']
+    captured = instant(receipt['calculated_at'])
+    if (replay['schema_version'] != 1 or replay['next_gameweek'] != issued
+            or replay['source_snapshot_at'] != receipt['calculated_at']
+            or instant(events[issued]['deadline_time']) != instant(receipt['target_deadline'])
+            or captured >= instant(receipt['target_deadline'])
+            or not history or history[-1] >= issued or history != tuple(range(1, history[-1] + 1))
+            or set(replay['live']) != {str(w) for w in history}
+            or any(events[w].get('data_checked') is not True for w in history)):
+        raise ValueError('Forecast history mismatch')
+    for f in replay['fixtures']:
+        if f['event'] in history and (
+                not (f['finished'] or f.get('started') and f.get('finished_provisional'))
+                or any(type(f[k]) is not int or f[k] < 0 for k in ('team_h_score', 'team_a_score'))
+                or instant(f['kickoff_time']) >= captured):
+            raise ValueError('Unverified historical fixture')
+
+
 def _open_published_bank(doc, receipt, planning):
+    if receipt.get('planning_history') is True:
+        _validate_planning_history(doc, receipt)
     tables = doc.get('tables') or {}
     if not tables.get('player_gameweek') or not tables.get('team_fixture'):
         raise EditionUnavailable('Published forecast tables missing', code='INPUT_UNAVAILABLE')
@@ -1085,11 +1118,50 @@ def open_candidate(*, forecast, forecast_receipt, source_ref, bootstrap, fixture
             if planning_deadline != next(e['deadline_time'] for e in replay['bootstrap']['events'] if e['id']==gw):
                 raise EditionUnavailable('Official planning deadline changed', code='STALE_EDITION', source_ref=source_ref)
             changed = _check_replay_identity(replay, bootstrap, fixtures, gw, source_ref)
-        elif archive is not None and archive_receipt is not None:
+        elif archive is not None or archive_receipt is not None:
+            # Published tables can stand alone. If an archive is supplied, its
+            # identity, review status and cutoff must agree before either path.
+            if archive is None or archive_receipt is None:
+                raise EditionUnavailable('Incomplete archive receipt', code='RECEIPT_INVALID', source_ref=source_ref)
             archive_receipt = dict(archive_receipt)
-            if archive_receipt.get('sha256') != _digest(archive):
+            forecast_receipt = dict(forecast_receipt)
+            if len(archive)>MAX_ARCHIVE_COMPRESSED_BYTES or len(forecast)>MAX_FORECAST_COMPRESSED_BYTES:
+                raise ValueError('Compressed input exceeds declared byte limit')
+            review_complete = archive_receipt['review_complete']
+            if (archive_receipt['complete'] is not True or type(review_complete) is not bool
+                    or archive_receipt['sha256'] != _digest(archive)
+                    or forecast_receipt['scope'] != 'verified_live_draft_no_consumer_activation'):
                 raise EditionUnavailable('Archive/forecast receipt invalid', code='RECEIPT_INVALID', source_ref=source_ref)
+            if archive_receipt['source_commit'] != forecast_receipt['provider_commit']:
+                raise EditionUnavailable('Archive/forecast provider mismatch', code='PROVIDER_MISMATCH', source_ref=source_ref)
             archive_doc = _json(_decompressed(archive, MAX_ARCHIVE_JSON_BYTES), MAX_ARCHIVE_JSON_BYTES)
+            captured=instant(archive_doc['source_snapshot_at'])
+            if not captured<=now:
+                raise EditionUnavailable('Settled archive snapshot stale',code='STALE_EDITION',source_ref=source_ref)
+            if now>=captured+MAX_FORECAST_AGE:
+                stale = True
+                diagnostic = stale_diagnostic(source_ref, age_hours=max(age_hours, _age_hours(captured, now)))
+            if archive_doc['source_commit'] != forecast_receipt['provider_commit']:
+                raise EditionUnavailable('Wrong gameweek, deadline, season, or freshness', code='STALE_EDITION', source_ref=source_ref)
+            if archive_doc['review_confirmed'] is not True or not review_complete:
+                period = archive_doc.get('period') or {}
+                pending = archive_receipt.get('pending_fixture_ids')
+                if (archive_doc['review_confirmed'] is not False or period.get('provisional') is not True
+                        or not isinstance(pending, list) or pending != period.get('pending_fixture_ids')
+                        or review_complete != (not pending)
+                        or any(archive_doc[key] != archive_receipt[key] for key in ('through_gameweek', 'next_gameweek'))):
+                    raise EditionUnavailable('Archive review metadata disagrees', code='RECEIPT_INVALID', source_ref=source_ref)
+                history = doc['metadata']['settled_history_gameweeks']
+                if not history or history[-1] >= archive_doc['through_gameweek']:
+                    raise EditionUnavailable('No settled history for the forecast cutoff', code='HISTORY_PENDING', source_ref=source_ref)
+            if archive_receipt['next_gameweek'] != start or archive_receipt['through_gameweek'] != start-1:
+                code = 'HISTORY_PENDING' if archive_receipt['through_gameweek'] < start-1 else 'RUN_MISMATCH'
+                raise EditionUnavailable('Player archive is for a different cutoff', code=code, source_ref=source_ref)
+            model_receipt = archive_doc['model_receipt']
+            if (model_receipt['run_id'] != forecast_receipt['run_id']
+                    or model_receipt['run_attempt'] != forecast_receipt['run_attempt']
+                    or model_receipt['commit'] != forecast_receipt['engine_commit']):
+                raise EditionUnavailable('Archive and forecast run mismatch', code='RUN_MISMATCH', source_ref=source_ref)
             changed = _check_replay_identity(archive_doc, bootstrap, fixtures, gw, source_ref)
         if published_ready:
             bank = _open_published_bank(doc, forecast_receipt, gw)
@@ -1118,46 +1190,8 @@ def open_candidate(*, forecast, forecast_receipt, source_ref, bootstrap, fixture
             object.__setattr__(edition, 'planning_gameweek', gw)
             return edition
 
-        archive_receipt = dict(archive_receipt)
-        forecast_receipt = dict(forecast_receipt)
-        if len(archive)>MAX_ARCHIVE_COMPRESSED_BYTES or len(forecast)>MAX_FORECAST_COMPRESSED_BYTES:
-            raise ValueError('Compressed input exceeds declared byte limit')
-        review_complete = archive_receipt['review_complete']
-        if (archive_receipt['complete'] is not True or type(review_complete) is not bool
-                or archive_receipt['sha256'] != _digest(archive)
-                or forecast_receipt['scope'] != 'verified_live_draft_no_consumer_activation'):
-            raise EditionUnavailable('Archive/forecast receipt invalid', code='RECEIPT_INVALID', source_ref=source_ref)
-        if archive_receipt['source_commit'] != forecast_receipt['provider_commit']:
-            raise EditionUnavailable('Archive/forecast provider mismatch', code='PROVIDER_MISMATCH', source_ref=source_ref)
-        archive_doc = _json(_decompressed(archive, MAX_ARCHIVE_JSON_BYTES), MAX_ARCHIVE_JSON_BYTES)
-        captured=instant(archive_doc['source_snapshot_at'])
-        if not captured<=now:
-            raise EditionUnavailable('Settled archive snapshot stale',code='STALE_EDITION',source_ref=source_ref)
-        if now>=captured+MAX_FORECAST_AGE:
-            stale = True
-            diagnostic = stale_diagnostic(source_ref, age_hours=max(age_hours, _age_hours(captured, now)))
-        if archive_doc['source_commit'] != forecast_receipt['provider_commit']:
-            raise EditionUnavailable('Wrong gameweek, deadline, season, or freshness', code='STALE_EDITION', source_ref=source_ref)
-        if archive_doc['review_confirmed'] is not True or not review_complete:
-            period = archive_doc.get('period') or {}
-            pending = archive_receipt.get('pending_fixture_ids')
-            if (archive_doc['review_confirmed'] is not False or period.get('provisional') is not True
-                    or not isinstance(pending, list) or pending != period.get('pending_fixture_ids')
-                    or review_complete != (not pending)
-                    or any(archive_doc[key] != archive_receipt[key] for key in ('through_gameweek', 'next_gameweek'))):
-                raise EditionUnavailable('Archive review metadata disagrees', code='RECEIPT_INVALID', source_ref=source_ref)
-            history = doc['metadata']['settled_history_gameweeks']
-            if not history or history[-1] >= archive_doc['through_gameweek']:
-                raise EditionUnavailable('No settled history for the forecast cutoff', code='HISTORY_PENDING', source_ref=source_ref)
-        if archive_receipt['next_gameweek'] != start or archive_receipt['through_gameweek'] != start-1:
-            code = 'HISTORY_PENDING' if archive_receipt['through_gameweek'] < start-1 else 'RUN_MISMATCH'
-            raise EditionUnavailable('Player archive is for a different cutoff', code=code, source_ref=source_ref)
-        model_receipt = archive_doc['model_receipt']
-        if (model_receipt['run_id'] != forecast_receipt['run_id']
-                or model_receipt['run_attempt'] != forecast_receipt['run_attempt']
-                or model_receipt['commit'] != forecast_receipt['engine_commit']):
-            raise EditionUnavailable('Archive and forecast run mismatch', code='RUN_MISMATCH', source_ref=source_ref)
-        changed = _check_replay_identity(archive_doc, bootstrap, fixtures, gw, source_ref)
+        if archive is None or archive_receipt is None:
+            raise EditionUnavailable('No archive for engine replay', code='HISTORY_PENDING', source_ref=source_ref)
         with TemporaryDirectory(prefix='vortex-inputs-') as directory:
             a, f = Path(directory)/'archive.gz', Path(directory)/'forecast.gz'
             a.write_bytes(archive); f.write_bytes(forecast)

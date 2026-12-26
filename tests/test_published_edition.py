@@ -155,6 +155,15 @@ class PublishedEditionTests(unittest.TestCase):
         self.assertEqual(teams[0]["fixture_id"], 163)
         self.assertEqual(teams[0]["overall_fdr"], 2.8)
 
+    def test_manual_minutes_only_scale_once(self):
+        edition = self.open()
+        row = edition.project(1, 17, minutes_override=41)
+        self.assertAlmostEqual(row["xpts"], 2.1)
+        self.assertEqual(row["minutes_bins"]["1-59"], 1)
+        self.assertTrue(coherent_minute_events(row["fixtures"][0]))
+        self.assertEqual(edition.project(1, 17)["xpts"], 4.2)
+        self.assertEqual(edition.project(1, 18, minutes_override=41)["xmins"], 0)
+
     def test_open_team_edition_uses_published_team_fixture_table(self):
         edition = bridge.open_team_edition(
             forecast=self.forecast, forecast_receipt=self.receipt, source_ref=SHA,
