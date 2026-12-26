@@ -25,8 +25,8 @@ RENDER_PAIRS = [
     "<div class=\"vxHomeIdentity\"><h2>Starting XI</h2>${idBar}${vxHomeToolbar()}</div><div class=\"tools vxHomeResetTools\">${vxHomeLineupTools(hasUndo)}${state.managerId?'<button type=\"button\" class=\"iconBtn vxHomeReset\" onclick=\"resetToOfficialSquad()\">Reset</button>':''}</div></div>"
   ],
   [
-    "${head}<div class=\"homeHero\"><section class=\"homeSquad\">${pitchHead}<div class=\"emptyPitch\">",
-    "<div class=\"homeHero vxStudioShell\" data-mobile-stage=\"${vxStudioMobileTab}\">${head}<section class=\"homeSquad\">${pitchHead}<div class=\"emptyPitch\">"
+    "${head}<div class=\"homeHero\"><section class=\"homeSquad\">${pitchHead}<div class=\"emptyPitch\"><div class=\"emptyBall\">⚽</div><h3>GW${state.gw} team not loaded</h3><p>For GW1 / pre-deadline, public FPL cannot expose your private picks. Add the XI + bench manually.</p><button class=\"btn primary\" onclick=\"openManualLineup()\">ADD MANUAL XI + BENCH</button></div></section>",
+    "<div class=\"homeHero vxStudioShell\" data-mobile-stage=\"${vxStudioMobileTab}\">${head}<section class=\"homeSquad\" data-home-view=\"pitch\">${pitchHead}${vxDowntimePitchMarkup()}</section>"
   ],
   [
     "${head}<div class=\"homeHero\"><section class=\"homeSquad\">${pitchHead}${pitch}<div class=\"benchBox\"><div class=\"benchRow\">${bench}</div></div>",
@@ -34,15 +34,11 @@ RENDER_PAIRS = [
   ],
   [
     "${homeExtras()}`;setTimeout(()=>{vxFitMatrix();homeAfter()},0);return",
-    "${homeExtras()}`;setTimeout(()=>{vxFitMatrix();homeAfter()},0);return"
+    "`;setTimeout(()=>{vxFitMatrix();homeAfter()},0);return"
   ],
   [
     "<details class=\"manualDetails\"><summary>Manual GW${state.gw} XI / bench / captain</summary><button class=\"btn primary\" onclick=\"openManualLineup()\">EDIT 11 STARTERS + 4 BENCH</button></details>",
     ""
-  ],
-  [
-    "<button class=\"btn primary\" onclick=\"openManualLineup()\">ADD MANUAL XI + BENCH</button></div></section>",
-    "<button class=\"btn primary\" onclick=\"openManualLineup()\">ADD MANUAL XI + BENCH</button></div></section>"
   ],
   [
     "${homeExtras()}`;saveSnapshot();",
@@ -175,13 +171,15 @@ function vxHomeSaveManager(input){
  const raw=input.value.trim(),mid=Number(raw);
  if(!/^\d+$/.test(raw)||!Number.isSafeInteger(mid)||mid<=0){input.value=String(state.managerId||'');toast('Enter a valid Manager ID');return}
  const id=String(mid);input.value=id;
+ const sameId=id===String(state.managerId||'');
+ if(sameId&&(managerSyncPending||(state.squad.length===15&&String(state.entry?.id||'')===id&&vxHomeManagerSaved(id))))return;
  vxStoreManager(id);
- if(id!==String(state.managerId||'')){
+ if(!sameId){
   vxTabSyncAttempted.clear();
   if(typeof MP!=='undefined'){MP.data=null;MP.weeks=[];MP.key='';MP.syncAttemptedFor='';MP.syncError='';}
   if(typeof ML!=='undefined'){ML.owner=null;ML.dir=null;ML.league=null;ML.data=null;}
  }
- if(id!==String(state.managerId||'')||(!vxHomeManagerSaved(id)&&!managerSyncPending)||state.squad.length!==15||String(state.entry?.id||'')!==id)void syncManager(false,id);
+ void syncManager(false,id);
 }
 function vxHomeMountManager(account,squad,view,other,focused){
  if(!account)return;
@@ -269,17 +267,33 @@ function vxHomeChipBar(g){
  }).join('')+'</div>';
 }
 
-function vxHomeFt(){
- const f=state.homeFt, mid=String(state.managerId||'');
- if(f&&f.manager===mid&&f.gw===Number(state.gw)&&Number.isInteger(f.value)&&f.value>=0&&f.value<=5)
-  return {value:f.value,tip:'Estimated opening free transfers for GW'+(f.gw+1)+' from published FPL history; private transfers not visible'};
+function vxHomeFt(targetGw=vxDashSelected()){
+ const f=state.homeFt, mid=String(state.managerId||''), g=Number(targetGw)||Number(state.gw)||1;
+ if(f&&f.manager===mid){
+  if(g===f.gw&&Number.isInteger(f.current)&&f.current>=0&&f.current<=5)
+   return {value:f.current,tip:'Opening free transfers for GW'+f.gw+' from published FPL history'};
+  if(g===f.gw+1&&Number.isInteger(f.next)&&f.next>=0&&f.next<=5)
+   return {value:f.next,tip:'Estimated opening free transfers for GW'+(f.gw+1)+' from published FPL history; private transfers not visible'};
+  if(g===f.gw&&Number.isInteger(f.value)&&f.value>=0&&f.value<=5)
+   return {value:f.value,tip:'Opening free transfers for GW'+f.gw+' from published FPL history'};
+ }
  if(mid)return {value:'—',tip:'Free transfers unavailable until public history is synchronized'};
  const raw=localStorage.getItem(PLANNER_FT_KEY),n=raw===null?null:Number(raw);
  return Number.isInteger(n)&&n>=0&&n<=5?{value:n,tip:'Saved planner allowance; not an authenticated FPL balance'}:{value:'—',tip:'Set free transfers in the planner'};
 }
-function vxHomeFtCard(){
- const f=vxHomeFt();
+function vxHomeFtCard(targetGw){
+ const f=vxHomeFt(targetGw);
  return '<div class="miniK" title="'+esc(f.tip)+'"><b>'+esc(f.value)+'</b><span>FT</span></div>';
+}
+function vxIsDowntimeState(){
+ if((state.squad||[]).length===15&&!state.picksUpdating)return false;
+ if(state.apiDowntime||state.apiUpdating||state.picksUpdating||state.catalog?.api_status==='updating'||!state.online)return true;
+ if(typeof vxInitSettled!=='undefined'&&!vxInitSettled)return true;
+ if(typeof managerSyncPending!=='undefined'&&managerSyncPending)return true;
+ return true;
+}
+function vxDowntimePitchMarkup(){
+ return '<div class="pitchWrap vxPitchDowntime"><div class="centreCircle"></div><div class="boxTop"></div><div class="boxBottom"></div><div class="goalTop"></div><div class="goalBottom"></div><div class="vxDowntimeOverlay" role="status" aria-live="polite"><div class="vxDowntimeEmblem" aria-hidden="true"><span class="vxDowntimeRing"></span><span class="vxDowntimeRing vxDowntimeRing2"></span><span class="vxDowntimeBall">⚽</span></div><p class="vxDowntimeTitle">We will be right back — Official Premier League data is loading</p><div class="vxDowntimeBars" aria-hidden="true"><span></span><span></span><span></span></div></div></div><div class="benchBox vxBenchBlank"><h3 class="vxHomeBench">Substitutes</h3><div class="benchRow"></div></div><div class="sourceLine"><span><i class="pulse"></i>'+(state.apiUpdating||state.apiDowntime?'FPL API UPDATING':'OFFICIAL PREMIER LEAGUE')+' · GW'+esc(state.gw)+'</span><span>'+(state.managerId?'ID '+esc(state.managerId):'STANDBY')+'</span></div>';
 }
 function vxHomeSetMode(mode){
  if(!['pitch','list'].includes(mode))return;
@@ -317,15 +331,24 @@ function vxDashRetry(){vxDashHistory.delete(String(state.managerId||'')+':'+vxDa
 function vxDashFixtureKey(){return vxDashWeek??(state.squad.length&&state.gw?Number(state.gw):'current')}
 function vxDashLoadMatches(force=false){
  const key=vxDashFixtureKey(),hit=vxDashFixtureCache.get(key);
+ if(!force&&typeof key==='number'){
+  const cur=vxDashFixtureCache.get('current');
+  if(cur&&!cur.error&&cur.data?.gameweek===key&&Date.now()-cur.at<45000){
+   vxDashFixtureCache.set(key,cur);vxDashDrawMatches();return;
+  }
+ }
  if(vxDashFixturePending.has(key)||(!force&&hit&&Date.now()-hit.at<45000))return;
  vxDashFixturePending.add(key);vxDashDrawMatches();
  const nextKnown=[...vxDashFixtureCache.values()].some(entry=>entry.data?.next_gameweek===key&&Date.now()-entry.at<120000);
  if(nextKnown)vxLoadHomeMarket(key,force);
  const suffix=key==='current'?(force?'?refresh=1':''):('?gw='+key+(force?'&refresh=1':''));
- api('/api/home-fixtures'+suffix,{timeout:8000,retries:0,cache:force?'reload':'default'}).then(d=>{
+ api('/api/home-fixtures'+suffix,{timeout:18000,retries:1,cache:force?'reload':'default'}).then(d=>{
    if(d.source!=='Official FPL'||!Number.isInteger(d.gameweek)||(key!=='current'&&key!==d.gameweek)||
       !Array.isArray(d.fixtures)||!Array.isArray(d.teams)||d.fixtures.some(f=>f.event!==d.gameweek))throw Error('Invalid fixtures');
-   vxDashFixtureCache.set(key,{data:d,at:Date.now(),error:false});
+   const entry={data:d,at:Date.now(),error:false};
+   vxDashFixtureCache.set(key,entry);
+   if(key==='current')vxDashFixtureCache.set(d.gameweek,entry);
+   if(!state.squad.length&&d.gameweek>Number(state.gw)){state.gw=d.gameweek;const gwEl=document.getElementById('vxDashGw');if(gwEl&&vxDashWeek==null)gwEl.textContent='GW '+state.gw;}
  }).catch(()=>vxDashFixtureCache.set(key,{data:hit?.data,at:Date.now(),error:true})).finally(()=>{
    vxDashFixturePending.delete(key);
    if(vxDashFixtureKey()===key){
@@ -865,9 +888,11 @@ function vxDashDrawMatches(){
  }
  const heading=next?'Market Odds':g==null?'Premier League Fixtures':'GW '+g+' Fixtures';
  const editionHtml=(next&&editionLabel)?'<div class="vxDashEdition" title="'+esc(editionTitle)+'">'+esc(editionLabel)+'</div>':'';
- const notice=hit?.error&&!vxDashFixturePending.has(key)?'Fixtures unavailable. Refresh to retry.':data?'No published fixtures.':'Loading fixtures…';
- const stale=data&&(data.stale||hit.error)?'<p class="vxDashNotice" role="status">Last available fixtures · live update delayed</p>':'';
- const markup='<div class="vxDashPanelHead"><div class="vxDashHeadStack"><h3>'+heading+'</h3>'+editionHtml+'</div><div class="vxDashPanelTools"><button type="button" class="btn" onclick="vxOpenFixtureBoard()" aria-label="Open fixture difficulty ratings">FDR</button><button type="button" class="btn" onclick="vxDashLoadMatches(true)">Refresh</button></div></div><div class="vxDashMatchList">'+stale+(html||'<p class="vxDashNotice" role="status">'+notice+'</p>')+'</div>';
+ const blankDuringUpdate=(state.apiDowntime||state.apiUpdating||!!hit?.error||(!data&&vxDashFixturePending.has(key)))&&!(state.squad.length===15&&data?.fixtures?.length);
+ const notice=blankDuringUpdate?'':(hit?.error&&!vxDashFixturePending.has(key)?'Fixtures unavailable. Refresh to retry.':data?'No published fixtures.':'');
+ const stale=(!blankDuringUpdate&&data&&(data.stale||hit.error))?'<p class="vxDashNotice" role="status">Last available fixtures · live update delayed</p>':'';
+ const bodyHtml=blankDuringUpdate?'<div class="vxDashMatchBlank" aria-label="Fixtures table loading"></div>':(html||'<p class="vxDashNotice" role="status">'+notice+'</p>');
+ const markup='<div class="vxDashPanelHead"><div class="vxDashHeadStack"><h3>'+heading+'</h3>'+editionHtml+'</div><div class="vxDashPanelTools"><button type="button" class="btn" onclick="vxOpenFixtureBoard()" aria-label="Open fixture difficulty ratings">FDR</button><button type="button" class="btn" onclick="vxDashLoadMatches(true)">Refresh</button></div></div><div class="vxDashMatchList">'+stale+bodyHtml+'</div>';
  if(root._vxMarkup!==markup){root.innerHTML=markup;root._vxMarkup=markup}
 }
 let vxHomeVideoObserver=null;
@@ -1038,15 +1063,21 @@ let vxStudioMatrixWait=false;
 function vxRenderNextFive(){
  const root=document.getElementById('vxHomeNextFive');if(!root)return;
  const {starters,bench}=vxStudioActiveLineup();
- if(!starters.length){root.innerHTML='<p class="vxDashNotice">Connect a squad to view Next 5 fixtures.</p>';return}
  const matrix=state.teamMatrix||HOME.tm;
  if(!matrix&&!vxStudioMatrixWait){
   vxStudioMatrixWait=true;
   ensureTeamMatrix(false).then(d=>{if(d){state.teamMatrix=d;HOME.tm=d;vxRenderNextFive()}}).catch(()=>{}).finally(()=>{vxStudioMatrixWait=false});
  }
  const sampleWeeks=(matrix?.teams?.[0]?.weeks||starters[0]?.weeks||[]).slice(0,5);
- const gws=sampleWeeks.map(w=>Number(w.gw)).filter(n=>Number.isInteger(n));
- if(!gws.length){root.innerHTML='<p class="vxDashNotice" role="status">Loading next 5 fixtures…</p>';return}
+ let gws=sampleWeeks.map(w=>Number(w.gw)).filter(n=>Number.isInteger(n));
+ if(!gws.length){
+  const base=Math.max(1,Math.min(34,Number(state.gw)||17));
+  gws=[0,1,2,3,4].map(i=>base+i);
+ }
+ if(!starters.length){
+  root.innerHTML='<div class="vxN5Head"><span>Player · £</span><div class="vxN5Gws">'+gws.map(g=>'<span>'+g+'</span>').join('')+'</div></div><div class="vxN5List vxN5Blank" aria-label="Squad fixtures table"></div>';
+  return;
+ }
  const posOrder={GK:1,DEF:2,MID:3,FWD:4};
  const xi=[...starters].sort((a,b)=>(posOrder[a.position]||9)-(posOrder[b.position]||9));
  const cell=(p,gw)=>{
@@ -1069,7 +1100,7 @@ function vxRenderNextFive(){
 }
 function vxRenderStudio(){
  const shell=document.querySelector('#pitch .vxStudioShell');
- const effRight=(state.squad||[]).length===15?vxStudioRightTab:'fixtures';
+ const effRight=vxStudioRightTab;
  if(shell){
   shell.dataset.mobileStage=vxStudioMobileTab;
   shell.querySelectorAll('[data-vx-mtab]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.vxMtab===vxStudioMobileTab)));
@@ -1105,7 +1136,7 @@ function vxDashPaint(){
   view._vxHistoryKey=null;
   const base=vxDashFuture(g),{plan,ps,chip}=base,opt=vxDashOptimizeXi(ps,g,chip),optimized=!!opt&&vxDashOptimized.has(base.key),{star,bench,cap,vice}=optimized?opt:base;
   const score=vxDashTotal(ps,star,bench,cap,chip,g),hits=plan?Math.max(0,Number(plan.hits)||0)*4:0,net=score==null?null:score-hits;
-  summary.innerHTML=vxDashMetric(net==null?null:mpFmt(net),hits?'xPTS NET':'xPTS','Projected points including captain'+(hits?' less '+hits+' transfer-hit points':''))+vxDashMetric(null,'TOTAL')+vxDashMetric(money(plan?plan.bank:state.bank),'BANK','Projected bank')+vxDashMetric(null,'RANK')+vxDashMetric(plan?.remainingFt??(g===current+1?vxHomeFt().value:null),'FT','Estimated or saved allowance');
+  summary.innerHTML=vxDashMetric(net==null?null:mpFmt(net),hits?'xPTS NET':'xPTS','Projected points including captain'+(hits?' less '+hits+' transfer-hit points':''))+vxDashMetric(null,'TOTAL')+vxDashMetric(money(plan?plan.bank:state.bank),'BANK','Projected bank')+vxDashMetric(null,'RANK')+vxDashMetric(plan?.remainingFt??(g===current+1?vxHomeFt(g).value:null),'FT','Estimated or saved allowance');
   const note=optimized?'Optimized XI · preview only':(plan?'Saved plan · projected':'Current squad carried forward · projected')+(opt?'':' · incomplete projections');
   view.innerHTML=ps.length===15?vxDashPitch(ps,star,bench,g,false,cap,vice,note,{score,chip,available:!!opt,optimized}):'<p class="tiny vxDashNotice">Connect a full squad to view projections.</p>'
  }
@@ -1463,6 +1494,24 @@ CSS = r"""
  #pitch .homeSquad .pCard .nm{font-size:10px!important}
 }
 @media(max-width:350px){body:has(#pitch.active) .top:not(:has(.vxBrand)) .brandLogo{width:42px!important}body:has(#pitch.active) .top .wordmark{font-size:10px!important}#pitch .homeSquad .pCard .nm{font-size:9px!important}}
+#pitch .homeSquad .pitchWrap.vxPitchDowntime{position:relative;display:grid;place-items:center}
+#pitch .homeSquad .vxDowntimeOverlay{position:relative;z-index:4;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px 20px;max-width:390px;margin:auto;text-align:center;border-radius:16px;background:rgba(7,20,34,.74);border:1px solid rgba(103,244,192,.35);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:0 16px 40px rgba(0,0,0,.38)}
+#pitch .homeSquad .vxDowntimeEmblem{position:relative;width:72px;height:72px;display:grid;place-items:center}
+#pitch .homeSquad .vxDowntimeRing{position:absolute;inset:0;border-radius:50%;border:2px solid transparent;border-top-color:#67f4c0;border-right-color:#f5c451;animation:vxSpin 2.6s linear infinite}
+#pitch .homeSquad .vxDowntimeRing2{inset:9px;border-top-color:#35bff2;border-left-color:#67f4c0;border-right-color:transparent;animation:vxSpinReverse 1.9s linear infinite}
+#pitch .homeSquad .vxDowntimeBall{font-size:26px;line-height:1;filter:drop-shadow(0 0 10px rgba(103,244,192,.55));animation:vxFloat 2.4s ease-in-out infinite}
+#pitch .homeSquad .vxDowntimeTitle{margin:0;color:#f8fafc;font:700 clamp(14px,1.5vw,17px)/1.45 var(--vx-font,Inter,system-ui,sans-serif);letter-spacing:-.01em;text-shadow:0 2px 10px rgba(0,0,0,.5)}
+#pitch .homeSquad .vxDowntimeBars{display:flex;align-items:center;gap:7px;height:14px}
+#pitch .homeSquad .vxDowntimeBars span{width:6px;height:10px;border-radius:999px;background:#67f4c0;animation:vxBars 1.2s ease-in-out infinite}
+#pitch .homeSquad .vxDowntimeBars span:nth-child(2){background:#f5c451;animation-delay:.18s}
+#pitch .homeSquad .vxDowntimeBars span:nth-child(3){background:#35bff2;animation-delay:.36s}
+#pitch .homeSquad .benchBox.vxBenchBlank{min-height:92px}
+#pitch .vxN5List.vxN5Blank,#pitch .vxDashMatchList .vxDashMatchBlank{min-height:380px}
+@keyframes vxSpin{to{transform:rotate(360deg)}}
+@keyframes vxSpinReverse{to{transform:rotate(-360deg)}}
+@keyframes vxFloat{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-4px) scale(1.06)}}
+@keyframes vxBars{0%,100%{transform:scaleY(.65);opacity:.55}50%{transform:scaleY(1.35);opacity:1}}
+@media(prefers-reduced-motion:reduce){#pitch .homeSquad :is(.vxDowntimeRing,.vxDowntimeRing2,.vxDowntimeBall,.vxDowntimeBars span){animation:none}}
 """
 
 TOOLBAR_CSS = r"""
@@ -1548,7 +1597,7 @@ def apply(page):
     sync_anchor = "state.history=d.history||state.history;state.homeHit="
     if page.count(sync_anchor) != 1:
         raise RuntimeError("Home FT sync anchor changed")
-    page = page.replace(sync_anchor, "state.history=d.history||state.history;state.homeFt=d.public_picks_available?{manager:String(mid),gw:Number(d.gw),value:d.home_next_ft}:null;state.homeChipHistory=Array.isArray(d.history?.chips)?{manager:String(mid),chips:d.history.chips,active:d.active_chip||'',gw:Number(d.gw)}:null;state.homeHit=", 1)
+    page = page.replace(sync_anchor, "state.history=d.history||state.history;state.homeFt=(d.entry||d.public_picks_available)?{manager:String(mid),gw:Number(d.gw),current:d.home_current_ft,next:d.home_next_ft}:null;state.homeChipHistory=Array.isArray(d.history?.chips)?{manager:String(mid),chips:d.history.chips,active:d.active_chip||'',gw:Number(d.gw)}:null;state.homeHit=", 1)
     home_constants = ("const VX_CHIP_IMAGES=" + json.dumps(home_chip_images()) + ";\n"
                       "const VX_ROTATION_SOURCE=" + json.dumps(SOURCE_NAME) + ";\n")
     page = _patch(page, "function renderPitchInner(){", RENDER_PAIRS, home_constants + JS + DASH_JS)
@@ -1569,7 +1618,7 @@ def apply(page):
     reset_pairs = [
         ("async function syncManager(silent=false,idOverride){", "async function syncManager(silent=false,idOverride,officialOnly=false){"),
         ("renderPitch();await applyDuePlannerPlan().catch(()=>{});if(ticket!==managerSyncSeq)", "renderPitch();if(!officialOnly)await applyDuePlannerPlan().catch(()=>{});if(ticket!==managerSyncSeq)"),
-        ("so use MANUAL XI + BENCH.');return true}", "so use MANUAL XI + BENCH.');vxOk=!officialOnly;vxRefreshActiveTabAfterSync();return vxOk}"),
+        ("Current GW picks are not public yet.');return true}", "Current GW picks are not public yet.');vxOk=!officialOnly;vxRefreshActiveTabAfterSync();return vxOk}"),
         ("async function resetToOfficialSquad(){if(!state.managerId)return toast('Add your FPL Manager ID in Settings first');toast('Restoring from official FPL picks…');state.preTransferSnapshot=null;localStorage.removeItem('vortex_pre_transfer_snapshot');try{await syncManager(false)}catch(e){alert(e.message)}}",
          "async function resetToOfficialSquad(){if(!state.managerId)return toast('Add your FPL Manager ID in Settings first');if(managerSyncPending)return toast('FPL sync in progress');const mid=String(state.managerId);toast('Restoring from official FPL picks…');try{const ok=await syncManager(false,mid,true);if(ok&&String(state.managerId)===mid){state.preTransferSnapshot=null;localStorage.removeItem('vortex_pre_transfer_snapshot');saveSnapshot();renderPitch()}else toast('Official lineup unavailable; existing squad retained')}catch(e){alert(e.message)}}"),
     ]
@@ -1580,8 +1629,8 @@ def apply(page):
     page = _patch(page, "async function syncManager(silent=", [
         ("if(!silent)toast('Syncing FPL ID…');",
          "if(!silent)toast(vxHomeManagerSaved()?'Manager ID saved. Syncing your squad…':'Browser storage unavailable. Syncing for this visit…');"),
-        ("if(silent&&managerSyncPending)return false;let ticket=++managerSyncSeq;managerSyncPending=true;managerRestoreNeeded=true;",
-         "if(vxSyncFlight&&vxSyncFlight.mid===String(mid)){if(!silent)toast('Syncing FPL ID…');return await vxSyncFlight.promise}if(silent&&managerSyncPending&&vxSyncFlight)return await vxSyncFlight.promise;let ticket=++managerSyncSeq;managerSyncPending=true;managerRestoreNeeded=true;let vxDone,vxOk=false;const vxPromise=new Promise(r=>{vxDone=r});vxSyncFlight={mid:String(mid),promise:vxPromise};"),
+        ("if(silent&&managerSyncPending)return false;let prevMid=String(state.managerId||'');let ticket=++managerSyncSeq;managerSyncPending=true;managerRestoreNeeded=true;",
+         "if(vxSyncFlight&&vxSyncFlight.mid===String(mid)){if(!silent)toast('Syncing FPL ID…');return await vxSyncFlight.promise}if(silent&&managerSyncPending&&vxSyncFlight)return await vxSyncFlight.promise;let prevMid=String(state.managerId||'');let ticket=++managerSyncSeq;managerSyncPending=true;managerRestoreNeeded=true;let vxDone,vxOk=false;const vxPromise=new Promise(r=>{vxDone=r});vxSyncFlight={mid:String(mid),promise:vxPromise};"),
         ("try{localStorage.setItem('vortex_manager',String(mid))}catch(_){}", "vxStoreManager(mid);"),
         ("state.bank=d.bank||0;",
          "state.bank=Math.max(0,Math.round(Number(d.bank)||0));"),
@@ -1643,7 +1692,7 @@ def apply(page):
         "if(id==='manualplan')mpOpen();": "if(id==='fixtureinsights')vxInsightsOpen();if(id==='manualplan')mpOpen();",
         "loadSnapshot();renderPitch();let restore=": "loadSnapshot();renderPitch();vxDashLoadMatches();let restore=",
         "await Promise.allSettled([refreshLive(false),ensureTeamMatrix(),ensurePlayerDb()]);":
-            "await refreshLive(false).catch(()=>{});",
+            "await refreshLive(false).catch(()=>{});void ensureTeamMatrix(false).catch(()=>{});",
         "fetch(url,{...fetchOpt,cache:'no-store',signal:c.signal})":
             "fetch(url,{cache:'no-store',...fetchOpt,signal:c.signal})",
     }

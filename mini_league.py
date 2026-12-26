@@ -214,43 +214,39 @@ CSS=r'''
 #rivals .ml-launch-btn{background:#08a34f;color:white;border:1px solid #8cfac3;border-radius:10px;font-size:clamp(17px,2vw,30px);font-weight:950;padding:8px 18px;cursor:pointer;letter-spacing:.035em}
 html[data-theme=light] #rivals .ml-launch-btn{background:#047857;color:#ffffff;border-color:#065f46;filter:none}
 #minileague{font-size:16px;min-width:0;--ml-blue:#83caff;--ml-green:#67f4c0;--ml-gold:#ffcf69}
-#minileague .ml-panel{background:linear-gradient(145deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:15px;padding:clamp(8px,1.1vw,16px);margin:8px 0;min-width:0}
-#minileague h2{font-size:clamp(29px,3.5vw,43px);color:var(--ml-green);font-weight:950;margin:0;line-height:1.15}
-#minileague h3{font-size:clamp(20px,2vw,28px);color:var(--ml-gold);text-transform:uppercase;margin:5px 0;overflow-wrap:anywhere}
-#minileague .ml-sub{color:var(--muted);font-size:14px;line-height:1.4;margin:5px 0}
-#minileague .ml-tools{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:8px 0}
-#minileague .ml-tools input,#minileague .ml-tools select{min-width:0;max-width:100%;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px;font:inherit}
-#minileague .ml-tools input{flex:1 1 160px}
-#minileague .btn{min-height:38px;font-weight:850;padding:6px 9px;white-space:normal}
-#minileague .ml-active{background:#1c6549;border-color:#67f4c0;color:#fff}
-#minileague .ml-directory,#minileague .ml-table{table-layout:fixed;width:100%;min-width:0!important;border-collapse:collapse;font-variant-numeric:tabular-nums}
-#minileague th,#minileague td{padding:5px 4px!important;font-size:clamp(14px,1.2vw,19px)!important;line-height:1.2;font-weight:800!important;white-space:normal!important;overflow-wrap:anywhere;vertical-align:middle;border-bottom:1px solid var(--line)}
-#minileague thead th{background:#183b55;color:#e6f4ff;font-size:13px!important;text-transform:uppercase}
-#minileague tbody tr:nth-child(even){background:var(--panel2)}
-#minileague .ml-directory th:first-child{width:49%}
-#minileague .ml-table th:first-child{width:6%}
-#minileague .ml-table th:nth-child(2){width:25%}
-#minileague .ml-link{background:none;border:0;font:inherit;color:var(--cyan);font-weight:900;text-align:left;padding:0;cursor:pointer;max-width:100%;overflow-wrap:anywhere}
-#minileague .ml-name small{display:block;color:var(--muted);font-size:13px;margin-top:2px}
-#minileague .ml-live{background:#183c61!important;color:#c4e7ff!important}
-#minileague .ml-own td{box-shadow:inset 0 -2px #67f4c0}
-#minileague .ml-pos{color:var(--ml-green)}#minileague .ml-neg{color:var(--red)}
-#minileague .ml-cap{display:flex;align-items:center;gap:4px;min-width:0}
-#minileague .ml-cap img{width:40px;height:48px;object-fit:contain;flex:0 0 40px}
-#minileague .ml-form{display:flex;gap:3px;flex-wrap:wrap}
-#minileague .ml-form b{padding:3px 4px;border-radius:5px;background:var(--panel2);font-size:13px;border:1px solid var(--line)}
-#minileague .ml-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:6px}
-#minileague .ml-kpi{padding:9px;border-radius:9px;border:1px solid var(--line);border-top:3px solid var(--ml-green);background:var(--panel2)}
-#minileague .ml-kpi b{display:block;color:var(--ml-green);font-size:clamp(22px,2vw,32px)}
-#minileague .ml-columns{display:flex;flex-wrap:wrap;gap:8px;padding:6px 0}
-#minileague .ml-columns label{font-size:14px;font-weight:800}
-#minileague .ml-chart{width:100%;height:auto;display:block;background:var(--panel);border:1px solid var(--line);border-radius:10px}
-#minileague .ml-legend{display:flex;flex-wrap:wrap;gap:10px;font-size:14px;margin-top:6px}
-#minileague button:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
-#minileague .ml-match{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;padding:7px;background:var(--panel2);border-bottom:1px solid var(--line);overflow-wrap:anywhere}#minileague .ml-match strong{color:var(--ml-green)}#minileague .ml-match b:last-child{text-align:right}
-#minileague .ml-chip{display:inline-block;border:1px solid #a78bfa;background:#503477;color:#fff;border-radius:6px;padding:3px 5px;font-size:13px;font-weight:850;cursor:pointer}
-
-@media(max-width:550px){#minileague .ml-directory td,#minileague .ml-directory th{font-size:13px!important}#minileague .ml-directory th:first-child{width:46%}#minileague .ml-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#minileague#minileague .ml-panel{background:var(--vx-surface,var(--panel));border:1px solid var(--vx-border,var(--line));border-radius:15px;padding:clamp(10px,1.4vw,18px);margin:8px 0;min-width:0}
+#minileague#minileague .ml-heading{margin:0 0 12px;padding-bottom:10px;border-bottom:1px solid var(--vx-border,var(--line))}
+#minileague#minileague .ml-heading h2{margin:0;line-height:1.2}
+#minileague#minileague .ml-welcome-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:11px 14px;margin:0 0 14px;border-radius:11px;border:1px solid var(--vx-border,var(--line));background:var(--vx-surface-alt,var(--panel2));color:var(--vx-text,var(--text));font-size:clamp(15px,1.5vw,19px);font-weight:750;line-height:1.3}
+#minileague#minileague .ml-welcome-row strong{color:var(--vx-accent-mint,#34d399);font-weight:850}
+html[data-theme=light] #minileague#minileague .ml-welcome-row strong{color:#047857}
+#minileague#minileague .ml-columns-layout{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(8px,1.4vw,16px);align-items:start;min-width:0;width:100%}
+#minileague#minileague .ml-col{min-width:0;display:flex;flex-direction:column;gap:clamp(10px,1.3vw,14px);padding:clamp(8px,1.2vw,14px);border-radius:12px;border:1px solid var(--vx-border,var(--line));background:var(--vx-surface-alt,var(--panel2));box-sizing:border-box}
+#minileague#minileague .ml-group{display:flex;flex-direction:column;gap:6px;min-width:0}
+#minileague#minileague .ml-subheading{margin:2px 0 2px;font-size:clamp(12px,1.15vw,15px)!important;font-weight:850!important;letter-spacing:.03em!important;text-transform:uppercase!important;color:var(--vx-accent-gold,#f5c451)!important;-webkit-text-fill-color:currentColor!important}
+html[data-theme=light] #minileague#minileague .ml-subheading{color:#92400e!important}
+#minileague#minileague .ml-list{display:flex;flex-direction:column;gap:6px;min-width:0}
+#minileague#minileague .ml-item{appearance:none;display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;min-width:0;min-height:42px;padding:8px 11px;border-radius:9px;border:1px solid var(--vx-border,var(--line));background:var(--vx-surface,var(--panel));color:var(--vx-text,var(--text));font:inherit;font-size:clamp(12px,1.15vw,15px);font-weight:750;line-height:1.25;text-align:left;cursor:pointer;box-sizing:border-box;overflow-wrap:anywhere;transition:border-color .15s ease,background-color .15s ease,transform .12s ease}
+#minileague#minileague .ml-item:hover{border-color:var(--vx-accent-mint,#34d399);background:color-mix(in srgb,var(--vx-surface,var(--panel)) 86%,var(--vx-accent-mint,#34d399) 14%)}
+#minileague#minileague .ml-item.is-selected,#minileague#minileague .ml-item[aria-pressed="true"]{border-color:var(--vx-accent-mint,#34d399);background:color-mix(in srgb,var(--vx-surface,var(--panel)) 78%,var(--vx-accent-mint,#34d399) 22%);box-shadow:inset 3px 0 0 var(--vx-accent-mint,#34d399)}
+html[data-theme=light] #minileague#minileague .ml-item.is-selected,html[data-theme=light] #minileague#minileague .ml-item[aria-pressed="true"]{border-color:#047857;background:#ecfdf5;box-shadow:inset 3px 0 0 #047857;color:#064e3b}
+#minileague#minileague .ml-item:focus-visible{outline:2px solid var(--vx-accent-gold,#f5c451);outline-offset:2px}
+#minileague#minileague .ml-item-label{min-width:0;overflow-wrap:anywhere}
+#minileague#minileague .ml-item-arrow{flex:0 0 auto;font-size:14px;opacity:.65}
+#minileague#minileague .ml-empty-note{margin:0;padding:8px 10px;border-radius:8px;border:1px dashed var(--vx-border,var(--line));color:var(--vx-text-secondary,var(--muted));font-size:clamp(11px,1vw,13px);line-height:1.35}
+#minileague#minileague .ml-connect-row{display:flex;flex-direction:column;gap:6px;min-width:0}
+#minileague#minileague .ml-connect-row input{width:100%;min-width:0;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:1px solid var(--vx-border,var(--line));background:var(--vx-surface,var(--panel));color:var(--vx-text,var(--text));font:inherit;font-size:13px}
+#minileague#minileague .ml-connect-btn{appearance:none;width:100%;min-height:38px;padding:7px 10px;border-radius:8px;border:1px solid #2cac8a;background:#087d60;color:#fff;font:inherit;font-size:13px;font-weight:800;cursor:pointer}
+@media(max-width:650px){
+ #minileague#minileague .ml-panel{padding:9px}
+ #minileague#minileague .ml-welcome-row{padding:9px 10px;margin-bottom:10px;font-size:14px}
+ #minileague#minileague .ml-columns-layout{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+ #minileague#minileague .ml-col{padding:7px;gap:9px}
+ #minileague#minileague .ml-subheading{font-size:11px!important}
+ #minileague#minileague .ml-list{gap:5px}
+ #minileague#minileague .ml-item{min-height:38px;padding:7px 8px;font-size:12px}
+}
+@media(prefers-reduced-motion:reduce){#minileague#minileague .ml-item{transition:none}}
 
 /* Shared, logo-only community strip. Existing artwork, links and accessible names. */
 #vxCommunityStrip{display:flex;justify-content:center;align-items:center;gap:8px;margin:3px 0 6px;padding:3px 6px;background:var(--panel);border:1px solid var(--line);border-radius:10px;min-width:0}
@@ -260,47 +256,8 @@ html[data-theme=light] #rivals .ml-launch-btn{background:#047857;color:#ffffff;b
 #vxCommunityStrip .socBtn.x .socIc,#vxCommunityStrip .socBtn.tiktok .socIc{background:#111}
 #vxCommunityStrip .socBtn:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
 #pitch .vxHomeMedia{grid-template-columns:minmax(0,1fr)!important}
-/* Mini League: distribute space according to content, not equal column widths. */
 .shell:has(#minileague.active){width:100%;max-width:1680px!important;min-width:0;box-sizing:border-box}
 #minileague,#minileague .ml-panel{min-width:0;max-width:100%;box-sizing:border-box}
-#minileague .ml-table{table-layout:auto;width:100%;border-collapse:separate;border-spacing:0;min-width:0!important}
-#minileague .ml-table th,#minileague .ml-table td{padding:3px 6px!important;vertical-align:middle}
-#minileague .ml-table thead th{position:sticky;top:0;text-align:center;line-height:1.15;padding-block:7px!important}
-#minileague .ml-table th:first-child,#minileague .ml-table th:nth-child(2){width:auto}
-#minileague .ml-standings .ml-c-position{width:1%;min-width:46px;text-align:center;white-space:nowrap!important}
-#minileague .ml-standings .ml-c-name{width:auto;min-width:132px;text-align:left}
-#minileague .ml-standings .ml-c-captain{width:1%;text-align:left}
-#minileague .ml-standings th:not(.ml-c-name):not(.ml-c-captain):not(.ml-c-position),#minileague .ml-standings td:not(.ml-c-name):not(.ml-c-captain):not(.ml-c-position){width:1%;min-width:58px;text-align:center}
-#minileague .ml-standings td:not(.ml-c-name):not(.ml-c-captain){white-space:nowrap!important;font-variant-numeric:tabular-nums}
-#minileague .ml-standings .ml-c-form{min-width:108px!important}
-#minileague .ml-standings .ml-c-transfers,#minileague .ml-standings .ml-c-rank{min-width:96px!important}
-#minileague .ml-standings .ml-c-value,#minileague .ml-standings .ml-c-bank{min-width:89px!important}
-#minileague .ml-cap{display:flex;align-items:center;gap:6px;width:max-content;max-width:none!important;white-space:nowrap!important;overflow-wrap:normal!important}
-#minileague .ml-cap img{width:40px!important;height:48px!important;max-height:none!important;flex:0 0 40px}
-#minileague .ml-cap-info{display:flex;flex-direction:column;gap:1px;white-space:nowrap!important;overflow-wrap:normal!important}
-#minileague .ml-cap-name{display:block;white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important}
-#minileague .ml-cap-points{color:var(--ml-green);font-weight:900}
-#minileague .ml-c-total{color:var(--ml-gold)}
-#minileague .ml-c-rank{color:var(--ml-green)}
-#minileague .ml-c-play{color:var(--ml-blue)}
-#minileague .ml-c-value{color:#c8b2ff}
-#minileague .ml-standings tbody tr:hover td{background-color:#17384b}
-#minileague .ml-own td{box-shadow:inset 0 -2px #67f4c0;background-color:#143747}
-#minileague .ml-columns{gap:4px 7px;padding:3px 0}
-#minileague .ml-tools{margin:5px 0}
-#minileague .ml-table.ml-reflow,#minileague .ml-table.ml-reflow tbody{display:block;width:100%;min-width:0}
-#minileague .ml-table.ml-reflow thead{display:none}
-#minileague .ml-table.ml-reflow tr{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;padding:5px 0;border-bottom:1px solid var(--line)}
-#minileague .ml-table.ml-reflow td{display:block;min-width:0!important;width:auto!important;max-width:100%;background:var(--panel2);border:0;border-radius:5px;text-align:left!important;white-space:normal!important}
-#minileague .ml-table.ml-reflow td:before{display:block;content:attr(data-label);font-size:11px;color:var(--muted);font-weight:900;margin-bottom:2px}
-#minileague .ml-table.ml-reflow td.ml-name{grid-column:span 3}
-#minileague .ml-table.ml-reflow td.ml-c-captain{grid-column:1/-1}
-#minileague .ml-table.ml-reflow td.ml-c-form{grid-column:span 2}
-#minileague .ml-table.ml-reflow .ml-form{min-width:0}#minileague .ml-table.ml-reflow td{overflow-wrap:anywhere}
-#minileague .ml-standings.ml-reflow td:not(.ml-c-name):not(.ml-c-captain){white-space:normal!important;overflow-wrap:anywhere!important}
-@media(max-width:550px){#minileague .ml-table.ml-reflow tr{grid-template-columns:repeat(3,minmax(0,1fr))}#minileague .ml-table.ml-reflow td.ml-name{grid-column:span 2}#minileague .ml-table.ml-reflow td.ml-c-captain{grid-column:1/-1}#minileague .ml-table.ml-reflow td.ml-c-form{grid-column:1/-1}}
-
-@media(max-width:360px){#minileague .ml-table.ml-reflow tr{grid-template-columns:repeat(2,minmax(0,1fr));max-width:100%;min-width:0}#minileague .ml-table.ml-reflow td.ml-name{grid-column:1/-1}#minileague .ml-table.ml-reflow td.ml-c-position{grid-column:1/-1}#minileague .ml-table.ml-reflow td{min-width:0!important;max-width:100%;box-sizing:border-box}}
 
 /* Shared chip marks based on the existing VORTEX glyph set. */
 .vx-chip-mark{display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;width:1.6em;height:1.6em;min-width:1.6em;border-radius:7px;background:#37003c;color:#fff;line-height:1;font-size:1em;font-weight:950;margin-inline-end:.3em;border:1px solid #d9a5e0;box-sizing:border-box}
@@ -315,107 +272,56 @@ html[data-theme=light] dialog .vx-chip-mark{filter:none}
 '''
 
 JS=r'''
-const ML={owner:null,dir:null,league:null,page:1,window:0,view:'standings',query:'',group:'all',data:null,busy:false,seq:0,updated:0,columns:['total','live','rank','captain','play','bench','transfers','value'],showCols:false};
-const ML_COLS=[['total','OFFICIAL TOTAL'],['live','LIVE GW'],['rank','LIVE TOTAL / RANK'],['captain','CAPTAIN'],['play','IN PLAY'],['bench','BENCH'],['transfers','TRANSFERS / HITS'],['value','SQUAD VALUE'],['form','LAST 5 GW'],['bank','BANK'],['ft','NEXT FT*']];
+const ML={owner:null,dir:null,league:null,data:null,busy:false,seq:0,error:'',selectedKey:'',selectedLeagueName:''};
+const ML_RIGHT_ITEMS=[
+ ['your_team_vs_overall','Your Team vs Overall'],
+ ['top_1000','Top 1,000'],
+ ['top_10000','Top 10,000'],
+ ['top_100000','Top 100,000'],
+ ['top_500000','Top 500,000'],
+ ['top_1000000','Top 1,000,000'],
+ ['top_3000000','Top 3,000,000'],
+ ['all_teams','All Teams']
+];
 function mlEnter(){showTab('minileague')}
 function mlOpen(){
  const own=rvOwn();
- if(String(ML.owner)!==String(own)){ML.seq++;ML.owner=own;ML.dir=null;ML.league=null;ML.data=null;ML.busy=false}
- mlDraw();if(own&&!ML.dir&&!ML.busy)mlDirectory();else if(ML.league&&!ML.busy)mlLoad()
+ if(String(ML.owner)!==String(own)){ML.seq++;ML.owner=own;ML.dir=null;ML.league=null;ML.data=null;ML.busy=false;ML.error='';ML.selectedKey='';ML.selectedLeagueName=''}
+ mlDraw();
+ if(own&&!ML.dir&&!ML.busy)mlDirectory();
 }
-function mlBack(){if(ML.league){ML.seq++;ML.league=null;ML.data=null;ML.busy=false;ML.query='';mlDraw()}else showTab('rivals')}
 async function mlDirectory(force=false){
  const owner=rvOwn();if(!owner||ML.busy)return;
  const token=++ML.seq;ML.busy=true;ML.error='';mlDraw();
- try{const d=await api('/api/mini-leagues/'+owner+(force?'?refresh=1':''),{timeout:30000,retries:0,cache:force?'no-store':'default'});if(String(d.id)!==String(owner)||!Array.isArray(d.leagues))throw Error('League directory mismatch');if(token===ML.seq){ML.dir=d;if(force&&typeof toast==='function')toast('Mini-leagues refreshed')}}
- catch(e){if(token===ML.seq)ML.error=e.message||'League directory unavailable'}
- finally{if(token===ML.seq){ML.busy=false;mlDraw()}}
-}
-function mlSelect(id,kind){
- const d=ML.dir?.leagues.find(x=>x.id===id&&x.kind===kind);if(!d)return;
- ML.seq++;ML.busy=false;ML.league=d;ML.page=1;ML.window=0;ML.query='';ML.view='standings';ML.data=null;ML.error='';mlLoad()
-}
-function mlStep(n){
- if(ML.busy||!ML.data)return;
- const d=ML.data;
- if(n<0){if(ML.window>0)ML.window--;else if(ML.page>1){ML.page--;ML.window=4}else return}
- else{if((ML.window+1)*10<d.page_count)ML.window++;else if(d.has_next){ML.page++;ML.window=0}else return}
- ML.data=null;mlLoad()
-}
-function mlJump(v){const n=Number(v);if(ML.busy||!Number.isInteger(n)||n<1||n>1000000)return;ML.page=n;ML.window=0;ML.data=null;mlLoad()}
-async function mlLoad(force=false){
- if(ML.busy||!ML.league||!rvOwn())return;
- const token=++ML.seq,league=ML.league,owner=rvOwn(),page=ML.page,window=ML.window;
- ML.busy=true;ML.error='';mlDraw();
  try{
-  const d=await api('/api/mini-leagues/'+owner+'/'+league.kind+'/'+league.id+'/'+page+'/'+window+(force?'?refresh=1':''),{timeout:100000,retries:0,cache:force?'no-store':'default'});
-  if(d.league?.id!==league.id||d.page!==page||d.window!==window||!Array.isArray(d.rows))throw Error('League standings mismatch');
-  if(token===ML.seq){ML.data=d;ML.updated=Date.now();if(force&&typeof toast==='function')toast('League standings refreshed')}
- }catch(e){if(token===ML.seq)ML.error=e.message||'Standings unavailable'}
- finally{if(token===ML.seq){ML.busy=false;mlDraw()}}
-}
-function mlToggleColumn(k){if(!ML_COLS.some(x=>x[0]===k))return;ML.columns=ML.columns.includes(k)?ML.columns.filter(x=>x!==k):[...ML.columns,k];try{localStorage.setItem('vortex_ml_columns',JSON.stringify(ML.columns))}catch(_){}mlDraw()}
-function mlView(v){ML.view=v;mlDraw()}
-function mlSearch(v){ML.query=v;mlDraw()}
-function mlGroup(v){ML.group=v;mlDraw()}
-function mlChange(n){return '<span class="'+(n>0?'ml-pos':n<0?'ml-neg':'')+'">'+rvDiff(n)+'</span>'}
-function mlCell(label,html,cls=''){return '<td class="'+cls+'" data-label="'+esc(label)+'">'+html+'</td>'}
-function mlDirectoryTable(){
- const q=ML.query.toLowerCase(),items=(ML.dir?.leagues||[]).filter(x=>(ML.group==='all'||ML.group===x.kind||(ML.group==='private'&&x.type==='x'))&&x.name.toLowerCase().includes(q));
- return '<div class="ml-tools"><input aria-label="Search leagues" placeholder="SEARCH LEAGUES" value="'+esc(ML.query)+'" oninput="mlSearch(this.value)"><select aria-label="League type" onchange="mlGroup(this.value)">'+[['all','ALL LEAGUES'],['private','PRIVATE LEAGUES'],['classic','CLASSIC'],['h2h','HEAD-TO-HEAD']].map(([v,n])=>'<option value="'+v+'" '+(ML.group===v?'selected':'')+'>'+n+'</option>').join('')+'</select></div><table class="ml-directory"><thead><tr><th>LEAGUE</th><th>TYPE</th><th>RANK</th><th>SIZE</th></tr></thead><tbody>'+items.map(x=>'<tr><td><button class="ml-link" onclick="mlSelect('+x.id+',\''+x.kind+'\')">'+esc(x.name)+'</button></td><td>'+(x.kind==='h2h'?'H2H':x.type==='x'?'PRIVATE':'CLASSIC')+'</td><td>'+rvNum(x.rank)+' <small>'+mlChange(x.movement)+'</small></td><td>'+rvNum(x.size)+'</td></tr>').join('')+'</tbody></table>'+(items.length?'':'<p class="ml-sub">No matching public league memberships.</p>');
-}
-function mlManager(r){
- const d=ML.data,g=d?.gw;
- return '<button class="ml-link" onclick="mlTeam('+r.id+','+(g||0)+')">'+esc(r.team||r.manager||'Manager')+'</button><small>'+esc(r.manager||'')+(String(r.id)===String(ML.owner)?' · YOU':'')+'</small>';
-}
-function mlTeam(id,gw){if(gw>0)rvChipOpen(id,gw,'league');else GenMLNoTeam(id)}
-function GenMLNoTeam(id){window.open('https://fantasy.premierleague.com/entry/'+id+'/','_blank','noopener,noreferrer')}
-function mlCap(r){return r.captain?'<button class="ml-link ml-cap" onclick="rvProfile('+Number(r.captain.id)+')">'+imgTag(r.captain,'ml-photo')+'<span class="ml-cap-info"><span class="ml-cap-name">'+esc(r.captain.name)+'</span><strong class="ml-cap-points">'+rvNum(r.captain_points)+' PTS</strong></span></button>':'—'}
-function mlForm(r){return '<div class="ml-form">'+(r.recent||[]).map(x=>'<b title="GW '+x.gw+'">'+rvNum(x.points)+'</b>').join('')+'</div>'}
-function mlColumn(r,k){
- const map={record:[r.won,r.drawn,r.lost].map(rvNum).join(' / '),total:rvNum(ML.league.kind==='h2h'?r.h2h_points:r.total),live:rvNum(r.live_net),rank:rvNum(r.live_total)+(r.live_rank==null?'':' · #'+rvNum(r.live_rank)),captain:mlCap(r),play:r.in_play?.count==null?'—':r.in_play.count+'/'+r.in_play.denominator,bench:rvNum(r.bench),transfers:rvNum(r.transfers)+' / '+(r.hits==null?'—':rvDiff(-r.hits)),value:rvMoney(r.value),form:mlForm(r),bank:rvMoney(r.bank),ft:rvNum(r.next_ft)};
- return map[k]??'—'
-}
-const ML_LABELS={total:'TOTAL',live:'LIVE GW',rank:'LIVE TOTAL / RANK',captain:'CAPTAIN',play:'IN PLAY',bench:'BENCH',transfers:'TRANSFERS / HITS',value:'VALUE',form:'LAST 5 GW',bank:'BANK',ft:'NEXT FT*',record:'W / D / L'};
-function mlColClass(k){return 'ml-c-'+k+(k==='live'?' ml-live':'')}
-function mlFitTables(){
- const root=$('#minileague');if(!root?.classList.contains('active'))return;
- root.querySelectorAll('.ml-table').forEach(t=>{
-   t.classList.remove('ml-reflow');
-   const parent=t.parentElement,style=getComputedStyle(parent),available=parent.clientWidth-parseFloat(style.paddingLeft||0)-parseFloat(style.paddingRight||0);
-   // Auto table sizing respects the intrinsic width of names and numbers.
-   // If every selected column cannot fit, reflow the same data into cards.
-   if(available<1080||t.getBoundingClientRect().width>available+1||t.scrollWidth>available+1)t.classList.add('ml-reflow');
- })
-}
-function mlStandings(rows){
- const h2h=ML.league.kind==='h2h',cols=ML_COLS.filter(([k])=>ML.columns.includes(k)&&!(h2h&&k==='rank'));if(h2h)cols.splice(1,0,['record','W / D / L']);
- return '<table class="ml-table ml-standings"><thead><tr><th class="ml-c-position">RANK</th><th class="ml-c-name">TEAM / MANAGER</th>'+cols.map(([k,n])=>'<th class="'+mlColClass(k)+'" title="'+esc(n)+'">'+(k==='total'&&h2h?'H2H PTS':ML_LABELS[k]||n)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr class="'+(String(r.id)===String(ML.owner)?'ml-own':'')+'">'+mlCell('RANK',rvNum(r.rank)+'<br><small>'+mlChange(r.movement)+'</small>','ml-c-position')+mlCell('TEAM / MANAGER',mlManager(r),'ml-name ml-c-name')+cols.map(([k,n])=>mlCell(k==='total'&&h2h?'H2H PTS':n,mlColumn(r,k),mlColClass(k))).join('')+'</tr>').join('')+'</tbody></table>'
-}
-function mlStats(rows){
- const chips=['bboost','freehit','3xc','wildcard'];
- if(ML.view==='gw'){
-  const m=ML.data?.matches,matchHtml=ML.league.kind==='h2h'?'<h3>Head-to-Head Matches</h3>'+(Array.isArray(m)?m.map(x=>'<div class="ml-match"><b>'+esc(x.home||'—')+'</b><strong>'+rvNum(x.home_points)+' : '+rvNum(x.away_points)+'</strong><b>'+esc(x.away||'—')+'</b></div>').join('')||'<p class="ml-sub">No matches published for this page.</p>':'<p class="ml-sub">Official H2H match feed unavailable.</p>'):'';
-  return matchHtml+'<h3>Gameweek '+rvNum(ML.data?.gw)+' · Current Page</h3><table class="ml-table"><thead><tr><th>RANK</th><th>TEAM</th><th>LIVE GW</th><th>CAPTAIN</th><th>YET TO PLAY</th><th>BENCH</th><th>CHIP</th></tr></thead><tbody>'+[...rows].sort((a,b)=>(b.live_net??-Infinity)-(a.live_net??-Infinity)).map(r=>'<tr>'+mlCell('RANK',rvNum(r.rank))+mlCell('TEAM',mlManager(r),'ml-name')+mlCell('LIVE GW',rvNum(r.live_net),'ml-live')+mlCell('CAPTAIN',mlCap(r),'ml-c-captain')+mlCell('YET TO PLAY',rvNum(r.yet_to_play))+mlCell('BENCH',rvNum(r.bench))+mlCell('CHIP',esc(rvChipName(r.chip)))+'</tr>').join('')+'</tbody></table>'
+  const d=await api('/api/mini-leagues/'+owner+(force?'?refresh=1':''),{timeout:30000,retries:1,cache:force?'no-store':'default'});
+  if(String(d.id)!==String(owner)||!Array.isArray(d.leagues))throw Error('League directory mismatch');
+  if(token===ML.seq){ML.dir=d;if(force&&typeof toast==='function')toast('Mini-leagues refreshed')}
+ }catch(e){
+  if(token===ML.seq)ML.error=e.message||'League directory unavailable';
+ }finally{
+  if(token===ML.seq){ML.busy=false;mlDraw()}
  }
- const available=rows.filter(r=>Array.isArray(r.chips)),counts=chips.map(n=>({n,count:available.filter(r=>r.chips.some(x=>x.name===n)).length}));
- return '<h3>Chip Usage · Current Page</h3><p class="ml-sub">'+available.length+'/'+rows.length+' managers with published history.</p><div class="ml-summary">'+counts.map(x=>'<div class="ml-kpi">'+esc(rvChipName(x.n))+'<b>'+x.count+'/'+available.length+'</b></div>').join('')+'</div><table class="ml-table"><thead><tr><th>RANK</th><th>TEAM</th><th>CHIPS PLAYED</th><th>LAST 5 GW</th><th>VALUE</th></tr></thead><tbody>'+rows.map(r=>'<tr>'+mlCell('RANK',rvNum(r.rank))+mlCell('TEAM',mlManager(r),'ml-name')+mlCell('CHIPS',(r.chips||[]).map(x=>'<button class="ml-chip" onclick="rvChipOpen('+r.id+','+Number(x.gw)+')">'+esc(rvChipName(x.name))+' GW '+rvNum(x.gw)+'</button>').join(' ')||'—')+mlCell('LAST 5 GW',mlForm(r))+mlCell('VALUE',rvMoney(r.value))+'</tr>').join('')+'</tbody></table>'
 }
-function mlHistory(rows){
- const colors=['#67f4c0','#83caff','#ffcf69','#d3a9ff','#ff94a6','#e5e7eb','#54dbdb','#ffa96d','#a9e078','#8798ff'];
- const series=rows.filter(r=>r.history?.some(h=>h.rank>0)).slice(0,10);
- const all=series.flatMap(r=>r.history.filter(h=>h.rank>0&&h.gw>0));
- if(!all.length)return '<p class="ml-sub">No published overall-rank history for these managers.</p>';
- const maxGW=Math.max(...all.map(x=>x.gw),2),min=Math.min(...all.map(x=>Math.log10(x.rank))),max=Math.max(...all.map(x=>Math.log10(x.rank))),span=Math.max(max-min,.1);
- const X=g=>56+(g-1)/(maxGW-1)*710,Y=r=>20+(Math.log10(r)-min)/span*210;
- const ticks=Array.from({length:5},(_,i)=>({r:Math.round(10**(min+span*i/4)),y:20+210*i/4}));
- const paths=series.map((r,i)=>{let prior=null,parts=[];for(const h of r.history){if(!(h.rank>0)){prior=null;continue}parts.push((prior===h.gw-1?'L':'M')+X(h.gw).toFixed(1)+' '+Y(h.rank).toFixed(1));prior=h.gw}return '<path d="'+parts.join(' ')+'" fill="none" stroke="'+colors[i]+'" stroke-width="2.8" stroke-linejoin="round"/>'}).join('');
- return '<h3>Overall Rank History</h3><p class="ml-sub">Published overall rank, logarithmic scale, best rank at top. Current page only; not historic mini-league rank.</p><svg class="ml-chart" viewBox="0 0 780 260" role="img" aria-label="Overall rank history">'+ticks.map(t=>'<path d="M56 '+t.y+'H766" stroke="var(--line)"/><text x="51" y="'+(t.y+4)+'" fill="var(--muted)" font-size="11" text-anchor="end">'+rvNum(t.r)+'</text>').join('')+paths+Array.from({length:maxGW},(_,i)=>i%Math.max(1,Math.ceil(maxGW/10))===0||i===maxGW-1?'<text x="'+X(i+1)+'" y="250" text-anchor="middle" fill="var(--muted)" font-size="11">GW'+(i+1)+'</text>':'').join('')+'</svg><div class="ml-legend">'+series.map((r,i)=>'<span style="color:'+colors[i]+'">'+esc(r.team||r.manager)+'</span>').join('')+'</div>'
+function mlJoinedLeagues(){
+ return (ML.dir?.leagues||[]).filter(x=>x.type==='x'||x.kind==='h2h');
+}
+function mlSelectItem(btn){
+ const category=btn?.dataset?.mlCategory||'',key=btn?.dataset?.mlKey||'',label=btn?.dataset?.mlLabel||'',leagueId=btn?.dataset?.mlLeagueId||'',leagueKind=btn?.dataset?.mlLeagueKind||'';
+ const k=category+':'+key;
+ ML.selectedKey=k;
+ if(category==='league'||category==='special'||category==='general'){
+  ML.selectedLeagueName=label;
+  if(category==='league')ML.league=(ML.dir?.leagues||[]).find(x=>String(x.id)===String(leagueId)&&x.kind===leagueKind)||null;
+ }
+ mlDraw();
+ try{window.dispatchEvent(new CustomEvent('vx:ml-select',{detail:{category,key,label,leagueId:leagueId||null,leagueKind:leagueKind||null,owner:ML.owner||null}}))}catch(_){}
+ if(typeof toast==='function')toast('Selected '+label);
 }
 function mlConnectManager(){
  const raw=(document.querySelector('#mlMid')?.value||'').trim();
  const mid=Number(raw);
- if(!/^\d+$/.test(raw)||!Number.isSafeInteger(mid)||mid<=0){toast('Enter a valid FPL Manager ID');return}
+ if(!/^\d+$/.test(raw)||!Number.isSafeInteger(mid)||mid<=0){if(typeof toast==='function')toast('Enter a valid FPL Manager ID');return}
  const id=String(mid);
  if(typeof vxStoreManager==='function')vxStoreManager(id);
  else try{localStorage.setItem('vortex_manager',id)}catch(_){}
@@ -423,31 +329,34 @@ function mlConnectManager(){
  mlOpen();
  if(typeof syncManager==='function')void syncManager(true,id);
 }
+function mlItemBtn(category,key,label,leagueId='',leagueKind=''){
+ const fullKey=category+':'+key,sel=ML.selectedKey===fullKey;
+ return '<button type="button" class="ml-item'+(sel?' is-selected':'')+'" data-ml-category="'+esc(category)+'" data-ml-key="'+esc(key)+'" data-ml-label="'+esc(label)+'" data-ml-league-id="'+esc(leagueId)+'" data-ml-league-kind="'+esc(leagueKind)+'" aria-pressed="'+(sel?'true':'false')+'" onclick="mlSelectItem(this)"><span class="ml-item-label">'+esc(label)+'</span><span class="ml-item-arrow" aria-hidden="true">›</span></button>';
+}
 function mlDraw(){
  const root=$('#minileague');if(!root?.classList.contains('active'))return;
- const active=document.activeElement,focus=active?.getAttribute('aria-label'),start=active?.selectionStart,end=active?.selectionEnd;
- const d=ML.data,league=ML.league,q=ML.query.toLowerCase(),rows=(d?.rows||[]).filter(r=>(String(r.team||'')+' '+String(r.manager||'')).toLowerCase().includes(q));
- const err=ML.error?'<p role="alert" class="ml-sub">'+esc(ML.error)+'</p>':'';
- let body='';
- if(!ML.owner)body='<p class="ml-sub">Enter your FPL Manager ID once to load your leagues and sync across all pages.</p><div class="ml-tools"><input id="mlMid" class="input" inputmode="numeric" placeholder="FPL Manager ID" style="max-width:200px" onkeydown="if(event.key===\'Enter\')mlConnectManager()"><button class="btn primary" onclick="mlConnectManager()">Connect Manager ID</button></div>';
- else if(!league)body='<div class="ml-tools"><button class="btn" onclick="mlDirectory(true)" '+(ML.busy?'disabled':'')+'>'+(ML.busy?'REFRESHING…':'↻ REFRESH LEAGUES')+'</button></div><h3>'+esc(ML.dir?.team||'Your Leagues')+'</h3><p class="ml-sub">'+rvNum(ML.dir?.leagues?.length)+' public memberships · classic and head-to-head</p>'+ (ML.dir?mlDirectoryTable():'');
- else{
-  const official='https://fantasy.premierleague.com/leagues/'+league.id+'/standings/'+(league.kind==='h2h'?'h':'c');
-  body='<h3>'+esc(league.name)+'</h3><div class="ml-summary"><div class="ml-kpi">YOUR OFFICIAL RANK<b>'+rvNum(league.rank)+'</b></div><div class="ml-kpi">MEMBERS<b>'+rvNum(league.size)+'</b></div><div class="ml-kpi">GAMEWEEK<b>'+rvNum(d?.gw)+'</b></div></div><div class="ml-tools">'+[['standings','STANDINGS'],['gw','GW STATS'],['season','SEASON STATS'],['history','HISTORY']].map(([v,n])=>'<button class="btn '+(ML.view===v?'ml-active':'')+'" onclick="mlView(\''+v+'\')">'+n+'</button>').join('')+'<a href="'+official+'" target="_blank" rel="noopener noreferrer">OFFICIAL FPL</a></div>'+
-   '<div class="ml-tools"><input aria-label="Search displayed managers" placeholder="SEARCH DISPLAYED MANAGERS" value="'+esc(ML.query)+'" oninput="mlSearch(this.value)"><button class="btn" onclick="ML.showCols=!ML.showCols;mlDraw()">COLUMNS</button><button class="btn" '+(ML.busy?'disabled':'')+' onclick="mlLoad(true)">'+(ML.busy?'REFRESHING…':'↻ REFRESH')+'</button></div>'+
-   (ML.showCols?'<div class="ml-columns">'+ML_COLS.map(([k,n])=>'<label><input type="checkbox" '+(ML.columns.includes(k)?'checked':'')+' onchange="mlToggleColumn(\''+k+'\')"> '+n+'</label>').join('')+'</div>':'')+
-   '<p class="ml-sub">'+(d?(d.live_available?(d.final?'Final gameweek data':'Provisional live GW points'):'Live feed unavailable; official standings retained')+' · '+(d.live_rank_complete?'Full league live ranks':'Official ranks; live rank only when entire league is loaded'):'')+'</p>'+
-   (d?(ML.view==='standings'?mlStandings(rows):ML.view==='history'?mlHistory(rows):mlStats(rows)):'')+
-   '<div class="ml-tools"><button class="btn" '+(ML.busy||(!d||ML.page===1&&ML.window===0)?'disabled':'')+' onclick="mlStep(-1)">PREVIOUS</button><span>PAGE '+ML.page+' · BLOCK '+(ML.window+1)+'</span><button class="btn" '+(ML.busy||(!d||!d.has_next&&(ML.window+1)*10>=d.page_count)?'disabled':'')+' onclick="mlStep(1)">NEXT</button><label>PAGE <input aria-label="Jump to league page" type="number" min="1" max="1000000" value="'+ML.page+'" onchange="mlJump(this.value)" style="width:85px"></label>'+(league.rank?'<button class="btn" onclick="mlJump('+Math.ceil(league.rank/50)+')">MY RANK PAGE</button>':'')+'</div>'+
-   '<p class="ml-sub">*FT is next-GW opening allowance reconstructed from published history. Data is enriched in batches of 10; unavailable data stays blank.</p>';
+ const joined=mlJoinedLeagues();
+ const welcomeName=ML.selectedLeagueName||joined[0]?.name||ML.dir?.team||'My League';
+ let yourLeaguesHtml='';
+ if(!ML.owner){
+  yourLeaguesHtml='<div class="ml-connect-row"><p class="ml-empty-note">Connect your FPL Manager ID to list your joined leagues.</p><input id="mlMid" class="input" inputmode="numeric" placeholder="FPL Manager ID" aria-label="FPL Manager ID" onkeydown="if(event.key===\'Enter\')mlConnectManager()"><button type="button" class="ml-connect-btn" onclick="mlConnectManager()">Connect ID</button></div>';
+ }else if(ML.busy&&!ML.dir){
+  yourLeaguesHtml='<p class="ml-empty-note" role="status">Loading your leagues…</p>';
+ }else if(ML.error&&!ML.dir){
+  yourLeaguesHtml='<div class="ml-connect-row"><p class="ml-empty-note" role="alert">'+esc(ML.error)+'</p><button type="button" class="ml-item" onclick="mlDirectory(true)"><span class="ml-item-label">Retry loading leagues</span><span class="ml-item-arrow" aria-hidden="true">↻</span></button></div>';
+ }else if(joined.length){
+  yourLeaguesHtml='<div class="ml-list">'+joined.map(x=>mlItemBtn('league',x.kind+'_'+x.id,x.name,x.id,x.kind)).join('')+'</div>';
+ }else{
+  yourLeaguesHtml='<p class="ml-empty-note">No joined mini-leagues found for this Manager ID.</p>';
  }
- root.innerHTML='<div class="ml-panel"><div class="ml-heading"><h2>Mini-League Intelligence</h2><button class="btn" onclick="mlBack()">'+(league?'ALL LEAGUES':'RIVAL TRACKER')+'</button></div>'+err+(ML.busy?'<p class="ml-sub" role="status">Loading official FPL data…</p>':'')+body+'</div>';
- mlFitTables();
- if(focus){const el=[...root.querySelectorAll('[aria-label]')].find(x=>x.getAttribute('aria-label')===focus);if(el){el.focus();if(typeof start==='number'&&typeof el.setSelectionRange==='function'&&el.type==='text')el.setSelectionRange(start,end)}}
+ const leftCol='<div class="ml-col ml-col-left">'+
+  '<div class="ml-group"><h3 class="ml-subheading">Your Leagues</h3>'+yourLeaguesHtml+'</div>'+
+  '<div class="ml-group"><h3 class="ml-subheading">Special Leagues</h3><div class="ml-list">'+mlItemBtn('special','content_creators','Content Creators')+'</div></div>'+
+  '<div class="ml-group"><h3 class="ml-subheading">General Leagues</h3><div class="ml-list">'+mlItemBtn('general','overall','Overall')+mlItemBtn('general','usa','USA')+'</div></div>'+
+ '</div>';
+ const rightCol='<div class="ml-col ml-col-right"><div class="ml-list">'+ML_RIGHT_ITEMS.map(([k,label])=>mlItemBtn('tier',k,label)).join('')+'</div></div>';
+ root.innerHTML='<div class="ml-panel"><div class="ml-heading"><h2>Mini-League Intelligence</h2></div><div class="ml-welcome-row"><span>Welcome <strong>'+esc(welcomeName)+'</strong></span></div><div class="ml-columns-layout">'+leftCol+rightCol+'</div></div>';
 }
-window.addEventListener('resize',mlFitTables);
-try{const saved=JSON.parse(localStorage.getItem('vortex_ml_columns')||'null');if(Array.isArray(saved))ML.columns=saved.filter(x=>ML_COLS.some(c=>c[0]===x))}catch(_){}
-setInterval(()=>{if(document.visibilityState==='visible'&&$('#minileague')?.classList.contains('active')&&ML.league&&!ML.busy&&Date.now()-ML.updated>55000)mlLoad()},60000);
 '''
 
 # Use the existing site glyphs consistently. Official FPL image URLs could not

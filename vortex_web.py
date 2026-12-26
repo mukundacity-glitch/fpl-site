@@ -24,6 +24,7 @@ import home_history
 import graphic_share
 import rival_tracker
 import mini_league
+import team_state
 import plan_pitch_controls
 import asyncio
 import site_competitions
@@ -732,6 +733,28 @@ def _web_html_bytes(local_jobs=False):
     return web_html(local_jobs=local_jobs).encode()
 
 
+def home_current_ft(data):
+    """Opening free transfers for the current active GW from published FPL history."""
+    gw = data.get("gw")
+    entry = data.get("entry") or {}
+    history = data.get("history") or {}
+    first = entry.get("started_event")
+    if type(gw) is not int or type(first) is not int or gw < first:
+        return None
+    if gw == first:
+        return 1
+    rows = list(history.get("current") or [])
+    chips = list(history.get("chips") or [])
+    pick_gw = data.get("pick_gw") if type(data.get("pick_gw")) is int else gw
+    eh = data.get("entry_history") or {}
+    if eh.get("event") == pick_gw and type(eh.get("event_transfers")) is int and type(eh.get("event_transfers_cost")) is int:
+        rows = [r for r in rows if r.get("event") != pick_gw] + [eh]
+        chips = [r for r in chips if r.get("event") != pick_gw]
+        if data.get("active_chip"):
+            chips.append({"event": pick_gw, "name": data["active_chip"]})
+    return team_state.free_transfers_at_deadline({"current": rows, "chips": chips}, gw, first)
+
+
 def home_next_ft(data):
     """Reuse the existing published-history estimator; never infer a private balance."""
     if not data.get("public_picks_available"):
@@ -1300,6 +1323,7 @@ def app(environ, start_response):
             response_body = _strip_player_scenarios(response_body)
         if method == "GET" and request.code == 200 and re.fullmatch(r"/api/manager/[1-9][0-9]{0,7}", path):
             data = json.loads(response_body)
+            data["home_current_ft"] = home_current_ft(data)
             data["home_next_ft"] = home_next_ft(data)
             response_body = json.dumps(data, ensure_ascii=False).encode()
         if method in ("GET", "HEAD") and request.code == 200 and _cache_key is not None:
