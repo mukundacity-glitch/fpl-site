@@ -40,7 +40,18 @@ jobs:
         run: python scripts/fetch_fpl_api.py
       - name: Refresh historical collection
         run: python scripts/update_data.py
+      - name: Get archived pre-deadline Vortex forecasts
+        uses: actions/checkout@v4
+        continue-on-error: true
+        with:
+          repository: mukundacity-glitch/MY-FPL-DATA
+          ref: main
+          path: forecast-source
+          sparse-checkout: forecast_archive/selected
+          persist-credentials: false
       - name: Evaluate prediction history
+        env:
+          VORTEX_SELECTED_ARCHIVE: forecast-source/forecast_archive/selected
         run: python scripts/collect_accuracy.py
       - name: Generate and validate fresh FDR
         env:

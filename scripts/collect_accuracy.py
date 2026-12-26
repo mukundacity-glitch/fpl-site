@@ -5,6 +5,9 @@ from __future__ import annotations
 import json
 import os
 import statistics
+from datetime import datetime, timezone
+from pathlib import Path
+from paired_accuracy import paired_scores
 from typing import Any
 
 from fpl_common import DATA, read_json, num
@@ -30,16 +33,20 @@ if not isinstance(bootstrap, dict) or not bootstrap.get("elements") or not boots
 
 events = bootstrap["events"]
 next_event = next((event for event in events if event.get("is_next")), None)
-if next_event:
+now = datetime.now(timezone.utc)
+year = int(events[0]['deadline_time'][:4])
+season = f"{year}-{(year+1)%100:02d}"
+archive = Path(os.environ.get("VORTEX_SELECTED_ARCHIVE", "forecast_archive/selected")) / season
+if next_event and now < datetime.fromisoformat(next_event['deadline_time'].replace('Z', '+00:00')):
     gw = int(next_event["id"])
     payload = {
         "gw": gw,
-        "generated": str(bootstrap.get("last_updated_data") or ""),
+        "generated": now.isoformat(),
         "source": "FPL ep_next",
         "players": {
             str(element["id"]): round(num(element.get("ep_next")), 3)
             for element in bootstrap["elements"]
-            if element.get("id") is not None
+            if element.get("id") is not None and num(element.get("ep_next"), None) is not None
         },
     }
     atomic_json(os.path.join(PREDICTION_DIR, f"GW{gw}.json"), payload)
@@ -79,6 +86,7 @@ for gw in sorted(finished):
     if not errors:
         continue
     by_gw[gw] = {
+        **by_gw.get(gw, {}),
         "gw": gw,
         "mae": round(sum(errors) / len(errors), 3),
         "median_abs_error": round(statistics.median(errors), 3),
@@ -87,6 +95,12 @@ for gw in sorted(finished):
         "mean_actual": round(sum(actual_values) / len(actual_values), 3),
         "source": str(prediction.get("source", "FPL ep_next")),
     }
+
+    event = next(e for e in events if e['id'] == gw)
+    try:
+        by_gw[gw].update(paired_scores(archive / f"gw{gw:02d}.json.gz", season, event, prediction, live))
+    except (OSError, ValueError, KeyError, TypeError, EOFError) as exc:
+        print(f"::warning::Skipped invalid Vortex archive for GW{gw} ({type(exc).__name__})")
 
 records = [by_gw[gw] for gw in sorted(by_gw)]
 atomic_json(ACCURACY_FILE, records, pretty=True)

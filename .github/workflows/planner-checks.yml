@@ -1,0 +1,21 @@
+name: Planner checks
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  planner:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r fpl_fdr/requirements.txt
+      - run: node --check ui_upgrade/optimize_tab.js
+      - run: python -m unittest discover -s tests -v
+      - run: python -m unittest discover -s fpl_fdr/tests -v
