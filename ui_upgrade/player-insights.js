@@ -200,8 +200,15 @@
     scheduleInsightsRender();
     try {
       const data = await api('/api/players?horizon=8', {timeout: 22000, retries: 0});
-      if (!data.players?.length) throw Error('Player forecasts unavailable.');
-      forecastRows = data.players;
+      const players = Array.isArray(data.players) ? data.players : [];
+      const hasForecast = players.some(player =>
+        player.weeks?.some(week => Number.isFinite(week.xpts) || Number.isFinite(week.xmins)));
+      if (!hasForecast) {
+        const reason = data.diagnostics?.[0]?.reason
+          || players.find(player => player.diagnostics?.length)?.diagnostics[0].reason;
+        throw Error(reason || 'Verified player forecasts are temporarily unavailable.');
+      }
+      forecastRows = players;
       forecastGameweek = data.gw;
       forecastStaleNote = data.stale_diagnostic?.reason || '';
       forecastLoadedAt = Date.now();

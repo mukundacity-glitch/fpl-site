@@ -44,9 +44,14 @@ const players = Array.from({ length: 800 }, (_, index) => ({
       }
       if (url.pathname === '/api/players' && url.searchParams.get('horizon') === '8') {
         forecastRequests.push(url.href);
-        return forecastRequests.length === 1
-          ? route.fulfill({ json: { players: [] } })
-          : route.fulfill({ json: { gw: 17, players } });
+        if (forecastRequests.length === 1) return route.fulfill({ json: { players: [] } });
+        if (forecastRequests.length === 2) {
+          return route.fulfill({ json: { players: [{
+            id: 1, weeks: [{ gw: 17, xpts: null, xmins: null }],
+            diagnostics: [{ reason: 'The forecast edition failed verification.' }],
+          }] } });
+        }
+        return route.fulfill({ json: { gw: 17, players } });
       }
       return route.fulfill({ status: 404, json: {} });
     });
@@ -76,15 +81,17 @@ const players = Array.from({ length: 800 }, (_, index) => ({
     await page.locator('#vxInsBtnPred').click();
     await page.locator('#vxFcRetry').waitFor();
     await page.locator('#vxFcRetry').click();
+    await page.getByText('The forecast edition failed verification.').waitFor();
+    await page.locator('#vxFcRetry').click();
     await page.locator('th').getByRole('button', { name: 'GW 24' }).waitFor();
     assert.equal(await page.locator('#vxForecastPanel tbody tr').count(), 25);
     await page.locator('#vxFcNext').click();
     await page.getByText('Page 2 of 32', { exact: true }).waitFor();
-    assert.equal(forecastRequests.length, 2);
+    assert.equal(forecastRequests.length, 3);
     await page.locator('[data-tab="pitch"]').click();
     await insightButton.click();
     await page.locator('#vxFcNext').waitFor();
-    assert.equal(forecastRequests.length, 2, 'Reopening uses the recent forecast result');
+    assert.equal(forecastRequests.length, 3, 'Reopening uses the recent forecast result');
     assert.equal(insightAssets, 2);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     await page.setViewportSize({ width: 1440, height: 900 });
