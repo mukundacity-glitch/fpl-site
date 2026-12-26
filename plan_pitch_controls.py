@@ -30,7 +30,7 @@ def apply(page):
     once('style="${vxPortraitStyle(p)}"', """style="${cls==='mp-photo'?'':vxPortraitStyle(p)}" """.strip())
     once(
         "${bench>=0?`<small class=\"mp-slot\">${bench===0?'GK':'B'+bench}</small>`:''}<div class=\"mp-portrait\">${imgTag(p,'mp-photo')}${badgeTag(p)}${p.id===w.cap||p.id===w.vice?`<span class=\"mp-arm\">${p.id===w.cap?'C':'V'}</span>`:''}<b class=\"mp-xp\">${mpFmt(mpXp(p,w.i))}</b></div><div class=\"mp-name\">${vxName(p)}</div>${mpFixture(p,w.i)}</button>`}",
-        "<div class=\"mp-portrait\">${badgeTag(p)}${vxStatusIcon(p,'is-card')}${p.id===w.cap||p.id===w.vice?`<span class=\"mp-arm ${p.id===w.cap?'is-cap':'is-vice'}\" title=\"${p.id===w.cap?'Captain':'Vice-Captain'}\">${p.id===w.cap?'C':'V'}</span>`:''}${imgTag(p,'mp-photo')}</div><div class=\"mp-name\">${vxName(p)}</div><div class=\"mp-card-xpts\">${mpFmt(mpProjected(p,w.gw))}</div>${mpCardForecasts(p,w)}</button>`}",
+        "<div class=\"mp-portrait\">${badgeTag(p)}${vxStatusIcon(p,'is-card')}${p.id===w.cap||p.id===w.vice?`<span class=\"mp-arm ${p.id===w.cap?'is-cap':'is-vice'}\" title=\"${p.id===w.cap?'Captain':'Vice-Captain'}\">${p.id===w.cap?'C':'V'}</span>`:''}${imgTag(p,'mp-photo')}</div><div class=\"mp-name\">${vxName(p)}</div>${mpCardForecasts(p,w)}</button>`}",
     )
     once(".mp-xp,.mp-arm{", ".mp-arm{")
     once(

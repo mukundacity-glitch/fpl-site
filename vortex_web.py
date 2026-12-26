@@ -719,7 +719,7 @@ function insXp(p,n){return horizonXP(p,n)}
         '<link rel="preconnect" href="https://fonts.googleapis.com">'
         '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
         '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap">'
-        '<link rel="stylesheet" href="/design-system.css?v=48">'
+        '<link rel="stylesheet" href="/design-system.css?v=49">'
         '<script src="/enhancements.js?v=38" defer></script>'
         '<script src="/optimize_tab.js?v=11" defer></script>'
     )
@@ -1143,8 +1143,22 @@ def app(environ, start_response):
             if not parts or not rival_tracker.valid_id(parts[0]):
                 return err(400, "Invalid manager.")
             try:
+                qs = parse_qs(query, keep_blank_values=True)
                 if len(parts) == 1:
                     result = asyncio.run(mini_league.directory(int(parts[0])))
+                elif len(parts) == 2 and parts[1] == "workspace":
+                    cat = (qs.get("category") or ["league"])[0]
+                    kind = (qs.get("kind") or ["classic"])[0]
+                    lid = (qs.get("id") or ["314"])[0]
+                    raw_page = (qs.get("page") or ["1"])[0]
+                    raw_gw = (qs.get("gw") or [""])[0]
+                    page_num = int(raw_page) if raw_page.isdigit() and 1 <= int(raw_page) <= mini_league.MAX_PAGE else 1
+                    req_gw = int(raw_gw) if raw_gw.isdigit() and 1 <= int(raw_gw) <= 38 else None
+                    result = asyncio.run(mini_league.workspace(int(parts[0]), cat, kind, lid, page=page_num, gw=req_gw))
+                elif len(parts) == 3 and parts[1] == "team" and rival_tracker.valid_id(parts[2]):
+                    raw_gw = (qs.get("gw") or [""])[0]
+                    req_gw = int(raw_gw) if raw_gw.isdigit() and 1 <= int(raw_gw) <= 38 else None
+                    result = asyncio.run(mini_league.single_team(int(parts[0]), int(parts[2]), gw=req_gw))
                 elif len(parts) == 5 and parts[1] in ("classic","h2h") and rival_tracker.valid_id(parts[2]) and all(p.isdigit() and len(p)<=7 for p in parts[3:]):
                     result = asyncio.run(mini_league.standings(int(parts[0]),parts[1],int(parts[2]),int(parts[3]),int(parts[4])))
                 else:

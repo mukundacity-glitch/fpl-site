@@ -10571,26 +10571,6 @@ html[data-theme="light"] #manualplan .mp-pitch .mp-person.mp-vacant strong {
   text-overflow: ellipsis !important;
 }
 
-#manualplan .mp-pitch .mp-person .mp-card-xpts {
-  position: static !important;
-  flex: 0 0 auto !important;
-  width: 100% !important;
-  box-sizing: border-box !important;
-  padding: 2px 2px 1.5px !important;
-  margin: 0 !important;
-  border: 0 !important;
-  border-radius: 0 !important;
-  background: #ffffff !important;
-  color: #0f172a !important;
-  font-family: inherit !important;
-  font-size: 16px !important;
-  font-weight: 900 !important;
-  line-height: 1.06 !important;
-  letter-spacing: -0.02em !important;
-  font-variant-numeric: tabular-nums !important;
-  text-align: center !important;
-}
-
 #manualplan .mp-pitch .mp-cardforecasts {
   flex: 0 0 auto !important;
   display: grid !important;
@@ -10992,12 +10972,6 @@ html[data-theme="light"] #manualplan .mp-pitch .mp-bench {
     font-size: 10px !important;
     font-weight: 800 !important;
     padding: 2px 2px 1.5px !important;
-  }
-
-  #manualplan .mp-pitch .mp-person .mp-card-xpts {
-    font-size: 14.5px !important;
-    font-weight: 900 !important;
-    padding: 1.5px 2px 1px !important;
   }
 
   #manualplan .mp-pitch .mp-fdrbox {
@@ -16306,14 +16280,14 @@ html[data-theme="light"] #manualplan .vx-mp-headrow {
   }
 
   #manualplan .mp-shell {
-    --mp-portrait-h: clamp(44px, calc((100dvh - 510px) / 5.15), 82px);
-    --mp-bench-portrait-h: clamp(38px, calc((100dvh - 510px) / 5.7), 72px);
+    --mp-portrait-h: clamp(46px, calc((100dvh - 455px) / 5.4), 76px);
+    --mp-bench-portrait-h: clamp(40px, calc((100dvh - 455px) / 6.0), 66px);
     display: flex !important;
     flex-direction: column !important;
     height: auto !important;
     min-height: calc(100dvh - 67px) !important;
     gap: 5px !important;
-    padding-bottom: 4px !important;
+    padding-bottom: 6px !important;
     max-width: 100% !important;
   }
 
@@ -16400,17 +16374,17 @@ html[data-theme="light"] #manualplan .vx-mp-headrow {
   }
 
   #manualplan .mp-grid {
-    flex: 1 1 auto !important;
+    flex: 0 0 auto !important;
     min-height: 0 !important;
     height: auto !important;
     grid-template-columns: minmax(0, 1.04fr) minmax(0, 0.96fr) !important;
     gap: 10px !important;
-    align-items: stretch !important;
+    align-items: start !important;
   }
 
   #manualplan .mp-main {
-    align-self: stretch !important;
-    height: 100% !important;
+    align-self: start !important;
+    height: auto !important;
     min-height: 0 !important;
     display: flex !important;
     flex-direction: column !important;
@@ -16499,22 +16473,24 @@ html[data-theme="light"] #manualplan .vx-mp-headrow {
 
   #manualplan .mp-pitch,
   html[data-theme="light"] #manualplan .mp-pitch {
-    flex: 1 1 0 !important;
+    flex: 0 0 auto !important;
     min-height: 0 !important;
-    height: 100% !important;
+    height: auto !important;
     max-width: none !important;
     margin: 0 !important;
-    border-radius: 0 !important;
+    border-radius: 0 0 13px 13px !important;
     box-shadow: none !important;
     display: flex !important;
     flex-direction: column !important;
+    overflow: hidden !important;
   }
 
   #manualplan .mp-field,
   html[data-theme="light"] #manualplan .mp-field {
-    flex: 1 1 0 !important;
+    flex: 0 0 auto !important;
+    height: auto !important;
     min-height: 0 !important;
-    padding: clamp(3px, 0.4dvh, 7px) 8px !important;
+    padding: clamp(8px, 1dvh, 14px) 8px !important;
     display: flex !important;
     flex-direction: column !important;
     justify-content: flex-start !important;
@@ -16522,12 +16498,12 @@ html[data-theme="light"] #manualplan .vx-mp-headrow {
   }
 
   #manualplan .mp-field .mp-lines {
-    flex: 1 1 auto !important;
-    margin: auto 0 !important;
+    flex: 0 0 auto !important;
+    margin: 0 !important;
     display: flex !important;
     flex-direction: column !important;
-    justify-content: space-evenly !important;
-    gap: clamp(2px, 0.4dvh, 6px) !important;
+    justify-content: flex-start !important;
+    gap: clamp(6px, 0.85dvh, 11px) !important;
   }
 
   #manualplan .mp-field .mp-line {
@@ -16592,25 +16568,18 @@ html[data-theme="light"] #manualplan .vx-mp-headrow {
     padding: 3px 3px 2px !important;
   }
 
-  #manualplan .mp-pitch .mp-person .mp-card-xpts {
-    font-size: clamp(13.5px, 1.12vw, 16px) !important;
-    font-weight: 900 !important;
-    line-height: 1.06 !important;
-    padding: 2px 2px 1px !important;
-  }
-
   #manualplan .mp-pitch .mp-cardforecasts {
-    padding: 2px 1px 0 !important;
+    padding: 3px 1px 0 !important;
     gap: 2px !important;
   }
 
   #manualplan .mp-pitch .mp-gwcell {
-    gap: 1.5px !important;
+    gap: 2px !important;
   }
 
   #manualplan .mp-pitch .mp-fdrbox {
     padding: 2px 1px !important;
-    font-size: clamp(7.8px, 0.68vw, 9.2px) !important;
+    font-size: clamp(7.6px, 0.66vw, 9.2px) !important;
     font-weight: 850 !important;
     line-height: 1.12 !important;
     border-radius: 3.5px !important;
@@ -16618,8 +16587,8 @@ html[data-theme="light"] #manualplan .vx-mp-headrow {
   }
 
   #manualplan .mp-pitch .mp-gwxp {
-    padding: 1.5px 0 !important;
-    font-size: clamp(9px, 0.78vw, 10.5px) !important;
+    padding: 2px 0 !important;
+    font-size: clamp(9.5px, 0.8vw, 11px) !important;
     font-weight: 850 !important;
     line-height: 1.12 !important;
     border-radius: 3px !important;
@@ -16628,7 +16597,7 @@ html[data-theme="light"] #manualplan .vx-mp-headrow {
   #manualplan .mp-pitch .mp-bench,
   html[data-theme="light"] #manualplan .mp-pitch .mp-bench {
     flex: 0 0 auto !important;
-    padding: 5px 8px 6px !important;
+    padding: 6px 8px 8px !important;
   }
 
   #manualplan .mp-pitch .mp-bench h3,
@@ -16687,9 +16656,9 @@ html[data-theme="light"] #manualplan .vx-mp-headrow {
 
 @media (min-width: 1021px) and (max-height: 830px) {
   #manualplan .mp-shell {
-    --mp-portrait-h: clamp(36px, calc((100dvh - 495px) / 5.15), 60px);
-    --mp-bench-portrait-h: clamp(32px, calc((100dvh - 495px) / 5.7), 54px);
-    gap: 3px !important;
+    --mp-portrait-h: clamp(40px, calc((100dvh - 435px) / 5.5), 60px);
+    --mp-bench-portrait-h: clamp(36px, calc((100dvh - 435px) / 6.0), 54px);
+    gap: 4px !important;
   }
 
   #manualplan .mp-topbar {
