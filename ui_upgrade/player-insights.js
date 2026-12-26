@@ -1364,8 +1364,9 @@
     }
     const snapshotWeek = insightsStatsState.advData?.max_gw;
     const advancedNote = snapshotWeek ? `<span class="vx-ins-note">Advanced stats through GW${esc(snapshotWeek)}</span>` : '';
+    const fixtureNote = state.teamMatrix?.stale_diagnostic?.reason;
     const metaSlot = wrap.querySelector('#vxInsMetaSlot');
-    if (metaSlot) metaSlot.innerHTML = `${minsChipHtml}${attackNoteHtml}${advancedNote}${statsError ? `<span role="status">${esc(statsError)}</span>` : ''}`;
+    if (metaSlot) metaSlot.innerHTML = `${minsChipHtml}${attackNoteHtml}${advancedNote}${fixtureNote ? `<span role="status">${esc(fixtureNote)}</span>` : ''}${statsError ? `<span role="status">${esc(statsError)}</span>` : ''}`;
 
     const theadEl = wrap.querySelector('#vxInsThead');
     const tbodyEl = wrap.querySelector('#vxInsTbody');

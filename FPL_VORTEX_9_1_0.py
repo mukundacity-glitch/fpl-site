@@ -1779,7 +1779,9 @@ async def team_matrix(horizon: int = 10, *, plan_season: bool = False):
         })
     teams.sort(key=lambda t: (float(t.get("avg_fdr") or 9.99), str(t.get("short_name") or "")))
     return {"gw":gw,"horizon":horizon,"teams":teams,"source":SOURCE_NAME,
-            "source_ref":edition.source_ref if edition else None,"forecast_at":edition.calculated_at if edition else None}
+            "source_ref":edition.source_ref if edition else None,"forecast_at":edition.calculated_at if edition else None,
+            "stale":bool(edition and getattr(edition, "stale", False)),
+            "stale_diagnostic":getattr(edition, "stale_diagnostic", None)}
 
 async def model_feed_status():
     boot,fx=await asyncio.gather(bootstrap(),fixtures())
