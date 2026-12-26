@@ -20966,7 +20966,7 @@ html:not([data-theme="light"]) :is(
   #planner .tp90Hero h2,
   #planner .tpRun h2,
   #rivals h2,
-  #minileague h2,
+  #minileague h2:not(.ml-ws-title),
   .vx-compact-top h2,
   .vx-videos-title
 ):not(#teamMatrix *):not(#vxInsightsFdr *):not(.matrix *):not(.vortex-fdr *):not(.fdrStrip *):not([class*="fdr" i]:not(.vx-top-fdr-title)) {
@@ -21118,7 +21118,7 @@ html[data-theme="light"] :is(
   #planner .tp90Hero h2,
   #planner .tpRun h2,
   #rivals h2,
-  #minileague h2,
+  #minileague h2:not(.ml-ws-title),
   .vx-compact-top h2,
   .vx-videos-title
 ):not(#teamMatrix *):not(#vxInsightsFdr *):not(.matrix *):not(.vortex-fdr *):not(.fdrStrip *):not([class*="fdr" i]:not(.vx-top-fdr-title)) {
@@ -21192,7 +21192,7 @@ html[data-theme="light"] :is(
     #planner .tp90Hero h2,
     #planner .tpRun h2,
     #rivals h2,
-    #minileague h2,
+    #minileague h2:not(.ml-ws-title),
     .vx-compact-top h2,
     .vx-videos-title
   ):not(#teamMatrix *):not(#vxInsightsFdr *):not(.matrix *):not(.vortex-fdr *):not(.fdrStrip *):not([class*="fdr" i]:not(.vx-top-fdr-title)) {
@@ -25554,3 +25554,49 @@ html[data-theme="light"] #minileague#minileague#minileague#minileague .ml-panel.
   border-color: #cbd5e1 !important;
   color: #0f172a !important;
 }
+
+#minileague#minileague#minileague#minileague .ml-panel:not(.ml-landing) {
+  padding: 7px 10px !important;
+  margin: 4px 0 !important;
+}
+
+#minileague#minileague#minileague#minileague .ml-ws-title,
+html[data-theme="light"] #minileague#minileague#minileague#minileague .ml-ws-title {
+  background: transparent !important;
+  border: 0 !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  min-height: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  text-transform: none !important;
+  letter-spacing: -0.015em !important;
+  font-size: clamp(16px, 1.4vw, 20px) !important;
+  font-weight: 900 !important;
+  line-height: 1.15 !important;
+  color: var(--vx-text) !important;
+  -webkit-text-fill-color: var(--vx-text) !important;
+}
+
+#minileague#minileague#minileague#minileague .ml-ws-select.ml-ws-league-select.is-selected,
+html[data-theme="light"] #minileague#minileague#minileague#minileague .ml-ws-select.ml-ws-league-select.is-selected {
+  background: linear-gradient(135deg, #059669 0%, #0284c7 100%) !important;
+  border: 1px solid rgba(125, 211, 252, 0.5) !important;
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+  font-weight: 800 !important;
+  box-shadow: 0 4px 12px rgba(2, 132, 199, 0.25) !important;
+}
+
+#minileague#minileague#minileague#minileague .ml-ws-select.ml-ws-league-select.is-selected option,
+#minileague#minileague#minileague#minileague .ml-ws-select.ml-ws-league-select.is-selected optgroup {
+  background: #0f172a !important;
+  color: #f8fafc !important;
+}
+
+html[data-theme="light"] #minileague#minileague#minileague#minileague .ml-ws-select.ml-ws-league-select.is-selected option,
+html[data-theme="light"] #minileague#minileague#minileague#minileague .ml-ws-select.ml-ws-league-select.is-selected optgroup {
+  background: #ffffff !important;
+  color: #0f172a !important;
+}
+
