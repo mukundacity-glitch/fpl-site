@@ -5451,12 +5451,24 @@
               <tbody>${rowsHtml}</tbody>
             </table>
           </div>
-
-          <div class="vx-mp-footrow">
-            <button type="button" id="vxMpAllPlayers" class="vx-mp-allplayers-tab">All Players</button>
-          </div>
         </div>
       `;
+
+      const planRoot = document.getElementById('manualplan');
+      const shellEl = planRoot?.querySelector('.mp-shell');
+      if (planRoot && shellEl) {
+        let bottomRow = planRoot.querySelector('#vxMpBottomRow');
+        if (!bottomRow) {
+          bottomRow = document.createElement('div');
+          bottomRow.id = 'vxMpBottomRow';
+          bottomRow.className = 'vx-mp-bottomrow';
+          shellEl.insertAdjacentElement('afterend', bottomRow);
+        }
+        bottomRow.innerHTML = `<button type="button" id="vxMpAllPlayers" class="vx-mp-allplayers-tab">All Players →</button>`;
+        bottomRow.querySelector('#vxMpAllPlayers')?.addEventListener('click', () => {
+          activateTab('players');
+        });
+      }
 
       const nextSearch = marketEl.querySelector('#vxMpSearch');
       if (hadSearchFocus && nextSearch) {
@@ -5541,10 +5553,6 @@
       marketEl.querySelector('#vxMpMode')?.addEventListener('change', (e) => {
         ui.mode = e.target.value;
         renderUpgradedMarket();
-      });
-
-      marketEl.querySelector('#vxMpAllPlayers')?.addEventListener('click', () => {
-        activateTab('players');
       });
 
       marketEl.querySelectorAll('[data-vx-mp-sort]').forEach(btn => {
