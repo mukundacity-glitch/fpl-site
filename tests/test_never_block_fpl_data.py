@@ -171,5 +171,61 @@ class StaleEditionSolveTests(unittest.TestCase):
         self.assertEqual(healthy["xpts"], self.fixture.edition.project(available["id"], 16)["xpts"])
 
 
+class ColdWorkerRecoveryTests(unittest.TestCase):
+    def test_reads_and_revalidates_known_good_edition_for_both_consumers(self):
+        import vortex_math_bridge as bridge
+        from types import SimpleNamespace
+
+        now = datetime(2026, 12, 26, tzinfo=timezone.utc)
+        bootstrap = {"events": [{"id": 17, "deadline_time": "2026-12-26T15:00:00Z"}], "elements": []}
+        inputs = {"source_ref": bridge.GW17_RECOVERY_REF, "forecast": b"captured"}
+        for kind, reader, opener, state_prefix in (
+            ("team", bridge.current_team_edition, "open_team_edition", "LAST_GOOD_TEAM"),
+            ("candidate", bridge.current_candidate, "open_candidate", "LAST_GOOD_CANDIDATE"),
+        ):
+            with self.subTest(kind=kind), \
+                 patch.object(bridge, state_prefix, None), \
+                 patch.object(bridge, state_prefix + "_INPUTS", None), \
+                 patch.object(bridge, "load_last_good", return_value=None), \
+                 patch.object(bridge, "fetch_inputs", side_effect=bridge.EditionUnavailable("failed current release")), \
+                 patch.object(bridge, "fetch_inputs_at", return_value=inputs) as recovery, \
+                 patch.object(bridge, opener, return_value=SimpleNamespace(source_ref=inputs["source_ref"])) as verify, \
+                 patch.object(bridge, "persist_last_good") as persist, \
+                 patch.object(bridge, "_attach_published"):
+                edition = reader(bootstrap, [], now=now)
+                recovery.assert_called_once_with(inputs["source_ref"], include_archive=kind == "candidate")
+                verify.assert_called_once_with(**inputs, bootstrap=bootstrap, fixtures=[], now=now)
+                persist.assert_called_once_with(kind, inputs)
+                self.assertTrue(edition.stale)
+                self.assertEqual(edition.stale_diagnostic["code"], "STALE_EDITION")
+
+    def test_gw17_recovery_has_no_effect_on_a_later_cold_worker(self):
+        import vortex_math_bridge as bridge
+
+        now = datetime(2026, 12, 28, tzinfo=timezone.utc)
+        bootstrap = {"events": [{"id": 18, "deadline_time": "2026-12-29T15:00:00Z"}]}
+        with patch.object(bridge, "fetch_inputs_at") as recovery:
+            self.assertEqual(list(bridge._recovery_inputs("team", None, bootstrap, now)), [])
+            recovery.assert_not_called()
+
+
+class CompactPlayerForecastTests(unittest.IsolatedAsyncioTestCase):
+    async def test_insights_payload_preserves_values_and_omits_model_details(self):
+        from unittest.mock import AsyncMock
+
+        week = dict(gw=17, xpts=3.14, xmins=45.0, coverage="complete",
+                    fixtures=[dict(opp_short="ARS", home=True, fdr=2.125, model_trace="extra")])
+        rows = [dict(id=1, name="Fixture Player", weeks=[week], unrelated_stat=9)]
+        with patch.object(app, "build_pool", AsyncMock(return_value=(rows, {}, {}, 17))):
+            compact = await app.player_database(8, compact=True)
+            full = await app.player_database(8)
+        self.assertEqual(compact["players"], [
+            dict(id=1, name="Fixture Player", weeks=[dict(
+                gw=17, xpts=3.14, xmins=45.0, coverage="complete",
+                fixtures=[dict(opp_short="ARS", home=True, fdr=2.125)])]),
+        ])
+        self.assertEqual(full["players"], rows)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -10,6 +10,7 @@ from copy import deepcopy
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 import gzip
+from functools import lru_cache
 from hashlib import sha256
 from importlib.util import find_spec
 from io import BytesIO
@@ -51,6 +52,9 @@ FORECAST = 'exports/metrics_current/current-predictions.json.gz'
 FORECAST_RECEIPT = 'exports/metrics_current/receipt.json'
 SCENARIOS = 'exports/metrics_current/scenarios.json'
 SCENARIO_SCHEMA = 'fpl_data_scenarios_v1'
+# Last verified GW17 publication. Cold workers can use it while the live export
+# is incompatible. Always pass it through the regular identity and receipt checks.
+GW17_RECOVERY_REF = 'd95e0ad9ff3d054f5bf0be97d4ac0d36d6dc1372'
 
 
 class EditionUnavailable(RuntimeError):
@@ -145,6 +149,10 @@ def _json(raw, limit):
 
 
 def _decompressed(raw, limit):
+    # An oversized gzip trailer can reject a known-too-large member without
+    # allocating the full buffer. The bounded read still enforces the limit.
+    if len(raw) >= 18 and raw[:3] == b'\x1f\x8b\x08' and int.from_bytes(raw[-4:], 'little') > limit:
+        raise ValueError('Decoded input exceeds declared byte limit')
     with gzip.GzipFile(fileobj=BytesIO(raw)) as f:
         decoded = f.read(limit + 1)
     if len(decoded) > limit:
@@ -212,16 +220,22 @@ def published_player_rows(forecast):
             out[row['player_id'], row['gameweek']] = row
     return out
 
+@lru_cache(maxsize=8)
+def _immutable_blob(url, limit):
+    return _get(url, limit)
+
+
 def fetch_inputs_at(sha, fetch=_get, *, include_archive=True):
     """Fetch one immutable hub commit."""
     if not re.fullmatch(r'[0-9a-f]{40}', sha or ''):
         raise ValueError('Invalid canonical Git ref')
     base = 'https://raw.githubusercontent.com/' + REPOSITORY + '/' + sha + '/'
-    result = dict(source_ref=sha, forecast=fetch(base+FORECAST, 20_000_000),
-                  forecast_receipt=_json(fetch(base+FORECAST_RECEIPT, 128_000), 128_000))
+    read = _immutable_blob if fetch is _get else fetch
+    result = dict(source_ref=sha, forecast=read(base+FORECAST, 20_000_000),
+                  forecast_receipt=_json(read(base+FORECAST_RECEIPT, 128_000), 128_000))
     if include_archive and not result['forecast_receipt'].get('planning_history'):
-        result.update(archive=fetch(base+ARCHIVE, 8_000_000),
-                      archive_receipt=_json(fetch(base+ARCHIVE_RECEIPT, 128_000), 128_000))
+        result.update(archive=read(base+ARCHIVE, 8_000_000),
+                      archive_receipt=_json(read(base+ARCHIVE_RECEIPT, 128_000), 128_000))
     return result
 
 
@@ -232,6 +246,18 @@ def fetch_inputs(fetch=_get, *, include_archive=True):
     if ref['ref'] != 'refs/heads/main' or ref['object']['type'] != 'commit' or not re.fullmatch(r'[0-9a-f]{40}', sha):
         raise ValueError('Invalid canonical Git ref')
     return fetch_inputs_at(sha, fetch, include_archive=include_archive)
+
+
+def _recovery_inputs(kind, cached, bootstrap, now):
+    if cached is not None:
+        yield cached
+    if (cached or {}).get('source_ref') == GW17_RECOVERY_REF:
+        return
+    if deadline_gameweek(bootstrap.get('events', ()), now=now) == 17:
+        try:
+            yield fetch_inputs_at(GW17_RECOVERY_REF, include_archive=kind == 'candidate')
+        except (OSError, KeyError, ValueError, TypeError):
+            return
 
 
 def _cache_root(kind):
@@ -409,12 +435,14 @@ def current_team_edition(bootstrap, fixtures, *, now=None):
     except (OSError, KeyError, ValueError, TypeError, OverflowError, ImportError, EditionUnavailable) as exc:
         errors.append(exc)
     cached = LAST_GOOD_TEAM_INPUTS or load_last_good('team')
-    if cached is not None:
+    for inputs in _recovery_inputs('team', cached, bootstrap, now):
         try:
-            edition = open_team_edition(**cached, bootstrap=bootstrap, fixtures=fixtures, now=now)
+            edition = open_team_edition(**inputs, bootstrap=bootstrap, fixtures=fixtures, now=now)
             LAST_GOOD_TEAM = edition
-            LAST_GOOD_TEAM_INPUTS = cached
-            return _retain_team(edition, reason='A refresh failed. The last verified FPL Data team edition is retained with an explicit stale diagnostic.')
+            LAST_GOOD_TEAM_INPUTS = inputs
+            if inputs is not cached:
+                persist_last_good('team', inputs)
+            return _retain_team(edition, reason='Using the last verified FPL Data team edition while the current export is unavailable.')
         except (OSError, KeyError, ValueError, TypeError, OverflowError, ImportError, EditionUnavailable) as exc:
             errors.append(exc)
     if LAST_GOOD_TEAM is not None:
@@ -788,13 +816,15 @@ def current_candidate(bootstrap, fixtures, *, now=None):
     except (OSError, KeyError, ValueError, TypeError, OverflowError, ImportError, EditionUnavailable) as exc:
         errors.append(exc)
     cached = LAST_GOOD_CANDIDATE_INPUTS or load_last_good('candidate')
-    if cached is not None:
+    for inputs in _recovery_inputs('candidate', cached, bootstrap, now):
         try:
-            edition = open_candidate(**cached,bootstrap=bootstrap,fixtures=fixtures,now=now)
-            _attach_published(edition, cached)
+            edition = open_candidate(**inputs, bootstrap=bootstrap, fixtures=fixtures, now=now)
+            _attach_published(edition, inputs)
             LAST_GOOD_CANDIDATE = edition
-            LAST_GOOD_CANDIDATE_INPUTS = cached
-            return _retain_candidate(edition, bootstrap, reason='A refresh failed. The last verified FPL Data edition is retained with an explicit stale diagnostic.')
+            LAST_GOOD_CANDIDATE_INPUTS = inputs
+            if inputs is not cached:
+                persist_last_good('candidate', inputs)
+            return _retain_candidate(edition, bootstrap, reason='Using the last verified FPL Data edition while the current export is unavailable.')
         except (OSError, KeyError, ValueError, TypeError, OverflowError, ImportError, EditionUnavailable) as exc:
             errors.append(exc)
     if LAST_GOOD_CANDIDATE is not None:

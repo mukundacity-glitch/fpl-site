@@ -7,9 +7,10 @@ from vortex_math_bridge import SOURCE_NAME
 CHIP_IMAGE_NAMES = ("WC", "BB", "TC", "FH")
 
 
-def home_chip_images():
-    """Stable same-origin URLs for the original VORTEX chip artwork."""
-    return {code: "/assets/chips/" + code + ".png" for code in CHIP_IMAGE_NAMES}
+def home_chip_images(*, display=False):
+    """Stable same-origin URLs for the VORTEX chip artwork."""
+    suffix = "-display.png" if display else ".png"
+    return {code: f"/assets/chips/{code}{suffix}" for code in CHIP_IMAGE_NAMES}
 
 RENDER_PAIRS = [
   [
@@ -198,7 +199,7 @@ function vxHomeChipBar(g){
  const labels={used:'Used',unused:'Unused',unknown:'Unknown'},cutoff=vxHomeChipCutoff(g);
  return '<div class="chipbar homeChipbar vxHomeChipStrip" role="group" aria-label="Chip history for gameweek '+Number(g)+'">'+['WC','BB','TC','FH'].map(c=>{
   const status=vxHomeChipStatus(c,cutoff),url=VX_CHIP_IMAGES[c],label=labels[status],event=vxHomeChipTarget(c,g),tip=c+' · '+label+(event?' · View GW'+event:'');
-  return '<button type="button" class="homeChip '+status+'" data-chip="'+c+'" data-chip-status="'+status+'" title="'+tip+'" aria-label="'+tip+'"'+(event?' data-chip-gw="'+event+'" onclick="vxHomeChipJump(this.dataset.chip)"':' disabled')+'><img class="vxHomeChipImage" src="'+url+'" alt="'+c+'" width="1254" height="1254" decoding="async"><small>'+label+'</small></button>'
+  return '<button type="button" class="homeChip '+status+'" data-chip="'+c+'" data-chip-status="'+status+'" title="'+tip+'" aria-label="'+tip+'"'+(event?' data-chip-gw="'+event+'" onclick="vxHomeChipJump(this.dataset.chip)"':' disabled')+'><img class="vxHomeChipImage" src="'+url+'" alt="'+c+'" width="144" height="144" decoding="async"><small>'+label+'</small></button>'
  }).join('')+'</div>';
 }
 
@@ -1175,7 +1176,7 @@ def apply(page):
     if page.count(sync_anchor) != 1:
         raise RuntimeError("Home FT sync anchor changed")
     page = page.replace(sync_anchor, "state.history=d.history||state.history;state.homeFt=d.public_picks_available?{manager:String(mid),gw:Number(d.gw),value:d.home_next_ft}:null;state.homeChipHistory=Array.isArray(d.history?.chips)?{manager:String(mid),chips:d.history.chips,active:d.active_chip||'',gw:Number(d.gw)}:null;state.homeHit=", 1)
-    home_constants = ("const VX_CHIP_IMAGES=" + json.dumps(home_chip_images()) + ";\n"
+    home_constants = ("const VX_CHIP_IMAGES=" + json.dumps(home_chip_images(display=True)) + ";\n"
                       "const VX_ROTATION_SOURCE=" + json.dumps(SOURCE_NAME) + ";\n")
     page = _patch(page, "function renderPitchInner(){", RENDER_PAIRS, home_constants + JS + DASH_JS)
     page = _patch(page, "function pcard(p,benchIndex=-1){", CARD_PAIRS)

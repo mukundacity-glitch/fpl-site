@@ -52,7 +52,7 @@ const {execFileSync}=require('node:child_process');
        teams:marketTeams}});
    }
    if(url.pathname==='/api/raw/fixtures')return route.fulfill({json:[{id:1,event:15,team_h:1,team_a:2,kickoff_time:'2026-12-15T20:00:00Z',started:true,finished:true,team_h_score:2,team_a_score:1}]});
-   if(/^\/assets\/chips\/(WC|BB|TC|FH)\.png$/.test(url.pathname))return route.fulfill({path:'.'+url.pathname,contentType:'image/png'});
+   if(/^\/assets\/chips\/(WC|BB|TC|FH)(?:-display)?\.png$/.test(url.pathname))return route.fulfill({path:'.'+url.pathname,contentType:'image/png'});
    if(url.pathname==='/1.png')return route.fulfill({path:'1.png',contentType:'image/png'});
    if(url.pathname==='/')return route.fulfill({body:html,contentType:'text/html'});
    if(url.pathname==='/silhouette.svg')return route.fulfill({body:'<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect width="20" height="20" fill="#336699"/></svg>',contentType:'image/svg+xml'});
@@ -103,7 +103,7 @@ const {execFileSync}=require('node:child_process');
   assert(await community.evaluate(e=>e.parentElement.tagName==='MAIN'&&e===e.parentElement.lastElementChild));
   assert(await page.locator('#pitch').evaluate(e=>!e.textContent.includes('Actual official FPL statistics. AVG = earlier played gameweeks')));
 
-  assert.deepEqual(await page.locator('#tabsBottom [data-tab]').evaluateAll(es=>es.map(e=>e.dataset.tab)),['pitch','fixtureinsights','manualplan','rivals','players','planner']);
+  assert.deepEqual(await page.locator('#tabsBottom [data-tab]').evaluateAll(es=>es.map(e=>e.dataset.tab)),['pitch','fixtureinsights','manualplan','rivals','playerinsights','planner']);
   assert.equal(await page.locator('#moreMenu [data-tab=rivals]').count(),0);
   await page.locator('#tabsBottom [data-tab=rivals]').click();
   assert.equal(await page.locator('.mp-top-title').isVisible(),false);
@@ -916,7 +916,7 @@ const {execFileSync}=require('node:child_process');
   const chipImages=page.locator('#pitch .vxHomeChipStrip img');
   assert.equal(await chipImages.count(),4);
   assert.deepEqual(await chipImages.evaluateAll(imgs=>imgs.map(i=>i.getAttribute('alt'))),['WC','BB','TC','FH']);
-  await page.waitForFunction(()=>[...document.querySelectorAll('#pitch .vxHomeChipStrip img')].every(i=>i.complete&&i.naturalWidth===1254&&i.naturalHeight===1254));
+  await page.waitForFunction(()=>[...document.querySelectorAll('#pitch .vxHomeChipStrip img')].every(i=>i.complete&&i.naturalWidth===144&&i.naturalHeight===144));
   assert.equal(await page.locator('#pitch .vxHomeChipCode').count(),0);
   for(const theme of ['light','dark']){
     await page.evaluate(t=>document.documentElement.dataset.theme=t,theme);

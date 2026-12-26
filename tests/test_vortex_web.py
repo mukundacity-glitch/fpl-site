@@ -1,3 +1,4 @@
+import gzip
 import io
 import json
 import os
@@ -14,10 +15,10 @@ from vortex_web import app
 class PreviewTests(unittest.TestCase):
     password = "unit-test-only-password-123456"
 
-    def request(self, path="/", method="GET", authenticated=True, configured=True, payload=None, origin=None, platform=None, query=""):
+    def request(self, path="/", method="GET", authenticated=True, configured=True, payload=None, origin=None, platform=None, query="", accept_encoding=""):
         env = {}
         setup_testing_defaults(env)
-        env.update(PATH_INFO=path, QUERY_STRING=query, REQUEST_METHOD=method, **{'wsgi.input': io.BytesIO()})
+        env.update(PATH_INFO=path, QUERY_STRING=query, REQUEST_METHOD=method, HTTP_ACCEPT_ENCODING=accept_encoding, **{'wsgi.input': io.BytesIO()})
         if authenticated:
             env["HTTP_AUTHORIZATION"] = "Basic " + b64encode(("vortex:" + self.password).encode()).decode()
         if payload is not None:
@@ -39,6 +40,22 @@ class PreviewTests(unittest.TestCase):
         result = self.request(authenticated=False)
         self.assertEqual(result["status"], 401)
         self.assertIn("WWW-Authenticate", result["headers"])
+
+    def test_insights_assets_and_snapshot_do_not_use_analysis_slots(self):
+        import vortex_web
+
+        with patch.object(vortex_web, "_slots") as slots, \
+             patch.dict(vortex_web.vortex.CACHE, {"bootstrap-static/": (0, {})}):
+            result = self.request("/player-insights.js", accept_encoding="gzip")
+            self.assertEqual(result["status"], 200)
+            self.assertEqual(result["headers"]["Content-Encoding"], "gzip")
+            self.assertIn(b"vxSyncPlayerInsights", gzip.decompress(result["body"]))
+            self.assertLess(len(result["body"]), 20_000)
+            snapshot = self.request("/api/player-advanced-stats")
+            self.assertEqual(snapshot["status"], 200)
+            self.assertGreaterEqual(len(json.loads(snapshot["body"])["players"]), 500)
+            self.assertEqual(self.request("/api/player-advanced-stats", authenticated=False)["status"], 401)
+            slots.acquire.assert_not_called()
 
     def test_pitch_fixtures_route_is_small_fresh_and_independent_of_analysis_queue(self):
         import vortex_web
@@ -257,6 +274,7 @@ const api=async()=>{calls++;return new Promise(r=>{release=r})};
             self.skipTest("Node.js is needed for browser startup regression")
         page = web_html()
         start = next(line for line in page.splitlines() if line.startswith("async function init(){"))
+        catalog_loader = page.split("let vxCatalogRequest=null;", 1)[1].split("let vxInsightsAssets=null;", 1)[0]
         harness = """
 const assert = require('node:assert/strict');
 let calls=[];
@@ -273,7 +291,7 @@ const loadDraft=async()=>{calls.push('draft');throw Error('draft')};
 const applyDuePlannerPlan=async()=>{};
 const refreshLive=async()=>{},ensureTeamMatrix=async()=>{},ensurePlayerDb=async()=>{};
 const $=()=>({textContent:'',classList:{add:()=>{}}});
-""" + start + """
+""" + "let vxCatalogRequest=null;" + catalog_loader + start + """
 init().then(()=>{assert.deepEqual(calls,['fixtures','manager','catalog']);assert.equal(state.managerId,'12345');assert.equal(state.squad.length,1)}).catch(e=>{console.error(e);process.exitCode=1});
 """
         run = subprocess.run(["node", "-e", harness], capture_output=True, text=True, timeout=10)
@@ -338,7 +356,7 @@ init().then(()=>{assert.deepEqual(calls,['fixtures','manager','catalog']);assert
         self.assertNotIn('class="vxBrandPurpose"', page)
         self.assertIn('function rvVs(a,b)', page)
         self.assertNotIn('<h1 class="wordmark">FPL VORTEX</h1>', page)
-        self.assertIn('class="brandLogo" src="/1.png" alt="FPL VORTEX" width="2172" height="724"', page)
+        self.assertIn('class="brandLogo" src="/1.png" alt="FPL VORTEX" width="675" height="225"', page)
 
     def test_compact_home_toolbar_and_chips(self):
         from vortex_web import web_html
@@ -605,7 +623,7 @@ const api=async()=>{throw Error('feed unavailable')};
         self.assertEqual(result["status"], 200)
         self.assertTrue(result["body"].startswith(b"\x89PNG"))
         self.assertEqual(result["body"], self.request("/1.png")["body"])
-        self.assertEqual(len(result["body"]), 1794600)
+        self.assertLess(len(result["body"]), 250_000)
 
     def test_original_chip_artwork(self):
         from hashlib import sha1
@@ -624,7 +642,12 @@ const api=async()=>{throw Error('feed unavailable')};
                 self.assertEqual(result["headers"]["Content-Type"], "image/png")
                 self.assertTrue(body.startswith(b"\x89PNG\r\n\x1a\n"))
                 self.assertEqual(sha1(("blob " + str(len(body)) + "\0").encode() + body).hexdigest(), digest)
-                self.assertIn(path, page)
+                display_path = f"/assets/chips/{code}-display.png"
+                self.assertIn(display_path, page)
+                display = self.request(display_path)
+                self.assertEqual(display["status"], 200)
+                self.assertEqual(display["headers"]["Cache-Control"], "private, max-age=86400")
+                self.assertLess(len(display["body"]), 60_000)
                 self.assertEqual(self.request(path, method="HEAD")["body"], b"")
                 self.assertEqual(self.request(path, authenticated=False)["status"], 401)
         self.assertNotIn('class="vxHomeChipCode"', page)

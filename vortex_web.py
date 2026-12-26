@@ -29,6 +29,7 @@ import asyncio
 import site_competitions
 import site_market
 import home_live_tracker
+import player_advanced_stats
 from pathlib import Path
 
 def _yt_feed_five(xml, cid):
@@ -269,7 +270,7 @@ def apply_shared_theme_toggle(page):
 def apply_header_branding(page):
     """Use the original logo as the sole wordmark, with a readable compact lockup."""
     old = '<div class="brand"><img class="brandLogo" src="/logo.png" alt="FPL VORTEX logo"><div class="brandText"><h1 class="wordmark">FPL VORTEX</h1><small>LIVE SQUAD INTELLIGENCE</small></div></div>'
-    new = '<div class="brand vxBrand"><div class="vxBrandLockup"><img class="brandLogo" src="/1.png" alt="FPL VORTEX" width="2172" height="724" decoding="async" fetchpriority="high"></div></div><h1 class="vxBrandTagline">LIVE SQUAD INTELLIGENCE</h1>'
+    new = '<div class="brand vxBrand"><div class="vxBrandLockup"><img class="brandLogo" src="/1.png" alt="FPL VORTEX" width="675" height="225" decoding="async" fetchpriority="high"></div></div><h1 class="vxBrandTagline">LIVE SQUAD INTELLIGENCE</h1>'
     page = _replace_once(page, old, new)
     page = _replace_once(page, '<button id="installBtn"', '<div id="vxDeadline" class="vxDeadline" aria-label="Official FPL deadline"><small id="vxDeadlineTitle">FPL DEADLINE</small><div id="vxDeadlineClock">—</div></div><button id="installBtn"')
     css = """
@@ -311,17 +312,12 @@ def web_html():
         "let final={result:await api('/api/planner-paths',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body),timeout:295000,retries:0})};")
     page = _replace_between(page, "  try{let failures=0,first=true;", "  }catch(e){v.refreshMessage='Refresh failed",
         """  try{
-    let data=await api('/api/player-stats',{timeout:295000,retries:0});
+    let data=await api('/api/player-stats',{timeout:45000,retries:0});
     v.rows=data.players||[];v.meta=data;v.updated=Date.now()/1000;state.playerDb=v.rows;
     state.forecastDiagnostic=data.stale_diagnostic?.reason||'';state.forecastStale=!!data.stale;
     if(data.matrix){state.teamMatrix=data.matrix;HOME.tm=data.matrix;try{renderTeamMatrix();homeRender()}catch(e){console.warn('Home matrix repaint',e)}}
     v.refreshMessage='';drawPlayerDb();
 """)
-    page = _replace_once(page, "let {timeout=22000,retries=0,...fetchOpt}=opt;",
-        "let {timeout=295000,retries=0,...fetchOpt}=opt;")
-    page = _replace_once(page, "if(e.httpStatus&&e.httpStatus<500)throw e;", "if(e.httpStatus&&e.httpStatus<500&&e.httpStatus!==429)throw e;")
-    page = _replace_once(page, "Math.min(5000,700*2**attempt)", "Math.min(12000,2500*2**attempt)")
-    page = _replace_once(page, "let {timeout=295000,retries=0,...fetchOpt}=opt;", "let {timeout=295000,retries=3,...fetchOpt}=opt;if(fetchOpt.method==='POST')retries=0;")
     # Coalesce simultaneous Home/Plan matrix loads without changing the data source.
     page = _replace_once(page, "async function ensureTeamMatrix(force=false){", """let vxMatrixRequest=null;
 async function ensureTeamMatrix(force=false){
@@ -357,7 +353,56 @@ async function vxLoadTeamMatrix(force=false){""")
                     ("(m.start_prob||0)<.70","m.start_prob!=null&&m.start_prob<.70"),
                     ("${p.xmins}m","${p.xmins==null?'—':p.xmins+'m'}")):
         page=page.replace(old,new)
-    return apply_navigation_accessibility(apply_forecast_availability(page))
+    return apply_player_insights(apply_navigation_accessibility(apply_forecast_availability(page)))
+
+
+def apply_player_insights(page):
+    page = _replace_once(page, '<section id="players" class="page"></section>',
+        '<section id="playerinsights" class="page" aria-label="Player Insights"></section>'
+        '<section id="players" class="page"></section>')
+    page = _replace_once(page, "['manualplan','Plan'],['players','Players']",
+        "['manualplan','Plan'],['playerinsights','Insights'],['players','Players']")
+    page = _replace_once(page, "['insights','Insights']", "['insights','Squad Brief']")
+    page = _replace_once(page, "'rivals','players','planner'", "'rivals','playerinsights','planner'")
+    page = _replace_once(page, "if(id==='fixtureinsights')", "openPlayerInsights(id);if(id==='fixtureinsights')")
+    page = _replace_once(page, "if(cached)state.catalog=cached;try{state.catalog=await api('/api/catalog');",
+        "if(cached)state.catalog=cached;try{state.catalog=await ensureCatalog(true);")
+    return _replace_once(page, "function moreSync(id){", """let vxCatalogRequest=null;
+function ensureCatalog(force=false){
+ if(vxCatalogRequest)return vxCatalogRequest;
+ if(!force&&state.catalog?.players?.length)return Promise.resolve(state.catalog);
+ vxCatalogRequest=api('/api/catalog',{timeout:22000,retries:0}).then(data=>{
+   if(!data.players?.length)throw Error('The official player catalog is unavailable.');
+   state.catalog=data;
+   return data;
+ }).finally(()=>{vxCatalogRequest=null});
+ return vxCatalogRequest;
+}
+let vxInsightsAssets=null;
+function openPlayerInsights(id){
+ if(window.vxSyncPlayerInsights){window.vxSyncPlayerInsights(id);return}
+ if(id!=='playerinsights'||vxInsightsAssets)return;
+ const root=document.getElementById(id);
+ root.innerHTML='<div class="card" role="status">Loading Insights…</div>';
+ const load=(element,url)=>{
+   const node=document.createElement(element);
+   if(element==='link'){node.rel='stylesheet';node.href=url}else node.src=url;
+   return new Promise((resolve,reject)=>{
+     node.onload=resolve;
+     node.onerror=()=>{node.remove();reject(Error('Insights could not load.'))};
+     document.head.appendChild(node);
+   });
+ };
+ const css=document.querySelector('link[href="/player-insights.css?v=1"]')?Promise.resolve():load('link','/player-insights.css?v=1');
+ vxInsightsAssets=css.then(()=>load('script','/player-insights.js?v=1')).then(()=>{
+   root.replaceChildren();
+   window.vxSyncPlayerInsights(document.querySelector('.page.active')?.id);
+ }).catch(()=>{
+   root.innerHTML='<div class="card" role="alert">Insights could not load. <button class="btn" type="button">Retry</button></div>';
+   root.querySelector('button').onclick=()=>openPlayerInsights(id);
+ }).finally(()=>{vxInsightsAssets=null});
+}
+function moreSync(id){""")
 
 
 def apply_navigation_accessibility(page):
@@ -467,9 +512,14 @@ function horizonXP(player,weeks=6){
 """)
     page = _replace_between(page, "async function insLoad(){", "function insStamp(){",
         """async function insLoad(){
- state.insDb=await ensurePlayerDb(true);
- state.insAt=Date.now();
- state.insLive=true;
+ try {
+   state.insDb=await ensurePlayerDb();
+   state.insAt=Date.now();
+   state.insLive=!state.forecastStale;
+ } catch(error) {
+   if(!state.insDb?.length)throw error;
+   state.insLive=false;
+ }
  return state.insDb;
 }
 """)
@@ -554,7 +604,7 @@ function insXp(p,n){return horizonXP(p,n)}
         '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
         '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" media="print" onload="this.media=&quot;all&quot;">'
         '<link rel="stylesheet" href="/design-system.css?v=10">'
-        '<script src="/enhancements.js?v=7" defer></script>'
+        '<script src="/enhancements.js?v=8" defer></script>'
     )
     if '</head>' in page and '/design-system.css' not in page:
         page = page.replace('</head>', ui_head + '</head>', 1)
@@ -591,7 +641,7 @@ def _response(environ, start_response, code, body, content_type="application/jso
     headers = [("Content-Type", content_type), ("Cache-Control", cache_control),
                ("X-Content-Type-Options", "nosniff"), ("X-Frame-Options", "DENY"),
                ("Referrer-Policy", "no-referrer")]
-    if len(body) > 16384 and "gzip" in environ.get("HTTP_ACCEPT_ENCODING", "").lower() and ("json" in content_type or "text/" in content_type):
+    if len(body) > 16384 and "gzip" in environ.get("HTTP_ACCEPT_ENCODING", "").lower() and ("json" in content_type or "text/" in content_type or "javascript" in content_type):
         body = gzip.compress(body, compresslevel=3)
         headers.extend([("Content-Encoding", "gzip"), ("Vary", "Accept-Encoding")])
     headers.append(("Content-Length", str(len(body))))
@@ -743,6 +793,8 @@ def app(environ, start_response):
         _ui_dir = Path(__file__).resolve().parent / "ui_upgrade"
         _ui_map = {
             "/design-system.css": ("design-system.css", "text/css; charset=utf-8", "private, max-age=300"),
+            "/player-insights.js": ("player-insights.js", "application/javascript; charset=utf-8", "private, max-age=300"),
+            "/player-insights.css": ("player-insights.css", "text/css; charset=utf-8", "private, max-age=300"),
             "/enhancements.js": ("enhancements.js", "application/javascript; charset=utf-8", "private, max-age=300"),
             "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json; charset=utf-8", "private, max-age=3600"),
             "/manifest.json": ("manifest.webmanifest", "application/manifest+json; charset=utf-8", "private, max-age=3600"),
@@ -753,10 +805,17 @@ def app(environ, start_response):
             _fpath = _ui_dir / _fname
             if _fpath.is_file():
                 return _response(environ, start_response, 200, _fpath.read_bytes(), _ctype, cache_control=_cc)
+        if path == "/api/player-advanced-stats":
+            boot = vortex.CACHE.get("bootstrap-static/", (0, {}))[1]
+            finished_gw = max((event["id"] for event in boot.get("events", []) if event.get("finished")), default=None)
+            data = player_advanced_stats.get_player_advanced_stats(finished_gw)
+            return _response(environ, start_response, 200,
+                             json.dumps(data, separators=(",", ":")).encode(),
+                             cache_control="private, max-age=300")
         if path in ("/1.png", "/logo.png"):
             logo = Path(__file__).with_name("1.png").read_bytes()
-            return _response(environ, start_response, 200, logo, "image/png")
-        if path in home_premium.home_chip_images().values() and method in ("GET", "HEAD"):
+            return _response(environ, start_response, 200, logo, "image/png", cache_control="private, max-age=86400")
+        if path in (*home_premium.home_chip_images().values(), *home_premium.home_chip_images(display=True).values()):
             image = Path(__file__).resolve().parent / "assets" / "chips" / path.rsplit("/", 1)[-1]
             if not image.is_file():
                 return err(404, "Chip artwork unavailable.")

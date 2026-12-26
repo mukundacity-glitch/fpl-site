@@ -72,3 +72,5 @@ jobs:
           NODE_PATH=/tmp/vortex-share-test/node_modules node tests/share_browser.cjs
       - name: Verify Rival Tracker browser interactions
         run: NODE_PATH=/tmp/vortex-share-test/node_modules node tests/rival_browser.cjs
+      - name: Verify Player Insights browser interactions
+        run: NODE_PATH=/tmp/vortex-share-test/node_modules node tests/player_insights_browser.cjs

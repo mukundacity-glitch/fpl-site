@@ -22,14 +22,14 @@
   } catch (_err) {}
 
   /* 2. Exact glowing SVG icons matching the reference dock image */
-  const DOCK_ORDER = ['pitch', 'fixtureinsights', 'manualplan', 'rivals', 'players', 'planner', '__more__'];
+  const DOCK_ORDER = ['pitch', 'fixtureinsights', 'manualplan', 'rivals', 'playerinsights', 'planner', '__more__'];
 
   const DOCK_LABELS = {
     pitch: 'Home',
     fixtureinsights: 'Fixtures',
     manualplan: 'Plan',
     rivals: 'Rival Tracker',
-    players: 'Players',
+    playerinsights: 'Insights',
     planner: 'Optimize',
     __more__: 'More ▴',
   };
@@ -84,7 +84,7 @@
       <path d="M25.5 18L30.8 20.2V24.6C30.8 28 28.4 30.2 25.5 31.3C22.6 30.2 20.2 28 20.2 24.6V20.2L25.5 18Z" fill="#2a1114" stroke="url(#dockRiv)" stroke-width="2" stroke-linejoin="round"/>
       <path d="M25.5 21V28" stroke="#ffb3af" stroke-width="1.5" stroke-linecap="round"/>
     </svg>`,
-    players: `<svg class="vx-dock-svg" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+    playerinsights: `<svg class="vx-dock-svg" viewBox="0 0 36 36" fill="none" aria-hidden="true">
       <defs>
         <linearGradient id="dockPl" x1="5" y1="6" x2="31" y2="31" gradientUnits="userSpaceOnUse">
           <stop offset="0%" stop-color="#d2b2ff"/><stop offset="100%" stop-color="#7c4dff"/>
