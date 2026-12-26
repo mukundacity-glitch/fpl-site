@@ -188,7 +188,7 @@ function vxHomeMountManager(account,squad,view,other,focused){
  let target=squad.querySelector(':scope > .pitchHead .vxHomeIdentity');
  if(other){
   let heading=view.querySelector('.sectionHead');
-  if(!heading){heading=document.createElement('div');heading.className='sectionHead pitchHead';heading.innerHTML='<h2>STARTING XI</h2>';view.prepend(heading)}
+  if(!heading){heading=document.createElement('div');heading.className='sectionHead pitchHead';heading.innerHTML='<h2>Starting XI</h2>';view.prepend(heading)}
   target=heading.querySelector('.vxHomeIdentity');
   if(!target){const title=heading.querySelector('h2');if(!title)return;target=document.createElement('div');target.className='vxHomeIdentity';title.before(target);target.append(title)}
  }
@@ -722,7 +722,7 @@ function vxRenderInsightCards(players,teams,events){
      '<td>'+vxHomeMoney(r.current)+'</td></tr>';
  }).join('');
  const priceClock='<div class="vxClock"><small>NEXT PRICE CHANGE</small><b id="vxPriceCountdown">--:--:--</b></div>';
- vxHomePut($('#homePrice'),'<div class="hp vxInsightCard"><div class="vxInsightHead"><h3>Price change watch</h3>'+priceClock+'</div>'+
+ vxHomePut($('#homePrice'),'<div class="hp vxInsightCard"><div class="vxInsightHead"><h3>Price Change Watch</h3>'+priceClock+'</div>'+
    '<table class="vxInsightStatTable vxTable-price">'+vxHomeHead('price',[['player','PLAYER'],['status','STATUS'],['progress','NOW'],['pred','PRED.'],['current','PRICE']])+'<tbody>'+
    (priceBody||'<tr><td colspan="5" class="vxInsightEmpty">No price-change projections available.</td></tr>')+
    '</tbody></table>'+pricePage.foot+'</div>');
@@ -839,7 +839,7 @@ function vxDashDrawMatches(){
  const begun=f=>f.started===true||f.finished===true||f.finished_provisional===true;
  const groups=current?[
    ['Results',rows.filter(begun)],
-   ['Still to play',rows.filter(f=>!begun(f))]
+   ['Still to Play',rows.filter(f=>!begun(f))]
  ]:[['',rows]];
  let day='',html='',editionLabel='',editionTitle='';
  if(next){
@@ -863,7 +863,7 @@ function vxDashDrawMatches(){
    html+='<div class="vxDashMatch'+(ytCell?' has-yt':'')+'"><div class="vxDashMatchLine">'+ytCell+vxDashClub(f.team_h,teams)+'<span class="vxDashScore"><b>'+kickoff+'</b>'+(status?' <small>'+status+'</small>':'')+'</span>'+vxDashClub(f.team_a,teams)+'</div></div>';
   }
  }
- const heading=next?'Market odds':g==null?'Premier League Fixtures':'GW '+g+' Fixtures';
+ const heading=next?'Market Odds':g==null?'Premier League Fixtures':'GW '+g+' Fixtures';
  const editionHtml=(next&&editionLabel)?'<div class="vxDashEdition" title="'+esc(editionTitle)+'">'+esc(editionLabel)+'</div>':'';
  const notice=hit?.error&&!vxDashFixturePending.has(key)?'Fixtures unavailable. Refresh to retry.':data?'No published fixtures.':'Loading fixtures…';
  const stale=data&&(data.stale||hit.error)?'<p class="vxDashNotice" role="status">Last available fixtures · live update delayed</p>':'';
@@ -951,7 +951,7 @@ function vxDashOptimize(reset=false){
 }
 function vxDashPitch(ps,star,bench,g,past,cap,vice,note,future=null){
  const by=new Map(ps.map(p=>[+p.id,p])),cards=(ids,b)=>ids.map(id=>by.get(+id)).filter(Boolean).map(p=>vxDashCard(p,g,past,b,cap,vice)).join('');
- const header=future?'<div class="sectionHead pitchHead vxFutureHeading"><h2>STARTING XI</h2><div class="tools vxHomeResetTools"><button type="button" class="iconBtn vxHomeReset vxFutureOptimize" onclick="vxDashOptimize()" '+(future.available?'':'disabled')+' aria-pressed="'+future.optimized+'">Optimize</button><button type="button" class="iconBtn vxHomeReset vxFutureReset" onclick="vxDashOptimize(true)">Reset</button></div></div><div class="tiny vxFutureNote" role="status">'+esc(note)+'</div>':'<div class="sectionHead"><h2>GW'+g+' Squad</h2><span class="tiny">'+esc(note)+'</span></div>';
+ const header=future?'<div class="sectionHead pitchHead vxFutureHeading"><h2>Starting XI</h2><div class="tools vxHomeResetTools"><button type="button" class="iconBtn vxHomeReset vxFutureOptimize" onclick="vxDashOptimize()" '+(future.available?'':'disabled')+' aria-pressed="'+future.optimized+'">Optimize</button><button type="button" class="iconBtn vxHomeReset vxFutureReset" onclick="vxDashOptimize(true)">Reset</button></div></div><div class="tiny vxFutureNote" role="status">'+esc(note)+'</div>':'<div class="sectionHead"><h2>GW'+g+' Squad</h2><span class="tiny">'+esc(note)+'</span></div>';
  const badge=future?'<div class="vxFuturePoints" aria-label="Total projected points" title="'+esc('GW'+g+' projection including captaincy'+(future.chip?' · '+future.chip:'')+'; before transfer hits')+'"><small>TOTAL xPts</small><b>'+esc(mpFmt(future.score))+'</b></div>':'';
  return header+'<div class="pitchWrap">'+badge+'<div class="centreCircle"></div><div class="boxTop"></div><div class="boxBottom"></div><div class="goalTop"></div><div class="goalBottom"></div><div class="pitchRows">'+['GK','DEF','MID','FWD'].map(pos=>'<div class="pitchRow">'+cards(star.filter(id=>by.get(+id)?.position===pos),false)+'</div>').join('')+'</div></div><div class="benchBox"><h3 class="vxHomeBench">Substitutes</h3><div class="benchRow">'+cards(bench,true)+'</div></div>'
 }
@@ -1555,8 +1555,8 @@ def apply(page):
     page = _patch(page, "function pcard(p,benchIndex=-1){", CARD_PAIRS)
     # Manual editor: retain its existing validation and save handler.
     editor_pairs = [
-        ('<div class="sectionHead"><h2>MANUAL GW${state.gw} XI + BENCH</h2><span class="tiny">First 11 start · last 4 bench order</span></div>',
-         '<div class="sectionHead vxManualHead"><div><h2>MANUAL GW${state.gw} XI + BENCH</h2><span class="tiny">First 11 start · last 4 bench order</span></div><div class="vxManualTools"><button type="button" class="btn primary vxManualSave" aria-label="Save manual team" title="Save manual team" onclick="vxManualSave()"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h12l4 4v12a2 2 0 0 1-2 2Z"/><path d="M7 3v6h10V3M7 21v-8h10v8"/></svg></button><button type="button" class="btn vxManualClose" aria-label="Close manual editor" title="Close without saving" onclick="vxManualClose()">×</button></div></div>'),
+        ('<div class="sectionHead"><h2>Manual GW${state.gw} XI + Bench</h2><span class="tiny">First 11 start · last 4 bench order</span></div>',
+         '<div class="sectionHead vxManualHead"><div><h2>Manual GW${state.gw} XI + Bench</h2><span class="tiny">First 11 start · last 4 bench order</span></div><div class="vxManualTools"><button type="button" class="btn primary vxManualSave" aria-label="Save manual team" title="Save manual team" onclick="vxManualSave()"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h12l4 4v12a2 2 0 0 1-2 2Z"/><path d="M7 3v6h10V3M7 21v-8h10v8"/></svg></button><button type="button" class="btn vxManualClose" aria-label="Close manual editor" title="Close without saving" onclick="vxManualClose()">×</button></div></div>'),
         ('onclick="saveManualLineup()">SAVE MANUAL TEAM', 'onclick="vxManualSave()">SAVE MANUAL TEAM'),
         ("function closeModal(){$('#modal').classList.remove('show')}", "function closeModal(){if(vxManualSaving&&!vxManualCommitting)return;$('#modal').classList.remove('show')}"),
         ("closeModal();saveSnapshot();await refreshLive(false);toast('Manual XI + bench saved')", "vxManualCommitting=true;closeModal();vxManualCommitting=false;saveSnapshot();await refreshLive(false);toast('Manual XI + bench saved')"),
@@ -1667,7 +1667,7 @@ def apply(page):
     end = page.index("  vxPriceClock();vxRenderHistory(players,tmap);", start)
     page = page[:start] + """const d=HOME.data;
   if(!d){
-    for(const [id,title] of [['homeTop','Top Performers'],['homeTr','Transfers'],['homePrice','Price change watch'],['homeHistory','Stats per Gameweek'],['homeInjuries','Injuries & Suspensions']]){
+    for(const [id,title] of [['homeTop','Top Performers'],['homeTr','Transfers'],['homePrice','Price Change Watch'],['homeHistory','Stats per Gameweek'],['homeInjuries','Injuries & Suspensions']]){
       vxHomePut(document.getElementById(id),'<div class="hp"><div class="hpHead"><h3>'+title+'</h3></div><div class="hpEmpty">'+esc(HOME.err||'Loading official FPL data…')+'</div><button class="btn" onclick="homeFetch(true)">Retry</button></div>');
     }
     return;

@@ -4142,7 +4142,7 @@
 
             <div class="vx-prof-panel">
               <div class="vx-prof-panelhead">
-                <h3>SEASON STATS (FPL)</h3>
+                <h3>Season Stats (FPL)</h3>
                 <div class="vx-cmp-seg">
                   <button type="button" class="${statMode === 'season' ? 'is-on' : ''}" data-vx-prof-mode="season">Season</button>
                   <button type="button" class="${statMode === 'per90' ? 'is-on' : ''}" data-vx-prof-mode="per90">Per 90</button>
@@ -4179,14 +4179,14 @@
             <div class="vx-prof-rightcol">
               <div class="vx-prof-panel">
                 <div class="vx-prof-panelhead">
-                  <h3>LAST 6 GAMEWEEKS POINTS</h3>
+                  <h3>Last 6 Gameweeks Points</h3>
                 </div>
                 ${chartHtml}
               </div>
 
               <div class="vx-prof-panel">
                 <div class="vx-prof-panelhead">
-                  <h3>${currentGw ? `GW${vxEsc(currentGw)} ` : ''}TRANSFERS</h3>
+                  <h3>${currentGw ? `GW${vxEsc(currentGw)} ` : ''}Transfers</h3>
                 </div>
                 <div class="vx-prof-trnet ${trNet >= 0 ? 'is-pos' : 'is-neg'}">
                   NET ${trNet >= 0 ? '+' : ''}${vxEsc(fmtCompact(trNet))}
@@ -4205,7 +4205,7 @@
 
           <div class="vx-prof-panel">
             <div class="vx-prof-panelhead">
-              <h3>UPCOMING FIXTURES (FDR)</h3>
+              <h3>Upcoming Fixtures (FDR)</h3>
               <span class="tiny">${vxEsc(p.forecast_source || 'VORTEX Official Forecast')}</span>
             </div>
             <div class="vx-prof-fdrstrip">
@@ -4230,7 +4230,7 @@
         const resultsHtml = `
           <div class="vx-prof-panel">
             <div class="vx-prof-panelhead">
-              <h3>GAMEWEEK MATCH LOG</h3>
+              <h3>Gameweek Match Log</h3>
               <span class="tiny">${history.length} matches</span>
             </div>
             <div class="vx-prof-tblwrap">
@@ -4264,7 +4264,7 @@
         const trendsHtml = `
           <div class="vx-prof-panel">
             <div class="vx-prof-panelhead">
-              <h3>MARKET &amp; PRICE TRENDS</h3>
+              <h3>Market &amp; Price Trends</h3>
               <span class="tiny">Price ${vxEsc(vxMoney(p.price_tenths))} · Owned ${p.selected_by_percent != null ? p.selected_by_percent.toFixed(1) + '%' : '—'}</span>
             </div>
             ${history.length ? vxBuildMarketNetSvgHtml(history.slice(-10)) : (loading ? `<div class="vx-skeleton vx-skel-chart" style="margin-bottom:10px"></div>` : '')}
@@ -5988,7 +5988,7 @@
           const cx = padX + i * step + step / 2;
           const barH = Math.max(3, Math.round((Math.abs(r.net) / maxAbs) * 30));
           const y = r.net >= 0 ? (midY - barH) : midY;
-          const fill = r.net >= 0 ? '#10B981' : '#FB7185';
+          const fill = r.net >= 0 ? 'var(--vx-up-bg, #2DCB81)' : 'var(--vx-down-bg, #C8304B)';
           const lbl = `${r.net >= 0 ? '+' : '-'}${Math.abs(r.net) >= 1000 ? Math.round(Math.abs(r.net) / 1000) + 'k' : Math.abs(r.net)}`;
           return `<g>
             <rect x="${(cx - bw / 2).toFixed(1)}" y="${y}" width="${bw.toFixed(1)}" height="${barH}" rx="4" fill="${fill}" opacity="0.9"/>
@@ -6140,7 +6140,7 @@
           const bh = Math.max(6, Math.round((d.val / maxV) * 52));
           const y = 72 - bh;
           return `<g>
-            <rect x="${(cx - bw / 2).toFixed(1)}" y="${y}" width="${bw.toFixed(1)}" height="${bh}" rx="5" fill="${i < 2 ? '#22D3EE' : '#0EA5E9'}" opacity="${i < 2 ? '0.95' : '0.78'}"/>
+            <rect x="${(cx - bw / 2).toFixed(1)}" y="${y}" width="${bw.toFixed(1)}" height="${bh}" rx="5" fill="${i < 2 ? 'var(--vx-accent-gold, #EDC467)' : 'var(--vx-fdr-fav-bg, #55C4EF)'}" opacity="${i < 2 ? '0.95' : '0.82'}"/>
             <text class="vx-svg-val" x="${cx.toFixed(1)}" y="${y - 4}" text-anchor="middle">${d.val % 1 === 0 ? d.val : d.val.toFixed(2)}</text>
             <text class="vx-svg-label" x="${cx.toFixed(1)}" y="87" text-anchor="middle">${vxEsc(d.club)}</text>
           </g>`;

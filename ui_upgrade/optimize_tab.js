@@ -430,7 +430,7 @@
     if (run) {
       return `<div class="card tpRun">`
         + `<div class="tpOrb" aria-hidden="true"><img src="/assets/aistudio/logo_988005b6.png" alt="FPL VORTEX"></div>`
-        + `<h2>VORTEX IS ANALYZING</h2>`
+        + `<h2>VORTEX Is Analyzing</h2>`
         + `<p class="tiny">EVALUATING 10-GW TRANSFER PATHS${mid ? ` FOR MANAGER #${optEsc(mid)}` : ''}…</p>`
         + `<p id="tpStage" role="status"></p>`
         + `<progress id="tpProgress" class="tpRunProgress" max="100" value="0" aria-label="Analysis progress"></progress>`
@@ -438,7 +438,7 @@
     }
     return `<div class="card tpRun">`
       + `<div class="tpOrb" aria-hidden="true"><img src="/assets/aistudio/logo_988005b6.png" alt="FPL VORTEX"></div>`
-      + `<h2>LOADING OPTIMIZE WORKSPACE</h2>`
+      + `<h2>Loading Optimize Workspace</h2>`
       + `<p class="tiny">${mid ? `USING HOME MANAGER ID #${optEsc(mid)} · ` : ''}PREPARING SOCCER PITCH &amp; 10-GW PROJECTIONS…</p>`
       + `</div>`;
   };
@@ -452,7 +452,7 @@
 
   window.tp90Landing = function () {
     const mid = optHomeManagerId();
-    return `<div class="tp-init-shell"><div class="card tpRun"><div class="tpOrb" aria-hidden="true"><img src="/assets/aistudio/logo_988005b6.png" alt="FPL VORTEX"></div><h2>LOADING OPTIMIZE WORKSPACE</h2><p class="tiny">${mid ? `USING HOME MANAGER ID #${optEsc(mid)} · ` : ''}LOADING SOCCER PITCH &amp; 10-GW DATA…</p></div></div>`;
+    return `<div class="tp-init-shell"><div class="card tpRun"><div class="tpOrb" aria-hidden="true"><img src="/assets/aistudio/logo_988005b6.png" alt="FPL VORTEX"></div><h2>Loading Optimize Workspace</h2><p class="tiny">${mid ? `USING HOME MANAGER ID #${optEsc(mid)} · ` : ''}LOADING SOCCER PITCH &amp; 10-GW DATA…</p></div></div>`;
   };
 
   // Load baseline current-team 10-GW projections immediately on entering Optimize; user adds Drafts (B, C...) or runs Solver on demand
@@ -557,7 +557,7 @@
       + `<div class="boxTop"></div><div class="goalTop"></div><div class="centreCircle"></div>`
       + `<div class="mp-lines">${['GK', 'DEF', 'MID', 'FWD'].map(pos => `<div class="mp-line">${grp(pos).map(p => tpCard(p)).join('')}</div>`).join('')}</div>`
       + `</div>`
-      + `<div class="mp-bench"><h3 class="vxHomeBench tp-bench-title">SUBSTITUTES</h3><div class="mp-benchrow">${(s?.bench || []).map((p, i) => tpCard(p, i)).join('')}</div></div>`
+      + `<div class="mp-bench"><h3 class="vxHomeBench tp-bench-title">Substitutes</h3><div class="mp-benchrow">${(s?.bench || []).map((p, i) => tpCard(p, i)).join('')}</div></div>`
       + `</div></div>`;
   };
 
@@ -1757,7 +1757,7 @@
       + `<div class="tpTableWrap tp-pr-wrap"><table class="tpTable tp-pr-table"><colgroup><col class="tp-pr-col-p"><col class="tp-pr-col-f"><col class="tp-pr-col-r"><col class="tp-pr-col-o"></colgroup><thead><tr><th>PLAYER</th><th class="num">${thSort('24h', 'FLOW')}</th><th class="num">${thSort('pressure', 'PRESS')}</th><th class="num">${thSort('outlook', 'OUTLOOK')}</th></tr></thead><tbody>${squadBody}</tbody></table></div>`
       + `</div>`
       + `<div class="tp-pr-pane">`
-      + `<div class="tp-pr-head"><h4>MARKET MOVERS</h4><div class="tp-pr-tools"><input id="tpPriceQ" class="input tp-pr-search" placeholder="SEARCH…" value="${optEsc(o.pricesQ)}" oninput="state.tpOpt.pricesQ=this.value;renderPlanner()"><button type="button" class="tp-pr-filtbtn ${o.pricesFilterOpen || posFilter !== 'ALL' || dirFilter !== 'all' ? 'active' : ''}" onclick="state.tpOpt.pricesFilterOpen=!state.tpOpt.pricesFilterOpen;renderPlanner()" title="Filter market" aria-label="Filter market"><svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 5h14M6 10h8M8 15h4"/></svg></button></div></div>`
+      + `<div class="tp-pr-head"><h4>Market Movers</h4><div class="tp-pr-tools"><input id="tpPriceQ" class="input tp-pr-search" placeholder="SEARCH…" value="${optEsc(o.pricesQ)}" oninput="state.tpOpt.pricesQ=this.value;renderPlanner()"><button type="button" class="tp-pr-filtbtn ${o.pricesFilterOpen || posFilter !== 'ALL' || dirFilter !== 'all' ? 'active' : ''}" onclick="state.tpOpt.pricesFilterOpen=!state.tpOpt.pricesFilterOpen;renderPlanner()" title="Filter market" aria-label="Filter market"><svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 5h14M6 10h8M8 15h4"/></svg></button></div></div>`
       + (o.pricesFilterOpen ? `<div class="tp-pr-filterbar"><div class="tp-seg">${['ALL', 'GK', 'DEF', 'MID', 'FWD'].map(pos => `<button type="button" class="${posFilter === pos ? 'active' : ''}" onclick="state.tpOpt.pricesPos='${pos}';renderPlanner()">${pos}</button>`).join('')}</div><div class="tp-seg">${[['all', 'ALL'], ['rise', 'RISERS'], ['fall', 'FALLERS']].map(([k, l]) => `<button type="button" class="${dirFilter === k ? 'active' : ''}" onclick="state.tpOpt.pricesDir='${k}';renderPlanner()">${l}</button>`).join('')}</div></div>` : '')
       + `<div class="tpTableWrap tp-pr-wrap"><table class="tpTable tp-pr-table"><colgroup><col class="tp-pr-col-p"><col class="tp-pr-col-f"><col class="tp-pr-col-r"><col class="tp-pr-col-o"></colgroup><thead><tr><th>PLAYER</th><th class="num">${thSort('24h', 'FLOW')}</th><th class="num">${thSort('pressure', 'PRESS')}</th><th class="num">${thSort('outlook', 'OUTLOOK')}</th></tr></thead><tbody>${marketBody}</tbody></table></div>`
       + `<div class="tp-pr-foot"><span class="tp-pr-count">TOP ${marketList.length} OF ${totalMovers} MOVERS</span><button type="button" class="tp-pr-nextbtn" onclick="tpOptOpenMainPrices()">NEXT · ALL PRICES →</button></div>`
@@ -1897,12 +1897,12 @@
       + `</div>`
       + `<div class="tp-risk-split tp-rk-split2">`
       + `<div class="tp-risk-section tp-rk-col">`
-      + `<div class="tp-rk-colhead"><h4>SQUAD DIFFERENTIALS <span>(${diffItems.length})</span></h4></div>`
+      + `<div class="tp-rk-colhead"><h4>Squad Differentials <span>(${diffItems.length})</span></h4></div>`
       + `<div class="tp-rk-tblhead"><span>PLAYER</span><span>${eoLabel}</span><button type="button" class="tp-thbtn is-sorted" onclick="state.tpOpt.riskDiffSortDir=-(state.tpOpt.riskDiffSortDir||-1);renderPlanner()">SWING ${(o.riskDiffSortDir || -1) > 0 ? '↑' : '↓'}</button></div>`
       + `<div class="tp-rk-list">${diffRows}</div>`
       + `</div>`
       + `<div class="tp-risk-section tp-rk-col">`
-      + `<div class="tp-rk-colhead"><h4>FIELD THREATS <span>(${threatItems.length})</span></h4></div>`
+      + `<div class="tp-rk-colhead"><h4>Field Threats <span>(${threatItems.length})</span></h4></div>`
       + `<div class="tp-rk-tblhead"><span>PLAYER</span><span>${eoLabel}</span><button type="button" class="tp-thbtn is-sorted" onclick="state.tpOpt.riskThreatSortDir=-(state.tpOpt.riskThreatSortDir||-1);renderPlanner()">SWING ${(o.riskThreatSortDir || -1) > 0 ? '↑' : '↓'}</button></div>`
       + `<div class="tp-rk-list">${threatRows}</div>`
       + `</div>`
@@ -2402,7 +2402,7 @@
         const ip = tpPlayerById(fm.in_id) || { id: fm.in_id, name: fm.in_name };
         return `<div class="tp-fm-row"><span class="tp-fm-gw">GW${fm.gw}</span><div class="tp-move-chip">${imgTag(op, 'tp-micro-pic')}<span class="tp-out">${optStatusIcon(op)}${optEsc(fm.out_name)}</span><span class="tp-arrow">→</span>${imgTag(ip, 'tp-micro-pic')}<span class="tp-in">${optStatusIcon(ip)}${optEsc(fm.in_name)}</span></div><button type="button" class="tp-btn-xs" onclick="tpOptRemoveForcedMove(${idx})">✕</button></div>`;
       }).join('');
-      constraintBody = `<div class="tp-solver-subbody tp-force-box"><h4>Force a move</h4>`
+      constraintBody = `<div class="tp-solver-subbody tp-force-box"><h4>Force a Move</h4>`
         + `<div class="tp-force-grid">`
         + `<label class="tp-field"><span>Out</span><select class="input" onchange="state.tpOpt.forceOutId=+this.value;state.tpOpt.forceInId=0;renderPlanner()">${sq.map(p => `<option value="${p.id}" ${+p.id === forceOutIdEff ? 'selected' : ''}>${optEsc(p.name)} (${p.position} · ${money(p.price_tenths)})</option>`).join('')}</select></label>`
         + `<label class="tp-field"><span>In</span><select class="input" onchange="state.tpOpt.forceInId=+this.value"><option value="0">Choose replacement…</option>${forceInChoices.map(p => `<option value="${p.id}" ${+p.id === +o.forceInId ? 'selected' : ''}>${optEsc(p.name)} (${optEsc(p.team_short)} · ${money(p.price_tenths)} · ${(+p.horizon_xpts || 0).toFixed(1)} xP)</option>`).join('')}</select></label>`
@@ -2522,7 +2522,7 @@
     const homeMid = optHomeManagerId();
     return `<div class="tp-card tp-panel-full"><div class="tp-edit-pane">${subBar}<div class="tp-pane-scroll tp-sync-pane">`
       + `<div class="tp-sync-card">`
-      + `<h4>HOME MANAGER SYNC</h4>`
+      + `<h4>Home Manager Sync</h4>`
       + `<p class="tiny">${homeMid ? `USING MANAGER ID #${optEsc(homeMid)} SET ON HOME TAB.` : 'NO HOME MANAGER ID SET YET — ENTER YOUR ID ON THE HOME TAB.'}</p>`
       + `<div class="tp-sync-id-row"><button type="button" class="btn primary" onclick="tpOptSyncManagerId()">${homeMid ? `RE-SYNC MANAGER #${optEsc(homeMid)}` : 'SYNC SQUAD'}</button></div>`
       + `</div>`
@@ -2612,7 +2612,7 @@
       host.innerHTML = `<div class="tp-init-shell">`
         + (state.tpRun
             ? tpOptimizationPanel()
-            : `<div class="card tpRun"><div class="tpOrb" aria-hidden="true"><img src="/assets/aistudio/logo_988005b6.png" alt="FPL VORTEX"></div><h2>LOADING OPTIMIZE WORKSPACE</h2><p class="tiny">${homeMid ? `USING HOME MANAGER ID #${optEsc(homeMid)} · ` : ''}PREPARING SOCCER PITCH &amp; 10-GW PROJECTIONS…</p></div>`)
+            : `<div class="card tpRun"><div class="tpOrb" aria-hidden="true"><img src="/assets/aistudio/logo_988005b6.png" alt="FPL VORTEX"></div><h2>Loading Optimize Workspace</h2><p class="tiny">${homeMid ? `USING HOME MANAGER ID #${optEsc(homeMid)} · ` : ''}PREPARING SOCCER PITCH &amp; 10-GW PROJECTIONS…</p></div>`)
         + (state.tpError ? `<div class="plannerError" role="alert">${optEsc(state.tpError)}</div><button type="button" class="btn primary" onclick="state.tpError='';state._optSyncAttemptedMid='';tp90Start(false)">RETRY</button>` : '')
         + `</div>`;
       if (state.tpRun) tpUpdateProgress(state.tpRun);

@@ -666,8 +666,8 @@ function insXp(p,n){return horizonXP(p,n)}
          "p.xmins??'',...gws.map((g,i)=>Number.isFinite(ws[i]?.xpts)?ws[i].xpts.toFixed(2):''),insXp(p,n)?.toFixed(2)??''"),
         ("join(''):'<div class=\"tiny\">No swap improves your team within budget.</div>';",
          "join(''):(b.pending?'<p class=\"tiny\" role=\"status\">Verified player forecasts are pending.</p>':'<div class=\"tiny\">No swap improves your team within budget.</div>');"),
-        ("</h2></div>${cap}</div><div class=\"card\"><div class=\"sectionHead\"><h2>RISKS",
-         """</h2></div>${cap||'<p class="tiny" role="status">Verified captain projections are pending.</p>'}</div><div class="card"><div class="sectionHead"><h2>RISKS"""),
+        ("</h2></div>${cap}</div><div class=\"card\"><div class=\"sectionHead\"><h2>Risks",
+         """</h2></div>${cap||'<p class="tiny" role="status">Verified captain projections are pending.</p>'}</div><div class="card"><div class="sectionHead"><h2>Risks"""),
     )
     for old, new in replacements:
         page = _replace_once(page, old, new)
@@ -703,8 +703,8 @@ function insXp(p,n){return horizonXP(p,n)}
     page = _replace_once(page,
         "document.addEventListener('DOMContentLoaded',()=>setTheme(document.documentElement.getAttribute('data-theme')));",
         "document.addEventListener('DOMContentLoaded',()=>setTheme(document.documentElement.getAttribute('data-theme'),false));")
-    page = page.replace("m.setAttribute('content',t==='light'?'#ffffff':'#061426')", "m.setAttribute('content',t==='light'?'#F3F5F9':'#0B101D')")
-    page = page.replace('<meta name="theme-color" content="#061426">', '<meta name="theme-color" content="#0B101D">')
+    page = page.replace("m.setAttribute('content',t==='light'?'#ffffff':'#061426')", "m.setAttribute('content',t==='light'?'#F5F7FB':'#0A1122')")
+    page = page.replace('<meta name="theme-color" content="#061426">', '<meta name="theme-color" content="#0A1122">')
     ui_head = (
         '<meta name="description" content="FPL VORTEX delivers live Fantasy Premier League squad intelligence, fixture difficulty ratings, projected goals, clean-sheet odds, planner tools, and rival tracking.">'
         '<meta property="og:type" content="website">'
@@ -718,9 +718,9 @@ function insXp(p,n){return horizonXP(p,n)}
         '<link rel="preconnect" href="https://fonts.googleapis.com">'
         '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
         '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap">'
-        '<link rel="stylesheet" href="/design-system.css?v=46">'
-        '<script src="/enhancements.js?v=36" defer></script>'
-        '<script src="/optimize_tab.js?v=10" defer></script>'
+        '<link rel="stylesheet" href="/design-system.css?v=47">'
+        '<script src="/enhancements.js?v=37" defer></script>'
+        '<script src="/optimize_tab.js?v=11" defer></script>'
     )
     if '</head>' in page and '/design-system.css' not in page:
         page = page.replace('</head>', ui_head + '</head>', 1)

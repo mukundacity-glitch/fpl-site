@@ -21,7 +21,7 @@ def apply(page):
 def compact_matrix_header(page):
     """Update only the hosted Home matrix header and profile history typography."""
     old_heading = '<div class="sectionHead"><h3>20-TEAM FIXTURE MATRIX</h3><span class="tiny">NEXT 10</span></div>'
-    heading = '<div class="sectionHead vxMatrixHeading"><h3 aria-label="Fixture Difficulty Rating Table"><span>FIXTURE DIFFICULTY</span> <span>RATING TABLE</span></h3></div>'
+    heading = '<div class="sectionHead vxMatrixHeading"><h3 aria-label="Fixture Difficulty Rating Table"><span>Fixture Difficulty</span> <span>Rating Table</span></h3></div>'
     if page.count(old_heading) != 2:
         raise RuntimeError("Home fixture heading anchor changed")
     page = page.replace(old_heading, heading)
@@ -165,13 +165,13 @@ function vxRenderForecast(players,tmap){
  if(gws.length&&players.length&&document.visibilityState==='visible'&&$('#pitch')?.classList.contains('active'))void vxForecastRefresh();
  if(!gws.length||!rows.length){
    const message=vxForecastError?'Forecast refresh failed: '+vxForecastError:'Loading VORTEX player forecasts and canonical fixtures…';
-   vxHomePut(root,'<div class="hp"><div class="hpHead"><h3>PAST + NEXT 5 GW FORECAST</h3>'+vxForecastSelect()+'</div><div class="hpEmpty" role="status">'+esc(message)+'</div><button class="btn" onclick="vxForecastRetry()">RETRY</button></div>');return
+   vxHomePut(root,'<div class="hp"><div class="hpHead"><h3>Past + Next 5 GW Forecast</h3>'+vxForecastSelect()+'</div><div class="hpEmpty" role="status">'+esc(message)+'</div><button class="btn" onclick="vxForecastRetry()">RETRY</button></div>');return
  }
  const sort=vxHomeSortState.forecast;
  if(sort.k==='avg'||(sort.k.startsWith('gw')&&!gws.includes(+sort.k.slice(2))))sort.k='gw'+gw;
  const cols=[['player','PLAYER'],[null,gw>1?'AVG xPts GW1–'+(gw-1):'PAST xPts'],...gws.map(g=>['gw'+g,'GW'+g])];
  const note='Historical VORTEX xPts archive unavailable; past values are not reconstructed from actual points or official ep_next. Future xPts uses the existing player model. — = unavailable.'+(vxForecastError?' Refresh failed; showing available forecasts.':vxForecastAt?' Updated '+new Date(vxForecastAt).toLocaleTimeString()+'.':'');
- const markup=vxHomePaged('forecast','PAST + NEXT 5 GW FORECAST',vxForecastSelect(),cols,rows,r=>'<tr><td>'+vxHomePlayer(r.p,tmap)+'</td><td class="vxForecastPast">—</td>'+gws.map(g=>{
+ const markup=vxHomePaged('forecast','Past + Next 5 GW Forecast',vxForecastSelect(),cols,rows,r=>'<tr><td>'+vxHomePlayer(r.p,tmap)+'</td><td class="vxForecastPast">—</td>'+gws.map(g=>{
    const canonical=mpHomeWeek(r.model,g),fx=canonical?mpCompactVenue(sharedFixtureChip(r.model,g,'vxForecastFixture')):'<span class="vxForecastFixture blank">—</span>';
    return '<td class="vxForecastCell">'+fx+'<b class="vxForecastPoints">'+mpFmt(r['gw'+g])+'</b></td>'
  }).join('')+'</tr>',note,10);
