@@ -11,20 +11,20 @@
    ========================================================================== */
 
 :root {
-  /* --- 1. Dark Mode Tokens (Deep Charcoal / Slate Canvas + Glassmorphism) --- */
-  --ds-bg: #0A0D14;
-  --ds-bg-deep: #06090F;
-  --ds-sidebar: rgba(12, 16, 24, 0.96);
-  --ds-surface: #111622;
-  --ds-surface-elevated: #171E2E;
-  --ds-surface-hover: #1E283C;
-  --ds-header-bg: rgba(10, 13, 20, 0.84);
-  --ds-dock-bg: rgba(17, 22, 34, 0.88);
-  --ds-glass-bg: rgba(17, 22, 34, 0.78);
-  --ds-glass-border: rgba(255, 255, 255, 0.10);
+  /* --- 1. Dark Mode Tokens (Fixtures Deep Navy Canvas + Premium Surfaces) --- */
+  --ds-bg: #071326;
+  --ds-bg-deep: #050E1D;
+  --ds-sidebar: rgba(7, 19, 38, 0.97);
+  --ds-surface: #0D1B33;
+  --ds-surface-elevated: #122442;
+  --ds-surface-hover: #182F54;
+  --ds-header-bg: rgba(7, 19, 38, 0.90);
+  --ds-dock-bg: rgba(11, 24, 46, 0.94);
+  --ds-glass-bg: rgba(13, 27, 51, 0.84);
+  --ds-glass-border: rgba(125, 211, 252, 0.14);
 
-  --ds-border: rgba(255, 255, 255, 0.08);
-  --ds-border-control: rgba(255, 255, 255, 0.15);
+  --ds-border: rgba(148, 163, 184, 0.16);
+  --ds-border-control: rgba(125, 211, 252, 0.24);
   --ds-border-focus: #22D3EE;
 
   --ds-text: #F1F5F9;
@@ -63,21 +63,21 @@
   --ds-chart-grid: rgba(255, 255, 255, 0.08);
   --ds-chart-axis: rgba(255, 255, 255, 0.18);
   --ds-chart-label: #94A3B8;
-  --ds-chart-tip-bg: rgba(10, 13, 20, 0.94);
+  --ds-chart-tip-bg: rgba(7, 19, 38, 0.96);
   --ds-chart-tip-border: rgba(34, 211, 238, 0.36);
   --ds-skel-base: rgba(255, 255, 255, 0.06);
   --ds-skel-shine: rgba(255, 255, 255, 0.13);
 
   /* --- 2. Legacy Var Sync --- */
-  --bg: #0A0D14;
-  --panel: #111622;
-  --panel2: #171E2E;
-  --line: rgba(255, 255, 255, 0.08);
+  --bg: #071326;
+  --panel: #0D1B33;
+  --panel2: #122442;
+  --line: rgba(148, 163, 184, 0.16);
   --text: #F1F5F9;
   --muted: #94A3B8;
-  --vx-surface: #0A0D14;
-  --vx-control: #171E2E;
-  --vx-control-edge: rgba(255, 255, 255, 0.15);
+  --vx-surface: #071326;
+  --vx-control: #122442;
+  --vx-control-edge: rgba(125, 211, 252, 0.24);
   --vx-accent: #22D3EE;
   --cyan: #22D3EE;
   --green: #34D399;
@@ -141,28 +141,28 @@ html[data-sidebar-collapsed="true"] {
 @media (prefers-color-scheme: light) {
   html:not([data-theme="dark"]) {
     filter: none !important;
-    background: #EEF2F7 !important;
+    background: #F4F6FB !important;
     color: #090D16 !important;
     color-scheme: light !important;
 
-    --ds-bg: #EEF2F7;
-    --ds-bg-deep: #E2E8F0;
+    --ds-bg: #F4F6FB;
+    --ds-bg-deep: #EAEFF7;
     --ds-sidebar: rgba(255, 255, 255, 0.98);
     --ds-surface: #FFFFFF;
-    --ds-surface-elevated: #F4F7FB;
-    --ds-surface-hover: #E6EDF6;
-    --ds-header-bg: rgba(255, 255, 255, 0.94);
-    --ds-dock-bg: rgba(255, 255, 255, 0.96);
-    --ds-glass-bg: rgba(255, 255, 255, 0.94);
-    --ds-glass-border: rgba(15, 23, 42, 0.12);
+    --ds-surface-elevated: #F8FAFC;
+    --ds-surface-hover: #EFF4FA;
+    --ds-header-bg: rgba(255, 255, 255, 0.95);
+    --ds-dock-bg: rgba(255, 255, 255, 0.97);
+    --ds-glass-bg: rgba(255, 255, 255, 0.95);
+    --ds-glass-border: rgba(15, 23, 42, 0.10);
 
-    --ds-border: rgba(15, 23, 42, 0.12);
-    --ds-border-control: rgba(15, 23, 42, 0.22);
+    --ds-border: rgba(15, 23, 42, 0.10);
+    --ds-border-control: rgba(15, 23, 42, 0.18);
     --ds-border-focus: #0369A1;
 
     --ds-text: #090D16;
-    --ds-text-muted: #334155;
-    --ds-text-subtle: #475569;
+    --ds-text-muted: #1E293B;
+    --ds-text-subtle: #334155;
 
     --ds-cyan: #0369A1;
     --ds-cyan-soft: rgba(3, 105, 161, 0.11);
@@ -186,58 +186,58 @@ html[data-sidebar-collapsed="true"] {
     --ds-delta-dn-bg: #FFE4E6;
     --ds-delta-dn-fg: #9F1239;
 
-    --ds-chart-grid: rgba(15, 23, 42, 0.09);
-    --ds-chart-axis: rgba(15, 23, 42, 0.28);
-    --ds-chart-label: #334155;
+    --ds-chart-grid: rgba(15, 23, 42, 0.08);
+    --ds-chart-axis: rgba(15, 23, 42, 0.24);
+    --ds-chart-label: #475569;
     --ds-chart-tip-bg: rgba(255, 255, 255, 0.98);
     --ds-chart-tip-border: rgba(3, 105, 161, 0.36);
-    --ds-skel-base: rgba(15, 23, 42, 0.06);
-    --ds-skel-shine: rgba(15, 23, 42, 0.11);
+    --ds-skel-base: rgba(15, 23, 42, 0.05);
+    --ds-skel-shine: rgba(15, 23, 42, 0.10);
 
-    --bg: #EEF2F7;
+    --bg: #F4F6FB;
     --panel: #FFFFFF;
-    --panel2: #F4F7FB;
-    --line: rgba(15, 23, 42, 0.12);
+    --panel2: #F8FAFC;
+    --line: rgba(15, 23, 42, 0.10);
     --text: #090D16;
-    --muted: #334155;
-    --vx-surface: #EEF2F7;
-    --vx-control: #F4F7FB;
-    --vx-control-edge: rgba(15, 23, 42, 0.22);
+    --muted: #475569;
+    --vx-surface: #F4F6FB;
+    --vx-control: #F8FAFC;
+    --vx-control-edge: rgba(15, 23, 42, 0.18);
     --vx-accent: #0369A1;
     --cyan: #0369A1;
     --green: #047857;
     --red: #BE123C;
 
-    --shadow-sm: 0 2px 6px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(15, 23, 42, 0.04);
-    --shadow-md: 0 8px 20px rgba(15, 23, 42, 0.08);
-    --shadow-lg: 0 18px 38px rgba(15, 23, 42, 0.13);
+    --shadow-sm: 0 2px 6px rgba(15, 23, 42, 0.04), 0 1px 2px rgba(15, 23, 42, 0.03);
+    --shadow-md: 0 8px 20px rgba(15, 23, 42, 0.07);
+    --shadow-lg: 0 18px 38px rgba(15, 23, 42, 0.11);
   }
 }
 
 html[data-theme="light"] {
   filter: none !important;
-  background: #EEF2F7 !important;
+  background: #F4F6FB !important;
   color: #090D16 !important;
   color-scheme: light !important;
 
-  --ds-bg: #EEF2F7;
-  --ds-bg-deep: #E2E8F0;
+  --ds-bg: #F4F6FB;
+  --ds-bg-deep: #EAEFF7;
   --ds-sidebar: rgba(255, 255, 255, 0.98);
   --ds-surface: #FFFFFF;
-  --ds-surface-elevated: #F4F7FB;
-  --ds-surface-hover: #E6EDF6;
-  --ds-header-bg: rgba(255, 255, 255, 0.94);
-  --ds-dock-bg: rgba(255, 255, 255, 0.96);
-  --ds-glass-bg: rgba(255, 255, 255, 0.94);
-  --ds-glass-border: rgba(15, 23, 42, 0.12);
+  --ds-surface-elevated: #F8FAFC;
+  --ds-surface-hover: #EFF4FA;
+  --ds-header-bg: rgba(255, 255, 255, 0.95);
+  --ds-dock-bg: rgba(255, 255, 255, 0.97);
+  --ds-glass-bg: rgba(255, 255, 255, 0.95);
+  --ds-glass-border: rgba(15, 23, 42, 0.10);
 
-  --ds-border: rgba(15, 23, 42, 0.12);
-  --ds-border-control: rgba(15, 23, 42, 0.22);
+  --ds-border: rgba(15, 23, 42, 0.10);
+  --ds-border-control: rgba(15, 23, 42, 0.18);
   --ds-border-focus: #0369A1;
 
   --ds-text: #090D16;
-  --ds-text-muted: #334155;
-  --ds-text-subtle: #475569;
+  --ds-text-muted: #1E293B;
+  --ds-text-subtle: #334155;
 
   --ds-cyan: #0369A1;
   --ds-cyan-soft: rgba(3, 105, 161, 0.11);
@@ -261,31 +261,31 @@ html[data-theme="light"] {
   --ds-delta-dn-bg: #FFE4E6;
   --ds-delta-dn-fg: #9F1239;
 
-  --ds-chart-grid: rgba(15, 23, 42, 0.09);
-  --ds-chart-axis: rgba(15, 23, 42, 0.28);
-  --ds-chart-label: #334155;
+  --ds-chart-grid: rgba(15, 23, 42, 0.08);
+  --ds-chart-axis: rgba(15, 23, 42, 0.24);
+  --ds-chart-label: #475569;
   --ds-chart-tip-bg: rgba(255, 255, 255, 0.98);
   --ds-chart-tip-border: rgba(3, 105, 161, 0.36);
-  --ds-skel-base: rgba(15, 23, 42, 0.06);
-  --ds-skel-shine: rgba(15, 23, 42, 0.11);
+  --ds-skel-base: rgba(15, 23, 42, 0.05);
+  --ds-skel-shine: rgba(15, 23, 42, 0.10);
 
-  --bg: #EEF2F7;
+  --bg: #F4F6FB;
   --panel: #FFFFFF;
-  --panel2: #F4F7FB;
-  --line: rgba(15, 23, 42, 0.12);
+  --panel2: #F8FAFC;
+  --line: rgba(15, 23, 42, 0.10);
   --text: #090D16;
-  --muted: #334155;
-  --vx-surface: #EEF2F7;
-  --vx-control: #F4F7FB;
-  --vx-control-edge: rgba(15, 23, 42, 0.22);
+  --muted: #475569;
+  --vx-surface: #F4F6FB;
+  --vx-control: #F8FAFC;
+  --vx-control-edge: rgba(15, 23, 42, 0.18);
   --vx-accent: #0369A1;
   --cyan: #0369A1;
   --green: #047857;
   --red: #BE123C;
 
-  --shadow-sm: 0 2px 6px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(15, 23, 42, 0.04);
-  --shadow-md: 0 8px 20px rgba(15, 23, 42, 0.08);
-  --shadow-lg: 0 18px 38px rgba(15, 23, 42, 0.13);
+  --shadow-sm: 0 2px 6px rgba(15, 23, 42, 0.04), 0 1px 2px rgba(15, 23, 42, 0.03);
+  --shadow-md: 0 8px 20px rgba(15, 23, 42, 0.07);
+  --shadow-lg: 0 18px 38px rgba(15, 23, 42, 0.11);
 }
 
 /* Neutralize ALL legacy invert(1) counter-filters so white-bg mode never inverts text/badges/pitches */
@@ -955,8 +955,8 @@ html[data-theme="light"] body:not(:has(#fixtureinsights.active)) .vx-top-fdr-tit
     gap: 10px !important;
   }
   body:has(#fixtureinsights.active) .vx-top-fdr-title {
-    padding: 3px 14px !important;
-    font-size: clamp(11px, 1.15vw, 14px) !important;
+    padding: 0 15px !important;
+    font-size: 12.5px !important;
   }
 }
 
@@ -978,8 +978,8 @@ html[data-theme="light"] .vx-top-fdr-sub {
   background: transparent !important;
   -webkit-background-clip: border-box !important;
   background-clip: border-box !important;
-  -webkit-text-fill-color: #041E11 !important;
-  color: #041E11 !important;
+  -webkit-text-fill-color: inherit !important;
+  color: inherit !important;
 }
 
 @media (max-width: 1023px) {
@@ -9239,9 +9239,9 @@ html[data-theme="light"] #manualplan .vx-mp-p90toggle:not(.is-on) {
 #manualplan .vx-mp-table thead th {
   height: auto !important;
   padding: 4px 4px !important;
-  background: #FFFFFF !important;
-  color: #090D16 !important;
-  border-bottom: 1px solid #CBD5E1 !important;
+  background: linear-gradient(180deg, #122442 0%, #0A172E 100%) !important;
+  color: #E2EEFF !important;
+  border-bottom: 1px solid rgba(56, 189, 248, 0.22) !important;
   font-size: 10.5px !important;
   font-weight: 850 !important;
   text-align: center !important;
@@ -9256,10 +9256,10 @@ html[data-theme="light"] #manualplan .vx-mp-p90toggle:not(.is-on) {
 }
 
 #manualplan .vx-mp-table thead th.vx-mp-th-subgroup {
-  background: #FFFFFF !important;
-  color: #090D16 !important;
-  border-left: 1px solid #CBD5E1 !important;
-  border-bottom: 1px solid #CBD5E1 !important;
+  background: linear-gradient(180deg, #162B4E 0%, #0E1D38 100%) !important;
+  color: #F8FAFC !important;
+  border-left: 1px solid rgba(56, 189, 248, 0.22) !important;
+  border-bottom: 1px solid rgba(56, 189, 248, 0.22) !important;
   font-size: 10.5px !important;
   font-weight: 900 !important;
 }
@@ -9268,8 +9268,8 @@ html[data-theme="light"] #manualplan .vx-mp-p90toggle:not(.is-on) {
   padding: 3px 1px !important;
   font-size: 10px !important;
   font-weight: 850 !important;
-  color: #090D16 !important;
-  background: #FFFFFF !important;
+  color: #E2EEFF !important;
+  background: #0D1B33 !important;
   width: 44px !important;
   min-width: 42px !important;
   text-align: center !important;
@@ -9277,9 +9277,9 @@ html[data-theme="light"] #manualplan .vx-mp-p90toggle:not(.is-on) {
 }
 
 #manualplan .vx-mp-table thead th.vx-mp-th-subleaf {
-  background: #FFFFFF !important;
-  color: #090D16 !important;
-  border-left: 1px solid #E2E8F0 !important;
+  background: #0D1B33 !important;
+  color: #CBD5E1 !important;
+  border-left: 1px solid rgba(148, 163, 184, 0.18) !important;
 }
 
 #manualplan .vx-mp-table thead th.vx-mp-th-num,
@@ -9298,7 +9298,7 @@ html[data-theme="light"] #manualplan .vx-mp-p90toggle:not(.is-on) {
   gap: 1px;
   border: 0;
   background: transparent;
-  color: #090D16 !important;
+  color: #E2EEFF !important;
   font: inherit;
   font-weight: 850;
   text-transform: uppercase !important;
@@ -9316,30 +9316,58 @@ html[data-theme="light"] #manualplan .vx-mp-p90toggle:not(.is-on) {
 #manualplan .vx-mp-table thead th .vx-fx-arrow {
   font-size: 10px;
   font-weight: 800;
-  color: #DB2777;
+  color: #38BDF8 !important;
 }
 
 #manualplan .vx-mp-table thead th .vx-sort small {
   font-size: 9px;
   font-weight: 800;
-  color: #334155 !important;
+  color: #7DD3FC !important;
   text-transform: uppercase !important;
 }
 
 #manualplan .vx-mp-table thead .vx-sort-arrow {
   margin-left: 3px;
   font-size: 10px;
-  color: #475569;
-  opacity: 0.75;
+  color: #94A3B8;
+  opacity: 0.78;
 }
 
 #manualplan .vx-mp-table thead .vx-sort-arrow.is-active {
   opacity: 1;
-  color: #DB2777;
+  color: #38BDF8;
 }
 
 #manualplan .vx-mp-table thead th.vx-sorted {
-  background: #F8FAFC !important;
+  background: linear-gradient(180deg, #1B3661 0%, #122647 100%) !important;
+  color: #FFFFFF !important;
+}
+
+html[data-theme="light"] #manualplan .vx-mp-table thead th,
+html[data-theme="light"] #manualplan .vx-mp-table thead th.vx-mp-th-subgroup,
+html[data-theme="light"] #manualplan .vx-mp-table thead tr.vx-mp-hcols th.vx-mp-th-gw,
+html[data-theme="light"] #manualplan .vx-mp-table thead th.vx-mp-th-subleaf {
+  background: #F4F7FB !important;
+  color: #090D16 !important;
+  border-color: rgba(15, 23, 42, 0.12) !important;
+}
+
+html[data-theme="light"] #manualplan .vx-mp-table thead th .vx-sort,
+html[data-theme="light"] #manualplan .vx-mp-table thead th .vx-sort-fx {
+  color: #090D16 !important;
+}
+
+html[data-theme="light"] #manualplan .vx-mp-table thead th .vx-sort small {
+  color: #475569 !important;
+}
+
+html[data-theme="light"] #manualplan .vx-mp-table thead th .vx-fx-arrow,
+html[data-theme="light"] #manualplan .vx-mp-table thead .vx-sort-arrow.is-active {
+  color: #0284C7 !important;
+}
+
+html[data-theme="light"] #manualplan .vx-mp-table thead th.vx-sorted {
+  background: #E8F1FD !important;
   color: #090D16 !important;
 }
 
@@ -20425,3 +20453,778 @@ html[data-theme="light"] #vxForecastPanel .vx-fc-footer select {
     width: auto !important;
   }
 }
+
+/* ==========================================================================
+   FINAL THEME, BUTTON HEADINGS, CONTRAST & ORIGINAL CANONICAL FDR COLORS
+   ========================================================================== */
+
+/* 1. Dark Mode Background Parity with Fixtures (#fixtureinsights: #071326 / #0D1B33 / #122442) */
+html:not([data-theme="light"]) body {
+  background: #071326 !important;
+  color: #E6F0FF;
+}
+
+html:not([data-theme="light"]) .vx-sidebar {
+  background: rgba(7, 19, 38, 0.97) !important;
+  border-right-color: rgba(56, 189, 248, 0.16) !important;
+}
+
+html:not([data-theme="light"]) header.top {
+  background: rgba(7, 19, 38, 0.92) !important;
+  border-bottom-color: rgba(56, 189, 248, 0.16) !important;
+}
+
+html:not([data-theme="light"]) :is(
+  #players .vx-panel,
+  #players .vx-scroll,
+  #players #vxInsightsStatsPanel.vx-ins-panel,
+  #players .vx-ins-scroll,
+  #vxForecastPanel
+) {
+  background: #0D1B33 !important;
+  border-color: rgba(56, 189, 248, 0.22) !important;
+}
+
+html:not([data-theme="light"]) :is(
+  #players .vx-heading,
+  #players .vx-toolbar,
+  #players .vx-bottom,
+  #players .vx-ins-row1,
+  #players .vx-ins-row2,
+  #vxForecastPanel .vx-fc-topbar,
+  #vxForecastPanel .vx-fc-filters-drawer,
+  #vxForecastPanel .vx-fc-custom-drawer,
+  #vxForecastPanel .vx-fc-footer,
+  .vx-ins-drawer
+) {
+  background: #0A172E !important;
+  border-color: rgba(56, 189, 248, 0.20) !important;
+  color: #D8E7FA !important;
+}
+
+html:not([data-theme="light"]) :is(
+  #players .vx-table thead th,
+  #players .vx-table thead th:first-child,
+  #players .vx-ins-table thead th,
+  #players .vx-ins-table thead tr.vx-ins-subrow th,
+  #vxForecastPanel .vx-fc-table thead th
+) {
+  background: #122442 !important;
+  border-bottom-color: rgba(56, 189, 248, 0.22) !important;
+  color: #E6F0FF !important;
+}
+
+html:not([data-theme="light"]) :is(
+  #players .vx-table tbody td,
+  #players .vx-ins-table tbody td,
+  #vxForecastPanel .vx-fc-table tbody td
+) {
+  background: #0D1B33 !important;
+  border-bottom-color: rgba(56, 189, 248, 0.14) !important;
+  color: #E6F0FF !important;
+}
+
+html:not([data-theme="light"]) :is(
+  #players .vx-table tbody tr:nth-child(even) td:not(.vx-col-xp),
+  #players .vx-ins-table tbody tr:nth-child(even) td:not(.is-sorted),
+  #vxForecastPanel .vx-fc-table tbody tr:nth-child(even) td:not(.is-sorted)
+) {
+  background: #10203C !important;
+}
+
+html:not([data-theme="light"]) :is(
+  #players .vx-table tbody tr:hover td:not(.vx-col-xp),
+  #players .vx-ins-table tbody tr:hover td,
+  #vxForecastPanel .vx-fc-table tbody tr:hover td
+) {
+  background: #162B4E !important;
+}
+
+html:not([data-theme="light"]) #players .vx-ins-note,
+html:not([data-theme="light"]) #players .vx-meta-stamp,
+html:not([data-theme="light"]) #players .vx-person small,
+html:not([data-theme="light"]) #players .vx-ins-table tbody td.vx-ins-empty {
+  color: #B4C6E0 !important;
+}
+
+html:not([data-theme="light"]) #players .vx-ins-entity:not(.is-active) {
+  color: #9FB3CE !important;
+}
+
+html:not([data-theme="light"]) :is(
+  #players .vx-btn,
+  #players #vxSearch,
+  #players .vx-tools select,
+  #players .vx-seg,
+  #players .vx-ins-searchbox,
+  #players .vx-ins-ratetoggle:not(.is-blue),
+  #players .vx-ins-catselect,
+  #players .vx-ins-filterbtn:not(.is-active),
+  .vx-ins-drawer-close,
+  .vx-ins-range-nums input,
+  .vx-ins-btn-sec,
+  #vxForecastPanel .vx-fc-input,
+  #vxForecastPanel .vx-fc-select,
+  #vxForecastPanel .vx-fc-btn:not(.is-on),
+  #vxForecastPanel .vx-fc-filters-drawer input[type="number"],
+  #vxForecastPanel .vx-fc-footer select
+) {
+  background: #122442 !important;
+  border-color: rgba(56, 189, 248, 0.28) !important;
+  color: #E6F0FF !important;
+}
+
+/* Plan Tab Right-Side Table Header: OS Light Theme Parity */
+@media (prefers-color-scheme: light) {
+  html:not([data-theme="dark"]) #manualplan .vx-mp-table thead th,
+  html:not([data-theme="dark"]) #manualplan .vx-mp-table thead th.vx-mp-th-subgroup,
+  html:not([data-theme="dark"]) #manualplan .vx-mp-table thead tr.vx-mp-hcols th.vx-mp-th-gw,
+  html:not([data-theme="dark"]) #manualplan .vx-mp-table thead th.vx-mp-th-subleaf {
+    background: #F4F7FB !important;
+    color: #090D16 !important;
+    border-color: rgba(15, 23, 42, 0.12) !important;
+  }
+
+  html:not([data-theme="dark"]) #manualplan .vx-mp-table thead th .vx-sort,
+  html:not([data-theme="dark"]) #manualplan .vx-mp-table thead th .vx-sort-fx {
+    color: #090D16 !important;
+  }
+
+  html:not([data-theme="dark"]) #manualplan .vx-mp-table thead th .vx-sort small {
+    color: #1E293B !important;
+  }
+
+  html:not([data-theme="dark"]) #manualplan .vx-mp-table thead th .vx-fx-arrow,
+  html:not([data-theme="dark"]) #manualplan .vx-mp-table thead .vx-sort-arrow.is-active {
+    color: #0284C7 !important;
+  }
+
+  html:not([data-theme="dark"]) #manualplan .vx-mp-table thead th.vx-sorted {
+    background: #E8F1FD !important;
+    color: #0369A1 !important;
+  }
+}
+
+/* 2. Colored Button Headings & Subheadings (Matching Insights STATS / PREDICTION Tabs) */
+:is(
+  .vx-workspace-title:not([hidden]),
+  .vx-top-fdr-title:not([hidden]),
+  body:has(#fixtureinsights.active) .vx-top-fdr-title:not([hidden]),
+  .page .sectionHead > h2,
+  .page .card > h2,
+  #pitch .homeHero .sectionHead h2,
+  #fixtureinsights #vxInsightsTitle,
+  #manualplan .mp-head h2,
+  #manualplan .vx-mp-headrow h2,
+  #players .vx-heading h2,
+  #planner .tp90Head h2,
+  #planner .tp90Hero h2,
+  #planner .tpRun h2,
+  #rivals h2,
+  #minileague h2,
+  .vx-compact-top h2,
+  .vx-videos-title
+):not(#teamMatrix *):not(#vxInsightsFdr *):not(.matrix *):not(.vortex-fdr *):not(.fdrStrip *):not([class*="fdr" i]:not(.vx-top-fdr-title)) {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 7px !important;
+  width: fit-content !important;
+  max-width: 100% !important;
+  min-height: 36px !important;
+  padding: 5px 15px !important;
+  border-radius: 10px !important;
+  border: 1px solid rgba(255, 255, 255, 0.20) !important;
+  background: linear-gradient(135deg, #00E87B 0%, #0EA5E9 100%) !important;
+  background-clip: border-box !important;
+  -webkit-background-clip: border-box !important;
+  color: #031910 !important;
+  -webkit-text-fill-color: #031910 !important;
+  font-family: var(--font-heading), 'Plus Jakarta Sans', system-ui, sans-serif !important;
+  font-size: 12.5px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.06em !important;
+  line-height: 1.15 !important;
+  text-transform: uppercase !important;
+  white-space: nowrap !important;
+  box-shadow: 0 6px 18px rgba(0, 232, 123, 0.26) !important;
+}
+
+body:has(#fixtureinsights.active) .vx-top-fdr-title:not([hidden]) {
+  max-width: min(72vw, 720px) !important;
+  gap: 8px !important;
+}
+
+.vx-top-fdr-title .vx-top-fdr-main,
+.vx-top-fdr-title .vx-top-fdr-sub,
+html[data-theme="light"] .vx-top-fdr-title .vx-top-fdr-main,
+html[data-theme="light"] .vx-top-fdr-title .vx-top-fdr-sub {
+  color: inherit !important;
+  -webkit-text-fill-color: inherit !important;
+}
+
+.vx-top-fdr-title .vx-top-fdr-sub {
+  padding-left: 8px !important;
+  border-left: 1px solid currentColor !important;
+  opacity: 0.92 !important;
+}
+
+.vxHomeIdentity h2 {
+  min-height: 30px !important;
+  padding: 4px 12px !important;
+}
+
+:is(
+  #pitch .vxDashPanelHead h3,
+  #pitch .vxHomeGrid .hpHead h3,
+  #pitch .vxHomeMedia h3,
+  #pitch .homeMatrix .vxMatrixHeading h3,
+  #fixtureinsights .vxDashPanelHead h3,
+  #fixtureinsights .vxInsightHead h3,
+  #fixtureinsights .vxInsightCards .hpHead h3,
+  #manualplan .mp-head h3,
+  #manualplan .mp-sectionbar h3,
+  #manualplan .vx-mp-headrow .mp-replace-head h3,
+  #manualplan .mp-replace-head h3,
+  #manualplan .mp-pitch .mp-bench h3,
+  #planner .tp90ControlTitle h3,
+  #planner .tp90Paths h3,
+  #planner .tp90Market h3,
+  #planner .tp90PanelHead h3,
+  #planner .tp-card > h3,
+  #planner .tp-pr-head h4,
+  #planner .tp-rk-colhead h4,
+  #rivals h3,
+  #minileague h3,
+  #press .vx-press-wire h3,
+  #chips .strategyPitchTitle h3,
+  #chips .plannerPitchTitle h3,
+  #settings .card > h3,
+  .vx-pr-halfHead h3,
+  .vx-prof-sect h3,
+  .vx-prof-panelhead h3,
+  .vx-cmp-suggest-head h4,
+  .vx-cmp-panelhead h4,
+  .mp-profile #mpProfileDetail h3,
+  .mp-profile .mp-profsect h4,
+  .vx-ins-drawer-head h3,
+  .page .card > h3
+):not(#teamMatrix *):not(#vxInsightsFdr *):not(.matrix *):not(.vortex-fdr *):not(.fdrStrip *):not([class*="fdr" i]) {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 6px !important;
+  width: fit-content !important;
+  max-width: 100% !important;
+  min-height: 32px !important;
+  padding: 5px 13px !important;
+  border-radius: 10px !important;
+  border: 1px solid rgba(255, 255, 255, 0.22) !important;
+  background: linear-gradient(135deg, #38BDF8 0%, #8B5CF6 100%) !important;
+  background-clip: border-box !important;
+  -webkit-background-clip: border-box !important;
+  color: #FFFFFF !important;
+  -webkit-text-fill-color: #FFFFFF !important;
+  font-family: var(--font-heading), 'Plus Jakarta Sans', system-ui, sans-serif !important;
+  font-size: 12.5px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.06em !important;
+  line-height: 1.15 !important;
+  text-transform: uppercase !important;
+  white-space: nowrap !important;
+  box-shadow: 0 5px 16px rgba(139, 92, 246, 0.30) !important;
+}
+
+#pitch .homeMatrix .vxMatrixHeading h3 span,
+#planner .tp-rk-colhead h4 span,
+.mp-profsect h4 span,
+.vx-pr-half.is-rise .vx-pr-halfHead h3,
+.vx-pr-half.is-fall .vx-pr-halfHead h3 {
+  color: inherit !important;
+  -webkit-text-fill-color: inherit !important;
+}
+
+#fixtureinsights .vxDashPanelHead {
+  min-height: 44px !important;
+  padding: 6px 12px !important;
+}
+
+#pitch .vxDashMatches .vxDashPanelHead,
+#pitch .vxHomeGrid .hpHead,
+#pitch .homeMatrix .vxMatrixHeading,
+.vx-pr-halfHead {
+  min-height: 42px !important;
+  padding-top: 6px !important;
+  padding-bottom: 6px !important;
+}
+
+html[data-theme="light"] :is(
+  .vx-workspace-title:not([hidden]),
+  .vx-top-fdr-title:not([hidden]),
+  body:has(#fixtureinsights.active) .vx-top-fdr-title:not([hidden]),
+  .page .sectionHead > h2,
+  .page .card > h2,
+  #pitch .homeHero .sectionHead h2,
+  #fixtureinsights #vxInsightsTitle,
+  #manualplan .mp-head h2,
+  #manualplan .vx-mp-headrow h2,
+  #players .vx-heading h2,
+  #planner .tp90Head h2,
+  #planner .tp90Hero h2,
+  #planner .tpRun h2,
+  #rivals h2,
+  #minileague h2,
+  .vx-compact-top h2,
+  .vx-videos-title
+):not(#teamMatrix *):not(#vxInsightsFdr *):not(.matrix *):not(.vortex-fdr *):not(.fdrStrip *):not([class*="fdr" i]:not(.vx-top-fdr-title)) {
+  background: linear-gradient(135deg, #059669 0%, #0284C7 100%) !important;
+  background-clip: border-box !important;
+  -webkit-background-clip: border-box !important;
+  border-color: rgba(255, 255, 255, 0.25) !important;
+  color: #FFFFFF !important;
+  -webkit-text-fill-color: #FFFFFF !important;
+  box-shadow: 0 6px 16px rgba(2, 132, 199, 0.25) !important;
+}
+
+html[data-theme="light"] :is(
+  #pitch .vxDashPanelHead h3,
+  #pitch .vxHomeGrid .hpHead h3,
+  #pitch .vxHomeMedia h3,
+  #pitch .homeMatrix .vxMatrixHeading h3,
+  #fixtureinsights .vxDashPanelHead h3,
+  #fixtureinsights .vxInsightHead h3,
+  #fixtureinsights .vxInsightCards .hpHead h3,
+  #manualplan .mp-head h3,
+  #manualplan .mp-sectionbar h3,
+  #manualplan .vx-mp-headrow .mp-replace-head h3,
+  #manualplan .mp-replace-head h3,
+  #manualplan .mp-pitch .mp-bench h3,
+  #planner .tp90ControlTitle h3,
+  #planner .tp90Paths h3,
+  #planner .tp90Market h3,
+  #planner .tp90PanelHead h3,
+  #planner .tp-card > h3,
+  #planner .tp-pr-head h4,
+  #planner .tp-rk-colhead h4,
+  #rivals h3,
+  #minileague h3,
+  #press .vx-press-wire h3,
+  #chips .strategyPitchTitle h3,
+  #chips .plannerPitchTitle h3,
+  #settings .card > h3,
+  .vx-pr-halfHead h3,
+  .vx-prof-sect h3,
+  .vx-prof-panelhead h3,
+  .vx-cmp-suggest-head h4,
+  .vx-cmp-panelhead h4,
+  .mp-profile #mpProfileDetail h3,
+  .mp-profile .mp-profsect h4,
+  .vx-ins-drawer-head h3,
+  .page .card > h3
+):not(#teamMatrix *):not(#vxInsightsFdr *):not(.matrix *):not(.vortex-fdr *):not(.fdrStrip *):not([class*="fdr" i]) {
+  background: linear-gradient(135deg, #2563EB 0%, #7C3AED 100%) !important;
+  background-clip: border-box !important;
+  -webkit-background-clip: border-box !important;
+  border-color: rgba(255, 255, 255, 0.25) !important;
+  color: #FFFFFF !important;
+  -webkit-text-fill-color: #FFFFFF !important;
+  box-shadow: 0 6px 16px rgba(124, 58, 237, 0.25) !important;
+}
+
+@media (prefers-color-scheme: light) {
+  html:not([data-theme="dark"]) :is(
+    .vx-workspace-title:not([hidden]),
+    .vx-top-fdr-title:not([hidden]),
+    body:has(#fixtureinsights.active) .vx-top-fdr-title:not([hidden]),
+    .page .sectionHead > h2,
+    .page .card > h2,
+    #pitch .homeHero .sectionHead h2,
+    #fixtureinsights #vxInsightsTitle,
+    #manualplan .mp-head h2,
+    #manualplan .vx-mp-headrow h2,
+    #players .vx-heading h2,
+    #planner .tp90Head h2,
+    #planner .tp90Hero h2,
+    #planner .tpRun h2,
+    #rivals h2,
+    #minileague h2,
+    .vx-compact-top h2,
+    .vx-videos-title
+  ):not(#teamMatrix *):not(#vxInsightsFdr *):not(.matrix *):not(.vortex-fdr *):not(.fdrStrip *):not([class*="fdr" i]:not(.vx-top-fdr-title)) {
+    background: linear-gradient(135deg, #059669 0%, #0284C7 100%) !important;
+    background-clip: border-box !important;
+    -webkit-background-clip: border-box !important;
+    border-color: rgba(255, 255, 255, 0.25) !important;
+    color: #FFFFFF !important;
+    -webkit-text-fill-color: #FFFFFF !important;
+    box-shadow: 0 6px 16px rgba(2, 132, 199, 0.25) !important;
+  }
+
+  html:not([data-theme="dark"]) :is(
+    #pitch .vxDashPanelHead h3,
+    #pitch .vxHomeGrid .hpHead h3,
+    #pitch .vxHomeMedia h3,
+    #pitch .homeMatrix .vxMatrixHeading h3,
+    #fixtureinsights .vxDashPanelHead h3,
+    #fixtureinsights .vxInsightHead h3,
+    #fixtureinsights .vxInsightCards .hpHead h3,
+    #manualplan .mp-head h3,
+    #manualplan .mp-sectionbar h3,
+    #manualplan .vx-mp-headrow .mp-replace-head h3,
+    #manualplan .mp-replace-head h3,
+    #manualplan .mp-pitch .mp-bench h3,
+    #planner .tp90ControlTitle h3,
+    #planner .tp90Paths h3,
+    #planner .tp90Market h3,
+    #planner .tp90PanelHead h3,
+    #planner .tp-card > h3,
+    #planner .tp-pr-head h4,
+    #planner .tp-rk-colhead h4,
+    #rivals h3,
+    #minileague h3,
+    #press .vx-press-wire h3,
+    #chips .strategyPitchTitle h3,
+    #chips .plannerPitchTitle h3,
+    #settings .card > h3,
+    .vx-pr-halfHead h3,
+    .vx-prof-sect h3,
+    .vx-prof-panelhead h3,
+    .vx-cmp-suggest-head h4,
+    .vx-cmp-panelhead h4,
+    .mp-profile #mpProfileDetail h3,
+    .mp-profile .mp-profsect h4,
+    .vx-ins-drawer-head h3,
+    .page .card > h3
+  ):not(#teamMatrix *):not(#vxInsightsFdr *):not(.matrix *):not(.vortex-fdr *):not(.fdrStrip *):not([class*="fdr" i]) {
+    background: linear-gradient(135deg, #2563EB 0%, #7C3AED 100%) !important;
+    background-clip: border-box !important;
+    -webkit-background-clip: border-box !important;
+    border-color: rgba(255, 255, 255, 0.25) !important;
+    color: #FFFFFF !important;
+    -webkit-text-fill-color: #FFFFFF !important;
+    box-shadow: 0 6px 16px rgba(124, 58, 237, 0.25) !important;
+  }
+}
+
+/* 3. White / Light Background Match (#F4F6FB Canvas + Crisp White Cards), Non-Bold Contents & High-Contrast Text */
+html[data-theme="light"] body {
+  background: #F4F6FB !important;
+  color: #090D16 !important;
+  font-weight: 400 !important;
+}
+
+html[data-theme="light"] :is(
+  p, li, td, th, label, small, b, strong,
+  .tiny, .news, .subRow, .dbRow,
+  .vx-subtitle, .vx-compact-sub, .vx-note, .vx-swipe-hint,
+  .matrixNote, .lvFoot, .lvSub, .lvFoot *, .lvPts, .lvStat *, .lvFxHead *, .lvRank *,
+  .candName, .candMeta, .sheetSub, .rv-sub, .ml-sub, .hpUpd, .hpEmpty, .vxHomeMarketNote,
+  .pgRow *, .tpRow *, .trRow *, .detailStat *, .plannerStat *, .strategyKpi *,
+  .mp-kpis *, .vxProfileKpis *, .vxProfileForm *,
+  .vx-compact-tbl tbody :is(td, b, strong, span, small),
+  .vx-table tbody :is(td, b, strong, span, small),
+  .vx-ins-table tbody :is(td, b, strong, span, small),
+  #vxForecastPanel .vx-fc-table tbody :is(td, b, strong, span, small),
+  #manualplan .vx-mp-table tbody :is(td, b, strong, span, small),
+  .rv-watch-table tbody :is(td, b, strong, span, small),
+  #minileague tbody :is(td, b, strong, span, small),
+  #pitch .vxHomeMarket tbody :is(th, td, b, span, small),
+  #pitch .vxN5Row :is(span, b, strong, small),
+  #players .vx-person, #players .vx-person strong, #players .vx-person strong.vx-pname-row, #players .vx-person small,
+  #vxForecastPanel .vx-fc-pname, #vxForecastPanel .vx-fc-psub, #vxForecastPanel .vx-fc-xp, #vxForecastPanel .vx-fc-tot,
+  #manualplan .vx-mp-pname, #manualplan .mp-transfer-summary *,
+  #press .vx-press-link,
+  #fixtureinsights :is(.rolling-grid, .date-grid) tbody :is(th, td.avg-plain, .number.metric-plain, .rank),
+  #fixtureinsights .vxDashFdrControls :is(div, label)
+):not(h1):not(h2):not(h3):not(h4):not(.vx-workspace-title):not(.vx-top-fdr-title):not(#vxInsightsModeBar *):not(.btn):not(button.tab):not(.vx-sb-btn):not(.matrixMode):not(.hpChip):not(.fdr):not([class*="fdr" i]):not(.matrixCell):not(.matrixCell *):not(.vortex-fdr):not(.vortex-fdr *):not(.fdrStrip):not(.fdrStrip *):not(.vxN5Cell):not(.vxN5Cell *):not(.vxHomeFixture):not(.mp-fdrbox):not(.vx-mp-fxcell):not(.vx-mp-fxcell *):not(.vx-fc-fxpill):not(.vx-fc-fxpill *):not(.vx-prof-fdrcard):not(.vx-prof-fdrcard *):not(.vx-cmp-fxchip):not(.vx-cmp-fxchip *):not(.fixture.fdr-only-card):not(.fixture.fdr-only-card *):not(.avg-gw-card):not(.avg-gw-card *):not(.cal-pl-badge):not(.cal-pl-badge *):not(.green):not(.cyan):not(.grey):not(.red):not(.unknown) {
+  font-weight: 400 !important;
+}
+
+/* High-contrast Light Mode text overrides (prevents washed-out #64748B / #94A3B8 / #CBD5E1 on white) */
+html[data-theme="light"] :is(
+  #players .vx-table tbody td,
+  #players .vx-ins-table tbody td,
+  #players .vx-table thead th,
+  #players .vx-ins-table thead th,
+  #players .vx-ins-entity.is-active,
+  #vxForecastPanel .vx-fc-table tbody td,
+  #vxForecastPanel .vx-fc-table thead th,
+  #fixtureinsights :is(.rolling-grid, .date-grid) thead th,
+  #fixtureinsights :is(.rolling-grid, .date-grid) tbody th.team,
+  #fixtureinsights :is(.rolling-grid, .date-grid) td.avg-plain,
+  #fixtureinsights :is(.vxDetailGrid, .avg-fdr-grid) .number.metric-plain,
+  #pitch .vxN5Row .vxN5Name,
+  #pitch .vxHomeMarket tbody :is(th, td):not(.green):not(.cyan):not(.grey):not(.red):not(.unknown):not(.vxMarketDelta)
+) {
+  color: #090D16 !important;
+}
+
+html[data-theme="light"] :is(
+  .muted, .tiny, .vx-subtitle, .vx-compact-sub, .vx-note, .vx-swipe-hint, .matrixNote,
+  #players .vx-ins-note, #players .vx-meta-stamp, #players .vx-person small, #players .vx-bottom,
+  #players .vx-ins-table tbody td.vx-ins-empty,
+  #vxForecastPanel .vx-fc-psub, #vxForecastPanel .vx-fc-footer, #vxForecastPanel .vx-fc-fxpill.is-blank,
+  #fixtureinsights :is(.rolling-grid, .date-grid) thead th small,
+  #fixtureinsights :is(.rolling-grid, .date-grid) .rank,
+  #fixtureinsights .avg-fdr-grid .avg-tier small,
+  #fixtureinsights .vxInsightIdentity span,
+  #fixtureinsights .vxInsightValue span,
+  #fixtureinsights .vxDashFdrControls :is(div, label),
+  #pitch .vxN5Psub, #pitch .vxN5Price, #pitch .vxN5Head,
+  #pitch .vxHomeMarket .vxMarketRank, #pitch .vxHomeMarket .vxMarketOpponent,
+  #manualplan .mp-notice, #manualplan .mp-roll, #manualplan .mp-plan-changes,
+  #manualplan .mp-rowname small, #manualplan .mp-source, #manualplan .mp-kpis small
+) {
+  color: #1E293B !important;
+}
+
+html[data-theme="light"] #players .vx-ins-entity:not(.is-active) {
+  color: #334155 !important;
+}
+
+@media (prefers-color-scheme: light) {
+  html:not([data-theme="dark"]) body {
+    background: #F4F6FB !important;
+    color: #090D16 !important;
+    font-weight: 400 !important;
+  }
+
+  html:not([data-theme="dark"]) :is(
+    .page .card,
+    #pitch .vxHomeGrid .hp,
+    #pitch .homeSquad,
+    #pitch .homeMatrix,
+    #pitch .hpCard,
+    #pitch .vxDashMatches,
+    #manualplan .mp-main,
+    #manualplan .mp-market,
+    #manualplan .mp-market.vx-mp-upgraded .vx-mp-panel,
+    #players .vx-panel,
+    #players .vx-scroll,
+    #players #vxInsightsStatsPanel.vx-ins-panel,
+    #players .vx-ins-scroll,
+    #vxForecastPanel,
+    #planner .tp90Landing,
+    #planner .tp90Control,
+    #planner .tp90Paths,
+    #planner .tp90Market,
+    #planner .tp90Draft,
+    #planner .tp-card,
+    #rivals .rv-panel,
+    #rivals .rv-drill,
+    #minileague .ml-panel,
+    .vx-compact-panel,
+    .vx-pr-half
+  ) {
+    background: #FFFFFF !important;
+    border-color: rgba(15, 23, 42, 0.12) !important;
+    color: #090D16 !important;
+  }
+
+  html:not([data-theme="dark"]) :is(
+    #players .vx-table tbody td,
+    #players .vx-ins-table tbody td,
+    #players .vx-table thead th,
+    #players .vx-ins-table thead th,
+    #vxForecastPanel .vx-fc-table tbody td,
+    #vxForecastPanel .vx-fc-table thead th
+  ) {
+    color: #090D16 !important;
+  }
+
+  html:not([data-theme="dark"]) :is(
+    .muted, .tiny, .vx-subtitle, .vx-compact-sub, .vx-note, .vx-swipe-hint, .matrixNote,
+    #players .vx-ins-note, #players .vx-meta-stamp, #players .vx-person small, #players .vx-bottom,
+    #fixtureinsights :is(.rolling-grid, .date-grid) thead th small,
+    #fixtureinsights :is(.rolling-grid, .date-grid) .rank,
+    #fixtureinsights .avg-fdr-grid .avg-tier small
+  ) {
+    color: #1E293B !important;
+  }
+
+  html:not([data-theme="dark"]) :is(
+    p, li, td, th, label, small, b, strong,
+    .tiny, .news, .subRow, .dbRow,
+    .vx-subtitle, .vx-compact-sub, .vx-note, .vx-swipe-hint,
+    .matrixNote, .lvFoot, .lvSub, .lvFoot *, .lvPts, .lvStat *, .lvFxHead *, .lvRank *,
+    .candName, .candMeta, .sheetSub, .rv-sub, .ml-sub, .hpUpd, .hpEmpty, .vxHomeMarketNote,
+    .pgRow *, .tpRow *, .trRow *, .detailStat *, .plannerStat *, .strategyKpi *,
+    .mp-kpis *, .vxProfileKpis *, .vxProfileForm *,
+    .vx-compact-tbl tbody :is(td, b, strong, span, small),
+    .vx-table tbody :is(td, b, strong, span, small),
+    .vx-ins-table tbody :is(td, b, strong, span, small),
+    #vxForecastPanel .vx-fc-table tbody :is(td, b, strong, span, small),
+    #manualplan .vx-mp-table tbody :is(td, b, strong, span, small),
+    .rv-watch-table tbody :is(td, b, strong, span, small),
+    #minileague tbody :is(td, b, strong, span, small),
+    #pitch .vxHomeMarket tbody :is(th, td, b, span, small),
+    #pitch .vxN5Row :is(span, b, strong, small),
+    #players .vx-person, #players .vx-person strong, #players .vx-person strong.vx-pname-row, #players .vx-person small,
+    #vxForecastPanel .vx-fc-pname, #vxForecastPanel .vx-fc-psub, #vxForecastPanel .vx-fc-xp, #vxForecastPanel .vx-fc-tot,
+    #manualplan .vx-mp-pname, #manualplan .mp-transfer-summary *,
+    #press .vx-press-link,
+    #fixtureinsights :is(.rolling-grid, .date-grid) tbody :is(th, td.avg-plain, .number.metric-plain, .rank),
+    #fixtureinsights .vxDashFdrControls :is(div, label)
+  ):not(h1):not(h2):not(h3):not(h4):not(.vx-workspace-title):not(.vx-top-fdr-title):not(#vxInsightsModeBar *):not(.btn):not(button.tab):not(.vx-sb-btn):not(.matrixMode):not(.hpChip):not(.fdr):not([class*="fdr" i]):not(.matrixCell):not(.matrixCell *):not(.vortex-fdr):not(.vortex-fdr *):not(.fdrStrip):not(.fdrStrip *):not(.vxN5Cell):not(.vxN5Cell *):not(.vxHomeFixture):not(.mp-fdrbox):not(.vx-mp-fxcell):not(.vx-mp-fxcell *):not(.vx-fc-fxpill):not(.vx-fc-fxpill *):not(.vx-prof-fdrcard):not(.vx-prof-fdrcard *):not(.vx-cmp-fxchip):not(.vx-cmp-fxchip *):not(.fixture.fdr-only-card):not(.fixture.fdr-only-card *):not(.avg-gw-card):not(.avg-gw-card *):not(.cal-pl-badge):not(.cal-pl-badge *):not(.green):not(.cyan):not(.grey):not(.red):not(.unknown) {
+    font-weight: 400 !important;
+  }
+}
+
+/* 4. Original Canonical VORTEX FDR Colors (Reversed Back From Pastels) + Crisp Legible Ink */
+html[data-theme="light"] .vortex-fdr,
+html[data-theme="light"] .pitchWrap .vortex-fdr,
+html[data-theme="light"] #manualplan .mp-pitch .vortex-fdr {
+  filter: none !important;
+}
+
+@media (prefers-color-scheme: light) {
+  html:not([data-theme="dark"]) .vortex-fdr,
+  html:not([data-theme="dark"]) .pitchWrap .vortex-fdr,
+  html:not([data-theme="dark"]) #manualplan .mp-pitch .vortex-fdr {
+    filter: none !important;
+  }
+}
+
+:is(
+  .vortex-fdr.vfdrGreen,
+  #fixtureinsights :is(.rolling-grid, .date-grid, .calendar-grid, .vxDetailGrid, .avg-fdr-grid) .green,
+  #fixtureinsights :is(.fixture.fdr-only-card, .avg-gw-card, .cal-pl-badge).green,
+  #pitch .vxN5Cell.vfdrGreen,
+  #pitch .vxN5Cell.green,
+  #pitch .vxHomeMarket tbody td.green,
+  #manualplan .vx-mp-fxcell.vfdrGreen,
+  #manualplan .mp-fdrbox.vfdrGreen,
+  #vxForecastPanel .vx-fc-fxpill.vfdrGreen,
+  .vx-prof-fdrcard.vfdrGreen,
+  .vx-cmp-fxchip.vfdrGreen,
+  #planner .tp-fdr-pill.vfdrGreen
+) {
+  background: #47DF81 !important;
+  color: #051126 !important;
+  box-shadow: none !important;
+}
+
+:is(
+  .vortex-fdr.vfdrCyan,
+  #fixtureinsights :is(.rolling-grid, .date-grid, .calendar-grid, .vxDetailGrid, .avg-fdr-grid) .cyan,
+  #fixtureinsights :is(.fixture.fdr-only-card, .avg-gw-card, .cal-pl-badge).cyan,
+  #pitch .vxN5Cell.vfdrCyan,
+  #pitch .vxN5Cell.cyan,
+  #pitch .vxHomeMarket tbody td.cyan,
+  #manualplan .vx-mp-fxcell.vfdrCyan,
+  #manualplan .mp-fdrbox.vfdrCyan,
+  #vxForecastPanel .vx-fc-fxpill.vfdrCyan,
+  .vx-prof-fdrcard.vfdrCyan,
+  .vx-cmp-fxchip.vfdrCyan,
+  #planner .tp-fdr-pill.vfdrCyan
+) {
+  background: #61D9F1 !important;
+  color: #051126 !important;
+  box-shadow: none !important;
+}
+
+:is(
+  .vortex-fdr.vfdrGrey,
+  #fixtureinsights :is(.rolling-grid, .date-grid, .calendar-grid, .vxDetailGrid, .avg-fdr-grid) .grey,
+  #fixtureinsights :is(.fixture.fdr-only-card, .avg-gw-card, .cal-pl-badge).grey,
+  #pitch .vxN5Cell.vfdrGrey,
+  #pitch .vxN5Cell.grey,
+  #pitch .vxHomeMarket tbody td.grey,
+  #manualplan .vx-mp-fxcell.vfdrGrey,
+  #manualplan .mp-fdrbox.vfdrGrey,
+  #vxForecastPanel .vx-fc-fxpill.vfdrGrey,
+  .vx-prof-fdrcard.vfdrGrey,
+  .vx-cmp-fxchip.vfdrGrey,
+  #planner .tp-fdr-pill.vfdrGrey
+) {
+  background: #D8DEE9 !important;
+  color: #051126 !important;
+  box-shadow: none !important;
+}
+
+:is(
+  .vortex-fdr.vfdrRed,
+  #fixtureinsights :is(.rolling-grid, .date-grid, .calendar-grid, .vxDetailGrid, .avg-fdr-grid) .red,
+  #fixtureinsights :is(.fixture.fdr-only-card, .avg-gw-card, .cal-pl-badge).red,
+  #pitch .vxN5Cell.vfdrRed,
+  #pitch .vxN5Cell.red,
+  #pitch .vxHomeMarket tbody td.red,
+  #manualplan .vx-mp-fxcell.vfdrRed,
+  #manualplan .mp-fdrbox.vfdrRed,
+  #vxForecastPanel .vx-fc-fxpill.vfdrRed,
+  .vx-prof-fdrcard.vfdrRed,
+  .vx-cmp-fxchip.vfdrRed,
+  #planner .tp-fdr-pill.vfdrRed
+) {
+  background: #DA265C !important;
+  color: #FFFFFF !important;
+  box-shadow: none !important;
+}
+
+:is(
+  .vortex-fdr.vfdrUnknown,
+  #fixtureinsights :is(.rolling-grid, .date-grid, .calendar-grid, .vxDetailGrid, .avg-fdr-grid) .unknown,
+  #pitch .vxN5Cell.vfdrUnknown,
+  #pitch .vxN5Cell.unknown,
+  #pitch .vxHomeMarket tbody td.unknown,
+  #manualplan .vx-mp-fxcell.vfdrUnknown,
+  #manualplan .mp-fdrbox.vfdrUnknown,
+  #vxForecastPanel .vx-fc-fxpill.vfdrUnknown,
+  .vx-prof-fdrcard.vfdrUnknown,
+  .vx-cmp-fxchip.vfdrUnknown,
+  #planner .tp-fdr-pill.vfdrUnknown
+) {
+  background: #8796A8 !important;
+  color: #051126 !important;
+  box-shadow: none !important;
+}
+
+:is(.vortex-fdr.f1, .matrixCell.f1, .teamTable .matrixCell.f1, #teamMatrix .matrixCell.f1, #manualplan .mp-fx.f1) {
+  background: #257D5A !important;
+  color: #FFFFFF !important;
+  box-shadow: none !important;
+}
+
+:is(.vortex-fdr.f2, .matrixCell.f2, .teamTable .matrixCell.f2, #teamMatrix .matrixCell.f2, #manualplan .mp-fx.f2) {
+  background: #00FF87 !important;
+  color: #062817 !important;
+  box-shadow: none !important;
+}
+
+:is(.vortex-fdr.f3, .matrixCell.f3, .teamTable .matrixCell.f3, #teamMatrix .matrixCell.f3, #manualplan .mp-fx.f3) {
+  background: #E7E7E7 !important;
+  color: #111827 !important;
+  box-shadow: none !important;
+}
+
+:is(.vortex-fdr.f4, .matrixCell.f4, .teamTable .matrixCell.f4, #teamMatrix .matrixCell.f4, #manualplan .mp-fx.f4) {
+  background: #FF1751 !important;
+  color: #FFFFFF !important;
+  box-shadow: none !important;
+}
+
+:is(.vortex-fdr.f5, .matrixCell.f5, .teamTable .matrixCell.f5, #teamMatrix .matrixCell.f5, #manualplan .mp-fx.f5) {
+  background: #80072D !important;
+  color: #FFFFFF !important;
+  box-shadow: none !important;
+}
+
+:is(
+  .vortex-fdr,
+  .matrixCell,
+  #fixtureinsights :is(.fixture.fdr-only-card, .avg-gw-card, .cal-pl-badge),
+  #pitch .vxN5Cell,
+  #pitch .vxHomeMarket tbody td:is(.green, .cyan, .grey, .red, .unknown),
+  #manualplan .vx-mp-fxcell,
+  #manualplan .mp-fdrbox,
+  #vxForecastPanel .vx-fc-fxpill,
+  .vx-prof-fdrcard,
+  .vx-cmp-fxchip,
+  #planner .tp-fdr-pill
+) * {
+  color: inherit !important;
+  -webkit-text-fill-color: inherit !important;
+  opacity: 1 !important;
+}
+
+

@@ -3303,7 +3303,7 @@ html[data-theme=light] .pitchWrap .vortex-fdr{filter:none}
 
 
 const APPV='__APP_VERSION__';
-const TABS=[['pitch','Home'],['manualplan','Plan'],['players','INSIGHTS'],['planner','Optimization'],['ownership','Ownership'],['press','Press'],['prices','Prices'],['injuries','Injuries'],['solver','Solver'],['chips','Chips'],['insights','Insights'],['settings','Settings']];
+const TABS=[['pitch','Home'],['manualplan','Plan'],['players','Insights'],['planner','Optimization'],['ownership','Ownership'],['press','Press'],['prices','Prices'],['injuries','Injuries'],['solver','Solver'],['chips','Chips'],['insights','Insights'],['settings','Settings']];
 const $=q=>document.querySelector(q); const esc=s=>(s??'').toString().replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 const CHIP_NAMES={BB:'Bench Boost',TC:'Triple Captain',FH:'Free Hit',WC:'Wildcard'};
 const PLANNER_PLAN_KEY='vortex_v9_next_gw_plan';

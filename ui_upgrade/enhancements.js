@@ -48,7 +48,7 @@
     manualplan: 'Plan',
     rivals: 'Rival Tracker',
     minileague: 'Mini-Leagues',
-    players: 'INSIGHTS',
+    players: 'Insights',
     planner: 'Optimize',
     ownership: 'Ownership',
     press: 'Press',
@@ -6568,8 +6568,12 @@
   }
 
   function getForecastSourceRows() {
-    const statsRows = Array.isArray(window.vxStats?.rows) ? window.vxStats.rows : [];
-    const dbRows = Array.isArray(window.state?.playerDb) ? window.state.playerDb : [];
+    const vs = _vxStatsObj();
+    const st = _vxState();
+    const statsRows = Array.isArray(vs?.rows) ? vs.rows : [];
+    const dbRows = Array.isArray(st?.playerDb)
+      ? st.playerDb
+      : (Array.isArray(window._vxCompactDb) ? window._vxCompactDb : []);
     if (statsRows.length && (statsRows[0]?.weeks?.length || 0) >= 8) {
       return statsRows;
     }
@@ -6603,6 +6607,8 @@
     renderPlayerForecastPanel();
     try {
       const fetches = [];
+      const vs = _vxStatsObj();
+      const st = _vxState();
       if (typeof window.vxFetchPlayerStats === 'function') {
         fetches.push(window.vxFetchPlayerStats(force));
       } else if (force) {
@@ -6611,13 +6617,16 @@
             .then((r) => (r.ok ? r.json() : Promise.reject(new Error('Failed to refresh players'))))
             .then((d) => {
               if (Array.isArray(d?.players)) {
-                if (window.vxStats) {
-                  window.vxStats.rows = d.players;
-                  window.vxStats.meta = d;
-                  window.vxStats.updated = Date.now() / 1000;
+                if (vs) {
+                  vs.rows = d.players;
+                  vs.meta = d;
+                  vs.updated = Date.now() / 1000;
                 }
                 window._vxCompactDb = d.players;
-                if (window.state) window.state.playerDb = d.players;
+                if (st) {
+                  st.playerDb = d.players;
+                  if (d.matrix) st.teamMatrix = d.matrix;
+                }
               }
             })
         );
@@ -6628,11 +6637,14 @@
           fetch('/api/players?horizon=8')
             .then((r) => (r.ok ? r.json() : Promise.reject(new Error('Failed to load players'))))
             .then((d) => {
-              if (window.state && Array.isArray(d?.players)) window.state.playerDb = d.players;
+              if (Array.isArray(d?.players)) {
+                window._vxCompactDb = d.players;
+                if (st) st.playerDb = d.players;
+              }
             })
         );
       }
-      if ((force || !window.state?.teamMatrix) && typeof window.ensureTeamMatrix === 'function') {
+      if ((force || !st?.teamMatrix) && typeof window.ensureTeamMatrix === 'function') {
         fetches.push(window.ensureTeamMatrix(force).catch(() => null));
       }
       await Promise.all(fetches);
@@ -6701,7 +6713,7 @@
     if (!forecastState.showFdr) return '';
     const matrixWeeks = teamWeeksMap
       ? teamWeeksMap.get(+p.team_id)
-      : window.state?.teamMatrix?.teams?.find((t) => +t.id === +p.team_id)?.weeks;
+      : _vxState()?.teamMatrix?.teams?.find((t) => +t.id === +p.team_id)?.weeks;
     const w =
       matrixWeeks?.find((x) => +x.gw === +gwNum) ||
       p.display_fixtures?.find((x) => +x.gw === +gwNum) ||
@@ -6760,13 +6772,15 @@
       return;
     }
 
-    const baseGw = +(window.state?.teamMatrix?.gw || window.vxStats?.meta?.gw || window.state?.gw || 1);
+    const st = _vxState();
+    const vs = _vxStatsObj();
+    const baseGw = +(st?.teamMatrix?.gw || vs?.meta?.gw || st?.gw || 1);
     const sampleWeeks = allRows.find((r) => Array.isArray(r.weeks) && r.weeks.length >= 8)?.weeks || allRows[0]?.weeks || [];
     const gwList = Array.from({ length: 8 }, (_, i) => +(sampleWeeks[i]?.gw || baseGw + i));
     const visibleIdx = fcVisibleGwIndices(gwList);
 
     const teams = [...new Set(allRows.map((p) => p.team_short).filter(Boolean))].sort();
-    const squadIds = new Set((window.state?.squad || []).map((p) => +p.id));
+    const squadIds = new Set((st?.squad || []).map((p) => +p.id));
     const q = forecastState.q.toLowerCase().trim();
     const posCodeMap = { GK: 1, DEF: 2, MID: 3, FWD: 4 };
 
@@ -6853,7 +6867,7 @@
     const playerSorted = sortKey === 'player';
 
     const teamWeeksMap = new Map(
-      (window.state?.teamMatrix?.teams || []).map((t) => [+t.id, t.weeks])
+      (_vxState()?.teamMatrix?.teams || []).map((t) => [+t.id, t.weeks])
     );
 
     const bodyHtml = shown.length
@@ -7041,7 +7055,7 @@
       renderPlayerForecastPanel();
     });
     panel.querySelector('#vxFcMyTeam')?.addEventListener('click', () => {
-      if (!forecastState.myTeam && !(window.state?.squad?.length)) {
+      if (!forecastState.myTeam && !(_vxState()?.squad?.length)) {
         if (typeof window.toast === 'function') window.toast('Sync or load your squad first to filter My Team');
         return;
       }
@@ -7157,8 +7171,12 @@
   let insCachedRows = [];
   let insCachedMaxMins = 1440;
   function insGetPlayerRows() {
-    const statsRows = Array.isArray(window.vxStats?.rows) ? window.vxStats.rows : [];
-    const dbRows = Array.isArray(window.state?.playerDb) ? window.state.playerDb : [];
+    const vs = _vxStatsObj();
+    const st = _vxState();
+    const statsRows = Array.isArray(vs?.rows) ? vs.rows : [];
+    const dbRows = Array.isArray(st?.playerDb)
+      ? st.playerDb
+      : (Array.isArray(window._vxCompactDb) ? window._vxCompactDb : []);
     const base = statsRows.length ? statsRows : dbRows;
     if (!base.length) return [];
     const advData = insightsStatsState.advData || null;
@@ -7184,8 +7202,10 @@
   }
 
   function insGetTeamRows() {
-    const matrixTeams = Array.isArray(window.state?.teamMatrix?.teams) ? window.state.teamMatrix.teams : [];
-    const catTeams = Array.isArray(window.state?.catalog?.teams) ? window.state.catalog.teams : [];
+    const st = _vxState();
+    const matrixTeams = Array.isArray(st?.teamMatrix?.teams) ? st.teamMatrix.teams : [];
+    const catTeams = Array.isArray(st?.catalog?.teams) ? st.catalog.teams : [];
+    const advTeams = insightsStatsState.advData?.teams || {};
     const teamMap = new Map();
     for (const t of catTeams) {
       if (t?.id == null) continue;
@@ -7201,12 +7221,33 @@
       const cur = teamMap.get(+t.id) || { id: +t.id, team_id: +t.id };
       teamMap.set(+t.id, {
         ...cur,
-        name: cur.name || t.name || t.short || String(t.id),
-        team_short: t.short || cur.team_short || String(t.id),
+        name: cur.name || t.name || t.short || t.short_name || String(t.id),
+        team_short: t.short || t.short_name || cur.team_short || String(t.id),
         weeks: t.weeks || cur.weeks,
       });
     }
-    const advTeams = insightsStatsState.advData?.teams || {};
+    if (!teamMap.size) {
+      const playerPool = insGetPlayerRows();
+      for (const p of playerPool) {
+        if (p?.team_id == null || teamMap.has(+p.team_id)) continue;
+        teamMap.set(+p.team_id, {
+          id: +p.team_id,
+          team_id: +p.team_id,
+          name: p.team_name || p.team || p.team_short || `Team ${p.team_id}`,
+          team_short: p.team_short || String(p.team_id),
+        });
+      }
+    }
+    for (const tidStr of Object.keys(advTeams)) {
+      const tid = +tidStr;
+      if (!Number.isFinite(tid) || teamMap.has(tid)) continue;
+      teamMap.set(tid, {
+        id: tid,
+        team_id: tid,
+        name: `Team ${tid}`,
+        team_short: String(tid),
+      });
+    }
     return [...teamMap.values()].map((t) => ({
       ...t,
       _adv: advTeams[String(+t.id)] || null,
@@ -7471,6 +7512,8 @@
       insightsStatsState.teamError = '';
       insightsStatsState.advAttempted = false;
     }
+    const vs = _vxStatsObj();
+    const st = _vxState();
     const playerRows = insGetPlayerRows();
     const teamRows = insGetTeamRows();
     if ((force || (!playerRows.length && !insightsStatsState.statsAttempted)) && !insStatsPromise) {
@@ -7480,10 +7523,41 @@
         ? window.vxFetchPlayerStats(force)
         : (typeof window.ensurePlayerDb === 'function'
             ? window.ensurePlayerDb(force)
-            : Promise.resolve(null));
+            : fetch('/api/player-stats').then((r) => (r.ok ? r.json() : null)));
       insStatsPromise = Promise.resolve(p)
-        .then((res) => {
-          if (!insGetPlayerRows().length && !res?.players?.length) {
+        .then(async (res) => {
+          if (res && Array.isArray(res.players) && res.players.length) {
+            if (vs) {
+              vs.rows = res.players;
+              vs.meta = res;
+              vs.updated = Date.now() / 1000;
+            }
+            window._vxCompactDb = res.players;
+            if (st) {
+              st.playerDb = res.players;
+              if (res.matrix && !st.teamMatrix) st.teamMatrix = res.matrix;
+            }
+          } else if (Array.isArray(res) && res.length) {
+            window._vxCompactDb = res;
+            if (st) st.playerDb = res;
+          } else if (!insGetPlayerRows().length) {
+            const direct = await fetch('/api/player-stats', { cache: force ? 'no-store' : 'default' })
+              .then((r) => (r.ok ? r.json() : null))
+              .catch(() => null);
+            if (Array.isArray(direct?.players) && direct.players.length) {
+              if (vs) {
+                vs.rows = direct.players;
+                vs.meta = direct;
+                vs.updated = Date.now() / 1000;
+              }
+              window._vxCompactDb = direct.players;
+              if (st) {
+                st.playerDb = direct.players;
+                if (direct.matrix && !st.teamMatrix) st.teamMatrix = direct.matrix;
+              }
+            }
+          }
+          if (!insGetPlayerRows().length) {
             insightsStatsState.statsError = 'Player statistics feed is currently unavailable.';
           }
         })
@@ -7497,17 +7571,27 @@
           }
         });
     }
-    if ((force || (!teamRows.length && !insightsStatsState.teamAttempted)) && typeof window.ensureTeamMatrix === 'function' && !insTeamPromise) {
+    if ((force || (!teamRows.length && !insightsStatsState.teamAttempted) || !st?.teamMatrix?.teams?.length) && !insTeamPromise) {
       insightsStatsState.teamAttempted = true;
       insightsStatsState.teamError = '';
-      insTeamPromise = window.ensureTeamMatrix(force)
-        .then((tm) => {
+      const tmPromise = typeof window.ensureTeamMatrix === 'function'
+        ? window.ensureTeamMatrix(force)
+        : fetch('/api/team-matrix?horizon=10').then((r) => (r.ok ? r.json() : null));
+      const catPromise = (!st?.catalog?.teams?.length)
+        ? fetch('/api/catalog').then((r) => (r.ok ? r.json() : null)).catch(() => null)
+        : Promise.resolve(null);
+      insTeamPromise = Promise.all([tmPromise, catPromise])
+        .then(([tm, cat]) => {
+          if (tm?.teams?.length && st && !st.teamMatrix) st.teamMatrix = tm;
+          if (cat?.teams?.length && st && !st.catalog) st.catalog = cat;
           if (!insGetTeamRows().length && !tm?.teams?.length) {
             insightsStatsState.teamError = 'Team fixture matrix is currently unavailable.';
           }
         })
         .catch((err) => {
-          insightsStatsState.teamError = err?.message || 'Team fixture matrix is currently unavailable.';
+          if (!insGetTeamRows().length) {
+            insightsStatsState.teamError = err?.message || 'Team fixture matrix is currently unavailable.';
+          }
         })
         .finally(() => {
           insTeamPromise = null;
@@ -7529,12 +7613,11 @@
 
     ensureInsightsAdvData(false);
 
+    const st = _vxState();
     const playerRows = insGetPlayerRows();
     const teamRows = insGetTeamRows();
-    if (!playerRows.length && !insightsStatsState.statsAttempted && !insStatsPromise) {
-      triggerInsightsLoad(false);
-    }
-    if (!teamRows.length && !insightsStatsState.teamAttempted && !insTeamPromise && typeof window.ensureTeamMatrix === 'function') {
+    if ((!playerRows.length && !insightsStatsState.statsAttempted && !insStatsPromise) ||
+        ((!teamRows.length || !st?.teamMatrix?.teams?.length) && !insightsStatsState.teamAttempted && !insTeamPromise)) {
       triggerInsightsLoad(false);
     }
 
@@ -7664,9 +7747,10 @@
     const badgeFn = typeof window.badgeTag === 'function' ? window.badgeTag : () => '';
     const stFn = typeof window.vxStatusIcon === 'function' ? window.vxStatusIcon : () => '';
 
+    const vsObj = _vxStatsObj();
     const isLoadingInitial = !shown.length && (
-      (entity === 'players' && !playerRows.length && Boolean(insStatsPromise || window.vxStats?.loading || window._vxPlayerStatsPromise)) ||
-      (entity === 'teams' && !teamRows.length && Boolean(insTeamPromise))
+      (entity === 'players' && !playerRows.length && Boolean(insStatsPromise || vsObj?.loading || window._vxPlayerStatsPromise || insightsStatsState.advPromise)) ||
+      (entity === 'teams' && !teamRows.length && Boolean(insTeamPromise || insightsStatsState.advPromise))
     );
     const unavailableMsg = !shown.length && !isLoadingInitial && (
       (entity === 'players' && !playerRows.length)
@@ -7995,6 +8079,10 @@
         insightsStatsState.teamError = '';
         insightsStatsState.advAttempted = true;
         try {
+          const vs = _vxStatsObj();
+          const st = _vxState();
+          insCachedBase = null;
+          insCachedAdv = null;
           const statsPromise =
             typeof window.vxFetchPlayerStats === 'function'
               ? window.vxFetchPlayerStats(true)
@@ -8002,13 +8090,16 @@
                   if (!res.ok) return null;
                   const d = await res.json();
                   if (Array.isArray(d?.players) && d.players.length) {
-                    if (window.vxStats) {
-                      window.vxStats.rows = d.players;
-                      window.vxStats.meta = d;
-                      window.vxStats.updated = Date.now() / 1000;
+                    if (vs) {
+                      vs.rows = d.players;
+                      vs.meta = d;
+                      vs.updated = Date.now() / 1000;
                     }
                     window._vxCompactDb = d.players;
-                    if (window.state) window.state.playerDb = d.players;
+                    if (st) {
+                      st.playerDb = d.players;
+                      if (d.matrix) st.teamMatrix = d.matrix;
+                    }
                   }
                   return d;
                 });
