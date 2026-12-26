@@ -103,6 +103,15 @@ class EvMultiPlanTests(unittest.TestCase):
         self.assertEqual(top_plans[0]["delta_best"], 0.0)
         self.assertLessEqual(top_plans[1]["delta_best"], 0.0)
         hmc = top_plans[0].get("horizon_mc") or {}
+        roll = next(p for p in top_plans if p["is_roll"])
+        self.assertEqual(result["decision"]["roll_path_id"], roll["id"])
+        self.assertFalse(roll["weeks"][0]["transfers"])
+        self.assertEqual(roll["weeks"][0]["ft_after"], 2)
+        self.assertTrue(any(w["transfers"] for w in roll["weeks"][1:]))
+        self.assertEqual(roll["objective_vs_roll"], 0)
+        self.assertIsNone(roll["horizon_mc"]["p_beats_roll"])
+        self.assertFalse(hmc["calibrated"])
+        self.assertTrue(0 <= hmc["p_beats_roll"] <= 1)
         self.assertIn("cvar20", hmc)
         self.assertIn("p_beats_hold", hmc)
         self.assertGreaterEqual(hmc["p_beats_hold"], 0.0)
@@ -154,6 +163,52 @@ class StochasticMathTests(unittest.TestCase):
         self.assertTrue(cal["weeks"][0].get("ev_components"))
         self.assertGreater(cal["weeks"][0]["ev_components"]["defcon"], 0.5)
         self.assertLess(cal["weeks"][0]["ev_components"]["gc_deduction"], 0.0)
+
+        for flag in ("xpts_reconciled", "adjustments_in_xpts"):
+            fx = real_def["weeks"][0]["fixtures"][0]
+            fx[flag] = True
+            row = vortex_agent.calibrate_pool([real_def], enabled=True)[0]["weeks"][0]
+            self.assertEqual(row["xpts"], 5)
+            self.assertFalse(row.get("ev_components"))
+            del fx[flag]
+
+    def test_ft_value_caps_and_expires(self):
+        values = [vortex_agent.saved_ft_value(ft, 2) for ft in range(1, 7)]
+        self.assertEqual(values, [0, 2, 3.6, 4.8, 5.6, 5.6])
+        squad, _ = _build_fixture_pool()
+        for player in squad:
+            player["weeks"][0]["gw"] = 38
+        res = vortex_agent.plan_multi_gw_transfers(
+            squad, [p["id"] for p in squad], bank=30, horizon=1, ft_start=4, ev_mode=True)
+        self.assertEqual(res["moves"][0]["continuation_value"], 0)
+
+    def test_chips_and_unconditional_vice_points(self):
+        squad, _ = _build_fixture_pool()
+        for i, player in enumerate(squad):
+            player["weeks"][0].update(xpts=10 if i == 2 else 8 if i == 3 else 2,
+                                      minutes_bins={"0": .5 if i in (2,3) else 0})
+        regular = vortex_agent.counted_xi_eval(squad, 0)
+        boosted = vortex_agent.counted_xi_eval(squad, 0, chip="BB")
+        triple = vortex_agent.counted_xi_eval(squad, 0, chip="TC")
+        # Captain bonus = 10 + 50% of the vice's unconditional 8 xPts.
+        self.assertEqual(triple["score"] - regular["score"], 14)
+        self.assertEqual(boosted["score"], 10 + 8 + 13 * 2 + 14)
+        self.assertEqual(boosted["autosub_ev"], 0)
+        self.assertFalse(vortex_agent.is_opening_roll({"moves": [{"moves": [], "active_chip": "BB"}]}))
+
+    def test_forced_move_cannot_become_roll(self):
+        squad, pool = _build_fixture_pool()
+        for target in (16, 999):
+            res = vortex_agent.plan_multi_gw_transfers(
+                pool, [p["id"] for p in squad], bank=0, horizon=1, ev_mode=True,
+                locked_ids={13}, forced_moves=[dict(gw=17, out_id=13, in_id=target)])
+            self.assertIn("error", res)
+
+    def test_reference_roll_is_unique_and_ranked_by_objective(self):
+        plans = [dict(score=points, decayed_objective=value, moves=[dict(moves=transfers)])
+                 for points, value, transfers in [(101, 90, []), (102, 91, []), (99, 92, [1])]]
+        selected = vortex_agent.include_roll(plans, 3)
+        self.assertEqual([p["score"] for p in selected], [99, 102])
 
     def test_value_of_waiting_rolls_marginal_move_when_disruption_high(self):
         squad, pool = _build_fixture_pool()
@@ -345,7 +400,7 @@ class MultiPlanGuardTests(unittest.TestCase):
         fit = _mk_player(21, 2, 4.5, 50, 17, "StillFit", xmins=88, horizon=3)
         self.assertFalse(vortex_agent.player_availability_shock(fit, 0))
 
-    def test_plan_cards_sort_by_displayed_score_and_delta_vs_plan_1(self):
+    def test_plan_cards_rank_by_objective_and_show_separate_net_points(self):
         squad, pool = _build_fixture_pool()
         ids = [p["id"] for p in squad]
         extra = [
@@ -375,7 +430,7 @@ class MultiPlanGuardTests(unittest.TestCase):
         self.assertTrue(result["ok"])
         top_plans = [p for p in result["paths"] if p.get("is_top_plan")]
         self.assertGreaterEqual(len(top_plans), 2)
-        scores = [float(p["horizon_score"]) for p in top_plans]
+        scores = [float(p["decayed_objective"]) for p in top_plans]
         self.assertEqual(scores, sorted(scores, reverse=True))
         self.assertEqual(top_plans[0]["plan_code"], "PLAN_01")
         self.assertEqual(top_plans[0]["label"], "Plan 1")
@@ -384,13 +439,13 @@ class MultiPlanGuardTests(unittest.TestCase):
         for idx, plan in enumerate(top_plans):
             self.assertEqual(plan["plan_rank"], idx + 1)
             self.assertEqual(plan["plan_code"], f"PLAN_{idx + 1:02d}")
-            self.assertEqual(plan["delta_best"], round(float(plan["horizon_score"]) - best, 2))
+            self.assertEqual(plan["delta_best"], round(float(plan["decayed_objective"]) - best, 2))
             self.assertLessEqual(plan["delta_best"], 0.0)
-        ranked = vortex_agent.sort_plans_by_displayed_score(
+        ranked = vortex_agent.rank_transfer_plans(
             [{"score": 654.2, "decayed_objective": 10}, {"score": 654.3, "decayed_objective": 9}, {"score": 653.9, "decayed_objective": 8}]
         )
-        self.assertEqual([p["score"] for p in ranked], [654.3, 654.2, 653.9])
-        self.assertEqual([p["delta_best"] for p in ranked], [0.0, -0.1, -0.4])
+        self.assertEqual([p["score"] for p in ranked], [654.2, 654.3, 653.9])
+        self.assertEqual([p["delta_best"] for p in ranked], [0.0, -1.0, -2.0])
         self.assertEqual([p["plan_rank"] for p in ranked], [1, 2, 3])
 
 

@@ -87,7 +87,7 @@
           disruption_prob: 0.15,
           ft_value: 1.75,
           bank_value: 0.10,
-          use_calibration: true,
+          use_calibration: false,
           locks: [],
           bans: [],
           force_sells: [],
@@ -106,7 +106,7 @@
       state.tpSolverCfg = {
         solver_mode: 'ev', max_hits: 1, rank_mode: 'balanced', min_xmins: 55, horizon: 10,
         transfer_depth: 10, hit_value: 4, gamma: 0.90,
-        disruption_prob: 0.15, ft_value: 1.75, bank_value: 0.10, use_calibration: true,
+        disruption_prob: 0.15, ft_value: 1.75, bank_value: 0.10, use_calibration: false,
         locks: [], bans: [], force_sells: [], avoid_teams: [], forced_moves: [], banQ: '',
       };
     }
@@ -123,7 +123,7 @@
     if (cfg.disruption_prob == null) cfg.disruption_prob = 0.15;
     if (cfg.ft_value == null) cfg.ft_value = 1.75;
     if (cfg.bank_value == null) cfg.bank_value = 0.10;
-    if (cfg.use_calibration == null) cfg.use_calibration = true;
+    if (cfg.use_calibration == null) cfg.use_calibration = false;
     return cfg;
   }
 
@@ -190,6 +190,7 @@
       label: pathObj.label,
       plan_code: pathObj.plan_code,
       horizon_score: pathObj.horizon_score,
+      decayed_objective: pathObj.decayed_objective,
       mc_gw1: pathObj.mc_gw1 || null,
       horizon_std: pathObj.horizon_std ?? null,
       playerMap,
@@ -1516,7 +1517,7 @@
         disruption_prob: Math.max(0, Math.min(0.5, cfg.disruption_prob == null ? 0.15 : +cfg.disruption_prob)),
         ft_value: Math.max(0.5, Math.min(3.5, cfg.ft_value == null ? 1.75 : +cfg.ft_value)),
         bank_value: Math.max(0, Math.min(0.5, cfg.bank_value == null ? 0.10 : +cfg.bank_value)),
-        use_calibration: cfg.use_calibration !== false,
+        use_calibration: cfg.use_calibration === true,
         auto_chips: !Object.keys(chipPlanClean).length && !!o.autoChips,
         avoid_team_ids: (cfg.avoid_teams || []).map(Number).filter(n => n > 0),
         force_sell_ids: (cfg.force_sells || []).map(Number).filter(n => n > 0),
@@ -1953,7 +1954,11 @@
       const rawWeeks = basePath?.weeks || [];
       const weeks = rawWeeks.map((rw, wi) => computeWeekFromManual(rw, wi, manualMap, basePath.id, chipPlan));
       const grossTotal = weeks.reduce((acc, w) => acc + (+w?.score_net || 0), 0);
-      const evalScore = weeks.reduce((acc, w, wi) => acc + (+w?.score_net || 0) * Math.pow(gamma, wi), 0);
+      const edited = rawWeeks.some((w, wi) => manualMap?.[basePath.id + ':' + wi]
+        || (weeks[wi]?.active_chip || '') !== (w.active_chip || ''));
+      const evalScore = !edited && Number.isFinite(basePath?.decayed_objective)
+        ? basePath.decayed_objective
+        : weeks.reduce((acc, w, wi) => acc + (+w?.score_net || 0) * Math.pow(gamma, wi), 0);
       const mc = basePath?.mc_gw1;
       const relRisk = mc && mc.p90 != null && mc.p10 != null ? Math.max(4.0, (Number(mc.p90) - Number(mc.p10)) / 2) : null;
       return {
@@ -2240,16 +2245,17 @@
     const nextLetter = String.fromCharCode(66 + savedDrafts.length);
     const defaultSlotName = `DRAFT ${nextLetter}`;
     const defaultSlotLabel = `Draft ${nextLetter}`;
-    const bestScore = Math.max(...comparePlans.map(p => +p.horizon_score || 0));
+    const bestScore = comparePlans[0].decayed_objective ?? comparePlans[0].horizon_score ?? 0;
     const totalWeeks = Math.max(...comparePlans.map(p => (p.weeks || []).length), 0);
     const activeWi = t?.wi || 0;
 
     const headCols = comparePlans.map((plan, idx) => {
       const rank = plan.plan_rank || (idx + 1);
       const planCode = plan.plan_code || `PLAN_${String(rank).padStart(2, '0')}`;
-      const scoreVal = +plan.horizon_score || 0;
+      const hasObjective = Number.isFinite(plan.decayed_objective);
+      const scoreVal = hasObjective ? plan.decayed_objective : (+plan.horizon_score || 0);
       const delta = plan.delta_best != null ? +plan.delta_best : (scoreVal - bestScore);
-      const deltaStr = `${delta >= -0.049 ? '+' : ''}${delta.toFixed(1)}`;
+      const deltaStr = Math.abs(delta) < 0.05 ? '0.0' : `${delta > 0 ? '+' : ''}${delta.toFixed(1)}`;
       const deltaCls = Math.abs(delta) < 0.05 ? 'is-zero' : (delta > 0 ? 'is-pos' : 'is-neg');
       const isActivePlan = !o.activeDraftId && t.selected === plan.id;
       const savedTag = (o.planSavedDraftMap || {})[plan.id];
@@ -2262,16 +2268,18 @@
       const hmc = plan.horizon_mc || null;
       const chipTags = Object.entries(plan.chip_plan || {}).map(([c, g]) => `${c}${g}`).join(' ');
       const distBits = [];
-      if (hmc && hmc.p_beats_hold != null) distBits.push(`${Math.round(hmc.p_beats_hold * 100)}% &gt;Hold`);
+      if (plan.is_roll) distBits.push('Roll now');
+      else if (hmc && hmc.p_beats_roll != null) distBits.push(`${Math.round(hmc.p_beats_roll * 100)}% beat Roll (sim.)`);
+      else if (hasObjective) distBits.push('Roll unavailable');
       if (hmc && hmc.p10 != null && hmc.p90 != null) distBits.push(`${Math.round(hmc.p10)}–${Math.round(hmc.p90)}`);
-      const distLine = distBits.length ? `<div class="tp-cmp-dist-sub">${distBits.join(' · ')}</div>` : '';
+      const distLine = distBits.length ? `<div class="tp-cmp-dist-sub" title="Fixed-plan simulations. Win rates have not been calibrated against results.">${distBits.join(' · ')}</div>` : '';
 
       return `<th class="tp-cmp-plancol ${isActivePlan ? 'is-active-plan' : ''}">`
         + `<div class="tp-cmp-phead">`
         + `<div class="tp-cmp-ptitle"><span>Plan ${rank}</span>${savedTag ? `<em class="tp-cmp-saved-tag">✓ ${optEsc(savedTag)}</em>` : ''}</div>`
         + `<div class="tp-cmp-meta-row"><span class="tp-cmp-code">${optEsc(planCode)}</span><span class="tp-cmp-badge">COMPLETE</span>${chipTags ? `<span class="tp-cmp-chip-tag">${optEsc(chipTags)}</span>` : ''}</div>`
         + `<div class="tp-cmp-score-row"><strong>${scoreVal.toFixed(1)}</strong><span class="tp-cmp-delta ${deltaCls}">(${deltaStr})</span></div>`
-        + `<div class="tp-cmp-score-sub">Score · ${plan.total_transfers ?? 0}T${plan.hits ? ` · -${plan.hits * 4} hit` : ''}</div>`
+        + `<div class="tp-cmp-score-sub">${hasObjective ? 'Eval · ' + Number(plan.horizon_score).toFixed(1) + ' net xPts' : 'Net xPts'} · ${plan.total_transfers ?? 0}T${plan.hits ? ` · -${plan.hits * 4} hit` : ''}</div>`
         + distLine
         + `<div class="tp-cmp-actions">`
         + `<button type="button" class="tp-cmp-btn-cur" onclick="tpOptApplyPlanToCurrent('${optEsc(plan.id)}')">Save to Current</button>`
@@ -2427,7 +2435,7 @@
       + `<label class="tp-field"><span>FT</span><select class="input" ${busy ? 'disabled' : ''} onchange="tp90SetFT(this.value)">${[0, 1, 2, 3, 4, 5].map(n => `<option value="${n}" ${plannerWallet().ft === n ? 'selected' : ''}>${n} FT</option>`).join('')}</select></label>`
       + `<label class="tp-field"><span>Chip</span><select class="input" onchange="const val=this.value;if(val==='none'){state.tpOpt.autoChips=false;tpOptClearChips()}else if(val==='auto'){state.tpOpt.autoChips=true;state.tpOpt.chipPlan={};saveChipPlan();renderPlanner()}else{state.tpOpt.autoChips=false;const [c,g]=val.split(':');tpOptSetChip(c,g)}"><option value="none" ${chipSelVal === 'none' ? 'selected' : ''}>No Chip</option><option value="auto" ${chipSelVal === 'auto' ? 'selected' : ''}>Auto-Optimal Chips (Outer Loop)</option>${['WC', 'FH', 'BB', 'TC'].map(c => gws.slice(0, 10).map(w => `<option value="${c}:${w.gw}" ${chipSelVal === `${c}:${w.gw}` ? 'selected' : ''}>${c} · GW${w.gw}</option>`).join('')).join('')}</select></label>`
       + `</div>`
-      + (o.solverSettingsOpen ? `<div class="tp-solver-adv"><label class="tp-field"><span>Optimizer Engine</span><select class="input" onchange="state.tpSolverCfg.solver_mode=this.value;renderPlanner()"><option value="ev" ${cfg.solver_mode !== 'vortex' ? 'selected' : ''}>Stochastic EV (Plan 1–3)</option><option value="vortex" ${cfg.solver_mode === 'vortex' ? 'selected' : ''}>VORTEX Strict Roll Sensitivity</option></select></label><label class="tp-field"><span>EV Calibration</span><select class="input" onchange="state.tpSolverCfg.use_calibration=(this.value==='1')"><option value="1" ${cfg.use_calibration !== false ? 'selected' : ''}>DefCon + EB + GC (On)</option><option value="0" ${cfg.use_calibration === false ? 'selected' : ''}>Raw VORTEX (Off)</option></select></label><label class="tp-field"><span>Disruption Prob</span><select class="input" onchange="state.tpSolverCfg.disruption_prob=+this.value">${[[0.0, '0% Deterministic'], [0.08, '8% Low'], [0.15, '15% Standard'], [0.25, '25% High'], [0.35, '35% Volatile']].map(([v, l]) => `<option value="${v}" ${Math.abs((+(cfg.disruption_prob ?? 0.15)) - v) < 0.01 ? 'selected' : ''}>${l}</option>`).join('')}</select></label><label class="tp-field"><span>FT Value</span><select class="input" onchange="state.tpSolverCfg.ft_value=+this.value">${[[1.0, '1.0x Aggressive'], [1.4, '1.4x Active'], [1.75, '1.75x Balanced'], [2.2, '2.2x Patient'], [2.6, '2.6x Hold']].map(([v, l]) => `<option value="${v}" ${Math.abs((+(cfg.ft_value ?? 1.75)) - v) < 0.05 ? 'selected' : ''}>${l}</option>`).join('')}</select></label><label class="tp-field"><span>ITB Value (£1m)</span><select class="input" onchange="state.tpSolverCfg.bank_value=+this.value">${[[0.0, '0.00 (None)'], [0.10, '0.10 (Std)'], [0.20, '0.20 (Flex)'], [0.35, '0.35 (Dry Powder)']].map(([v, l]) => `<option value="${v}" ${Math.abs((+(cfg.bank_value ?? 0.10)) - v) < 0.01 ? 'selected' : ''}>${l}</option>`).join('')}</select></label><label class="tp-field"><span>Horizon</span><select class="input" onchange="state.tpSolverCfg.horizon=+this.value">${[6, 8, 10].map(h => `<option value="${h}" ${+cfg.horizon === h ? 'selected' : ''}>${h} GWs</option>`).join('')}</select></label><label class="tp-field"><span>Decay (γ)</span><select class="input" onchange="state.tpSolverCfg.gamma=+this.value">${[0.85, 0.90, 0.95, 1.00].map(g => `<option value="${g}" ${Math.abs(+cfg.gamma - g) < 0.01 ? 'selected' : ''}>${g.toFixed(2)}</option>`).join('')}</select></label><label class="tp-field"><span>Min xMins</span><select class="input" onchange="state.tpSolverCfg.min_xmins=+this.value">${[0, 30, 45, 55, 65, 75].map(m => `<option value="${m}" ${+cfg.min_xmins === m ? 'selected' : ''}>${m}m+</option>`).join('')}</select></label></div>` : '')
+      + (o.solverSettingsOpen ? `<div class="tp-solver-adv"><label class="tp-field"><span>Optimizer Engine</span><select class="input" onchange="state.tpSolverCfg.solver_mode=this.value;renderPlanner()"><option value="ev" ${cfg.solver_mode !== 'vortex' ? 'selected' : ''}>Stochastic EV (Plan 1–3)</option><option value="vortex" ${cfg.solver_mode === 'vortex' ? 'selected' : ''}>VORTEX Strict Roll Sensitivity</option></select></label><label class="tp-field"><span>Legacy Adjustments</span><select class="input" onchange="state.tpSolverCfg.use_calibration=(this.value==='1')"><option value="1" ${cfg.use_calibration === true ? 'selected' : ''}>Legacy inputs only</option><option value="0" ${cfg.use_calibration === false ? 'selected' : ''}>Published xPts</option></select></label><label class="tp-field"><span>Disruption Prob</span><select class="input" onchange="state.tpSolverCfg.disruption_prob=+this.value">${[[0.0, '0% Deterministic'], [0.08, '8% Low'], [0.15, '15% Standard'], [0.25, '25% High'], [0.35, '35% Volatile']].map(([v, l]) => `<option value="${v}" ${Math.abs((+(cfg.disruption_prob ?? 0.15)) - v) < 0.01 ? 'selected' : ''}>${l}</option>`).join('')}</select></label><label class="tp-field"><span>FT Value</span><select class="input" onchange="state.tpSolverCfg.ft_value=+this.value">${[[1.0, '1.0x Aggressive'], [1.4, '1.4x Active'], [1.75, '1.75x Balanced'], [2.2, '2.2x Patient'], [2.6, '2.6x Hold']].map(([v, l]) => `<option value="${v}" ${Math.abs((+(cfg.ft_value ?? 1.75)) - v) < 0.05 ? 'selected' : ''}>${l}</option>`).join('')}</select></label><label class="tp-field"><span>ITB Value (£1m)</span><select class="input" onchange="state.tpSolverCfg.bank_value=+this.value">${[[0.0, '0.00 (None)'], [0.10, '0.10 (Std)'], [0.20, '0.20 (Flex)'], [0.35, '0.35 (Dry Powder)']].map(([v, l]) => `<option value="${v}" ${Math.abs((+(cfg.bank_value ?? 0.10)) - v) < 0.01 ? 'selected' : ''}>${l}</option>`).join('')}</select></label><label class="tp-field"><span>Horizon</span><select class="input" onchange="state.tpSolverCfg.horizon=+this.value">${[6, 8, 10].map(h => `<option value="${h}" ${+cfg.horizon === h ? 'selected' : ''}>${h} GWs</option>`).join('')}</select></label><label class="tp-field"><span>Decay (γ)</span><select class="input" onchange="state.tpSolverCfg.gamma=+this.value">${[0.85, 0.90, 0.95, 1.00].map(g => `<option value="${g}" ${Math.abs(+cfg.gamma - g) < 0.01 ? 'selected' : ''}>${g.toFixed(2)}</option>`).join('')}</select></label><label class="tp-field"><span>Min xMins</span><select class="input" onchange="state.tpSolverCfg.min_xmins=+this.value">${[0, 30, 45, 55, 65, 75].map(m => `<option value="${m}" ${+cfg.min_xmins === m ? 'selected' : ''}>${m}m+</option>`).join('')}</select></label></div>` : '')
       + `<div class="tp-subtabs-inline tp-solver-tabs">${[['exclusions', `Exclusions (${bans.size})`], ['hold', `Hold (${locks.size})`], ['sell', `Sell (${sells.size})`], ['avoid_team', `Avoid Team (${avoidTeams.size})`], ['more', `More (${(cfg.forced_moves || []).length})`]].map(([k, l]) => `<button type="button" class="${sub === k ? 'active' : ''}" onclick="state.tpOpt.solverTab='${k}';renderPlanner()">${l}</button>`).join('')}</div>`
       + `<div class="tp-pane-scroll">${constraintBody}</div>`
       + `<div class="tp-solver-footer"><div class="tp-solver-summary">${totalConstraints} constraint${totalConstraints === 1 ? '' : 's'} active${curChipEntries.length ? ` · Chip: ${curChipEntries.map(([c, g]) => `${c} GW${g}`).join(', ')}` : (o.autoChips ? ' · Chip: Auto-Optimal' : '')}</div><button type="button" class="tp90Optimize tp-run-btn" onclick="tpRunCustomSolver()" ${busy ? 'disabled' : ''}>${busy ? 'SOLVING…' : 'RUN SOLVE'}</button></div>`
