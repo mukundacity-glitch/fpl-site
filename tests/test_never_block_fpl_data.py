@@ -171,10 +171,6 @@ class StaleEditionSolveTests(unittest.TestCase):
         self.assertEqual(healthy["xpts"], self.fixture.edition.project(available["id"], 16)["xpts"])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class ColdWorkerRecoveryTests(unittest.TestCase):
     def test_reads_and_revalidates_known_good_edition_for_both_consumers(self):
         import vortex_math_bridge as bridge
@@ -211,3 +207,25 @@ class ColdWorkerRecoveryTests(unittest.TestCase):
         with patch.object(bridge, "fetch_inputs_at") as recovery:
             self.assertEqual(list(bridge._recovery_inputs("team", None, bootstrap, now)), [])
             recovery.assert_not_called()
+
+
+class CompactPlayerForecastTests(unittest.IsolatedAsyncioTestCase):
+    async def test_insights_payload_preserves_values_and_omits_model_details(self):
+        from unittest.mock import AsyncMock
+
+        week = dict(gw=17, xpts=3.14, xmins=45.0, coverage="complete",
+                    fixtures=[dict(opp_short="ARS", home=True, fdr=2.125, model_trace="extra")])
+        rows = [dict(id=1, name="Fixture Player", weeks=[week], unrelated_stat=9)]
+        with patch.object(app, "build_pool", AsyncMock(return_value=(rows, {}, {}, 17))):
+            compact = await app.player_database(8, compact=True)
+            full = await app.player_database(8)
+        self.assertEqual(compact["players"], [
+            dict(id=1, name="Fixture Player", weeks=[dict(
+                gw=17, xpts=3.14, xmins=45.0, coverage="complete",
+                fixtures=[dict(opp_short="ARS", home=True, fdr=2.125)])]),
+        ])
+        self.assertEqual(full["players"], rows)
+
+
+if __name__ == "__main__":
+    unittest.main()

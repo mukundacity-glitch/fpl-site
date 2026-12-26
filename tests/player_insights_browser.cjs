@@ -42,7 +42,7 @@ const players = Array.from({ length: 800 }, (_, index) => ({
           ? route.fulfill({ status: 503, json: { error: 'Unavailable' } })
           : route.fulfill({ json: { players: { 1: { mins: 1000, goals: 20 } }, teams: { 1: { goals: 30 } } } });
       }
-      if (url.pathname === '/api/players' && url.searchParams.get('horizon') === '8') {
+      if (url.pathname === '/api/players' && url.searchParams.get('horizon') === '8' && url.searchParams.get('view') === 'insights') {
         forecastRequests.push(url.href);
         if (forecastRequests.length === 1) return route.fulfill({ json: { players: [] } });
         if (forecastRequests.length === 2) {

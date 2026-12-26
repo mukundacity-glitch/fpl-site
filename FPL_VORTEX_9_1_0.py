@@ -1236,13 +1236,32 @@ async def catalog():
     }
 
 
-async def player_database(horizon:int=3,start_gw:int|None=None):
+async def player_database(horizon:int=3,start_gw:int|None=None,*,compact=False):
     horizon=max(1,min(int(horizon),10))
     pool,_,_,gw=await build_pool(horizon,start_gw=start_gw)
     diagnostic=next((note for p in pool for note in (p.get("diagnostics") or []) if note.get("code")=="STALE_EDITION"), None)
-    return {"gw":gw,"count":len(pool),"horizon":horizon,"players":pool,"model":XPTS_MODEL,
+    data = {"gw":gw,"count":len(pool),"horizon":horizon,"players":pool,"model":XPTS_MODEL,
             "stale":bool(diagnostic),"stale_diagnostic":diagnostic,
             "status":"stale" if diagnostic else "ok"}
+    if compact:
+        fields = ("id", "name", "first_name", "second_name", "team_id", "team_short", "position",
+                  "element_type", "price_tenths", "minutes", "status", "chance", "news",
+                  "selected_by_percent", "code", "photo", "has_temporary_code", "badge_urls")
+        compact_rows = []
+        for player in pool:
+            row = {key: player[key] for key in fields if key in player}
+            row["weeks"] = [
+                {**{key: week[key] for key in ("gw", "xpts", "xmins", "coverage")},
+                 "fixtures": [{key: f[key] for key in ("opp_short", "home", "fdr")} for f in week["fixtures"]]}
+                for week in player["weeks"]
+            ]
+            compact_rows.append(row)
+        data["players"] = compact_rows
+        if not any(week["xpts"] is not None or week["xmins"] is not None for row in compact_rows for week in row["weeks"]):
+            note = next((note for p in pool for note in p.get("diagnostics", [])), None)
+            if note:
+                data["diagnostics"] = [note]
+    return data
 
 
 
@@ -3929,7 +3948,9 @@ class VortexHandler(BaseHTTPRequestHandler):
                 return self._send_json(player_stats_job(float(q.get('since',['0'])[0]),q.get('force',['0'])[0]=='1'))
             if path=="/api/player-stats": return self._send_json(_run(player_stats_database()))
             if path=="/api/players":
-                horizon=int(q.get('horizon',['3'])[0]); start=int(q.get('start_gw',['0'])[0]) or None; return self._send_json(_run(player_database(horizon,start)))
+                horizon = int(q.get('horizon', ['3'])[0])
+                start = int(q.get('start_gw', ['0'])[0]) or None
+                return self._send_json(_run(player_database(horizon, start, compact=q.get('view') == ['insights'])))
             if path.startswith("/api/manual-plan/profile/"):
                 return self._send_json(_run(manual_plan_profile(int(path.rsplit('/',1)[-1]))))
             if path.startswith("/api/player/"):

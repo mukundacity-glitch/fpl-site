@@ -10,6 +10,7 @@ from copy import deepcopy
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 import gzip
+from functools import lru_cache
 from hashlib import sha256
 from importlib.util import find_spec
 from io import BytesIO
@@ -219,16 +220,22 @@ def published_player_rows(forecast):
             out[row['player_id'], row['gameweek']] = row
     return out
 
+@lru_cache(maxsize=8)
+def _immutable_blob(url, limit):
+    return _get(url, limit)
+
+
 def fetch_inputs_at(sha, fetch=_get, *, include_archive=True):
     """Fetch one immutable hub commit."""
     if not re.fullmatch(r'[0-9a-f]{40}', sha or ''):
         raise ValueError('Invalid canonical Git ref')
     base = 'https://raw.githubusercontent.com/' + REPOSITORY + '/' + sha + '/'
-    result = dict(source_ref=sha, forecast=fetch(base+FORECAST, 20_000_000),
-                  forecast_receipt=_json(fetch(base+FORECAST_RECEIPT, 128_000), 128_000))
+    read = _immutable_blob if fetch is _get else fetch
+    result = dict(source_ref=sha, forecast=read(base+FORECAST, 20_000_000),
+                  forecast_receipt=_json(read(base+FORECAST_RECEIPT, 128_000), 128_000))
     if include_archive and not result['forecast_receipt'].get('planning_history'):
-        result.update(archive=fetch(base+ARCHIVE, 8_000_000),
-                      archive_receipt=_json(fetch(base+ARCHIVE_RECEIPT, 128_000), 128_000))
+        result.update(archive=read(base+ARCHIVE, 8_000_000),
+                      archive_receipt=_json(read(base+ARCHIVE_RECEIPT, 128_000), 128_000))
     return result
 
 

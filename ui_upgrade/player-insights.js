@@ -199,7 +199,7 @@
     forecastState.error = '';
     scheduleInsightsRender();
     try {
-      const data = await api('/api/players?horizon=8', {timeout: 22000, retries: 0});
+      const data = await api('/api/players?horizon=8&view=insights', {timeout: 22000, retries: 0});
       const players = Array.isArray(data.players) ? data.players : [];
       const hasForecast = players.some(player =>
         player.weeks?.some(week => Number.isFinite(week.xpts) || Number.isFinite(week.xmins)));
@@ -262,9 +262,8 @@
       ? teamWeeksMap.get(+p.team_id)
       : state?.teamMatrix?.teams?.find((t) => +t.id === +p.team_id)?.weeks;
     const w =
-      matrixWeeks?.find((x) => +x.gw === +gwNum) ||
-      p.display_fixtures?.find((x) => +x.gw === +gwNum) ||
       p.weeks?.[idx] ||
+      matrixWeeks?.find((x) => +x.gw === +gwNum) ||
       null;
     const fs = w?.fixtures || [];
     if (!fs.length) {
