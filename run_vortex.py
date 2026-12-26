@@ -43,6 +43,7 @@ for _mod_name in ("numpy", "pandas"):
 import vortex_web  # noqa: E402
 
 UI_DIR = Path(__file__).resolve().parent / "ui_upgrade"
+ASSETS_CHIPS_DIR = Path(__file__).resolve().parent / "assets" / "chips"
 LOGO_FILE = Path(__file__).resolve().parent / "public" / "assets" / "aistudio" / "logo_988005b6.png"
 
 _STATIC_FILES = {
@@ -55,6 +56,10 @@ _STATIC_FILES = {
     "/icons/maskable-icon.svg": (UI_DIR / "maskable-icon.svg", "image/svg+xml; charset=utf-8", "public, max-age=86400"),
     "/assets/aistudio/logo_988005b6.png": (LOGO_FILE, "image/png", "public, max-age=86400"),
     "/public/assets/aistudio/logo_988005b6.png": (LOGO_FILE, "image/png", "public, max-age=86400"),
+    "/assets/chips/WC-144.png": (ASSETS_CHIPS_DIR / "WC-144.png", "image/png", "public, max-age=86400"),
+    "/assets/chips/BB-144.png": (ASSETS_CHIPS_DIR / "BB-144.png", "image/png", "public, max-age=86400"),
+    "/assets/chips/TC-144.png": (ASSETS_CHIPS_DIR / "TC-144.png", "image/png", "public, max-age=86400"),
+    "/assets/chips/FH-144.png": (ASSETS_CHIPS_DIR / "FH-144.png", "image/png", "public, max-age=86400"),
     "/1.png": (LOGO_FILE, "image/png", "no-cache"),
     "/logo.png": (LOGO_FILE, "image/png", "no-cache"),
     "/logo-icon.png": (LOGO_FILE, "image/png", "no-cache"),
@@ -73,9 +78,9 @@ _HEAD_INJECT = (
     '<link rel="preconnect" href="https://fonts.googleapis.com">'
     '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
     '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">'
-    '<link rel="stylesheet" href="/design-system.css?v=36">'
-    '<script src="/enhancements.js?v=28" defer></script>'
-    '<script src="/optimize_tab.js?v=9" defer></script>'
+    '<link rel="stylesheet" href="/design-system.css?v=38">'
+    '<script src="/enhancements.js?v=30" defer></script>'
+    '<script src="/optimize_tab.js?v=10" defer></script>'
 )
 
 

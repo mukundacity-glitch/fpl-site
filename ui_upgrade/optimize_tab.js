@@ -348,6 +348,17 @@
     return /^[1-9]\d*$/.test(s) ? s : '';
   }
 
+  async function optAwaitSync(maxMs = 4000) {
+    if (typeof window._vxAwaitSync === 'function') {
+      await window._vxAwaitSync(maxMs);
+      return;
+    }
+    const deadline = Date.now() + maxMs;
+    while (typeof managerSyncPending !== 'undefined' && managerSyncPending && Date.now() < deadline) {
+      await new Promise(r => setTimeout(r, 120));
+    }
+  }
+
   async function optEnsureSquadAndStart() {
     if (state._optAutoBooting || state.tpRun || state.tpWorkspaceLoading) return;
     state._optAutoBooting = true;
@@ -356,16 +367,12 @@
       if (mid) {
         state.managerId = mid;
         if (typeof vxStoreManager === 'function') vxStoreManager(mid);
-        // Wait if Home just triggered syncManager(true, mid) before checking squad
-        let waitLoops = 0;
-        while (typeof managerSyncPending !== 'undefined' && managerSyncPending && waitLoops < 80) {
-          await new Promise(r => setTimeout(r, 150));
-          waitLoops++;
-        }
+        await optAwaitSync(4000);
         const needsManagerSync = (state.squad || []).length !== 15
           || String(state.managerId || '') !== mid
           || (state.entry?.id != null && String(state.entry.id) !== mid);
-        if (needsManagerSync && typeof syncManager === 'function') {
+        if (needsManagerSync && state._optSyncAttemptedMid !== mid && typeof syncManager === 'function') {
+          state._optSyncAttemptedMid = mid;
           await syncManager(true, mid);
         }
       }
@@ -403,17 +410,15 @@
   window.tpLoad = async function (baselineOnly = false) {
     const mid = optHomeManagerId();
     if (mid) {
-      let waitLoops = 0;
-      while (typeof managerSyncPending !== 'undefined' && managerSyncPending && waitLoops < 80) {
-        await new Promise(r => setTimeout(r, 150));
-        waitLoops++;
-      }
-      if ((state.squad || []).length !== 15 || (state.entry?.id != null && String(state.entry.id) !== mid)) {
-        if (typeof syncManager === 'function') await syncManager(true, mid);
+      await optAwaitSync(4000);
+      const needsSync = (state.squad || []).length !== 15 || (state.entry?.id != null && String(state.entry.id) !== mid);
+      if (needsSync && state._optSyncAttemptedMid !== mid && typeof syncManager === 'function') {
+        state._optSyncAttemptedMid = mid;
+        await syncManager(true, mid);
       }
     }
     if ((state.squad || []).length !== 15) {
-      await optEnsureSquadAndStart();
+      if (!state._optAutoBooting) await optEnsureSquadAndStart();
       return;
     }
     if (typeof origTpLoad === 'function') return await origTpLoad(baselineOnly);
@@ -2382,7 +2387,7 @@
 
     let constraintBody = '';
     if (sub === 'exclusions') {
-      constraintBody = `<div class="tp-solver-subbody"><input id="tpBanSearch" class="input" placeholder="Search player to exclude from solve…" value="${optEsc(cfg.banQ || '')}" oninput="state.tpSolverCfg.banQ=this.value;renderPlanner()">`
+      constraintBody = `<div class="tp-solver-subbody"><input id="tpBanSearch" class="input" placeholder="Search player to exclude from solve…" value="${optEsc(cfg.banQ || '')}" oninput="state.tpSolverCfg.banQ=this.value;clearTimeout(window._tpBanTimer);window._tpBanTimer=setTimeout(()=>renderPlanner(),90)">`
         + (banList.length ? `<div class="tp-ban-results">${banList.map(p => `<button type="button" class="tp-ban-cand" onclick="state.tpSolverCfg.banQ='';tpOptToggleBan(${p.id})">${imgTag(p, 'tp-micro-pic')}<span><b>${optStatusIcon(p)}${optEsc(p.name)}</b><small>${optEsc(p.team_short)} · ${money(p.price_tenths)}</small></span><em>＋ Exclude</em></button>`).join('')}</div>` : '')
         + `<div class="tp-tag-list">${banChips || '<span class="tiny">No players excluded yet. Search above to block targets.</span>'}</div></div>`;
     } else if (sub === 'hold') {
@@ -2467,7 +2472,7 @@
         + `<label class="tp-field tp-slider-field"><span>Weight <b>${o.blendWeight}%</b></span><input type="range" min="0" max="100" step="5" value="${o.blendWeight}" oninput="tpOptApplyBlend(null, this.value)"></label>`
         + `<div class="tp-blend-actions"><button type="button" class="btn" onclick="tpClearOverride(null)">Reset (${ovCount})</button><button type="button" class="btn primary" onclick="tpApplyOverridesAndRun()">Apply & Solve</button></div>`
         + `</div>`
-        + `<div class="tp-edit-toolbar"><input id="tpEditQ" class="input" placeholder="Search player or club…" value="${optEsc(state.tpEditQ || '')}" oninput="state.tpEditQ=this.value;renderPlanner()"><div class="tp-seg">${[['all', 'All'], ['squad', 'Squad'], ['edited', `Edited (${ovCount})`]].map(([k, l]) => `<button type="button" class="${o.editFilter === k ? 'active' : ''}" onclick="state.tpOpt.editFilter='${k}';renderPlanner()">${l}</button>`).join('')}</div></div>`
+        + `<div class="tp-edit-toolbar"><input id="tpEditQ" class="input" placeholder="Search player or club…" value="${optEsc(state.tpEditQ || '')}" oninput="state.tpEditQ=this.value;clearTimeout(window._tpEditTimer);window._tpEditTimer=setTimeout(()=>renderPlanner(),90)"><div class="tp-seg">${[['all', 'All'], ['squad', 'Squad'], ['edited', `Edited (${ovCount})`]].map(([k, l]) => `<button type="button" class="${o.editFilter === k ? 'active' : ''}" onclick="state.tpOpt.editFilter='${k}';renderPlanner()">${l}</button>`).join('')}</div></div>`
         + `<div class="tp-edit-hdr"><span>OVERRIDE EDITS</span><small>${ovCount} active override${ovCount === 1 ? '' : 's'}</small></div>`
         + `<div class="tp-pane-scroll tp-edit-list">${rows}</div></div></div>`;
     }
@@ -2594,7 +2599,7 @@
       )
     );
     if (state.teamPlanner && !state.tpRun && !state._optAutoBooting && (
-      needManagerRefresh ||
+      (needManagerRefresh && state._optSyncAttemptedMid !== homeMid) ||
       ((state.squad || []).length === 15 && state.teamPlanner.draftKey !== tpDraftKey())
     )) {
       state.teamPlanner = null;
@@ -2608,7 +2613,7 @@
         + (state.tpRun
             ? tpOptimizationPanel()
             : `<div class="card tpRun"><div class="tpOrb" aria-hidden="true"><img src="/assets/aistudio/logo_988005b6.png" alt="FPL VORTEX"></div><h2>LOADING OPTIMIZE WORKSPACE</h2><p class="tiny">${homeMid ? `USING HOME MANAGER ID #${optEsc(homeMid)} · ` : ''}PREPARING SOCCER PITCH &amp; 10-GW PROJECTIONS…</p></div>`)
-        + (state.tpError ? `<div class="plannerError" role="alert">${optEsc(state.tpError)}</div><button type="button" class="btn primary" onclick="state.tpError='';tp90Start(false)">RETRY</button>` : '')
+        + (state.tpError ? `<div class="plannerError" role="alert">${optEsc(state.tpError)}</div><button type="button" class="btn primary" onclick="state.tpError='';state._optSyncAttemptedMid='';tp90Start(false)">RETRY</button>` : '')
         + `</div>`;
       if (state.tpRun) tpUpdateProgress(state.tpRun);
       return;

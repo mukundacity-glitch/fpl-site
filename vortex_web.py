@@ -122,17 +122,30 @@ _CLIENT_FIXTURE_KEYS = frozenset({
 })
 
 
+_STRIP_WEEK_KEYS = (
+    "scenarios", "minutes_bins", "congestion_flags", "diagnostics",
+    "p_min_0", "p_min_1_59", "p_min_60_89", "p_min_90",
+    "congestion_factor", "rest_days", "set_piece_role", "price_change_signal",
+    "p_appear", "appearance_probability", "sixty_probability", "sixty_minute_probability",
+    "joint_minute_risk_available", "minute_event_violations", "live_availability_overlay",
+)
+
+
 def _strip_player_scenarios(raw_bytes):
     try:
         data = json.loads(raw_bytes)
         players = data.get("players")
         if isinstance(players, list):
             for p in players:
+                if not isinstance(p, dict):
+                    continue
+                p.pop("photo_urls", None)
+                p.pop("badge_urls", None)
+                p.pop("display_fixtures", None)
                 for w in p.get("weeks") or ():
                     if isinstance(w, dict):
-                        w.pop("scenarios", None)
-                        w.pop("minutes_bins", None)
-                        w.pop("congestion_flags", None)
+                        for wk in _STRIP_WEEK_KEYS:
+                            w.pop(wk, None)
                         fxs = w.get("fixtures")
                         if isinstance(fxs, list):
                             w["fixtures"] = [
@@ -705,9 +718,9 @@ function insXp(p,n){return horizonXP(p,n)}
         '<link rel="preconnect" href="https://fonts.googleapis.com">'
         '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
         '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">'
-        '<link rel="stylesheet" href="/design-system.css?v=37">'
-        '<script src="/enhancements.js?v=29" defer></script>'
-        '<script src="/optimize_tab.js?v=9" defer></script>'
+        '<link rel="stylesheet" href="/design-system.css?v=38">'
+        '<script src="/enhancements.js?v=30" defer></script>'
+        '<script src="/optimize_tab.js?v=10" defer></script>'
     )
     if '</head>' in page and '/design-system.css' not in page:
         page = page.replace('</head>', ui_head + '</head>', 1)
@@ -947,7 +960,8 @@ def app(environ, start_response):
             if not _logo_path.is_file():
                 _logo_path = _root / "1.png"
             return _response(environ, start_response, 200, _logo_path.read_bytes(), "image/png", cache_control="public, max-age=3600")
-        if path in home_premium.home_chip_images().values() and method in ("GET", "HEAD"):
+        _chip_paths = set(home_premium.home_chip_images().values()) | {f"/assets/chips/{c}.png" for c in ("WC", "BB", "TC", "FH")}
+        if path in _chip_paths and method in ("GET", "HEAD"):
             image = Path(__file__).resolve().parent / "assets" / "chips" / path.rsplit("/", 1)[-1]
             if not image.is_file():
                 return err(404, "Chip artwork unavailable.")

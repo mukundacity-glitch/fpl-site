@@ -109,11 +109,12 @@
   function activateTab(tabId) {
     if (typeof window.showTab === 'function') {
       window.showTab(tabId);
+      if (!window.showTab._vxVideosWrapped) syncWorkspaceState();
     } else {
       const btn = document.querySelector(`.footer [data-tab="${tabId}"]`);
       if (btn) btn.click();
+      syncWorkspaceState();
     }
-    syncWorkspaceState();
   }
 
   /* 3. Desktop Left Sidebar Navigation (fplcore.com workspace rail) */
@@ -216,7 +217,7 @@
       const lockup = header.querySelector('.vxBrandLockup');
       if (lockup && lockup.dataset.vxUpgraded !== '1') {
         lockup.dataset.vxUpgraded = '1';
-        lockup.innerHTML = `<img class="vx-mobile-banner" src="/assets/aistudio/logo_988005b6.png" alt="FPL VORTEX" width="2172" height="724" decoding="async">`;
+        lockup.innerHTML = `<img class="vx-mobile-banner" src="/assets/aistudio/logo_988005b6.png" alt="FPL VORTEX" width="720" height="240" decoding="async">`;
       }
       let ctx = document.getElementById('vxWorkspaceTitle');
       if (!ctx) {
@@ -503,15 +504,15 @@
     };
     const isIgnoredNode = (n) => {
       if (!n || n.nodeType !== 1) return true;
-      if (n.matches('#vxShareDialog,#vxShareStage,.vxShareButton,#vxInsFilterDrawer,#vxInsFilterBackdrop,.ds-ripple,#moreMenu')) return true;
-      if (n.closest('#vxShareDialog,#vxShareStage,#vxInsFilterDrawer,#vxInsightsStatsPanel,#vxForecastPanel,#rivals,#homeProj,#homeTop,#homeTr,#moreMenu,.page:not(.active)')) return true;
+      if (n.matches('#vxShareDialog,#vxShareStage,.vxShareButton,#vxInsFilterDrawer,#vxInsFilterBackdrop,.ds-ripple,#moreMenu,#teamMatrix')) return true;
+      if (n.closest('#vxShareDialog,#vxShareStage,#vxInsFilterDrawer,#vxInsightsStatsPanel,#vxForecastPanel,#rivals,#minileague,#manualplan,#planner,#ownership,#prices,#injuries,#press,#solver,#chips,#videos,#fixtureinsights,#insights,#settings,#live,#teamMatrix,#homeProj,#homeTop,#homeTr,#moreMenu,.page:not(.active)')) return true;
       return false;
     };
     const schedule = (records) => {
       if (Array.isArray(records)) {
         let relevant = false;
         for (const r of records) {
-          if (r.target instanceof Element && r.target.closest('#vxShareDialog,#vxShareStage,#vxInsightsStatsPanel,#vxForecastPanel,#rivals,#homeProj,#homeTop,#homeTr,#moreMenu,.page:not(.active)')) continue;
+          if (r.target instanceof Element && r.target.closest('#vxShareDialog,#vxShareStage,#vxInsightsStatsPanel,#vxForecastPanel,#rivals,#minileague,#manualplan,#planner,#ownership,#prices,#injuries,#press,#solver,#chips,#videos,#fixtureinsights,#insights,#settings,#live,#teamMatrix,#homeProj,#homeTop,#homeTr,#moreMenu,.page:not(.active)')) continue;
           for (const n of r.addedNodes) { if (!isIgnoredNode(n)) { relevant = true; break; } }
           if (!relevant) { for (const n of r.removedNodes) { if (!isIgnoredNode(n)) { relevant = true; break; } } }
           if (relevant) break;
@@ -587,17 +588,25 @@
               vs.updated = Date.now() / 1000;
             }
             window._vxCompactDb = d.players;
-            if (st) st.playerDb = d.players;
+            if (st) {
+              st.playerDb = d.players;
+              if (d.matrix) {
+                st.teamMatrix = d.matrix;
+                try { if (typeof HOME !== 'undefined') HOME.tm = d.matrix; } catch (_e) {}
+              }
+            }
             if (document.querySelector('#players.active') && typeof window.drawPlayerDb === 'function') {
               window.drawPlayerDb();
             }
           }
         }
+        await new Promise((r) => setTimeout(r, 120));
         if (typeof window.ensureTeamMatrix === 'function' && !st?.teamMatrix) {
           await window.ensureTeamMatrix(false).then(() => {
             if (typeof window.vxRenderStudio === 'function') window.vxRenderStudio();
           }).catch(() => {});
         }
+        await new Promise((r) => setTimeout(r, 120));
         if (typeof window.homeFetch === 'function') {
           window.homeFetch(false);
         }
@@ -852,9 +861,16 @@
       root.querySelector('[data-vx-own-squad]')?.addEventListener('click', () => { st.squadOnly = !st.squadOnly; st.page = 0; window.renderOwnership(); });
       const inp = root.querySelector('#vxOwnSearch');
       inp?.addEventListener('input', () => {
-        const pos = inp.selectionStart;
         st.q = inp.value; st.page = 0;
-        window.renderOwnership().then(() => { const n = document.getElementById('vxOwnSearch'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } });
+        clearTimeout(st._qTimer);
+        st._qTimer = setTimeout(() => {
+          const active = document.getElementById('vxOwnSearch');
+          const pos = active ? active.selectionStart : null;
+          window.renderOwnership().then(() => {
+            const n = document.getElementById('vxOwnSearch');
+            if (n) { n.focus({ preventScroll: true }); if (typeof pos === 'number') n.setSelectionRange(pos, pos); }
+          });
+        }, 95);
       });
     };
 
@@ -1019,9 +1035,16 @@
       root.querySelector('[data-vx-pr-pos]')?.addEventListener('change', e => { st.pos = e.target.value; st.page = 0; window.renderPrices(); });
       const inp = root.querySelector('#vxPriceSearch');
       inp?.addEventListener('input', () => {
-        const pos = inp.selectionStart;
         st.q = inp.value; st.page = 0;
-        window.renderPrices().then(() => { const n = document.getElementById('vxPriceSearch'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } });
+        clearTimeout(st._qTimer);
+        st._qTimer = setTimeout(() => {
+          const active = document.getElementById('vxPriceSearch');
+          const pos = active ? active.selectionStart : null;
+          window.renderPrices().then(() => {
+            const n = document.getElementById('vxPriceSearch');
+            if (n) { n.focus({ preventScroll: true }); if (typeof pos === 'number') n.setSelectionRange(pos, pos); }
+          });
+        }, 95);
       });
     };
 
@@ -1116,9 +1139,16 @@
       root.querySelectorAll('[data-vx-inj-pg]').forEach(b => b.addEventListener('click', () => { st.page += Number(b.dataset.vxInjPg); window.renderInjuries(); }));
       const inp = root.querySelector('#vxInjSearch');
       inp?.addEventListener('input', () => {
-        const pos = inp.selectionStart;
         st.q = inp.value; st.page = 0;
-        window.renderInjuries().then(() => { const n = document.getElementById('vxInjSearch'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } });
+        clearTimeout(st._qTimer);
+        st._qTimer = setTimeout(() => {
+          const active = document.getElementById('vxInjSearch');
+          const pos = active ? active.selectionStart : null;
+          window.renderInjuries().then(() => {
+            const n = document.getElementById('vxInjSearch');
+            if (n) { n.focus({ preventScroll: true }); if (typeof pos === 'number') n.setSelectionRange(pos, pos); }
+          });
+        }, 95);
       });
     };
 
@@ -1254,9 +1284,16 @@
       root.querySelectorAll('[data-vx-press-btn]').forEach(b => b.addEventListener('click', () => window.loadPress(b.dataset.short, b.dataset.team)));
       const inp = root.querySelector('#vxPressSearch');
       inp?.addEventListener('input', () => {
-        const pos = inp.selectionStart;
         st.q = inp.value; st.page = 0;
-        window.renderPress().then(() => { const n = document.getElementById('vxPressSearch'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } });
+        clearTimeout(st._qTimer);
+        st._qTimer = setTimeout(() => {
+          const active = document.getElementById('vxPressSearch');
+          const pos = active ? active.selectionStart : null;
+          window.renderPress().then(() => {
+            const n = document.getElementById('vxPressSearch');
+            if (n) { n.focus({ preventScroll: true }); if (typeof pos === 'number') n.setSelectionRange(pos, pos); }
+          });
+        }, 95);
       });
       if (st.activeTeam) {
         window.loadPress(st.activeTeam, st.activeName || st.activeTeam);
@@ -4472,8 +4509,17 @@
       minMins: '',
       availOnly: false,
       statsPromise: null,
+      statsAttempted: false,
       advStats: null,
       advPromise: null,
+      advAttempted: false,
+      _idxSig: '',
+      _idxMap: null,
+      _enrCand: null,
+      _enrIdx: null,
+      _enrAdv: null,
+      _enrList: null,
+      _searchTimer: 0,
     };
 
     const num = (v) => {
@@ -4485,6 +4531,16 @@
     function buildStatsIndex() {
       const st = getSt();
       const vs = getVs();
+      let homeEls = null;
+      try { if (typeof HOME !== 'undefined') homeEls = HOME?.data?.elements || null; } catch (_e) {}
+      const cat = st?.catalog?.players || null;
+      const db = st?.playerDb || null;
+      const comp = window._vxCompactDb || null;
+      const rows = vs?.rows || null;
+      const sig = [homeEls?.length || 0, cat?.length || 0, db?.length || 0, comp?.length || 0, rows?.length || 0].join(':');
+      if (ui._idxMap && ui._idxSig === sig && ui._idxSrc0 === rows && ui._idxSrc1 === db) {
+        return ui._idxMap;
+      }
       const map = new Map();
       const ingest = (arr) => {
         if (!Array.isArray(arr)) return;
@@ -4494,13 +4550,15 @@
           map.set(+r.id, prev ? { ...prev, ...r } : { ...r });
         }
       };
-      try {
-        if (typeof HOME !== 'undefined' && HOME?.data?.elements) ingest(HOME.data.elements);
-      } catch (_e) {}
-      ingest(st?.catalog?.players);
-      ingest(st?.playerDb);
-      ingest(window._vxCompactDb);
-      ingest(vs?.rows);
+      ingest(homeEls);
+      ingest(cat);
+      ingest(db);
+      ingest(comp);
+      ingest(rows);
+      ui._idxSig = sig;
+      ui._idxSrc0 = rows;
+      ui._idxSrc1 = db;
+      ui._idxMap = map;
       return map;
     }
 
@@ -4509,7 +4567,8 @@
       if (vs?.rows?.length && vs.rows.some(r => r.goals_scored != null || r.expected_goal_involvements != null)) {
         return;
       }
-      if (ui.statsPromise) return;
+      if (ui.statsPromise || ui.statsAttempted) return;
+      ui.statsAttempted = true;
       ui.statsPromise = (typeof window.vxFetchPlayerStats === 'function'
         ? window.vxFetchPlayerStats(false)
         : fetch('/api/player-stats').then(r => (r.ok ? r.json() : null)))
@@ -4532,7 +4591,8 @@
     }
 
     function ensureAdvancedStats() {
-      if (ui.advStats || ui.advPromise) return;
+      if (ui.advStats || ui.advPromise || ui.advAttempted) return;
+      ui.advAttempted = true;
       ui.advPromise = fetch('/api/player-advanced-stats')
         .then(r => (r.ok ? r.json() : null))
         .then(d => {
@@ -5262,12 +5322,21 @@
 
       const statsIdx = buildStatsIndex();
       const advMap = ui.advStats || {};
-      const enriched = mp.data.candidates.map(c => {
-        const s = statsIdx.get(+c.id);
-        const merged = s ? { ...s, ...c, weeks: c.weeks?.length ? c.weeks : s.weeks } : { ...c };
-        merged._adv = advMap[String(+c.id)] || null;
-        return merged;
-      });
+      let enriched;
+      if (ui._enrCand === mp.data.candidates && ui._enrIdx === statsIdx && ui._enrAdv === advMap && ui._enrList) {
+        enriched = ui._enrList;
+      } else {
+        enriched = mp.data.candidates.map(c => {
+          const s = statsIdx.get(+c.id);
+          const merged = s ? { ...s, ...c, weeks: c.weeks?.length ? c.weeks : s.weeks } : { ...c };
+          merged._adv = advMap[String(+c.id)] || null;
+          return merged;
+        });
+        ui._enrCand = mp.data.candidates;
+        ui._enrIdx = statsIdx;
+        ui._enrAdv = advMap;
+        ui._enrList = enriched;
+      }
 
       const teamsMap = new Map();
       for (const p of enriched) {
@@ -5676,7 +5745,11 @@
       nextSearch?.addEventListener('input', () => {
         mp.q = nextSearch.value;
         mp.page = 0;
-        renderUpgradedMarket();
+        clearTimeout(ui._searchTimer);
+        ui._searchTimer = setTimeout(() => {
+          ui._searchTimer = 0;
+          if (document.querySelector('#manualplan.active')) renderUpgradedMarket();
+        }, 95);
       });
       marketEl.querySelector('#vxMpClearQ')?.addEventListener('click', () => {
         mp.q = '';
@@ -6327,6 +6400,7 @@
   const forecastState = {
     open: false,
     loading: false,
+    attempted: false,
     error: '',
     q: '',
     metric: 'xpts',
@@ -6364,6 +6438,11 @@
     draftMax: 1440,
     advData: null,
     advPromise: null,
+    advAttempted: false,
+    statsAttempted: false,
+    statsError: '',
+    teamAttempted: false,
+    teamError: '',
   };
 
   let insRenderRaf = 0;
@@ -6381,7 +6460,9 @@
 
   function ensureInsightsAdvData(force = false) {
     if (!force && insightsStatsState.advData) return Promise.resolve(insightsStatsState.advData);
+    if (!force && insightsStatsState.advAttempted) return Promise.resolve(insightsStatsState.advData);
     if (!force && insightsStatsState.advPromise) return insightsStatsState.advPromise;
+    insightsStatsState.advAttempted = true;
     const url = force ? '/api/player-advanced-stats?refresh=1' : '/api/player-advanced-stats';
     insightsStatsState.advPromise = fetch(url, force ? { cache: 'no-store' } : undefined)
       .then((r) => (r.ok ? r.json() : null))
@@ -6506,11 +6587,18 @@
   async function ensurePlayerForecastData(force = false) {
     const current = getForecastSourceRows();
     if (!force && current.length && (current[0]?.weeks?.length || 0) >= 8) {
+      forecastState.error = '';
       renderPlayerForecastPanel();
       return;
     }
     if (forecastState.loading) return;
+    if (!force && forecastState.attempted && !current.length) {
+      if (!forecastState.error) forecastState.error = 'Unable to load 8-GW forecasts';
+      renderPlayerForecastPanel();
+      return;
+    }
     forecastState.loading = true;
+    forecastState.attempted = true;
     forecastState.error = '';
     renderPlayerForecastPanel();
     try {
@@ -6548,7 +6636,10 @@
         fetches.push(window.ensureTeamMatrix(force).catch(() => null));
       }
       await Promise.all(fetches);
-      if (force && typeof window.toast === 'function') {
+      const after = getForecastSourceRows();
+      if (!after.length) {
+        forecastState.error = 'Forecast data currently unavailable';
+      } else if (force && typeof window.toast === 'function') {
         window.toast('8-GW forecast data refreshed');
       }
     } catch (err) {
@@ -7369,7 +7460,64 @@
   }
 
   let insTeamPromise = null;
+  let insStatsPromise = null;
   let insSearchTimer = 0;
+
+  function triggerInsightsLoad(force = false) {
+    if (force) {
+      insightsStatsState.statsAttempted = false;
+      insightsStatsState.statsError = '';
+      insightsStatsState.teamAttempted = false;
+      insightsStatsState.teamError = '';
+      insightsStatsState.advAttempted = false;
+    }
+    const playerRows = insGetPlayerRows();
+    const teamRows = insGetTeamRows();
+    if ((force || (!playerRows.length && !insightsStatsState.statsAttempted)) && !insStatsPromise) {
+      insightsStatsState.statsAttempted = true;
+      insightsStatsState.statsError = '';
+      const p = typeof window.vxFetchPlayerStats === 'function'
+        ? window.vxFetchPlayerStats(force)
+        : (typeof window.ensurePlayerDb === 'function'
+            ? window.ensurePlayerDb(force)
+            : Promise.resolve(null));
+      insStatsPromise = Promise.resolve(p)
+        .then((res) => {
+          if (!insGetPlayerRows().length && !res?.players?.length) {
+            insightsStatsState.statsError = 'Player statistics feed is currently unavailable.';
+          }
+        })
+        .catch((err) => {
+          insightsStatsState.statsError = err?.message || 'Player statistics feed is currently unavailable.';
+        })
+        .finally(() => {
+          insStatsPromise = null;
+          if (!forecastState.open && document.querySelector('#players.active')) {
+            scheduleInsightsRender();
+          }
+        });
+    }
+    if ((force || (!teamRows.length && !insightsStatsState.teamAttempted)) && typeof window.ensureTeamMatrix === 'function' && !insTeamPromise) {
+      insightsStatsState.teamAttempted = true;
+      insightsStatsState.teamError = '';
+      insTeamPromise = window.ensureTeamMatrix(force)
+        .then((tm) => {
+          if (!insGetTeamRows().length && !tm?.teams?.length) {
+            insightsStatsState.teamError = 'Team fixture matrix is currently unavailable.';
+          }
+        })
+        .catch((err) => {
+          insightsStatsState.teamError = err?.message || 'Team fixture matrix is currently unavailable.';
+        })
+        .finally(() => {
+          insTeamPromise = null;
+          if (!forecastState.open && document.querySelector('#players.active')) {
+            scheduleInsightsRender();
+          }
+        });
+    }
+    ensureInsightsAdvData(force);
+  }
 
   function renderInsightsStatsPanel() {
     const root = document.getElementById('players');
@@ -7379,32 +7527,15 @@
       return;
     }
 
-    ensureInsightsAdvData();
+    ensureInsightsAdvData(false);
 
     const playerRows = insGetPlayerRows();
     const teamRows = insGetTeamRows();
-    if (!playerRows.length) {
-      if (typeof window.vxFetchPlayerStats === 'function') {
-        if (!window._vxPlayerStatsPromise) {
-          window.vxFetchPlayerStats(false).then(() => {
-            if (!forecastState.open && document.querySelector('#players.active')) scheduleInsightsRender();
-          }).catch(() => {});
-        }
-      } else if (typeof window.ensurePlayerDb === 'function' && !window.vxStats?.loading) {
-        window.ensurePlayerDb(false).then(() => {
-          if (!forecastState.open && document.querySelector('#players.active')) scheduleInsightsRender();
-        }).catch(() => {});
-      }
+    if (!playerRows.length && !insightsStatsState.statsAttempted && !insStatsPromise) {
+      triggerInsightsLoad(false);
     }
-    if (!teamRows.length && typeof window.ensureTeamMatrix === 'function' && !insTeamPromise) {
-      insTeamPromise = window.ensureTeamMatrix()
-        .then(() => {
-          if (!forecastState.open && document.querySelector('#players.active')) scheduleInsightsRender();
-        })
-        .catch(() => {})
-        .finally(() => {
-          insTeamPromise = null;
-        });
+    if (!teamRows.length && !insightsStatsState.teamAttempted && !insTeamPromise && typeof window.ensureTeamMatrix === 'function') {
+      triggerInsightsLoad(false);
     }
 
     let wrap = root.querySelector('#vxInsightsStatsPanel');
@@ -7534,8 +7665,15 @@
     const stFn = typeof window.vxStatusIcon === 'function' ? window.vxStatusIcon : () => '';
 
     const isLoadingInitial = !shown.length && (
-      (entity === 'players' && !playerRows.length && (window.vxStats?.loading || window._vxPlayerStatsPromise)) ||
-      (entity === 'teams' && !teamRows.length && insTeamPromise)
+      (entity === 'players' && !playerRows.length && Boolean(insStatsPromise || window.vxStats?.loading || window._vxPlayerStatsPromise)) ||
+      (entity === 'teams' && !teamRows.length && Boolean(insTeamPromise))
+    );
+    const unavailableMsg = !shown.length && !isLoadingInitial && (
+      (entity === 'players' && !playerRows.length)
+        ? (insightsStatsState.statsError || 'Player statistics are temporarily unavailable.')
+        : (entity === 'teams' && !teamRows.length)
+          ? (insightsStatsState.teamError || 'Team statistics are temporarily unavailable.')
+          : ''
     );
 
     const tbodyHtml = shown.length
@@ -7590,7 +7728,9 @@
           .join('')
       : isLoadingInitial
         ? `<tr><td colspan="${colCfg.cols.length + 2}" class="vx-ins-empty">Loading ${entity} statistics…</td></tr>`
-        : `<tr><td colspan="${colCfg.cols.length + 2}" class="vx-ins-empty">No ${entity} match your search or filter. <button type="button" class="vx-ins-resetbtn" id="vxInsEmptyReset">Reset</button></td></tr>`;
+        : unavailableMsg
+          ? `<tr><td colspan="${colCfg.cols.length + 2}" class="vx-ins-empty">${vxEsc(unavailableMsg)} <button type="button" class="vx-ins-resetbtn" id="vxInsRetryBtn">Retry</button></td></tr>`
+          : `<tr><td colspan="${colCfg.cols.length + 2}" class="vx-ins-empty">No ${entity} match your search or filter. <button type="button" class="vx-ins-resetbtn" id="vxInsEmptyReset">Reset</button></td></tr>`;
 
     const rateLabel = entity === 'teams' ? 'Per Match' : 'Per 90';
     const dMin = Math.min(insightsStatsState.draftMin, insightsStatsState.draftMax);
@@ -7839,10 +7979,21 @@
         return;
       }
 
+      if (t.closest('#vxInsRetryBtn')) {
+        triggerInsightsLoad(true);
+        renderInsightsStatsPanel();
+        return;
+      }
+
       const refreshBtn = t.closest('#vxInsRefreshBtn');
       if (refreshBtn) {
         refreshBtn.disabled = true;
         refreshBtn.textContent = '↻ …';
+        insightsStatsState.statsAttempted = true;
+        insightsStatsState.statsError = '';
+        insightsStatsState.teamAttempted = true;
+        insightsStatsState.teamError = '';
+        insightsStatsState.advAttempted = true;
         try {
           const statsPromise =
             typeof window.vxFetchPlayerStats === 'function'
@@ -7866,9 +8017,13 @@
             ensureInsightsAdvData(true),
             typeof window.ensureTeamMatrix === 'function' ? window.ensureTeamMatrix(true) : Promise.resolve(),
           ]);
+          if (!insGetPlayerRows().length) {
+            insightsStatsState.statsError = 'Player statistics feed is currently unavailable.';
+          }
           renderInsightsStatsPanel();
-          if (typeof window.toast === 'function') window.toast('Insights stats refreshed');
+          if (typeof window.toast === 'function') window.toast(insGetPlayerRows().length ? 'Insights stats refreshed' : 'Insights data unavailable');
         } catch (_e) {
+          insightsStatsState.statsError = 'Refresh failed';
           if (typeof window.toast === 'function') window.toast('Refresh failed');
         } finally {
           if (refreshBtn.isConnected) {

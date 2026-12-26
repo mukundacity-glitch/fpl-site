@@ -8,8 +8,8 @@ CHIP_IMAGE_NAMES = ("WC", "BB", "TC", "FH")
 
 
 def home_chip_images():
-    """Stable same-origin URLs for the original VORTEX chip artwork."""
-    return {code: "/assets/chips/" + code + ".png" for code in CHIP_IMAGE_NAMES}
+    """Stable same-origin URLs for lightweight web chip artwork."""
+    return {code: "/assets/chips/" + code + "-144.png" for code in CHIP_IMAGE_NAMES}
 
 RENDER_PAIRS = [
   [
@@ -119,6 +119,7 @@ function vxHomeManagerSaved(id=state.managerId){
  return !!id&&vxReadManager()===String(id)
 }
 let vxSyncFlight=null;
+window._vxAwaitSync=async function(ms=4000){if(vxSyncFlight?.promise){await Promise.race([vxSyncFlight.promise.catch(()=>false),new Promise(r=>setTimeout(r,ms))]);}};
 const vxTabSyncAttempted=new Map();
 function vxInputManagerId(){
  for(const sel of ['#pitchManager','#manager','#lvMid','#mlMid','#mpMid']){
@@ -264,7 +265,7 @@ function vxHomeChipBar(g){
  const labels={used:'Used',unused:'Avail',unknown:'—'},cutoff=vxHomeChipCutoff(g);
  return '<div class="chipbar homeChipbar vxHomeChipStrip" role="group" aria-label="Chip history for gameweek '+Number(g)+'">'+['WC','BB','FH','TC'].map(c=>{
   const status=vxHomeChipStatus(c,cutoff),url=VX_CHIP_IMAGES[c],label=labels[status],event=vxHomeChipTarget(c,g),shortStat=status==='used'?(event?'GW'+event:'Used'):status==='unused'?'✓':'—',tip=c+' · '+(status==='used'?'Used':status==='unused'?'Available':'Unknown')+(event?' · View GW'+event:'');
-  return '<button type="button" class="homeChip '+status+'" data-chip="'+c+'" data-chip-status="'+status+'" title="'+tip+'" aria-label="'+tip+'"'+(event?' data-chip-gw="'+event+'" onclick="vxHomeChipJump(this.dataset.chip)"':' disabled')+'><img class="vxHomeChipImage" src="'+url+'" alt="" width="1254" height="1254" decoding="async"><b class="vxHomeChipCode">'+c+'</b><small data-full="'+label+'">'+shortStat+'</small></button>'
+  return '<button type="button" class="homeChip '+status+'" data-chip="'+c+'" data-chip-status="'+status+'" title="'+tip+'" aria-label="'+tip+'"'+(event?' data-chip-gw="'+event+'" onclick="vxHomeChipJump(this.dataset.chip)"':' disabled')+'><img class="vxHomeChipImage" src="'+url+'" alt="" width="144" height="144" decoding="async"><b class="vxHomeChipCode">'+c+'</b><small data-full="'+label+'">'+shortStat+'</small></button>'
  }).join('')+'</div>';
 }
 
@@ -574,7 +575,7 @@ function vxInsightsOpen(){
  if(state.teamMatrix&&document.getElementById('teamMatrix'))renderTeamMatrix();
  homeRender();homeFetch(false)
 }
-window.addEventListener('resize',vxInsightsFdr);
+let _vxInsightsResizeRaf=0;window.addEventListener('resize',()=>{if(_vxInsightsResizeRaf)return;_vxInsightsResizeRaf=requestAnimationFrame(()=>{_vxInsightsResizeRaf=0;vxInsightsFdr();});},{passive:true});
 function vxOpenFixtureBoard(){
  showTab('fixtureinsights');
  requestAnimationFrame(()=>document.getElementById('vxInsightsFdr')?.scrollIntoView({block:'start'}))
@@ -1744,7 +1745,9 @@ def apply(page):
   const tpLoadOrig=tpLoad;
   tpLoad=async function(baselineOnly=false){
    const mid=vxActiveManagerId();
-   if(mid&&((state.squad||[]).length!==15||String(state.entry?.id||'')!==mid)){
+   if(vxSyncFlight?.promise)await window._vxAwaitSync(4000);
+   if(mid&&((state.squad||[]).length!==15||String(state.entry?.id||'')!==mid)&&vxTabSyncAttempted.get('planner_tp')!==mid){
+    vxTabSyncAttempted.set('planner_tp',mid);
     await syncManager(true,mid);
    }
    return await tpLoadOrig(baselineOnly);

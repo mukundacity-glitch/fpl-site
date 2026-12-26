@@ -491,10 +491,10 @@ function vxFlushChips(){
 const vxChipObserver=new MutationObserver(records=>{
  for(const record of records){
   const tgt=record.target?.nodeType===1?record.target:record.target?.parentElement;
-  if(!tgt||tgt.closest('#vxShareDialog,#vxShareStage,.vx-chip-mark')||!tgt.closest('#chips,#manualplan,#planner,#rivals,#minileague,#modalBody,#rvHistorical,#pitch'))continue;
+  if(!tgt||tgt.closest('#vxShareDialog,#vxShareStage,.vx-chip-mark,#vxInsightsStatsPanel,#vxForecastPanel,#players,#ownership,#prices,#injuries,#press,#videos,#fixtureinsights,#insights,#settings,#teamMatrix')||!tgt.closest('#chips,#manualplan,#planner,#rivals,#minileague,#modalBody,#rvHistorical,#pitch'))continue;
   for(const n of record.addedNodes){
-   const el=n.nodeType===1?n:n.parentElement;
-   if(el&&!el.closest('.vx-chip-mark,#vxShareDialog,#vxShareStage'))vxChipQueue.add(el);
+   if(!n||n.nodeType!==1)continue;
+   if(!n.closest('.vx-chip-mark,#vxShareDialog,#vxShareStage,#teamMatrix'))vxChipQueue.add(n);
   }
  }
  if(vxChipQueue.size&&!vxChipRaf)vxChipRaf=requestAnimationFrame(vxFlushChips);
