@@ -642,7 +642,12 @@ const api=async()=>{throw Error('feed unavailable')};
                 self.assertEqual(result["headers"]["Content-Type"], "image/png")
                 self.assertTrue(body.startswith(b"\x89PNG\r\n\x1a\n"))
                 self.assertEqual(sha1(("blob " + str(len(body)) + "\0").encode() + body).hexdigest(), digest)
-                self.assertIn(path, page)
+                display_path = f"/assets/chips/{code}-display.png"
+                self.assertIn(display_path, page)
+                display = self.request(display_path)
+                self.assertEqual(display["status"], 200)
+                self.assertEqual(display["headers"]["Cache-Control"], "private, max-age=86400")
+                self.assertLess(len(display["body"]), 60_000)
                 self.assertEqual(self.request(path, method="HEAD")["body"], b"")
                 self.assertEqual(self.request(path, authenticated=False)["status"], 401)
         self.assertNotIn('class="vxHomeChipCode"', page)

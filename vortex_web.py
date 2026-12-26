@@ -815,7 +815,7 @@ def app(environ, start_response):
         if path in ("/1.png", "/logo.png"):
             logo = Path(__file__).with_name("1.png").read_bytes()
             return _response(environ, start_response, 200, logo, "image/png", cache_control="private, max-age=86400")
-        if path in home_premium.home_chip_images().values() and method in ("GET", "HEAD"):
+        if path in (*home_premium.home_chip_images().values(), *home_premium.home_chip_images(display=True).values()):
             image = Path(__file__).resolve().parent / "assets" / "chips" / path.rsplit("/", 1)[-1]
             if not image.is_file():
                 return err(404, "Chip artwork unavailable.")
