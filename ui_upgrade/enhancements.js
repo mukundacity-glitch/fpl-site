@@ -8066,7 +8066,6 @@
     insightsStatsState.page = Math.max(0, Math.min(insightsStatsState.page, pages - 1));
     const start = insightsStatsState.page * insightsStatsState.pageSize;
     const shown = filtered.slice(start, start + insightsStatsState.pageSize);
-    const tierMap = entity === 'teams' ? insComputeFdrTiers(teamRows, colCfg.cols) : null;
 
     const arrowFor = (key) => {
       if (insightsStatsState.sortKey !== key) return '<span class="vx-ins-sortarr">↕</span>';
@@ -8148,10 +8147,7 @@
                 if (sorted) clsParts.push('is-sorted');
                 if (groupStarts.has(c.key)) clsParts.push('vx-ins-grp-start');
                 if (tailKeys.has(c.key)) clsParts.push('vx-ins-tail-td');
-                const tierCls = tierMap ? tierMap.get(c.key)?.get(item.id) : '';
-                if (tierCls) {
-                  clsParts.push(tierCls);
-                } else if ((c.key === 'gvsxg' || c.key === 'gp') && raw !== null) {
+                if ((c.key === 'gvsxg' || c.key === 'gp') && raw !== null) {
                   if (raw > 0.005) clsParts.push('is-pos');
                   else if (raw < -0.005) clsParts.push('is-neg');
                 }
@@ -8249,7 +8245,7 @@
       entity === 'players' && category === 'attack'
         ? `<span class="vx-ins-note">Conv % includes blocked shots</span>`
         : entity === 'teams' && category === 'attack'
-          ? `<span class="vx-ins-note">Avg Min = minutes per goal · VORTEX FDR tier shading</span>`
+          ? `<span class="vx-ins-note">Avg Min = minutes per goal</span>`
           : '';
 
     if (!wrap._vxInsBuilt) {
