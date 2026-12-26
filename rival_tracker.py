@@ -170,12 +170,18 @@ def transfer_summary(transfers, gw, pmap, tmap, points, expected, hits, chip):
             rows.append({"out": oo[i] if i < len(oo) else None, "in": ii[i] if i < len(ii) else None,
                          "type": pos, "matched": False})
     rows.sort(key=lambda row: row["type"] or 99)
-    complete = type(expected) is int and expected == len(moves)
+    is_chip_overhaul = chip in ("wildcard", "freehit")
+    complete = (len(moves) > 0) if is_chip_overhaul else (type(expected) is int and expected == len(moves))
     all_points = all(type(points.get(t.get(key))) is int for t in moves for key in ("element_out","element_in"))
     delta = None
-    if complete and all_points and type(hits) is int:
-        delta = sum(points[t["element_in"]]-points[t["element_out"]] for t in moves)-hits
-    return {"rows": rows, "count": expected if type(expected) is int else len(moves),
+    eff_hits = hits if type(hits) is int else 0
+    if complete and all_points:
+        delta = sum(points[t["element_in"]]-points[t["element_out"]] for t in moves) - eff_hits
+    elif is_chip_overhaul and rows:
+        in_sum = sum((r["in"].get("points") or 0) for r in rows if r.get("in"))
+        out_sum = sum((r["out"].get("points") or 0) for r in rows if r.get("out"))
+        delta = in_sum - out_sum - eff_hits
+    return {"rows": rows, "count": len(moves) if (is_chip_overhaul and moves) else (expected if type(expected) is int else len(moves)),
             "hits": hits, "delta": delta, "complete": complete, "chip": chip}
 
 
@@ -197,7 +203,20 @@ async def transfer_snapshot(mid, gw):
     points = {p["id"]:p.get("stats",{}).get("total_points") for p in (live or {}).get("elements",[])}
     if not vx.CACHE_META.get(f"event/{gw}/live/",0):
         points = {}
-    result = transfer_summary(transfers,gw,pmap,tmap,points,eh.get("event_transfers"),eh.get("event_transfers_cost"),picks.get("active_chip"))
+    chip = picks.get("active_chip")
+    eff_transfers = list(transfers) if isinstance(transfers, list) else []
+    if chip in ("wildcard", "freehit") and gw > 1 and not any(t.get("event") == gw for t in eff_transfers):
+        try:
+            prev_picks = await vx.manager_picks(mid, gw - 1)
+            prev_list = [pk.get("element") for pk in (prev_picks or {}).get("picks", []) if pk.get("element")]
+            cur_list = [pk.get("element") for pk in picks.get("picks", []) if pk.get("element")]
+            out_ids = [pid for pid in prev_list if pid not in set(cur_list)]
+            in_ids = [pid for pid in cur_list if pid not in set(prev_list)]
+            for o_pid, i_pid in zip(out_ids, in_ids):
+                eff_transfers.append({"event": gw, "element_out": o_pid, "element_in": i_pid, "time": ""})
+        except Exception:
+            pass
+    result = transfer_summary(eff_transfers,gw,pmap,tmap,points,eh.get("event_transfers"),eh.get("event_transfers_cost"),chip)
     return {**result,"id":mid,"gw":gw,"manager":" ".join(str(entry.get(k) or "").strip() for k in ("player_first_name","player_last_name")).strip(),
             "final":bool(event.get("finished") and event.get("data_checked")), "source_time":vx.CACHE_META.get(f"event/{gw}/live/")}
 
@@ -1263,21 +1282,26 @@ html[data-theme=light] #rivals .rv-tr-in{color:#16a34a}
 #rivals .rv-error{color:var(--rv-red);font-size:11.5px;margin:6px 0 0}
 
 /* Modals (In-Play, Chip Pitch, Compare Split Pitches, Transfers/History) */
-.rv-dialog{width:min(94vw,680px);max-height:90vh;overflow:auto;border:1px solid var(--ds-border-control,var(--line));border-radius:16px;background:var(--ds-surface,var(--panel));color:var(--ds-text,var(--text));padding:14px 16px;box-shadow:0 20px 50px rgba(0,0,0,.45)}
+.rv-dialog{width:min(95vw,640px);max-width:95vw;max-height:90vh;margin:auto;overflow-x:hidden;overflow-y:auto;border:1px solid var(--ds-border-control,var(--line));border-radius:14px;background:var(--ds-surface,var(--panel));color:var(--ds-text,var(--text));padding:12px 14px;box-shadow:0 20px 50px rgba(0,0,0,.45);box-sizing:border-box}
+.rv-dialog.rv-dialog-compact{width:min(95vw,490px)}
 .rv-dialog.rv-dialog-wide{width:min(96vw,1120px)}
 .rv-dialog::backdrop{background:rgba(2,8,18,.72);backdrop-filter:blur(4px)}
-.rv-dialog-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid var(--ds-border,var(--line))}
-.rv-dialog-head h3{margin:0;font-size:15px;font-weight:800;letter-spacing:.02em;color:var(--ds-text,var(--text))}
-.rv-dialog-close{width:32px;height:32px;min-width:32px;min-height:32px;border-radius:8px;border:1px solid rgba(248,113,113,.45);background:rgba(248,113,113,.14);color:var(--ds-text,var(--text));font-size:20px;line-height:1;display:inline-grid;place-items:center;cursor:pointer}
+.rv-dialog-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;padding-bottom:8px;border-bottom:1px solid var(--ds-border,var(--line))}
+.rv-dialog-head h3{margin:0;font-size:14px;font-weight:800;letter-spacing:.01em;color:var(--ds-text,var(--text));min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rv-dialog-close{width:28px;height:28px;min-width:28px;min-height:28px;border-radius:8px;border:1px solid rgba(248,113,113,.45);background:rgba(248,113,113,.14);color:var(--ds-text,var(--text));font-size:18px;line-height:1;display:inline-grid;place-items:center;cursor:pointer;flex:none}
 .rv-dialog-close:hover{background:#dc2626;color:#fff;border-color:#dc2626}
-.rv-modal-table{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums}
-.rv-modal-table th{background:var(--ds-surface-elevated,var(--panel2));color:var(--ds-text-muted,var(--muted));font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;padding:7px 8px;text-align:left;border-bottom:1px solid var(--ds-border,var(--line))}
-.rv-modal-table td{padding:7px 8px;border-bottom:1px solid var(--ds-border,var(--line));vertical-align:middle;font-weight:600}
-.rv-modal-table td:last-child,.rv-modal-table th:last-child{text-align:right}
-.rv-modal-player{display:flex;align-items:center;gap:8px;background:none;border:0;color:inherit;font:inherit;padding:0;cursor:pointer;text-align:left}
-.rv-modal-player img{width:28px;height:34px;object-fit:contain;object-position:bottom;flex-shrink:0}
-.rv-badge-live{display:inline-block;padding:1px 6px;border-radius:4px;background:rgba(52,211,153,.18);color:#34d399;font-size:10px;font-weight:800}
-.rv-badge-ft{display:inline-block;padding:1px 6px;border-radius:4px;background:rgba(148,163,184,.16);color:var(--ds-text-muted,var(--muted));font-size:10px;font-weight:750}
+.rv-modal-table{width:100%!important;min-width:0!important;max-width:100%!important;table-layout:fixed!important;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
+.rv-modal-table th{position:static!important;background:var(--ds-surface-elevated,var(--panel2));color:var(--ds-text-muted,var(--muted));font-size:10px;font-weight:750;text-transform:uppercase;letter-spacing:.04em;padding:6px 4px;text-align:left;border-bottom:1px solid var(--ds-border,var(--line));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rv-modal-table td{padding:5px 4px;border-bottom:1px solid var(--ds-border,var(--line));vertical-align:middle;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rv-modal-table td:last-child,.rv-modal-table th:last-child{text-align:right;font-size:11px}
+.rv-modal-player{display:flex;align-items:center;gap:5px;width:100%;min-width:0;overflow:hidden;background:none;border:0;color:inherit;font:inherit;padding:0;cursor:pointer;text-align:left}
+.rv-modal-player img{width:24px;height:28px;object-fit:contain;object-position:bottom;flex-shrink:0}
+.rv-modal-player span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rv-modal-team{display:inline-flex;align-items:center;gap:4px;min-width:0;max-width:100%;white-space:nowrap}
+.rv-modal-team img{width:15px;height:15px;object-fit:contain;flex-shrink:0}
+.rv-modal-fx{display:inline-block;padding:2px 6px;border-radius:5px;font-size:10.5px;font-weight:800;line-height:1.15;white-space:nowrap}
+.rv-badge-live{display:inline-block;padding:2px 5px;border-radius:4px;background:rgba(52,211,153,.18);color:#34d399;font-size:10px;font-weight:800}
+.rv-badge-ft{display:inline-block;padding:2px 5px;border-radius:4px;background:rgba(148,163,184,.16);color:var(--ds-text-muted,var(--muted));font-size:10px;font-weight:750}
 .rv-compare-split{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .rv-compare-headbar{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:12px}
 .rv-compare-kpi{background:var(--ds-surface-elevated,var(--panel2));border:1px solid var(--ds-border,var(--line));border-radius:10px;padding:8px 10px;text-align:center}
@@ -1789,14 +1813,14 @@ async function rvProfile(id){
  mpProfile(id,'rival');
 }
 
-function rvEnsureDialog(id,wide=false){
+function rvEnsureDialog(id,wide=false,compact=false){
  let dlg=document.getElementById(id);
  if(!dlg){
   dlg=document.createElement('dialog');
   dlg.id=id;
-  dlg.className='rv-dialog'+(wide?' rv-dialog-wide':'');
   document.body.appendChild(dlg);
  }
+ dlg.className='rv-dialog'+(wide?' rv-dialog-wide':compact?' rv-dialog-compact':'');
  return dlg;
 }
 
@@ -1811,6 +1835,26 @@ function rvPlayerFxHtml(p,gw){
   return '<span class="rv-pcard-fx">'+esc(txt)+'</span>';
  }
  return '<span class="rv-pcard-fx">'+(p.team?esc(p.team):'—')+'</span>';
+}
+
+function rvModalFxCellHtml(x,gw){
+ const fx=Array.isArray(x.fixtures)&&x.fixtures[0]?x.fixtures[0]:null;
+ let fdr=null;
+ if(typeof sharedFixtureWeek==='function'&&x.team_id&&state.teamMatrix){
+  const w=sharedFixtureWeek({team_id:x.team_id,weeks:[]},gw);
+  const mf=(w?.fixtures||[])[0];
+  if(mf&&mf.fdr!=null)fdr=mf.fdr;
+ }
+ const fCls=(typeof fdrClassVal==='function'&&fdr!=null)?fdrClassVal(fdr):'vfdrGrey';
+ if(!fx){
+  if(typeof sharedFixtureChip==='function'&&x.team_id&&state.teamMatrix){
+   const ch=sharedFixtureChip({team_id:x.team_id,weeks:[]},gw,'rv-modal-fx');
+   if(ch&&!ch.includes('blank'))return ch.replace(/\s+\(([HA])\)/g,'($1)');
+  }
+  return '<span class="rv-modal-fx vfdrUnknown">—</span>';
+ }
+ const lbl=fx.opp+'('+(fx.home?'H':'A')+')';
+ return '<span class="rv-modal-fx vortex-fdr '+fCls+'">'+esc(lbl)+'</span>';
 }
 
 function rvPitchHtml(d,otherPlayers=null,gwOverride=null){
@@ -1865,23 +1909,27 @@ async function rvChipOpen(mid,gw,code='',played=true){
 function rvOpenInPlay(id,kind){
  const d=RV.data.get(String(id)),p=d?.in_play;
  if(!d||!p)return;
- const dlg=rvEnsureDialog('rvInPlayDlg',false);
+ const dlg=rvEnsureDialog('rvInPlayDlg',false,true);
  const isStart=kind==='tostart';
  const ids=isStart?(p.to_start_ids||[]):(p.started_ids||p.player_ids||[]);
  const players=(d.players||[]).filter(x=>ids.includes(x.id));
  if(!isStart){
   players.sort((a,b)=>(b.playing_now?1:0)-(a.playing_now?1:0)||(b.contribution??0)-(a.contribution??0));
  }
- const title=(d.manager||d.team)+' · GW '+rvNum(d.pick_gw)+' · '+(isStart?'Yet to Start ('+players.length+')':'Playing / Played ('+players.length+')');
+ const gw=d.pick_gw||d.gw||1;
+ const title=(d.manager||d.team)+' · GW '+rvNum(gw)+' · '+(isStart?'Yet to Start ('+players.length+')':'Playing / Played ('+players.length+')');
+ const colgroup=isStart
+  ?'<colgroup><col style="width:35%"><col style="width:18%"><col style="width:23%"><col style="width:24%"></colgroup>'
+  :'<colgroup><col style="width:39%"><col style="width:19%"><col style="width:24%"><col style="width:18%"></colgroup>';
  const body=players.length
-  ?'<table class="rv-modal-table"><thead><tr><th>Player</th><th>Team</th><th>'+(isStart?'Fixture':'Status')+'</th><th>'+(isStart?'Kickoff':'Live Pts')+'</th></tr></thead><tbody>'+
+  ?'<table class="rv-modal-table">'+colgroup+'<thead><tr><th>Player</th><th>Team</th><th>'+(isStart?'Fixture':'Status')+'</th><th>'+(isStart?'Kickoff':'Pts')+'</th></tr></thead><tbody>'+
    players.map(x=>{
     const fx=Array.isArray(x.fixtures)&&x.fixtures[0]?x.fixtures[0]:null;
-    const fxLabel=fx?fx.opp+' ('+(fx.home?'H':'A')+')':'—';
-    const ko=fx?.kickoff?new Date(fx.kickoff).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):'Scheduled';
-    const st=x.playing_now?'<span class="rv-badge-live">LIVE · '+rvNum(x.minutes)+'\'</span>':'<span class="rv-badge-ft">FT · '+rvNum(x.minutes)+'\'</span>';
+    const ko=fx?.kickoff?new Date(fx.kickoff).toLocaleString([],{weekday:'short',hour:'2-digit',minute:'2-digit',hour12:false}):'Sched.';
+    const st=x.playing_now?'<span class="rv-badge-live">LIVE '+rvNum(x.minutes)+'\'</span>':'<span class="rv-badge-ft">FT '+rvNum(x.minutes)+'\'</span>';
     const pts=x.contribution!=null?rvNum(x.contribution)+' pts':rvNum(x.points)+' pts';
-    return '<tr><td><button type="button" class="rv-modal-player" onclick="rvProfile('+Number(x.id)+')">'+imgTag(x,'')+ '<span>'+esc(x.name)+'</span></button></td><td>'+esc(x.team||'—')+'</td><td>'+(isStart?esc(fxLabel):st)+'</td><td><strong>'+(isStart?esc(ko):esc(pts))+'</strong></td></tr>';
+    const teamCell='<span class="rv-modal-team">'+rvClub(x,'rv-club')+'<span>'+esc(x.team||'—')+'</span></span>';
+    return '<tr><td><button type="button" class="rv-modal-player" onclick="rvProfile('+Number(x.id)+')" title="'+esc(x.name)+'">'+imgTag(x,'')+ '<span>'+esc(x.name)+'</span></button></td><td>'+teamCell+'</td><td>'+(isStart?rvModalFxCellHtml(x,gw):st)+'</td><td><strong>'+(isStart?esc(ko):esc(pts))+'</strong></td></tr>';
    }).join('')+'</tbody></table>'
   :'<p class="rv-sub">'+(isStart?'No players left to start this gameweek.':'No players have started or played yet this gameweek.')+'</p>';
  dlg.innerHTML='<div class="rv-dialog-head"><h3>'+esc(title)+'</h3><button type="button" class="rv-dialog-close" aria-label="Close" onclick="this.closest(\'dialog\').close()">×</button></div>'+body;
