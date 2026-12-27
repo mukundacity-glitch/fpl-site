@@ -43,6 +43,8 @@ HOME_FIX_1_ENABLED = True
 HOME_FIX_2_ENABLED = True
 # Fast-revert toggle for Home tab "fix 3" (Spotlight Fixture OPP[H/A] + team logo only).
 HOME_FIX_3_ENABLED = True
+# Fast-revert toggle for Fixtures tab "fix 4" (ui_upgrade/fixtures-fix-4.css — Fixtures tab only).
+FIXTURES_FIX_4_ENABLED = True
 
 def _yt_feed_five(xml, cid):
     """Keep the five newest unique uploads from the configured channel."""
@@ -742,6 +744,7 @@ function insXp(p,n){return horizonXP(p,n)}
         + ('<link rel="stylesheet" href="/home-fix-2.css?v=1">' if HOME_FIX_2_ENABLED else '')
         + ('<link rel="stylesheet" href="/home-fix-3.css?v=1">' if HOME_FIX_3_ENABLED else '')
         + f'<script>window.VX_HOME_FIX_3={"true" if HOME_FIX_3_ENABLED else "false"};</script>'
+        + ('<link rel="stylesheet" href="/fixtures-fix-4.css?v=1">' if FIXTURES_FIX_4_ENABLED else '')
         + '<script src="/enhancements.js?v=39" defer></script>'
         '<script src="/optimize_tab.js?v=11" defer></script>'
     )
@@ -981,6 +984,7 @@ def app(environ, start_response):
             "/home-fix-1.css": ("home-fix-1.css", "text/css; charset=utf-8", "no-cache"),
             "/home-fix-2.css": ("home-fix-2.css", "text/css; charset=utf-8", "no-cache"),
             "/home-fix-3.css": ("home-fix-3.css", "text/css; charset=utf-8", "no-cache"),
+            "/fixtures-fix-4.css": ("fixtures-fix-4.css", "text/css; charset=utf-8", "no-cache"),
             "/enhancements.js": ("enhancements.js", "application/javascript; charset=utf-8", "no-cache"),
             "/optimize_tab.js": ("optimize_tab.js", "application/javascript; charset=utf-8", "no-cache"),
             "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json; charset=utf-8", "private, max-age=3600"),
