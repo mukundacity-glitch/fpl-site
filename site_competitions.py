@@ -232,7 +232,12 @@ async def _canonical_payload(boot, fixtures, teams, start, horizon, *, include_s
             'complete_club_coverage': coverage,
         }
         if deduped:
-            sup_cache.clear()
+            if len(sup_cache) > 8:
+                sup_cache.pop(next(iter(sup_cache)), None)
             sup_cache[cache_key] = (_time.monotonic(), sup_doc)
-        data['supplemental_schedule'] = sup_doc
+            _canonical_payload._last_good_sup = sup_doc
+            data['supplemental_schedule'] = sup_doc
+        else:
+            last_good = getattr(_canonical_payload, '_last_good_sup', None)
+            data['supplemental_schedule'] = last_good if last_good else sup_doc
     return data,verified
