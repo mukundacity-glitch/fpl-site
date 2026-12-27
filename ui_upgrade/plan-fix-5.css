@@ -1,0 +1,856 @@
+/* ==========================================================================
+   FPL VORTEX — PLAN TAB "FIX 5" (ISOLATED & INSTANT-REVERT)
+   Scope: ONLY #manualplan (Plan / Gameweek Planner tab) and top bar while
+   #manualplan.active. Zero edits to Home (#pitch), Fixtures (#fixtureinsights),
+   Rival Tracker (#rivals), design-system.css, or any other page.
+
+   INSTANT REVERT:
+   Set PLAN_FIX_5_ENABLED = False in vortex_web.py and restart.
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   1. SHARED PLAN DESIGN TOKENS (Single Source of Truth)
+   -------------------------------------------------------------------------- */
+#manualplan#manualplan {
+  /* Dark Mode Palette (data-theme="dark") */
+  --pl-bg: #0B1020;
+  --pl-surface: #121A2E;
+  --pl-surface-raised: #18223A;
+  --pl-tint-info: rgba(34, 184, 240, 0.12);
+  --pl-tint-info-bd: rgba(34, 184, 240, 0.30);
+  --pl-tint-good: rgba(0, 224, 138, 0.14);
+  --pl-tint-good-bd: rgba(0, 224, 138, 0.36);
+  --pl-tint-warn: rgba(245, 158, 11, 0.14);
+  --pl-tint-bad: rgba(255, 77, 109, 0.14);
+  --pl-header-strip: #18223A;
+  --pl-header-strip-hover: #212E4C;
+  --pl-header-strip-fg: #F2F5FA;
+  --pl-header-strip-muted: #9AA8C0;
+  --pl-border: rgba(255, 255, 255, 0.08);
+  --pl-border-strong: rgba(255, 255, 255, 0.16);
+  --pl-text: #F2F5FA;
+  --pl-text-muted: #8A94A8;
+  --pl-accent: #00E08A;
+  --pl-accent-ink: #062018;
+  --pl-accent-secondary: #22B8F0;
+  --pl-accent-secondary-ink: #081B29;
+  --pl-warning: #F59E0B;
+  --pl-warning-ink: #1C1200;
+  --pl-danger: #FF4D6D;
+  --pl-danger-ink: #FFFFFF;
+  --pl-row-alt: rgba(255, 255, 255, 0.025);
+  --pl-row-hover: rgba(34, 184, 240, 0.12);
+  --pl-portrait-bg: linear-gradient(180deg, #1E293B 0%, #243146 100%);
+  --pl-card-shadow: none;
+
+  /* Typography Scale (Inter + tabular numerals) */
+  --pl-font: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --pl-fs-page: 24px;
+  --pl-fs-section: 18px;
+  --pl-fs-sub: 14px;
+  --pl-fs-body: 13px;
+  --pl-fs-label: 11px;
+  --pl-fs-kpi: 24px;
+
+  /* Spacing & Shape Scale (4/8px multiples) */
+  --pl-sp-1: 4px;
+  --pl-sp-2: 8px;
+  --pl-sp-3: 12px;
+  --pl-sp-4: 16px;
+  --pl-r-card: 12px;
+  --pl-r-ctl: 8px;
+  --pl-r-chip: 6px;
+  --pl-ease: 150ms ease;
+
+  /* Fixed 5-Step WCAG AA FDR Scale (identical in Dark & Light) */
+  --pl-fdr-1-bg: #00B86B;
+  --pl-fdr-1-fg: #062018;
+  --pl-fdr-2-bg: #36D399;
+  --pl-fdr-2-fg: #062018;
+  --pl-fdr-3-bg: #64748B;
+  --pl-fdr-3-fg: #FFFFFF;
+  --pl-fdr-4-bg: #F59E0B;
+  --pl-fdr-4-fg: #1C1200;
+  --pl-fdr-5-bg: #E11D48;
+  --pl-fdr-5-fg: #FFFFFF;
+
+  font-family: var(--pl-font) !important;
+  color: var(--pl-text) !important;
+}
+
+html[data-theme="light"] #manualplan#manualplan {
+  --pl-bg: #F4F6FB;
+  --pl-surface: #FFFFFF;
+  --pl-surface-raised: #EEF2FA;
+  --pl-tint-info: #EAF2FF;
+  --pl-tint-info-bd: #BFDBFE;
+  --pl-tint-good: #E8FBF1;
+  --pl-tint-good-bd: #6EE7B7;
+  --pl-tint-warn: #FEF3C7;
+  --pl-tint-bad: #FFF1F5;
+  --pl-header-strip: #132952;
+  --pl-header-strip-hover: #1A366B;
+  --pl-header-strip-fg: #FFFFFF;
+  --pl-header-strip-muted: #CBD5E1;
+  --pl-border: #E1E6F0;
+  --pl-border-strong: #CBD5E1;
+  --pl-text: #0F172A;
+  --pl-text-muted: #5B6678;
+  --pl-accent: #047857;
+  --pl-accent-ink: #FFFFFF;
+  --pl-accent-secondary: #0369A1;
+  --pl-accent-secondary-ink: #FFFFFF;
+  --pl-warning: #B45309;
+  --pl-warning-ink: #FFFFFF;
+  --pl-danger: #E11D48;
+  --pl-danger-ink: #FFFFFF;
+  --pl-row-alt: #F8FAFC;
+  --pl-row-hover: #EAF2FF;
+  --pl-portrait-bg: linear-gradient(180deg, #263349 0%, #30405A 100%);
+  --pl-card-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+
+/* --------------------------------------------------------------------------
+   2. CANVAS & SLIM 56px PLAIN-TEXT TOP BAR (Zero Clipping Above GW Ribbon)
+   -------------------------------------------------------------------------- */
+body:has(#manualplan.active) {
+  background: #0B1020 !important;
+  color: #F2F5FA !important;
+}
+
+html[data-theme="light"] body:has(#manualplan.active) {
+  background: #F4F6FB !important;
+  color: #0F172A !important;
+}
+
+html body:has(#manualplan.active) header.top {
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 40 !important;
+  height: 56px !important;
+  min-height: 56px !important;
+  max-height: 56px !important;
+  margin: 0 !important;
+  padding: 0 16px !important;
+  display: flex !important;
+  align-items: center !important;
+  background: #0B1020 !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+  box-shadow: none !important;
+  overflow: hidden !important;
+}
+
+html[data-theme="light"] body:has(#manualplan.active) header.top {
+  background: #FFFFFF !important;
+  border-bottom: 1px solid #E1E6F0 !important;
+}
+
+/* Plain-text page title — strip oversized glowing pill */
+html body:has(#manualplan.active) header.top .vx-workspace-title:not([hidden]),
+html[data-theme="light"] body:has(#manualplan.active) header.top .vx-workspace-title:not([hidden]) {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  min-height: 0 !important;
+  height: auto !important;
+  border-radius: 0 !important;
+  font-family: 'Inter', system-ui, sans-serif !important;
+  font-size: 20px !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.02em !important;
+  text-transform: none !important;
+  -webkit-text-fill-color: currentColor !important;
+  text-shadow: none !important;
+  filter: none !important;
+  color: #F2F5FA !important;
+}
+
+html[data-theme="light"] body:has(#manualplan.active) header.top .vx-workspace-title:not([hidden]) {
+  color: #0F172A !important;
+}
+
+@media (min-width: 1021px) {
+  html body:has(#manualplan.active) header.top .vx-workspace-title:not([hidden]) {
+    font-size: 24px !important;
+  }
+
+  html body:has(#manualplan.active) .shell {
+    padding: 8px 16px 12px !important;
+    margin: 0 auto !important;
+    max-width: 1680px !important;
+    overflow: visible !important;
+  }
+
+  #manualplan#manualplan#manualplan .mp-shell {
+    margin-top: 0 !important;
+    padding-top: 0 !important;
+    gap: 8px !important;
+    min-height: calc(100dvh - 76px) !important;
+    overflow: visible !important;
+    position: relative !important;
+    z-index: 1 !important;
+  }
+}
+
+#manualplan#manualplan#manualplan .mp-shell {
+  font-family: var(--pl-font) !important;
+  color: var(--pl-text) !important;
+  background: transparent !important;
+  overflow: visible !important;
+}
+
+/* Guarantee the GW18-GW28 ribbon never gets clipped above/below topbar */
+#manualplan#manualplan#manualplan .mp-topbar {
+  position: relative !important;
+  z-index: 6 !important;
+  margin-top: 0 !important;
+  padding: 6px 10px !important;
+  min-height: 44px !important;
+  background: var(--pl-surface) !important;
+  border: 1px solid var(--pl-border) !important;
+  border-radius: var(--pl-r-card) !important;
+  box-shadow: var(--pl-card-shadow) !important;
+  overflow: visible !important;
+}
+
+html[data-theme="light"] #manualplan#manualplan#manualplan .mp-topbar {
+  background: var(--pl-surface) !important;
+  border-color: var(--pl-border) !important;
+}
+
+#manualplan#manualplan#manualplan .mp-shell .mp-strip {
+  position: relative !important;
+  z-index: 4 !important;
+  margin: 0 !important;
+  padding: 2px 1px !important;
+  gap: 6px !important;
+  overflow-x: auto !important;
+  overflow-y: visible !important;
+}
+
+/* Hide Outlook bar cleanly with zero reserved space */
+#manualplan#manualplan#manualplan .mp-horizon-bar {
+  display: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  height: 0 !important;
+  min-height: 0 !important;
+  border: 0 !important;
+}
+
+/* --------------------------------------------------------------------------
+   3. TOPBAR CONTROLS, DRAFT TABS, GW RIBBON & FOCUS STATES
+   -------------------------------------------------------------------------- */
+#manualplan#manualplan#manualplan :is(button, a, select, input, summary):focus-visible {
+  outline: 2px solid var(--pl-accent-secondary) !important;
+  outline-offset: 2px !important;
+}
+
+#manualplan#manualplan#manualplan :is(button, .btn, .mp-draft-btn, .mp-chip-btn, .mp-tabbtn) {
+  font-family: var(--pl-font) !important;
+  transition: background-color var(--pl-ease), border-color var(--pl-ease), color var(--pl-ease), box-shadow var(--pl-ease) !important;
+}
+
+#manualplan#manualplan#manualplan .mp-draft-tabs {
+  background: var(--pl-bg) !important;
+  border: 1px solid var(--pl-border) !important;
+  border-radius: 10px !important;
+  padding: 2px !important;
+  gap: 2px !important;
+}
+
+#manualplan#manualplan#manualplan .mp-draft-pill {
+  border: 1px solid transparent !important;
+  border-radius: var(--pl-r-ctl) !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+#manualplan#manualplan#manualplan .mp-draft-pill.active {
+  background: var(--pl-tint-good) !important;
+  border-color: var(--pl-accent) !important;
+  box-shadow: none !important;
+}
+
+#manualplan#manualplan#manualplan .mp-draft-pill .mp-draft-btn {
+  color: var(--pl-text-muted) !important;
+  font-weight: 600 !important;
+  font-size: 12px !important;
+}
+
+#manualplan#manualplan#manualplan .mp-draft-pill.active .mp-draft-btn {
+  color: var(--pl-text) !important;
+  font-weight: 700 !important;
+}
+
+#manualplan#manualplan#manualplan .mp-compare-btn,
+#manualplan#manualplan#manualplan .mp-crumb .mp-home-back,
+#manualplan#manualplan#manualplan .mp-mgr-pill,
+#manualplan#manualplan#manualplan .mp-plan-actions .mp-history,
+#manualplan#manualplan#manualplan .mp-more summary {
+  background: var(--pl-surface-raised) !important;
+  border: 1px solid var(--pl-border-strong) !important;
+  color: var(--pl-text) !important;
+  border-radius: var(--pl-r-ctl) !important;
+  font-weight: 600 !important;
+  box-shadow: none !important;
+}
+
+#manualplan#manualplan#manualplan .mp-compare-btn {
+  color: var(--pl-accent-secondary) !important;
+  border-color: var(--pl-tint-info-bd) !important;
+  background: var(--pl-tint-info) !important;
+}
+
+#manualplan#manualplan#manualplan .mp-topbar .btn.primary {
+  background: var(--pl-accent-secondary) !important;
+  border-color: var(--pl-accent-secondary) !important;
+  color: var(--pl-accent-secondary-ink) !important;
+  border-radius: var(--pl-r-ctl) !important;
+  font-weight: 700 !important;
+  box-shadow: none !important;
+}
+
+#manualplan#manualplan#manualplan .mp-topbar .mp-save-next {
+  background: var(--pl-accent) !important;
+  border-color: var(--pl-accent) !important;
+  color: var(--pl-accent-ink) !important;
+  border-radius: var(--pl-r-ctl) !important;
+  font-weight: 700 !important;
+  box-shadow: none !important;
+}
+
+/* GW18-GW28 Ribbon Cards */
+#manualplan#manualplan#manualplan .mp-shell .mp-strip button {
+  background: var(--pl-surface) !important;
+  border: 1px solid var(--pl-border) !important;
+  color: var(--pl-text) !important;
+  border-radius: 10px !important;
+  box-shadow: var(--pl-card-shadow) !important;
+  font-variant-numeric: tabular-nums !important;
+}
+
+#manualplan#manualplan#manualplan .mp-shell .mp-strip button:hover:not(.on) {
+  background: var(--pl-row-hover) !important;
+  border-color: var(--pl-tint-info-bd) !important;
+}
+
+#manualplan#manualplan#manualplan .mp-shell .mp-strip button.on {
+  background: var(--pl-tint-good) !important;
+  border: 1.5px solid var(--pl-accent) !important;
+  color: var(--pl-text) !important;
+  box-shadow: none !important;
+}
+
+#manualplan#manualplan#manualplan .mp-shell .mp-strip .mp-strip-top {
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.02em !important;
+  font-variant-numeric: tabular-nums !important;
+}
+
+#manualplan#manualplan#manualplan .mp-shell .mp-strip .mp-strip-sub {
+  font-size: 11px !important;
+  font-weight: 500 !important;
+  color: var(--pl-text-muted) !important;
+  font-variant-numeric: tabular-nums !important;
+}
+
+#manualplan#manualplan#manualplan .mp-shell .mp-strip button.on .mp-strip-sub {
+  color: var(--pl-text) !important;
+}
+
+/* --------------------------------------------------------------------------
+   4. MAIN 2-COLUMN WORKSPACE CARDS, WEEK CONTROLS, CHIPS & KPI STRIP
+   -------------------------------------------------------------------------- */
+@media (min-width: 1021px) {
+  #manualplan#manualplan#manualplan .mp-grid {
+    gap: 16px !important;
+  }
+}
+
+#manualplan#manualplan#manualplan .mp-main,
+#manualplan#manualplan#manualplan .mp-market,
+#manualplan#manualplan#manualplan .mp-market.vx-mp-upgraded .vx-mp-panel,
+#manualplan#manualplan#manualplan .mp-grid > .mp-fixturepanel {
+  background: var(--pl-surface) !important;
+  border: 1px solid var(--pl-border) !important;
+  border-radius: var(--pl-r-card) !important;
+  box-shadow: var(--pl-card-shadow) !important;
+  overflow: hidden !important;
+}
+
+#manualplan#manualplan#manualplan .mp-week-controls,
+#manualplan#manualplan#manualplan .vx-mp-headrow {
+  background: var(--pl-surface-raised) !important;
+  border-bottom: 1px solid var(--pl-border) !important;
+  color: var(--pl-text) !important;
+}
+
+#manualplan#manualplan#manualplan .mp-chip-btn {
+  background: var(--pl-surface) !important;
+  border: 1px solid var(--pl-border-strong) !important;
+  color: var(--pl-text-muted) !important;
+  border-radius: var(--pl-r-ctl) !important;
+  font-weight: 600 !important;
+  box-shadow: none !important;
+}
+
+#manualplan#manualplan#manualplan .mp-chip-btn:hover:not(.primary) {
+  background: var(--pl-row-hover) !important;
+  color: var(--pl-text) !important;
+  border-color: var(--pl-tint-info-bd) !important;
+}
+
+#manualplan#manualplan#manualplan .mp-chip-btn.primary {
+  background: var(--pl-accent) !important;
+  border-color: var(--pl-accent) !important;
+  color: var(--pl-accent-ink) !important;
+  font-weight: 700 !important;
+}
+
+#manualplan#manualplan#manualplan .mp-view-seg .btn.primary,
+#manualplan#manualplan#manualplan .mp-pos-seg .btn.primary {
+  background: var(--pl-accent-secondary) !important;
+  border-color: var(--pl-accent-secondary) !important;
+  color: var(--pl-accent-secondary-ink) !important;
+  font-weight: 700 !important;
+}
+
+/* KPI Strip: tabular numerals + 11px uppercase labels */
+#manualplan#manualplan#manualplan .mp-kpis {
+  background: var(--pl-surface) !important;
+  border-bottom: 1px solid var(--pl-border) !important;
+  padding: 8px 10px !important;
+}
+
+#manualplan#manualplan#manualplan .mp-kpis > div {
+  border-right: 1px solid var(--pl-border) !important;
+}
+
+#manualplan#manualplan#manualplan .mp-kpis > div:last-child {
+  border-right: 0 !important;
+}
+
+#manualplan#manualplan#manualplan .mp-kpis b {
+  font-family: var(--pl-font) !important;
+  font-size: clamp(18px, 1.45vw, 22px) !important;
+  font-weight: 700 !important;
+  font-variant-numeric: tabular-nums !important;
+  color: var(--pl-text) !important;
+  line-height: 1.15 !important;
+  letter-spacing: -0.02em !important;
+}
+
+#manualplan#manualplan#manualplan .mp-kpis small {
+  font-family: var(--pl-font) !important;
+  font-size: var(--pl-fs-label) !important;
+  font-weight: 500 !important;
+  letter-spacing: 0.04em !important;
+  text-transform: uppercase !important;
+  color: var(--pl-text-muted) !important;
+}
+
+/* --------------------------------------------------------------------------
+   5. UNIFIED PITCH PLAYER CARDS (Neutral Backdrop + Zero Head Cutoff)
+   -------------------------------------------------------------------------- */
+#manualplan#manualplan#manualplan .mp-pitch .mp-person {
+  border: 1px solid rgba(255, 255, 255, 0.22) !important;
+  border-radius: 10px !important;
+  background: #FFFFFF !important;
+  color: #0F172A !important;
+  box-shadow: 0 2px 8px rgba(2, 6, 23, 0.28) !important;
+  font-family: var(--pl-font) !important;
+  padding: 3px 3px 4px !important;
+  gap: 0 !important;
+  overflow: hidden !important;
+  transition: transform var(--pl-ease), box-shadow var(--pl-ease) !important;
+}
+
+html[data-theme="light"] #manualplan#manualplan#manualplan .mp-pitch .mp-person {
+  border-color: rgba(15, 23, 42, 0.14) !important;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.16) !important;
+}
+
+#manualplan#manualplan#manualplan .mp-pitch .mp-person.mp-vacant {
+  background: rgba(18, 26, 46, 0.90) !important;
+  border: 1.5px dashed var(--pl-accent-secondary) !important;
+  color: var(--pl-text) !important;
+}
+
+html[data-theme="light"] #manualplan#manualplan#manualplan .mp-pitch .mp-person.mp-vacant {
+  background: rgba(255, 255, 255, 0.95) !important;
+  border-color: var(--pl-accent-secondary) !important;
+  color: #0F172A !important;
+}
+
+/* Replace clashing blue gradient with calm neutral slate + head-safe padding */
+#manualplan#manualplan#manualplan .mp-pitch .mp-portrait {
+  background: var(--pl-portrait-bg) !important;
+  border-radius: 7px 7px 2px 2px !important;
+  box-sizing: border-box !important;
+  padding: 4px 2px 0 !important;
+  overflow: hidden !important;
+  display: flex !important;
+  align-items: flex-end !important;
+  justify-content: center !important;
+}
+
+/* Prevent head cutoff on BOTH starters and bench players */
+#manualplan#manualplan#manualplan .mp-pitch .mp-photo {
+  position: relative !important;
+  z-index: 1 !important;
+  height: 100% !important;
+  max-height: 100% !important;
+  min-height: 0 !important;
+  width: auto !important;
+  max-width: 94% !important;
+  object-fit: contain !important;
+  object-position: bottom center !important;
+  transform: none !important;
+  margin: 0 auto !important;
+  display: block !important;
+}
+
+/* Consistent badge + Captain/Vice armbands */
+#manualplan#manualplan#manualplan .mp-pitch .mp-portrait > .badge {
+  top: 4px !important;
+  left: 4px !important;
+  width: 17px !important;
+  height: 17px !important;
+  z-index: 3 !important;
+}
+
+#manualplan#manualplan#manualplan .mp-pitch .mp-portrait .mp-arm {
+  top: 4px !important;
+  right: 4px !important;
+  left: auto !important;
+  width: 18px !important;
+  height: 18px !important;
+  min-width: 18px !important;
+  z-index: 3 !important;
+  font-family: var(--pl-font) !important;
+  font-size: 10px !important;
+  font-weight: 800 !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28) !important;
+}
+
+#manualplan#manualplan#manualplan .mp-pitch .mp-portrait .mp-arm.is-cap {
+  background: #F59E0B !important;
+  color: #1C1200 !important;
+  border: 1.5px solid #1C1200 !important;
+}
+
+#manualplan#manualplan#manualplan .mp-pitch .mp-portrait .mp-arm.is-vice {
+  background: #FFFFFF !important;
+  color: #0F172A !important;
+  border: 1.5px solid #334155 !important;
+}
+
+/* Clean name strip without negative-margin overlap over player shoulders/head */
+#manualplan#manualplan#manualplan .mp-pitch .mp-person .mp-name {
+  margin: 0 !important;
+  padding: 2.5px 3px 2px !important;
+  font-family: var(--pl-font) !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  line-height: 1.12 !important;
+  letter-spacing: -0.01em !important;
+  color: #0F172A !important;
+  background: #FFFFFF !important;
+  border-bottom: 1px solid #E1E6F0 !important;
+}
+
+#manualplan#manualplan#manualplan .mp-pitch .mp-gwxp {
+  font-family: var(--pl-font) !important;
+  font-size: clamp(10px, 0.8vw, 11.5px) !important;
+  font-weight: 700 !important;
+  font-variant-numeric: tabular-nums !important;
+  color: #0F172A !important;
+  background: #EEF2FA !important;
+  border-radius: 4px !important;
+  padding: 1.5px 0 !important;
+}
+
+#manualplan#manualplan#manualplan .mp-pitch .mp-fdrbox {
+  font-family: var(--pl-font) !important;
+  font-variant-numeric: tabular-nums !important;
+  border-radius: 4px !important;
+  font-weight: 700 !important;
+}
+
+#manualplan#manualplan#manualplan .mp-pitch .mp-person.mp-sub-selected {
+  outline: 2.5px solid #F59E0B !important;
+  outline-offset: 1px !important;
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.28) !important;
+}
+
+#manualplan#manualplan#manualplan .mp-pitch .mp-person.mp-sub-eligible {
+  outline: 2.5px solid #00E08A !important;
+  outline-offset: 1px !important;
+  box-shadow: 0 0 0 3px rgba(0, 224, 138, 0.24) !important;
+}
+
+/* --------------------------------------------------------------------------
+   6. MARKET PANEL, TABS, CONTROLS & RICH #132952 LIGHT HEADER STRIPS
+   -------------------------------------------------------------------------- */
+#manualplan#manualplan#manualplan .mp-market-tabs {
+  background: var(--pl-surface-raised) !important;
+  border-bottom: 1px solid var(--pl-border) !important;
+}
+
+#manualplan#manualplan#manualplan .mp-market-tabs .mp-tabbtn {
+  font-family: var(--pl-font) !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  color: var(--pl-text-muted) !important;
+  border-bottom: 2px solid transparent !important;
+}
+
+#manualplan#manualplan#manualplan .mp-market-tabs .mp-tabbtn.primary {
+  color: var(--pl-text) !important;
+  border-bottom-color: var(--pl-accent) !important;
+  background: var(--pl-tint-good) !important;
+  font-weight: 700 !important;
+}
+
+#manualplan#manualplan#manualplan .vx-mp-panel .vx-toolbar {
+  background: var(--pl-surface) !important;
+  border-bottom: 1px solid var(--pl-border) !important;
+}
+
+#manualplan#manualplan#manualplan .vx-mp-searchinput,
+#manualplan#manualplan#manualplan .vx-mp-panel .vx-mp-controlsrow select,
+#manualplan#manualplan#manualplan .mp-search-row .mp-search,
+#manualplan#manualplan#manualplan .mp-team-select {
+  font-family: var(--pl-font) !important;
+  background: var(--pl-bg) !important;
+  border: 1px solid var(--pl-border-strong) !important;
+  color: var(--pl-text) !important;
+  border-radius: var(--pl-r-ctl) !important;
+  box-shadow: none !important;
+}
+
+html[data-theme="light"] #manualplan#manualplan#manualplan :is(.vx-mp-searchinput, .vx-mp-panel .vx-mp-controlsrow select, .mp-search-row .mp-search, .mp-team-select) {
+  background: #FFFFFF !important;
+  border-color: #CBD5E1 !important;
+  color: #0F172A !important;
+}
+
+#manualplan#manualplan#manualplan .vx-mp-panel .vx-btn {
+  font-family: var(--pl-font) !important;
+  border-radius: var(--pl-r-ctl) !important;
+  border: 1px solid var(--pl-border-strong) !important;
+  background: var(--pl-surface-raised) !important;
+  color: var(--pl-text) !important;
+  box-shadow: none !important;
+}
+
+#manualplan#manualplan#manualplan .vx-mp-panel .vx-btn.primary {
+  background: var(--pl-accent) !important;
+  border-color: var(--pl-accent) !important;
+  color: var(--pl-accent-ink) !important;
+  font-weight: 700 !important;
+}
+
+/* Sticky Inner Scroll Containers */
+#manualplan#manualplan#manualplan .vx-mp-scroll,
+#manualplan#manualplan#manualplan .mp-market-wrap,
+#manualplan#manualplan#manualplan .mp-fixturewrap {
+  overflow: auto !important;
+  min-height: 0 !important;
+}
+
+/* Table Header Strips — #18223A in Dark, rich #132952 dark blue in Light */
+#manualplan#manualplan#manualplan .vx-mp-table thead,
+#manualplan#manualplan#manualplan .mp-market-wrap thead,
+#manualplan#manualplan#manualplan .mp-fixturewrap thead {
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 6 !important;
+}
+
+#manualplan#manualplan#manualplan .vx-mp-table thead th,
+#manualplan#manualplan#manualplan .vx-mp-table thead th.vx-mp-th-subgroup,
+#manualplan#manualplan#manualplan .vx-mp-table thead tr.vx-mp-hcols th.vx-mp-th-gw,
+#manualplan#manualplan#manualplan .vx-mp-table thead th.vx-mp-th-subleaf,
+#manualplan#manualplan#manualplan .mp-market-wrap thead th,
+#manualplan#manualplan#manualplan .mp-fixturewrap thead th {
+  background: var(--pl-header-strip) !important;
+  color: var(--pl-header-strip-fg) !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+  font-family: var(--pl-font) !important;
+  font-size: var(--pl-fs-label) !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.04em !important;
+  text-transform: uppercase !important;
+  background-image: none !important;
+}
+
+#manualplan#manualplan#manualplan .vx-mp-table thead th.vx-sorted,
+#manualplan#manualplan#manualplan .vx-mp-table thead th:hover {
+  background: var(--pl-header-strip-hover) !important;
+  color: #FFFFFF !important;
+}
+
+#manualplan#manualplan#manualplan .vx-mp-table thead th .vx-sort,
+#manualplan#manualplan#manualplan .vx-mp-table thead th .vx-sort-fx {
+  color: var(--pl-header-strip-fg) !important;
+  background: transparent !important;
+  font-family: var(--pl-font) !important;
+}
+
+#manualplan#manualplan#manualplan .vx-mp-table thead th .vx-sort small {
+  color: var(--pl-header-strip-muted) !important;
+}
+
+#manualplan#manualplan#manualplan .vx-mp-table thead th .vx-fx-arrow,
+#manualplan#manualplan#manualplan .vx-mp-table thead .vx-sort-arrow.is-active {
+  color: #7DD3FC !important;
+}
+
+/* Table Body Rows — crisp typography, tabular-nums, soft #EAF2FF Light hover */
+#manualplan#manualplan#manualplan .vx-mp-table tbody tr.vx-mp-row,
+#manualplan#manualplan#manualplan .mp-market-wrap tbody tr,
+#manualplan#manualplan#manualplan .mp-fixturewrap tbody tr {
+  background: var(--pl-surface) !important;
+  color: var(--pl-text) !important;
+  transition: background-color var(--pl-ease) !important;
+}
+
+#manualplan#manualplan#manualplan .vx-mp-table tbody tr.vx-mp-row:nth-child(even),
+#manualplan#manualplan#manualplan .mp-market-wrap tbody tr:nth-child(even) {
+  background: var(--pl-row-alt) !important;
+}
+
+#manualplan#manualplan#manualplan .vx-mp-table tbody tr.vx-mp-row:hover,
+#manualplan#manualplan#manualplan .mp-market-wrap tbody tr:hover,
+#manualplan#manualplan#manualplan .mp-fixturewrap tbody tr:hover {
+  background: var(--pl-row-hover) !important;
+}
+
+#manualplan#manualplan#manualplan .vx-mp-table tbody td,
+#manualplan#manualplan#manualplan .mp-market-wrap tbody td {
+  font-family: var(--pl-font) !important;
+  border-color: var(--pl-border) !important;
+  font-variant-numeric: tabular-nums !important;
+}
+
+#manualplan#manualplan#manualplan .mp-market-wrap tbody tr.mp-owned-row td:first-child {
+  box-shadow: inset 3px 0 0 var(--pl-accent) !important;
+}
+
+#manualplan#manualplan#manualplan .vx-mp-totxp {
+  background: var(--pl-tint-info) !important;
+  color: var(--pl-text) !important;
+  font-family: var(--pl-font) !important;
+  font-variant-numeric: tabular-nums !important;
+  border: 1px solid var(--pl-tint-info-bd) !important;
+}
+
+#manualplan#manualplan#manualplan .vx-mp-pill {
+  font-family: var(--pl-font) !important;
+  font-variant-numeric: tabular-nums !important;
+  border-radius: var(--pl-r-chip) !important;
+}
+
+#manualplan#manualplan#manualplan .vx-mp-fxcell {
+  border-radius: var(--pl-r-chip) !important;
+  font-family: var(--pl-font) !important;
+  font-variant-numeric: tabular-nums !important;
+}
+
+#manualplan#manualplan#manualplan .vx-mp-fxfdr {
+  font-family: var(--pl-font) !important;
+  font-variant-numeric: tabular-nums !important;
+}
+
+#manualplan#manualplan#manualplan .vx-mp-l6-pts {
+  font-family: var(--pl-font) !important;
+  font-variant-numeric: tabular-nums !important;
+  color: var(--pl-text) !important;
+}
+
+#manualplan#manualplan#manualplan .vx-mp-fxcell.blank {
+  background: var(--pl-surface-raised) !important;
+  color: var(--pl-text-muted) !important;
+}
+
+/* --------------------------------------------------------------------------
+   7. FIXED 5-STEP WCAG AA FDR SCALE (Identical in Dark & Light Mode)
+   -------------------------------------------------------------------------- */
+#manualplan#manualplan#manualplan :is(.vortex-fdr.vfdrGreen, .vortex-fdr.fdr-1, .vortex-fdr[data-fdr="1"], .mp-fdrbox.fdr-1, .vx-mp-fxcell.fdr-1) {
+  background: var(--pl-fdr-1-bg) !important;
+  color: var(--pl-fdr-1-fg) !important;
+  border-color: transparent !important;
+}
+
+#manualplan#manualplan#manualplan :is(.vortex-fdr.vfdrCyan, .vortex-fdr.fdr-2, .vortex-fdr[data-fdr="2"], .mp-fdrbox.fdr-2, .vx-mp-fxcell.fdr-2) {
+  background: var(--pl-fdr-2-bg) !important;
+  color: var(--pl-fdr-2-fg) !important;
+  border-color: transparent !important;
+}
+
+#manualplan#manualplan#manualplan :is(.vortex-fdr.vfdrGrey, .vortex-fdr.fdr-3, .vortex-fdr[data-fdr="3"], .mp-fdrbox.fdr-3, .vx-mp-fxcell.fdr-3) {
+  background: var(--pl-fdr-3-bg) !important;
+  color: var(--pl-fdr-3-fg) !important;
+  border-color: transparent !important;
+}
+
+#manualplan#manualplan#manualplan :is(.vortex-fdr.vfdrAmber, .vortex-fdr.fdr-4, .vortex-fdr[data-fdr="4"], .mp-fdrbox.fdr-4, .vx-mp-fxcell.fdr-4) {
+  background: var(--pl-fdr-4-bg) !important;
+  color: var(--pl-fdr-4-fg) !important;
+  border-color: transparent !important;
+}
+
+#manualplan#manualplan#manualplan :is(.vortex-fdr.vfdrRed, .vortex-fdr.fdr-5, .vortex-fdr[data-fdr="5"], .mp-fdrbox.fdr-5, .vx-mp-fxcell.fdr-5) {
+  background: var(--pl-fdr-5-bg) !important;
+  color: var(--pl-fdr-5-fg) !important;
+  border-color: transparent !important;
+}
+
+#manualplan#manualplan#manualplan .vortex-fdr.vfdrGreen *,
+#manualplan#manualplan#manualplan .vortex-fdr.vfdrCyan * {
+  color: #062018 !important;
+}
+
+#manualplan#manualplan#manualplan .vortex-fdr.vfdrGrey *,
+#manualplan#manualplan#manualplan .vortex-fdr.vfdrRed * {
+  color: #FFFFFF !important;
+}
+
+#manualplan#manualplan#manualplan .vortex-fdr.vfdrAmber * {
+  color: #1C1200 !important;
+}
+
+/* --------------------------------------------------------------------------
+   8. RESPONSIVE / MOBILE SAFETY (No Clipping or Overflow)
+   -------------------------------------------------------------------------- */
+@media (max-width: 1020px) {
+  html body:has(#manualplan.active) .shell {
+    padding: 8px 10px 18px !important;
+    overflow: visible !important;
+  }
+
+  #manualplan#manualplan#manualplan .mp-shell {
+    gap: 10px !important;
+    min-height: auto !important;
+  }
+
+  #manualplan#manualplan#manualplan .mp-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 12px !important;
+  }
+
+  #manualplan#manualplan#manualplan .mp-market.vx-mp-upgraded {
+    contain: none !important;
+    height: auto !important;
+  }
+
+  #manualplan#manualplan#manualplan .vx-mp-scroll {
+    max-height: 70dvh !important;
+    overflow: auto !important;
+  }
+}

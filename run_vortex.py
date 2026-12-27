@@ -53,6 +53,7 @@ _STATIC_FILES = {
     "/home-fix-2.css": (UI_DIR / "home-fix-2.css", "text/css; charset=utf-8", "no-cache"),
     "/home-fix-3.css": (UI_DIR / "home-fix-3.css", "text/css; charset=utf-8", "no-cache"),
     "/fixtures-fix-4.css": (UI_DIR / "fixtures-fix-4.css", "text/css; charset=utf-8", "no-cache"),
+    "/plan-fix-5.css": (UI_DIR / "plan-fix-5.css", "text/css; charset=utf-8", "no-cache"),
     "/enhancements.js": (UI_DIR / "enhancements.js", "application/javascript; charset=utf-8", "no-cache"),
     "/optimize_tab.js": (UI_DIR / "optimize_tab.js", "application/javascript; charset=utf-8", "no-cache"),
     "/manifest.webmanifest": (UI_DIR / "manifest.webmanifest", "application/manifest+json; charset=utf-8", "public, max-age=3600"),
@@ -92,6 +93,7 @@ _HEAD_INJECT = (
     + ('<link rel="stylesheet" href="/home-fix-3.css?v=1">' if getattr(vortex_web, "HOME_FIX_3_ENABLED", False) else '')
     + f'<script>window.VX_HOME_FIX_3={"true" if getattr(vortex_web, "HOME_FIX_3_ENABLED", False) else "false"};</script>'
     + ('<link rel="stylesheet" href="/fixtures-fix-4.css?v=1">' if getattr(vortex_web, "FIXTURES_FIX_4_ENABLED", False) else '')
+    + ('<link rel="stylesheet" href="/plan-fix-5.css?v=1">' if getattr(vortex_web, "PLAN_FIX_5_ENABLED", False) else '')
     + '<script src="/enhancements.js?v=37" defer></script>'
     '<script src="/optimize_tab.js?v=11" defer></script>'
 )
