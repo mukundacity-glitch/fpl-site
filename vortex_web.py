@@ -779,7 +779,7 @@ function insXp(p,n){return horizonXP(p,n)}
         + ('<link rel="stylesheet" href="/rivals-fix-b.css?v=2">' if RIVALS_FIX_B_ENABLED else '')
         + ('<link rel="stylesheet" href="/rivals-fix-c.css?v=5">' if RIVALS_FIX_C_ENABLED else '')
         + f'<script>window.VX_RIVALS_FIX_C={"true" if RIVALS_FIX_C_ENABLED else "false"};</script>'
-        + ('<link rel="stylesheet" href="/minileague-fix-a.css?v=1">' if MINILEAGUE_FIX_A_ENABLED else '')
+        + ('<link rel="stylesheet" href="/minileague-fix-a.css?v=2">' if MINILEAGUE_FIX_A_ENABLED else '')
         + f'<script>window.VX_MINILEAGUE_FIX_A={"true" if MINILEAGUE_FIX_A_ENABLED else "false"};</script>'
         + '<script src="/enhancements.js?v=39" defer></script>'
         '<script src="/optimize_tab.js?v=11" defer></script>'

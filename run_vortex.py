@@ -110,7 +110,7 @@ _HEAD_INJECT = (
     + ('<link rel="stylesheet" href="/rivals-fix-b.css?v=2">' if getattr(vortex_web, "RIVALS_FIX_B_ENABLED", False) else '')
     + ('<link rel="stylesheet" href="/rivals-fix-c.css?v=5">' if getattr(vortex_web, "RIVALS_FIX_C_ENABLED", False) else '')
     + f'<script>window.VX_RIVALS_FIX_C={"true" if getattr(vortex_web, "RIVALS_FIX_C_ENABLED", False) else "false"};</script>'
-    + ('<link rel="stylesheet" href="/minileague-fix-a.css?v=1">' if getattr(vortex_web, "MINILEAGUE_FIX_A_ENABLED", False) else '')
+    + ('<link rel="stylesheet" href="/minileague-fix-a.css?v=2">' if getattr(vortex_web, "MINILEAGUE_FIX_A_ENABLED", False) else '')
     + f'<script>window.VX_MINILEAGUE_FIX_A={"true" if getattr(vortex_web, "MINILEAGUE_FIX_A_ENABLED", False) else "false"};</script>'
     + '<script src="/enhancements.js?v=37" defer></script>'
     '<script src="/optimize_tab.js?v=11" defer></script>'

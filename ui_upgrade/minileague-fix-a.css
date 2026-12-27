@@ -76,7 +76,7 @@ html[data-theme="light"] dialog.ml-dialog :is(.ml-mk, .ml-tr-banner-sub, .ml-lef
    1. ONE-SCREEN DESKTOP SHELL (1440×900 & 1920×1080, zero outer scroll)
    -------------------------------------------------------------------------- */
 @media (min-width: 1280px) {
-  body:has(#minileague.active:has(.ml-ws)) {
+  body:has(#minileague.active .ml-ws) {
     display: flex !important;
     flex-direction: column !important;
     height: 100dvh !important;
@@ -85,12 +85,12 @@ html[data-theme="light"] dialog.ml-dialog :is(.ml-mk, .ml-tr-banner-sub, .ml-lef
     overflow: hidden !important;
   }
 
-  body:has(#minileague.active:has(.ml-ws)) header.top {
+  body:has(#minileague.active .ml-ws) header.top {
     margin-bottom: 4px !important;
     flex: 0 0 auto !important;
   }
 
-  body:has(#minileague.active:has(.ml-ws)) .shell {
+  body:has(#minileague.active .ml-ws) .shell {
     display: flex !important;
     flex-direction: column !important;
     flex: 1 1 0 !important;
@@ -105,7 +105,7 @@ html[data-theme="light"] dialog.ml-dialog :is(.ml-mk, .ml-tr-banner-sub, .ml-lef
     box-sizing: border-box !important;
   }
 
-  body:has(#minileague.active:has(.ml-ws)) #minileague.page.active {
+  body:has(#minileague.active .ml-ws) #minileague.page.active {
     display: flex !important;
     flex-direction: column !important;
     flex: 1 1 0 !important;
@@ -118,7 +118,7 @@ html[data-theme="light"] dialog.ml-dialog :is(.ml-mk, .ml-tr-banner-sub, .ml-lef
   }
 
   /* Keep the global footer strip tucked cleanly on one-screen workspace */
-  body:has(#minileague.active:has(.ml-ws)) #vxCommunityStrip {
+  body:has(#minileague.active .ml-ws) #vxCommunityStrip {
     flex: 0 0 auto !important;
     margin: 4px 0 0 !important;
     padding: 3px 10px !important;
@@ -126,24 +126,24 @@ html[data-theme="light"] dialog.ml-dialog :is(.ml-mk, .ml-tr-banner-sub, .ml-lef
     border-radius: 9px !important;
   }
 
-  body:has(#minileague.active:has(.ml-ws)) #vxCommunityStrip::before {
+  body:has(#minileague.active .ml-ws) #vxCommunityStrip::before {
     font-size: 11.5px !important;
   }
 
-  body:has(#minileague.active:has(.ml-ws)) #vxCommunityStrip .socBtn,
-  body:has(#minileague.active:has(.ml-ws)) #vxCommunityStrip .socIc {
+  body:has(#minileague.active .ml-ws) #vxCommunityStrip .socBtn,
+  body:has(#minileague.active .ml-ws) #vxCommunityStrip .socIc {
     width: 24px !important;
     height: 24px !important;
     flex: 0 0 24px !important;
     border-radius: 6px !important;
   }
 
-  body:has(#minileague.active:has(.ml-ws)) #vxCommunityStrip .socIc svg {
+  body:has(#minileague.active .ml-ws) #vxCommunityStrip .socIc svg {
     width: 14px !important;
     height: 14px !important;
   }
 
-  body:has(#minileague.active:has(.ml-ws)) .vx-soc-note {
+  body:has(#minileague.active .ml-ws) .vx-soc-note {
     display: none !important;
   }
 
@@ -1092,4 +1092,50 @@ dialog.ml-dialog .ml-gh-tbl td {
 #minileague#minileague .ml-meta-v .ml-blue,
 #minileague#minileague .ml-kpi-left {
   color: var(--ml-link) !important;
+}
+
+/* --------------------------------------------------------------------------
+   9. SAFE UNBOUNDED FLOW BELOW 1280px (prevents flex-basis:0 height collapse)
+   -------------------------------------------------------------------------- */
+@media (max-width: 1279px) {
+  #minileague#minileague .ml-ws-grid.is-mla,
+  #minileague#minileague .ml-ws-grid.is-mla > .ml-col-standings,
+  #minileague#minileague .ml-ws-grid.is-mla > .ml-zone-arena,
+  #minileague#minileague .ml-ws-grid.is-mla > .ml-col-rail,
+  #minileague#minileague .ml-ws-grid.is-mla .ml-col-standings > .ml-card,
+  #minileague#minileague .ml-ws-grid.is-mla .ml-col-standings > .ml-card.ml-month-card,
+  #minileague#minileague .ml-ws-grid.is-mla .ml-col-rail > .ml-card,
+  #minileague#minileague .ml-arena-split,
+  #minileague#minileague .ml-arena-split > .ml-col-my,
+  #minileague#minileague .ml-arena-split > .ml-col-opp,
+  #minileague#minileague .ml-arena-split .ml-card {
+    flex: 0 0 auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+  }
+
+  #minileague#minileague .ml-ws-grid.is-mla .ml-col-standings .ml-tbl-wrap,
+  #minileague#minileague .ml-ws-grid.is-mla .ml-col-rail .ml-tbl-wrap {
+    flex: 0 0 auto !important;
+    max-height: 440px !important;
+    overflow-y: auto !important;
+    overflow-x: auto !important;
+  }
+
+  #minileague#minileague .ml-arena-split .ml-roster-scroll,
+  #minileague#minileague .ml-arena-split .ml-pitch-scroll,
+  #minileague#minileague .ml-arena-split .ml-tab-scroll {
+    flex: 0 0 auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow-y: visible !important;
+    overflow-x: auto !important;
+  }
+
+  #minileague#minileague .ml-dock .ml-dock-body {
+    max-height: 220px !important;
+    overflow-y: auto !important;
+  }
 }
