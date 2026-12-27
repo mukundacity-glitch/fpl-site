@@ -7,11 +7,20 @@ import FPL_VORTEX_9_1_0 as vx
 import rival_tracker
 
 
+_live_snap_cache = OrderedDict()
+_live_snap_lock = threading.Lock()
+
+
 async def snapshot(mid):
     if not rival_tracker.valid_id(mid):
         raise ValueError("Invalid manager")
     mid = int(mid)
-    boot = await vx.bootstrap(5)
+    with _live_snap_lock:
+        hit = _live_snap_cache.get(mid)
+        if hit and time.monotonic() - hit[0] < 2.5:
+            _live_snap_cache.move_to_end(mid)
+            return dict(hit[1])
+    boot = await vx.bootstrap(45)
     gw = vx.live_target_gw(boot)
     if not gw:
         raise ValueError("No published gameweek")
@@ -20,16 +29,21 @@ async def snapshot(mid):
     if final:
         # Dated finalized history, not the mutable entry summary, owns rank/net.
         # No live picks or fixture requests are necessary for a completed GW.
-        hist = await vx.manager_history(mid, 15)
+        hist = await vx.manager_history(mid, 60)
         result = finalized_rank_result(mid, gw, hist)
         now = time.time()
         stamps = [vx.CACHE_META.get(k,0) for k in ("bootstrap-static/",f"entry/{mid}/history/")]
         fresh = bool(all(s and 0 <= now-s <= 180 for s in stamps) and result["net"] is not None and result["rank"] is not None)
-        return {"id":mid,"gw":gw,"net":result["net"] if fresh else None,
-                "rank":result["rank"] if fresh else None,"rank_gw":gw if fresh else None,
-                "rank_kind":"published","live":False,"started":True,"final":True,
-                "fresh":fresh,"source_time":min(stamps) if all(stamps) else None,"server_time":now}
-    entry, hist, lm = await asyncio.gather(vx.manager_entry(mid, 5), vx.manager_history(mid, 5), vx.live_manager(mid, gw))
+        out = {"id":mid,"gw":gw,"net":result["net"] if fresh else None,
+               "rank":result["rank"] if fresh else None,"rank_gw":gw if fresh else None,
+               "rank_kind":"published","live":False,"started":True,"final":True,
+               "fresh":fresh,"source_time":min(stamps) if all(stamps) else None,"server_time":now}
+        with _live_snap_lock:
+            _live_snap_cache[mid] = (time.monotonic(), dict(out))
+            while len(_live_snap_cache) > 128:
+                _live_snap_cache.popitem(last=False)
+        return out
+    entry, hist, lm = await asyncio.gather(vx.manager_entry(mid, 15), vx.manager_history(mid, 15), vx.live_manager(mid, gw))
     if entry.get("id") != mid or lm.get("gw") != gw:
         raise ValueError("Manager or gameweek mismatch")
     rank = rival_tracker.published_rank(entry, hist, gw)
@@ -49,11 +63,16 @@ async def snapshot(mid):
     if type(net) is not int:
         net = None
     published = rank.get("official_rank") if fresh else None
-    return {"id":mid,"gw":gw,"net":net,"rank":published,"rank_gw":rank.get("rank_gw") if fresh else None,
-            "rank_kind":"published", "live":bool((lm.get("fixtures") or {}).get("live")),
-            "started":bool((lm.get("fixtures") or {}).get("live") or (lm.get("fixtures") or {}).get("finished")),
-            "final":False,"fresh":fresh and ready,"source_time":min(stamps) if all(stamps) else None,
-            "server_time":now}
+    out = {"id":mid,"gw":gw,"net":net,"rank":published,"rank_gw":rank.get("rank_gw") if fresh else None,
+           "rank_kind":"published", "live":bool((lm.get("fixtures") or {}).get("live")),
+           "started":bool((lm.get("fixtures") or {}).get("live") or (lm.get("fixtures") or {}).get("finished")),
+           "final":False,"fresh":fresh and ready,"source_time":min(stamps) if all(stamps) else None,
+           "server_time":now}
+    with _live_snap_lock:
+        _live_snap_cache[mid] = (time.monotonic(), dict(out))
+        while len(_live_snap_cache) > 128:
+            _live_snap_cache.popitem(last=False)
+    return out
 
 
 def _history_row(history, gw):
@@ -224,7 +243,7 @@ async def _historical_neighbours(mid, target, current_rank, gw, history, result)
         return result
     center=current_rank if _valid_rank(current_rank) else target
     positions={max(1,int(r)) for r in (target*.65,target,target*1.35,center*.75,center,center*1.25)}
-    sem=asyncio.Semaphore(4)
+    sem=asyncio.Semaphore(8)
     seen_pages,seen_ids,observations,peers=set(),{mid},[],[]
     deadline=time.monotonic()+14
     for _ in range(3):
@@ -454,7 +473,7 @@ async def completed_safety(mid,gw, *, summary_only=False):
     if not rival_tracker.valid_id(mid) or type(gw) is not int or not 1<=gw<=38:
         raise ValueError("Invalid manager or gameweek")
     mid=int(mid)
-    boot,history,entry=await asyncio.gather(vx.bootstrap(5),vx.manager_history(mid,5),vx.manager_entry(mid,5))
+    boot,history,entry=await asyncio.gather(vx.bootstrap(45),vx.manager_history(mid,30),vx.manager_entry(mid,30))
     event=next((e for e in boot.get("events",[]) if e.get("id")==gw),{})
     keys=["bootstrap-static/",f"entry/{mid}/history/",f"entry/{mid}/"]
     if entry.get("id")!=mid or not all(0<=time.time()-vx.CACHE_META.get(k,0)<=180 for k in keys):
@@ -473,25 +492,27 @@ async def completed_safety(mid,gw, *, summary_only=False):
     result["official_average"]=avg if type(avg) is int else None
     if result["rank_change"] is None or result["net"] is None:
         return result
-    # Reuse only a verified, recent exact result matching fresh official rows.
+    # Reuse only a recent exact or finalized bounded result matching fresh official rows.
     # No live or estimated scores are cached; a correction invalidates this key.
     key=(result["season_key"],mid,gw,result["net"],result["rank"],result["previous_rank"],
          result["previous_total"],_history_row(history,gw).get("total_points"),_transfer_count(history,gw))
     with _final_cache_lock:
         cached=_final_cache.get(key)
-        if cached and time.monotonic()-cached[0]<600:
-            _final_cache.move_to_end(key)
-            return {**cached[1],"official_average":result["official_average"]}
+        if cached:
+            ttl = 600 if cached[1].get("safety_verified") is True else 120
+            if time.monotonic()-cached[0]<ttl:
+                _final_cache.move_to_end(key)
+                return {**cached[1],"official_average":result["official_average"]}
     if summary_only:
         return result
-    def remember(verified):
-        if verified.get("safety_verified") is True and key[0] and key[-1] is not None:
+    def remember(final_res):
+        if final_res.get("final") is True and key[0] and key[-1] is not None:
             with _final_cache_lock:
-                _final_cache[key]=(time.monotonic(),dict(verified))
+                _final_cache[key]=(time.monotonic(),dict(final_res))
                 _final_cache.move_to_end(key)
                 while len(_final_cache)>256:
                     _final_cache.popitem(last=False)
-        return verified
+        return final_res
     # An exact positional lookup is valid only for the finalized current GW.
     # Validate the current manager and boundary against the same GW history.
     if (vx.live_target_gw(boot)==gw and entry.get("summary_overall_rank")==result["rank"]
@@ -507,7 +528,7 @@ async def completed_safety(mid,gw, *, summary_only=False):
     try:
         return remember(await asyncio.wait_for(_historical_neighbours(mid,result["previous_rank"],entry.get("summary_overall_rank"),gw,history,result),timeout=16))
     except Exception:
-        return result
+        return remember(result)
 
 
 CSS = r"""

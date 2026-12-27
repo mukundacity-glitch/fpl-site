@@ -67,6 +67,8 @@ _home_fixture_slot = threading.BoundedSemaphore(4)
 _safety_slots = threading.BoundedSemaphore(4)
 _history_lock = threading.Lock()
 _history_cache = None
+_history_raw = None
+_history_gz = None
 _history_cached_at = 0.0
 _api_cache_lock = threading.Lock()
 _api_cache = {}
@@ -95,7 +97,7 @@ def clear_api_cache():
 
 def bust_live_caches(clear_history=True, min_age=0.0):
     import vortex_math_bridge as vmb
-    global _history_cache, _history_cached_at
+    global _history_cache, _history_raw, _history_gz, _history_cached_at
     now = time.time()
     if min_age <= 0:
         vortex.CACHE.clear()
@@ -115,6 +117,8 @@ def bust_live_caches(clear_history=True, min_age=0.0):
     if clear_history:
         with _history_lock:
             _history_cache = None
+            _history_raw = None
+            _history_gz = None
             _history_cached_at = 0.0
 
 
@@ -724,7 +728,7 @@ function insXp(p,n){return horizonXP(p,n)}
         '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
         '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap">'
         '<link rel="stylesheet" href="/design-system.css?v=60">'
-        + ('<link rel="stylesheet" href="/home-redesign.css?v=3">' if HOME_REDESIGN_ENABLED else '')
+        + ('<link rel="stylesheet" href="/home-redesign.css?v=4">' if HOME_REDESIGN_ENABLED else '')
         + f'<script>window.VX_HOME_REDESIGN={"true" if HOME_REDESIGN_ENABLED else "false"};</script>'
         '<script src="/enhancements.js?v=39" defer></script>'
         '<script src="/optimize_tab.js?v=11" defer></script>'
@@ -870,7 +874,7 @@ def _is_same_origin_post(environ):
 
 
 def app(environ, start_response):
-    global _history_cache, _history_cached_at
+    global _history_cache, _history_raw, _history_gz, _history_cached_at
     err = lambda code, msg, extra=(): _error(environ, start_response, code, msg, extra)
     # Vercel Standard Protection authenticates allowlisted project traffic at the edge.
     # Do not enable this path on a public deployment or another hosting platform.
@@ -997,6 +1001,11 @@ def app(environ, start_response):
                 return err(404, "Chip artwork unavailable.")
             return _response(environ, start_response, 200, image.read_bytes(), "image/png", cache_control="private, max-age=86400")
     _cache_ttl = _CACHEABLE_TTL.get(path) if method in ("GET", "HEAD") else None
+    if _cache_ttl is None and method == "GET":
+        if re.fullmatch(r"/api/manager/[1-9][0-9]{0,7}", path):
+            _cache_ttl = 20.0
+        elif re.fullmatch(r"/api/rivals/[1-9][0-9]{0,7}/gw/[1-9][0-9]?", path):
+            _cache_ttl = 60.0
     _qs = parse_qs(query, keep_blank_values=True) if query else {}
     _is_refresh = _qs.get("refresh") == ["1"]
     if _is_refresh and path.startswith("/api/") and path != "/api/home-fixtures":
@@ -1265,7 +1274,7 @@ def app(environ, start_response):
                     return err(404, "Historical squad unavailable.")
                 except Exception:
                     return err(502, "Public FPL historical data temporarily unavailable.")
-                return _response(environ, start_response, 200, json.dumps(result, ensure_ascii=False).encode())
+                return _cached_ok(json.dumps(result, ensure_ascii=False, separators=(",", ":")).encode())
             mid = path.removeprefix("/api/rivals/")
             if not rival_tracker.valid_id(mid):
                 return err(400, "Invalid FPL manager ID.")
@@ -1323,9 +1332,11 @@ def app(environ, start_response):
                             return err(502, "Official gameweek history temporarily unavailable.")
                     elif _is_refresh or _history_cache is None or len(data["available"]) >= len(_history_cache["available"]):
                         _history_cache = data
+                        _history_raw = json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode()
+                        _history_gz = gzip.compress(_history_raw, compresslevel=3)
                         _history_cached_at = now
-                data = _history_cache
-            return _response(environ, start_response, 200, json.dumps(data, ensure_ascii=False).encode())
+                h_raw, h_gz = _history_raw, _history_gz
+            return _send_precompressed(environ, start_response, 200, h_raw, h_gz, "application/json; charset=utf-8", cache_control="private, max-age=60")
         request = object.__new__(_Request)
         request.path = quote(path, safe="/:@-._~") + ("?" + query if query else "")
         request.headers = {"Content-Length": str(len(body))}

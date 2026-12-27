@@ -169,10 +169,10 @@ async def fpl_get(path: str, ttl: int = 90, allow_fail: bool = False) -> Any:
         raise
 
 
-async def bootstrap(ttl: int = 15) -> dict[str, Any]:
+async def bootstrap(ttl: int = 45) -> dict[str, Any]:
     return await fpl_get("bootstrap-static/", ttl)
 
-async def fixtures(ttl: int = 20) -> list[dict[str, Any]]:
+async def fixtures(ttl: int = 45) -> list[dict[str, Any]]:
     return await fpl_get("fixtures/", ttl)
 
 async def element_summary(pid: int) -> dict[str, Any]:
@@ -372,7 +372,7 @@ def badge_candidates(team: dict) -> list[str]:
         f"https://resources.premierleague.com/premierleague/badges/20/t{code}.png",
     ]
 
-async def summaries(ids: Iterable[int], limit: int = 8) -> dict[int, dict]:
+async def summaries(ids: Iterable[int], limit: int = 15) -> dict[int, dict]:
     ids = list(dict.fromkeys(int(x) for x in ids))
     sem = asyncio.Semaphore(limit)
     async def one(pid: int):
@@ -383,7 +383,7 @@ async def summaries(ids: Iterable[int], limit: int = 8) -> dict[int, dict]:
                 return pid, {"history": [], "fixtures": []}
     return dict(await asyncio.gather(*(one(i) for i in ids)))
 
-async def build_pool(horizon: int = 10, overrides: dict[int, float] | None = None, detailed_ids: Iterable[int] = (), start_gw: int | None = None, *, strict_forecast: bool = False) -> tuple[list[dict], dict, dict, int]:
+async def build_pool(horizon: int = 10, overrides: dict[int, float] | None = None, detailed_ids: Iterable[int] = (), start_gw: int | None = None, *, strict_forecast: bool = False, only_ids: Iterable[int] | None = None) -> tuple[list[dict], dict, dict, int]:
     overrides = overrides or {}
     boot, fx = await asyncio.gather(bootstrap(), fixtures())
     pmap, tmap = maps(boot)
@@ -406,8 +406,12 @@ async def build_pool(horizon: int = 10, overrides: dict[int, float] | None = Non
             edition=None;diagnostic=exc.diagnostic
     detailed_ids=list(dict.fromkeys(int(x) for x in detailed_ids))
     smap=await summaries(detailed_ids) if detailed_ids else {}
+    target_items = (
+        ((pid, pmap[pid]) for pid in dict.fromkeys(int(x) for x in only_ids) if pid in pmap)
+        if only_ids is not None else pmap.items()
+    )
     pool=[]
-    for pid,p in pmap.items():
+    for pid,p in target_items:
         team=tmap[int(p["team"])]
         projection=project_window(edition,pid,int(p["team"]),gw,horizon,tmap,
                                   minutes_override=overrides.get(pid),diagnostic=diagnostic,live_player=p)
@@ -2011,7 +2015,7 @@ async def manual_plan_profile(pid: int):
 
 async def player_detail(pid:int,horizon:int=10):
     horizon=max(1,min(int(horizon),10))
-    pool,_,_,gw=await build_pool(horizon,detailed_ids=[pid])
+    pool,_,_,gw=await build_pool(horizon,detailed_ids=[pid],only_ids=[pid])
     p=next((x for x in pool if int(x["id"])==int(pid)),None)
     if not p: raise ValueError("Player not found")
     return {"gw":gw,"player":p,"model":XPTS_MODEL}
@@ -2047,7 +2051,7 @@ async def _latest_public_picks(manager_id:int, gw:int) -> tuple[dict | None, int
 
 async def _players_from_picks(picks:dict,horizon:int=10,start_gw:int|None=None,*,transfers=None,history=None,baseline_gw=None) -> tuple[list[dict],int,dict]:
     ids=[int(p["element"]) for p in picks.get("picks",[])]
-    pool,_,_,_=await build_pool(horizon,detailed_ids=ids,start_gw=start_gw)
+    pool,_,_,_=await build_pool(horizon,detailed_ids=ids,start_gw=start_gw,only_ids=ids)
     by={p["id"]:p for p in pool}; players=[by[i] for i in ids if i in by]
     entry_hist=picks.get("entry_history",{}) or {}; bank=int(entry_hist.get("bank") or 0)
     pick_by_id={int(x["element"]):x for x in picks.get("picks",[])}
@@ -2061,10 +2065,17 @@ async def _players_from_picks(picks:dict,horizon:int=10,start_gw:int|None=None,*
 
 async def manager_sync(manager_id:int,horizon:int=10):
     boot=await bootstrap(); gw=current_or_next_gw(boot)
-    try: entry=await manager_entry(manager_id)
-    except Exception as e: raise RuntimeError(f"Manager not found: {e}")
-    picks,pick_gw=await _latest_public_picks(manager_id,gw)
-    hist,trans=await asyncio.gather(manager_history(manager_id),manager_transfers(manager_id))
+    entry, picks_res, hist, trans = await asyncio.gather(
+        manager_entry(manager_id),
+        _latest_public_picks(manager_id,gw),
+        manager_history(manager_id),
+        manager_transfers(manager_id),
+        return_exceptions=True,
+    )
+    if isinstance(entry, Exception): raise RuntimeError(f"Manager not found: {entry}")
+    if isinstance(hist, Exception): raise hist
+    if isinstance(trans, Exception): raise trans
+    picks,pick_gw = (None, None) if isinstance(picks_res, Exception) else picks_res
     if not picks:
         return {"entry":entry,"gw":gw,"pick_gw":None,"current_picks_live":False,"public_picks_available":False,"history":hist,"transfers":trans,"message":"Current pre-deadline private picks are not exposed by the public FPL API. Keep Draft mode until picks become public."}
     target_gw=next_planning_gw(boot)
@@ -2077,10 +2088,17 @@ async def manager_sync(manager_id:int,horizon:int=10):
 
 async def manager_planner(manager_id:int,horizon:int=10):
     boot=await bootstrap(); current_gw=current_or_next_gw(boot); target_gw=next_planning_gw(boot)
-    try: entry=await manager_entry(manager_id)
-    except Exception as e: raise RuntimeError(f"Manager not found: {e}")
-    current_picks,pick_gw=await _latest_public_picks(manager_id,current_gw)
-    hist,trans=await asyncio.gather(manager_history(manager_id),manager_transfers(manager_id))
+    entry, picks_res, hist, trans = await asyncio.gather(
+        manager_entry(manager_id),
+        _latest_public_picks(manager_id,current_gw),
+        manager_history(manager_id),
+        manager_transfers(manager_id),
+        return_exceptions=True,
+    )
+    if isinstance(entry, Exception): raise RuntimeError(f"Manager not found: {entry}")
+    if isinstance(hist, Exception): raise hist
+    if isinstance(trans, Exception): raise trans
+    current_picks,pick_gw = (None, None) if isinstance(picks_res, Exception) else picks_res
     if not current_picks or pick_gw is None:
         return {"entry":entry,"current_gw":current_gw,"target_gw":target_gw,"public_picks_available":False,"history":hist,"message":"A public squad is needed before Next GW Planner can build the baseline."}
     current_chip=str(current_picks.get("active_chip") or "").lower()
