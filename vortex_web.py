@@ -57,6 +57,9 @@ RIVALS_FIX_7_ENABLED = True
 # Fast-revert toggle for Rival Tracker tab "fix 8" (ui_upgrade/rivals-fix-8.css — Rival Tracker only).
 # Set to False to revert fix 8 instantly without touching fix 7 or other tabs.
 RIVALS_FIX_8_ENABLED = True
+# Fast-revert toggle for Rival Tracker tab "Fix A" (ui_upgrade/rivals-fix-a.css — Rival Tracker only).
+# Set to False to revert Fix A instantly without touching Fix 7/8 or other tabs.
+RIVALS_FIX_A_ENABLED = True
 
 def _yt_feed_five(xml, cid):
     """Keep the five newest unique uploads from the configured channel."""
@@ -762,6 +765,8 @@ function insXp(p,n){return horizonXP(p,n)}
         + ('<link rel="stylesheet" href="/rivals-fix-7.css?v=1">' if RIVALS_FIX_7_ENABLED else '')
         + ('<link rel="stylesheet" href="/rivals-fix-8.css?v=1">' if RIVALS_FIX_8_ENABLED else '')
         + f'<script>window.VX_RIVALS_FIX_8={"true" if RIVALS_FIX_8_ENABLED else "false"};</script>'
+        + ('<link rel="stylesheet" href="/rivals-fix-a.css?v=1">' if RIVALS_FIX_A_ENABLED else '')
+        + f'<script>window.VX_RIVALS_FIX_A={"true" if RIVALS_FIX_A_ENABLED else "false"};</script>'
         + '<script src="/enhancements.js?v=39" defer></script>'
         '<script src="/optimize_tab.js?v=11" defer></script>'
     )
@@ -1006,6 +1011,7 @@ def app(environ, start_response):
             "/plan-fix-6.css": ("plan-fix-6.css", "text/css; charset=utf-8", "no-cache"),
             "/rivals-fix-7.css": ("rivals-fix-7.css", "text/css; charset=utf-8", "no-cache"),
             "/rivals-fix-8.css": ("rivals-fix-8.css", "text/css; charset=utf-8", "no-cache"),
+            "/rivals-fix-a.css": ("rivals-fix-a.css", "text/css; charset=utf-8", "no-cache"),
             "/enhancements.js": ("enhancements.js", "application/javascript; charset=utf-8", "no-cache"),
             "/optimize_tab.js": ("optimize_tab.js", "application/javascript; charset=utf-8", "no-cache"),
             "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json; charset=utf-8", "private, max-age=3600"),

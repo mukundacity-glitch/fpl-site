@@ -2367,10 +2367,10 @@ function rvTemplateDrillHtml(){
  const tplCohorts=[{limit:100,label:'Top 100'},{limit:1000,label:'1k'},{limit:10000,label:'10k'},{limit:50000,label:'Top 50k'},{limit:100000,label:'100k'}];
  const switcher=tplCohorts.map(c=>'<button type="button" class="rv-mini-btn '+(lim===c.limit?'on':'')+'" onclick="rvLoadTemplateTeam('+c.limit+')">'+esc(c.label)+'</button>').join('');
  if(RV.templateBusy&&!td){
-  return '<section id="rvDrilldown" class="rv-drill"><div class="rv-drill-bar"><div class="rv-drill-who"><strong>Loading '+esc(_TEMPLATE_LABELS_JS[lim]||('Top '+lim))+' Template Team…</strong></div><div class="rv-drill-actions">'+switcher+'<button type="button" class="rv-mini-btn" onclick="rvExitTemplateMode()">Back to Squad</button></div></div><p class="rv-sub">Sampling official managers and building legal Template XI…</p>'+rvRankLadderHtml(own?RV.data.get(own):null)+'</section>';
+  return '<section id="rvDrilldown" class="rv-drill"><div class="rv-drill-bar"><div class="rv-drill-who"><strong>Loading '+esc(_TEMPLATE_LABELS_JS[lim]||('Top '+lim))+' Template Team…</strong></div><div class="rv-drill-actions">'+switcher+'<button type="button" class="rv-mini-btn" onclick="rvExitTemplateMode()">Back to Squad</button></div></div><p class="rv-sub">Sampling official managers and building legal Template XI…</p>'+(window.VX_RIVALS_FIX_A?'':rvRankLadderHtml(own?RV.data.get(own):null))+'</section>';
  }
  if(!td){
-  return '<section id="rvDrilldown" class="rv-drill"><div class="rv-drill-bar"><div class="rv-drill-who"><strong>Template Team</strong><span>'+esc(RV.templateError||'Unavailable')+'</span></div><div class="rv-drill-actions">'+switcher+'<button type="button" class="rv-mini-btn" onclick="rvExitTemplateMode()">Back to Squad</button></div></div>'+rvRankLadderHtml(own?RV.data.get(own):null)+'</section>';
+  return '<section id="rvDrilldown" class="rv-drill"><div class="rv-drill-bar"><div class="rv-drill-who"><strong>Template Team</strong><span>'+esc(RV.templateError||'Unavailable')+'</span></div><div class="rv-drill-actions">'+switcher+'<button type="button" class="rv-mini-btn" onclick="rvExitTemplateMode()">Back to Squad</button></div></div>'+(window.VX_RIVALS_FIX_A?'':rvRankLadderHtml(own?RV.data.get(own):null))+'</section>';
  }
  const cap=(td.players||[]).find(p=>p.is_captain);
  const topTr=Array.isArray(td.top_transfers)?td.top_transfers:[];
@@ -2405,7 +2405,7 @@ function rvTemplateDrillHtml(){
     rvSquadTableHtml(td,true,td.gw)+
    '</div>'+
   '</div>'+
-  rvRankLadderHtml(own?RV.data.get(own):null)+
+  (window.VX_RIVALS_FIX_A?'':rvRankLadderHtml(own?RV.data.get(own):null))+
  '</section>';
 }
 
@@ -2415,13 +2415,14 @@ function rvDrilldownHtml(){
  if(RV.viewMode==='template'&&RV.templateLimit)return rvTemplateDrillHtml();
  const id=rvActiveDrillId();
  const d=id?RV.data.get(id):null;
+ const fxA=Boolean(window.VX_RIVALS_FIX_A);
  if(!id){
-  return '<section id="rvDrilldown" class="rv-drill"><p class="rv-sub">Save your FPL Manager ID above once to track your squad automatically, add a rival ID, or click any Rank Leader / Template Team below.</p>'+rvRankLadderHtml(null)+'</section>';
+  return '<section id="rvDrilldown" class="rv-drill"><p class="rv-sub">'+(fxA?'Save your FPL Manager ID above once to track your squad automatically, or add a rival ID.':'Save your FPL Manager ID above once to track your squad automatically, add a rival ID, or click any Rank Leader / Template Team below.')+'</p>'+(fxA?'':rvRankLadderHtml(null))+'</section>';
  }
  if(!d){
   const lmeta=RV.ladderMeta.get(id);
   const err=RV.errors.get(id);
-  return '<section id="rvDrilldown" class="rv-drill"><p class="rv-sub">'+(err?esc(err):(lmeta?'Loading '+esc(lmeta.label)+' squad &amp; recent moves…':(RV.busy?'Loading squad &amp; career data…':'Click Refresh or wait for manager data.')))+'</p>'+rvRankLadderHtml(null)+'</section>';
+  return '<section id="rvDrilldown" class="rv-drill"><p class="rv-sub">'+(err?esc(err):(lmeta?'Loading '+esc(lmeta.label)+' squad &amp; recent moves…':(RV.busy?'Loading squad &amp; career data…':'Click Refresh or wait for manager data.')))+'</p>'+(fxA?'':rvRankLadderHtml(null))+'</section>';
  }
  const own=rvOwn(),isOwn=id===own,isWatch=RV.ids.includes(id),lmeta=RV.ladderMeta.get(id);
  const gwView=Number(RV.drillGw||d.pick_gw||d.gw||1);
@@ -2455,6 +2456,53 @@ function rvDrilldownHtml(){
  const leftBank=gwObj?.bank!=null?rvMoney(gwObj.bank):rvMoney(d.bank);
  const roleBadge=isOwn?' · You':(lmeta?' · Rank Leader ('+esc(lmeta.label)+')':' · Rival');
 
+ const upperHtml=fxA
+  ?'<div class="rv-fa-upper-row">'+
+    '<div class="rv-fa-box"><span class="rv-fa-box-title">Career · '+rvNum(car.seasons||0)+' seasons</span><div class="rv-fa-pair-row"><div class="rv-fa-mini"><b class="rv-mint-txt">'+rvNum(car.best_rank)+'</b><span>Best ('+esc(car.best_season||'—')+')</span></div><div class="rv-fa-mini"><b>'+rvNum(car.median_rank)+'</b><span>Median</span></div></div></div>'+
+    '<div class="rv-fa-box"><span class="rv-fa-box-title">Finishes</span><div class="rv-fa-pair-row is-3"><div class="rv-fa-mini"><b>'+rvNum(car.top_100k)+'×</b><span>Top 100k</span></div><div class="rv-fa-mini"><b>'+rvNum(car.top_500k)+'×</b><span>Top 500k</span></div><div class="rv-fa-mini"><b>'+rvNum(car.top_1m)+'×</b><span>Top 1M</span></div></div></div>'+
+    '<div class="rv-fa-box is-kpi"><span class="rv-fa-box-title">Season Rank</span><strong>#'+rvNum(d.official_rank)+'</strong><small>'+(car.top_pct!=null?'Top '+car.top_pct+'%':'—')+'</small></div>'+
+    '<div class="rv-fa-box"><span class="rv-fa-box-title">Squad Value</span><div class="rv-fa-pair-row"><div class="rv-fa-mini"><b>'+rvMoney(d.value)+'</b><span>Total</span></div><div class="rv-fa-mini"><b>'+rvMoney(d.bank)+'</b><span>Bank</span></div></div></div>'+
+    '<div class="rv-fa-box is-kpi"><span class="rv-fa-box-title">Overall Rank</span><strong>'+rvNum(d.official_rank)+'</strong><small>'+(bestEver?'Best '+rvShortRank(bestEver.overall_rank)+' in GW '+bestEver.gw:'—')+'</small></div>'+
+    '<div class="rv-fa-box is-kpi"><span class="rv-fa-box-title">Total Points</span><strong>'+rvNum(d.live_total)+'</strong><small>'+esc(avgPerGw)+' a gameweek</small></div>'+
+    '<div class="rv-fa-box"><span class="rv-fa-box-title">Rank Arrows</span><div class="rv-kpi-split"><div><strong class="rv-up">'+greenArrows+'</strong><small class="rv-up">Green</small></div><div><strong class="rv-down">'+redArrows+'</strong><small class="rv-down">Red</small></div></div></div>'+
+    '<div class="rv-fa-box"><span class="rv-fa-box-title">vs GW Avg</span><div class="rv-kpi-split"><div><strong class="rv-up">'+aboveAvg+'</strong><small class="rv-up">Above</small></div><div><strong class="rv-down">'+belowAvg+'</strong><small class="rv-down">Below</small></div></div></div>'+
+   '</div>'
+  :'<div class="rv-career-strip">'+
+    '<div class="rv-career-col"><small>Career · '+rvNum(car.seasons||0)+' seasons</small><div class="rv-career-vals"><b class="rv-mint-txt">'+rvNum(car.best_rank)+'</b><span>Best ('+esc(car.best_season||'—')+')</span><b>'+rvNum(car.median_rank)+'</b><span>Median</span></div></div>'+
+    '<div class="rv-career-col"><small>Finishes</small><div class="rv-career-vals"><b>'+rvNum(car.top_100k)+'×</b><span>Top 100k</span><b>'+rvNum(car.top_500k)+'×</b><span>Top 500k</span><b>'+rvNum(car.top_1m)+'×</b><span>Top 1M</span></div></div>'+
+    '<div class="rv-career-col"><small>Season Rank</small><div class="rv-career-vals"><b>#'+rvNum(d.official_rank)+'</b><span>'+(car.top_pct!=null?'Top '+car.top_pct+'%':'—')+'</span></div></div>'+
+    '<div class="rv-career-col"><small>Squad Value</small><div class="rv-career-vals"><b>'+rvMoney(d.value)+'</b><span>Total</span><b>'+rvMoney(d.bank)+'</b><span>Bank</span></div></div>'+
+   '</div>';
+
+ const leftGwHtml=fxA
+  ?'<div class="rv-fa-gw-combo">'+
+    '<div class="rv-gw-step"><button type="button" onclick="rvDrillStep(-1)" '+(gwView<=minGw?'disabled':'')+' aria-label="Previous gameweek">‹</button><strong>GW '+gwView+'</strong><button type="button" onclick="rvDrillStep(1)" '+(gwView>=maxGw?'disabled':'')+' aria-label="Next gameweek">›</button></div>'+
+    '<div class="rv-fa-gw-stats">'+
+     '<div><b>'+leftKpi1+'</b><span>GW '+gwView+' Points</span></div>'+
+     '<div><b>'+leftBank+'</b><span>Bank</span></div>'+
+     '<div><b>'+rvNum(d.next_ft)+'</b><span>Free Transfers</span></div>'+
+    '</div>'+
+    '<div class="rv-chip-pills">'+chipPills+'</div>'+
+   '</div>'
+  :'<div class="rv-gw-bar">'+
+    '<div class="rv-gw-step"><button type="button" onclick="rvDrillStep(-1)" '+(gwView<=minGw?'disabled':'')+' aria-label="Previous gameweek">‹</button><strong>Gameweek '+gwView+'</strong><button type="button" onclick="rvDrillStep(1)" '+(gwView>=maxGw?'disabled':'')+' aria-label="Next gameweek">›</button></div>'+
+    '<div class="rv-chip-pills">'+chipPills+'</div>'+
+   '</div>'+
+   '<div class="rv-drill-kpis-3">'+
+    '<div><b>'+leftKpi1+'</b><span>GW '+gwView+' Points</span></div>'+
+    '<div><b>'+leftBank+'</b><span>Bank</span></div>'+
+    '<div><b>'+rvNum(d.next_ft)+'</b><span>Free Transfers</span></div>'+
+   '</div>';
+
+ const rightTopKpis=fxA
+  ?''
+  :'<div class="rv-drill-kpis-4">'+
+    '<div class="rv-kpi-card"><span class="rv-kpi-title">Overall Rank</span><strong>'+rvNum(d.official_rank)+'</strong><small>'+(bestEver?'Best '+rvShortRank(bestEver.overall_rank)+' in GW '+bestEver.gw:'—')+'</small></div>'+
+    '<div class="rv-kpi-card"><span class="rv-kpi-title">Total Points</span><strong>'+rvNum(d.live_total)+'</strong><small>'+esc(avgPerGw)+' a gameweek</small></div>'+
+    '<div class="rv-kpi-card"><span class="rv-kpi-title">Rank Arrows</span><div class="rv-kpi-split"><div><strong class="rv-up">'+greenArrows+'</strong><small class="rv-up">Green</small></div><div><strong class="rv-down">'+redArrows+'</strong><small class="rv-down">Red</small></div></div></div>'+
+    '<div class="rv-kpi-card"><span class="rv-kpi-title">vs GW Avg</span><div class="rv-kpi-split"><div><strong class="rv-up">'+aboveAvg+'</strong><small class="rv-up">Above</small></div><div><strong class="rv-down">'+belowAvg+'</strong><small class="rv-down">Below</small></div></div></div>'+
+   '</div>';
+
  return '<section id="rvDrilldown" class="rv-drill">'+
   '<div class="rv-drill-bar">'+
    '<div class="rv-drill-who"><strong>'+esc(d.manager||('ID '+d.id))+'</strong><span>'+esc(d.team||'')+roleBadge+'</span></div>'+
@@ -2464,34 +2512,16 @@ function rvDrilldownHtml(){
     '<button type="button" class="rv-mini-btn" onclick="document.getElementById(\'rivals\')?.scrollIntoView({behavior:\'smooth\',block:\'start\'})">↑ Watchlist</button>'+
    '</div>'+
   '</div>'+
-  '<div class="rv-career-strip">'+
-   '<div class="rv-career-col"><small>Career · '+rvNum(car.seasons||0)+' seasons</small><div class="rv-career-vals"><b class="rv-mint-txt">'+rvNum(car.best_rank)+'</b><span>Best ('+esc(car.best_season||'—')+')</span><b>'+rvNum(car.median_rank)+'</b><span>Median</span></div></div>'+
-   '<div class="rv-career-col"><small>Finishes</small><div class="rv-career-vals"><b>'+rvNum(car.top_100k)+'×</b><span>Top 100k</span><b>'+rvNum(car.top_500k)+'×</b><span>Top 500k</span><b>'+rvNum(car.top_1m)+'×</b><span>Top 1M</span></div></div>'+
-   '<div class="rv-career-col"><small>Season Rank</small><div class="rv-career-vals"><b>#'+rvNum(d.official_rank)+'</b><span>'+(car.top_pct!=null?'Top '+car.top_pct+'%':'—')+'</span></div></div>'+
-   '<div class="rv-career-col"><small>Squad Value</small><div class="rv-career-vals"><b>'+rvMoney(d.value)+'</b><span>Total</span><b>'+rvMoney(d.bank)+'</b><span>Bank</span></div></div>'+
-  '</div>'+
+  upperHtml+
   '<div class="rv-drill-grid">'+
    '<div class="rv-drill-left">'+
-    '<div class="rv-gw-bar">'+
-     '<div class="rv-gw-step"><button type="button" onclick="rvDrillStep(-1)" '+(gwView<=minGw?'disabled':'')+' aria-label="Previous gameweek">‹</button><strong>Gameweek '+gwView+'</strong><button type="button" onclick="rvDrillStep(1)" '+(gwView>=maxGw?'disabled':'')+' aria-label="Next gameweek">›</button></div>'+
-     '<div class="rv-chip-pills">'+chipPills+'</div>'+
-    '</div>'+
-    '<div class="rv-drill-kpis-3">'+
-     '<div><b>'+leftKpi1+'</b><span>GW '+gwView+' Points</span></div>'+
-     '<div><b>'+leftBank+'</b><span>Bank</span></div>'+
-     '<div><b>'+rvNum(d.next_ft)+'</b><span>Free Transfers</span></div>'+
-    '</div>'+
-    (gwObj?rvPitchHtml(gwObj,null,gwView):'<p class="rv-sub">Loading Gameweek '+gwView+' squad…</p>')+
+    leftGwHtml+
+    (gwObj?rvPitchHtml(gwObj,null,gwView):'<p class="rv-sub">Loading '+(fxA?'GW ':'Gameweek ')+gwView+' squad…</p>')+
     rvRecentGwMovesHtml(d,gwView)+
     rvMoveAnalysisHtml(d)+
    '</div>'+
    '<div class="rv-drill-right">'+
-    '<div class="rv-drill-kpis-4">'+
-     '<div class="rv-kpi-card"><span class="rv-kpi-title">Overall Rank</span><strong>'+rvNum(d.official_rank)+'</strong><small>'+(bestEver?'Best '+rvShortRank(bestEver.overall_rank)+' in GW '+bestEver.gw:'—')+'</small></div>'+
-     '<div class="rv-kpi-card"><span class="rv-kpi-title">Total Points</span><strong>'+rvNum(d.live_total)+'</strong><small>'+esc(avgPerGw)+' a gameweek</small></div>'+
-     '<div class="rv-kpi-card"><span class="rv-kpi-title">Rank Arrows</span><div class="rv-kpi-split"><div><strong class="rv-up">'+greenArrows+'</strong><small class="rv-up">Green</small></div><div><strong class="rv-down">'+redArrows+'</strong><small class="rv-down">Red</small></div></div></div>'+
-     '<div class="rv-kpi-card"><span class="rv-kpi-title">vs GW Avg</span><div class="rv-kpi-split"><div><strong class="rv-up">'+aboveAvg+'</strong><small class="rv-up">Above</small></div><div><strong class="rv-down">'+belowAvg+'</strong><small class="rv-down">Below</small></div></div></div>'+
-    '</div>'+
+    rightTopKpis+
     '<div class="rv-card-box">'+
      '<div class="rv-subhead-row"><button type="button" class="rv-subhead-btn" onclick="RV.journeyMode=(RV.journeyMode===\'rank\'?\'points\':\'rank\');rvDraw()">Rank Journey</button><div class="rv-seg" role="group" aria-label="Chart mode"><button type="button" class="'+(RV.journeyMode!=='points'?'on':'')+'" onclick="RV.journeyMode=\'rank\';rvDraw()">Rank</button><button type="button" class="'+(RV.journeyMode==='points'?'on':'')+'" onclick="RV.journeyMode=\'points\';rvDraw()">Points</button></div></div>'+
      rvRankJourneySvg(d)+
@@ -2528,7 +2558,7 @@ function rvDrilldownHtml(){
     (window.VX_RIVALS_FIX_8?'</div>':'')+
    '</div>'+
   '</div>'+
-  rvRankLadderHtml(d)+
+  (fxA?'':rvRankLadderHtml(d))+
  '</section>';
 }
 
