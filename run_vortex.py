@@ -90,24 +90,24 @@ _HEAD_INJECT = (
     '<link rel="preconnect" href="https://fonts.googleapis.com">'
     '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
     '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap">'
-    '<link rel="stylesheet" href="/design-system.css?v=60">'
-    + ('<link rel="stylesheet" href="/home-redesign.css?v=4">' if getattr(vortex_web, "HOME_REDESIGN_ENABLED", False) else '')
+    '<link rel="stylesheet" href="/design-system.css?v=61">'
+    + ('<link rel="stylesheet" href="/home-redesign.css?v=5">' if getattr(vortex_web, "HOME_REDESIGN_ENABLED", False) else '')
     + f'<script>window.VX_HOME_REDESIGN={"true" if getattr(vortex_web, "HOME_REDESIGN_ENABLED", False) else "false"};</script>'
-    + ('<link rel="stylesheet" href="/home-fix-1.css?v=1">' if getattr(vortex_web, "HOME_FIX_1_ENABLED", False) else '')
+    + ('<link rel="stylesheet" href="/home-fix-1.css?v=2">' if getattr(vortex_web, "HOME_FIX_1_ENABLED", False) else '')
     + f'<script>window.VX_HOME_FIX_1={"true" if getattr(vortex_web, "HOME_FIX_1_ENABLED", False) else "false"};</script>'
     + ('<link rel="stylesheet" href="/home-fix-2.css?v=2">' if getattr(vortex_web, "HOME_FIX_2_ENABLED", False) else '')
     + ('<link rel="stylesheet" href="/home-fix-3.css?v=1">' if getattr(vortex_web, "HOME_FIX_3_ENABLED", False) else '')
     + f'<script>window.VX_HOME_FIX_3={"true" if getattr(vortex_web, "HOME_FIX_3_ENABLED", False) else "false"};</script>'
-    + ('<link rel="stylesheet" href="/fixtures-fix-4.css?v=1">' if getattr(vortex_web, "FIXTURES_FIX_4_ENABLED", False) else '')
-    + ('<link rel="stylesheet" href="/plan-fix-5.css?v=1">' if getattr(vortex_web, "PLAN_FIX_5_ENABLED", False) else '')
+    + ('<link rel="stylesheet" href="/fixtures-fix-4.css?v=2">' if getattr(vortex_web, "FIXTURES_FIX_4_ENABLED", False) else '')
+    + ('<link rel="stylesheet" href="/plan-fix-5.css?v=2">' if getattr(vortex_web, "PLAN_FIX_5_ENABLED", False) else '')
     + ('<link rel="stylesheet" href="/plan-fix-6.css?v=1">' if getattr(vortex_web, "PLAN_FIX_6_ENABLED", False) else '')
-    + ('<link rel="stylesheet" href="/rivals-fix-7.css?v=1">' if getattr(vortex_web, "RIVALS_FIX_7_ENABLED", False) else '')
+    + ('<link rel="stylesheet" href="/rivals-fix-7.css?v=2">' if getattr(vortex_web, "RIVALS_FIX_7_ENABLED", False) else '')
     + ('<link rel="stylesheet" href="/rivals-fix-8.css?v=1">' if getattr(vortex_web, "RIVALS_FIX_8_ENABLED", False) else '')
     + f'<script>window.VX_RIVALS_FIX_8={"true" if getattr(vortex_web, "RIVALS_FIX_8_ENABLED", False) else "false"};</script>'
     + ('<link rel="stylesheet" href="/rivals-fix-a.css?v=1">' if getattr(vortex_web, "RIVALS_FIX_A_ENABLED", False) else '')
     + f'<script>window.VX_RIVALS_FIX_A={"true" if getattr(vortex_web, "RIVALS_FIX_A_ENABLED", False) else "false"};</script>'
     + ('<link rel="stylesheet" href="/rivals-fix-b.css?v=2">' if getattr(vortex_web, "RIVALS_FIX_B_ENABLED", False) else '')
-    + ('<link rel="stylesheet" href="/rivals-fix-c.css?v=3">' if getattr(vortex_web, "RIVALS_FIX_C_ENABLED", False) else '')
+    + ('<link rel="stylesheet" href="/rivals-fix-c.css?v=4">' if getattr(vortex_web, "RIVALS_FIX_C_ENABLED", False) else '')
     + f'<script>window.VX_RIVALS_FIX_C={"true" if getattr(vortex_web, "RIVALS_FIX_C_ENABLED", False) else "false"};</script>'
     + '<script src="/enhancements.js?v=37" defer></script>'
     '<script src="/optimize_tab.js?v=11" defer></script>'

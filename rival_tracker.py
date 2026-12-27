@@ -1403,7 +1403,7 @@ html[data-theme=light] #rivals .rv-chart-tip{background:#fff;border-color:rgba(2
 #rivals .rv-chart-tip-chip{font-size:9.5px;padding:1px 5px;border-radius:4px;background:rgba(56,189,248,.18);color:var(--rv-cyan);font-weight:800}
 #rivals .rv-chart-tip-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
 #rivals .rv-chart-tip-row span{color:#94a3b8;font-size:10.5px;font-weight:650}
-html[data-theme=light] #rivals .rv-chart-tip-row span{color:#64748b}
+html[data-theme=light] #rivals .rv-chart-tip-row span{color:#334155}
 #rivals .rv-chart-tip-row b{font-weight:800}
 #rivals .rv-mini-grid-4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 #rivals .rv-mini-stat{background:var(--rv-surface);border:1px solid var(--rv-border);border-radius:8px;padding:7px 8px;min-width:0}
@@ -2169,12 +2169,41 @@ function rvOpenInfoModal(title,html){
 
 function rvOpenTransfersModal(d){
  const rows=Array.isArray(d?.transfers)?d.transfers:[];
- const html=rows.length
-  ?'<table class="rv-modal-table"><thead><tr><th>GW</th><th>Out</th><th>In</th></tr></thead><tbody>'+
-   rows.map(r=>'<tr><td>GW '+rvNum(r.gw)+'</td><td class="rv-down">'+esc(r.out)+'</td><td class="rv-up">'+esc(r.in)+'</td></tr>').join('')+
-   '</tbody></table>'
-  :'<p class="rv-sub">No transfers recorded this season.</p>';
- rvOpenInfoModal((d?.manager||d?.team)+' · Season Transfers',html);
+ if(!rvFxC()){
+  const html=rows.length
+   ?'<table class="rv-modal-table"><thead><tr><th>GW</th><th>Out</th><th>In</th></tr></thead><tbody>'+
+    rows.map(r=>'<tr><td>GW '+rvNum(r.gw)+'</td><td class="rv-down">'+esc(r.out)+'</td><td class="rv-up">'+esc(r.in)+'</td></tr>').join('')+
+    '</tbody></table>'
+   :'<p class="rv-sub">No transfers recorded this season.</p>';
+  rvOpenInfoModal((d?.manager||d?.team)+' · Season Transfers',html);
+  return;
+ }
+ let dlg=document.getElementById('rvTrDlg');
+ if(!dlg){
+  dlg=document.createElement('dialog');
+  dlg.id='rvTrDlg';
+  dlg.className='rv-dialog';
+  dlg.addEventListener('click',e=>{if(e.target===dlg)dlg.close()});
+  document.body.appendChild(dlg);
+ }else if(!dlg.classList.contains('rv-dialog')){
+  dlg.classList.add('rv-dialog');
+ }
+ const curGw=d?.pick_gw;
+ const mgr=d?.manager||d?.team||('ID '+d?.id);
+ const count=rows.length;
+ const gwMoves=curGw?rows.filter(r=>r.gw===curGw).length:0;
+ const subTxt=count+' transfer'+(count===1?'':'s')+(curGw?' · '+gwMoves+' in GW '+rvNum(curGw):'')+' · Season History';
+ const rowsHtml=count
+  ?'<table class="rv-tr-dlg-tbl"><colgroup><col style="width:18%"><col style="width:41%"><col style="width:41%"></colgroup><thead><tr><th>GW</th><th>Out</th><th>In</th></tr></thead><tbody>'+
+    rows.map(r=>'<tr'+(curGw&&r.gw===curGw?' class="is-cur-gw"':'')+'><td>GW '+rvNum(r.gw)+'</td><td class="rv-tr-dlg-out">'+esc(r.out||'—')+'</td><td class="rv-tr-dlg-in">'+esc(r.in||'—')+'</td></tr>').join('')+
+    '</tbody></table>'
+  :'<p class="rv-tr-dlg-empty">No transfers recorded this season.</p>';
+ dlg.innerHTML='<div class="rv-tr-dlg-head">'+
+   '<div class="rv-tr-dlg-head-txt"><strong>'+esc(mgr)+'</strong><small>'+esc(subTxt)+'</small></div>'+
+   '<button type="button" class="rv-tr-dlg-close" aria-label="Close transfers" onclick="this.closest(\'dialog\').close()">×</button>'+
+  '</div>'+
+  '<div class="rv-tr-dlg-body">'+rowsHtml+'</div>';
+ if(!dlg.open)dlg.showModal();
 }
 
 function rvRankArrowHtml(v,withDelta=false){
@@ -2189,6 +2218,9 @@ function rvTransfersCompactHtml(d){
  if(!moves.length){
   const chip=rvChipCode(d?.chip);
   return chip==='WC'||chip==='FH'?'<span class="rv-tr-none">'+chip+'</span>':'<span class="rv-tr-none">—</span>';
+ }
+ if(rvFxC()){
+  return '<button type="button" class="rv-tr-more rv-tr-click-btn" onclick="event.stopPropagation();rvOpenTransfersModal(RV.data.get(\''+Number(d.id)+'\'))" title="'+esc(moves.length+' transfer'+(moves.length===1?'':'s')+' in GW'+gw+' — click to view all')+'">+Click</button>';
  }
  const shown=moves.slice(0,3).map(m=>'<div class="rv-tr-item" title="'+esc(m.out+' → '+m.in)+'"><span class="rv-tr-out">'+esc(m.out)+'</span><span class="rv-tr-arr">→</span><span class="rv-tr-in">'+esc(m.in)+'</span></div>').join('');
  const more=moves.length>3?'<button type="button" class="rv-tr-more" onclick="rvOpenTransfersModal(RV.data.get(\''+Number(d.id)+'\'))" title="View all transfers">+'+(moves.length-3)+' more</button>':'';

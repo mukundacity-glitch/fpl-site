@@ -1323,7 +1323,7 @@ html[data-theme=light] #minileague#minileague .ml-hero-title{background:linear-g
 #minileague#minileague .ml-hero-crown{width:clamp(26px,2.4vw,34px);height:clamp(22px,2vw,28px);color:#e6bd6b;filter:drop-shadow(0 0 10px rgba(230,189,107,.45));flex:none}
 html[data-theme=light] #minileague#minileague .ml-hero-crown{color:#b45309;filter:none}
 #minileague#minileague .ml-hero-sub{margin:2px 0 0;font-family:var(--vx-font-sans,system-ui,sans-serif);font-size:clamp(12.5px,1.05vw,14px);font-weight:450;color:#93a6b8;line-height:1.35}
-html[data-theme=light] #minileague#minileague .ml-hero-sub{color:#475569}
+html[data-theme=light] #minileague#minileague .ml-hero-sub{color:#334155}
 
 #minileague#minileague .ml-columns-layout{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,.92fr);gap:clamp(18px,2.8vw,42px);align-items:start;min-width:0;width:100%}
 #minileague#minileague .ml-col{min-width:0;display:flex;flex-direction:column;gap:clamp(14px,2vh,22px);padding:2px 0;border:0;background:transparent;box-shadow:none;box-sizing:border-box}
@@ -1349,7 +1349,7 @@ html[data-theme=light] #minileague#minileague .ml-league-btn{background:transpar
 #minileague#minileague .ml-btn-dot{width:4px;height:4px;border-radius:50%;background:rgba(203,213,225,.7);flex:none;transition:transform .14s ease,background-color .14s ease,box-shadow .14s ease}
 html[data-theme=light] #minileague#minileague .ml-btn-dot{background:rgba(51,65,85,.6)}
 #minileague#minileague .ml-btn-sub{color:#8da0b3;font-weight:400}
-html[data-theme=light] #minileague#minileague .ml-btn-sub{color:#64748b}
+html[data-theme=light] #minileague#minileague .ml-btn-sub{color:#334155}
 #minileague#minileague .ml-league-btn.is-featured{color:#ebd088;font-weight:600}
 #minileague#minileague .ml-league-btn.is-featured .ml-btn-dot{width:6px;height:6px;background:#f4ca6c;box-shadow:0 0 0 4px rgba(244,202,108,.22),0 0 10px rgba(244,202,108,.75)}
 html[data-theme=light] #minileague#minileague .ml-league-btn.is-featured{color:#b45309}
@@ -1619,7 +1619,7 @@ html[data-theme=light] .ml-dlg-meta .ml-link-btn,html[data-theme=light] .ml-dlg-
 .ml-tr-banner{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-bottom:8px;padding:7px 10px;border-radius:8px;background:color-mix(in srgb,#0ea5e9 12%,var(--vx-surface-alt,rgba(15,23,42,.45)));border:1px solid color-mix(in srgb,#38bdf8 30%,transparent);font-size:11.5px;font-weight:700}
 html[data-theme=light] .ml-tr-banner{background:#f0f9ff;border-color:#bae6fd;color:#0f172a}
 .ml-tr-banner-sub{font-weight:500;font-size:11px;color:var(--vx-text-secondary,#94a3b8)}
-html[data-theme=light] .ml-tr-banner-sub{color:#475569}
+html[data-theme=light] .ml-tr-banner-sub{color:#334155}
 .ml-tr-box{margin:6px 0;border:1px solid var(--vx-border,rgba(148,163,184,.35));border-radius:10px;padding:9px 10px;background:var(--vx-surface-alt,rgba(15,23,42,.35));box-sizing:border-box;width:100%;overflow:hidden}
 html[data-theme=light] .ml-tr-box{background:#ffffff;border-color:#cbd5e1}
 .ml-tr-tbl{font-size:12px;font-variant-numeric:tabular-nums}

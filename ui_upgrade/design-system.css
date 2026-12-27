@@ -164,8 +164,8 @@ html[data-sidebar-collapsed="true"] {
     --ds-border-focus: #0369A1;
 
     --ds-text: #0B1120;
-    --ds-text-muted: #475569;
-    --ds-text-subtle: #64748B;
+    --ds-text-muted: #334155;
+    --ds-text-subtle: #334155;
 
     --ds-cyan: #0369A1;
     --ds-cyan-soft: rgba(3, 105, 161, 0.10);
@@ -193,7 +193,7 @@ html[data-sidebar-collapsed="true"] {
 
     --ds-chart-grid: rgba(15, 23, 42, 0.08);
     --ds-chart-axis: rgba(15, 23, 42, 0.24);
-    --ds-chart-label: #475569;
+    --ds-chart-label: #334155;
     --ds-chart-tip-bg: rgba(255, 255, 255, 0.98);
     --ds-chart-tip-border: rgba(3, 105, 161, 0.36);
     --ds-skel-base: rgba(15, 23, 42, 0.05);
@@ -204,7 +204,7 @@ html[data-sidebar-collapsed="true"] {
     --panel2: #F8FAFC;
     --line: rgba(15, 23, 42, 0.09);
     --text: #0B1120;
-    --muted: #475569;
+    --muted: #334155;
     --vx-surface: #F3F5F9;
     --vx-control: #F8FAFC;
     --vx-control-edge: rgba(15, 23, 42, 0.16);
@@ -241,8 +241,8 @@ html[data-theme="light"] {
   --ds-border-focus: #0369A1;
 
   --ds-text: #0B1120;
-  --ds-text-muted: #475569;
-  --ds-text-subtle: #64748B;
+  --ds-text-muted: #334155;
+  --ds-text-subtle: #334155;
 
   --ds-cyan: #0369A1;
   --ds-cyan-soft: rgba(3, 105, 161, 0.10);
@@ -270,7 +270,7 @@ html[data-theme="light"] {
 
   --ds-chart-grid: rgba(15, 23, 42, 0.08);
   --ds-chart-axis: rgba(15, 23, 42, 0.24);
-  --ds-chart-label: #475569;
+  --ds-chart-label: #334155;
   --ds-chart-tip-bg: rgba(255, 255, 255, 0.98);
   --ds-chart-tip-border: rgba(3, 105, 161, 0.36);
   --ds-skel-base: rgba(15, 23, 42, 0.05);
@@ -281,7 +281,7 @@ html[data-theme="light"] {
   --panel2: #F8FAFC;
   --line: rgba(15, 23, 42, 0.09);
   --text: #0B1120;
-  --muted: #475569;
+  --muted: #334155;
   --vx-surface: #F3F5F9;
   --vx-control: #F8FAFC;
   --vx-control-edge: rgba(15, 23, 42, 0.16);
@@ -4806,7 +4806,7 @@ html[data-theme="light"] #fixtureinsights :is(.rolling-grid, .date-grid) thead t
 }
 
 html[data-theme="light"] #fixtureinsights :is(.rolling-grid, .date-grid) thead th.cup-slot-head small {
-  color: #475569 !important;
+  color: #334155 !important;
 }
 
 html[data-theme="light"] #fixtureinsights :is(.rolling-grid, .date-grid) th.team {
@@ -4819,7 +4819,7 @@ html[data-theme="light"] #fixtureinsights :is(.rolling-grid, .date-grid) tbody t
 }
 
 html[data-theme="light"] #fixtureinsights :is(.rolling-grid, .date-grid) .rank {
-  color: #64748B !important;
+  color: #334155 !important;
 }
 
 html[data-theme="light"] #fixtureinsights :is(.vxDetailGrid .fixture.fdr-only-card, .avg-fdr-grid .fixture.fdr-only-card, .avg-fdr-grid .avg-gw-card):not(.green):not(.cyan):not(.grey):not(.red) {
@@ -4886,7 +4886,7 @@ html[data-theme="light"] #fixtureinsights .calendar-grid .day.blank,
 html[data-theme="light"] #fixtureinsights .rolling-grid .blank,
 html[data-theme="light"] #fixtureinsights .vxBoardBlank {
   background: #F1F5F9 !important;
-  color: #64748B !important;
+  color: #334155 !important;
 }
 
 html[data-theme="light"] #pitch .vxHomeTop {
@@ -5028,7 +5028,7 @@ html[data-theme="light"] #pitch .homeSquad .vxHomeManager input {
   }
 
   html:not([data-theme="dark"]) #fixtureinsights :is(.rolling-grid, .date-grid) thead th small {
-    color: #475569 !important;
+    color: #334155 !important;
   }
 
   html:not([data-theme="dark"]) #fixtureinsights :is(.rolling-grid, .date-grid) thead th.avg-plain-head {
@@ -5048,7 +5048,7 @@ html[data-theme="light"] #pitch .homeSquad .vxHomeManager input {
   }
 
   html:not([data-theme="dark"]) #fixtureinsights :is(.rolling-grid, .date-grid) thead th.cup-slot-head small {
-    color: #475569 !important;
+    color: #334155 !important;
   }
 
   html:not([data-theme="dark"]) #fixtureinsights :is(.rolling-grid, .date-grid) th.team {
@@ -5061,7 +5061,7 @@ html[data-theme="light"] #pitch .homeSquad .vxHomeManager input {
   }
 
   html:not([data-theme="dark"]) #fixtureinsights :is(.rolling-grid, .date-grid) .rank {
-    color: #64748B !important;
+    color: #334155 !important;
   }
 
   html:not([data-theme="dark"]) #fixtureinsights :is(.vxDetailGrid .fixture.fdr-only-card, .avg-fdr-grid .fixture.fdr-only-card, .avg-fdr-grid .avg-gw-card):not(.green):not(.cyan):not(.grey):not(.red) {
@@ -5128,7 +5128,7 @@ html[data-theme="light"] #pitch .homeSquad .vxHomeManager input {
   html:not([data-theme="dark"]) #fixtureinsights .rolling-grid .blank,
   html:not([data-theme="dark"]) #fixtureinsights .vxBoardBlank {
     background: #F1F5F9 !important;
-    color: #64748B !important;
+    color: #334155 !important;
   }
 
   html:not([data-theme="dark"]) #pitch .vxHomeTop {
@@ -5768,12 +5768,12 @@ html[data-theme="light"] #manualplan .mp-shell .mp-strip button.on {
 
 @media (prefers-color-scheme: light) {
   html:not([data-theme="dark"]) .vx-soc-note p {
-    color: #475569 !important;
+    color: #334155 !important;
   }
 }
 
 html[data-theme="light"] .vx-soc-note p {
-  color: #475569 !important;
+  color: #334155 !important;
 }
 
 /* ==========================================================================
@@ -9522,7 +9522,7 @@ html[data-theme="light"] #manualplan .vx-mp-table thead th .vx-sort-fx {
 }
 
 html[data-theme="light"] #manualplan .vx-mp-table thead th .vx-sort small {
-  color: #475569 !important;
+  color: #334155 !important;
 }
 
 html[data-theme="light"] #manualplan .vx-mp-table thead th .vx-fx-arrow,
@@ -10556,7 +10556,7 @@ html[data-theme="light"] #manualplan .mp-pitch .mp-person.mp-vacant {
 }
 
 html[data-theme="light"] #manualplan .mp-pitch .mp-person.mp-vacant small {
-  color: #475569 !important;
+  color: #334155 !important;
 }
 
 html[data-theme="light"] #manualplan .mp-pitch .mp-person.mp-vacant strong {
@@ -14157,7 +14157,7 @@ html[data-theme="light"] #planner .tp-main-tabs {
 }
 
 html[data-theme="light"] #planner .tp-main-tabs button {
-  color: #475569;
+  color: #334155;
 }
 
 #planner .tp-main-tabs button.active {
@@ -14485,7 +14485,7 @@ html[data-theme="light"] #planner .tp-mx-eval b {
 
 html[data-theme="light"] #planner .tp-mx-eval small,
 html[data-theme="light"] #planner .tp-mx-risk span {
-  color: #64748B;
+  color: #334155;
 }
 
 #planner .tp-mx-footer {
@@ -14644,7 +14644,7 @@ html[data-theme="light"] #planner .tp-lower-head {
 }
 
 html[data-theme="light"] #planner .tp-lower-tabs button {
-  color: #475569;
+  color: #334155;
 }
 
 #planner .tp-lower-tabs button.active {
@@ -14700,7 +14700,7 @@ html[data-theme="light"] #planner .tp-expand-btn {
 
 html[data-theme="light"] #planner .tp-empty-transfers,
 html[data-theme="light"] #planner .tp-empty-cell {
-  color: #64748B;
+  color: #334155;
 }
 
 /* Shared Sub-tab / Projections / Solver / Edit Utilities */
@@ -14801,7 +14801,7 @@ html[data-theme="light"] #planner .tp-rec-gw-1 b {
 }
 
 html[data-theme="light"] #planner .tp-rec-gw-1 small {
-  color: #64748B;
+  color: #334155;
 }
 
 #planner .tp-chip-tag {
@@ -14848,7 +14848,7 @@ html[data-theme="light"] #planner .tp-roll-pill {
 }
 
 html[data-theme="light"] #planner .tp-rec-meta-1 {
-  color: #475569;
+  color: #334155;
 }
 
 #planner .tp-rec-cum-1 {
@@ -17268,7 +17268,7 @@ html[data-theme="light"] :is(
 }
 
 html[data-theme="light"] :is(input, textarea)::placeholder {
-  color: #475569 !important;
+  color: #334155 !important;
   opacity: 1 !important;
 }
 
@@ -17411,7 +17411,7 @@ html[data-theme="light"] #pitch .vxHomeMarket .vxMarketTeams tbody tr:nth-child(
 }
 
 html[data-theme="light"] #pitch .vxHomeMarket .vxMarketTeams .vxMarketRank {
-  color: #475569 !important;
+  color: #334155 !important;
 }
 
 html[data-theme="light"] #pitch .vxHomeMarket .vxMarketOpponent {
@@ -17453,7 +17453,7 @@ html[data-theme="light"] #pitch .vxN5Row .vxN5Name {
 
 html[data-theme="light"] #pitch .vxN5Row .vxN5Psub,
 html[data-theme="light"] #pitch .vxN5Row .vxN5Price {
-  color: #475569 !important;
+  color: #334155 !important;
 }
 
 /* Fixture Insights (#fixtureinsights) */
@@ -17930,7 +17930,7 @@ html[data-theme="light"] #planner .vx-solver-mute:hover {
 }
 
 html[data-theme="light"] #planner .vx-solver-mute.is-muted {
-  color: #64748B;
+  color: #334155;
 }
 
 #planner .vx-solver-stage {
@@ -18275,7 +18275,7 @@ html[data-theme="light"] #planner .tp-cmp-bar-title strong {
 }
 
 html[data-theme="light"] #planner .tp-cmp-bar-title span {
-  color: #475569;
+  color: #334155;
 }
 
 #planner .tp-cmp-scroll {
@@ -18641,7 +18641,7 @@ html[data-theme="light"] #planner .tp-cmp-cell.is-selected {
 }
 
 html[data-theme="light"] #planner .tp-cmp-cell-top {
-  color: #475569;
+  color: #334155;
 }
 
 #planner .tp-cmp-ft {
@@ -18804,7 +18804,7 @@ html[data-theme="light"] #players .vx-heading h2 {
 }
 
 html[data-theme="light"] #players .vx-meta-line {
-  color: #475569 !important;
+  color: #334155 !important;
 }
 
 #players .vx-meta-line .vx-forecast-head {
@@ -18829,7 +18829,7 @@ html[data-theme="light"] #players .vx-meta-line {
 }
 
 html[data-theme="light"] #players .vx-meta-stamp {
-  color: #64748B !important;
+  color: #334155 !important;
 }
 
 #players .vx-coverage.vx-coverage-inline {
@@ -19205,7 +19205,7 @@ html[data-theme="light"] #players .vx-person strong.vx-pname-row {
 }
 
 html[data-theme="light"] #players .vx-person small {
-  color: #475569 !important;
+  color: #334155 !important;
 }
 
 #players .vx-row-insights summary {
@@ -19320,7 +19320,7 @@ html[data-theme="light"] #players .vx-bottom {
 html[data-theme="light"] #vxInsightsModeBar .vx-ins-modebtn {
   background: linear-gradient(145deg, #FFFFFF 0%, #F1F5F9 100%);
   border-color: #CBD5E1;
-  color: #475569;
+  color: #334155;
 }
 
 html[data-theme="light"] #vxInsightsModeBar .vx-ins-modebtn:hover {
@@ -19413,7 +19413,7 @@ html[data-theme="light"] #players .vx-ins-row1 {
 }
 
 html[data-theme="light"] #players .vx-ins-entity {
-  color: #94A3B8 !important;
+  color: #334155 !important;
 }
 
 html[data-theme="light"] #players .vx-ins-entity:hover {
@@ -20648,7 +20648,7 @@ html[data-theme="light"] #vxForecastPanel .vx-fc-pname {
 }
 
 html[data-theme="light"] #vxForecastPanel .vx-fc-psub {
-  color: #475569;
+  color: #334155;
 }
 
 #vxForecastPanel .vx-fc-psub img {
@@ -20719,7 +20719,7 @@ html[data-theme="light"] #vxForecastPanel .vx-fc-tot {
 html[data-theme="light"] #vxForecastPanel .vx-fc-footer {
   background: #F8FAFC;
   border-top: 1px solid #E2E8F0;
-  color: #475569;
+  color: #334155;
 }
 
 #vxForecastPanel .vx-fc-footer select {
@@ -21612,7 +21612,7 @@ html[data-theme="light"] :is(
   #planner .tp-fdr-pill.vfdrUnknown
 ) {
   background: #E2E8F0 !important;
-  color: #475569 !important;
+  color: #334155 !important;
 }
 
 :is(.vortex-fdr.f1, .matrixCell.f1, .teamTable .matrixCell.f1, #teamMatrix .matrixCell.f1, #manualplan .mp-fx.f1) {
@@ -22267,7 +22267,7 @@ html[data-theme="light"] :is(
   #fixtureinsights :is(.rolling-grid, .date-grid) thead th
 ) {
   background: #F8FAFC !important;
-  color: #475569 !important;
+  color: #334155 !important;
   border-color: rgba(15, 23, 42, 0.09) !important;
   font-weight: 600 !important;
 }
@@ -22392,7 +22392,7 @@ html[data-theme="light"] :is(
     #fixtureinsights :is(.rolling-grid, .date-grid) thead th
   ) {
     background: #F8FAFC !important;
-    color: #475569 !important;
+    color: #334155 !important;
     border-color: rgba(15, 23, 42, 0.09) !important;
     font-weight: 600 !important;
   }
@@ -22543,7 +22543,7 @@ html[data-theme="light"] #teamMatrix tbody tr td:last-child b {
 }
 
 html[data-theme="light"] .vx-fdr-legend {
-  color: #475569 !important;
+  color: #334155 !important;
 }
 
 .vx-fdr-legend .vx-fdr-sw {
@@ -22872,7 +22872,7 @@ html[data-theme="dark"] {
     --vx-surface-alt: #F0F3F8;
     --vx-border: #DCE3EE;
     --vx-text: #10182B;
-    --vx-text-secondary: #52617A;
+    --vx-text-secondary: #334155;
     --vx-accent-gold: #8A6116;
     --vx-accent-gold-ink: #FFFFFF;
     --vx-accent-gold-soft: rgba(138, 97, 22, 0.10);
@@ -22908,7 +22908,7 @@ html[data-theme="light"] {
   --vx-surface-alt: #F0F3F8;
   --vx-border: #DCE3EE;
   --vx-text: #10182B;
-  --vx-text-secondary: #52617A;
+  --vx-text-secondary: #334155;
   --vx-accent-gold: #8A6116;
   --vx-accent-gold-ink: #FFFFFF;
   --vx-accent-gold-soft: rgba(138, 97, 22, 0.10);
@@ -23771,7 +23771,7 @@ html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch #pitch
 }
 
 html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch #pitchManager::placeholder {
-  color: #64748B !important;
+  color: #334155 !important;
 }
 
 #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxManagerEnterBtn {
@@ -24626,7 +24626,7 @@ html[data-theme="dark"] {
     --vx-surface-alt: #F0F3F8;
     --vx-border: #DCE3EE;
     --vx-text: #10182B;
-    --vx-text-secondary: #52617A;
+    --vx-text-secondary: #334155;
     --vx-accent-gold: #8A6116;
     --vx-accent-gold-ink: #FFFFFF;
     --vx-accent-gold-soft: rgba(138, 97, 22, 0.10);
@@ -24645,8 +24645,8 @@ html[data-theme="dark"] {
     --ds-border-control: #C8D3E4;
     --ds-border-focus: #8A6116;
     --ds-text: #10182B;
-    --ds-text-muted: #52617A;
-    --ds-text-subtle: #64748B;
+    --ds-text-muted: #334155;
+    --ds-text-subtle: #334155;
     --ds-gold: #8A6116;
     --ds-gold-soft: rgba(138, 97, 22, 0.10);
     --ds-cta-bg: #8A6116;
@@ -24658,7 +24658,7 @@ html[data-theme="dark"] {
     --panel2: #F0F3F8;
     --line: #DCE3EE;
     --text: #10182B;
-    --muted: #52617A;
+    --muted: #334155;
     --vx-control: #F0F3F8;
     --vx-control-edge: #DCE3EE;
     --vx-accent: #8A6116;
@@ -24671,7 +24671,7 @@ html[data-theme="light"] {
   --vx-surface-alt: #F0F3F8;
   --vx-border: #DCE3EE;
   --vx-text: #10182B;
-  --vx-text-secondary: #52617A;
+  --vx-text-secondary: #334155;
   --vx-accent-gold: #8A6116;
   --vx-accent-gold-ink: #FFFFFF;
   --vx-accent-gold-soft: rgba(138, 97, 22, 0.10);
@@ -24690,8 +24690,8 @@ html[data-theme="light"] {
   --ds-border-control: #C8D3E4;
   --ds-border-focus: #8A6116;
   --ds-text: #10182B;
-  --ds-text-muted: #52617A;
-  --ds-text-subtle: #64748B;
+  --ds-text-muted: #334155;
+  --ds-text-subtle: #334155;
   --ds-gold: #8A6116;
   --ds-gold-soft: rgba(138, 97, 22, 0.10);
   --ds-cta-bg: #8A6116;
@@ -24703,7 +24703,7 @@ html[data-theme="light"] {
   --panel2: #F0F3F8;
   --line: #DCE3EE;
   --text: #10182B;
-  --muted: #52617A;
+  --muted: #334155;
   --vx-control: #F0F3F8;
   --vx-control-edge: #DCE3EE;
   --vx-accent: #8A6116;
