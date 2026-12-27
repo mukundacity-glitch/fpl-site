@@ -2705,29 +2705,29 @@ function rvOpenSeasonModal(id){
  if(!dlg){
   dlg=document.createElement('dialog');
   dlg.id='rvSeasonDlg';
+  dlg.className='rv-dialog';
   dlg.addEventListener('click',e=>{if(e.target===dlg)dlg.close()});
   document.body.appendChild(dlg);
+ }else if(!dlg.classList.contains('rv-dialog')){
+  dlg.classList.add('rv-dialog');
  }
  const past=Array.isArray(d.past)?[...d.past].reverse():[];
  const count=past.length;
  const mgr=d.manager||('ID '+d.id);
  const rowsHtml=count
-  ?'<table class="rv-season-tbl"><thead><tr><th>Season</th><th>Total Points</th><th>Rank</th></tr></thead><tbody>'+
-    past.map(r=>'<tr><td>'+esc(r.season||'—')+'</td><td>'+rvNum(r.points)+'</td><td>'+rvNum(r.rank)+'</td></tr>').join('')+
+  ?'<table class="rv-season-tbl"><colgroup><col style="width:34%"><col style="width:33%"><col style="width:33%"></colgroup><thead><tr><th>Season</th><th>Total Points</th><th>Rank</th></tr></thead><tbody>'+
+    past.map(r=>'<tr><td>'+esc(r.season||r.season_name||'—')+'</td><td>'+rvNum(r.points??r.total_points)+'</td><td>'+rvNum(r.rank)+'</td></tr>').join('')+
     '</tbody></table>'
   :'<p class="rv-season-empty">No previous completed seasons recorded.</p>';
  dlg.innerHTML='<div class="rv-season-head">'+
-   '<div class="rv-season-head-txt"><strong>'+esc(mgr)+'</strong><small>'+count+' completed season'+(count===1?'':'s')+'</small></div>'+
+   '<div class="rv-season-head-txt"><strong>'+esc(mgr)+'</strong><small>'+count+' completed season'+(count===1?'':'s')+' · Season History</small></div>'+
    '<button type="button" class="rv-season-close" aria-label="Close season history" onclick="this.closest(\'dialog\').close()">×</button>'+
   '</div>'+
   '<div class="rv-season-body">'+rowsHtml+'</div>';
  if(!dlg.open)dlg.showModal();
 }
 function rvSocialFooterHtml(){
- if(!rvFxC())return '';
- const iconsHtml=(typeof homeSocial==='function'?homeSocial():'');
- if(!iconsHtml)return '';
- return '<footer class="rv-fc-social-foot" aria-label="FPL VORTEX social links"><span class="rv-fc-social-lbl">Follow FPL VORTEX</span><div class="rv-fc-social-icons">'+iconsHtml+'</div></footer>';
+ return '';
 }
 
 function rvDraw(){

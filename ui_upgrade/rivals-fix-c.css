@@ -547,28 +547,36 @@ html[data-theme="dark"] #rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-se
 
 /* --------------------------------------------------------------------------
    6. COMPACT RECTANGULAR "SEASON" HISTORY POPUP TABLE (Dark + Light mode)
+      Overrides global `table { min-width: 690px }` so all 3 columns show!
    -------------------------------------------------------------------------- */
-#rvSeasonDlg {
-  width: min(360px, calc(100vw - 24px)) !important;
-  max-width: 380px !important;
+#rvSeasonDlg,
+#rvSeasonDlg.rv-dialog {
+  width: min(390px, calc(100vw - 24px)) !important;
+  max-width: 400px !important;
+  min-width: 0 !important;
   padding: 0 !important;
   margin: auto !important;
-  border-radius: 10px !important;
-  border: 1px solid var(--rv-fc-box-bd) !important;
-  background: var(--rv-surface) !important;
-  color: var(--rv-text) !important;
-  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.42) !important;
+  border-radius: 12px !important;
+  border: 1px solid rgba(125, 211, 252, 0.28) !important;
+  background: var(--rv-surface, #121A2E) !important;
+  color: var(--rv-text, #F2F5FA) !important;
+  box-shadow: 0 20px 50px rgba(2, 6, 23, 0.56) !important;
   overflow: hidden !important;
-  font-family: var(--rv-font) !important;
+  box-sizing: border-box !important;
+  font-family: var(--rv-font, 'Inter', system-ui, sans-serif) !important;
 }
 
-html[data-theme="light"] #rvSeasonDlg {
-  box-shadow: 0 16px 38px rgba(15, 23, 42, 0.22) !important;
+html[data-theme="light"] #rvSeasonDlg,
+html[data-theme="light"] #rvSeasonDlg.rv-dialog {
+  border-color: rgba(99, 102, 241, 0.22) !important;
+  background: var(--rv-surface, #FFFFFF) !important;
+  color: var(--rv-text, #0F172A) !important;
+  box-shadow: 0 18px 42px rgba(15, 23, 42, 0.18) !important;
 }
 
 #rvSeasonDlg::backdrop {
-  background: rgba(6, 10, 20, 0.56) !important;
-  backdrop-filter: blur(2px) !important;
+  background: rgba(6, 10, 20, 0.58) !important;
+  backdrop-filter: blur(3px) !important;
 }
 
 #rvSeasonDlg .rv-season-head {
@@ -576,34 +584,58 @@ html[data-theme="light"] #rvSeasonDlg {
   align-items: center !important;
   justify-content: space-between !important;
   gap: 10px !important;
-  padding: 9px 12px !important;
-  background: var(--rv-fc-banner-bg) !important;
-  border-bottom: 1px solid var(--rv-fc-box-bd) !important;
-  color: var(--rv-header-strip-fg) !important;
+  padding: 10px 13px !important;
+  background: linear-gradient(135deg, #17233E 0%, #1E2E54 55%, #133144 100%) !important;
+  border-bottom: 1px solid rgba(125, 211, 252, 0.2) !important;
+}
+
+html[data-theme="light"] #rvSeasonDlg .rv-season-head {
+  background: linear-gradient(135deg, #ECFDF5 0%, #F0F9FF 52%, #F5F3FF 100%) !important;
+  border-bottom: 1px solid rgba(99, 102, 241, 0.16) !important;
 }
 
 #rvSeasonDlg .rv-season-head-txt {
   min-width: 0 !important;
   display: flex !important;
   flex-direction: column !important;
-  gap: 1px !important;
+  gap: 2px !important;
 }
 
 #rvSeasonDlg .rv-season-head-txt strong {
-  font-size: 13.5px !important;
-  font-weight: 800 !important;
+  font-size: 14.5px !important;
+  font-weight: 850 !important;
   line-height: 1.2 !important;
-  color: inherit !important;
+  letter-spacing: 0.01em !important;
+  background: linear-gradient(90deg, #6EE7B7 0%, #7DD3FC 55%, #C4B5FD 100%) !important;
+  -webkit-background-clip: text !important;
+  background-clip: text !important;
+  color: transparent !important;
+  -webkit-text-fill-color: transparent !important;
   white-space: nowrap !important;
   overflow: hidden !important;
   text-overflow: ellipsis !important;
 }
 
+html[data-theme="light"] #rvSeasonDlg .rv-season-head-txt strong {
+  background: linear-gradient(90deg, #047857 0%, #0284C7 55%, #6D28D9 100%) !important;
+  -webkit-background-clip: text !important;
+  background-clip: text !important;
+  color: transparent !important;
+  -webkit-text-fill-color: transparent !important;
+}
+
 #rvSeasonDlg .rv-season-head-txt small {
-  font-size: 10.5px !important;
-  font-weight: 600 !important;
+  font-size: 11px !important;
+  font-weight: 650 !important;
   line-height: 1.15 !important;
-  color: var(--rv-header-strip-muted) !important;
+  letter-spacing: 0.02em !important;
+  color: #B8CEF0 !important;
+  -webkit-text-fill-color: #B8CEF0 !important;
+}
+
+html[data-theme="light"] #rvSeasonDlg .rv-season-head-txt small {
+  color: #4F5E78 !important;
+  -webkit-text-fill-color: #4F5E78 !important;
 }
 
 #rvSeasonDlg .rv-season-close {
@@ -611,13 +643,16 @@ html[data-theme="light"] #rvSeasonDlg {
   appearance: none !important;
   width: 26px !important;
   height: 26px !important;
+  min-width: 26px !important;
+  min-height: 26px !important;
   flex: 0 0 26px !important;
   display: grid !important;
   place-items: center !important;
-  border-radius: 6px !important;
+  border-radius: 7px !important;
   border: 1px solid rgba(255, 255, 255, 0.22) !important;
-  background: rgba(255, 255, 255, 0.08) !important;
-  color: var(--rv-header-strip-fg) !important;
+  background: rgba(255, 255, 255, 0.09) !important;
+  color: #E2E8F0 !important;
+  -webkit-text-fill-color: #E2E8F0 !important;
   font-size: 17px !important;
   font-weight: 700 !important;
   line-height: 1 !important;
@@ -626,56 +661,144 @@ html[data-theme="light"] #rvSeasonDlg {
 }
 
 #rvSeasonDlg .rv-season-close:hover {
-  background: rgba(255, 255, 255, 0.18) !important;
+  background: rgba(244, 63, 94, 0.85) !important;
+  border-color: rgba(244, 63, 94, 0.9) !important;
+  color: #FFFFFF !important;
+  -webkit-text-fill-color: #FFFFFF !important;
+}
+
+html[data-theme="light"] #rvSeasonDlg .rv-season-close {
+  border-color: rgba(71, 85, 105, 0.22) !important;
+  background: rgba(255, 255, 255, 0.82) !important;
+  color: #334155 !important;
+  -webkit-text-fill-color: #334155 !important;
+}
+
+html[data-theme="light"] #rvSeasonDlg .rv-season-close:hover {
+  background: #E11D48 !important;
+  border-color: #E11D48 !important;
+  color: #FFFFFF !important;
+  -webkit-text-fill-color: #FFFFFF !important;
 }
 
 #rvSeasonDlg .rv-season-body {
   padding: 0 !important;
   max-height: 60vh !important;
   overflow-y: auto !important;
+  overflow-x: hidden !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
 }
 
 #rvSeasonDlg .rv-season-tbl {
+  display: table !important;
   width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  table-layout: fixed !important;
   border-collapse: collapse !important;
   font-variant-numeric: tabular-nums !important;
+  margin: 0 !important;
+}
+
+#rvSeasonDlg .rv-season-tbl thead {
+  display: table-header-group !important;
+}
+
+#rvSeasonDlg .rv-season-tbl tbody {
+  display: table-row-group !important;
+}
+
+#rvSeasonDlg .rv-season-tbl tr {
+  display: table-row !important;
+  height: auto !important;
+  min-height: 0 !important;
 }
 
 #rvSeasonDlg .rv-season-tbl thead th {
+  display: table-cell !important;
+  visibility: visible !important;
+  opacity: 1 !important;
   position: sticky !important;
   top: 0 !important;
-  background: var(--rv-elev) !important;
-  color: var(--rv-muted) !important;
+  min-width: 0 !important;
+  background: var(--rv-elev, #18223A) !important;
+  color: var(--rv-muted, #9AA8C0) !important;
+  -webkit-text-fill-color: var(--rv-muted, #9AA8C0) !important;
   font-size: 10.5px !important;
   font-weight: 800 !important;
   letter-spacing: 0.03em !important;
   text-transform: uppercase !important;
-  padding: 6px 12px !important;
-  border-bottom: 1px solid var(--rv-border) !important;
+  padding: 6.5px 11px !important;
+  border-bottom: 1px solid var(--rv-border, rgba(255, 255, 255, 0.1)) !important;
+  text-align: right !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  box-sizing: border-box !important;
+}
+
+html[data-theme="light"] #rvSeasonDlg .rv-season-tbl thead th {
+  background: #F1F5F9 !important;
+  color: #475569 !important;
+  -webkit-text-fill-color: #475569 !important;
+  border-bottom-color: #E2E8F0 !important;
+}
+
+#rvSeasonDlg .rv-season-tbl thead th:nth-child(1),
+#rvSeasonDlg .rv-season-tbl tbody td:nth-child(1) {
+  width: 34% !important;
+  text-align: left !important;
+}
+
+#rvSeasonDlg .rv-season-tbl thead th:nth-child(2),
+#rvSeasonDlg .rv-season-tbl tbody td:nth-child(2) {
+  width: 33% !important;
   text-align: right !important;
 }
 
-#rvSeasonDlg .rv-season-tbl thead th:first-child {
-  text-align: left !important;
+#rvSeasonDlg .rv-season-tbl thead th:nth-child(3),
+#rvSeasonDlg .rv-season-tbl tbody td:nth-child(3) {
+  width: 33% !important;
+  text-align: right !important;
 }
 
 #rvSeasonDlg .rv-season-tbl tbody td {
-  padding: 5.5px 12px !important;
+  display: table-cell !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  position: static !important;
+  min-width: 0 !important;
+  padding: 5.5px 11px !important;
   font-size: 12.5px !important;
   font-weight: 650 !important;
   line-height: 1.2 !important;
-  color: var(--rv-text) !important;
-  border-bottom: 1px solid var(--rv-border) !important;
-  text-align: right !important;
+  color: var(--rv-text, #F2F5FA) !important;
+  -webkit-text-fill-color: var(--rv-text, #F2F5FA) !important;
+  border-bottom: 1px solid var(--rv-border, rgba(255, 255, 255, 0.08)) !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  box-sizing: border-box !important;
+  background: transparent !important;
+}
+
+html[data-theme="light"] #rvSeasonDlg .rv-season-tbl tbody td {
+  color: #0F172A !important;
+  -webkit-text-fill-color: #0F172A !important;
+  border-bottom-color: #E2E8F0 !important;
 }
 
 #rvSeasonDlg .rv-season-tbl tbody td:first-child {
-  text-align: left !important;
   font-weight: 750 !important;
 }
 
 #rvSeasonDlg .rv-season-tbl tbody tr:nth-child(even) td {
-  background: var(--rv-fc-row-alt) !important;
+  background: var(--rv-fc-row-alt, rgba(255, 255, 255, 0.03)) !important;
+}
+
+html[data-theme="light"] #rvSeasonDlg .rv-season-tbl tbody tr:nth-child(even) td {
+  background: #F8FAFC !important;
 }
 
 #rvSeasonDlg .rv-season-tbl tbody tr:last-child td {
@@ -687,98 +810,79 @@ html[data-theme="light"] #rvSeasonDlg {
   padding: 16px 12px !important;
   text-align: center !important;
   font-size: 12.5px !important;
-  color: var(--rv-muted) !important;
+  color: var(--rv-muted, #94A3B8) !important;
 }
 
 /* --------------------------------------------------------------------------
-   7. BOTTOM SOCIAL MEDIA LOGOS BAR (Rival Tracker footer only)
+   7. SINGLE BOTTOM SOCIAL BAR WITH ARTISTIC "Follow FPL Vortex"
+      Strictly active ONLY on Rival Tracker (#rivals.active).
+      Duplicate .rv-fc-social-foot below Next-GW Move Analysis is removed.
    -------------------------------------------------------------------------- */
 #rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-fc-social-foot {
+  display: none !important;
+}
+
+body:has(#rivals.active) #vxCommunityStrip {
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
   flex-wrap: wrap !important;
-  gap: 10px 14px !important;
-  margin: 10px 0 6px !important;
-  padding: 8px 14px !important;
-  background: var(--rv-fc-box-bg) !important;
-  border: 1px solid var(--rv-fc-box-bd) !important;
-  border-radius: var(--rv-r-card) !important;
+  gap: 8px 12px !important;
+  margin: 8px 0 6px !important;
+  padding: 7px 14px !important;
+  background: color-mix(in srgb, var(--panel, #121A2E) 76%, var(--bg, #0B1020)) !important;
+  border: 1px solid rgba(125, 211, 252, 0.16) !important;
+  border-radius: 11px !important;
 }
 
-#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-fc-social-lbl {
-  font-family: var(--rv-font) !important;
-  font-size: 11px !important;
-  font-weight: 700 !important;
-  letter-spacing: 0.05em !important;
-  text-transform: uppercase !important;
-  color: var(--rv-muted) !important;
-  margin-right: 4px !important;
+html[data-theme="light"] body:has(#rivals.active) #vxCommunityStrip {
+  background: color-mix(in srgb, #EEF2FA 56%, #FFFFFF) !important;
+  border-color: #E1E6F0 !important;
 }
 
-#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-fc-social-icons {
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  gap: 8px !important;
-  flex-wrap: wrap !important;
+body:has(#rivals.active) #vxCommunityStrip::before {
+  content: "Follow FPL Vortex" !important;
+  font-family: 'Inter', system-ui, -apple-system, sans-serif !important;
+  font-size: 13.5px !important;
+  font-weight: 850 !important;
+  font-style: italic !important;
+  letter-spacing: 0.03em !important;
+  line-height: 1.2 !important;
+  padding-right: 4px !important;
+  background: linear-gradient(90deg, #5EEAD4 0%, #38BDF8 48%, #C084FC 100%) !important;
+  -webkit-background-clip: text !important;
+  background-clip: text !important;
+  color: transparent !important;
+  -webkit-text-fill-color: transparent !important;
+  filter: drop-shadow(0 1px 6px rgba(56, 189, 248, 0.22)) !important;
+  white-space: nowrap !important;
 }
 
-#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-fc-social-foot .socBtn {
-  padding: 0 !important;
-  min-height: 0 !important;
+html[data-theme="light"] body:has(#rivals.active) #vxCommunityStrip::before {
+  background: linear-gradient(90deg, #059669 0%, #0284C7 48%, #7C3AED 100%) !important;
+  -webkit-background-clip: text !important;
+  background-clip: text !important;
+  color: transparent !important;
+  -webkit-text-fill-color: transparent !important;
+  filter: drop-shadow(0 1px 2px rgba(2, 132, 199, 0.12)) !important;
+}
+
+body:has(#rivals.active) #vxCommunityStrip .socBtn {
   width: 34px !important;
   height: 34px !important;
   flex: 0 0 34px !important;
-  display: grid !important;
-  place-items: center !important;
-  border: 1px solid var(--rv-fc-box-bd) !important;
   border-radius: 9px !important;
-  background: transparent !important;
-  box-shadow: none !important;
-  text-decoration: none !important;
-  transition: transform 150ms ease, border-color 150ms ease !important;
 }
 
-#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-fc-social-foot .socBtn:hover {
-  transform: translateY(-1px) !important;
-  border-color: var(--rv-accent-secondary) !important;
+body:has(#rivals.active) #vxCommunityStrip .socIc {
+  width: 34px !important;
+  height: 34px !important;
+  border-radius: 9px !important;
 }
 
-#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-fc-social-foot .socIc {
-  width: 32px !important;
-  height: 32px !important;
-  border-radius: 8px !important;
-  display: grid !important;
-  place-items: center !important;
-  box-shadow: none !important;
-}
-
-#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-fc-social-foot .socIc svg {
-  width: 18px !important;
-  height: 18px !important;
-  fill: #FFFFFF !important;
-}
-
-#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-fc-social-foot .socBtn.x .socIc,
-#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-fc-social-foot .socBtn.tiktok .socIc {
-  background: #111827 !important;
-}
-
-html[data-theme="light"] #rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-fc-social-foot .socIc svg {
-  fill: #FFFFFF !important;
-}
-
-html[data-theme="light"] #rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-fc-social-foot .socBtn.youtube .socIc {
-  background: linear-gradient(145deg, #ff2a2a, #c4001d) !important;
-}
-
-html[data-theme="light"] #rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-fc-social-foot .socBtn.discord .socIc {
-  background: linear-gradient(145deg, #6d7dff, #4752c4) !important;
-}
-
-html[data-theme="light"] #rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-fc-social-foot .socBtn.telegram .socIc {
-  background: linear-gradient(145deg, #37b6f0, #1c8cc9) !important;
+body:has(#rivals.active) #vxCommunityStrip .socIc svg {
+  width: 19px !important;
+  height: 19px !important;
 }
 
 /* --------------------------------------------------------------------------
