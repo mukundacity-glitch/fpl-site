@@ -1,0 +1,186 @@
+/* ==========================================================================
+   FPL VORTEX — RIVAL TRACKER "FIX B" (ISOLATED & INSTANT-REVERT)
+   Scope: ONLY #rivals .rv-watch-table rows.
+   - Flag & optional YOU tag placed inline BEFORE manager name on same line
+   - Manager name font size UNCHANGED
+   - Larger chip logos & data/number sizes WITHOUT increasing row height
+   - Zero edits to any other Rival Tracker section or any other page
+
+   INSTANT REVERT:
+   Say "revert B" — sets RIVALS_FIX_B_ENABLED = False in vortex_web.py and
+   restarts.
+   ========================================================================== */
+
+/* 1. Put flag (and YOU badge) inline in front of manager name on SAME line */
+#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table .rv-mgr-cell {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 5px !important;
+  min-width: 0 !important;
+  flex-wrap: nowrap !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table .rv-mgr-stack {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  flex-wrap: nowrap !important;
+  gap: 6px !important;
+  min-width: 0 !important;
+  flex: 1 1 auto !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table .rv-mgr-top {
+  display: inline-flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  flex-wrap: nowrap !important;
+  gap: 4px !important;
+  flex: 0 0 auto !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table .rv-flag {
+  width: 20px !important;
+  height: 14px !important;
+  flex-shrink: 0 !important;
+  display: block !important;
+}
+
+/* Keep manager name font size UNCHANGED — only inline alignment & truncation */
+#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table .rv-mgr-btn {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  line-height: 1.2 !important;
+}
+
+/* 2. Balanced column widths (sum = 100%) for inline name + larger chips/numbers */
+#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table thead th:nth-child(1) { width: 19% !important; }
+#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table thead th:nth-child(2) { width: 14.5% !important; }
+#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table thead th:nth-child(3) { width: 5.5% !important; }
+#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table thead th:nth-child(4) { width: 8.5% !important; }
+#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table thead th:nth-child(5) { width: 7.5% !important; }
+#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table thead th:nth-child(6) { width: 6% !important; }
+#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table thead th:nth-child(7) { width: 14% !important; }
+#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table thead th:nth-child(8) { width: 10.5% !important; }
+#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table thead th:nth-child(9) { width: 8% !important; }
+#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table thead th:nth-child(10) { width: 6.5% !important; }
+
+/* Tight vertical padding so row height does NOT increase */
+#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table tbody td {
+  padding: 3px 3px !important;
+  line-height: 1.15 !important;
+  vertical-align: middle !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table tbody td:first-child {
+  padding-left: 8px !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table tbody td:last-child {
+  padding-right: 6px !important;
+}
+
+/* 3. Enlarged chip logos inside existing row height */
+#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table .rv-chip-pills {
+  gap: 3px !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table .rv-chip-pill {
+  width: 30px !important;
+  min-width: 30px !important;
+  height: 32px !important;
+  padding: 1px !important;
+  gap: 1px !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table .rv-chip-img {
+  width: 21px !important;
+  height: 21px !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table .rv-chip-sub {
+  font-size: 7px !important;
+  line-height: 1 !important;
+}
+
+/* 4. Larger numbers & data text across columns 3–9 (row height unchanged) */
+#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table tbody td:nth-child(3) strong {
+  font-size: 16px !important;
+  font-weight: 800 !important;
+  line-height: 1.15 !important;
+  font-variant-numeric: tabular-nums !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table .rv-rank-cell {
+  line-height: 1.08 !important;
+  gap: 0 !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table .rv-rank-main {
+  font-size: 14.5px !important;
+  font-weight: 800 !important;
+  line-height: 1.1 !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table .rv-rank-delta {
+  font-size: 11.5px !important;
+  font-weight: 700 !important;
+  line-height: 1.1 !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table .rv-total-cell {
+  font-size: 15px !important;
+  font-weight: 800 !important;
+  line-height: 1.15 !important;
+  gap: 4px !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table .rv-diff-cell {
+  font-size: 14.5px !important;
+  font-weight: 800 !important;
+  line-height: 1.15 !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table .rv-diff-cell .rv-you-tag {
+  font-size: 11px !important;
+  padding: 2px 6px !important;
+  line-height: 1.1 !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table :is(.rv-tr-list, .rv-tr-item, .rv-tr-out, .rv-tr-in, .rv-tr-none) {
+  font-size: 13px !important;
+  line-height: 1.15 !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table .rv-cap-cell {
+  font-size: 14px !important;
+  font-weight: 700 !important;
+  line-height: 1.15 !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table .rv-cap-cell small {
+  font-size: 14px !important;
+  font-weight: 800 !important;
+  margin-left: 4px !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table .rv-ip-wrap {
+  font-size: 13.5px !important;
+  padding: 2px 6px !important;
+  line-height: 1.15 !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table .rv-ip-btn {
+  font-size: 14px !important;
+  padding: 0 2px !important;
+  line-height: 1.15 !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table :is(.rv-ip-sep, .rv-ip-den) {
+  font-size: 12px !important;
+  line-height: 1.15 !important;
+}
