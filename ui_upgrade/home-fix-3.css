@@ -1,0 +1,24 @@
+/* ==========================================================================
+   FPL VORTEX — HOME TAB "FIX 3" (SPOTLIGHT FIXTURE CELL LOGO + OPP[H/A] ONLY)
+   Scope: ONLY #vxHomeSpotlight .vxSpotStats Fixture tile.
+   Zero other changes anywhere.
+
+   INSTANT REVERT:
+   Set HOME_FIX_3_ENABLED = False in vortex_web.py and restart.
+   ========================================================================== */
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxSpotStats > div:nth-child(1) b.vxSpotFx,
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxSpotStats > div:nth-child(1) b.vxSpotFx {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  white-space: nowrap !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxSpotFxLogo {
+  width: 18px !important;
+  height: 18px !important;
+  object-fit: contain !important;
+  flex: 0 0 auto !important;
+  display: block !important;
+}

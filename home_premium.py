@@ -1062,7 +1062,30 @@ function vxRenderSpotlight(){
  vxSpotPlayerId=+p.id;
  const role=+p.id===+cap?'C':+p.id===+vice?'V':'';
  const fx=sharedFixtureWeek(p,gw)?.fixtures?.[0];
- const fxLabel=fx?fx.opp_short+' ('+(fx.home?'H':'A')+')':(playerFixture(p)||'—');
+ let fxLabel=fx?fx.opp_short+' ('+(fx.home?'H':'A')+')':(playerFixture(p)||'—');
+ let fxHtml=esc(fxLabel);
+ if(window.VX_HOME_FIX_3){
+  let oppShort='';
+  if(fx&&fx.opp_short){
+   oppShort=String(fx.opp_short).trim().toUpperCase();
+   fxLabel=oppShort+'['+(fx.home?'H':'A')+']';
+  }else if(fxLabel&&fxLabel!=='—'){
+   const m=String(fxLabel).trim().match(/^([A-Za-z]{2,4})\s*\(?([HAha])\)?$/);
+   if(m){oppShort=m[1].toUpperCase();fxLabel=oppShort+'['+m[2].toUpperCase()+']';}
+  }
+  let fxLogo='';
+  if(oppShort){
+   const ct=(state.catalog?.teams||[]).find(x=>String(x.short_name||'').toUpperCase()===oppShort);
+   const bt=(Array.isArray(HOME.data?.teams)?HOME.data.teams.find(x=>String(x.short_name||'').toUpperCase()===oppShort):null);
+   const urls=(ct?.badge_urls?.length?[...ct.badge_urls]:[]);
+   if(bt?.code)urls.push('/crest/'+encodeURIComponent(bt.code)+'.png');
+   if(urls.length){
+    const chain=urls.map(u=>"'"+String(u).replaceAll("'","%27")+"'").join(',');
+    fxLogo='<img class="vxSpotFxLogo" src="'+esc(urls[0])+'" alt="'+esc(oppShort)+' logo" onerror="imgFallback(this,['+chain+'],\''+esc(oppShort)+'\',1)">';
+   }
+  }
+  fxHtml=fxLogo+'<span>'+esc(fxLabel)+'</span>';
+ }
  const ownVal=p.selected_by_percent!=null&&p.selected_by_percent!==''?Number(p.selected_by_percent).toFixed(1)+'%':'—';
  const li=!past&&gw===Number(state.gw)?liveInfo(p):null;
  const ptsLbl=past||li&&state.liveStarted?'Pts':'xPts';
@@ -1091,7 +1114,7 @@ function vxRenderSpotlight(){
    extraStats='<div class="vxSpotExtra"><small>xG/90</small><b>'+esc(fmtDec(xg90))+'</b></div><div class="vxSpotExtra"><small>xA/90</small><b>'+esc(fmtDec(xa90))+'</b></div>';
   }
  }
- root.innerHTML='<div class="vxSpotStage"><div class="vxSpotNav"><button type="button" class="vxSpotStep" onclick="vxStudioStepSpot(-1)" aria-label="Previous player">‹</button><button type="button" class="vxSpotStep" onclick="vxStudioStepSpot(1)" aria-label="Next player">›</button></div><span class="vxSpotPos">'+esc(p.position||'MID')+'</span><button type="button" class="vxSpotImgBtn" onclick="vxHomeOpenProfile('+Number(p.id)+',this)" aria-label="Open player profile">'+imgTag(p,'vxSpotPhoto')+'</button><span class="vxSpotBadge">'+badgeTag(p)+'</span></div><div class="vxSpotBody"><button type="button" class="vxSpotName" onclick="vxHomeOpenProfile('+Number(p.id)+',this)"><span>'+stInline+esc(p.name||'Player')+'</span>'+(role?'<b class="vxSpotRole">'+role+'</b>':'')+'</button><div class="vxSpotStats"><div><small>Fixture</small><b>'+esc(fxLabel)+'</b></div><div><small>Price</small><b>'+esc(p.price_tenths?money(p.price_tenths):'—')+'</b></div><div><small>Picked</small><b>'+esc(ownVal)+'</b></div><div><small>'+ptsLbl+'</small><b>'+esc(ptsVal)+'</b></div>'+extraStats+'</div></div>';
+ root.innerHTML='<div class="vxSpotStage"><div class="vxSpotNav"><button type="button" class="vxSpotStep" onclick="vxStudioStepSpot(-1)" aria-label="Previous player">‹</button><button type="button" class="vxSpotStep" onclick="vxStudioStepSpot(1)" aria-label="Next player">›</button></div><span class="vxSpotPos">'+esc(p.position||'MID')+'</span><button type="button" class="vxSpotImgBtn" onclick="vxHomeOpenProfile('+Number(p.id)+',this)" aria-label="Open player profile">'+imgTag(p,'vxSpotPhoto')+'</button><span class="vxSpotBadge">'+badgeTag(p)+'</span></div><div class="vxSpotBody"><button type="button" class="vxSpotName" onclick="vxHomeOpenProfile('+Number(p.id)+',this)"><span>'+stInline+esc(p.name||'Player')+'</span>'+(role?'<b class="vxSpotRole">'+role+'</b>':'')+'</button><div class="vxSpotStats"><div><small>Fixture</small><b'+(window.VX_HOME_FIX_3?' class="vxSpotFx"':'')+'>'+fxHtml+'</b></div><div><small>Price</small><b>'+esc(p.price_tenths?money(p.price_tenths):'—')+'</b></div><div><small>Picked</small><b>'+esc(ownVal)+'</b></div><div><small>'+ptsLbl+'</small><b>'+esc(ptsVal)+'</b></div>'+extraStats+'</div></div>';
 }
 let vxStudioMatrixWait=false;
 function vxRenderNextFive(){
