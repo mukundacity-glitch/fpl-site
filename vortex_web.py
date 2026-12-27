@@ -36,6 +36,9 @@ from pathlib import Path
 # Fast-revert toggle for the isolated Home tab (#pitch) redesign stylesheet.
 # Set to False (or delete ui_upgrade/home-redesign.css) to revert instantly.
 HOME_REDESIGN_ENABLED = True
+# Fast-revert toggle for Home tab "fix 1" (ui_upgrade/home-fix-1.css).
+# Set to False to revert fix 1 instantly without touching other tabs.
+HOME_FIX_1_ENABLED = True
 
 def _yt_feed_five(xml, cid):
     """Keep the five newest unique uploads from the configured channel."""
@@ -730,6 +733,8 @@ function insXp(p,n){return horizonXP(p,n)}
         '<link rel="stylesheet" href="/design-system.css?v=60">'
         + ('<link rel="stylesheet" href="/home-redesign.css?v=4">' if HOME_REDESIGN_ENABLED else '')
         + f'<script>window.VX_HOME_REDESIGN={"true" if HOME_REDESIGN_ENABLED else "false"};</script>'
+        + ('<link rel="stylesheet" href="/home-fix-1.css?v=1">' if HOME_FIX_1_ENABLED else '')
+        + f'<script>window.VX_HOME_FIX_1={"true" if HOME_FIX_1_ENABLED else "false"};</script>'
         '<script src="/enhancements.js?v=39" defer></script>'
         '<script src="/optimize_tab.js?v=11" defer></script>'
     )
@@ -966,6 +971,7 @@ def app(environ, start_response):
         _ui_map = {
             "/design-system.css": ("design-system.css", "text/css; charset=utf-8", "no-cache"),
             "/home-redesign.css": ("home-redesign.css", "text/css; charset=utf-8", "no-cache"),
+            "/home-fix-1.css": ("home-fix-1.css", "text/css; charset=utf-8", "no-cache"),
             "/enhancements.js": ("enhancements.js", "application/javascript; charset=utf-8", "no-cache"),
             "/optimize_tab.js": ("optimize_tab.js", "application/javascript; charset=utf-8", "no-cache"),
             "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json; charset=utf-8", "private, max-age=3600"),

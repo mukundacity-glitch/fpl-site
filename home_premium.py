@@ -1079,7 +1079,16 @@ function vxRenderSpotlight(){
   }else if(posKey==='DEF'||Number(bootEl.element_type)===2){
    extraStats='<div class="vxSpotExtra"><small>DEFCON</small><b>'+esc(fmtInt(bootEl.defensive_contribution))+'</b></div><div class="vxSpotExtra"><small>CS</small><b>'+esc(fmtInt(bootEl.clean_sheets))+'</b></div>';
   }else{
-   extraStats='<div class="vxSpotExtra"><small>xG/90</small><b>'+esc(fmtDec(bootEl.expected_goals_per_90))+'</b></div><div class="vxSpotExtra"><small>xA/90</small><b>'+esc(fmtDec(bootEl.expected_assists_per_90))+'</b></div>';
+   const per90=(direct,total)=>{
+    const d=Number(direct);
+    if(direct!=null&&direct!==''&&Number.isFinite(d))return d;
+    if(!window.VX_HOME_FIX_1)return null;
+    const t=Number(total),m=Number(bootEl.minutes);
+    return total!=null&&total!==''&&Number.isFinite(t)&&Number.isFinite(m)&&m>0?(t*90/m):null;
+   };
+   const xg90=per90(bootEl.expected_goals_per_90,bootEl.expected_goals);
+   const xa90=per90(bootEl.expected_assists_per_90,bootEl.expected_assists);
+   extraStats='<div class="vxSpotExtra"><small>xG/90</small><b>'+esc(fmtDec(xg90))+'</b></div><div class="vxSpotExtra"><small>xA/90</small><b>'+esc(fmtDec(xa90))+'</b></div>';
   }
  }
  root.innerHTML='<div class="vxSpotStage"><div class="vxSpotNav"><button type="button" class="vxSpotStep" onclick="vxStudioStepSpot(-1)" aria-label="Previous player">‹</button><button type="button" class="vxSpotStep" onclick="vxStudioStepSpot(1)" aria-label="Next player">›</button></div><span class="vxSpotPos">'+esc(p.position||'MID')+'</span><button type="button" class="vxSpotImgBtn" onclick="vxHomeOpenProfile('+Number(p.id)+',this)" aria-label="Open player profile">'+imgTag(p,'vxSpotPhoto')+'</button><span class="vxSpotBadge">'+badgeTag(p)+'</span></div><div class="vxSpotBody"><button type="button" class="vxSpotName" onclick="vxHomeOpenProfile('+Number(p.id)+',this)"><span>'+stInline+esc(p.name||'Player')+'</span>'+(role?'<b class="vxSpotRole">'+role+'</b>':'')+'</button><div class="vxSpotStats"><div><small>Fixture</small><b>'+esc(fxLabel)+'</b></div><div><small>Price</small><b>'+esc(p.price_tenths?money(p.price_tenths):'—')+'</b></div><div><small>Picked</small><b>'+esc(ownVal)+'</b></div><div><small>'+ptsLbl+'</small><b>'+esc(ptsVal)+'</b></div>'+extraStats+'</div></div>';

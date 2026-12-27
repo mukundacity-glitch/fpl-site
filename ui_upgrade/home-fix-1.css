@@ -1,0 +1,734 @@
+/* ==========================================================================
+   FPL VORTEX — HOME TAB "FIX 1" (ISOLATED & INSTANT-REVERT)
+   Scope: ONLY #pitch (Home tab) and slim top bar while #pitch.active.
+   Leaves Fixtures, Plan, Rival Tracker, Insights, Optimize, and all other
+   tabs 100% untouched.
+
+   INSTANT REVERT:
+   Set HOME_FIX_1_ENABLED = False in vortex_web.py and restart.
+   Zero edits made to design-system.css or home-redesign.css.
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   1. SHARED HOME FIX-1 TOKENS (Single Source of Truth)
+   -------------------------------------------------------------------------- */
+#pitch {
+  /* Dark Mode Palette (data-theme="dark") */
+  --hf1-bg: #0B1020;
+  --hf1-surface: #121A2E;
+  --hf1-surface-raised: #18223A;
+  --hf1-tint-info: rgba(34, 184, 240, 0.12);
+  --hf1-tint-info-bd: rgba(34, 184, 240, 0.28);
+  --hf1-tint-good: rgba(0, 224, 138, 0.12);
+  --hf1-tint-good-bd: rgba(0, 224, 138, 0.28);
+  --hf1-tint-bad: rgba(255, 77, 109, 0.12);
+  --hf1-tint-bad-bd: rgba(255, 77, 109, 0.28);
+  --hf1-header-strip: #18223A;
+  --hf1-header-strip-hover: #212E4C;
+  --hf1-header-strip-fg: #F2F5FA;
+  --hf1-header-strip-muted: #9AA8C0;
+  --hf1-header-strip-accent: #F5D28B;
+  --hf1-border: rgba(255, 255, 255, 0.08);
+  --hf1-border-strong: rgba(255, 255, 255, 0.16);
+  --hf1-text: #F2F5FA;
+  --hf1-text-muted: #8A94A8;
+  --hf1-accent: #00E08A;
+  --hf1-accent-ink: #062018;
+  --hf1-accent-secondary: #22B8F0;
+  --hf1-accent-secondary-ink: #081B29;
+  --hf1-warning: #F59E0B;
+  --hf1-warning-ink: #1C1200;
+  --hf1-danger: #FF4D6D;
+  --hf1-danger-ink: #FFFFFF;
+  --hf1-row-alt: rgba(255, 255, 255, 0.025);
+  --hf1-row-hover: rgba(34, 184, 240, 0.12);
+  --hf1-card-shadow: none;
+  --hf1-control-shadow: none;
+
+  /* Typography Scale (Inter + tabular numerals) */
+  --hf1-font: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --hf1-fs-page: 24px;
+  --hf1-fs-section: 18px;
+  --hf1-fs-sub: 14px;
+  --hf1-fs-body: 13px;
+  --hf1-fs-label: 11px;
+  --hf1-fs-kpi: 28px;
+
+  /* Spacing & Shape Scale (strict 4/8px multiples) */
+  --hf1-sp-1: 4px;
+  --hf1-sp-2: 8px;
+  --hf1-sp-3: 12px;
+  --hf1-sp-4: 16px;
+  --hf1-sp-5: 20px;
+  --hf1-sp-6: 24px;
+  --hf1-r-card: 12px;
+  --hf1-r-ctl: 8px;
+  --hf1-r-chip: 6px;
+  --hf1-ease: 150ms ease;
+
+  /* Fixed 5-Step FDR Scale (WCAG AA in BOTH themes) */
+  --hf1-fdr-1-bg: #00B86B;
+  --hf1-fdr-1-fg: #062018;
+  --hf1-fdr-2-bg: #36D399;
+  --hf1-fdr-2-fg: #062018;
+  --hf1-fdr-3-bg: #64748B;
+  --hf1-fdr-3-fg: #FFFFFF;
+  --hf1-fdr-4-bg: #F59E0B;
+  --hf1-fdr-4-fg: #1C1200;
+  --hf1-fdr-5-bg: #E11D48;
+  --hf1-fdr-5-fg: #FFFFFF;
+
+  /* Neutral Pitch Portrait Backdrop (non-clashing with green turf) */
+  --hf1-portrait-bg: #1E293B;
+  --hf1-portrait-bg-alt: #243146;
+
+  font-family: var(--hf1-font);
+  color: var(--hf1-text);
+}
+
+html[data-theme="light"] #pitch {
+  --hf1-bg: #F4F6FB;
+  --hf1-surface: #FFFFFF;
+  --hf1-surface-raised: #EEF2FA;
+  --hf1-tint-info: #EAF2FF;
+  --hf1-tint-info-bd: #BFDBFE;
+  --hf1-tint-good: #E8FBF1;
+  --hf1-tint-good-bd: #A7F3D0;
+  --hf1-tint-bad: #FFF1F5;
+  --hf1-tint-bad-bd: #FECDD3;
+  --hf1-header-strip: #132952;
+  --hf1-header-strip-hover: #1A366B;
+  --hf1-header-strip-fg: #FFFFFF;
+  --hf1-header-strip-muted: #CBD5E1;
+  --hf1-header-strip-accent: #F5D28B;
+  --hf1-border: #E1E6F0;
+  --hf1-border-strong: #CBD5E1;
+  --hf1-text: #0F172A;
+  --hf1-text-muted: #5B6678;
+  --hf1-accent: #047857;
+  --hf1-accent-ink: #FFFFFF;
+  --hf1-accent-secondary: #0369A1;
+  --hf1-accent-secondary-ink: #FFFFFF;
+  --hf1-warning: #B45309;
+  --hf1-warning-ink: #FFFFFF;
+  --hf1-danger: #E11D48;
+  --hf1-danger-ink: #FFFFFF;
+  --hf1-row-alt: #F8FAFC;
+  --hf1-row-hover: #EAF2FF;
+  --hf1-card-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+  --hf1-control-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+  --hf1-portrait-bg: #263349;
+  --hf1-portrait-bg-alt: #30405A;
+}
+
+/* --------------------------------------------------------------------------
+   2. HOME SHELL, SLIM TOP BAR & ZERO OUTER SCROLL (>= 1280px)
+   -------------------------------------------------------------------------- */
+body:has(#pitch.active) {
+  background: #0B1020 !important;
+  color: #F2F5FA !important;
+}
+
+html[data-theme="light"] body:has(#pitch.active) {
+  background: #F4F6FB !important;
+  color: #0F172A !important;
+}
+
+body:has(#pitch.active) header.top {
+  min-height: 56px !important;
+  height: 56px !important;
+  background: #0B1020 !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+  box-shadow: none !important;
+}
+
+html[data-theme="light"] body:has(#pitch.active) header.top {
+  background: #FFFFFF !important;
+  border-bottom: 1px solid #E1E6F0 !important;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05) !important;
+}
+
+/* Plain-text top-bar title (no glowing pill) */
+body:has(#pitch.active) header.top .vx-workspace-title:not([hidden]),
+html[data-theme="light"] body:has(#pitch.active) header.top .vx-workspace-title:not([hidden]) {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  filter: none !important;
+  padding: 0 var(--hf1-sp-1) !important;
+  min-height: 0 !important;
+  font-family: 'Inter', system-ui, sans-serif !important;
+  font-size: 18px !important;
+  font-weight: 700 !important;
+  line-height: 1.2 !important;
+  letter-spacing: -0.02em !important;
+  text-transform: none !important;
+  color: #F2F5FA !important;
+  -webkit-text-fill-color: #F2F5FA !important;
+}
+
+html[data-theme="light"] body:has(#pitch.active) header.top .vx-workspace-title:not([hidden]) {
+  color: #0F172A !important;
+  -webkit-text-fill-color: #0F172A !important;
+}
+
+@media (min-width: 1280px) {
+  html:has(#pitch.active),
+  body:has(#pitch.active) {
+    height: 100dvh !important;
+    overflow: hidden !important;
+  }
+
+  #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch.active {
+    padding-top: var(--hf1-sp-3) !important;
+    padding-bottom: var(--hf1-sp-3) !important;
+    height: calc(100dvh - 56px) !important;
+    overflow: hidden !important;
+    box-sizing: border-box !important;
+  }
+
+  #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioShell {
+    height: 100% !important;
+    min-height: 0 !important;
+    max-height: 100% !important;
+    gap: var(--hf1-sp-4) !important;
+    align-items: stretch !important;
+    overflow: hidden !important;
+  }
+
+  #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft {
+    min-height: 0 !important;
+    min-width: 0 !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    scrollbar-width: thin !important;
+    gap: var(--hf1-sp-3) !important;
+    padding-right: 2px !important;
+  }
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioRight {
+  min-height: 0 !important;
+  min-width: 0 !important;
+  gap: var(--hf1-sp-3) !important;
+  overflow: hidden !important;
+}
+
+/* Unified card surfaces & shadows */
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch :is(
+  .vxStudioLeft > .vxHomeTop,
+  .vxSpotlightCard,
+  .homeSquad,
+  .vxRightPanel,
+  .vxStudioDeadlineBar
+),
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch :is(
+  .vxStudioLeft > .vxHomeTop,
+  .vxSpotlightCard,
+  .homeSquad,
+  .vxRightPanel,
+  .vxStudioDeadlineBar
+) {
+  background: var(--hf1-surface) !important;
+  border: 1px solid var(--hf1-border) !important;
+  border-radius: var(--hf1-r-card) !important;
+  box-shadow: var(--hf1-card-shadow) !important;
+  color: var(--hf1-text) !important;
+}
+
+/* --------------------------------------------------------------------------
+   3. LEFT COLUMN — MY TEAM CARD (Header Strip, Hero KPIs, Semantic Chips)
+   -------------------------------------------------------------------------- */
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .vxHomeHeadline,
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .vxHomeHeadline {
+  background: var(--hf1-header-strip) !important;
+  border-bottom: 1px solid var(--hf1-border) !important;
+  padding: var(--hf1-sp-3) var(--hf1-sp-4) !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .vxHomeHeadline small,
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .vxHomeHeadline small {
+  font-size: var(--hf1-fs-label) !important;
+  font-weight: 500 !important;
+  letter-spacing: 0.04em !important;
+  color: var(--hf1-header-strip-accent) !important;
+  -webkit-text-fill-color: var(--hf1-header-strip-accent) !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch #vxDashGw,
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch #vxDashGw {
+  font-size: var(--hf1-fs-page) !important;
+  font-weight: 700 !important;
+  color: var(--hf1-header-strip-fg) !important;
+  -webkit-text-fill-color: var(--hf1-header-strip-fg) !important;
+  font-variant-numeric: tabular-nums !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .vxDashNav button:hover:not(:disabled) {
+  background: var(--hf1-header-strip-hover) !important;
+  border-color: var(--hf1-accent) !important;
+  color: var(--hf1-accent) !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .vxHomeMetrics {
+  padding: var(--hf1-sp-3) var(--hf1-sp-4) var(--hf1-sp-4) !important;
+  gap: var(--hf1-sp-3) !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .scorebar {
+  gap: var(--hf1-sp-2) !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .scorebar .miniK,
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .scorebar .miniK {
+  border-radius: var(--hf1-r-ctl) !important;
+  border: 1px solid var(--hf1-border) !important;
+  background: var(--hf1-surface-raised) !important;
+  padding: var(--hf1-sp-2) var(--hf1-sp-1) !important;
+  transition: border-color var(--hf1-ease), background-color var(--hf1-ease) !important;
+}
+
+/* LIVE NET stays calm info-blue; never bright red/pink for a live score */
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .scorebar .miniK:nth-child(1),
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .scorebar .miniK:nth-child(1),
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .scorebar .miniK:nth-child(1)[data-rank-trend="down"],
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .scorebar .miniK:nth-child(1)[data-rank-trend="down"] {
+  background: var(--hf1-tint-info) !important;
+  border-color: var(--hf1-tint-info-bd) !important;
+  padding: var(--hf1-sp-3) var(--hf1-sp-2) !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .scorebar .miniK:nth-child(1) b,
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .scorebar .miniK:nth-child(1) b,
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .scorebar .miniK:nth-child(1)[data-rank-trend="down"] b,
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .scorebar .miniK:nth-child(1)[data-rank-trend="down"] b {
+  color: var(--hf1-accent-secondary) !important;
+  -webkit-text-fill-color: var(--hf1-accent-secondary) !important;
+  font-size: var(--hf1-fs-kpi) !important;
+  font-weight: 700 !important;
+  font-variant-numeric: tabular-nums !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .scorebar .miniK:nth-child(1)[data-rank-trend="down"] span,
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .scorebar .miniK:nth-child(1)[data-rank-trend="down"] span {
+  color: var(--hf1-text-muted) !important;
+  -webkit-text-fill-color: var(--hf1-text-muted) !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .scorebar .miniK:nth-child(1)[data-rank-trend="down"] span::after {
+  content: " ↓";
+  color: var(--hf1-danger);
+  font-weight: 700;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .scorebar .miniK:nth-child(1)[data-rank-trend="up"],
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .scorebar .miniK:nth-child(1)[data-rank-trend="up"] {
+  background: var(--hf1-tint-good) !important;
+  border-color: var(--hf1-tint-good-bd) !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .scorebar .miniK:nth-child(1)[data-rank-trend="up"] b,
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .scorebar .miniK:nth-child(1)[data-rank-trend="up"] b {
+  color: var(--hf1-accent) !important;
+  -webkit-text-fill-color: var(--hf1-accent) !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .scorebar .miniK:nth-child(1)[data-rank-trend="up"] span::after {
+  content: " ↑";
+  color: var(--hf1-accent);
+  font-weight: 700;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .scorebar .miniK:nth-child(2),
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .scorebar .miniK:nth-child(2) {
+  background: var(--hf1-tint-good) !important;
+  border-color: var(--hf1-tint-good-bd) !important;
+  padding: var(--hf1-sp-3) var(--hf1-sp-2) !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .scorebar .miniK:nth-child(2) b,
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .scorebar .miniK:nth-child(2) b {
+  color: var(--hf1-accent) !important;
+  -webkit-text-fill-color: var(--hf1-accent) !important;
+  font-size: var(--hf1-fs-kpi) !important;
+  font-weight: 700 !important;
+  font-variant-numeric: tabular-nums !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .scorebar .miniK span,
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .scorebar .miniK span {
+  font-size: var(--hf1-fs-label) !important;
+  font-weight: 500 !important;
+  letter-spacing: 0.04em !important;
+  text-transform: uppercase !important;
+  color: var(--hf1-text-muted) !important;
+}
+
+/* Semantic chips: Green = available/good, Amber = chip used (Red reserved for bad/injury/danger) */
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft .vxHomeChipStrip .homeChip,
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft .vxHomeChipStrip .homeChip {
+  background: var(--hf1-surface-raised) !important;
+  border: 1px solid var(--hf1-border) !important;
+  border-radius: var(--hf1-r-ctl) !important;
+  min-height: 36px !important;
+  transition: border-color var(--hf1-ease), background-color var(--hf1-ease) !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft .vxHomeChipStrip .homeChip:hover:not(:disabled) {
+  border-color: var(--hf1-accent-secondary) !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft .vxHomeChipStrip .homeChip.unused small,
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft .vxHomeChipStrip .homeChip.unused small {
+  background: var(--hf1-fdr-1-bg) !important;
+  color: var(--hf1-fdr-1-fg) !important;
+  border-radius: var(--hf1-r-chip) !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft .vxHomeChipStrip .homeChip.used small,
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft .vxHomeChipStrip .homeChip.used small {
+  background: var(--hf1-fdr-4-bg) !important;
+  color: var(--hf1-fdr-4-fg) !important;
+  border-radius: var(--hf1-r-chip) !important;
+}
+
+/* --------------------------------------------------------------------------
+   4. LEFT COLUMN — PLAYER SPOTLIGHT CARD (Zero Gap + Compact 2×3 Stat Grid)
+   -------------------------------------------------------------------------- */
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxSpotlightCard,
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxSpotlightCard {
+  flex: 0 0 auto !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 0 !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxSpotStage,
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxSpotStage {
+  flex: 0 0 auto !important;
+  height: 132px !important;
+  min-height: 132px !important;
+  padding: var(--hf1-sp-2) var(--hf1-sp-3) 0 !important;
+  margin: 0 !important;
+  background: var(--hf1-header-strip) !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--hf1-border) !important;
+  border-radius: 0 !important;
+  display: flex !important;
+  align-items: flex-end !important;
+  justify-content: center !important;
+  overflow: hidden !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxSpotImgBtn {
+  height: 124px !important;
+  width: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  display: flex !important;
+  align-items: flex-end !important;
+  justify-content: center !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxSpotPhoto {
+  height: 120px !important;
+  width: auto !important;
+  max-width: 140px !important;
+  object-fit: contain !important;
+  object-position: bottom center !important;
+  display: block !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxSpotPos {
+  background: rgba(255, 255, 255, 0.14) !important;
+  border: 1px solid rgba(255, 255, 255, 0.24) !important;
+  color: var(--hf1-header-strip-accent) !important;
+  font-size: var(--hf1-fs-label) !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.04em !important;
+  text-transform: uppercase !important;
+  border-radius: var(--hf1-r-chip) !important;
+  padding: 2px var(--hf1-sp-2) !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxSpotStep {
+  width: 28px !important;
+  height: 28px !important;
+  border-radius: var(--hf1-r-ctl) !important;
+  background: rgba(255, 255, 255, 0.12) !important;
+  border: 1px solid rgba(255, 255, 255, 0.22) !important;
+  color: #FFFFFF !important;
+  transition: background-color var(--hf1-ease), border-color var(--hf1-ease), color var(--hf1-ease) !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxSpotStep:hover {
+  background: var(--hf1-header-strip-hover) !important;
+  border-color: var(--hf1-accent) !important;
+  color: var(--hf1-accent) !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxSpotBody {
+  flex: 0 0 auto !important;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: flex-start !important;
+  gap: var(--hf1-sp-2) !important;
+  padding: var(--hf1-sp-3) var(--hf1-sp-4) var(--hf1-sp-4) !important;
+  margin: 0 !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxSpotName {
+  margin: 0 !important;
+  padding: 0 !important;
+  font-size: var(--hf1-fs-section) !important;
+  font-weight: 600 !important;
+  line-height: 1.2 !important;
+  letter-spacing: -0.015em !important;
+  color: var(--hf1-text) !important;
+  transition: color var(--hf1-ease) !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxSpotName:hover {
+  color: var(--hf1-accent-secondary) !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxSpotRole {
+  background: var(--hf1-warning) !important;
+  color: var(--hf1-warning-ink) !important;
+  font-size: var(--hf1-fs-label) !important;
+  font-weight: 700 !important;
+  border-radius: var(--hf1-r-chip) !important;
+  padding: 2px var(--hf1-sp-2) !important;
+}
+
+/* Compact 2×3 Grid directly below player image & name */
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxSpotStats {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: var(--hf1-sp-2) !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxSpotStats > div,
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxSpotStats > div {
+  background: var(--hf1-surface-raised) !important;
+  border: 1px solid var(--hf1-border) !important;
+  border-radius: var(--hf1-r-ctl) !important;
+  padding: var(--hf1-sp-2) var(--hf1-sp-3) !important;
+  gap: 2px !important;
+  min-width: 0 !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxSpotStats > div:nth-child(1),
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxSpotStats > div:nth-child(1) {
+  background: var(--hf1-tint-info) !important;
+  border-color: var(--hf1-tint-info-bd) !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxSpotStats > div:nth-child(4),
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxSpotStats > div:nth-child(4) {
+  background: var(--hf1-tint-good) !important;
+  border-color: var(--hf1-tint-good-bd) !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxSpotStats > div.vxSpotExtra,
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxSpotStats > div.vxSpotExtra {
+  background: var(--hf1-surface-raised) !important;
+  border-color: var(--hf1-border-strong) !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxSpotStats small {
+  font-size: var(--hf1-fs-label) !important;
+  font-weight: 500 !important;
+  letter-spacing: 0.04em !important;
+  text-transform: uppercase !important;
+  color: var(--hf1-text-muted) !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxSpotStats b {
+  font-size: 16px !important;
+  font-weight: 700 !important;
+  line-height: 1.15 !important;
+  font-variant-numeric: tabular-nums !important;
+  color: var(--hf1-text) !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxSpotStats > div:nth-child(1) b {
+  color: var(--hf1-accent-secondary) !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxSpotStats > div:nth-child(4) b {
+  color: var(--hf1-accent) !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxSpotStats > div.vxSpotExtra:nth-child(5) b {
+  color: var(--hf1-accent-secondary) !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxSpotStats > div.vxSpotExtra:nth-child(6) b {
+  color: var(--hf1-accent) !important;
+}
+
+/* --------------------------------------------------------------------------
+   5. CENTER COLUMN — UNIFIED PITCH PLAYER CARDS (Head-Safe Crop & Crisp Type)
+   -------------------------------------------------------------------------- */
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad {
+  padding: var(--hf1-sp-4) !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad .pitchHead .vxHomeIdentity h2,
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad .pitchHead .vxHomeIdentity h2 {
+  font-size: var(--hf1-fs-section) !important;
+  font-weight: 600 !important;
+  color: var(--hf1-text) !important;
+  -webkit-text-fill-color: var(--hf1-text) !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad:not([data-home-view="list"]) .pCard,
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad:not([data-home-view="list"]) .pCard {
+  border-radius: 10px !important;
+  border: 1px solid rgba(255, 255, 255, 0.9) !important;
+  background: #FFFFFF !important;
+  color: #0F172A !important;
+  padding: 3px !important;
+  transition: transform var(--hf1-ease), box-shadow var(--hf1-ease), border-color var(--hf1-ease) !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad:not([data-home-view="list"]) .pCard.risk,
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad:not([data-home-view="list"]) .pCard.risk {
+  border: 2px solid #F59E0B !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad:not([data-home-view="list"]) .pCard.out,
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad:not([data-home-view="list"]) .pCard.out {
+  border: 2px solid #E11D48 !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad:not([data-home-view="list"]) .pCard .vxHomePortrait,
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad:not([data-home-view="list"]) .pCard .vxHomePortrait {
+  background: linear-gradient(180deg, var(--hf1-portrait-bg) 0%, var(--hf1-portrait-bg-alt) 100%) !important;
+  border-radius: 7px 7px 2px 2px !important;
+  padding-top: 2px !important;
+  overflow: hidden !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad:not([data-home-view="list"]) .pCard .vxHomePortrait .photo {
+  object-fit: contain !important;
+  object-position: bottom center !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad:not([data-home-view="list"]) .pCard .arm,
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad:not([data-home-view="list"]) .pCard .arm {
+  background: #F59E0B !important;
+  color: #1C1200 !important;
+  border: 1.5px solid #1C1200 !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad:not([data-home-view="list"]) .pCard .nm,
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad:not([data-home-view="list"]) .pCard .nm {
+  font-size: 13px !important;
+  font-weight: 700 !important;
+  line-height: 1.2 !important;
+  padding: 4px 3px 3px !important;
+  color: #0F172A !important;
+  background: #FFFFFF !important;
+  border-bottom: 1px solid #E1E6F0 !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad:not([data-home-view="list"]) .pCard .fix,
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad:not([data-home-view="list"]) .pCard .fix > .vxHomeFixture,
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad:not([data-home-view="list"]) .pCard .fix,
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad:not([data-home-view="list"]) .pCard .fix > .vxHomeFixture {
+  font-size: 11.5px !important;
+  font-weight: 700 !important;
+  line-height: 1.2 !important;
+  font-variant-numeric: tabular-nums !important;
+}
+
+/* --------------------------------------------------------------------------
+   6. RIGHT COLUMN — DEADLINE, STICKY NEXT-5 TABLE & FIXED 5-STEP FDR TILES
+   -------------------------------------------------------------------------- */
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch #vxStudioDeadline,
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch #vxStudioDeadline,
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioRightHead,
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioRightHead {
+  background: var(--hf1-header-strip) !important;
+  border-color: var(--hf1-border) !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxN5Head,
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxN5Head {
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 3 !important;
+  background: var(--hf1-surface-raised) !important;
+  border-bottom: 1px solid var(--hf1-border) !important;
+  color: var(--hf1-text-muted) !important;
+  font-size: var(--hf1-fs-label) !important;
+  font-weight: 500 !important;
+  letter-spacing: 0.04em !important;
+  text-transform: uppercase !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxN5Row:hover,
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxN5Row:hover,
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioRight .vxDashMatch:hover,
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioRight .vxDashMatch:hover {
+  background: var(--hf1-row-hover) !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxN5Cell,
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad .pCard .vxHomeFixture {
+  font-variant-numeric: tabular-nums !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxN5Cell.green,
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad .pCard .vxHomeFixture.green {
+  background: var(--hf1-fdr-1-bg) !important;
+  color: var(--hf1-fdr-1-fg) !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxN5Cell.cyan,
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad .pCard .vxHomeFixture.cyan {
+  background: var(--hf1-fdr-2-bg) !important;
+  color: var(--hf1-fdr-2-fg) !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxN5Cell.grey,
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad .pCard .vxHomeFixture.grey {
+  background: var(--hf1-fdr-3-bg) !important;
+  color: var(--hf1-fdr-3-fg) !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxN5Cell.amber,
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad .pCard .vxHomeFixture.amber {
+  background: var(--hf1-fdr-4-bg) !important;
+  color: var(--hf1-fdr-4-fg) !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxN5Cell.red,
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad .pCard .vxHomeFixture.red {
+  background: var(--hf1-fdr-5-bg) !important;
+  color: var(--hf1-fdr-5-fg) !important;
+}
+
+/* Unified focus rings & smooth 150ms transitions */
+#pitch :is(button, a, input, select):focus-visible {
+  outline: 2px solid var(--hf1-accent-secondary) !important;
+  outline-offset: 2px !important;
+}
+
+@media (max-width: 1279px) {
+  #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad:not([data-home-view="list"]) .pCard .nm {
+    font-size: 11.5px !important;
+  }
+  #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad:not([data-home-view="list"]) .pCard .fix,
+  #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad:not([data-home-view="list"]) .pCard .fix > .vxHomeFixture {
+    font-size: 10.5px !important;
+  }
+}
