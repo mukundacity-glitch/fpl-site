@@ -5753,50 +5753,33 @@
       const secondTabLabel = ui.view === 'Defence' ? 'Discipline' : 'Non Penalty';
       const showSecondTab = ui.view !== 'Goalkeeping';
 
+      const showSubtabs = ui.view !== 'FDR' && ui.view !== 'Goalkeeping';
+
       marketEl.innerHTML = `
         <div class="vx-mp-panel">
-          <div class="vx-mp-headrow">
-            <h2>Player Market</h2>
-            <div class="vx-mp-headright">
-              ${out ? `
-                <div class="mp-replace-head" role="status">
-                  <span>Pick 1 <b>${vxEsc(out.position)}</b> for <b>${vxEsc(out.name)}</b> · Budget <b class="${availBudget < 0 ? 'mp-danger' : 'mp-positive'}">${vxEsc(vxMoney(availBudget))}</b></span>
-                  <button type="button" class="vx-btn" id="vxMpCancelOut">✕ Cancel</button>
-                </div>
-              ` : ''}
-              <button type="button" id="vxMpPer90" class="vx-mp-p90toggle ${ui.mode === 'per90' ? 'is-on' : ''}" aria-pressed="${ui.mode === 'per90'}" title="Toggle Per 90 stats (click again for Overall totals)">
-                <span class="vx-mp-p90label">Per 90</span>
-                <span class="vx-mp-p90switch" aria-hidden="true"><i></i></span>
-              </button>
-              ${filtered.length > 0 ? `
-                <div class="vx-mp-pager">
-                  <button type="button" class="vx-btn vx-mp-pagebtn" id="vxMpPrev" aria-label="Previous page" ${currentPage <= 0 ? 'disabled' : ''}>‹</button>
-                  <span class="vx-mp-pageind" aria-live="polite">${currentPage + 1}/${totalPages}</span>
-                  <button type="button" class="vx-btn vx-mp-pagebtn" id="vxMpNext" aria-label="Next page" ${currentPage >= totalPages - 1 ? 'disabled' : ''}>›</button>
-                </div>
-              ` : ''}
+          ${out ? `
+            <div class="vx-mp-headrow is-replace-only">
+              <div class="mp-replace-head" role="status">
+                <span>Pick 1 <b>${vxEsc(out.position)}</b> for <b>${vxEsc(out.name)}</b> · Budget <b class="${availBudget < 0 ? 'mp-danger' : 'mp-positive'}">${vxEsc(vxMoney(availBudget))}</b></span>
+                <button type="button" class="vx-btn" id="vxMpCancelOut">✕ Cancel</button>
+              </div>
             </div>
-          </div>
+          ` : ''}
 
           <div class="vx-toolbar">
             <div class="vx-tools vx-mp-controlsrow">
               <div class="vx-mp-searchbox">
-                <input id="vxMpSearch" class="vx-mp-searchinput" type="search" placeholder="Search Player or Club" value="${vxEsc(mp.q || '')}">
+                <input id="vxMpSearch" class="vx-mp-searchinput" type="search" placeholder="Search players" aria-label="Search players" value="${vxEsc(mp.q || '')}">
                 ${mp.q ? `<button type="button" class="vx-mp-clearsearch" id="vxMpClearQ" aria-label="Clear search">×</button>` : ''}
               </div>
-
-              <div class="vx-mp-subtabs" role="tablist" aria-label="Stat Breakdown Mode">
-                <button type="button" role="tab" class="vx-mp-subtab ${ui.subMode === 'overall' ? 'is-on' : ''}" data-vx-mp-submode="overall" aria-selected="${ui.subMode === 'overall'}">Overall</button>
-                ${showSecondTab ? `<button type="button" role="tab" class="vx-mp-subtab ${ui.subMode === 'nonpenalty' ? 'is-on' : ''}" data-vx-mp-submode="nonpenalty" aria-selected="${ui.subMode === 'nonpenalty'}">${vxEsc(secondTabLabel)}</button>` : ''}
-              </div>
-
-              <select id="vxMpView" aria-label="Player view grouping">
-                ${viewItems.map(it => `<option value="${vxEsc(it)}" ${ui.view === it ? 'selected' : ''}>${vxEsc(it)}</option>`).join('')}
-              </select>
 
               <select id="vxMpPos" aria-label="Filter by position" ${out ? 'disabled title="Locked to transfer position"' : ''}>
                 <option value="ALL" ${activePos === 'ALL' ? 'selected' : ''}>All Pos</option>
                 ${['GK', 'DEF', 'MID', 'FWD'].map(pk => `<option value="${pk}" ${activePos === pk ? 'selected' : ''}>${pk}</option>`).join('')}
+              </select>
+
+              <select id="vxMpView" aria-label="Player view grouping">
+                ${viewItems.map(it => `<option value="${vxEsc(it)}" ${ui.view === it ? 'selected' : ''}>${vxEsc(it)}</option>`).join('')}
               </select>
 
               <select id="vxMpTeam" aria-label="Filter by club">
@@ -5828,7 +5811,27 @@
                   <button type="button" class="vx-btn" id="vxMpReset">Reset Filters</button>
                 </div>
               </details>
+
+              <button type="button" id="vxMpPer90" class="vx-mp-p90toggle ${ui.mode === 'per90' ? 'is-on' : ''}" aria-pressed="${ui.mode === 'per90'}" title="Toggle Per 90 stats (click again for Overall totals)">
+                <span class="vx-mp-p90label">Per 90</span>
+                <span class="vx-mp-p90switch" aria-hidden="true"><i></i></span>
+              </button>
+
+              ${filtered.length > 0 ? `
+                <div class="vx-mp-pager">
+                  <button type="button" class="vx-btn vx-mp-pagebtn" id="vxMpPrev" aria-label="Previous page" ${currentPage <= 0 ? 'disabled' : ''}>‹</button>
+                  <span class="vx-mp-pageind" aria-live="polite">${currentPage + 1}/${totalPages}</span>
+                  <button type="button" class="vx-btn vx-mp-pagebtn" id="vxMpNext" aria-label="Next page" ${currentPage >= totalPages - 1 ? 'disabled' : ''}>›</button>
+                </div>
+              ` : ''}
             </div>
+
+            ${showSubtabs ? `
+              <div class="vx-mp-subtabs" role="tablist" aria-label="Stat Breakdown Mode">
+                <button type="button" role="tab" class="vx-mp-subtab ${ui.subMode === 'overall' ? 'is-on' : ''}" data-vx-mp-submode="overall" aria-selected="${ui.subMode === 'overall'}">Overall</button>
+                ${showSecondTab ? `<button type="button" role="tab" class="vx-mp-subtab ${ui.subMode === 'nonpenalty' ? 'is-on' : ''}" data-vx-mp-submode="nonpenalty" aria-selected="${ui.subMode === 'nonpenalty'}">${vxEsc(secondTabLabel)}</button>` : ''}
+              </div>
+            ` : ''}
           </div>
 
           <div class="vx-mp-scroll" tabindex="0" aria-label="Plan player market table">

@@ -388,15 +388,9 @@ FIXTURE_JS = r'''
 const mpFxView={scope:"all",key:null,from:0,to:0,mode:'FDR',sort:null,dir:'easy',data:null,pending:false,error:'',observer:null};
 
 function mpOutlook(){
- const weeks=MP.weeks, total=weeks.some(w=>w.net==null)?null:weeks.reduce((sum,w)=>sum+w.net,0);
- const hits=weeks.reduce((sum,w)=>sum+4*w.hits,0);
- const totalMoves=weeks.reduce((sum,w)=>sum+(w.n||0),0);
+ const weeks=MP.weeks;
  const peak=Math.max(1,...weeks.map(w=>w.net||0));
- const src=MP.data?.model?.source||{};
- return `<div class="mp-horizon-bar"><div class="mp-horizon"><b>GW${weeks[0].gw}–${weeks.at(-1).gw} Outlook</b>
- <span><strong>${mpFmt(total)}</strong> net xP</span><span>${totalMoves} move${totalMoves===1?'':'s'}</span><span>${hits?'−'+hits+' pts hits':'0 hit pts'}</span></div>
- <div class="mp-source-pill">${esc(src.fdr_source||'VORTEX canonical FDR')} · ${weeks.length} GWs synced</div></div>
- <div class="mp-strip">${weeks.map((x,i)=>{
+ return `<div class="mp-strip">${weeks.map((x,i)=>{
    const dotCls=x.hits?'has-hit':x.n?'has-move':'';
    return `<button type="button" class="${i===MP.wi?'on':''}" aria-pressed="${i===MP.wi}" onclick="mpWeek(${i})">
    <span class="mp-strip-top"><b>GW ${x.gw}</b><span class="mp-strip-dot ${dotCls}" aria-hidden="true"></span>${x.chip?'<span class="mp-strip-chip">'+esc(x.chip)+'</span>':''}</span>
