@@ -476,8 +476,16 @@ async def manager_snapshot(mid):
     mid = int(mid)
     boot = await vx.bootstrap()
     gw = vx.live_target_gw(boot)
-    entry, hist, transfers = await asyncio.gather(
-        vx.manager_entry(mid), vx.manager_history(mid), vx.manager_transfers(mid))
+    async def _try_picks(g):
+        if not g:
+            return None
+        try:
+            p = await vx.manager_picks(mid, g)
+            return p if isinstance(p, dict) and len(p.get("picks", [])) == 15 else None
+        except Exception:
+            return None
+    entry, hist, transfers, gw_picks = await asyncio.gather(
+        vx.manager_entry(mid), vx.manager_history(mid), vx.manager_transfers(mid), _try_picks(gw))
     if not isinstance(entry, dict) or entry.get("id") != mid:
         raise ValueError("Manager unavailable")
     rows = sorted((r for r in hist.get("current", []) if isinstance(r.get("event"), int)), key=lambda r: r["event"])
@@ -486,14 +494,12 @@ async def manager_snapshot(mid):
     pick_gw = None
     # Only compare a published GW; never relabel a prior squad as current.
     if gw:
-        for candidate in dict.fromkeys([gw, max(1, gw - 1)]):
-            try:
-                p = await vx.manager_picks(mid, candidate)
-            except Exception:
-                continue
-            if isinstance(p, dict) and len(p.get("picks", [])) == 15:
-                picks, pick_gw = p, candidate
-                break
+        if gw_picks is not None:
+            picks, pick_gw = gw_picks, gw
+        elif gw > 1:
+            prev_picks = await _try_picks(gw - 1)
+            if prev_picks is not None:
+                picks, pick_gw = prev_picks, gw - 1
         if pick_gw:
             live = await vx.live_manager(mid, pick_gw)
     pmap, tmap = vx.maps(boot)
@@ -2741,10 +2747,11 @@ function rvDraw(){
  const records=[...(own?[own]:[]),...RV.ids].map(id=>({id,d:RV.data.get(id),err:RV.errors.get(id),own:id===own}));
  records.sort((x,y)=>(y.d?.live_total??-1)-(x.d?.live_total??-1));
  const gwNum=records.find(r=>r.d?.pick_gw)?.d?.pick_gw||state.gw||'';
+ const nextGwNum=records.find(r=>r.d?.next_gw)?.d?.next_gw||(Number(gwNum)?Number(gwNum)+1:'');
  const cmpReady=RV.compareIds.length===2;
 
  const tableHtml='<div class="rv-watch"><table class="rv-watch-table"><thead><tr>'+
-  '<th>Manager</th>'+(fxC?'<th>Season</th>':'')+'<th>Chips</th><th>GW'+esc(gwNum)+'</th><th>Rank</th><th>Total</th><th>vs Me</th><th>Transfer</th><th>Captain</th><th>In Play</th><th>Compare</th>'+
+  '<th>Manager</th>'+(fxC?'<th>Season</th>':'')+'<th>Chips</th><th>GW'+esc(gwNum)+'</th><th>Rank</th><th>Total</th><th>vs Me</th>'+(fxC?'<th>FT#'+esc(nextGwNum)+'</th>':'')+'<th>Transfer</th><th>Captain</th><th>In Play</th><th>Compare</th>'+
   '</tr></thead><tbody>'+records.map(r=>{
    const d=r.d;
    const flag=d?.flag&&/^[A-Z]{3}$/.test(d.flag)?'<img class="rv-flag" alt="'+esc(d.region||'')+'" src="https://fantasy.premierleague.com/img/flags/'+d.flag+'.svg" onerror="this.hidden=true">':'';
@@ -2757,14 +2764,22 @@ function rvDraw(){
    const seasonCell=fxC
     ?'<td class="rv-season-cell">'+(seasonCnt!=null?'<button type="button" class="rv-season-btn" onclick="event.stopPropagation();rvOpenSeasonModal(\''+esc(r.id)+'\')" title="View season history for '+esc(d?.manager||('ID '+r.id))+'">'+rvNum(seasonCnt)+'</button>':'<span class="rv-flat">—</span>')+'</td>'
     :'';
+   const gwTone=d?.rank_change>0?'is-up':d?.rank_change<0?'is-down':'is-flat';
+   const gwCell=fxC
+    ?'<td class="rv-gw-cell"><span class="rv-gw-box '+gwTone+'" title="'+esc(d?.rank_change>0?'Rank gain (+'+rvNum(d.rank_change)+')':d?.rank_change<0?'Rank loss ('+rvNum(d.rank_change)+')':'GW score')+'">'+rvNum(d?.live_net)+'</span></td>'
+    :'<td><strong>'+rvNum(d?.live_net)+'</strong></td>';
+   const ftCell=fxC
+    ?'<td class="rv-ft-cell">'+(d?.next_ft!=null?'<strong>'+rvNum(d.next_ft)+'</strong>':'<span class="rv-flat">—</span>')+'</td>'
+    :'';
    return '<tr data-rv-manager="'+r.id+'" class="'+(activeDrill===r.id?'rv-row-selected':'')+'">'+
     '<td><div class="rv-mgr-cell"><div class="rv-mgr-stack"><div class="rv-mgr-top">'+flag+(r.own?'<span class="rv-you-tag">YOU</span>':'')+'</div><button type="button" class="rv-mgr-btn" onclick="rvDrillSelect(\''+r.id+'\')" title="'+esc((d?.manager||'ID '+r.id)+(d?.team?' · '+d.team:''))+'">'+esc(d?.manager||'ID '+r.id)+'</button></div>'+(!r.own?'<button type="button" class="rv-remove-btn" aria-label="Remove '+r.id+'" onclick="rvRemove(\''+r.id+'\')">×</button>':'')+'</div></td>'+
     seasonCell+
     '<td><span class="rv-chip-pills">'+chipPills+'</span></td>'+
-    '<td><strong>'+rvNum(d?.live_net)+'</strong></td>'+
+    gwCell+
     '<td><div class="rv-rank-cell"><span class="rv-rank-main" title="'+esc(rvNum(d?.official_rank))+'">'+rvShortRank(d?.official_rank)+'</span>'+rvRankArrowHtml(d?.rank_change,true)+'</div></td>'+
     '<td><span class="rv-total-cell">'+rvNum(d?.live_total)+rvRankArrowHtml(d?.rank_change,false)+'</span></td>'+
     '<td class="rv-diff-cell">'+diff+'</td>'+
+    ftCell+
     '<td>'+(d?rvTransfersCompactHtml(d):'<span class="rv-flat">—</span>')+'</td>'+
     '<td>'+capHtml+'</td>'+
     '<td>'+rvInPlayHtml(r.id,d,r.err)+'</td>'+

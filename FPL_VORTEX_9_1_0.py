@@ -121,10 +121,60 @@ TEAM_COLORS = {
 
 # ------------------------- public API + cache -------------------------
 
-def _sync_fetch_json(url: str, headers: dict[str, str], timeout: float = 20.0) -> Any:
-    req = urllib.request.Request(url, headers=headers)
+import gzip as _gzip
+import http.client as _http_client
+
+_FPL_TLS_LOCAL = threading.local()
+_DISK_SAVE_AT: dict[str, float] = {}
+_DISK_SAVE_GUARD = threading.Lock()
+
+
+def _disk_cache_save_async(key: str, data: Any) -> None:
+    now = time.monotonic()
+    with _DISK_SAVE_GUARD:
+        if now - _DISK_SAVE_AT.get(key, 0.0) < 30.0:
+            return
+        _DISK_SAVE_AT[key] = now
+    threading.Thread(target=_disk_cache_save, args=(key, data), daemon=True).start()
+
+
+def _sync_fetch_json(url: str, headers: dict[str, str], timeout: float = 15.0) -> Any:
+    req_headers = {**headers, "Accept-Encoding": "gzip"}
+    prefix = "https://fantasy.premierleague.com"
+    if url.startswith(prefix):
+        target = url[len(prefix):] or "/"
+        conn_headers = {**req_headers, "Connection": "keep-alive"}
+        for attempt in range(2):
+            conn = getattr(_FPL_TLS_LOCAL, "conn", None)
+            try:
+                if conn is None:
+                    conn = _http_client.HTTPSConnection("fantasy.premierleague.com", timeout=timeout)
+                    _FPL_TLS_LOCAL.conn = conn
+                conn.request("GET", target, headers=conn_headers)
+                resp = conn.getresponse()
+                raw = resp.read()
+                if resp.status >= 400:
+                    raise urllib.error.HTTPError(url, resp.status, resp.reason, resp.headers, None)
+                if (resp.getheader("Content-Encoding") or "").lower() == "gzip":
+                    raw = _gzip.decompress(raw)
+                return json.loads(raw.decode("utf-8"))
+            except urllib.error.HTTPError:
+                raise
+            except Exception:
+                try:
+                    if conn is not None:
+                        conn.close()
+                except Exception:
+                    pass
+                _FPL_TLS_LOCAL.conn = None
+                if attempt == 1:
+                    break
+    req = urllib.request.Request(url, headers=req_headers)
     with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.loads(r.read().decode("utf-8"))
+        raw = r.read()
+        if (r.headers.get("Content-Encoding") or "").lower() == "gzip":
+            raw = _gzip.decompress(raw)
+        return json.loads(raw.decode("utf-8"))
 
 
 _FPL_LOCKS={}
@@ -144,13 +194,13 @@ def _cached_fpl_fetch(key,ttl):
             raise RuntimeError('FPL temporarily unavailable for '+key+'; retry shortly')
         headers={'User-Agent':f'FPL-VORTEX/{APP_VERSION} (+personal analytics app)','Accept':'application/json'}
         try:
-            data=_sync_fetch_json(f'{FPL_BASE}/{key}',headers,20.0)
+            data=_sync_fetch_json(f'{FPL_BASE}/{key}',headers,15.0)
             stamp=time.time();CACHE[key]=(stamp,data);CACHE_META[key]=stamp
             _FPL_RETRY_AFTER.pop(key,None)
-            _disk_cache_save(key,data)
+            _disk_cache_save_async(key,data)
             return data
         except Exception:
-            _FPL_RETRY_AFTER[key]=time.time()+20
+            _FPL_RETRY_AFTER[key]=time.time()+15
             if cached: return cached[1]
             stale=_disk_cache_load(key)
             if stale is not None:

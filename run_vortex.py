@@ -107,7 +107,7 @@ _HEAD_INJECT = (
     + ('<link rel="stylesheet" href="/rivals-fix-a.css?v=1">' if getattr(vortex_web, "RIVALS_FIX_A_ENABLED", False) else '')
     + f'<script>window.VX_RIVALS_FIX_A={"true" if getattr(vortex_web, "RIVALS_FIX_A_ENABLED", False) else "false"};</script>'
     + ('<link rel="stylesheet" href="/rivals-fix-b.css?v=2">' if getattr(vortex_web, "RIVALS_FIX_B_ENABLED", False) else '')
-    + ('<link rel="stylesheet" href="/rivals-fix-c.css?v=2">' if getattr(vortex_web, "RIVALS_FIX_C_ENABLED", False) else '')
+    + ('<link rel="stylesheet" href="/rivals-fix-c.css?v=3">' if getattr(vortex_web, "RIVALS_FIX_C_ENABLED", False) else '')
     + f'<script>window.VX_RIVALS_FIX_C={"true" if getattr(vortex_web, "RIVALS_FIX_C_ENABLED", False) else "false"};</script>'
     + '<script src="/enhancements.js?v=37" defer></script>'
     '<script src="/optimize_tab.js?v=11" defer></script>'
@@ -433,7 +433,7 @@ def _background_prewarm():
         ("/api/team-matrix", ""),
         ("/api/team-matrix", "horizon=10"),
         ("/api/rivals-market", ""),
-        ("/api/rivals/rank-ladder", ""),
+        *([] if getattr(vortex_web, "RIVALS_FIX_C_ENABLED", False) else [("/api/rivals/rank-ladder", "")]),
         ("/api/fantasy-deadlines", ""),
         ("/api/gw-stats", ""),
         ("/api/home-history", ""),
@@ -448,7 +448,7 @@ def _background_prewarm():
             ("/api/home-rotation-fdr", f"gw={target_gw}&view=market"),
             ("/api/home-rotation-fdr", f"gw={target_gw}&view=home"),
         ])
-    with ThreadPoolExecutor(max_workers=2) as pool:
+    with ThreadPoolExecutor(max_workers=4) as pool:
         list(pool.map(lambda item: _warm_cache_entry(item[0], item[1]), endpoints))
 
 

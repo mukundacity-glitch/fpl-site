@@ -17,7 +17,7 @@ async def snapshot(mid):
     mid = int(mid)
     with _live_snap_lock:
         hit = _live_snap_cache.get(mid)
-        if hit and time.monotonic() - hit[0] < 2.5:
+        if hit and time.monotonic() - hit[0] < 5.0:
             _live_snap_cache.move_to_end(mid)
             return dict(hit[1])
     boot = await vx.bootstrap(45)
@@ -410,6 +410,78 @@ def live_cutoff(result,boundary,own_count,other_count):
             "tie_break_extra":extra,"reason":None}
 
 
+_live_safety_cache = OrderedDict()
+_live_safety_lock = threading.Lock()
+
+
+def _overall_league_phase(entry):
+    overall = next((lg for lg in ((entry.get("leagues") or {}).get("classic") or []) if lg.get("id") == 314), None)
+    if not isinstance(overall, dict):
+        return None, None
+    phase1 = next((ph for ph in (overall.get("active_phases") or []) if ph.get("phase") == 1), None)
+    return overall, (phase1 if isinstance(phase1, dict) else None)
+
+
+async def _find_own_standings_row(mid, rank, entry):
+    """Locate own row in overall standings, jumping straight to rank_sort page inside large tie blocks."""
+    candidates = []
+    overall, phase1 = _overall_league_phase(entry)
+    rank_sort = (phase1 or {}).get("rank_sort")
+    if type(rank_sort) is int and rank_sort > 0:
+        rs_page = (rank_sort - 1) // 50 + 1
+        candidates.append(rs_page)
+    base_page = (rank - 1) // 50 + 1
+    for n in range(base_page, base_page + 3):
+        if n not in candidates:
+            candidates.append(n)
+    # Fast path: fetch the exact rank_sort page first (1 request instead of 3).
+    if type(rank_sort) is int and rank_sort > 0:
+        rs_page = (rank_sort - 1) // 50 + 1
+        key = f"leagues-classic/314/standings/?page_standings={rs_page}"
+        data = await vx.fpl_get(key, 10)
+        stamp = vx.CACHE_META.get(key, 0)
+        if 0 <= time.time() - stamp <= 60 and positional_row(data, (rs_page - 1) * 50 + 1) is not None:
+            rows = data["standings"]["results"]
+            own = next((r for r in rows if r.get("entry") == mid), None)
+            if own is not None:
+                return own, stamp
+    # Fallback: scan up to 3 pages from rank start (plus neighbor around rank_sort if shifted).
+    scan_pages = [n for n in candidates if not (type(rank_sort) is int and rank_sort > 0 and n == (rank_sort - 1) // 50 + 1)][:3]
+    if scan_pages:
+        page_keys = [f"leagues-classic/314/standings/?page_standings={n}" for n in scan_pages]
+        page_datas = await asyncio.gather(*(vx.fpl_get(k, 10) for k in page_keys))
+        for n, key, data in zip(scan_pages, page_keys, page_datas):
+            stamp = vx.CACHE_META.get(key, 0)
+            if not 0 <= time.time() - stamp <= 60 or positional_row(data, (n - 1) * 50 + 1) is None:
+                continue
+            rows = data["standings"]["results"]
+            own = next((r for r in rows if r.get("entry") == mid), None)
+            if own is not None:
+                return own, stamp
+    # Tie-block fallback: verify coherence via Overall league summary (id=314) + standings page total.
+    if (overall and phase1
+        and overall.get("entry_rank") == rank
+        and phase1.get("rank") == rank
+        and phase1.get("total") == entry.get("summary_overall_points")
+        and _valid_rank(overall.get("entry_last_rank"))
+        and phase1.get("last_rank") == overall.get("entry_last_rank")):
+        key = f"leagues-classic/314/standings/?page_standings={base_page}"
+        data = await vx.fpl_get(key, 10)
+        stamp = vx.CACHE_META.get(key, 0)
+        if 0 <= time.time() - stamp <= 60 and positional_row(data, (base_page - 1) * 50 + 1) is not None:
+            rows = data["standings"]["results"]
+            match = next((r for r in rows if r.get("rank") == rank and r.get("total") == entry.get("summary_overall_points")), None)
+            if match is not None:
+                synthetic_own = {
+                    "entry": mid,
+                    "rank": rank,
+                    "total": entry["summary_overall_points"],
+                    "last_rank": overall["entry_last_rank"],
+                }
+                return synthetic_own, stamp
+    return None, 0
+
+
 async def _live_safety(mid,gw,history,entry):
     """Use verified live standings plus deadline-locked transfer information."""
     unavailable={"id":mid,"gw":gw,"final":False,"safety_verified":False}
@@ -417,24 +489,10 @@ async def _live_safety(mid,gw,history,entry):
         rank=entry.get("summary_overall_rank")
         if entry.get("current_event")!=gw or not _valid_rank(rank):
             return unavailable
-        page=(rank-1)//50+1
-        own=None
-        stamps=[]
-        # A tied rank may span pages. Fetch candidate pages concurrently and validate every page.
-        page_keys=[f"leagues-classic/314/standings/?page_standings={n}" for n in range(page,page+3)]
-        page_datas=await asyncio.gather(*(vx.fpl_get(k,5) for k in page_keys))
-        for n,key,data in zip(range(page,page+3),page_keys,page_datas):
-            stamp=vx.CACHE_META.get(key,0)
-            if not 0<=time.time()-stamp<=60 or positional_row(data,(n-1)*50+1) is None:
-                break
-            rows=data["standings"]["results"]
-            own=next((r for r in rows if r.get("entry")==mid),None)
-            if own is not None:
-                stamps.append(stamp);break
-            if rows[-1]["rank"]>rank:
-                break
+        own,own_stamp=await _find_own_standings_row(mid,rank,entry)
         if own is None:
             return unavailable
+        stamps=[own_stamp]
         result=published_live_result(mid,gw,history,entry,own)
         if result is None:
             return unavailable
@@ -445,7 +503,7 @@ async def _live_safety(mid,gw,history,entry):
             pos=target;boundary=await _overall_at(pos)
         if boundary and boundary.get("entry")!=mid:
             other_id=int(boundary["entry"])
-            other,own_picks,other_picks=await asyncio.gather(vx.manager_history(other_id,5),vx.manager_picks(mid,gw,10),vx.manager_picks(other_id,gw,10))
+            other,own_picks,other_picks=await asyncio.gather(vx.manager_history(other_id,15),vx.manager_picks(mid,gw,15),vx.manager_picks(other_id,gw,15))
             # The boundary must be in the same GW, and its previous rank must
             # match its published last_rank; its current history may still lag.
             other_prev=_history_row(other,gw-1)
@@ -479,10 +537,22 @@ async def completed_safety(mid,gw, *, summary_only=False):
     if entry.get("id")!=mid or not all(0<=time.time()-vx.CACHE_META.get(k,0)<=180 for k in keys):
         raise ValueError("Fresh official history unavailable")
     if not event.get("finished") or not event.get("data_checked"):
-        if vx.live_target_gw(boot)==gw and not event.get("finished"):
-            result=await _live_safety(mid,gw,history,entry)
+        if vx.live_target_gw(boot)==gw:
             avg=event.get("average_entry_score")
-            result["official_average"]=avg if type(avg) is int else None
+            avg_val=avg if type(avg) is int else None
+            live_key=(mid,gw)
+            with _live_safety_lock:
+                hit=_live_safety_cache.get(live_key)
+                if hit and time.monotonic()-hit[0]<12.0:
+                    _live_safety_cache.move_to_end(live_key)
+                    return {**hit[1],"official_average":avg_val}
+            result=await _live_safety(mid,gw,history,entry)
+            result["official_average"]=avg_val
+            if result.get("live") is True:
+                with _live_safety_lock:
+                    _live_safety_cache[live_key]=(time.monotonic(),dict(result))
+                    while len(_live_safety_cache)>128:
+                        _live_safety_cache.popitem(last=False)
             return result
         return {"id":mid,"gw":gw,"final":False,"safety_verified":False}
     result=finalized_rank_result(mid,gw,history)
@@ -613,7 +683,9 @@ function vxSafetyDetails(box){
  header.append(title,close);dlg.append(header);
  const add=(name,value)=>{const row=document.createElement('div');row.className='vxSafetyCalcRow';const l=document.createElement('span'),v=document.createElement('b');l.textContent=name;v.textContent=value;row.append(l,v);dlg.append(row)};
  const fmt=x=>Number.isInteger(x)?x.toLocaleString('en-US'):'—';
- add('GW net points',fmt(d.net));add('Previous overall rank',fmt(d.previous_rank));add('Published overall rank',fmt(d.rank));
+ add('GW net points',fmt(d.net));
+ if(Number.isInteger(d.standings_net)&&d.standings_net!==d.net)add('Standings GW net points',fmt(d.standings_net));
+ add('Previous overall rank',fmt(d.previous_rank));add('Published overall rank',fmt(d.rank));
  add('Previous total points',fmt(d.previous_total));add('Cutoff cumulative points',fmt(d.cutoff_total));
  add('Official GW average',fmt(d.official_average));
  add('Nearby rank sample average',Number.isFinite(d.near_rank_average)?d.near_rank_average.toFixed(2)+' ('+d.near_rank_sample+' teams)':'—');
@@ -656,9 +728,9 @@ async function vxTrackFinal(ctx){
    }
    vxFinalRetry.set(ctx.key,Date.now()+(checked.safety_verified?300000:120000))
   }
-  else if(d.live===true){vxLiveSafety.set(ctx.key,{data:vxSafetyReconcile(d,null),received:Date.now()});vxFinalRetry.set(ctx.key,Date.now()+6000)}
+  else if(d.live===true){vxLiveSafety.set(ctx.key,{data:vxSafetyReconcile(d,null),received:Date.now()});vxFinalRetry.set(ctx.key,Date.now()+12000)}
   else{vxLiveSafety.delete(ctx.key);vxFinalRetry.set(ctx.key,Date.now()+15000)}
- }catch(_){vxFinalRetry.set(ctx.key,Date.now()+6000)}
+ }catch(_){vxFinalRetry.set(ctx.key,Date.now()+12000)}
  finally{vxFinalPending.delete(ctx.key);const current=vxTrackContext();if(current)vxTrackPaint(current)}
 }
 function vxTrackContext(){
@@ -697,28 +769,29 @@ function vxTrackPaint(ctx,now=Date.now(),fromTick=false){
  // A finalized safety response is the coherent, dated source for both rank and net.
  // An independently refreshed live/entry snapshot must never invalidate it or reset backoff.
  const published=finished?.final===true&&String(finished.id)===ctx.mid&&Number(finished.gw)===ctx.gw?finished:null;
- const net=Number.isInteger(published?.net)?published.net:valid&&Number.isInteger(d.net)?d.net:finalHistory&&Number.isInteger(history.live_net)?history.live_net:null;
  const liveHit=vxLiveSafety.get(ctx.key),ls=liveHit?.data;
  const liveAge=ls&&Number.isFinite(ls.source_time)&&Number.isFinite(ls.server_time)?Math.max(0,(now-liveHit.received)/1000+ls.server_time-ls.source_time):Infinity;
- const liveSafety=valid&&!d.final&&ls?.live===true&&String(ls.id)===ctx.mid&&Number(ls.gw)===ctx.gw&&ls.rank===d.rank&&liveAge<=120&&(ls.net===net||ls.safety_verified===true)?ls:null;
+ const liveSafety=(!d||!d.final)&&ls?.live===true&&String(ls.id)===ctx.mid&&Number(ls.gw)===ctx.gw&&liveAge<=120?ls:null;
+ const net=Number.isInteger(published?.net)?published.net:valid&&Number.isInteger(d.net)?d.net:liveSafety&&Number.isInteger(liveSafety.net)?liveSafety.net:finalHistory&&Number.isInteger(history.live_net)?history.live_net:null;
  const source=published||liveSafety||(valid?d:finalHistory?history:null);
- const safety=source?.safety_verified===true&&vxSafetyRankConsistent(source)&&(source.net===net||(!source.final&&source.live===true&&Number.isInteger(net)))?source.safety:null;
- const delta=safety===null?null:net-safety;
+ const safety=source?.safety_verified===true&&vxSafetyRankConsistent(source)?source.safety:null;
+ const delta=safety===null?null:(source.net===net?net-safety:(Number.isInteger(source.margin)?source.margin:net-safety));
  const movement=Number.isInteger(source?.rank)&&source.rank>0&&Number.isInteger(source?.previous_rank)&&source.previous_rank>0?source.previous_rank-source.rank:null;
- const rank=Number.isInteger(published?.rank)?published.rank:valid&&Number.isInteger(d.rank)&&d.rank>0?d.rank:null;
+ const rank=Number.isInteger(published?.rank)?published.rank:liveSafety&&Number.isInteger(liveSafety.rank)&&liveSafety.rank>0?liveSafety.rank:valid&&Number.isInteger(d.rank)&&d.rank>0?d.rank:null;
  const put=(sel,val)=>{const n=box.querySelector(sel);if(n.textContent!==val)n.textContent=val};
  box.dataset.tone=vxTrackTone(delta===null?movement:delta);
  put('[data-net]',net===null?'—':String(net));
- const lo=movement!==null&&net!==null&&movement<0?Math.max(net+1,Number.isInteger(source?.safety_lower)?source.safety_lower:net+1):Number.isInteger(source?.safety_lower)?source.safety_lower:null,hi=movement!==null&&net!==null&&movement>=0?Math.min(net,Number.isInteger(source?.safety_upper)?source.safety_upper:net):Number.isInteger(source?.safety_upper)?source.safety_upper:null;
+ const lo=movement!==null&&source?.net!=null&&movement<0?Math.max(source.net+1,Number.isInteger(source?.safety_lower)?source.safety_lower:source.net+1):Number.isInteger(source?.safety_lower)?source.safety_lower:null,hi=movement!==null&&source?.net!=null&&movement>=0?Math.min(source.net,Number.isInteger(source?.safety_upper)?source.safety_upper:source.net):Number.isInteger(source?.safety_upper)?source.safety_upper:null;
  const signed=x=>(x>0?'+':'')+x;
  let bottom='—',detail='not available',bounded=false;
  if(safety!==null){bottom=safety+' ('+signed(delta)+')';detail=safety+', margin '+signed(delta)}
- else if(net!==null&&movement!==null){
+ else if(Number.isInteger(source?.net)&&movement!==null){
   // Guaranteed one-sided numeric bounds. Never silently turn them into exact points.
-  const limit=movement<0?(lo??net+1):(hi??net),sym=movement<0?'≥':'≤',opposite=movement<0?'≤':'≥';
+  const refNet=source.net;
+  const limit=movement<0?(lo??refNet+1):(hi??refNet),sym=movement<0?'≥':'≤',opposite=movement<0?'≤':'≥';
   if(Number.isInteger(limit)){
-   bottom=sym+limit+' ('+opposite+signed(net-limit)+')';bounded=true;
-   detail='bounded, '+sym+limit+', margin '+opposite+signed(net-limit)+(lo!==null&&hi!==null?', full threshold range '+lo+'–'+hi:'')
+   bottom=sym+limit+' ('+opposite+signed(refNet-limit)+')';bounded=true;
+   detail='bounded, '+sym+limit+', margin '+opposite+signed(refNet-limit)+(lo!==null&&hi!==null?', full threshold range '+lo+'–'+hi:'')
   }
  }
  if(box.dataset.bounded!==String(bounded))box.dataset.bounded=String(bounded);
@@ -726,7 +799,7 @@ function vxTrackPaint(ctx,now=Date.now(),fromTick=false){
  const label='GW'+ctx.gw+' net '+(net===null?'not available':net)+', safety '+detail+(rank===null?'':', published rank '+rank.toLocaleString('en-US'))+(movement===null?'':', rank movement '+(movement>0?'+':'')+movement.toLocaleString('en-US'))+(source?.reason?', '+source.reason:'');
  if(box.getAttribute('aria-label')!==label)box.setAttribute('aria-label',label);
  box.title=label;
- box._vxSafetyDetails={gw:ctx.gw,net,rank,previous_rank:source?.previous_rank,previous_total:source?.previous_total,cutoff_total:source?.cutoff_total,tie_break_extra:source?.tie_break_extra,safety,delta,lo,hi,bottom,verified:safety!==null,source:source?.source,reason:source?.reason,official_average:source?.official_average,near_rank_average:source?.near_rank_average,near_rank_sample:source?.near_rank_sample};
+ box._vxSafetyDetails={gw:ctx.gw,net,standings_net:source?.net,rank,previous_rank:source?.previous_rank,previous_total:source?.previous_total,cutoff_total:source?.cutoff_total,tie_break_extra:source?.tie_break_extra,safety,delta,lo,hi,bottom,verified:safety!==null,source:source?.source,reason:source?.reason,official_average:source?.official_average,near_rank_average:source?.near_rank_average,near_rank_sample:source?.near_rank_sample};
 }
 async function vxTrackTick(now=Date.now()){
  const ctx=vxTrackContext();
@@ -742,11 +815,11 @@ async function vxTrackTick(now=Date.now()){
   if(vxTrack.key!==ctx.key||String(d.id)!==ctx.mid||d.rank_kind!=='published')return;
   // Next-GW placeholder polls the official current GW, but never shows prior-GW data.
   if(Number(d.gw)!==ctx.gw){vxTrack.data=null;vxTrack.next=Date.now()+15000;return}
-  vxTrack.data=d;vxTrack.received=Date.now();vxTrack.next=vxTrack.received+(d.live?5000:d.started&&!d.final?10000:30000)
- }catch(_){vxTrack.next=Date.now()+6000}
+  vxTrack.data=d;vxTrack.received=Date.now();vxTrack.next=vxTrack.received+(d.live?10000:d.started&&!d.final?15000:30000)
+ }catch(_){vxTrack.next=Date.now()+10000}
  finally{vxTrack.busy=false;const current=vxTrackContext();if(current)vxTrackPaint(current,Date.now(),true)}
 }
-setTimeout(vxTrackTick,0);setInterval(vxTrackTick,3000);
+setTimeout(vxTrackTick,0);setInterval(vxTrackTick,5000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')vxTrackTick()});
 """
 

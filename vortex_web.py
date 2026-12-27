@@ -91,10 +91,10 @@ def _yt_feed_five(xml, cid):
 vortex._yt_feed_latest = _yt_feed_five
 
 
-_slots = threading.BoundedSemaphore(8)
-_home_fixture_slot = threading.BoundedSemaphore(4)
+_slots = threading.BoundedSemaphore(16)
+_home_fixture_slot = threading.BoundedSemaphore(6)
 # Historical safety lookups must not occupy interactive analytical request slots.
-_safety_slots = threading.BoundedSemaphore(4)
+_safety_slots = threading.BoundedSemaphore(8)
 _history_lock = threading.Lock()
 _history_cache = None
 _history_raw = None
@@ -199,8 +199,8 @@ def _strip_player_scenarios(raw_bytes):
 
 def _feed_stamp():
     return (
-        int(vortex.CACHE_META.get("bootstrap-static/", 0)),
-        int(vortex.CACHE_META.get("fixtures/", 0)),
+        int(vortex.CACHE_META.get("bootstrap-static/", 0)) // 300,
+        int(vortex.CACHE_META.get("fixtures/", 0)) // 300,
     )
 
 
@@ -484,7 +484,7 @@ def web_html(local_jobs=False):
         "let {timeout=295000,retries=0,...fetchOpt}=opt;")
     page = _replace_once(page, "if(e.httpStatus&&e.httpStatus<500)throw e;", "if(e.httpStatus&&e.httpStatus<500&&e.httpStatus!==429)throw e;")
     page = _replace_once(page, "Math.min(5000,700*2**attempt)", "Math.min(12000,2500*2**attempt)")
-    page = _replace_once(page, "let {timeout=295000,retries=0,...fetchOpt}=opt;", "let {timeout=295000,retries=3,...fetchOpt}=opt;if(fetchOpt.method==='POST'&&opt.retries===undefined)retries=0;")
+    page = _replace_once(page, "let {timeout=295000,retries=0,...fetchOpt}=opt;", "let {timeout=60000,retries=1,...fetchOpt}=opt;if(fetchOpt.method==='POST'&&opt.retries===undefined)retries=0;")
     # Coalesce simultaneous Home/Plan matrix loads without changing the data source.
     page = _replace_once(page, "async function ensureTeamMatrix(force=false){", """let vxMatrixRequest=null;
 async function ensureTeamMatrix(force=false){
@@ -774,7 +774,7 @@ function insXp(p,n){return horizonXP(p,n)}
         + ('<link rel="stylesheet" href="/rivals-fix-a.css?v=1">' if RIVALS_FIX_A_ENABLED else '')
         + f'<script>window.VX_RIVALS_FIX_A={"true" if RIVALS_FIX_A_ENABLED else "false"};</script>'
         + ('<link rel="stylesheet" href="/rivals-fix-b.css?v=2">' if RIVALS_FIX_B_ENABLED else '')
-        + ('<link rel="stylesheet" href="/rivals-fix-c.css?v=2">' if RIVALS_FIX_C_ENABLED else '')
+        + ('<link rel="stylesheet" href="/rivals-fix-c.css?v=3">' if RIVALS_FIX_C_ENABLED else '')
         + f'<script>window.VX_RIVALS_FIX_C={"true" if RIVALS_FIX_C_ENABLED else "false"};</script>'
         + '<script src="/enhancements.js?v=39" defer></script>'
         '<script src="/optimize_tab.js?v=11" defer></script>'
@@ -1061,6 +1061,8 @@ def app(environ, start_response):
     if _cache_ttl is None and method == "GET":
         if re.fullmatch(r"/api/manager/[1-9][0-9]{0,7}", path):
             _cache_ttl = 20.0
+        elif re.fullmatch(r"/api/rivals/[1-9][0-9]{0,7}", path):
+            _cache_ttl = 15.0
         elif re.fullmatch(r"/api/rivals/[1-9][0-9]{0,7}/gw/[1-9][0-9]?", path):
             _cache_ttl = 60.0
     _qs = parse_qs(query, keep_blank_values=True) if query else {}
@@ -1341,7 +1343,7 @@ def app(environ, start_response):
                 return err(404, "Manager unavailable.")
             except Exception:
                 return err(502, "Public FPL manager data temporarily unavailable.")
-            return _response(environ, start_response, 200, json.dumps(result, ensure_ascii=False).encode())
+            return _cached_ok(json.dumps(result, ensure_ascii=False, separators=(",", ":")).encode(), cache_control="private, max-age=10")
         if path == "/api/share-image" and method != "POST":
             image_url = parse_qs(query).get("url", [""])[0]
             if not graphic_share.allowed_image(image_url):
