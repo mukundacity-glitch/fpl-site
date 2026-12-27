@@ -496,8 +496,8 @@ function vxFitFdrRows(root){
  const count=tbody.rows.length;
  const top=tbody.getBoundingClientRect().top;
  if(top<=0||top>=window.innerHeight-80)return;
- const avail=Math.floor(window.innerHeight-top-(count+1)*1-6);
- const rowMin=Math.max(30,Math.min(42,Math.floor(avail/count)));
+ const avail=Math.floor(window.innerHeight-top-(count+1)*1.5-8);
+ const rowMin=Math.max(20,Math.min(42,Math.floor(avail/count)));
  const next=rowMin+'px';
  if(root.style.getPropertyValue('--vx-fdr-row-min')!==next){
    root.style.setProperty('--vx-fdr-row-min',next);
@@ -1691,8 +1691,7 @@ def apply(page):
         '',
     )])
     fixture_page = (
-        '<section id="fixtureinsights" class="page" aria-labelledby="vxInsightsTitle">'
-        '<h2 id="vxInsightsTitle">Fixtures</h2>'
+        '<section id="fixtureinsights" class="page" aria-label="Fixture Difficulty">'
         '<section class="card" id="vxInsightsFdr"><p class="vxDashNotice" role="status">Loading fixture projections…</p></section>'
         '</section>'
     )
