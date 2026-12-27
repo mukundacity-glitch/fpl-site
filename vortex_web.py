@@ -724,8 +724,9 @@ function insXp(p,n){return horizonXP(p,n)}
         '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
         '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap">'
         '<link rel="stylesheet" href="/design-system.css?v=60">'
-        + ('<link rel="stylesheet" href="/home-redesign.css?v=2">' if HOME_REDESIGN_ENABLED else '')
-        + '<script src="/enhancements.js?v=39" defer></script>'
+        + ('<link rel="stylesheet" href="/home-redesign.css?v=3">' if HOME_REDESIGN_ENABLED else '')
+        + f'<script>window.VX_HOME_REDESIGN={"true" if HOME_REDESIGN_ENABLED else "false"};</script>'
+        '<script src="/enhancements.js?v=39" defer></script>'
         '<script src="/optimize_tab.js?v=11" defer></script>'
     )
     if '</head>' in page and '/design-system.css' not in page:
