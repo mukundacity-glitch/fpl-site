@@ -111,6 +111,16 @@ SHARE_CSS = r"""
 #vxShareDialog .vxShareSubBtns button:disabled{opacity:.4;cursor:default}
 html[data-theme=light] #vxShareDialog{filter:none!important}
 html[data-theme=light] #vxShareDialog img{filter:none}
+#vxShareDialog[data-vx-home-pitch="1"] #vxSharePreview{max-height:54dvh}
+#vxShareDialog .vxShareMeta.is-ok{color:#34d399}
+#vxShareStage.vxHomePitchOnly .vxHomePitchBar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 10px;padding:0 2px 8px;border-bottom:1px solid rgba(255,255,255,.12)}
+html[data-theme=light] #vxShareStage.vxHomePitchOnly .vxHomePitchBar{border-bottom-color:rgba(15,23,42,.12)}
+#vxShareStage.vxHomePitchOnly .vxHomePitchBar img{display:block;width:auto;max-width:190px;height:48px;object-fit:contain;filter:none}
+#vxShareStage.vxHomePitchOnly .vxHomePitchBar .vxHomePitchGw{font-size:16px;font-weight:900;letter-spacing:.04em;white-space:nowrap}
+#vxShareStage.vxHomePitchOnly .homeSquad{display:block!important;width:100%!important;margin:0!important;padding:0!important;border:0!important;background:transparent!important;box-shadow:none!important}
+#vxShareStage.vxHomePitchOnly .homeSquad>.pitchWrap{position:relative!important;width:100%!important;margin:0!important;box-sizing:border-box!important}
+#vxShareStage.vxHomePitchOnly .homeSquad>.benchBox{width:100%!important;margin:8px 0 0!important;box-sizing:border-box!important}
+#vxShareStage.vxHomePitchOnly .vxLiveTracker{display:grid!important;position:absolute!important;top:6px!important;left:6px!important;z-index:8!important}
 """
 SHARE_JS = r"""
 (()=> {
@@ -169,7 +179,7 @@ function pageNodeOf(node){
 }
 function activeCaptureNode(){
   const pg=retryPageNode&&retryPageNode.isConnected?retryPageNode:document.querySelector('main.shell > .page.active');
-  if(shareScope==='section'&&retrySectionNode&&retrySectionNode.isConnected)return retrySectionNode;
+  if((shareScope==='section'||shareScope==='homePitch')&&retrySectionNode&&retrySectionNode.isConnected)return retrySectionNode;
   return pg||retrySectionNode;
 }
 function getPlanShareCtx(){
@@ -202,34 +212,259 @@ function getPlanShareCtx(){
     };
   }catch(_){return null}
 }
+function fmtCompactRank(n){
+  if(!Number.isInteger(n)||n<1)return '';
+  if(n>=1000000)return (n/1000000).toFixed(n>=10000000?1:2).replace(/\.0+$/,'')+'M';
+  if(n>=10000)return Math.round(n/1000)+'K';
+  return n.toLocaleString('en-US');
+}
 function getHomeShareCtx(node){
   try{
     const root=node.closest('#pitch')||document.getElementById('pitch');
+    const squad=root?.querySelector('.homeSquad');
+    const other=squad?.dataset?.vxDashWeek==='other';
+    const scopeRoot=other?squad?.querySelector('#vxDashOther'):squad;
     const gwTxt=normalizeText(root?.querySelector('#vxDashGw')?.textContent);
     const gwM=gwTxt.match(/\d+/);const gw=gwM?Number(gwM[0]):(typeof state!=='undefined'?Number(state.gw||0):0);
+    const tracker=scopeRoot?.querySelector('.pitchWrap > .vxLiveTracker')||root?.querySelector('.vxLiveTracker');
+    const sd=tracker?._vxSafetyDetails||null;
     const facts=[...root?.querySelectorAll('.vxHomeTop .scorebar .miniK')||[]].map(n=>({
       label:normalizeText(n.querySelector('span')?.textContent).toUpperCase(),
       value:normalizeText(n.querySelector('b')?.textContent)
     })).filter(x=>x.label&&x.value&&x.value!=='—');
     const find=re=>facts.find(x=>re.test(x.label));
     const pts=find(/^(LIVE NET|NET|LIVE GROSS|LIVE|XPTS|POINTS|PTS|PROJECTED)$/);
-    const rank=find(/RANK/),ft=find(/^FT$/),bank=find(/BANK/);
-    const capCard=root?.querySelector('.pCard .arm');
+    const rankEl=find(/RANK/),ft=find(/^FT$/),bank=find(/BANK/);
+    const netNum=Number.isInteger(sd?.net)?sd.net:(()=>{const v=parseInt(String(pts?.value||'').replace(/[^\d-]/g,''),10);return Number.isFinite(v)?v:null;})();
+    const safetyNum=Number.isInteger(sd?.safety)?sd.safety:null;
+    const deltaNum=Number.isInteger(sd?.delta)?sd.delta:(netNum!==null&&safetyNum!==null?netNum-safetyNum:null);
+    const rankNum=Number.isInteger(sd?.rank)&&sd.rank>0?sd.rank:(()=>{const raw=String(rankEl?.value||'').replace(/,/g,'').trim();const m=raw.match(/^([\d.]+)\s*([kKmM]?)$/);if(!m)return null;const mult=m[2].toLowerCase()==='m'?1e6:m[2].toLowerCase()==='k'?1e3:1;const val=Math.round(parseFloat(m[1])*mult);return Number.isFinite(val)&&val>0?val:null;})();
+    const prevRankNum=Number.isInteger(sd?.previous_rank)&&sd.previous_rank>0?sd.previous_rank:null;
+    const rankCompact=rankNum?fmtCompactRank(rankNum):(rankEl?.value||'');
+    let arrow='neutral';
+    if(deltaNum!==null)arrow=deltaNum<0?'red':deltaNum>0?'green':'neutral';
+    else if(rankNum&&prevRankNum)arrow=rankNum>prevRankNum?'red':rankNum<prevRankNum?'green':'neutral';
+    else if(tracker?.dataset?.tone==='negative')arrow='red';
+    else if(tracker?.dataset?.tone==='positive')arrow='green';
+    const capCard=(scopeRoot||root)?.querySelector('.pitchRows .pCard .arm');
     const capName=capCard?.closest('.pCard')?.querySelector('.nm')?.textContent?.trim()||'';
-    const viceEl=[...root?.querySelectorAll('.pCard .arm')||[]].find(el=>el.textContent.trim()==='V');
+    const capPts=normalizeText(capCard?.closest('.pCard')?.querySelector('.stat')?.textContent).replace(/[^\d.-]/g,'');
+    const viceEl=[...(scopeRoot||root)?.querySelectorAll('.pitchRows .pCard .arm')||[]].find(el=>el.textContent.trim()==='V');
     const viceName=viceEl?.closest('.pCard')?.querySelector('.nm')?.textContent?.trim()||'';
-    const benchCards=[...root?.querySelectorAll('.benchRow .pCard')||[]].map(c=>({
+    const benchCards=[...(scopeRoot||root)?.querySelectorAll('.benchRow .pCard')||[]].map(c=>({
       name:normalizeText(c.querySelector('.nm')?.textContent),
       pos:normalizeText(c.querySelector('.benchLabel')?.textContent),
       val:parseFloat(normalizeText(c.querySelector('.stat')?.textContent))||0
     })).filter(b=>b.name&&b.pos!=='GK'&&b.pos!=='GKP').sort((a,b)=>b.val-a.val);
     const nextGw=typeof state!=='undefined'&&gw===Number(state.gw)?gw+1:gw;
     return {
-      gw:gw||nextGw,nextGw,ptsVal:pts?.value||'',ptsLabel:pts?.label||'',
-      rank:rank?.value||'',ft:ft?.value||'',bank:bank?.value||'',
-      capName,viceName,topBenchName:benchCards[0]?.name||''
+      gw:(Number.isInteger(sd?.gw)&&sd.gw>0?sd.gw:gw)||nextGw,nextGw,
+      netNum,safetyNum,deltaNum,
+      safetyLo:Number.isInteger(sd?.lo)?sd.lo:null,
+      safetyHi:Number.isInteger(sd?.hi)?sd.hi:null,
+      ptsVal:pts?.value||'',ptsLabel:pts?.label||'',
+      rank:rankCompact,rankNum,prevRankNum,arrow,
+      ft:ft?.value||'',bank:bank?.value||'',
+      capName,capPts,viceName,
+      topBenchName:benchCards[0]?.name||'',
+      topBenchPts:benchCards[0]?.val||0
     };
   }catch(_){return null}
+}
+function fitCaption277to280(hook,body,closing,tagLine){
+  const join=(h,b,c,t)=>h+'\n\n'+b+'\n\n'+c+'\n\n'+t;
+  const min=277,max=280;
+  let b=String(body||'').trim().replace(/\s+/g,' ');
+  if(!/[.!?]$/.test(b))b+='.';
+  let full=join(hook,b,closing,tagLine);
+  if(full.length>=min&&full.length<=max)return full;
+  // Natural complete sentences of varying lengths so we always hit 277–280 cleanly with zero cut words.
+  const sentences=[
+    ' Margins are tight.',
+    ' Brutal variance.',
+    ' Fine margins hurt.',
+    ' Long season ahead.',
+    ' Tough week overall.',
+    ' Trusting the plan.',
+    ' Onto the next one.',
+    ' Eyes on the next GW.',
+    ' Ready for the bounce.',
+    ' Plans already moving.',
+    ' Time to lock back in.',
+    ' No panic, just focus.',
+    ' Trusting the process.',
+    ' Big call ahead now.',
+    ' Fresh start awaits.',
+    ' Lessons taken cleanly.',
+    ' Onwards and upwards.',
+    ' Still plenty to play.',
+    ' Sharp focus from here.',
+    ' Back stronger next GW.',
+    ' All eyes on deadline.',
+    ' Keeping the faith now.',
+    ' Let the chase begin.',
+    ' Back to the grind now.',
+    ' Keeping heads up here.',
+    ' Plenty of weeks left.',
+    ' Better luck next week.',
+    ' Huge GW coming right up.',
+    ' On to the next deadline.',
+    ' Key moves lined up next.',
+    ' Focus shifts to next GW.',
+    ' Margins remain razor thin.',
+    ' Big swing coming next GW.',
+    ' Staying patient right now.',
+    ' Still time to climb high.',
+    ' Time to plan the response.',
+    ' Let the bounce-back begin.',
+    ' Time to hunt green arrows.',
+    ' Staying sharp for next GW.',
+    ' Ready to attack next week.',
+    ' Every point matters right now.',
+    ' Plenty of green arrows ahead.',
+    ' Tough breaks across the board.',
+    ' Big decisions before deadline.',
+    ' Staying calm, trusting the data.',
+    ' Still a long season left ahead.',
+    ' Focusing on the next move now.',
+    ' Time to trust the process again.',
+    ' Big swings still left this year.',
+    ' Still plenty of season to climb.'
+  ];
+  const shortEnds=[
+    ' Onward.',
+    ' Reset.',
+    ' Focus.',
+    ' Next!',
+    ' Soon.',
+    ' Up!',
+    ' Go.'
+  ];
+  // If too long, drop whole trailing sentences (never cut mid-word) until it fits <= max.
+  if(full.length>max){
+    const parts=b.match(/[^.!?]+[.!?]+/g)||[b];
+    while(parts.length>1&&join(hook,parts.join('').trim(),closing,tagLine).length>max){
+      parts.pop();
+    }
+    b=parts.join('').trim();
+    full=join(hook,b,closing,tagLine);
+  }
+  // If STILL too long (e.g. very long player names in a single sentence), cut on clean clause/word boundary before a period.
+  if(full.length>max){
+    const overhead=hook.length+closing.length+tagLine.length+6;
+    const budget=Math.max(15,max-overhead-1);
+    let cut=b.slice(0,budget).trimEnd();
+    const sp=cut.lastIndexOf(' ');
+    if(sp>Math.floor(budget*0.5))cut=cut.slice(0,sp).trimEnd();
+    b=cut.replace(/[,;:\s]+$/,'')+'.';
+    full=join(hook,b,closing,tagLine);
+  }
+  // Build up to [277..280] using whole natural sentences.
+  const used=new Set();
+  for(let round=0;round<6&&full.length<min;round++){
+    const need=min-full.length,room=max-full.length;
+    const exact=sentences.find(s=>!used.has(s)&&s.length>=need&&s.length<=room&&!b.includes(s.trim()));
+    if(exact){b+=exact;used.add(exact);full=join(hook,b,closing,tagLine);break;}
+    // Pick a sentence that leaves enough room (ideally >= 14 or 0..3) so we can land cleanly in 277..280.
+    const cands=sentences.filter(s=>!used.has(s)&&s.length<=room-14&&!b.includes(s.trim()));
+    if(cands.length){
+      const pick=cands[Math.floor(cands.length/2)];
+      b+=pick;used.add(pick);full=join(hook,b,closing,tagLine);
+      continue;
+    }
+    const fitAny=sentences.filter(s=>!used.has(s)&&s.length<=room&&!b.includes(s.trim())).sort((a,c)=>c.length-a.length)[0];
+    if(fitAny){b+=fitAny;used.add(fitAny);full=join(hook,b,closing,tagLine);continue;}
+    break;
+  }
+  // Exact 1..13 char clean bridge if still slightly under 277
+  for(let tries=0;tries<4&&full.length<min;tries++){
+    const need=min-full.length,room=max-full.length;
+    const exact=shortEnds.find(s=>s.length>=need&&s.length<=room&&!b.includes(s.trim()));
+    if(exact){b+=exact;full=join(hook,b,closing,tagLine);break;}
+    // Try replacing trailing period with " — onwards!" etc.
+    const swaps=[
+      ' again',
+      ' now',
+      ' here',
+      ' soon',
+      ' too',
+      ' yet',
+      ' all',
+      ' on'
+    ];
+    let hit=false;
+    if(/\.$/.test(b)){
+      for(const w of swaps){
+        if(w.length>=need&&w.length<=room){
+          b=b.slice(0,-1)+w+'.';
+          full=join(hook,b,closing,tagLine);
+          hit=true;break;
+        }
+      }
+    }
+    if(hit)break;
+    const fitShort=shortEnds.filter(s=>s.length<=room).sort((a,c)=>c.length-a.length)[0];
+    if(fitShort){b+=fitShort;full=join(hook,b,closing,tagLine);}
+    else break;
+  }
+  return full;
+}
+function homePitchCaptionsOf(node){
+  const c=getHomeShareCtx(node);
+  const gw=c?.gw||activeGwNum()||'';
+  const tags='#FPL #FPLCommunity '+(gw?'#GW'+gw:'#FPLVortex');
+  const hasNet=c?.netNum!==null&&c?.netNum!==undefined;
+  const ptsTxt=hasNet?(c.netNum+' points'):(c?.ptsVal?(c.ptsVal+' points'):'This GW in the books');
+  let safetyTxt='';
+  if(c?.deltaNum!==null&&c?.deltaNum!==undefined){
+    safetyTxt=c.deltaNum<0?(Math.abs(c.deltaNum)+' below the safety score'):c.deltaNum>0?(c.deltaNum+' above the safety score'):'right on the safety score';
+  }else if(c?.safetyLo!==null){
+    safetyTxt='just below the safety score';
+  }else if(c?.safetyHi!==null){
+    safetyTxt='above the safety score';
+  }
+  const rankTxt=c?.rank?((c.arrow==='red'?'down to ':c.arrow==='green'?'up to ':'at ')+c.rank+' overall'):'';
+  const statLead=[ptsTxt,safetyTxt,rankTxt].filter(Boolean).join(', ')+'.';
+  const isRed=c?.arrow==='red',isGreen=c?.arrow==='green';
+  const capBit=c?.capName?(' '+c.capName+' (C)'+(c.capPts?' ('+c.capPts+' pts)':'')+' led the XI.'):'';
+  const benchBit=c?.topBenchName?(' '+c.topBenchName+(c.topBenchPts?' ('+c.topBenchPts+' pts)':'')+' sat on the bench.'):'';
+  const hooks=isRed?[
+    'Another brutal GW, another red arrow. 🔴',
+    'Tough GW'+(gw?' '+gw:'')+' to take, red arrow hurts. 🔴'
+  ]:isGreen?[
+    'Green arrow locked in for GW'+(gw||'')+'. 🟢',
+    'Strong GW'+(gw?' '+gw:'')+', climbing the ranks. 🟢'
+  ]:[
+    'GW'+(gw||'')+' wrapped — checking the score. ⚽',
+    'Another wild FPL gameweek done. ⚽'
+  ];
+  const closings=isRed?[
+    'Time to reassess, regroup and bounce back. 👊',
+    'Reset, sharpen the squad and go again. 👊'
+  ]:isGreen?[
+    'Stay hungry, trust the plan and push on. 🔥',
+    'Keep the momentum rolling next week. 💪'
+  ]:[
+    'Time to reassess, regroup and go again. 👊',
+    'Sharp calls ahead — ready for next GW. 👊'
+  ];
+  const bodies=isRed?[
+    statLead+' Key calls went against the squad this week. A painful lesson, no time to dwell on it.',
+    statLead+capBit+benchBit,
+    statLead+' Missing big swings proved costly this week. Staying disciplined for the next move.'
+  ]:isGreen?[
+    statLead+' The picks delivered when it mattered most. Staying humble and focused on the climb.',
+    statLead+capBit+benchBit,
+    statLead+' Building strong momentum before the next deadline. Eyes fixed on another green arrow.'
+  ]:[
+    statLead+' Every point counts in this tight stretch. Studying fixtures closely for next GW.',
+    statLead+capBit+benchBit
+  ];
+  const out=[];
+  for(let i=0;i<bodies.length;i++){
+    out.push(fitCaption277to280(hooks[i%hooks.length],bodies[i],closings[i%closings.length],tags));
+  }
+  return out;
 }
 function eliteCaptionsOf(node,title){
   const isPlan=node.matches('#manualplan,#manualplan .mp-pitch')||Boolean(node.closest('#manualplan'));
@@ -264,25 +499,7 @@ function eliteCaptionsOf(node,title){
     return qs.map(b=>enforceSocialCaption(b,gw));
   }
   if(isHome){
-    const c=getHomeShareCtx(node);
-    const gw=c?.gw||activeGwNum()||'';
-    const nxt=c?.nextGw||gw;
-    const stats=[];
-    if(c?.ptsVal)stats.push(c.ptsVal+' '+(/XPTS|PROJECTED/.test(c.ptsLabel)?'xPts':c.ptsLabel==='LIVE NET'?'net live pts':c.ptsLabel==='LIVE GROSS'?'gross live pts':'pts'));
-    if(c?.rank)stats.push('Rank '+c.rank);
-    if(c?.ft)stats.push(c.ft+' FT');
-    if(c?.bank)stats.push(c.bank+' ITB');
-    const head='GW'+gw+' | FPL VORTEX'+(stats.length?'\n'+stats.join(' · '):'');
-    const qs=[];
-    if(c?.capName&&c?.viceName){
-      qs.push(head+'\nHeading into GW'+nxt+': keep '+c.capName+' (C) or roll armband to '+c.viceName+'? What is your #1 move?');
-    }
-    if(c?.topBenchName){
-      qs.push(head+'\nLeaving '+c.topBenchName+' on the bench — right call or GW'+nxt+' mistake?');
-    }
-    qs.push(head+'\nRate this full GW'+nxt+' setup out of 10! Roll the transfer or attack with a move?');
-    qs.push(head+'\nWith '+((c?.ft&&c.ft!=='—')?c.ft+' FT':'1 FT')+' & '+((c?.bank&&c.bank!=='—')?c.bank:'the bank')+', who are you bringing in?');
-    return qs.map(b=>enforceSocialCaption(b,gw));
+    return homePitchCaptionsOf(node);
   }
   const gw=activeGwNum();
   const clean=s=>normalizeText(s).replace(/#[\p{L}\p{N}_]+/gu,'').trim();
@@ -296,9 +513,6 @@ function eliteCaptionsOf(node,title){
 function fileFor(blob,title){const jpeg=blob.type==='image/jpeg';return new File([blob],'FPL-VORTEX-'+title.replace(/[^a-z0-9]+/gi,'-').slice(0,55)+'-'+new Date().toISOString().slice(0,10)+(jpeg?'.jpg':'.png'),{type:jpeg?'image/jpeg':'image/png'})}
 function compatibleFor(result,title){return result.jpeg?fileFor(result.jpeg,title):null}
 function preferredFile(png,jpg){return (android||png?.size>5*1024*1024)&&nativeSupported(jpg)?jpg:nativeSupported(png)?png:nativeSupported(jpg)?jpg:null}
-function enqueuePNG(node,title){
-  const work=renderQueue.then(()=>createPNG(node,title));renderQueue=work.catch(()=>{});return work;
-}
 function titleOf(node){
   if(!node)return 'FPL VORTEX';
   if(node.matches('.page')){
@@ -324,7 +538,13 @@ function ensureTopShareBtn(){
   b.addEventListener('click',e=>{
     e.preventDefault();e.stopPropagation();
     const pg=document.querySelector('main.shell > .page.active');
-    if(pg)openShare(pg,b,false,'page');
+    if(!pg)return;
+    if(pg.id==='pitch'){
+      const sq=pg.querySelector('.homeSquad')||pg;
+      openShare(sq,b,false,'homePitch');
+      return;
+    }
+    openShare(pg,b,false,'page');
   });
   bar.prepend(b);
 }
@@ -359,7 +579,7 @@ function attach(){
     if(home&&node.dataset.vxDashWeek==='other'&&!pitch)continue;
     const head=home?(node.dataset.vxDashWeek==='other'?node.querySelector('#vxDashOther .sectionHead'):node.querySelector(':scope > .pitchHead')):node.querySelector('.vxDashPanelHead .vxDashPanelTools,.sectionHead,.hpHead,.mp-sectionbar,.tp90Head,h4,h3');
     const button=document.createElement('button');button.type='button';button.className='vxShareButton';button.innerHTML=icon;button.title='Share full page image';button.setAttribute('aria-label','Share '+titleOf(node)+' image');
-    button.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();openShare(node,button,false,'page')});
+    button.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();openShare(node,button,false,home?'homePitch':'page')});
     if((home||plan)&&mount&&pitch){
       button.classList.add('vxPitchShare');
       if((homeActions&&mount===homeActions)||(planSlot&&mount===planSlot))mount.append(button);
@@ -530,14 +750,41 @@ function stageToggleIds(stage,restore){
     }
   });
 }
-function makeStage(node,title){
+function cloneHomePitchOnly(node,light){
+  const pitchRoot=node.closest('#pitch')||document.getElementById('pitch');
+  const squad=node.matches?.('.homeSquad')?node:pitchRoot?.querySelector('.homeSquad');
+  const other=squad?.dataset?.vxDashWeek==='other';
+  const liveContainer=other?squad?.querySelector('#vxDashOther'):squad;
+  const wrap=document.createElement('section');
+  wrap.className='page active';
+  wrap.setAttribute('data-vx-orig-id','pitch');
+  wrap.style.cssText='display:block;width:100%;padding:0;margin:0;background:transparent';
+  const sqWrap=document.createElement('section');
+  sqWrap.className='homeSquad';
+  sqWrap.setAttribute('data-home-view','pitch');
+  sqWrap.style.cssText='display:block;width:100%;margin:0;padding:0;border:0;background:transparent;box-shadow:none';
+  const livePitch=liveContainer?.querySelector(':scope > .pitchWrap')||liveContainer?.querySelector('.pitchWrap');
+  const liveBench=liveContainer?.querySelector(':scope > .benchBox')||liveContainer?.querySelector('.benchBox');
+  if(livePitch)sqWrap.append(lightClone(livePitch,light));
+  if(liveBench)sqWrap.append(lightClone(liveBench,light));
+  // Unwrap single-element page wrappers added by lightClone
+  [...sqWrap.children].forEach(ch=>{
+    if(ch.getAttribute&&ch.getAttribute('data-vx-orig-id')==='pitch'&&ch.firstElementChild){
+      ch.replaceWith(ch.firstElementChild);
+    }
+  });
+  wrap.append(sqWrap);
+  return wrap;
+}
+function makeStage(node,title,mode){
   const stage=document.createElement('div');stage.id='vxShareStage';stage.setAttribute('aria-hidden','true');
   const light=document.documentElement.dataset.theme==='light'||(!document.documentElement.dataset.theme&&window.matchMedia?.('(prefers-color-scheme: light)').matches);
-  const fullPage=node.matches('.page');
-  const pitchOnly=node.matches('#pitch .homeSquad,#manualplan .mp-pitch,#planner .tpPitch');
+  const homePitchMode=mode==='homePitch';
+  const fullPage=!homePitchMode&&node.matches('.page');
+  const pitchOnly=homePitchMode||node.matches('#pitch .homeSquad,#manualplan .mp-pitch,#planner .tpPitch');
   const rectW=Math.ceil(node.getBoundingClientRect().width||innerWidth||1200);
-  const compact=pitchOnly&&rectW<560;
-  const pad=compact?10:18;
+  const compact=!homePitchMode&&pitchOnly&&rectW<560;
+  const pad=homePitchMode?14:compact?10:18;
   const stageBg=light?'#F3F5F9':'#0B101D';
   const stageFg=light?'#0F172A':'#F8FAFC';
   const ruleCol=light?'rgba(15,23,42,0.12)':'rgba(255,255,255,0.12)';
@@ -545,6 +792,30 @@ function makeStage(node,title){
   const subCol=light?'#475569':'#CBD5E1';
   const footCols=light?['#DC2626','#4F46E5','#0284C7','#334155']:['#ff7b85','#a6adff','#61d9f1','#d8dee9'];
   copyRootTokens(stage);
+  if(homePitchMode){
+    stage.className='vxHomePitchOnly';
+    const ctx=getHomeShareCtx(node);
+    const gwNum=ctx?.gw||activeGwNum()||'';
+    const initW=Math.max(520,Math.min(820,rectW+pad*2));
+    stage.style.cssText+=';position:absolute;left:-100000px;top:0;width:'+initW+'px;box-sizing:border-box;background:'+stageBg+';color:'+stageFg+';padding:'+pad+'px;overflow:visible;pointer-events:none;border-radius:14px';
+    const header=document.createElement('div');
+    header.className='vxHomePitchBar';
+    const logo=document.createElement('img');
+    logo.src='/logo.png';
+    logo.alt='FPL VORTEX';
+    header.append(logo);
+    if(gwNum){
+      const gwEl=document.createElement('span');
+      gwEl.className='vxHomePitchGw';
+      gwEl.style.color=brandCol;
+      gwEl.textContent='GW '+gwNum;
+      header.append(gwEl);
+    }
+    const content=cloneHomePitchOnly(node,light);
+    stage.append(header,content);
+    document.body.append(stage);
+    return {stage,light,pitchOnly:true,fullPage:false,pad,stageBg,homePitchMode:true};
+  }
   const initW=pitchOnly?Math.max(360,Math.min(860,rectW+pad*2)):Math.max(1080,Math.min(1600,rectW+pad*2));
   stage.style.cssText+=';position:absolute;left:-100000px;top:0;width:'+initW+'px;box-sizing:border-box;background:'+stageBg+';color:'+stageFg+';padding:'+pad+'px;overflow:visible;pointer-events:none;border-radius:12px';
   const header=document.createElement('div');header.style.cssText='display:flex;align-items:center;gap:'+(compact?8:12)+'px;margin-bottom:'+(compact?8:12)+'px;padding-bottom:'+(compact?7:10)+'px;border-bottom:1px solid '+ruleCol;
@@ -554,7 +825,7 @@ function makeStage(node,title){
   const foot=document.createElement('div');foot.style.cssText='margin-top:'+(compact?8:12)+'px;border-top:1px solid '+ruleCol+';padding-top:'+(compact?7:10)+'px;display:grid;grid-template-columns:repeat('+(initW<560?2:4)+',minmax(0,1fr));gap:'+(initW<560?'5px 8px':'8px')+';font-size:'+(initW<560?11:12)+'px;font-weight:700;color:'+subCol+';text-align:center;overflow-wrap:anywhere';
   handles.forEach((h,i)=>{let el=document.createElement('span');el.textContent=h;el.style.color=footCols[i];foot.append(el)});
   stage.append(header,content,foot);document.body.append(stage);
-  return {stage,light,pitchOnly,fullPage,pad,stageBg};
+  return {stage,light,pitchOnly,fullPage,pad,stageBg,homePitchMode:false};
 }
 function measureStageLayout(stage,pad,pitchOnly,rectW){
   stageToggleIds(stage,true);
@@ -584,9 +855,12 @@ function measureStageLayout(stage,pad,pitchOnly,rectW){
     stageToggleIds(stage,false);
   }
 }
-async function createPNG(node,title){
+function enqueuePNG(node,title,mode){
+  const work=renderQueue.then(()=>createPNG(node,title,mode));renderQueue=work.catch(()=>{});return work;
+}
+async function createPNG(node,title,mode){
   const rectW=Math.ceil(node.getBoundingClientRect().width||innerWidth||1200);
-  const {stage,light,pitchOnly,pad,stageBg}=makeStage(node,title);
+  const {stage,light,pitchOnly,pad,stageBg,homePitchMode}=makeStage(node,title,mode);
   try{
     const render=await loadRenderer();
     const images=[...stage.querySelectorAll('img')],cache=new Map();
@@ -654,7 +928,10 @@ function buildDialog(){
   dialog.querySelector('.vxShareClose').onclick=()=>dialog.close();
   const capEl=dialog.querySelector('#vxShareCaption');
   capEl.addEventListener('input',e=>{caption=e.target.value;syncMetaAndLinks();});
-  capEl.addEventListener('blur',()=>{caption=enforceSocialCaption(capEl.value);capEl.value=caption;syncMetaAndLinks();});
+  capEl.addEventListener('blur',()=>{
+    if(shareScope==='homePitch'){caption=capEl.value.slice(0,280);capEl.value=caption;syncMetaAndLinks();return;}
+    caption=enforceSocialCaption(capEl.value);capEl.value=caption;syncMetaAndLinks();
+  });
   dialog.addEventListener('close',()=>{if(!dialog.open){token++;release();}});
   dialog.querySelectorAll('[data-action]').forEach(b=>b.addEventListener('click',()=>shareAction(b.dataset.action)));
   dialog.querySelectorAll('[data-scope]').forEach(b=>b.addEventListener('click',()=>{
@@ -664,25 +941,35 @@ function buildDialog(){
     renderCurrentScope();
   }));
   dialog.querySelectorAll('[data-social]').forEach(a=>a.addEventListener('click',async()=>{
-    caption=enforceSocialCaption(dialog.querySelector('#vxShareCaption').value||caption);
+    const rawCap=dialog.querySelector('#vxShareCaption').value||caption;
+    caption=shareScope==='homePitch'?rawCap.slice(0,280):enforceSocialCaption(rawCap);
     dialog.querySelector('#vxShareCaption').value=caption;
     syncMetaAndLinks();
     const imgCopied=await copyImageAndText(caption);
     if(!imgCopied)download();
     const labels={x:'X',whatsapp:'WhatsApp',telegram:'Telegram',reddit:'Reddit',facebook:'Facebook',linkedin:'LinkedIn'};
     const nm=labels[a.dataset.social]||'your social app';
-    dialog.querySelector('#vxShareStatus').textContent=imgCopied?('Image + 280-char caption copied — paste into '+nm+'!'):('Full-page PNG downloaded & caption copied — attach in '+nm+'!');
+    dialog.querySelector('#vxShareStatus').textContent=imgCopied?('Image + '+caption.length+'-char caption copied — paste into '+nm+'!'):('Pitch PNG downloaded & caption copied — attach in '+nm+'!');
   }));
   document.body.append(dialog);return dialog;
 }
 function syncMetaAndLinks(){
   if(!dialog?.isConnected)return;
   const meta=dialog.querySelector('#vxShareMeta');
-  const norm=enforceSocialCaption(caption);
+  const isHp=shareScope==='homePitch';
+  const norm=isHp?String(caption||'').slice(0,280):enforceSocialCaption(caption);
   const tagCount=(caption.match(/#[\p{L}\p{N}_]+/gu)||[]).length;
   if(meta){
-    meta.textContent=caption.length+' / 280 · '+tagCount+' hashtag'+(tagCount===1?'':'s');
-    meta.classList.toggle('is-over',caption.length>280||tagCount!==3);
+    if(isHp){
+      const inRange=caption.length>=277&&caption.length<=280;
+      meta.textContent=caption.length+' / 280'+(inRange?' ✓':' (target 277–280)')+' · '+tagCount+' hashtag'+(tagCount===1?'':'s');
+      meta.classList.toggle('is-ok',inRange);
+      meta.classList.toggle('is-over',!inRange);
+    }else{
+      meta.textContent=caption.length+' / 280 · '+tagCount+' hashtag'+(tagCount===1?'':'s');
+      meta.classList.remove('is-ok');
+      meta.classList.toggle('is-over',caption.length>280||tagCount!==3);
+    }
   }
   const encoded=encodeURIComponent(norm);
   const titleLine=encodeURIComponent((norm.split('\n')[0]||'FPL VORTEX').slice(0,120));
@@ -723,7 +1010,7 @@ async function nativeShareNow(current=preferredFile(file,compatibleFile),text=ca
   if(sharing||!nativeSupported(current))return false;
   const currentToken=token;sharing=true;
   try{
-    await navigator.share({files:[current],title:'FPL VORTEX',text:enforceSocialCaption(text)});
+    await navigator.share({files:[current],title:'FPL VORTEX',text:shareScope==='homePitch'?String(text||'').slice(0,280):enforceSocialCaption(text)});
     if(currentToken===token&&dialog?.open)dialog.close();return true;
   }catch(e){
     if(currentToken!==token)return true;
@@ -739,15 +1026,17 @@ async function shareAction(action){
   if(action==='nextq'){
     if(captionOptions.length>1){
       captionIdx=(captionIdx+1)%captionOptions.length;
-      caption=enforceSocialCaption(captionOptions[captionIdx]);
+      const nextCap=captionOptions[captionIdx];
+      caption=shareScope==='homePitch'?nextCap:enforceSocialCaption(nextCap);
       dialog.querySelector('#vxShareCaption').value=caption;
       syncMetaAndLinks();
-      dialog.querySelector('#vxShareStatus').textContent='Post caption '+(captionIdx+1)+' of '+captionOptions.length+' loaded.';
+      dialog.querySelector('#vxShareStatus').textContent='Post caption '+(captionIdx+1)+' of '+captionOptions.length+' ('+caption.length+' chars) loaded.';
     }
     return;
   }
   const field=dialog.querySelector('#vxShareCaption');
-  caption=enforceSocialCaption(field.value||caption);
+  const rawVal=field.value||caption;
+  caption=shareScope==='homePitch'?rawVal.slice(0,280):enforceSocialCaption(rawVal);
   field.value=caption;
   syncMetaAndLinks();
   if(action==='copy'){
@@ -771,33 +1060,37 @@ async function shareAction(action){
 async function renderCurrentScope(){
   if(!dialog)return;
   const node=activeCaptureNode();if(!node)return;
-  const title=titleOf(node);
+  const isHp=shareScope==='homePitch';
+  const title=isHp?'MY PITCH':titleOf(node);
+  dialog.dataset.vxHomePitch=isHp?'1':'0';
   const seg=dialog.querySelector('#vxShareScopeSeg');
   if(seg){
-    const canToggle=Boolean(retrySectionNode&&retryPageNode&&retrySectionNode!==retryPageNode);
+    const canToggle=!isHp&&Boolean(retrySectionNode&&retryPageNode&&retrySectionNode!==retryPageNode);
     seg.hidden=!canToggle;
     seg.querySelectorAll('[data-scope]').forEach(b=>b.classList.toggle('is-on',b.dataset.scope===shareScope));
   }
-  captionOptions=eliteCaptionsOf(node,title);captionIdx=0;
+  captionOptions=isHp?homePitchCaptionsOf(node):eliteCaptionsOf(node,title);captionIdx=0;
   release();
   const id=++token;
-  caption=enforceSocialCaption(captionOptions[0]||'');
+  caption=isHp?(captionOptions[0]||''):enforceSocialCaption(captionOptions[0]||'');
   dialog.querySelector('#vxShareCaption').value=caption;
   syncMetaAndLinks();
   const nextBtn=dialog.querySelector('[data-action=nextq]');if(nextBtn)nextBtn.hidden=captionOptions.length<2;
-  dialog.querySelector('#vxShareTitle').textContent=shareScope==='page'?'Share Full Page · '+title:title;
+  const capLabel=dialog.querySelector('label[for="vxShareCaption"]');
+  if(capLabel)capLabel.textContent=isHp?'Post caption (277–280 chars)':'Post caption (max 280 chars · 3 hashtags)';
+  dialog.querySelector('#vxShareTitle').textContent=isHp?'Share My Pitch':(shareScope==='page'?'Share Full Page · '+title:title);
   const status=dialog.querySelector('#vxShareStatus'),preview=dialog.querySelector('#vxSharePreview');
-  status.textContent='Capturing full-page PNG…';preview.hidden=true;preview.removeAttribute('src');
+  status.textContent=isHp?'Capturing pitch PNG…':'Capturing full-page PNG…';preview.hidden=true;preview.removeAttribute('src');
   dialog.querySelectorAll('[data-action]').forEach(b=>{if(b.dataset.action!=='nextq'&&b.dataset.action!=='copy'&&b.dataset.action!=='close')b.disabled=true});
   dialog.querySelectorAll('[data-social]').forEach(a=>a.setAttribute('aria-disabled','true'));
   try{
-    const result=await enqueuePNG(node,title);
+    const result=await enqueuePNG(node,title,isHp?'homePitch':'page');
     if(id!==token||!dialog.open)return;
     const {blob,missing,width,height}=result;
     pngBlob=blob;
     file=fileFor(blob,title);compatibleFile=compatibleFor(result,title);url=URL.createObjectURL(blob);preview.src=url;preview.hidden=false;
     const target=preferredFile(file,compatibleFile),supported=!!target;
-    status.textContent='Full-page PNG ready ('+width+' × '+height+' px). '+(missing?missing+' image asset(s) unavailable. ':'')+'Pick a platform or tap Post Now.';
+    status.textContent=(isHp?'Pitch PNG ready':'Full-page PNG ready')+' ('+width+' × '+height+' px). '+(missing?missing+' image asset(s) unavailable. ':'')+'Pick X or any platform below to post.';
     dialog.querySelectorAll('[data-action]').forEach(b=>b.disabled=b.dataset.action==='native'?!supported&&!pngBlob:b.dataset.action==='compatible'?!nativeSupported(compatibleFile):false);
     dialog.querySelectorAll('[data-social]').forEach(a=>a.removeAttribute('aria-disabled'));
   }catch(e){
