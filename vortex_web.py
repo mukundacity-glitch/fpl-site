@@ -39,6 +39,8 @@ HOME_REDESIGN_ENABLED = True
 # Fast-revert toggle for Home tab "fix 1" (ui_upgrade/home-fix-1.css).
 # Set to False to revert fix 1 instantly without touching other tabs.
 HOME_FIX_1_ENABLED = True
+# Fast-revert toggle for Home tab "fix 2" (ui_upgrade/home-fix-2.css — pitch head-crop fix only).
+HOME_FIX_2_ENABLED = True
 
 def _yt_feed_five(xml, cid):
     """Keep the five newest unique uploads from the configured channel."""
@@ -735,7 +737,8 @@ function insXp(p,n){return horizonXP(p,n)}
         + f'<script>window.VX_HOME_REDESIGN={"true" if HOME_REDESIGN_ENABLED else "false"};</script>'
         + ('<link rel="stylesheet" href="/home-fix-1.css?v=1">' if HOME_FIX_1_ENABLED else '')
         + f'<script>window.VX_HOME_FIX_1={"true" if HOME_FIX_1_ENABLED else "false"};</script>'
-        '<script src="/enhancements.js?v=39" defer></script>'
+        + ('<link rel="stylesheet" href="/home-fix-2.css?v=1">' if HOME_FIX_2_ENABLED else '')
+        + '<script src="/enhancements.js?v=39" defer></script>'
         '<script src="/optimize_tab.js?v=11" defer></script>'
     )
     if '</head>' in page and '/design-system.css' not in page:
@@ -972,6 +975,7 @@ def app(environ, start_response):
             "/design-system.css": ("design-system.css", "text/css; charset=utf-8", "no-cache"),
             "/home-redesign.css": ("home-redesign.css", "text/css; charset=utf-8", "no-cache"),
             "/home-fix-1.css": ("home-fix-1.css", "text/css; charset=utf-8", "no-cache"),
+            "/home-fix-2.css": ("home-fix-2.css", "text/css; charset=utf-8", "no-cache"),
             "/enhancements.js": ("enhancements.js", "application/javascript; charset=utf-8", "no-cache"),
             "/optimize_tab.js": ("optimize_tab.js", "application/javascript; charset=utf-8", "no-cache"),
             "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json; charset=utf-8", "private, max-age=3600"),

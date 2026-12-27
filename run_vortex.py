@@ -50,6 +50,7 @@ _STATIC_FILES = {
     "/design-system.css": (UI_DIR / "design-system.css", "text/css; charset=utf-8", "no-cache"),
     "/home-redesign.css": (UI_DIR / "home-redesign.css", "text/css; charset=utf-8", "no-cache"),
     "/home-fix-1.css": (UI_DIR / "home-fix-1.css", "text/css; charset=utf-8", "no-cache"),
+    "/home-fix-2.css": (UI_DIR / "home-fix-2.css", "text/css; charset=utf-8", "no-cache"),
     "/enhancements.js": (UI_DIR / "enhancements.js", "application/javascript; charset=utf-8", "no-cache"),
     "/optimize_tab.js": (UI_DIR / "optimize_tab.js", "application/javascript; charset=utf-8", "no-cache"),
     "/manifest.webmanifest": (UI_DIR / "manifest.webmanifest", "application/manifest+json; charset=utf-8", "public, max-age=3600"),
@@ -85,7 +86,8 @@ _HEAD_INJECT = (
     + f'<script>window.VX_HOME_REDESIGN={"true" if getattr(vortex_web, "HOME_REDESIGN_ENABLED", False) else "false"};</script>'
     + ('<link rel="stylesheet" href="/home-fix-1.css?v=1">' if getattr(vortex_web, "HOME_FIX_1_ENABLED", False) else '')
     + f'<script>window.VX_HOME_FIX_1={"true" if getattr(vortex_web, "HOME_FIX_1_ENABLED", False) else "false"};</script>'
-    '<script src="/enhancements.js?v=37" defer></script>'
+    + ('<link rel="stylesheet" href="/home-fix-2.css?v=1">' if getattr(vortex_web, "HOME_FIX_2_ENABLED", False) else '')
+    + '<script src="/enhancements.js?v=37" defer></script>'
     '<script src="/optimize_tab.js?v=11" defer></script>'
 )
 
