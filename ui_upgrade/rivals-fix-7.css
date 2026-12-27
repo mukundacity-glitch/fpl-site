@@ -1,0 +1,830 @@
+/* ==========================================================================
+   FPL VORTEX — RIVAL TRACKER TAB "FIX 7" (ISOLATED & INSTANT-REVERT)
+   Scope: ONLY #rivals (Rival Tracker tab), its .rv-dialog modals, and top bar
+   while #rivals.active. Zero edits to Home, Fixtures, Plan, design-system.css,
+   or any other page.
+
+   INSTANT REVERT:
+   Set RIVALS_FIX_7_ENABLED = False in vortex_web.py and restart.
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   1. SHARED RIVAL TRACKER DESIGN TOKENS (Single Source of Truth)
+   -------------------------------------------------------------------------- */
+#rivals#rivals,
+.rv-dialog {
+  /* Dark Mode Palette (data-theme="dark") */
+  --rv-bg: #0B1020;
+  --rv-surface: #121A2E;
+  --rv-surface-raised: #18223A;
+  --rv-elev: #18223A;
+  --rv-tint-info: rgba(34, 184, 240, 0.12);
+  --rv-tint-info-bd: rgba(34, 184, 240, 0.30);
+  --rv-tint-good: rgba(0, 224, 138, 0.12);
+  --rv-tint-good-bd: rgba(0, 224, 138, 0.34);
+  --rv-tint-warn: rgba(245, 158, 11, 0.14);
+  --rv-tint-bad: rgba(255, 77, 109, 0.14);
+  --rv-header-strip: #18223A;
+  --rv-header-strip-hover: #212E4C;
+  --rv-header-strip-fg: #F2F5FA;
+  --rv-header-strip-muted: #9AA8C0;
+  --rv-border: rgba(255, 255, 255, 0.08);
+  --rv-border-ctl: rgba(255, 255, 255, 0.16);
+  --rv-text: #F2F5FA;
+  --rv-muted: #8A94A8;
+  --rv-accent: #00E08A;
+  --rv-accent-ink: #062018;
+  --rv-accent-secondary: #22B8F0;
+  --rv-accent-secondary-ink: #081B29;
+  --rv-mint: #00E08A;
+  --rv-cyan: #22B8F0;
+  --rv-gold: #F59E0B;
+  --rv-warning: #F59E0B;
+  --rv-warning-ink: #1C1200;
+  --rv-red: #FF4D6D;
+  --rv-danger: #FF4D6D;
+  --rv-danger-ink: #FFFFFF;
+  --rv-row-alt: rgba(255, 255, 255, 0.025);
+  --rv-hover: rgba(34, 184, 240, 0.12);
+  --rv-portrait-bg: linear-gradient(180deg, #1E293B 0%, #243146 100%);
+  --rv-card-shadow: none;
+
+  /* Typography Scale (Inter + tabular numerals) */
+  --rv-font: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --rv-fs-page: 24px;
+  --rv-fs-section: 18px;
+  --rv-fs-sub: 14px;
+  --rv-fs-body: 13px;
+  --rv-fs-label: 11px;
+  --rv-fs-kpi: 28px;
+
+  /* Spacing & Shape Scale (4/8px multiples) */
+  --rv-sp-1: 4px;
+  --rv-sp-2: 8px;
+  --rv-sp-3: 12px;
+  --rv-sp-4: 16px;
+  --rv-r-card: 12px;
+  --rv-r-ctl: 8px;
+  --rv-r-chip: 6px;
+  --rv-ease: 150ms ease;
+
+  /* Fixed 5-Step WCAG AA FDR Scale (identical in Dark & Light) */
+  --rv-fdr-1-bg: #00B86B;
+  --rv-fdr-1-fg: #062018;
+  --rv-fdr-2-bg: #36D399;
+  --rv-fdr-2-fg: #062018;
+  --rv-fdr-3-bg: #64748B;
+  --rv-fdr-3-fg: #FFFFFF;
+  --rv-fdr-4-bg: #F59E0B;
+  --rv-fdr-4-fg: #1C1200;
+  --rv-fdr-5-bg: #E11D48;
+  --rv-fdr-5-fg: #FFFFFF;
+
+  font-family: var(--rv-font) !important;
+  color: var(--rv-text) !important;
+}
+
+html[data-theme="light"] #rivals#rivals,
+html[data-theme="light"] .rv-dialog {
+  --rv-bg: #F4F6FB;
+  --rv-surface: #FFFFFF;
+  --rv-surface-raised: #EEF2FA;
+  --rv-elev: #EEF2FA;
+  --rv-tint-info: #EAF2FF;
+  --rv-tint-info-bd: #BFDBFE;
+  --rv-tint-good: #E8FBF1;
+  --rv-tint-good-bd: #6EE7B7;
+  --rv-tint-warn: #FEF3C7;
+  --rv-tint-bad: #FFF1F5;
+  --rv-header-strip: #132952;
+  --rv-header-strip-hover: #1A366B;
+  --rv-header-strip-fg: #FFFFFF;
+  --rv-header-strip-muted: #CBD5E1;
+  --rv-border: #E1E6F0;
+  --rv-border-ctl: #CBD5E1;
+  --rv-text: #0F172A;
+  --rv-muted: #5B6678;
+  --rv-accent: #047857;
+  --rv-accent-ink: #FFFFFF;
+  --rv-accent-secondary: #0369A1;
+  --rv-accent-secondary-ink: #FFFFFF;
+  --rv-mint: #047857;
+  --rv-cyan: #0369A1;
+  --rv-gold: #B45309;
+  --rv-warning: #B45309;
+  --rv-warning-ink: #FFFFFF;
+  --rv-red: #E11D48;
+  --rv-danger: #E11D48;
+  --rv-danger-ink: #FFFFFF;
+  --rv-row-alt: #F8FAFC;
+  --rv-hover: #EAF2FF;
+  --rv-portrait-bg: linear-gradient(180deg, #263349 0%, #30405A 100%);
+  --rv-card-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+
+/* --------------------------------------------------------------------------
+   2. CANVAS & SLIM 56px PLAIN-TEXT TOP BAR (No Glowing Title Pill)
+   -------------------------------------------------------------------------- */
+body:has(#rivals.active) {
+  background: #0B1020 !important;
+  color: #F2F5FA !important;
+}
+
+html[data-theme="light"] body:has(#rivals.active) {
+  background: #F4F6FB !important;
+  color: #0F172A !important;
+}
+
+html body:has(#rivals.active) header.top {
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 40 !important;
+  height: 56px !important;
+  min-height: 56px !important;
+  max-height: 56px !important;
+  margin: 0 !important;
+  padding: 0 16px !important;
+  display: flex !important;
+  align-items: center !important;
+  background: #0B1020 !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+  box-shadow: none !important;
+  overflow: hidden !important;
+}
+
+html[data-theme="light"] body:has(#rivals.active) header.top {
+  background: #FFFFFF !important;
+  border-bottom: 1px solid #E1E6F0 !important;
+}
+
+/* Plain-text page title — strip oversized glowing pill */
+html body:has(#rivals.active) header.top .vx-workspace-title:not([hidden]),
+html[data-theme="light"] body:has(#rivals.active) header.top .vx-workspace-title:not([hidden]) {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  min-height: 0 !important;
+  height: auto !important;
+  border-radius: 0 !important;
+  font-family: 'Inter', system-ui, sans-serif !important;
+  font-size: 20px !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.02em !important;
+  text-transform: none !important;
+  -webkit-text-fill-color: currentColor !important;
+  text-shadow: none !important;
+  filter: none !important;
+  color: #F2F5FA !important;
+}
+
+html[data-theme="light"] body:has(#rivals.active) header.top .vx-workspace-title:not([hidden]) {
+  color: #0F172A !important;
+}
+
+@media (min-width: 1021px) {
+  html body:has(#rivals.active) header.top .vx-workspace-title:not([hidden]) {
+    font-size: 24px !important;
+  }
+
+  html body:has(#rivals.active) .shell {
+    padding: 12px 16px 24px !important;
+    max-width: 1640px !important;
+    margin: 0 auto !important;
+    overflow: visible !important;
+  }
+}
+
+#rivals#rivals#rivals {
+  font-family: var(--rv-font) !important;
+  font-size: var(--rv-fs-body) !important;
+  color: var(--rv-text) !important;
+  background: transparent !important;
+  overflow: visible !important;
+}
+
+/* --------------------------------------------------------------------------
+   3. PANELS, CARDS, TYPOGRAPHY & FOCUS STATES
+   -------------------------------------------------------------------------- */
+#rivals#rivals#rivals :is(button, a, select, input):focus-visible,
+.rv-dialog :is(button, a, select, input):focus-visible {
+  outline: 2px solid var(--rv-accent-secondary) !important;
+  outline-offset: 2px !important;
+}
+
+#rivals#rivals#rivals :is(button, .btn, .rv-mini-btn, .rv-tpl-btn, .rv-chip-pill, .rv-seg button) {
+  font-family: var(--rv-font) !important;
+  transition: background-color var(--rv-ease), border-color var(--rv-ease), color var(--rv-ease), transform var(--rv-ease) !important;
+}
+
+#rivals#rivals#rivals .rv-panel,
+#rivals#rivals#rivals .rv-drill {
+  background: var(--rv-surface) !important;
+  border: 1px solid var(--rv-border) !important;
+  border-radius: var(--rv-r-card) !important;
+  padding: 16px !important;
+  margin: 0 0 16px !important;
+  box-shadow: var(--rv-card-shadow) !important;
+  overflow: visible !important;
+}
+
+#rivals#rivals#rivals .rv-card-box,
+#rivals#rivals#rivals .rv-ladder,
+#rivals#rivals#rivals .rv-recent-moves,
+#rivals#rivals#rivals .rv-career-strip,
+#rivals#rivals#rivals .rv-gw-bar,
+#rivals#rivals#rivals .rv-drill-kpis-3,
+#rivals#rivals#rivals .rv-kpi-card,
+#rivals#rivals#rivals .rv-analysis {
+  background: var(--rv-surface-raised) !important;
+  border: 1px solid var(--rv-border) !important;
+  border-radius: var(--rv-r-card) !important;
+  box-shadow: none !important;
+}
+
+#rivals#rivals#rivals .rv-analysis {
+  border-left: 3px solid var(--rv-accent) !important;
+}
+
+#rivals#rivals#rivals .rv-mini-stat,
+#rivals#rivals#rivals .rv-recent-move-row,
+#rivals#rivals#rivals .rv-analysis-move {
+  background: var(--rv-surface) !important;
+  border: 1px solid var(--rv-border) !important;
+  border-radius: var(--rv-r-ctl) !important;
+}
+
+/* Headings & labels */
+#rivals#rivals#rivals h2 {
+  font-family: var(--rv-font) !important;
+  font-size: var(--rv-fs-section) !important;
+  font-weight: 600 !important;
+  color: var(--rv-text) !important;
+  letter-spacing: -0.01em !important;
+}
+
+#rivals#rivals#rivals h3,
+#rivals#rivals#rivals .rv-subhead-btn {
+  font-family: var(--rv-font) !important;
+  font-size: var(--rv-fs-sub) !important;
+  font-weight: 600 !important;
+  color: var(--rv-text) !important;
+}
+
+#rivals#rivals#rivals .rv-kpi-card .rv-kpi-title,
+#rivals#rivals#rivals .rv-career-col small,
+#rivals#rivals#rivals .rv-drill-kpis-3 span,
+#rivals#rivals#rivals .rv-mini-stat span,
+#rivals#rivals#rivals .rv-tpl-lbl {
+  font-family: var(--rv-font) !important;
+  font-size: var(--rv-fs-label) !important;
+  font-weight: 500 !important;
+  letter-spacing: 0.04em !important;
+  text-transform: uppercase !important;
+  color: var(--rv-muted) !important;
+}
+
+#rivals#rivals#rivals .rv-drill-kpis-3 b,
+#rivals#rivals#rivals .rv-kpi-card strong,
+#rivals#rivals#rivals .rv-career-vals b,
+#rivals#rivals#rivals .rv-mini-stat b {
+  font-family: var(--rv-font) !important;
+  font-variant-numeric: tabular-nums !important;
+  color: var(--rv-text) !important;
+}
+
+#rivals#rivals#rivals .rv-drill-kpis-3 b {
+  font-size: 22px !important;
+  font-weight: 700 !important;
+}
+
+#rivals#rivals#rivals .rv-kpi-card strong {
+  font-size: 22px !important;
+  font-weight: 700 !important;
+}
+
+/* --------------------------------------------------------------------------
+   4. CONTROLS, INPUTS, BUTTONS & UNIFIED TABS
+   -------------------------------------------------------------------------- */
+#rivals#rivals#rivals .rv-controls {
+  gap: 8px !important;
+  margin-bottom: 12px !important;
+}
+
+#rivals#rivals#rivals .rv-controls input {
+  font-family: var(--rv-font) !important;
+  font-size: var(--rv-fs-body) !important;
+  font-weight: 500 !important;
+  background: var(--rv-bg) !important;
+  border: 1px solid var(--rv-border-ctl) !important;
+  border-radius: var(--rv-r-ctl) !important;
+  color: var(--rv-text) !important;
+}
+
+html[data-theme="light"] #rivals#rivals#rivals .rv-controls input {
+  background: #FFFFFF !important;
+  border-color: #CBD5E1 !important;
+}
+
+#rivals#rivals#rivals .rv-myid-save,
+#rivals#rivals#rivals .rv-add-btn.primary {
+  background: var(--rv-accent) !important;
+  border: 1px solid var(--rv-accent) !important;
+  color: var(--rv-accent-ink) !important;
+  border-radius: var(--rv-r-ctl) !important;
+  font-weight: 700 !important;
+  box-shadow: none !important;
+}
+
+#rivals#rivals#rivals .rv-myid-saved {
+  background: var(--rv-tint-good) !important;
+  border: 1px solid var(--rv-tint-good-bd) !important;
+  color: var(--rv-text) !important;
+  border-radius: var(--rv-r-ctl) !important;
+}
+
+#rivals#rivals#rivals .rv-compare-launch,
+#rivals#rivals#rivals .rv-mini-btn.on,
+#rivals#rivals#rivals .rv-tpl-btn.on,
+#rivals#rivals#rivals .rv-seg button.on {
+  background: var(--rv-accent-secondary) !important;
+  border-color: var(--rv-accent-secondary) !important;
+  color: var(--rv-accent-secondary-ink) !important;
+  font-weight: 700 !important;
+  box-shadow: none !important;
+}
+
+#rivals#rivals#rivals .rv-mini-btn,
+#rivals#rivals#rivals .rv-tpl-btn,
+#rivals#rivals#rivals .rv-refresh-sym,
+#rivals#rivals#rivals .rv-myid-cancel,
+#rivals#rivals#rivals .rv-compare-clear,
+#rivals#rivals#rivals .rv-gw-step button,
+#rivals#rivals#rivals .rv-ladder-tplmini {
+  background: var(--rv-surface-raised) !important;
+  border: 1px solid var(--rv-border-ctl) !important;
+  color: var(--rv-text) !important;
+  border-radius: var(--rv-r-ctl) !important;
+  box-shadow: none !important;
+}
+
+#rivals#rivals#rivals .rv-mini-btn:hover:not(.on),
+#rivals#rivals#rivals .rv-tpl-btn:hover:not(.on),
+#rivals#rivals#rivals .rv-refresh-sym:hover:not(:disabled),
+#rivals#rivals#rivals .rv-ladder-tplmini:hover {
+  background: var(--rv-hover) !important;
+  border-color: var(--rv-tint-info-bd) !important;
+  color: var(--rv-text) !important;
+}
+
+#rivals#rivals#rivals .rv-seg {
+  background: var(--rv-surface) !important;
+  border: 1px solid var(--rv-border) !important;
+  border-radius: var(--rv-r-ctl) !important;
+  padding: 2px !important;
+}
+
+#rivals#rivals#rivals .rv-seg button {
+  border-radius: var(--rv-r-chip) !important;
+  font-weight: 600 !important;
+  color: var(--rv-muted) !important;
+}
+
+/* Calm Semantic Chip Pills (no garish neon glows) */
+#rivals#rivals#rivals .rv-chip-pill {
+  background: var(--rv-surface-raised) !important;
+  border: 1px solid var(--rv-border-ctl) !important;
+  border-radius: var(--rv-r-chip) !important;
+  box-shadow: none !important;
+}
+
+#rivals#rivals#rivals .rv-chip-pill.rv-chip-avail {
+  background: var(--rv-tint-good) !important;
+  border-color: var(--rv-tint-good-bd) !important;
+  box-shadow: none !important;
+}
+
+#rivals#rivals#rivals .rv-chip-pill.rv-chip-avail[data-code="WC"],
+#rivals#rivals#rivals .rv-chip-pill.rv-chip-avail[data-code="FH"] {
+  background: var(--rv-tint-info) !important;
+  border-color: var(--rv-tint-info-bd) !important;
+  box-shadow: none !important;
+}
+
+#rivals#rivals#rivals .rv-chip-pill.rv-chip-avail[data-code="TC"] {
+  background: var(--rv-tint-warn) !important;
+  border-color: rgba(245, 158, 11, 0.45) !important;
+  box-shadow: none !important;
+}
+
+#rivals#rivals#rivals .rv-chip-pill.rv-chip-used,
+#rivals#rivals#rivals .rv-chip-pill.rv-chip-locked {
+  background: var(--rv-surface-raised) !important;
+  border-color: var(--rv-border) !important;
+  box-shadow: none !important;
+}
+
+/* Semantic rank/transfer colors (red strictly for negative/out/danger) */
+#rivals#rivals#rivals .rv-up,
+#rivals#rivals#rivals .rv-tr-in {
+  color: var(--rv-accent) !important;
+}
+
+#rivals#rivals#rivals .rv-down,
+#rivals#rivals#rivals .rv-tr-out,
+#rivals#rivals#rivals .rv-error {
+  color: var(--rv-danger) !important;
+}
+
+/* --------------------------------------------------------------------------
+   5. TABLES — RICH #132952 LIGHT HEADER STRIPS, STICKY & INNER SCROLL
+   (Fixes Squad Data Table vertical cutoff completely!)
+   -------------------------------------------------------------------------- */
+#rivals#rivals#rivals .rv-watch {
+  overflow: auto !important;
+  max-height: 460px !important;
+  min-height: 0 !important;
+  border: 1px solid var(--rv-border) !important;
+  border-radius: var(--rv-r-card) !important;
+  background: var(--rv-surface) !important;
+}
+
+#rivals#rivals#rivals .rv-squad-wrap {
+  overflow: auto !important;
+  max-height: 560px !important;
+  min-height: 0 !important;
+  border: 1px solid var(--rv-border) !important;
+  border-radius: var(--rv-r-card) !important;
+  background: var(--rv-surface) !important;
+}
+
+#rivals#rivals#rivals .rv-watch-table thead,
+#rivals#rivals#rivals .rv-squad-table thead,
+#rivals#rivals#rivals .rv-ladder-table thead,
+.rv-dialog .rv-modal-table thead {
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 6 !important;
+}
+
+#rivals#rivals#rivals .rv-watch-table thead th,
+#rivals#rivals#rivals .rv-squad-table thead th,
+#rivals#rivals#rivals .rv-ladder-table thead th,
+.rv-dialog .rv-modal-table thead th {
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 6 !important;
+  background: var(--rv-header-strip) !important;
+  color: var(--rv-header-strip-fg) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14) !important;
+  font-family: var(--rv-font) !important;
+  font-size: var(--rv-fs-label) !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.04em !important;
+  text-transform: uppercase !important;
+  padding: 9px 7px !important;
+}
+
+#rivals#rivals#rivals .rv-watch-table tbody tr,
+#rivals#rivals#rivals .rv-squad-table tbody tr,
+#rivals#rivals#rivals .rv-ladder-table tbody tr {
+  background: var(--rv-surface) !important;
+  transition: background-color var(--rv-ease) !important;
+}
+
+#rivals#rivals#rivals .rv-watch-table tbody tr:nth-child(even),
+#rivals#rivals#rivals .rv-squad-table tbody tr:nth-child(even),
+#rivals#rivals#rivals .rv-ladder-table tbody tr:nth-child(even) {
+  background: var(--rv-row-alt) !important;
+}
+
+#rivals#rivals#rivals .rv-watch-table tbody tr:hover,
+#rivals#rivals#rivals .rv-squad-table tbody tr:hover,
+#rivals#rivals#rivals .rv-ladder-table tbody tr:hover {
+  background: var(--rv-hover) !important;
+}
+
+#rivals#rivals#rivals .rv-watch-table tbody tr.rv-row-selected {
+  background: var(--rv-tint-info) !important;
+  box-shadow: inset 3px 0 0 var(--rv-accent-secondary) !important;
+}
+
+#rivals#rivals#rivals .rv-watch-table tbody td,
+#rivals#rivals#rivals .rv-squad-table tbody td,
+#rivals#rivals#rivals .rv-ladder-table tbody td,
+.rv-dialog .rv-modal-table tbody td {
+  font-family: var(--rv-font) !important;
+  font-variant-numeric: tabular-nums !important;
+  color: var(--rv-text) !important;
+  border-bottom: 1px solid var(--rv-border) !important;
+}
+
+#rivals#rivals#rivals .rv-squad-table tbody td {
+  font-size: 12.5px !important;
+  padding: 7px 6px !important;
+}
+
+#rivals#rivals#rivals .rv-squad-table tr.is-bench td {
+  background: var(--rv-surface-raised) !important;
+  opacity: 0.9 !important;
+}
+
+/* Replace FPL Focal purple (#37003c) role pill in Squad Data Table */
+#rivals#rivals#rivals .rv-sq-role {
+  background: #F59E0B !important;
+  color: #1C1200 !important;
+  border-radius: 4px !important;
+  font-family: var(--rv-font) !important;
+  font-weight: 800 !important;
+  padding: 1px 4px !important;
+}
+
+#rivals#rivals#rivals .rv-ladder-table tr.rv-ladder-you {
+  background: var(--rv-tint-info) !important;
+}
+
+#rivals#rivals#rivals .rv-ladder-table tr.rv-ladder-active {
+  background: var(--rv-tint-good) !important;
+  box-shadow: inset 3px 0 0 var(--rv-accent) !important;
+}
+
+/* --------------------------------------------------------------------------
+   6. DRILL-DOWN GRID & PITCH — ZERO VERTICAL CUTOFF!
+   -------------------------------------------------------------------------- */
+#rivals#rivals#rivals .rv-drill-grid {
+  gap: 16px !important;
+  align-items: start !important;
+  min-width: 0 !important;
+}
+
+#rivals#rivals#rivals .rv-drill-left,
+#rivals#rivals#rivals .rv-drill-right {
+  min-width: 0 !important;
+  min-height: 0 !important;
+  gap: 12px !important;
+}
+
+/* Eliminate rigid aspect-ratio/overflow vertical cutoff on Rival Tracker pitch */
+#rivals#rivals#rivals .rv-pitch,
+#rivals#rivals#rivals .rv-pitch-shell,
+.rv-dialog .rv-pitch-shell {
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  aspect-ratio: auto !important;
+  overflow: visible !important;
+}
+
+#rivals#rivals#rivals .rv-site-pitch,
+.rv-dialog .rv-site-pitch {
+  height: auto !important;
+  min-height: 410px !important;
+  max-height: none !important;
+  padding: 14px 10px 12px !important;
+  gap: 10px !important;
+  border-radius: var(--rv-r-card) !important;
+  border: 1px solid rgba(16, 185, 129, 0.35) !important;
+  overflow: hidden !important;
+}
+
+/* --------------------------------------------------------------------------
+   7. UNIFIED PITCH PLAYER CARDS (Neutral Backdrop, Head-Safe, Zero Purple)
+   -------------------------------------------------------------------------- */
+#rivals#rivals#rivals .rv-pcard,
+.rv-dialog .rv-pcard {
+  flex: 0 1 92px !important;
+  min-width: 0 !important;
+  background: #FFFFFF !important;
+  color: #0F172A !important;
+  border: 1px solid rgba(255, 255, 255, 0.24) !important;
+  border-radius: 9px !important;
+  padding: 3px 3px 4px !important;
+  overflow: hidden !important;
+  box-shadow: 0 2px 8px rgba(2, 6, 23, 0.28) !important;
+  font-family: var(--rv-font) !important;
+  transition: transform var(--rv-ease), box-shadow var(--rv-ease) !important;
+}
+
+#rivals#rivals#rivals .rv-pcard:hover,
+.rv-dialog .rv-pcard:hover {
+  transform: translateY(-2px) !important;
+}
+
+html[data-theme="light"] #rivals#rivals#rivals .rv-pcard,
+html[data-theme="light"] .rv-dialog .rv-pcard {
+  border-color: rgba(15, 23, 42, 0.14) !important;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.16) !important;
+}
+
+/* Replace translucent white box with calm neutral slate backdrop + head-safe padding */
+#rivals#rivals#rivals .rv-pcard-top,
+.rv-dialog .rv-pcard-top {
+  height: 66px !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+  padding: 4px 2px 0 !important;
+  border-radius: 6px 6px 2px 2px !important;
+  background: var(--rv-portrait-bg) !important;
+  display: flex !important;
+  align-items: flex-end !important;
+  justify-content: center !important;
+  overflow: hidden !important;
+}
+
+#rivals#rivals#rivals .rv-pcard-top::before,
+.rv-dialog .rv-pcard-top::before {
+  display: none !important;
+}
+
+#rivals#rivals#rivals .rv-pcard-photo,
+.rv-dialog .rv-pcard-photo {
+  position: relative !important;
+  z-index: 1 !important;
+  height: 100% !important;
+  max-height: 100% !important;
+  min-height: 0 !important;
+  width: auto !important;
+  max-width: 94% !important;
+  object-fit: contain !important;
+  object-position: bottom center !important;
+  transform: none !important;
+  margin: 0 auto !important;
+  display: block !important;
+  filter: none !important;
+}
+
+/* Replace FPL Focal purple (#37003c) armbands & score badges */
+#rivals#rivals#rivals .rv-pcard-arm,
+.rv-dialog .rv-pcard-arm {
+  top: 4px !important;
+  right: 4px !important;
+  width: 18px !important;
+  height: 18px !important;
+  background: #F59E0B !important;
+  color: #1C1200 !important;
+  border: 1.5px solid #1C1200 !important;
+  font-family: var(--rv-font) !important;
+  font-size: 10px !important;
+  font-weight: 800 !important;
+  z-index: 3 !important;
+}
+
+#rivals#rivals#rivals .rv-pcard-pts,
+.rv-dialog .rv-pcard-pts {
+  left: 4px !important;
+  bottom: 4px !important;
+  background: #132952 !important;
+  color: #FFFFFF !important;
+  border: 1px solid rgba(255, 255, 255, 0.35) !important;
+  border-radius: 4px !important;
+  padding: 1px 4px !important;
+  font-family: var(--rv-font) !important;
+  font-size: 10px !important;
+  font-weight: 700 !important;
+  font-variant-numeric: tabular-nums !important;
+  z-index: 3 !important;
+}
+
+/* Enlarged crisp Inter name & fixture text inside existing card slots */
+#rivals#rivals#rivals .rv-pcard-nm,
+.rv-dialog .rv-pcard-nm {
+  background: #FFFFFF !important;
+  color: #0F172A !important;
+  font-family: var(--rv-font) !important;
+  font-size: 11.5px !important;
+  font-weight: 700 !important;
+  line-height: 1.18 !important;
+  padding: 3px 3px 2px !important;
+  border-bottom: 1px solid #E1E6F0 !important;
+}
+
+#rivals#rivals#rivals .rv-pcard.rv-diff .rv-pcard-nm,
+.rv-dialog .rv-pcard.rv-diff .rv-pcard-nm {
+  background: #0369A1 !important;
+  color: #FFFFFF !important;
+  box-shadow: none !important;
+  border-bottom-color: #0284C7 !important;
+}
+
+#rivals#rivals#rivals .rv-pcard-fx,
+.rv-dialog .rv-pcard-fx {
+  font-family: var(--rv-font) !important;
+  font-size: 10px !important;
+  font-weight: 700 !important;
+  font-variant-numeric: tabular-nums !important;
+  padding: 2.5px 2px !important;
+  line-height: 1.15 !important;
+  border-radius: 0 0 5px 5px !important;
+  background: #EEF2FA !important;
+  color: #0F172A !important;
+}
+
+/* Deep Emerald Bench matching Home & Plan (zero #37003c purple!) */
+#rivals#rivals#rivals .rv-pitch-bench,
+.rv-dialog .rv-pitch-bench {
+  background: #064E3B !important;
+  border: 1px solid rgba(16, 185, 129, 0.35) !important;
+  border-radius: var(--rv-r-card) !important;
+  padding: 8px 8px 10px !important;
+}
+
+#rivals#rivals#rivals .rv-bench-title,
+#rivals#rivals#rivals .rv-bench-lbl,
+.rv-dialog .rv-bench-title,
+.rv-dialog .rv-bench-lbl {
+  color: #FFFFFF !important;
+  font-family: var(--rv-font) !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.05em !important;
+}
+
+#rivals#rivals#rivals .rv-pitch-bench .rv-pcard,
+.rv-dialog .rv-pitch-bench .rv-pcard {
+  max-width: 118px !important;
+  margin: 0 auto !important;
+  width: 100% !important;
+}
+
+/* --------------------------------------------------------------------------
+   8. FIXED 5-STEP WCAG AA FDR SCALE (Both Dark & Light Mode)
+   -------------------------------------------------------------------------- */
+#rivals#rivals#rivals :is(.vortex-fdr.vfdrGreen, .vortex-fdr.fdr-1, .vortex-fdr[data-fdr="1"]),
+.rv-dialog :is(.vortex-fdr.vfdrGreen, .vortex-fdr.fdr-1, .vortex-fdr[data-fdr="1"]) {
+  background: var(--rv-fdr-1-bg) !important;
+  color: var(--rv-fdr-1-fg) !important;
+}
+
+#rivals#rivals#rivals :is(.vortex-fdr.vfdrCyan, .vortex-fdr.fdr-2, .vortex-fdr[data-fdr="2"]),
+.rv-dialog :is(.vortex-fdr.vfdrCyan, .vortex-fdr.fdr-2, .vortex-fdr[data-fdr="2"]) {
+  background: var(--rv-fdr-2-bg) !important;
+  color: var(--rv-fdr-2-fg) !important;
+}
+
+#rivals#rivals#rivals :is(.vortex-fdr.vfdrGrey, .vortex-fdr.fdr-3, .vortex-fdr[data-fdr="3"]),
+.rv-dialog :is(.vortex-fdr.vfdrGrey, .vortex-fdr.fdr-3, .vortex-fdr[data-fdr="3"]) {
+  background: var(--rv-fdr-3-bg) !important;
+  color: var(--rv-fdr-3-fg) !important;
+}
+
+#rivals#rivals#rivals :is(.vortex-fdr.vfdrAmber, .vortex-fdr.fdr-4, .vortex-fdr[data-fdr="4"]),
+.rv-dialog :is(.vortex-fdr.vfdrAmber, .vortex-fdr.fdr-4, .vortex-fdr[data-fdr="4"]) {
+  background: var(--rv-fdr-4-bg) !important;
+  color: var(--rv-fdr-4-fg) !important;
+}
+
+#rivals#rivals#rivals :is(.vortex-fdr.vfdrRed, .vortex-fdr.fdr-5, .vortex-fdr[data-fdr="5"]),
+.rv-dialog :is(.vortex-fdr.vfdrRed, .vortex-fdr.fdr-5, .vortex-fdr[data-fdr="5"]) {
+  background: var(--rv-fdr-5-bg) !important;
+  color: var(--rv-fdr-5-fg) !important;
+}
+
+/* --------------------------------------------------------------------------
+   9. DIALOGS, TOOLTIPS & RESPONSIVE
+   -------------------------------------------------------------------------- */
+.rv-dialog {
+  background: var(--rv-surface) !important;
+  border: 1px solid var(--rv-border-ctl) !important;
+  border-radius: var(--rv-r-card) !important;
+  font-family: var(--rv-font) !important;
+}
+
+.rv-dialog .rv-compare-kpi {
+  background: var(--rv-surface-raised) !important;
+  border: 1px solid var(--rv-border) !important;
+  border-radius: var(--rv-r-ctl) !important;
+  font-variant-numeric: tabular-nums !important;
+}
+
+#rivals#rivals#rivals .rv-chart-tip {
+  background: var(--rv-surface-raised) !important;
+  border: 1px solid var(--rv-accent-secondary) !important;
+  color: var(--rv-text) !important;
+  border-radius: var(--rv-r-ctl) !important;
+}
+
+@media (max-width: 980px) {
+  #rivals#rivals#rivals .rv-drill-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  #rivals#rivals#rivals .rv-squad-wrap {
+    max-height: 460px !important;
+  }
+
+  #rivals#rivals#rivals .rv-site-pitch {
+    min-height: 360px !important;
+  }
+}
+
+@media (max-width: 600px) {
+  #rivals#rivals#rivals .rv-panel,
+  #rivals#rivals#rivals .rv-drill {
+    padding: 12px !important;
+  }
+
+  #rivals#rivals#rivals .rv-pcard-top,
+  .rv-dialog .rv-pcard-top {
+    height: 52px !important;
+  }
+}

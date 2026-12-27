@@ -51,6 +51,9 @@ PLAN_FIX_5_ENABLED = True
 # Fast-revert toggle for Plan tab "fix 6" (ui_upgrade/plan-fix-6.css — exact 1-page pitch fit only).
 # Set to False to revert fix 6 instantly without touching fix 5 or other tabs.
 PLAN_FIX_6_ENABLED = True
+# Fast-revert toggle for Rival Tracker tab "fix 7" (ui_upgrade/rivals-fix-7.css — Rival Tracker only).
+# Set to False to revert fix 7 instantly without touching other tabs.
+RIVALS_FIX_7_ENABLED = True
 
 def _yt_feed_five(xml, cid):
     """Keep the five newest unique uploads from the configured channel."""
@@ -753,6 +756,7 @@ function insXp(p,n){return horizonXP(p,n)}
         + ('<link rel="stylesheet" href="/fixtures-fix-4.css?v=1">' if FIXTURES_FIX_4_ENABLED else '')
         + ('<link rel="stylesheet" href="/plan-fix-5.css?v=1">' if PLAN_FIX_5_ENABLED else '')
         + ('<link rel="stylesheet" href="/plan-fix-6.css?v=1">' if PLAN_FIX_6_ENABLED else '')
+        + ('<link rel="stylesheet" href="/rivals-fix-7.css?v=1">' if RIVALS_FIX_7_ENABLED else '')
         + '<script src="/enhancements.js?v=39" defer></script>'
         '<script src="/optimize_tab.js?v=11" defer></script>'
     )
@@ -995,6 +999,7 @@ def app(environ, start_response):
             "/fixtures-fix-4.css": ("fixtures-fix-4.css", "text/css; charset=utf-8", "no-cache"),
             "/plan-fix-5.css": ("plan-fix-5.css", "text/css; charset=utf-8", "no-cache"),
             "/plan-fix-6.css": ("plan-fix-6.css", "text/css; charset=utf-8", "no-cache"),
+            "/rivals-fix-7.css": ("rivals-fix-7.css", "text/css; charset=utf-8", "no-cache"),
             "/enhancements.js": ("enhancements.js", "application/javascript; charset=utf-8", "no-cache"),
             "/optimize_tab.js": ("optimize_tab.js", "application/javascript; charset=utf-8", "no-cache"),
             "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json; charset=utf-8", "private, max-age=3600"),
