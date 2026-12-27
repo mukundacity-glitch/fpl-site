@@ -16217,9 +16217,19 @@ html[data-theme="light"] #pitch .homeSquad:not([data-home-view="list"]) .pitchWr
 }
 
 #pitch .homeSquad:not([data-home-view="list"]) .pCard .nm {
-  font-size: 11.5px !important;
+  font-size: 13px !important;
   font-weight: 800 !important;
-  padding: 3px 3px 2px !important;
+  line-height: 1.2 !important;
+  padding: 3px 2px 2px !important;
+}
+
+#pitch .homeSquad:not([data-home-view="list"]) .pCard .fix {
+  font-size: 10.5px !important;
+  font-weight: 850 !important;
+  line-height: 1.2 !important;
+  letter-spacing: -0.02em !important;
+  font-variant-numeric: tabular-nums !important;
+  text-overflow: ellipsis !important;
 }
 
 #pitch .homeSquad:not([data-home-view="list"]) .pCard .fix > .vxHomeFixture {
@@ -16330,7 +16340,12 @@ html[data-theme="light"] #pitch .homeSquad:not([data-home-view="list"]) .benchBo
     padding: 2px 2px 3px !important;
   }
   #pitch .homeSquad:not([data-home-view="list"]) .pCard .nm {
+    font-size: 10.5px !important;
+    letter-spacing: -0.015em !important;
+  }
+  #pitch .homeSquad:not([data-home-view="list"]) .pCard .fix {
     font-size: 9.5px !important;
+    letter-spacing: -0.03em !important;
   }
   #pitch .homeSquad:not([data-home-view="list"]) .pCard .fix > .vxHomeFixture {
     font-size: 8.5px !important;
