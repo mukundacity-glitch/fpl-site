@@ -59,6 +59,7 @@ _STATIC_FILES = {
     "/rivals-fix-8.css": (UI_DIR / "rivals-fix-8.css", "text/css; charset=utf-8", "no-cache"),
     "/rivals-fix-a.css": (UI_DIR / "rivals-fix-a.css", "text/css; charset=utf-8", "no-cache"),
     "/rivals-fix-b.css": (UI_DIR / "rivals-fix-b.css", "text/css; charset=utf-8", "no-cache"),
+    "/rivals-fix-c.css": (UI_DIR / "rivals-fix-c.css", "text/css; charset=utf-8", "no-cache"),
     "/enhancements.js": (UI_DIR / "enhancements.js", "application/javascript; charset=utf-8", "no-cache"),
     "/optimize_tab.js": (UI_DIR / "optimize_tab.js", "application/javascript; charset=utf-8", "no-cache"),
     "/manifest.webmanifest": (UI_DIR / "manifest.webmanifest", "application/manifest+json; charset=utf-8", "public, max-age=3600"),
@@ -106,6 +107,8 @@ _HEAD_INJECT = (
     + ('<link rel="stylesheet" href="/rivals-fix-a.css?v=1">' if getattr(vortex_web, "RIVALS_FIX_A_ENABLED", False) else '')
     + f'<script>window.VX_RIVALS_FIX_A={"true" if getattr(vortex_web, "RIVALS_FIX_A_ENABLED", False) else "false"};</script>'
     + ('<link rel="stylesheet" href="/rivals-fix-b.css?v=2">' if getattr(vortex_web, "RIVALS_FIX_B_ENABLED", False) else '')
+    + ('<link rel="stylesheet" href="/rivals-fix-c.css?v=1">' if getattr(vortex_web, "RIVALS_FIX_C_ENABLED", False) else '')
+    + f'<script>window.VX_RIVALS_FIX_C={"true" if getattr(vortex_web, "RIVALS_FIX_C_ENABLED", False) else "false"};</script>'
     + '<script src="/enhancements.js?v=37" defer></script>'
     '<script src="/optimize_tab.js?v=11" defer></script>'
 )

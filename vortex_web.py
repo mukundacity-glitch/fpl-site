@@ -63,6 +63,9 @@ RIVALS_FIX_A_ENABLED = False
 # Fast-revert toggle for Rival Tracker tab "Fix B" (ui_upgrade/rivals-fix-b.css — Rival Tracker only).
 # Set to False to revert Fix B instantly without touching Fix 7/8 or other tabs.
 RIVALS_FIX_B_ENABLED = True
+# Fast-revert toggle for Rival Tracker tab "Fix C" (ui_upgrade/rivals-fix-c.css — Rival Tracker only).
+# Set to False to revert Fix C instantly without touching Fix 7/8/B or other tabs.
+RIVALS_FIX_C_ENABLED = True
 
 def _yt_feed_five(xml, cid):
     """Keep the five newest unique uploads from the configured channel."""
@@ -771,6 +774,8 @@ function insXp(p,n){return horizonXP(p,n)}
         + ('<link rel="stylesheet" href="/rivals-fix-a.css?v=1">' if RIVALS_FIX_A_ENABLED else '')
         + f'<script>window.VX_RIVALS_FIX_A={"true" if RIVALS_FIX_A_ENABLED else "false"};</script>'
         + ('<link rel="stylesheet" href="/rivals-fix-b.css?v=2">' if RIVALS_FIX_B_ENABLED else '')
+        + ('<link rel="stylesheet" href="/rivals-fix-c.css?v=1">' if RIVALS_FIX_C_ENABLED else '')
+        + f'<script>window.VX_RIVALS_FIX_C={"true" if RIVALS_FIX_C_ENABLED else "false"};</script>'
         + '<script src="/enhancements.js?v=39" defer></script>'
         '<script src="/optimize_tab.js?v=11" defer></script>'
     )
@@ -1017,6 +1022,7 @@ def app(environ, start_response):
             "/rivals-fix-8.css": ("rivals-fix-8.css", "text/css; charset=utf-8", "no-cache"),
             "/rivals-fix-a.css": ("rivals-fix-a.css", "text/css; charset=utf-8", "no-cache"),
             "/rivals-fix-b.css": ("rivals-fix-b.css", "text/css; charset=utf-8", "no-cache"),
+            "/rivals-fix-c.css": ("rivals-fix-c.css", "text/css; charset=utf-8", "no-cache"),
             "/enhancements.js": ("enhancements.js", "application/javascript; charset=utf-8", "no-cache"),
             "/optimize_tab.js": ("optimize_tab.js", "application/javascript; charset=utf-8", "no-cache"),
             "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json; charset=utf-8", "private, max-age=3600"),

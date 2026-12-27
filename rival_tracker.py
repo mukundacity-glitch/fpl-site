@@ -1477,12 +1477,114 @@ function rvAbortBackground(){try{RV.abortCtrl?.abort()}catch(_){}RV.abortCtrl=nu
 window.rvAbortBackground=rvAbortBackground;
 function rvSignal(){if(!RV.abortCtrl||RV.abortCtrl.signal.aborted)RV.abortCtrl=new AbortController();return RV.abortCtrl.signal}
 
-function rvLoadIds(){
- const d=storageJson(RV_KEY,[]);
- const own=rvOwn();
- RV.ids=Array.isArray(d)?[...new Set(d.map(String).filter(RV_VALID))].filter(x=>x!==own).slice(0,20):[];
+const RV_BY_MGR_KEY='vortex_rivals_by_mgr_v1';
+const RV_ALL_KEY='vortex_rivals_all_v1';
+function rvFxC(){return Boolean(window.VX_RIVALS_FIX_C)}
+function rvReadCookieList(name){
+ try{
+  const m=document.cookie.match(new RegExp('(?:^|;\\s*)'+name+'=([^;]+)'));
+  if(!m)return [];
+  const parsed=JSON.parse(decodeURIComponent(m[1]));
+  return Array.isArray(parsed)?parsed.map(String).filter(RV_VALID):[];
+ }catch(_){return []}
 }
-function rvSave(){try{localStorage.setItem(RV_KEY,JSON.stringify(RV.ids))}catch(_){toast('Browser storage unavailable; IDs will not persist.')}}
+function rvWriteCookieList(name,list){
+ try{
+  const val=encodeURIComponent(JSON.stringify(list.slice(0,20)));
+  if(val.length<3500)document.cookie=name+'='+val+'; Path=/; Max-Age=31536000; '+(location.protocol==='https:'?'SameSite=None; Secure':'SameSite=Lax');
+ }catch(_){}
+}
+function rvReadStoreList(key){
+ const out=[];
+ try{const a=storageJson(key,[]);if(Array.isArray(a))out.push(...a)}catch(_){}
+ try{const s=JSON.parse(sessionStorage.getItem(key)||'[]');if(Array.isArray(s))out.push(...s)}catch(_){}
+ out.push(...rvReadCookieList(key));
+ return [...new Set(out.map(String).filter(RV_VALID))].slice(0,20);
+}
+function rvReadMgrMap(){
+ let obj={};
+ try{const a=JSON.parse(localStorage.getItem(RV_BY_MGR_KEY)||'{}');if(a&&typeof a==='object')obj=Object.assign(obj,a)}catch(_){}
+ try{const s=JSON.parse(sessionStorage.getItem(RV_BY_MGR_KEY)||'{}');if(s&&typeof s==='object')Object.entries(s).forEach(([k,v])=>{if(!Array.isArray(obj[k])||!obj[k].length)obj[k]=v})}catch(_){}
+ return obj;
+}
+function rvWriteMgrMap(obj){
+ try{localStorage.setItem(RV_BY_MGR_KEY,JSON.stringify(obj))}catch(_){}
+ try{sessionStorage.setItem(RV_BY_MGR_KEY,JSON.stringify(obj))}catch(_){}
+}
+function rvPersistAll(list,ownId){
+ const clean=[...new Set((list||[]).map(String).filter(RV_VALID))].filter(x=>x!==ownId).slice(0,20);
+ try{localStorage.setItem(RV_KEY,JSON.stringify(clean))}catch(_){toast('Browser storage unavailable; IDs will not persist.')}
+ try{sessionStorage.setItem(RV_KEY,JSON.stringify(clean))}catch(_){}
+ rvWriteCookieList(RV_KEY,clean);
+ if(rvFxC()){
+  const prevAll=rvReadStoreList(RV_ALL_KEY);
+  const mergedAll=[...new Set([...clean,...prevAll])].slice(0,20);
+  try{localStorage.setItem(RV_ALL_KEY,JSON.stringify(mergedAll))}catch(_){}
+  try{sessionStorage.setItem(RV_ALL_KEY,JSON.stringify(mergedAll))}catch(_){}
+  rvWriteCookieList(RV_ALL_KEY,mergedAll);
+  if(ownId&&RV_VALID(ownId)){
+   const map=rvReadMgrMap();
+   map[ownId]=clean;
+   rvWriteMgrMap(map);
+  }
+ }
+}
+function rvLoadIds(){
+ const own=rvOwn();
+ if(!rvFxC()){
+  const d=storageJson(RV_KEY,[]);
+  RV.ids=Array.isArray(d)?[...new Set(d.map(String).filter(RV_VALID))].filter(x=>x!==own).slice(0,20):[];
+  return;
+ }
+ const map=rvReadMgrMap();
+ const mgrSaved=own&&Array.isArray(map[own])?map[own].map(String).filter(RV_VALID):[];
+ const globalSaved=rvReadStoreList(RV_KEY);
+ const allSaved=rvReadStoreList(RV_ALL_KEY);
+ const combined=[...new Set([...mgrSaved,...globalSaved,...allSaved,...(RV.ids||[])])].filter(x=>RV_VALID(x)&&x!==own).slice(0,20);
+ RV.ids=combined;
+ if(combined.length||own)rvPersistAll(combined,own);
+}
+function rvSave(){
+ if(!rvFxC()){
+  try{localStorage.setItem(RV_KEY,JSON.stringify(RV.ids))}catch(_){toast('Browser storage unavailable; IDs will not persist.')}
+  return;
+ }
+ rvPersistAll(RV.ids,rvOwn());
+}
+function rvInstallHomeIdHook(){
+ if(!rvFxC()||typeof window.vxStoreManager!=='function'||window.vxStoreManager._rvFcWrapped)return;
+ const orig=window.vxStoreManager;
+ const wrapped=function(id){
+  const prevOwn=rvOwn();
+  const prevList=[...new Set([...(RV.ids||[]),...rvReadStoreList(RV_KEY),...rvReadStoreList(RV_ALL_KEY)])].filter(RV_VALID);
+  const res=orig.apply(this,arguments);
+  const nextOwn=String(id||'').trim();
+  if(RV_VALID(nextOwn)){
+   const map=rvReadMgrMap();
+   if(prevOwn&&RV_VALID(prevOwn)&&prevOwn!==nextOwn){
+    map[prevOwn]=[...new Set([...(Array.isArray(map[prevOwn])?map[prevOwn]:[]),...prevList])].filter(x=>x!==prevOwn).slice(0,20);
+   }
+   const nextExisting=Array.isArray(map[nextOwn])?map[nextOwn].map(String).filter(RV_VALID):[];
+   const merged=[...new Set([...nextExisting,...prevList])].filter(x=>x!==nextOwn).slice(0,20);
+   map[nextOwn]=merged;
+   rvWriteMgrMap(map);
+   RV.ids=merged;
+   rvPersistAll(merged,nextOwn);
+  }
+  return res;
+ };
+ wrapped._rvFcWrapped=true;
+ window.vxStoreManager=wrapped;
+}
+setTimeout(rvInstallHomeIdHook,0);
+window.addEventListener('DOMContentLoaded',rvInstallHomeIdHook);
+window.addEventListener('storage',e=>{
+ if(!rvFxC())return;
+ if(e.key==='vortex_manager'||e.key===RV_KEY||e.key===RV_BY_MGR_KEY||e.key===RV_ALL_KEY){
+  rvLoadIds();
+  if(rvIsActive())rvDraw();
+ }
+});
 function rvOwn(){
  const raw=state.managerId||(typeof vxReadManager==='function'?vxReadManager():(()=>{try{return localStorage.getItem('vortex_manager')||''}catch(_){return ''}})());
  const id=String(raw||'').trim();
@@ -1563,7 +1665,7 @@ function rvOpen(){
  RV.drillId=rvActiveDrillId();
  rvEnsurePlayersAndMatrix();
  rvDraw();
- rvLadderLoad(false);
+ if(!rvFxC())rvLadderLoad(false);
  rvRefresh(false);
 }
 function rvAdd(){
@@ -1585,6 +1687,15 @@ function rvAddTracked(id){
 }
 function rvRemove(id){
  RV.ids=RV.ids.filter(x=>x!==id);
+ if(rvFxC()){
+  const prune=list=>list.filter(x=>x!==id);
+  const nextAll=prune(rvReadStoreList(RV_ALL_KEY));
+  try{localStorage.setItem(RV_ALL_KEY,JSON.stringify(nextAll))}catch(_){}
+  try{sessionStorage.setItem(RV_ALL_KEY,JSON.stringify(nextAll))}catch(_){}
+  rvWriteCookieList(RV_ALL_KEY,nextAll);
+  const own=rvOwn();
+  if(own){const map=rvReadMgrMap();if(Array.isArray(map[own])){map[own]=prune(map[own].map(String));rvWriteMgrMap(map)}}
+ }
  if(!RV.ladderIds.has(id)){RV.data.delete(id);RV.errors.delete(id);}
  RV.compareIds=RV.compareIds.filter(x=>x!==id);
  if(RV.drillId===id){RV.drillId=rvOwn()||RV.ids[0]||null;RV.drillGw=null}
@@ -1719,7 +1830,7 @@ async function rvMarketLoad(force=false){
 }
 
 async function rvLadderLoad(force=false){
- if(RV.ladderBusy||!rvIsActive())return;
+ if(rvFxC()||RV.ladderBusy||!rvIsActive())return;
  if(!force&&RV.ladder&&Date.now()-(RV.ladderFetchedAt||0)<180000)return;
  const sig=rvSignal();
  RV.ladderBusy=true;rvDraw();
@@ -2144,7 +2255,7 @@ function rvChartShow(hit,wrap){
  const dcls=hit.dataset.dcls||'rv-flat',net=hit.dataset.net||'—',cost=+hit.dataset.cost||0;
  const avg=hit.dataset.avg||'',tot=hit.dataset.tot||'—';
  const vsAvg=(avg&&hit.dataset.netnum!=='')?(Number(hit.dataset.netnum)-Number(avg)):null;
- tip.innerHTML='<div class="rv-chart-tip-head"><span>Gameweek '+gw+'</span>'+(chip?'<span class="rv-chart-tip-chip">'+esc(chip)+'</span>':'')+'</div>'+
+ tip.innerHTML='<div class="rv-chart-tip-head"><span>'+(rvFxC()?'GW ':'Gameweek ')+gw+'</span>'+(chip?'<span class="rv-chart-tip-chip">'+esc(chip)+'</span>':'')+'</div>'+
   '<div class="rv-chart-tip-row"><span>Overall Rank</span><b>'+esc(rank)+(delta?' <em class="'+dcls+'" style="font-style:normal">'+esc(delta)+'</em>':'')+'</b></div>'+
   '<div class="rv-chart-tip-row"><span>GW Points</span><b>'+esc(net)+' pts'+(cost>0?' (-'+cost+')':'')+'</b></div>'+
   (vsAvg!=null?'<div class="rv-chart-tip-row"><span>vs GW Avg ('+esc(avg)+')</span><b class="'+(vsAvg>=0?'rv-up':'rv-down')+'">'+rvDiff(vsAvg)+'</b></div>':'')+
@@ -2367,10 +2478,10 @@ function rvTemplateDrillHtml(){
  const tplCohorts=[{limit:100,label:'Top 100'},{limit:1000,label:'1k'},{limit:10000,label:'10k'},{limit:50000,label:'Top 50k'},{limit:100000,label:'100k'}];
  const switcher=tplCohorts.map(c=>'<button type="button" class="rv-mini-btn '+(lim===c.limit?'on':'')+'" onclick="rvLoadTemplateTeam('+c.limit+')">'+esc(c.label)+'</button>').join('');
  if(RV.templateBusy&&!td){
-  return '<section id="rvDrilldown" class="rv-drill"><div class="rv-drill-bar"><div class="rv-drill-who"><strong>Loading '+esc(_TEMPLATE_LABELS_JS[lim]||('Top '+lim))+' Template Team…</strong></div><div class="rv-drill-actions">'+switcher+'<button type="button" class="rv-mini-btn" onclick="rvExitTemplateMode()">Back to Squad</button></div></div><p class="rv-sub">Sampling official managers and building legal Template XI…</p>'+(window.VX_RIVALS_FIX_A?'':rvRankLadderHtml(own?RV.data.get(own):null))+'</section>';
+  return '<section id="rvDrilldown" class="rv-drill"><div class="rv-drill-bar"><div class="rv-drill-who"><strong>Loading '+esc(_TEMPLATE_LABELS_JS[lim]||('Top '+lim))+' Template Team…</strong></div><div class="rv-drill-actions">'+switcher+'<button type="button" class="rv-mini-btn" onclick="rvExitTemplateMode()">Back to Squad</button></div></div><p class="rv-sub">Sampling official managers and building legal Template XI…</p>'+(window.VX_RIVALS_FIX_A||rvFxC()?'':rvRankLadderHtml(own?RV.data.get(own):null))+'</section>';
  }
  if(!td){
-  return '<section id="rvDrilldown" class="rv-drill"><div class="rv-drill-bar"><div class="rv-drill-who"><strong>Template Team</strong><span>'+esc(RV.templateError||'Unavailable')+'</span></div><div class="rv-drill-actions">'+switcher+'<button type="button" class="rv-mini-btn" onclick="rvExitTemplateMode()">Back to Squad</button></div></div>'+(window.VX_RIVALS_FIX_A?'':rvRankLadderHtml(own?RV.data.get(own):null))+'</section>';
+  return '<section id="rvDrilldown" class="rv-drill"><div class="rv-drill-bar"><div class="rv-drill-who"><strong>Template Team</strong><span>'+esc(RV.templateError||'Unavailable')+'</span></div><div class="rv-drill-actions">'+switcher+'<button type="button" class="rv-mini-btn" onclick="rvExitTemplateMode()">Back to Squad</button></div></div>'+(window.VX_RIVALS_FIX_A||rvFxC()?'':rvRankLadderHtml(own?RV.data.get(own):null))+'</section>';
  }
  const cap=(td.players||[]).find(p=>p.is_captain);
  const topTr=Array.isArray(td.top_transfers)?td.top_transfers:[];
@@ -2405,7 +2516,7 @@ function rvTemplateDrillHtml(){
     rvSquadTableHtml(td,true,td.gw)+
    '</div>'+
   '</div>'+
-  (window.VX_RIVALS_FIX_A?'':rvRankLadderHtml(own?RV.data.get(own):null))+
+  (window.VX_RIVALS_FIX_A||rvFxC()?'':rvRankLadderHtml(own?RV.data.get(own):null))+
  '</section>';
 }
 
@@ -2416,13 +2527,15 @@ function rvDrilldownHtml(){
  const id=rvActiveDrillId();
  const d=id?RV.data.get(id):null;
  const fxA=Boolean(window.VX_RIVALS_FIX_A);
+ const fxC=rvFxC();
+ const hideLad=fxA||fxC;
  if(!id){
-  return '<section id="rvDrilldown" class="rv-drill"><p class="rv-sub">'+(fxA?'Save your FPL Manager ID above once to track your squad automatically, or add a rival ID.':'Save your FPL Manager ID above once to track your squad automatically, add a rival ID, or click any Rank Leader / Template Team below.')+'</p>'+(fxA?'':rvRankLadderHtml(null))+'</section>';
+  return '<section id="rvDrilldown" class="rv-drill"><p class="rv-sub">'+(hideLad?'Save your FPL Manager ID above once to track your squad automatically, or add a rival ID.':'Save your FPL Manager ID above once to track your squad automatically, add a rival ID, or click any Rank Leader / Template Team below.')+'</p>'+(hideLad?'':rvRankLadderHtml(null))+'</section>';
  }
  if(!d){
   const lmeta=RV.ladderMeta.get(id);
   const err=RV.errors.get(id);
-  return '<section id="rvDrilldown" class="rv-drill"><p class="rv-sub">'+(err?esc(err):(lmeta?'Loading '+esc(lmeta.label)+' squad &amp; recent moves…':(RV.busy?'Loading squad &amp; career data…':'Click Refresh or wait for manager data.')))+'</p>'+(fxA?'':rvRankLadderHtml(null))+'</section>';
+  return '<section id="rvDrilldown" class="rv-drill"><p class="rv-sub">'+(err?esc(err):(lmeta?'Loading '+esc(lmeta.label)+' squad &amp; recent moves…':(RV.busy?'Loading squad &amp; career data…':'Click Refresh or wait for manager data.')))+'</p>'+(hideLad?'':rvRankLadderHtml(null))+'</section>';
  }
  const own=rvOwn(),isOwn=id===own,isWatch=RV.ids.includes(id),lmeta=RV.ladderMeta.get(id);
  const gwView=Number(RV.drillGw||d.pick_gw||d.gw||1);
@@ -2456,7 +2569,18 @@ function rvDrilldownHtml(){
  const leftBank=gwObj?.bank!=null?rvMoney(gwObj.bank):rvMoney(d.bank);
  const roleBadge=isOwn?' · You':(lmeta?' · Rank Leader ('+esc(lmeta.label)+')':' · Rival');
 
- const upperHtml=fxA
+ const upperHtml=fxC
+  ?'<div class="rv-fc-upper-row">'+
+    '<div class="rv-fc-box"><span class="rv-fc-box-title">Career · '+rvNum(car.seasons||0)+' seasons</span><div class="rv-fc-pair-row"><div class="rv-fc-mini"><b class="rv-mint-txt">'+rvNum(car.best_rank)+'</b><span>Best ('+esc(car.best_season||'—')+')</span></div><div class="rv-fc-mini"><b>'+rvNum(car.median_rank)+'</b><span>Median</span></div></div></div>'+
+    '<div class="rv-fc-box"><span class="rv-fc-box-title">Finishes</span><div class="rv-fc-pair-row is-3"><div class="rv-fc-mini"><b>'+rvNum(car.top_100k)+'×</b><span>Top 100k</span></div><div class="rv-fc-mini"><b>'+rvNum(car.top_500k)+'×</b><span>Top 500k</span></div><div class="rv-fc-mini"><b>'+rvNum(car.top_1m)+'×</b><span>Top 1M</span></div></div></div>'+
+    '<div class="rv-fc-box is-kpi"><span class="rv-fc-box-title">Season Rank</span><strong>#'+rvNum(d.official_rank)+'</strong><small>'+(car.top_pct!=null?'Top '+car.top_pct+'%':'—')+'</small></div>'+
+    '<div class="rv-fc-box"><span class="rv-fc-box-title">Squad Value</span><div class="rv-fc-pair-row"><div class="rv-fc-mini"><b>'+rvMoney(d.value)+'</b><span>Total</span></div><div class="rv-fc-mini"><b>'+rvMoney(d.bank)+'</b><span>Bank</span></div></div></div>'+
+    '<div class="rv-fc-box is-kpi"><span class="rv-fc-box-title">Overall Rank</span><strong>'+rvNum(d.official_rank)+'</strong><small>'+(bestEver?'Best '+rvShortRank(bestEver.overall_rank)+' in GW '+bestEver.gw:'—')+'</small></div>'+
+    '<div class="rv-fc-box is-kpi"><span class="rv-fc-box-title">Total Points</span><strong>'+rvNum(d.live_total)+'</strong><small>'+esc(avgPerGw)+' a gameweek</small></div>'+
+    '<div class="rv-fc-box"><span class="rv-fc-box-title">Rank Arrows</span><div class="rv-kpi-split"><div><strong class="rv-up">'+greenArrows+'</strong><small class="rv-up">Green</small></div><div><strong class="rv-down">'+redArrows+'</strong><small class="rv-down">Red</small></div></div></div>'+
+    '<div class="rv-fc-box"><span class="rv-fc-box-title">vs GW Avg</span><div class="rv-kpi-split"><div><strong class="rv-up">'+aboveAvg+'</strong><small class="rv-up">Above</small></div><div><strong class="rv-down">'+belowAvg+'</strong><small class="rv-down">Below</small></div></div></div>'+
+   '</div>'
+  :fxA
   ?'<div class="rv-fa-upper-row">'+
     '<div class="rv-fa-box"><span class="rv-fa-box-title">Career · '+rvNum(car.seasons||0)+' seasons</span><div class="rv-fa-pair-row"><div class="rv-fa-mini"><b class="rv-mint-txt">'+rvNum(car.best_rank)+'</b><span>Best ('+esc(car.best_season||'—')+')</span></div><div class="rv-fa-mini"><b>'+rvNum(car.median_rank)+'</b><span>Median</span></div></div></div>'+
     '<div class="rv-fa-box"><span class="rv-fa-box-title">Finishes</span><div class="rv-fa-pair-row is-3"><div class="rv-fa-mini"><b>'+rvNum(car.top_100k)+'×</b><span>Top 100k</span></div><div class="rv-fa-mini"><b>'+rvNum(car.top_500k)+'×</b><span>Top 500k</span></div><div class="rv-fa-mini"><b>'+rvNum(car.top_1m)+'×</b><span>Top 1M</span></div></div></div>'+
@@ -2474,7 +2598,17 @@ function rvDrilldownHtml(){
     '<div class="rv-career-col"><small>Squad Value</small><div class="rv-career-vals"><b>'+rvMoney(d.value)+'</b><span>Total</span><b>'+rvMoney(d.bank)+'</b><span>Bank</span></div></div>'+
    '</div>';
 
- const leftGwHtml=fxA
+ const leftGwHtml=fxC
+  ?'<div class="rv-fc-gw-combo">'+
+    '<div class="rv-gw-step"><button type="button" onclick="rvDrillStep(-1)" '+(gwView<=minGw?'disabled':'')+' aria-label="Previous gameweek">‹</button><strong>GW '+gwView+'</strong><button type="button" onclick="rvDrillStep(1)" '+(gwView>=maxGw?'disabled':'')+' aria-label="Next gameweek">›</button></div>'+
+    '<div class="rv-chip-pills">'+chipPills+'</div>'+
+    '<div class="rv-fc-gw-stats">'+
+     '<div><b>'+leftKpi1+'</b><span>GW '+gwView+' Points</span></div>'+
+     '<div><b>'+leftBank+'</b><span>Bank</span></div>'+
+     '<div><b>'+rvNum(d.next_ft)+'</b><span>Free Transfers</span></div>'+
+    '</div>'+
+   '</div>'
+  :fxA
   ?'<div class="rv-fa-gw-combo">'+
     '<div class="rv-gw-step"><button type="button" onclick="rvDrillStep(-1)" '+(gwView<=minGw?'disabled':'')+' aria-label="Previous gameweek">‹</button><strong>GW '+gwView+'</strong><button type="button" onclick="rvDrillStep(1)" '+(gwView>=maxGw?'disabled':'')+' aria-label="Next gameweek">›</button></div>'+
     '<div class="rv-fa-gw-stats">'+
@@ -2494,7 +2628,7 @@ function rvDrilldownHtml(){
     '<div><b>'+rvNum(d.next_ft)+'</b><span>Free Transfers</span></div>'+
    '</div>';
 
- const rightTopKpis=fxA
+ const rightTopKpis=hideLad
   ?''
   :'<div class="rv-drill-kpis-4">'+
     '<div class="rv-kpi-card"><span class="rv-kpi-title">Overall Rank</span><strong>'+rvNum(d.official_rank)+'</strong><small>'+(bestEver?'Best '+rvShortRank(bestEver.overall_rank)+' in GW '+bestEver.gw:'—')+'</small></div>'+
@@ -2516,7 +2650,7 @@ function rvDrilldownHtml(){
   '<div class="rv-drill-grid">'+
    '<div class="rv-drill-left">'+
     leftGwHtml+
-    (gwObj?rvPitchHtml(gwObj,null,gwView):'<p class="rv-sub">Loading '+(fxA?'GW ':'Gameweek ')+gwView+' squad…</p>')+
+    (gwObj?rvPitchHtml(gwObj,null,gwView):'<p class="rv-sub">Loading '+(hideLad?'GW ':'Gameweek ')+gwView+' squad…</p>')+
     rvRecentGwMovesHtml(d,gwView)+
     rvMoveAnalysisHtml(d)+
    '</div>'+
@@ -2558,12 +2692,48 @@ function rvDrilldownHtml(){
     (window.VX_RIVALS_FIX_8?'</div>':'')+
    '</div>'+
   '</div>'+
-  (fxA?'':rvRankLadderHtml(d))+
+  (hideLad?'':rvRankLadderHtml(d))+
  '</section>';
+}
+
+function rvOpenSeasonModal(id){
+ if(!rvFxC())return;
+ const s=String(id||'');
+ const d=RV.data.get(s);
+ if(!d)return toast('Wait for manager data to finish loading');
+ let dlg=document.getElementById('rvSeasonDlg');
+ if(!dlg){
+  dlg=document.createElement('dialog');
+  dlg.id='rvSeasonDlg';
+  dlg.addEventListener('click',e=>{if(e.target===dlg)dlg.close()});
+  document.body.appendChild(dlg);
+ }
+ const past=Array.isArray(d.past)?[...d.past].reverse():[];
+ const count=past.length;
+ const mgr=d.manager||('ID '+d.id);
+ const rowsHtml=count
+  ?'<table class="rv-season-tbl"><thead><tr><th>Season</th><th>Total Points</th><th>Rank</th></tr></thead><tbody>'+
+    past.map(r=>'<tr><td>'+esc(r.season||'—')+'</td><td>'+rvNum(r.points)+'</td><td>'+rvNum(r.rank)+'</td></tr>').join('')+
+    '</tbody></table>'
+  :'<p class="rv-season-empty">No previous completed seasons recorded.</p>';
+ dlg.innerHTML='<div class="rv-season-head">'+
+   '<div class="rv-season-head-txt"><strong>'+esc(mgr)+'</strong><small>'+count+' completed season'+(count===1?'':'s')+'</small></div>'+
+   '<button type="button" class="rv-season-close" aria-label="Close season history" onclick="this.closest(\'dialog\').close()">×</button>'+
+  '</div>'+
+  '<div class="rv-season-body">'+rowsHtml+'</div>';
+ if(!dlg.open)dlg.showModal();
+}
+function rvSocialFooterHtml(){
+ if(!rvFxC())return '';
+ const iconsHtml=(typeof homeSocial==='function'?homeSocial():'');
+ if(!iconsHtml)return '';
+ return '<footer class="rv-fc-social-foot" aria-label="FPL VORTEX social links"><span class="rv-fc-social-lbl">Follow FPL VORTEX</span><div class="rv-fc-social-icons">'+iconsHtml+'</div></footer>';
 }
 
 function rvDraw(){
  const root=$('#rivals');if(!root?.classList.contains('active'))return;
+ rvInstallHomeIdHook();
+ const fxC=rvFxC();
  const input=$('#rvId'),typed=input?.value||'',focused=input===document.activeElement;
  const myInput=$('#rvMyId'),myTyped=myInput?.value,myFocused=myInput===document.activeElement;
  const own=rvOwn(),ownData=own?RV.data.get(own):null;
@@ -2574,7 +2744,7 @@ function rvDraw(){
  const cmpReady=RV.compareIds.length===2;
 
  const tableHtml='<div class="rv-watch"><table class="rv-watch-table"><thead><tr>'+
-  '<th>Manager</th><th>Chips</th><th>GW'+esc(gwNum)+'</th><th>Rank</th><th>Total</th><th>vs Me</th><th>Transfer</th><th>Captain</th><th>In Play</th><th>Compare</th>'+
+  '<th>Manager</th>'+(fxC?'<th>Season</th>':'')+'<th>Chips</th><th>GW'+esc(gwNum)+'</th><th>Rank</th><th>Total</th><th>vs Me</th><th>Transfer</th><th>Captain</th><th>In Play</th><th>Compare</th>'+
   '</tr></thead><tbody>'+records.map(r=>{
    const d=r.d;
    const flag=d?.flag&&/^[A-Z]{3}$/.test(d.flag)?'<img class="rv-flag" alt="'+esc(d.region||'')+'" src="https://fantasy.premierleague.com/img/flags/'+d.flag+'.svg" onerror="this.hidden=true">':'';
@@ -2583,8 +2753,13 @@ function rvDraw(){
    const cap=(d?.players||[]).find(p=>p.is_captain);
    const capHtml=cap?'<span class="rv-cap-cell" title="'+esc(cap.name)+(cap.contribution!=null?' · '+cap.contribution+' pts':'')+'">'+esc(cap.name)+(cap.contribution!=null?'<small>'+cap.contribution+'</small>':'')+'</span>':'<span class="rv-flat">—</span>';
    const checked=RV.compareIds.includes(r.id);
+   const seasonCnt=d?(Number.isInteger(d.career?.seasons)?d.career.seasons:(Array.isArray(d.past)?d.past.length:null)):null;
+   const seasonCell=fxC
+    ?'<td class="rv-season-cell">'+(seasonCnt!=null?'<button type="button" class="rv-season-btn" onclick="event.stopPropagation();rvOpenSeasonModal(\''+esc(r.id)+'\')" title="View season history for '+esc(d?.manager||('ID '+r.id))+'">'+rvNum(seasonCnt)+'</button>':'<span class="rv-flat">—</span>')+'</td>'
+    :'';
    return '<tr data-rv-manager="'+r.id+'" class="'+(activeDrill===r.id?'rv-row-selected':'')+'">'+
     '<td><div class="rv-mgr-cell"><div class="rv-mgr-stack"><div class="rv-mgr-top">'+flag+(r.own?'<span class="rv-you-tag">YOU</span>':'')+'</div><button type="button" class="rv-mgr-btn" onclick="rvDrillSelect(\''+r.id+'\')" title="'+esc((d?.manager||'ID '+r.id)+(d?.team?' · '+d.team:''))+'">'+esc(d?.manager||'ID '+r.id)+'</button></div>'+(!r.own?'<button type="button" class="rv-remove-btn" aria-label="Remove '+r.id+'" onclick="rvRemove(\''+r.id+'\')">×</button>':'')+'</div></td>'+
+    seasonCell+
     '<td><span class="rv-chip-pills">'+chipPills+'</span></td>'+
     '<td><strong>'+rvNum(d?.live_net)+'</strong></td>'+
     '<td><div class="rv-rank-cell"><span class="rv-rank-main" title="'+esc(rvNum(d?.official_rank))+'">'+rvShortRank(d?.official_rank)+'</span>'+rvRankArrowHtml(d?.rank_change,true)+'</div></td>'+
@@ -2615,7 +2790,7 @@ function rvDraw(){
   '</div>'+
   tableHtml+
   records.filter(r=>r.err).map(r=>'<p class="rv-error">'+esc(r.id+': '+r.err)+'</p>').join('')+
- '</div>'+rvDrilldownHtml();
+ '</div>'+rvDrilldownHtml()+rvSocialFooterHtml();
 
  root.replaceChildren(nextMarkup.content);
  const nextMy=$('#rvMyId');if(nextMy){if(myTyped!==undefined)nextMy.value=myTyped;if(myFocused)nextMy.focus()}

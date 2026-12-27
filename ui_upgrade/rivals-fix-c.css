@@ -1,0 +1,812 @@
+/* ==========================================================================
+   FPL VORTEX — RIVAL TRACKER "FIX C" (ISOLATED & INSTANT-REVERT)
+   Scope: ONLY #rivals (Rival Tracker tab) and #rvSeasonDlg popup.
+   Zero edits to any other page, shared nav, global styles, or prior fixes.
+
+   INSTANT REVERT:
+   Set RIVALS_FIX_C_ENABLED = False in vortex_web.py and restart
+   (reverts both CSS and gated JS immediately).
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   1. SUBTLE THEME-TOKEN BOX SURFACES (Dark + Light mode)
+   Closely matches page background with just enough contrast to separate cards.
+   -------------------------------------------------------------------------- */
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals,
+#rvSeasonDlg {
+  --rv-fc-box-bg: color-mix(in srgb, var(--rv-surface) 72%, var(--rv-bg));
+  --rv-fc-box-bd: color-mix(in srgb, var(--rv-border-ctl) 62%, var(--rv-border));
+  --rv-fc-banner-bg: color-mix(in srgb, var(--rv-surface-raised) 88%, var(--rv-bg));
+  --rv-fc-row-alt: rgba(255, 255, 255, 0.03);
+}
+
+html[data-theme="light"] #rivals#rivals#rivals#rivals#rivals#rivals#rivals,
+html[data-theme="light"] #rvSeasonDlg {
+  --rv-fc-box-bg: color-mix(in srgb, var(--rv-surface-raised) 52%, var(--rv-surface));
+  --rv-fc-box-bd: var(--rv-border);
+  --rv-fc-banner-bg: var(--rv-header-strip);
+  --rv-fc-row-alt: #F6F8FC;
+}
+
+/* Hard safeguard: never show Rank Ladder on Rival Tracker under Fix C */
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-ladder {
+  display: none !important;
+}
+
+/* Match drilldown & watchlist shell slightly closer to page background */
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals :is(.rv-panel, .rv-drill, .rv-card-box, .rv-recent-moves, .rv-analysis) {
+  background: var(--rv-fc-box-bg) !important;
+  border-color: var(--rv-fc-box-bd) !important;
+}
+
+/* --------------------------------------------------------------------------
+   2. ALL 8 KPI BLOCKS IN ONE SINGLE UPPER ROW
+      Career | Finishes | Season Rank | Squad Value |
+      Overall Rank | Total Points | Rank Arrows | vs GW Avg
+   -------------------------------------------------------------------------- */
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-fc-upper-row {
+  display: grid !important;
+  grid-template-columns:
+    minmax(0, 1.24fr)
+    minmax(0, 1.48fr)
+    minmax(0, 0.86fr)
+    minmax(0, 1.00fr)
+    minmax(0, 0.96fr)
+    minmax(0, 0.94fr)
+    minmax(0, 0.84fr)
+    minmax(0, 0.84fr) !important;
+  gap: 8px !important;
+  margin: 0 0 8px !important;
+  padding: 0 !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  align-items: stretch !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-fc-box {
+  background: var(--rv-fc-box-bg) !important;
+  border: 1px solid var(--rv-fc-box-bd) !important;
+  border-radius: var(--rv-r-ctl) !important;
+  padding: 6px 9px !important;
+  min-width: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: center !important;
+  box-shadow: none !important;
+  font-variant-numeric: tabular-nums !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-fc-box-title {
+  font-family: var(--rv-font) !important;
+  font-size: 10.5px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.04em !important;
+  text-transform: uppercase !important;
+  color: var(--rv-muted) !important;
+  margin: 0 0 3px !important;
+  line-height: 1.15 !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-fc-pair-row {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 4px 8px !important;
+  align-items: end !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-fc-pair-row.is-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 4px 6px !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-fc-mini {
+  min-width: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 1px !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-fc-mini > b {
+  font-family: var(--rv-font) !important;
+  font-size: 14px !important;
+  font-weight: 800 !important;
+  line-height: 1.15 !important;
+  color: var(--rv-text) !important;
+  font-variant-numeric: tabular-nums !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-fc-mini > b.rv-mint-txt {
+  color: var(--rv-accent) !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-fc-mini > span {
+  font-family: var(--rv-font) !important;
+  font-size: 10.5px !important;
+  font-weight: 500 !important;
+  line-height: 1.15 !important;
+  color: var(--rv-muted) !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-fc-box.is-kpi > strong {
+  display: block !important;
+  font-family: var(--rv-font) !important;
+  font-size: 17.5px !important;
+  font-weight: 800 !important;
+  line-height: 1.15 !important;
+  color: var(--rv-text) !important;
+  font-variant-numeric: tabular-nums !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-fc-box.is-kpi > small {
+  display: block !important;
+  font-family: var(--rv-font) !important;
+  font-size: 10.5px !important;
+  font-weight: 500 !important;
+  line-height: 1.15 !important;
+  color: var(--rv-muted) !important;
+  margin-top: 2px !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-fc-box .rv-kpi-split {
+  display: flex !important;
+  align-items: baseline !important;
+  gap: 10px !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-fc-box .rv-kpi-split > div {
+  display: flex !important;
+  flex-direction: column !important;
+  min-width: 0 !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-fc-box .rv-kpi-split strong {
+  font-family: var(--rv-font) !important;
+  font-size: 17.5px !important;
+  font-weight: 800 !important;
+  line-height: 1.15 !important;
+  font-variant-numeric: tabular-nums !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-fc-box .rv-kpi-split small {
+  font-family: var(--rv-font) !important;
+  font-size: 10.5px !important;
+  font-weight: 600 !important;
+  line-height: 1.15 !important;
+  margin-top: 1px !important;
+  white-space: nowrap !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-fc-box .rv-up {
+  color: var(--rv-accent) !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-fc-box .rv-down {
+  color: var(--rv-danger) !important;
+}
+
+/* Pull right-column content cleanly up with tight gap */
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-drill-right {
+  gap: 8px !important;
+  align-content: start !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-drill-left {
+  gap: 8px !important;
+  align-content: start !important;
+}
+
+/* --------------------------------------------------------------------------
+   3. MERGED LEFT GW ROW:
+      ‹ GW XX › | 4 Chip Badges (WC/BB/FH/TC) | GW XX Points | Bank | FT
+   -------------------------------------------------------------------------- */
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-fc-gw-combo {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+  background: var(--rv-fc-box-bg) !important;
+  border: 1px solid var(--rv-fc-box-bd) !important;
+  border-radius: var(--rv-r-ctl) !important;
+  padding: 5px 9px !important;
+  margin: 0 !important;
+  flex-wrap: nowrap !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-fc-gw-combo .rv-gw-step {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  flex: 0 0 auto !important;
+  white-space: nowrap !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-fc-gw-combo .rv-gw-step button {
+  width: 26px !important;
+  height: 28px !important;
+  padding: 0 !important;
+  border-radius: 6px !important;
+  font-size: 16px !important;
+  line-height: 1 !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-fc-gw-combo .rv-gw-step strong {
+  font-family: var(--rv-font) !important;
+  font-size: 14px !important;
+  font-weight: 800 !important;
+  color: var(--rv-text) !important;
+  font-variant-numeric: tabular-nums !important;
+  min-width: 44px !important;
+  text-align: center !important;
+}
+
+/* Slightly larger chip images neatly aligned inside the combined GW row */
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-fc-gw-combo .rv-chip-pills {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 4px !important;
+  flex: 0 0 auto !important;
+  flex-wrap: nowrap !important;
+  padding: 0 6px !important;
+  border-left: 1px solid var(--rv-border) !important;
+  border-right: 1px solid var(--rv-border) !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-fc-gw-combo .rv-chip-pills:empty {
+  display: none !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-fc-gw-combo .rv-chip-pill {
+  min-width: 36px !important;
+  width: 36px !important;
+  height: 42px !important;
+  padding: 3px 2px 2px !important;
+  gap: 2px !important;
+  display: inline-flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  border-radius: var(--rv-r-chip) !important;
+  background: var(--rv-surface) !important;
+  border: 1px solid var(--rv-fc-box-bd) !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-fc-gw-combo .rv-chip-img {
+  width: 26px !important;
+  height: 26px !important;
+  object-fit: contain !important;
+  display: block !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-fc-gw-combo .rv-chip-sub {
+  font-size: 7px !important;
+  line-height: 1 !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.02em !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-fc-gw-stats {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 4px 8px !important;
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  text-align: center !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-fc-gw-stats > div {
+  min-width: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  line-height: 1.12 !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-fc-gw-stats b {
+  font-family: var(--rv-font) !important;
+  font-size: 17px !important;
+  font-weight: 800 !important;
+  color: var(--rv-text) !important;
+  font-variant-numeric: tabular-nums !important;
+  white-space: nowrap !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-fc-gw-stats span {
+  font-family: var(--rv-font) !important;
+  font-size: 9.5px !important;
+  font-weight: 600 !important;
+  color: var(--rv-muted) !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.02em !important;
+  white-space: nowrap !important;
+}
+
+/* --------------------------------------------------------------------------
+   4. WATCHLIST TABLE — 11 COLUMNS (NEW CLICKABLE "SEASON" COLUMN)
+      Auto-fit, zero clip, tighter row height, crisper text (sum = 100%)
+   -------------------------------------------------------------------------- */
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table {
+  table-layout: fixed !important;
+  width: 100% !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table thead th {
+  padding: 4px 2px !important;
+  font-size: 10.5px !important;
+  letter-spacing: 0.015em !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table thead th:nth-child(1)  { width: 17.0% !important; padding-left: 7px !important; text-align: left !important; }
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table thead th:nth-child(2)  { width: 5.4% !important;  text-align: center !important; }
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table thead th:nth-child(3)  { width: 13.8% !important; text-align: center !important; }
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table thead th:nth-child(4)  { width: 5.3% !important;  text-align: center !important; }
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table thead th:nth-child(5)  { width: 8.1% !important;  text-align: center !important; }
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table thead th:nth-child(6)  { width: 7.0% !important;  text-align: center !important; }
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table thead th:nth-child(7)  { width: 5.6% !important;  text-align: center !important; }
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table thead th:nth-child(8)  { width: 12.8% !important; text-align: center !important; }
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table thead th:nth-child(9)  { width: 10.2% !important; text-align: center !important; }
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table thead th:nth-child(10) { width: 7.6% !important;  text-align: center !important; }
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table thead th:nth-child(11) { width: 7.2% !important;  padding-right: 6px !important; text-align: center !important; }
+
+/* Tight compact rows (never taller) */
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table tbody td {
+  padding: 2px 2px !important;
+  line-height: 1.12 !important;
+  vertical-align: middle !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table tbody td:first-child {
+  padding-left: 7px !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table tbody td:last-child {
+  padding-right: 6px !important;
+}
+
+/* Clickable Season count button (clean transparent, zero white box) */
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table tbody td.rv-season-cell {
+  text-align: center !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-season-btn,
+html[data-theme="light"] #rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-season-btn,
+html[data-theme="dark"] #rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-season-btn {
+  -webkit-appearance: none !important;
+  appearance: none !important;
+  background: transparent !important;
+  background-color: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  padding: 2px 6px !important;
+  margin: 0 !important;
+  color: var(--rv-accent-secondary) !important;
+  -webkit-text-fill-color: currentColor !important;
+  font-family: var(--rv-font) !important;
+  font-size: 14.5px !important;
+  font-weight: 800 !important;
+  font-variant-numeric: tabular-nums !important;
+  line-height: 1.15 !important;
+  cursor: pointer !important;
+  border-radius: 5px !important;
+  text-decoration: underline !important;
+  text-decoration-color: color-mix(in srgb, var(--rv-accent-secondary) 45%, transparent) !important;
+  text-underline-offset: 2px !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-season-btn:hover {
+  background: var(--rv-hover) !important;
+  text-decoration-color: currentColor !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-season-btn:focus-visible {
+  outline: 2px solid var(--rv-accent-secondary) !important;
+  outline-offset: 1px !important;
+}
+
+/* Re-indexed column typography (shifted +1 due to Season column at nth-child(2)) */
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table .rv-chip-pills {
+  gap: 2px !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table .rv-chip-pill {
+  width: 28px !important;
+  min-width: 28px !important;
+  height: 30px !important;
+  padding: 1px !important;
+  gap: 1px !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table .rv-chip-img {
+  width: 20px !important;
+  height: 20px !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table .rv-chip-sub {
+  font-size: 6.5px !important;
+  line-height: 1 !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table tbody td:nth-child(4) strong {
+  font-size: 16px !important;
+  font-weight: 800 !important;
+  line-height: 1.12 !important;
+  font-variant-numeric: tabular-nums !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table .rv-rank-main {
+  font-size: 14.5px !important;
+  font-weight: 800 !important;
+  line-height: 1.08 !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table .rv-rank-delta {
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  line-height: 1.05 !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table .rv-total-cell {
+  font-size: 15px !important;
+  font-weight: 800 !important;
+  line-height: 1.12 !important;
+  gap: 3px !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table .rv-diff-cell {
+  font-size: 14.5px !important;
+  font-weight: 800 !important;
+  line-height: 1.12 !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table :is(.rv-tr-list, .rv-tr-item, .rv-tr-out, .rv-tr-in, .rv-tr-none) {
+  font-size: 12.5px !important;
+  line-height: 1.12 !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table .rv-cap-cell {
+  font-size: 13.5px !important;
+  font-weight: 750 !important;
+  line-height: 1.12 !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table .rv-cap-cell small {
+  font-size: 13.5px !important;
+  font-weight: 800 !important;
+  margin-left: 3px !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table .rv-ip-wrap {
+  font-size: 13.5px !important;
+  padding: 1px 5px !important;
+  line-height: 1.12 !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table .rv-ip-btn {
+  font-size: 14px !important;
+  padding: 0 1px !important;
+  line-height: 1.12 !important;
+}
+
+/* --------------------------------------------------------------------------
+   5. COMPACT AUTO-FIT SQUAD DATA TABLE & LOWER BOXES (Zero row growth)
+   -------------------------------------------------------------------------- */
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-squad-table {
+  table-layout: fixed !important;
+  width: 100% !important;
+  font-size: 12.5px !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-squad-table thead th {
+  padding: 4px 3px !important;
+  font-size: 10px !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-squad-table tbody td {
+  padding: 2.5px 3px !important;
+  line-height: 1.15 !important;
+  font-size: 12.5px !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-sq-pbtn {
+  font-size: 12.5px !important;
+  max-width: 100% !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-recent-move-row {
+  padding: 3.5px 7px !important;
+  font-size: 12.5px !important;
+  line-height: 1.15 !important;
+}
+
+/* --------------------------------------------------------------------------
+   6. COMPACT RECTANGULAR "SEASON" HISTORY POPUP TABLE (Dark + Light mode)
+   -------------------------------------------------------------------------- */
+#rvSeasonDlg {
+  width: min(360px, calc(100vw - 24px)) !important;
+  max-width: 380px !important;
+  padding: 0 !important;
+  margin: auto !important;
+  border-radius: 10px !important;
+  border: 1px solid var(--rv-fc-box-bd) !important;
+  background: var(--rv-surface) !important;
+  color: var(--rv-text) !important;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.42) !important;
+  overflow: hidden !important;
+  font-family: var(--rv-font) !important;
+}
+
+html[data-theme="light"] #rvSeasonDlg {
+  box-shadow: 0 16px 38px rgba(15, 23, 42, 0.22) !important;
+}
+
+#rvSeasonDlg::backdrop {
+  background: rgba(6, 10, 20, 0.56) !important;
+  backdrop-filter: blur(2px) !important;
+}
+
+#rvSeasonDlg .rv-season-head {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 10px !important;
+  padding: 9px 12px !important;
+  background: var(--rv-fc-banner-bg) !important;
+  border-bottom: 1px solid var(--rv-fc-box-bd) !important;
+  color: var(--rv-header-strip-fg) !important;
+}
+
+#rvSeasonDlg .rv-season-head-txt {
+  min-width: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 1px !important;
+}
+
+#rvSeasonDlg .rv-season-head-txt strong {
+  font-size: 13.5px !important;
+  font-weight: 800 !important;
+  line-height: 1.2 !important;
+  color: inherit !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+#rvSeasonDlg .rv-season-head-txt small {
+  font-size: 10.5px !important;
+  font-weight: 600 !important;
+  line-height: 1.15 !important;
+  color: var(--rv-header-strip-muted) !important;
+}
+
+#rvSeasonDlg .rv-season-close {
+  -webkit-appearance: none !important;
+  appearance: none !important;
+  width: 26px !important;
+  height: 26px !important;
+  flex: 0 0 26px !important;
+  display: grid !important;
+  place-items: center !important;
+  border-radius: 6px !important;
+  border: 1px solid rgba(255, 255, 255, 0.22) !important;
+  background: rgba(255, 255, 255, 0.08) !important;
+  color: var(--rv-header-strip-fg) !important;
+  font-size: 17px !important;
+  font-weight: 700 !important;
+  line-height: 1 !important;
+  cursor: pointer !important;
+  padding: 0 !important;
+}
+
+#rvSeasonDlg .rv-season-close:hover {
+  background: rgba(255, 255, 255, 0.18) !important;
+}
+
+#rvSeasonDlg .rv-season-body {
+  padding: 0 !important;
+  max-height: 60vh !important;
+  overflow-y: auto !important;
+}
+
+#rvSeasonDlg .rv-season-tbl {
+  width: 100% !important;
+  border-collapse: collapse !important;
+  font-variant-numeric: tabular-nums !important;
+}
+
+#rvSeasonDlg .rv-season-tbl thead th {
+  position: sticky !important;
+  top: 0 !important;
+  background: var(--rv-elev) !important;
+  color: var(--rv-muted) !important;
+  font-size: 10.5px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.03em !important;
+  text-transform: uppercase !important;
+  padding: 6px 12px !important;
+  border-bottom: 1px solid var(--rv-border) !important;
+  text-align: right !important;
+}
+
+#rvSeasonDlg .rv-season-tbl thead th:first-child {
+  text-align: left !important;
+}
+
+#rvSeasonDlg .rv-season-tbl tbody td {
+  padding: 5.5px 12px !important;
+  font-size: 12.5px !important;
+  font-weight: 650 !important;
+  line-height: 1.2 !important;
+  color: var(--rv-text) !important;
+  border-bottom: 1px solid var(--rv-border) !important;
+  text-align: right !important;
+}
+
+#rvSeasonDlg .rv-season-tbl tbody td:first-child {
+  text-align: left !important;
+  font-weight: 750 !important;
+}
+
+#rvSeasonDlg .rv-season-tbl tbody tr:nth-child(even) td {
+  background: var(--rv-fc-row-alt) !important;
+}
+
+#rvSeasonDlg .rv-season-tbl tbody tr:last-child td {
+  border-bottom: 0 !important;
+}
+
+#rvSeasonDlg .rv-season-empty {
+  margin: 0 !important;
+  padding: 16px 12px !important;
+  text-align: center !important;
+  font-size: 12.5px !important;
+  color: var(--rv-muted) !important;
+}
+
+/* --------------------------------------------------------------------------
+   7. BOTTOM SOCIAL MEDIA LOGOS BAR (Rival Tracker footer only)
+   -------------------------------------------------------------------------- */
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-fc-social-foot {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  flex-wrap: wrap !important;
+  gap: 10px 14px !important;
+  margin: 10px 0 6px !important;
+  padding: 8px 14px !important;
+  background: var(--rv-fc-box-bg) !important;
+  border: 1px solid var(--rv-fc-box-bd) !important;
+  border-radius: var(--rv-r-card) !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-fc-social-lbl {
+  font-family: var(--rv-font) !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.05em !important;
+  text-transform: uppercase !important;
+  color: var(--rv-muted) !important;
+  margin-right: 4px !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-fc-social-icons {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 8px !important;
+  flex-wrap: wrap !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-fc-social-foot .socBtn {
+  padding: 0 !important;
+  min-height: 0 !important;
+  width: 34px !important;
+  height: 34px !important;
+  flex: 0 0 34px !important;
+  display: grid !important;
+  place-items: center !important;
+  border: 1px solid var(--rv-fc-box-bd) !important;
+  border-radius: 9px !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  text-decoration: none !important;
+  transition: transform 150ms ease, border-color 150ms ease !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-fc-social-foot .socBtn:hover {
+  transform: translateY(-1px) !important;
+  border-color: var(--rv-accent-secondary) !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-fc-social-foot .socIc {
+  width: 32px !important;
+  height: 32px !important;
+  border-radius: 8px !important;
+  display: grid !important;
+  place-items: center !important;
+  box-shadow: none !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-fc-social-foot .socIc svg {
+  width: 18px !important;
+  height: 18px !important;
+  fill: #FFFFFF !important;
+}
+
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-fc-social-foot .socBtn.x .socIc,
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-fc-social-foot .socBtn.tiktok .socIc {
+  background: #111827 !important;
+}
+
+html[data-theme="light"] #rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-fc-social-foot .socIc svg {
+  fill: #FFFFFF !important;
+}
+
+html[data-theme="light"] #rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-fc-social-foot .socBtn.youtube .socIc {
+  background: linear-gradient(145deg, #ff2a2a, #c4001d) !important;
+}
+
+html[data-theme="light"] #rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-fc-social-foot .socBtn.discord .socIc {
+  background: linear-gradient(145deg, #6d7dff, #4752c4) !important;
+}
+
+html[data-theme="light"] #rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-fc-social-foot .socBtn.telegram .socIc {
+  background: linear-gradient(145deg, #37b6f0, #1c8cc9) !important;
+}
+
+/* --------------------------------------------------------------------------
+   8. RESPONSIVE BREAKPOINTS
+   -------------------------------------------------------------------------- */
+@media (max-width: 1320px) {
+  #rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-fc-upper-row {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  }
+}
+
+@media (max-width: 1180px) {
+  #rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-fc-gw-combo {
+    flex-wrap: wrap !important;
+    justify-content: center !important;
+  }
+  #rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-fc-gw-combo .rv-chip-pills {
+    border-left: 0 !important;
+    border-right: 0 !important;
+  }
+  #rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-fc-gw-stats {
+    width: 100% !important;
+    order: 3 !important;
+  }
+}
+
+@media (max-width: 720px) {
+  #rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-fc-upper-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
