@@ -750,7 +750,7 @@ function insXp(p,n){return horizonXP(p,n)}
         + f'<script>window.VX_HOME_REDESIGN={"true" if HOME_REDESIGN_ENABLED else "false"};</script>'
         + ('<link rel="stylesheet" href="/home-fix-1.css?v=1">' if HOME_FIX_1_ENABLED else '')
         + f'<script>window.VX_HOME_FIX_1={"true" if HOME_FIX_1_ENABLED else "false"};</script>'
-        + ('<link rel="stylesheet" href="/home-fix-2.css?v=1">' if HOME_FIX_2_ENABLED else '')
+        + ('<link rel="stylesheet" href="/home-fix-2.css?v=2">' if HOME_FIX_2_ENABLED else '')
         + ('<link rel="stylesheet" href="/home-fix-3.css?v=1">' if HOME_FIX_3_ENABLED else '')
         + f'<script>window.VX_HOME_FIX_3={"true" if HOME_FIX_3_ENABLED else "false"};</script>'
         + ('<link rel="stylesheet" href="/fixtures-fix-4.css?v=1">' if FIXTURES_FIX_4_ENABLED else '')

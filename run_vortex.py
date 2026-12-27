@@ -91,7 +91,7 @@ _HEAD_INJECT = (
     + f'<script>window.VX_HOME_REDESIGN={"true" if getattr(vortex_web, "HOME_REDESIGN_ENABLED", False) else "false"};</script>'
     + ('<link rel="stylesheet" href="/home-fix-1.css?v=1">' if getattr(vortex_web, "HOME_FIX_1_ENABLED", False) else '')
     + f'<script>window.VX_HOME_FIX_1={"true" if getattr(vortex_web, "HOME_FIX_1_ENABLED", False) else "false"};</script>'
-    + ('<link rel="stylesheet" href="/home-fix-2.css?v=1">' if getattr(vortex_web, "HOME_FIX_2_ENABLED", False) else '')
+    + ('<link rel="stylesheet" href="/home-fix-2.css?v=2">' if getattr(vortex_web, "HOME_FIX_2_ENABLED", False) else '')
     + ('<link rel="stylesheet" href="/home-fix-3.css?v=1">' if getattr(vortex_web, "HOME_FIX_3_ENABLED", False) else '')
     + f'<script>window.VX_HOME_FIX_3={"true" if getattr(vortex_web, "HOME_FIX_3_ENABLED", False) else "false"};</script>'
     + ('<link rel="stylesheet" href="/fixtures-fix-4.css?v=1">' if getattr(vortex_web, "FIXTURES_FIX_4_ENABLED", False) else '')

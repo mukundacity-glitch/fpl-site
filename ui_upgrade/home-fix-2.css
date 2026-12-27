@@ -1,14 +1,15 @@
 /* ==========================================================================
    FPL VORTEX — HOME TAB "FIX 2" (PITCH PLAYER HEAD-CROP FIX ONLY)
-   Scope: ONLY #pitch .homeSquad player portraits (starters + substitutes).
-   Leaves Fix 1, Spotlight card, KPIs, Next 5, Fixtures, and all other tabs
-   100% untouched.
+   Scope: ONLY #pitch .homeSquad player portraits (starters, substitutes,
+   and previous/next GW pitch view). Leaves every other tab and every other
+   Home section (Spotlight, KPIs, Next 5, scroll/footer) 100% untouched.
 
-   ROOT CAUSE FIXED:
-   design-system.css sized .vxHomePortrait .photo via calc(var(--vx-home-portrait-h) - 2px)
-   (78px on 1440x900 & 1920x1080, 72px on 1280x720), while home-redesign.css capped
-   .vxHomePortrait at clamp(54px, calc((100dvh - 320px) / 8.8), 68px) with overflow: hidden
-   and bottom alignment — slicing 10-20px off the top of every player's head.
+   WHY THIS IS BULLETPROOF:
+   Uses position: absolute bottom-centered with width:auto; height:auto;
+   max-width: calc(100% - 4px); max-height: calc(100% - 6px); object-fit:contain
+   so NO flexbox percentage-height quirk or container cap can ever slice the
+   top of a player's head in Chrome, Safari, or Firefox — guaranteed >= 6px
+   headroom on starters and bench in both Dark and Light modes.
 
    INSTANT REVERT:
    Set HOME_FIX_2_ENABLED = False in vortex_web.py and restart.
@@ -16,32 +17,42 @@
 
 #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad:not([data-home-view="list"]) .pCard .vxHomePortrait,
 #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad:not([data-home-view="list"]) .benchRow .pCard .vxHomePortrait,
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad:not([data-home-view="list"]) #vxDashOther .pCard .vxHomePortrait,
 html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad:not([data-home-view="list"]) .pCard .vxHomePortrait,
-html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad:not([data-home-view="list"]) .benchRow .pCard .vxHomePortrait {
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad:not([data-home-view="list"]) .benchRow .pCard .vxHomePortrait,
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad:not([data-home-view="list"]) #vxDashOther .pCard .vxHomePortrait {
+  position: relative !important;
   box-sizing: border-box !important;
-  display: flex !important;
-  align-items: flex-end !important;
-  justify-content: center !important;
-  padding: 4px 2px 0 !important;
+  display: block !important;
+  flex: 0 0 auto !important;
+  width: 100% !important;
+  padding: 0 !important;
   overflow: hidden !important;
 }
 
-/* Override the decoupled calc(var(--vx-home-portrait-h) - 2px) height so the
-   portrait image can NEVER be taller than its container at any viewport size. */
 #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad:not([data-home-view="list"]) .pCard .vxHomePortrait .photo,
 #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad:not([data-home-view="list"]) .benchRow .pCard .vxHomePortrait .photo,
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad:not([data-home-view="list"]) #vxDashOther .pCard .vxHomePortrait .photo,
 html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad:not([data-home-view="list"]) .pCard .vxHomePortrait .photo,
-html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad:not([data-home-view="list"]) .benchRow .pCard .vxHomePortrait .photo {
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad:not([data-home-view="list"]) .benchRow .pCard .vxHomePortrait .photo,
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad:not([data-home-view="list"]) #vxDashOther .pCard .vxHomePortrait .photo {
+  position: absolute !important;
+  top: auto !important;
+  right: auto !important;
+  bottom: 0 !important;
+  left: 50% !important;
+  z-index: 1 !important;
+  transform: translateX(-50%) !important;
   box-sizing: border-box !important;
   display: block !important;
-  flex: 0 1 auto !important;
   width: auto !important;
-  max-width: 96% !important;
-  height: 100% !important;
-  max-height: 100% !important;
+  height: auto !important;
+  max-width: calc(100% - 4px) !important;
+  max-height: calc(100% - 6px) !important;
+  min-width: 0 !important;
   min-height: 0 !important;
-  margin: 0 auto !important;
+  margin: 0 !important;
+  padding: 0 !important;
   object-fit: contain !important;
   object-position: bottom center !important;
-  transform: none !important;
 }
