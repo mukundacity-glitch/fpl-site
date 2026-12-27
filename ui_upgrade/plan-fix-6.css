@@ -1,0 +1,209 @@
+/* ==========================================================================
+   FPL VORTEX — PLAN TAB "FIX 6" (EXACT 1-PAGE PITCH FIT ONLY)
+   Scope: ONLY #manualplan (Plan tab) on desktop (>= 1021px).
+   Goal: Exact 1-page viewport fit from the "Gameweek Planner" heading down
+   through the full soccer pitch and bench row with ZERO scrolling needed.
+   Preserves every row, layout, card style, market table, and keeps the
+   social media strip & disclaimer untouched below the first screen.
+
+   INSTANT REVERT:
+   Set PLAN_FIX_6_ENABLED = False in vortex_web.py and restart.
+   ========================================================================== */
+
+@media (min-width: 1021px) {
+  /* Keep document scrollable so social media strip & disclaimer stay below */
+  html:has(#manualplan.active),
+  body:has(#manualplan.active) {
+    height: auto !important;
+    min-height: 100dvh !important;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+  }
+
+  /* Slim 56px top bar remains untouched; tighten outer shell vertical padding slightly */
+  html body:has(#manualplan.active) .shell {
+    padding: 6px 16px 8px !important;
+  }
+
+  /* Exact dynamic portrait math for 1-page fit across 720p, 768p, 820p, 900p & 1080p */
+  #manualplan#manualplan#manualplan#manualplan .mp-shell {
+    --mp-portrait-h: clamp(32px, calc((100dvh - 552px) / 5.15), 86px);
+    --mp-bench-portrait-h: clamp(28px, calc((100dvh - 552px) / 5.75), 74px);
+    gap: 5px !important;
+    min-height: 0 !important;
+    height: auto !important;
+    padding-bottom: 0 !important;
+    margin-bottom: 0 !important;
+  }
+
+  /* Compact vertical padding only (no removed controls, no row/layout changes) */
+  #manualplan#manualplan#manualplan#manualplan .mp-topbar {
+    min-height: 36px !important;
+    padding: 3px 8px !important;
+  }
+
+  #manualplan#manualplan#manualplan#manualplan .mp-shell .mp-strip {
+    padding: 1px 0 !important;
+    gap: 5px !important;
+  }
+
+  #manualplan#manualplan#manualplan#manualplan .mp-shell .mp-strip button {
+    padding: 3px 6px !important;
+    gap: 1px !important;
+  }
+
+  #manualplan#manualplan#manualplan#manualplan .mp-shell .mp-strip .mp-strip-top,
+  #manualplan#manualplan#manualplan#manualplan .mp-shell .mp-strip .mp-strip-sub {
+    line-height: 1.1 !important;
+  }
+
+  #manualplan#manualplan#manualplan#manualplan .mp-week-controls {
+    min-height: 32px !important;
+    padding: 2px 8px !important;
+  }
+
+  #manualplan#manualplan#manualplan#manualplan .mp-kpis {
+    padding: 3px 8px !important;
+    gap: 2px !important;
+  }
+
+  #manualplan#manualplan#manualplan#manualplan .mp-kpis > div {
+    padding: 1px 6px !important;
+  }
+
+  #manualplan#manualplan#manualplan#manualplan .mp-kpis b {
+    font-size: clamp(14px, 1.25vw, 18px) !important;
+    line-height: 1.08 !important;
+    margin-bottom: 0 !important;
+  }
+
+  #manualplan#manualplan#manualplan#manualplan .mp-kpis small {
+    font-size: 9px !important;
+    line-height: 1.1 !important;
+  }
+
+  /* Pitch & Bench exact fit — zero internal scrolling or cutoff */
+  #manualplan#manualplan#manualplan#manualplan .mp-grid {
+    align-items: stretch !important;
+  }
+
+  #manualplan#manualplan#manualplan#manualplan .mp-main {
+    align-self: start !important;
+    min-height: 0 !important;
+    height: auto !important;
+  }
+
+  #manualplan#manualplan#manualplan#manualplan .mp-field,
+  html[data-theme="light"] #manualplan#manualplan#manualplan#manualplan .mp-field {
+    padding: clamp(4px, 0.65dvh, 9px) 8px !important;
+  }
+
+  #manualplan#manualplan#manualplan#manualplan .mp-field .mp-lines {
+    gap: clamp(4px, 0.55dvh, 8px) !important;
+  }
+
+  #manualplan#manualplan#manualplan#manualplan .mp-pitch .mp-person {
+    padding: 2px 3px 2px !important;
+  }
+
+  #manualplan#manualplan#manualplan#manualplan .mp-pitch .mp-person.mp-vacant {
+    min-height: 76px !important;
+    padding: 3px 4px !important;
+  }
+
+  /* Keep head-safe framing from Fix 5 while honoring dynamic portrait height */
+  #manualplan#manualplan#manualplan#manualplan .mp-pitch .mp-portrait {
+    height: var(--mp-portrait-h) !important;
+    padding: 3px 2px 0 !important;
+    box-sizing: border-box !important;
+    overflow: hidden !important;
+  }
+
+  #manualplan#manualplan#manualplan#manualplan .mp-pitch .mp-bench .mp-portrait {
+    height: var(--mp-bench-portrait-h) !important;
+    padding: 3px 2px 0 !important;
+    box-sizing: border-box !important;
+    overflow: hidden !important;
+  }
+
+  #manualplan#manualplan#manualplan#manualplan .mp-pitch .mp-photo,
+  #manualplan#manualplan#manualplan#manualplan .mp-pitch .mp-bench .mp-photo {
+    height: 100% !important;
+    max-height: 100% !important;
+    min-height: 0 !important;
+    width: auto !important;
+    max-width: 94% !important;
+    object-fit: contain !important;
+    object-position: bottom center !important;
+    transform: none !important;
+  }
+
+  #manualplan#manualplan#manualplan#manualplan .mp-pitch .mp-person .mp-name {
+    margin: 0 !important;
+    padding: 1.5px 2px 1px !important;
+    font-size: clamp(10.5px, 0.8vw, 11.8px) !important;
+    line-height: 1.1 !important;
+  }
+
+  #manualplan#manualplan#manualplan#manualplan .mp-pitch .mp-cardforecasts {
+    padding: 1.5px 0 0 !important;
+    gap: 1.5px !important;
+  }
+
+  #manualplan#manualplan#manualplan#manualplan .mp-pitch .mp-gwcell {
+    gap: 1px !important;
+  }
+
+  #manualplan#manualplan#manualplan#manualplan .mp-pitch .mp-fdrbox {
+    padding: 1.5px 0.5px !important;
+    font-size: clamp(7.4px, 0.64vw, 9px) !important;
+    line-height: 1.06 !important;
+  }
+
+  #manualplan#manualplan#manualplan#manualplan .mp-pitch .mp-gwxp {
+    padding: 1px 0 !important;
+    font-size: clamp(9.2px, 0.78vw, 10.8px) !important;
+    line-height: 1.08 !important;
+  }
+
+  #manualplan#manualplan#manualplan#manualplan .mp-pitch .mp-bench,
+  html[data-theme="light"] #manualplan#manualplan#manualplan#manualplan .mp-pitch .mp-bench {
+    padding: 4px 8px 5px !important;
+  }
+
+  #manualplan#manualplan#manualplan#manualplan .mp-pitch .mp-bench .mp-pitchslot,
+  #manualplan#manualplan#manualplan#manualplan .mp-pitch .mp-bench .mp-benchrow > .mp-person {
+    gap: 2px !important;
+  }
+
+  #manualplan#manualplan#manualplan#manualplan .mp-pitch .mp-slot {
+    font-size: 8.5px !important;
+    line-height: 1.05 !important;
+  }
+
+  /* Match right-side Market panel height to the exact fitted pitch column */
+  #manualplan#manualplan#manualplan#manualplan .mp-market.vx-mp-upgraded {
+    align-self: stretch !important;
+    contain: size !important;
+    min-height: 0 !important;
+    height: auto !important;
+  }
+}
+
+/* Extra-short laptop screens (<= 740px tall) keep crisp readability without scrolling */
+@media (min-width: 1021px) and (max-height: 740px) {
+  #manualplan#manualplan#manualplan#manualplan .mp-shell {
+    --mp-portrait-h: clamp(28px, calc((100dvh - 548px) / 5.15), 38px);
+    --mp-bench-portrait-h: clamp(26px, calc((100dvh - 548px) / 5.75), 34px);
+    gap: 4px !important;
+  }
+
+  #manualplan#manualplan#manualplan#manualplan .mp-field,
+  html[data-theme="light"] #manualplan#manualplan#manualplan#manualplan .mp-field {
+    padding: 4px 6px !important;
+  }
+
+  #manualplan#manualplan#manualplan#manualplan .mp-field .mp-lines {
+    gap: 4px !important;
+  }
+}
