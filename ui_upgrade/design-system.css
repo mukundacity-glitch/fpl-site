@@ -25724,14 +25724,52 @@ html[data-theme="light"] #fixtureinsights#fixtureinsights :is(.rolling-grid, .da
 }
 
 /* ==========================================================================
-   PLAN PAGE (#manualplan) — ONLY 3 REQUESTED FIXES
-   1. Remove Outlook bar row & shift pitch + table up
-   2. Shift player name, FDR & xPts up with larger fonts inside existing rows;
-      fit entire pitch + table in 1 desktop page, social logos below the fold
-   3. Delete Player Market heading; compact single-row controls (Search players,
-      All Pos, view, All Clubs, Filters, Per 90, pager); match market height
-      exact to pitch column & slightly narrow pitch width without shrinking cards
+   PLAN PAGE (#manualplan) — EDITORIAL REDESIGN & 3 PREVIOUS LAYOUT FIXES
+   1. Outlook bar removed & pitch + table shifted up
+   2. Player name, FDR & xPts shifted up with larger fonts inside existing rows;
+      1-page desktop fit with social logos strictly below the fold
+   3. Player Market heading removed; compact single-row controls; exact height
+      parity between market table and pitch column
+   4. Editorial polish: hairline separators, flat single-elevation surfaces,
+      single cohesive teal-emerald accent, calm typography & dual-theme parity
    ========================================================================== */
+
+#manualplan#manualplan {
+  --vx-plan-bg: #0D1420;
+  --vx-plan-surface: #111A2B;
+  --vx-plan-elevated: #162236;
+  --vx-plan-row-alt: rgba(148, 163, 184, 0.045);
+  --vx-plan-row-hover: rgba(148, 163, 184, 0.11);
+  --vx-plan-line: rgba(148, 163, 184, 0.16);
+  --vx-plan-line-strong: rgba(148, 163, 184, 0.26);
+  --vx-plan-text: #F1F5F9;
+  --vx-plan-muted: #94A3B8;
+  --vx-plan-accent: #10B981;
+  --vx-plan-accent-ink: #052E16;
+  --vx-plan-accent-soft: rgba(16, 185, 129, 0.12);
+  --vx-plan-accent-line: rgba(16, 185, 129, 0.42);
+  --vx-plan-head-bg: #10192A;
+  --vx-plan-sort-bg: #16263D;
+  font-feature-settings: "tnum" 1;
+}
+
+html[data-theme="light"] #manualplan#manualplan {
+  --vx-plan-bg: #F6F8FB;
+  --vx-plan-surface: #FFFFFF;
+  --vx-plan-elevated: #F1F5F9;
+  --vx-plan-row-alt: #F8FAFC;
+  --vx-plan-row-hover: #EEF4FA;
+  --vx-plan-line: rgba(15, 23, 42, 0.11);
+  --vx-plan-line-strong: rgba(15, 23, 42, 0.19);
+  --vx-plan-text: #0F172A;
+  --vx-plan-muted: #475569;
+  --vx-plan-accent: #059669;
+  --vx-plan-accent-ink: #FFFFFF;
+  --vx-plan-accent-soft: rgba(5, 150, 105, 0.08);
+  --vx-plan-accent-line: rgba(5, 150, 105, 0.36);
+  --vx-plan-head-bg: #F4F6F9;
+  --vx-plan-sort-bg: #E7F0F8;
+}
 
 /* Fix 1: Guarantee Outlook bar is completely removed with zero gap */
 #manualplan#manualplan .mp-horizon-bar {
@@ -25743,13 +25781,385 @@ html[data-theme="light"] #fixtureinsights#fixtureinsights :is(.rolling-grid, .da
   border: 0 !important;
 }
 
-/* Fix 2: Player card text shifted up + larger font sizes without increasing row heights */
+/* Editorial Topbar — Single clean heading "Plan" + subtle bottom hairline */
+#manualplan#manualplan .mp-topbar {
+  background: transparent !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--vx-plan-line) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  padding: 4px 2px 6px !important;
+  margin-bottom: 2px !important;
+}
+
+#manualplan#manualplan .mp-crumb {
+  gap: 10px !important;
+  color: var(--vx-plan-text) !important;
+}
+
+#manualplan#manualplan .mp-crumb > span {
+  font-size: 18px !important;
+  font-weight: 800 !important;
+  letter-spacing: -0.025em !important;
+  color: var(--vx-plan-text) !important;
+  line-height: 1.1 !important;
+}
+
+#manualplan#manualplan .mp-crumb .mp-home-back {
+  background: transparent !important;
+  border: 1px solid var(--vx-plan-line) !important;
+  color: var(--vx-plan-muted) !important;
+  box-shadow: none !important;
+  border-radius: 7px !important;
+  padding: 0 9px !important;
+  font-weight: 600 !important;
+  transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease !important;
+}
+
+#manualplan#manualplan .mp-crumb .mp-home-back:hover {
+  color: var(--vx-plan-text) !important;
+  border-color: var(--vx-plan-line-strong) !important;
+  background: var(--vx-plan-elevated) !important;
+}
+
+#manualplan#manualplan .mp-draft-tabs {
+  background: var(--vx-plan-elevated) !important;
+  border: 1px solid var(--vx-plan-line) !important;
+  border-radius: 8px !important;
+  padding: 2px !important;
+  gap: 2px !important;
+  box-shadow: none !important;
+}
+
+#manualplan#manualplan .mp-draft-pill {
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 6px !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+#manualplan#manualplan .mp-draft-pill.active {
+  background: var(--vx-plan-surface) !important;
+  border: 1px solid var(--vx-plan-accent-line) !important;
+  box-shadow: none !important;
+}
+
+#manualplan#manualplan .mp-draft-btn {
+  font-size: 11.5px !important;
+  font-weight: 600 !important;
+  color: var(--vx-plan-muted) !important;
+  padding: 3px 9px !important;
+  border-radius: 5px !important;
+}
+
+#manualplan#manualplan .mp-draft-pill.active .mp-draft-btn {
+  color: var(--vx-plan-text) !important;
+  font-weight: 700 !important;
+}
+
+#manualplan#manualplan .mp-draft-save {
+  background: var(--vx-plan-accent-soft) !important;
+  border: 1px solid var(--vx-plan-accent-line) !important;
+  color: #34D399 !important;
+  font-weight: 700 !important;
+  box-shadow: none !important;
+}
+
+#manualplan#manualplan .mp-draft-save:hover:not(:disabled) {
+  background: rgba(16, 185, 129, 0.22) !important;
+  color: #6EE7B7 !important;
+}
+
+html[data-theme="light"] #manualplan#manualplan .mp-draft-save {
+  background: #ECFDF5 !important;
+  border-color: rgba(5, 150, 105, 0.35) !important;
+  color: #047857 !important;
+}
+
+html[data-theme="light"] #manualplan#manualplan .mp-draft-save:hover:not(:disabled) {
+  background: #D1FAE5 !important;
+  color: #065F46 !important;
+}
+
+#manualplan#manualplan .mp-draft-removeall {
+  background: rgba(244, 63, 94, 0.08) !important;
+  border: 1px solid rgba(244, 63, 94, 0.26) !important;
+  color: #FDA4AF !important;
+  font-weight: 650 !important;
+  box-shadow: none !important;
+}
+
+#manualplan#manualplan .mp-draft-removeall:hover:not(:disabled) {
+  background: rgba(244, 63, 94, 0.16) !important;
+  color: #FFE4E6 !important;
+}
+
+html[data-theme="light"] #manualplan#manualplan .mp-draft-removeall {
+  background: #FFF1F2 !important;
+  border-color: rgba(225, 29, 72, 0.25) !important;
+  color: #BE123C !important;
+}
+
+#manualplan#manualplan .mp-compare-btn,
+#manualplan#manualplan .mp-mgr-pill,
+#manualplan#manualplan .mp-more summary,
+#manualplan#manualplan .mp-plan-actions .mp-history.mp-undo-only {
+  background: var(--vx-plan-surface) !important;
+  border: 1px solid var(--vx-plan-line) !important;
+  color: var(--vx-plan-text) !important;
+  box-shadow: none !important;
+  border-radius: 7px !important;
+  font-weight: 600 !important;
+}
+
+html[data-theme="light"] #manualplan#manualplan .mp-plan-actions .mp-history.mp-undo-only {
+  background: #FFFFFF !important;
+  border-color: var(--vx-plan-line-strong) !important;
+  color: #0F172A !important;
+}
+
+#manualplan#manualplan :is(.mp-compare-btn, .mp-more summary, .mp-history.mp-undo-only):hover:not(:disabled) {
+  border-color: var(--vx-plan-line-strong) !important;
+  background: var(--vx-plan-elevated) !important;
+}
+
+/* Editorial Gameweek Strip — Flat timeline tabs with clean bottom indicator */
+#manualplan#manualplan .mp-shell .mp-strip {
+  gap: 0 !important;
+  padding: 0 !important;
+  border-bottom: 1px solid var(--vx-plan-line) !important;
+  background: transparent !important;
+}
+
+#manualplan#manualplan .mp-shell .mp-strip button {
+  background: transparent !important;
+  border: 0 !important;
+  border-right: 1px solid var(--vx-plan-line) !important;
+  border-bottom: 2px solid transparent !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  padding: 4px 6px 5px !important;
+  font-variant-numeric: tabular-nums !important;
+  transition: background 0.15s ease, border-color 0.15s ease !important;
+}
+
+#manualplan#manualplan .mp-shell .mp-strip button:last-child {
+  border-right: 0 !important;
+}
+
+#manualplan#manualplan .mp-shell .mp-strip button:hover {
+  background: var(--vx-plan-elevated) !important;
+  transform: none !important;
+  border-bottom-color: var(--vx-plan-line-strong) !important;
+}
+
+#manualplan#manualplan .mp-shell .mp-strip button.on {
+  background: var(--vx-plan-accent-soft) !important;
+  border: 0 !important;
+  border-right: 1px solid var(--vx-plan-line) !important;
+  border-bottom: 2px solid var(--vx-plan-accent) !important;
+  box-shadow: none !important;
+}
+
+#manualplan#manualplan .mp-shell .mp-strip button.on .mp-strip-top {
+  color: var(--vx-plan-accent) !important;
+}
+
+#manualplan#manualplan .mp-shell .mp-strip .mp-strip-dot:not(.has-hit):not(.has-move) {
+  display: none !important;
+}
+
+#manualplan#manualplan .mp-shell .mp-strip .mp-strip-xp {
+  color: var(--vx-plan-accent) !important;
+  font-weight: 700 !important;
+}
+
+#manualplan#manualplan .mp-meter {
+  height: 2px !important;
+  background: var(--vx-plan-line) !important;
+  border-radius: 2px !important;
+}
+
+#manualplan#manualplan .mp-meter i {
+  background: var(--vx-plan-accent) !important;
+  opacity: 0.72 !important;
+}
+
+/* Single-elevation framed panels (left pitch column + right market table) */
+#manualplan#manualplan .mp-main,
+#manualplan#manualplan .mp-market.vx-mp-upgraded .vx-mp-panel {
+  background: var(--vx-plan-surface) !important;
+  border: 1px solid var(--vx-plan-line) !important;
+  border-radius: 12px !important;
+  box-shadow: none !important;
+}
+
+/* Week Controls Bar — Clean flat bar, calm buttons, ONE cohesive Optimize CTA */
+#manualplan#manualplan .mp-week-controls {
+  background: var(--vx-plan-head-bg) !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--vx-plan-line) !important;
+  box-shadow: none !important;
+}
+
+#manualplan#manualplan .mp-nav-btn {
+  background: var(--vx-plan-surface) !important;
+  border: 1px solid var(--vx-plan-line) !important;
+  color: var(--vx-plan-text) !important;
+  border-radius: 6px !important;
+  box-shadow: none !important;
+}
+
+#manualplan#manualplan .mp-nav-btn:hover:not(:disabled) {
+  border-color: var(--vx-plan-line-strong) !important;
+  background: var(--vx-plan-elevated) !important;
+}
+
+#manualplan#manualplan .mp-gw-nav b {
+  color: var(--vx-plan-text) !important;
+  font-variant-numeric: tabular-nums !important;
+  letter-spacing: -0.02em !important;
+}
+
+#manualplan#manualplan .mp-chip-btn {
+  background: var(--vx-plan-surface) !important;
+  border: 1px solid var(--vx-plan-line) !important;
+  box-shadow: none !important;
+  border-radius: 7px !important;
+}
+
+#manualplan#manualplan .mp-chip-btn.primary {
+  background: var(--vx-plan-accent-soft) !important;
+  border-color: var(--vx-plan-accent-line) !important;
+}
+
+#manualplan#manualplan .mp-reset-gw-btn,
+#manualplan#manualplan .mp-reset-all-btn,
+html[data-theme="light"] #manualplan#manualplan .mp-reset-gw-btn,
+html[data-theme="light"] #manualplan#manualplan .mp-reset-all-btn {
+  background: transparent !important;
+  border: 1px solid var(--vx-plan-line-strong) !important;
+  color: var(--vx-plan-text) !important;
+  -webkit-text-fill-color: var(--vx-plan-text) !important;
+  box-shadow: none !important;
+  font-weight: 650 !important;
+  border-radius: 6px !important;
+  letter-spacing: 0 !important;
+}
+
+#manualplan#manualplan .mp-reset-gw-btn:hover:not(:disabled),
+#manualplan#manualplan .mp-reset-all-btn:hover:not(:disabled),
+html[data-theme="light"] #manualplan#manualplan .mp-reset-gw-btn:hover:not(:disabled),
+html[data-theme="light"] #manualplan#manualplan .mp-reset-all-btn:hover:not(:disabled) {
+  background: var(--vx-plan-elevated) !important;
+  border-color: var(--vx-plan-line-strong) !important;
+  color: var(--vx-plan-text) !important;
+  -webkit-text-fill-color: var(--vx-plan-text) !important;
+}
+
+#manualplan#manualplan .mp-auto-opt-btn {
+  background: var(--vx-plan-accent) !important;
+  border: 1px solid var(--vx-plan-accent) !important;
+  color: var(--vx-plan-accent-ink) !important;
+  box-shadow: none !important;
+  border-radius: 6px !important;
+  font-weight: 750 !important;
+  letter-spacing: 0.03em !important;
+}
+
+#manualplan#manualplan .mp-auto-opt-btn:hover:not(:disabled) {
+  filter: brightness(1.08) !important;
+  transform: none !important;
+}
+
+#manualplan#manualplan .mp-week-actions .vxPitchShare {
+  background: var(--vx-plan-surface) !important;
+  border: 1px solid var(--vx-plan-line) !important;
+  color: var(--vx-plan-muted) !important;
+  box-shadow: none !important;
+  border-radius: 6px !important;
+}
+
+#manualplan#manualplan .mp-week-actions .vxPitchShare:hover {
+  color: var(--vx-plan-text) !important;
+  border-color: var(--vx-plan-line-strong) !important;
+  background: var(--vx-plan-elevated) !important;
+}
+
+/* KPI Strip — Clean editorial hairline columns */
+#manualplan#manualplan .mp-kpis {
+  background: var(--vx-plan-surface) !important;
+  border-bottom: 1px solid var(--vx-plan-line) !important;
+}
+
+#manualplan#manualplan .mp-kpis > div {
+  border-right: 1px solid var(--vx-plan-line) !important;
+}
+
+#manualplan#manualplan .mp-kpis > div:last-child {
+  border-right: 0 !important;
+}
+
+#manualplan#manualplan .mp-kpis b {
+  color: var(--vx-plan-text) !important;
+  font-weight: 800 !important;
+  font-variant-numeric: tabular-nums !important;
+  letter-spacing: -0.02em !important;
+}
+
+#manualplan#manualplan .mp-kpis > div:last-child b {
+  color: var(--vx-plan-accent) !important;
+}
+
+#manualplan#manualplan .mp-kpis small {
+  color: var(--vx-plan-muted) !important;
+  font-weight: 650 !important;
+  letter-spacing: 0.06em !important;
+}
+
+/* Broadcast Pitch & Bench — Refined emerald turf + subtle crisp pitch lines */
+#manualplan#manualplan .mp-pitch,
+html[data-theme="light"] #manualplan#manualplan .mp-pitch {
+  border-radius: 0 0 11px 11px !important;
+  box-shadow: none !important;
+}
+
+#manualplan#manualplan .mp-field,
+html[data-theme="light"] #manualplan#manualplan .mp-field {
+  background: linear-gradient(180deg, #0B6E43 0%, #0D7A4B 52%, #09643D 100%) !important;
+}
+
+#manualplan#manualplan .mp-field::after {
+  height: 1px !important;
+  background: rgba(255, 255, 255, 0.28) !important;
+}
+
+#manualplan#manualplan .mp-field .boxTop,
+#manualplan#manualplan .mp-field .goalTop,
+#manualplan#manualplan .mp-field .centreCircle {
+  border-width: 1px !important;
+  border-color: rgba(255, 255, 255, 0.28) !important;
+}
+
+#manualplan#manualplan .mp-pitch .mp-bench,
+html[data-theme="light"] #manualplan#manualplan .mp-pitch .mp-bench {
+  background: #073B2B !important;
+  border-top: 1px solid rgba(255, 255, 255, 0.14) !important;
+}
+
+/* Fix 2: Player cards — subtle refined edges, shifted-up text, larger fonts, canonical FDR preserved */
 #manualplan#manualplan .mp-pitch .mp-person {
   padding: 2px 2px 2px !important;
+  border: 1px solid rgba(15, 23, 42, 0.14) !important;
+  border-radius: 8px !important;
+  background: #FFFFFF !important;
+  box-shadow: 0 1px 3px rgba(2, 6, 23, 0.22) !important;
 }
 
 #manualplan#manualplan .mp-pitch .mp-portrait {
   border-radius: 6px 6px 0 0 !important;
+  background: linear-gradient(180deg, #1E3A5F 0%, #345C84 100%) !important;
 }
 
 #manualplan#manualplan .mp-pitch .mp-photo {
@@ -25762,9 +26172,11 @@ html[data-theme="light"] #fixtureinsights#fixtureinsights :is(.rolling-grid, .da
   margin: -5px 0 0 !important;
   padding: 2px 2px 1.5px !important;
   font-size: 13px !important;
-  font-weight: 850 !important;
+  font-weight: 800 !important;
   line-height: 1.08 !important;
   letter-spacing: -0.025em !important;
+  color: #0F172A !important;
+  border-bottom: 1px solid #E2E8F0 !important;
 }
 
 #manualplan#manualplan .mp-pitch .mp-cardforecasts {
@@ -25772,7 +26184,7 @@ html[data-theme="light"] #fixtureinsights#fixtureinsights :is(.rolling-grid, .da
   z-index: 3 !important;
   padding: 1.5px 0 0 !important;
   gap: 1.5px !important;
-  background: #ffffff !important;
+  background: #FFFFFF !important;
 }
 
 #manualplan#manualplan .mp-pitch .mp-gwcell {
@@ -25783,9 +26195,10 @@ html[data-theme="light"] #fixtureinsights#fixtureinsights :is(.rolling-grid, .da
   padding: 1.5px 0.5px !important;
   gap: 0.5px !important;
   font-size: clamp(8.4px, 0.72vw, 10px) !important;
-  font-weight: 900 !important;
+  font-weight: 850 !important;
   line-height: 1.08 !important;
   letter-spacing: -0.04em !important;
+  border-radius: 3px !important;
 }
 
 #manualplan#manualplan .mp-pitch .mp-fdrbox .mp-fdr-ha {
@@ -25795,11 +26208,15 @@ html[data-theme="light"] #fixtureinsights#fixtureinsights :is(.rolling-grid, .da
 #manualplan#manualplan .mp-pitch .mp-gwxp {
   padding: 1px 0 !important;
   font-size: clamp(10.8px, 0.88vw, 12.2px) !important;
-  font-weight: 900 !important;
+  font-weight: 850 !important;
   line-height: 1.08 !important;
+  background: #F1F5F9 !important;
+  color: #0F172A !important;
+  border-radius: 2.5px !important;
+  font-variant-numeric: tabular-nums !important;
 }
 
-/* Fix 3: Remove Player Market heading bar & compact controls */
+/* Fix 3: Right-side Market Panel — remove heading, compact single-row controls, refined table */
 #manualplan#manualplan .vx-mp-headrow:not(.is-replace-only) {
   display: none !important;
   margin: 0 !important;
@@ -25810,6 +26227,8 @@ html[data-theme="light"] #fixtureinsights#fixtureinsights :is(.rolling-grid, .da
 }
 
 #manualplan#manualplan .vx-mp-headrow.is-replace-only {
+  background: var(--vx-plan-accent-soft) !important;
+  border-bottom: 1px solid var(--vx-plan-accent-line) !important;
   padding: 3px 8px !important;
   min-height: 28px !important;
   justify-content: flex-start !important;
@@ -25818,12 +26237,21 @@ html[data-theme="light"] #fixtureinsights#fixtureinsights :is(.rolling-grid, .da
 #manualplan#manualplan .vx-mp-headrow.is-replace-only .mp-replace-head {
   width: 100% !important;
   justify-content: space-between !important;
-  padding: 2px 6px 2px 8px !important;
+  padding: 2px 4px !important;
+  border: 0 !important;
+  background: transparent !important;
   font-size: 11.5px !important;
 }
 
+#manualplan#manualplan .mp-replace-mode .vx-mp-panel {
+  border-color: var(--vx-plan-accent-line) !important;
+  box-shadow: none !important;
+}
+
 #manualplan#manualplan .vx-mp-panel .vx-toolbar {
-  padding: 4px 7px !important;
+  background: var(--vx-plan-head-bg) !important;
+  border-bottom: 1px solid var(--vx-plan-line) !important;
+  padding: 5px 8px !important;
   gap: 4px !important;
 }
 
@@ -25845,7 +26273,15 @@ html[data-theme="light"] #fixtureinsights#fixtureinsights :is(.rolling-grid, .da
   min-height: 28px !important;
   padding: 0 18px 0 7px !important;
   font-size: 11px !important;
-  border-radius: 7px !important;
+  font-weight: 500 !important;
+  border-radius: 6px !important;
+  background: var(--vx-plan-surface) !important;
+  border: 1px solid var(--vx-plan-line-strong) !important;
+  color: var(--vx-plan-text) !important;
+}
+
+#manualplan#manualplan .vx-mp-searchinput:focus {
+  border-color: var(--vx-plan-accent) !important;
 }
 
 #manualplan#manualplan .vx-mp-clearsearch {
@@ -25860,7 +26296,11 @@ html[data-theme="light"] #fixtureinsights#fixtureinsights :is(.rolling-grid, .da
   min-height: 28px !important;
   padding: 0 18px 0 6px !important;
   font-size: 11px !important;
-  border-radius: 7px !important;
+  font-weight: 600 !important;
+  border-radius: 6px !important;
+  background: var(--vx-plan-surface) !important;
+  border: 1px solid var(--vx-plan-line-strong) !important;
+  color: var(--vx-plan-text) !important;
   width: auto !important;
   max-width: 98px !important;
 }
@@ -25890,13 +26330,26 @@ html[data-theme="light"] #fixtureinsights#fixtureinsights :is(.rolling-grid, .da
   min-height: 28px !important;
   padding: 0 7px !important;
   font-size: 11px !important;
-  border-radius: 7px !important;
+  font-weight: 600 !important;
+  border-radius: 6px !important;
+  background: var(--vx-plan-surface) !important;
+  border: 1px solid var(--vx-plan-line-strong) !important;
+  color: var(--vx-plan-text) !important;
+  box-shadow: none !important;
+}
+
+#manualplan#manualplan .vx-mp-filterdrop[open] summary.vx-btn {
+  border-color: var(--vx-plan-accent) !important;
+  color: var(--vx-plan-accent) !important;
 }
 
 #manualplan#manualplan .vx-mp-filtermenu {
   z-index: 40 !important;
   right: auto !important;
   left: 0 !important;
+  background: var(--vx-plan-surface) !important;
+  border: 1px solid var(--vx-plan-line-strong) !important;
+  box-shadow: 0 10px 24px rgba(2, 6, 23, 0.28) !important;
 }
 
 #manualplan#manualplan .vx-mp-p90toggle {
@@ -25904,7 +26357,17 @@ html[data-theme="light"] #fixtureinsights#fixtureinsights :is(.rolling-grid, .da
   padding: 0 6px 0 7px !important;
   gap: 4px !important;
   font-size: 10.5px !important;
+  font-weight: 650 !important;
   flex: 0 0 auto !important;
+  background: var(--vx-plan-surface) !important;
+  border: 1px solid var(--vx-plan-line-strong) !important;
+  color: var(--vx-plan-text) !important;
+}
+
+#manualplan#manualplan .vx-mp-p90toggle.is-on {
+  background: var(--vx-plan-accent) !important;
+  border-color: var(--vx-plan-accent) !important;
+  color: var(--vx-plan-accent-ink) !important;
 }
 
 #manualplan#manualplan .vx-mp-p90switch {
@@ -25932,19 +26395,27 @@ html[data-theme="light"] #fixtureinsights#fixtureinsights :is(.rolling-grid, .da
   height: 24px !important;
   min-height: 24px !important;
   font-size: 13.5px !important;
-  border-radius: 6px !important;
+  border-radius: 5px !important;
+  background: var(--vx-plan-surface) !important;
+  border: 1px solid var(--vx-plan-line) !important;
+  color: var(--vx-plan-text) !important;
+  box-shadow: none !important;
 }
 
 #manualplan#manualplan .vx-mp-pageind {
   min-width: 28px !important;
   font-size: 10.5px !important;
+  font-weight: 700 !important;
+  color: var(--vx-plan-muted) !important;
 }
 
 #manualplan#manualplan .vx-mp-subtabs {
   align-self: flex-start !important;
   gap: 2px !important;
-  padding: 1.5px !important;
-  border-radius: 7px !important;
+  padding: 2px !important;
+  border-radius: 6px !important;
+  background: var(--vx-plan-elevated) !important;
+  border: 1px solid var(--vx-plan-line) !important;
 }
 
 #manualplan#manualplan .vx-mp-subtab {
@@ -25952,7 +26423,91 @@ html[data-theme="light"] #fixtureinsights#fixtureinsights :is(.rolling-grid, .da
   min-height: 22px !important;
   padding: 0 8px !important;
   font-size: 10.5px !important;
-  border-radius: 5.5px !important;
+  font-weight: 600 !important;
+  border-radius: 4.5px !important;
+  color: var(--vx-plan-muted) !important;
+}
+
+#manualplan#manualplan .vx-mp-subtab.is-on {
+  background: var(--vx-plan-accent) !important;
+  color: var(--vx-plan-accent-ink) !important;
+  box-shadow: none !important;
+  font-weight: 700 !important;
+}
+
+/* Editorial Data Table — Flat headers, subtle neutral stripes, crisp hairlines */
+#manualplan#manualplan .vx-mp-table thead th,
+#manualplan#manualplan .vx-mp-table thead th.vx-mp-th-subgroup,
+#manualplan#manualplan .vx-mp-table thead tr.vx-mp-hcols th.vx-mp-th-gw,
+#manualplan#manualplan .vx-mp-table thead th.vx-mp-th-subleaf {
+  background: var(--vx-plan-head-bg) !important;
+  color: var(--vx-plan-muted) !important;
+  border-bottom: 1px solid var(--vx-plan-line-strong) !important;
+  border-left-color: var(--vx-plan-line) !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.04em !important;
+}
+
+#manualplan#manualplan .vx-mp-table thead th.vx-mp-th-subgroup {
+  color: var(--vx-plan-text) !important;
+}
+
+#manualplan#manualplan .vx-mp-table thead th .vx-sort,
+#manualplan#manualplan .vx-mp-table thead th .vx-sort-fx {
+  color: inherit !important;
+}
+
+#manualplan#manualplan .vx-mp-table thead th .vx-sort small {
+  color: var(--vx-plan-muted) !important;
+  opacity: 0.85 !important;
+}
+
+#manualplan#manualplan .vx-mp-table thead .vx-sort-arrow.is-active,
+#manualplan#manualplan .vx-mp-table thead th .vx-fx-arrow {
+  color: var(--vx-plan-accent) !important;
+}
+
+#manualplan#manualplan .vx-mp-table thead th.vx-sorted {
+  background: var(--vx-plan-sort-bg) !important;
+  color: var(--vx-plan-text) !important;
+}
+
+#manualplan#manualplan .vx-mp-table th.vx-mp-th-player {
+  background: var(--vx-plan-head-bg) !important;
+  color: var(--vx-plan-muted) !important;
+  box-shadow: inset -1px 0 0 var(--vx-plan-line) !important;
+}
+
+#manualplan#manualplan .vx-mp-table tbody tr.vx-mp-row td {
+  background: var(--vx-plan-surface) !important;
+  border-bottom: 1px solid var(--vx-plan-line) !important;
+  color: var(--vx-plan-text) !important;
+  font-variant-numeric: tabular-nums !important;
+}
+
+#manualplan#manualplan .vx-mp-table tbody tr.vx-mp-row.is-even td {
+  background: var(--vx-plan-row-alt) !important;
+}
+
+#manualplan#manualplan .vx-mp-table tbody tr.vx-mp-row:hover td {
+  background: var(--vx-plan-row-hover) !important;
+}
+
+#manualplan#manualplan .vx-mp-table tbody tr.vx-mp-row td.vx-sorted {
+  background: var(--vx-plan-sort-bg) !important;
+}
+
+#manualplan#manualplan .vx-mp-table tbody tr.vx-mp-row td.vx-mp-player {
+  box-shadow: inset -1px 0 0 var(--vx-plan-line) !important;
+}
+
+#manualplan#manualplan .vx-mp-table tbody tr.vx-mp-row.mp-replace-candidate td.vx-mp-player {
+  box-shadow: inset 3px 0 0 var(--vx-plan-accent), inset -1px 0 0 var(--vx-plan-line) !important;
+}
+
+#manualplan#manualplan :is(button, select, input, summary, a):focus-visible {
+  outline: 2px solid var(--vx-plan-accent) !important;
+  outline-offset: 1px !important;
 }
 
 /* Desktop exact 1-page viewport fit, pitch width balance & market height parity */
@@ -25969,27 +26524,27 @@ html[data-theme="light"] #fixtureinsights#fixtureinsights :is(.rolling-grid, .da
     --mp-portrait-h: clamp(36px, calc((100dvh - 492px) / 5.15), 76px);
     --mp-bench-portrait-h: clamp(32px, calc((100dvh - 492px) / 5.7), 66px);
     min-height: calc(100dvh - 56px) !important;
-    gap: 4px !important;
+    gap: 5px !important;
     padding-bottom: 4px !important;
   }
 
   #manualplan#manualplan .mp-topbar {
-    min-height: 34px !important;
-    padding: 2px 9px !important;
+    min-height: 36px !important;
+    padding: 2px 2px 4px !important;
   }
 
   #manualplan#manualplan .mp-shell .mp-strip {
     padding: 0 !important;
-    gap: 4px !important;
+    gap: 0 !important;
   }
 
   #manualplan#manualplan .mp-shell .mp-strip button {
-    padding: 2.5px 5px !important;
+    padding: 3px 5px 4px !important;
   }
 
   #manualplan#manualplan .mp-grid {
     grid-template-columns: minmax(0, clamp(580px, 46.5vw, 668px)) minmax(0, 1fr) !important;
-    gap: 8px !important;
+    gap: 10px !important;
     align-items: stretch !important;
   }
 
@@ -25998,13 +26553,13 @@ html[data-theme="light"] #fixtureinsights#fixtureinsights :is(.rolling-grid, .da
   }
 
   #manualplan#manualplan .mp-week-controls {
-    min-height: 32px !important;
-    padding: 2px 9px !important;
+    min-height: 34px !important;
+    padding: 3px 10px !important;
   }
 
   #manualplan#manualplan .mp-kpis {
-    padding: 2px 7px !important;
-    gap: 3px !important;
+    padding: 3px 8px !important;
+    gap: 2px !important;
   }
 
   #manualplan#manualplan .mp-field,
@@ -26070,7 +26625,31 @@ html[data-theme="light"] #fixtureinsights#fixtureinsights :is(.rolling-grid, .da
   #manualplan#manualplan .mp-shell {
     --mp-portrait-h: clamp(36px, calc((100dvh - 492px) / 5.15), 62px);
     --mp-bench-portrait-h: clamp(32px, calc((100dvh - 492px) / 5.7), 54px);
-    gap: 3px !important;
+    gap: 4px !important;
   }
 }
+
+@media (max-width: 1020px) {
+  #manualplan#manualplan .mp-shell .mp-strip button {
+    border-right: 1px solid var(--vx-plan-line) !important;
+  }
+  #manualplan#manualplan .vx-mp-controlsrow {
+    flex-wrap: wrap !important;
+    gap: 6px !important;
+  }
+  #manualplan#manualplan .vx-mp-searchbox {
+    flex: 1 1 140px !important;
+    width: auto !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #manualplan#manualplan *,
+  #manualplan#manualplan *::before,
+  #manualplan#manualplan *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
 
