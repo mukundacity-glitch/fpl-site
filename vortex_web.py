@@ -757,24 +757,24 @@ function insXp(p,n){return horizonXP(p,n)}
         '<link rel="preconnect" href="https://fonts.googleapis.com">'
         '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
         '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap">'
-        '<link rel="stylesheet" href="/design-system.css?v=61">'
-        + ('<link rel="stylesheet" href="/home-redesign.css?v=5">' if HOME_REDESIGN_ENABLED else '')
+        '<link rel="stylesheet" href="/design-system.css?v=62">'
+        + ('<link rel="stylesheet" href="/home-redesign.css?v=6">' if HOME_REDESIGN_ENABLED else '')
         + f'<script>window.VX_HOME_REDESIGN={"true" if HOME_REDESIGN_ENABLED else "false"};</script>'
-        + ('<link rel="stylesheet" href="/home-fix-1.css?v=2">' if HOME_FIX_1_ENABLED else '')
+        + ('<link rel="stylesheet" href="/home-fix-1.css?v=3">' if HOME_FIX_1_ENABLED else '')
         + f'<script>window.VX_HOME_FIX_1={"true" if HOME_FIX_1_ENABLED else "false"};</script>'
         + ('<link rel="stylesheet" href="/home-fix-2.css?v=2">' if HOME_FIX_2_ENABLED else '')
         + ('<link rel="stylesheet" href="/home-fix-3.css?v=1">' if HOME_FIX_3_ENABLED else '')
         + f'<script>window.VX_HOME_FIX_3={"true" if HOME_FIX_3_ENABLED else "false"};</script>'
-        + ('<link rel="stylesheet" href="/fixtures-fix-4.css?v=2">' if FIXTURES_FIX_4_ENABLED else '')
-        + ('<link rel="stylesheet" href="/plan-fix-5.css?v=2">' if PLAN_FIX_5_ENABLED else '')
+        + ('<link rel="stylesheet" href="/fixtures-fix-4.css?v=3">' if FIXTURES_FIX_4_ENABLED else '')
+        + ('<link rel="stylesheet" href="/plan-fix-5.css?v=3">' if PLAN_FIX_5_ENABLED else '')
         + ('<link rel="stylesheet" href="/plan-fix-6.css?v=1">' if PLAN_FIX_6_ENABLED else '')
-        + ('<link rel="stylesheet" href="/rivals-fix-7.css?v=2">' if RIVALS_FIX_7_ENABLED else '')
+        + ('<link rel="stylesheet" href="/rivals-fix-7.css?v=3">' if RIVALS_FIX_7_ENABLED else '')
         + ('<link rel="stylesheet" href="/rivals-fix-8.css?v=1">' if RIVALS_FIX_8_ENABLED else '')
         + f'<script>window.VX_RIVALS_FIX_8={"true" if RIVALS_FIX_8_ENABLED else "false"};</script>'
         + ('<link rel="stylesheet" href="/rivals-fix-a.css?v=1">' if RIVALS_FIX_A_ENABLED else '')
         + f'<script>window.VX_RIVALS_FIX_A={"true" if RIVALS_FIX_A_ENABLED else "false"};</script>'
         + ('<link rel="stylesheet" href="/rivals-fix-b.css?v=2">' if RIVALS_FIX_B_ENABLED else '')
-        + ('<link rel="stylesheet" href="/rivals-fix-c.css?v=4">' if RIVALS_FIX_C_ENABLED else '')
+        + ('<link rel="stylesheet" href="/rivals-fix-c.css?v=5">' if RIVALS_FIX_C_ENABLED else '')
         + f'<script>window.VX_RIVALS_FIX_C={"true" if RIVALS_FIX_C_ENABLED else "false"};</script>'
         + '<script src="/enhancements.js?v=39" defer></script>'
         '<script src="/optimize_tab.js?v=11" defer></script>'

@@ -1403,7 +1403,7 @@ html[data-theme=light] #rivals .rv-chart-tip{background:#fff;border-color:rgba(2
 #rivals .rv-chart-tip-chip{font-size:9.5px;padding:1px 5px;border-radius:4px;background:rgba(56,189,248,.18);color:var(--rv-cyan);font-weight:800}
 #rivals .rv-chart-tip-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
 #rivals .rv-chart-tip-row span{color:#94a3b8;font-size:10.5px;font-weight:650}
-html[data-theme=light] #rivals .rv-chart-tip-row span{color:#334155}
+html[data-theme=light] #rivals .rv-chart-tip-row span{color:#1E293B}
 #rivals .rv-chart-tip-row b{font-weight:800}
 #rivals .rv-mini-grid-4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 #rivals .rv-mini-stat{background:var(--rv-surface);border:1px solid var(--rv-border);border-radius:8px;padding:7px 8px;min-width:0}

@@ -742,8 +742,8 @@ html[data-theme="light"] #rvSeasonDlg .rv-season-head-txt strong {
 }
 
 html[data-theme="light"] #rvSeasonDlg .rv-season-head-txt small {
-  color: #334155 !important;
-  -webkit-text-fill-color: #334155 !important;
+  color: #1E293B !important;
+  -webkit-text-fill-color: #1E293B !important;
 }
 
 #rvSeasonDlg .rv-season-close {
@@ -778,8 +778,8 @@ html[data-theme="light"] #rvSeasonDlg .rv-season-head-txt small {
 html[data-theme="light"] #rvSeasonDlg .rv-season-close {
   border-color: rgba(71, 85, 105, 0.22) !important;
   background: rgba(255, 255, 255, 0.82) !important;
-  color: #334155 !important;
-  -webkit-text-fill-color: #334155 !important;
+  color: #1E293B !important;
+  -webkit-text-fill-color: #1E293B !important;
 }
 
 html[data-theme="light"] #rvSeasonDlg .rv-season-close:hover {
@@ -848,8 +848,8 @@ html[data-theme="light"] #rvSeasonDlg .rv-season-close:hover {
 
 html[data-theme="light"] #rvSeasonDlg .rv-season-tbl thead th {
   background: #F1F5F9 !important;
-  color: #334155 !important;
-  -webkit-text-fill-color: #334155 !important;
+  color: #1E293B !important;
+  -webkit-text-fill-color: #1E293B !important;
   border-bottom-color: #E2E8F0 !important;
 }
 
@@ -1009,8 +1009,8 @@ html[data-theme="light"] #rvTrDlg .rv-tr-dlg-head-txt strong {
 }
 
 html[data-theme="light"] #rvTrDlg .rv-tr-dlg-head-txt small {
-  color: #334155 !important;
-  -webkit-text-fill-color: #334155 !important;
+  color: #1E293B !important;
+  -webkit-text-fill-color: #1E293B !important;
 }
 
 #rvTrDlg .rv-tr-dlg-close {
@@ -1045,8 +1045,8 @@ html[data-theme="light"] #rvTrDlg .rv-tr-dlg-head-txt small {
 html[data-theme="light"] #rvTrDlg .rv-tr-dlg-close {
   border-color: rgba(71, 85, 105, 0.22) !important;
   background: rgba(255, 255, 255, 0.82) !important;
-  color: #334155 !important;
-  -webkit-text-fill-color: #334155 !important;
+  color: #1E293B !important;
+  -webkit-text-fill-color: #1E293B !important;
 }
 
 html[data-theme="light"] #rvTrDlg .rv-tr-dlg-close:hover {
@@ -1193,7 +1193,7 @@ html[data-theme="light"] body:has(#rivals.active) #vxCommunityStrip {
 }
 
 body:has(#rivals.active) #vxCommunityStrip::before {
-  content: "Follow FPL Vortex" !important;
+  content: "FOLLOW FPL VORTEX" !important;
   font-family: 'Inter', system-ui, -apple-system, sans-serif !important;
   font-size: 13.5px !important;
   font-weight: 850 !important;
