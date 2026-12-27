@@ -2113,6 +2113,20 @@ function rvMoveAnalysisHtml(d){
   const dxp=(top.inVx?.next_xpts!=null&&top.outVx?.next_xpts!=null)?' ('+(Number(top.inVx.next_xpts)-Number(top.outVx.next_xpts)>=0?'+':'')+(Number(top.inVx.next_xpts)-Number(top.outVx.next_xpts)).toFixed(1)+' xPts)':'';
   bullets.push('Primary projected route: '+top.out.name+' → '+top.in.name+dxp+' within club & budget constraints.');
  }
+ if(window.VX_RIVALS_FIX_8){
+  const fitCount=(d.players||[]).length-flagged.length;
+  const chipTxt=availChips.length?availChips.join(', ')+' left':'No chips left';
+  const chipsHtml='<div class="rv-analysis-chips">'+
+   '<span class="rv-analysis-chip is-info">'+esc(ftText)+'</span>'+
+   '<span class="rv-analysis-chip">'+esc(bankText)+' ITB</span>'+
+   '<span class="rv-analysis-chip '+(flagged.length?'is-warn':'is-good')+'">'+(flagged.length?(flagged.length+' flag'+(flagged.length>1?'s':'')):(fitCount+'/15 fit'))+'</span>'+
+   '<span class="rv-analysis-chip">'+esc(chipTxt)+'</span>'+
+  '</div>';
+  return '<div class="rv-analysis"><div class="rv-subhead-row" style="margin-bottom:4px"><button type="button" class="rv-subhead-btn" onclick="rvMarketLoad()">Next-GW Move Analysis <small>GW'+rvNum(nextGw)+'</small></button></div>'+
+   chipsHtml+
+   (suggested.length?'<div class="rv-analysis-moves">'+suggested.map(m=>'<div class="rv-analysis-move"><span><span class="rv-down">'+esc(m.out.name)+'</span> <span class="rv-tr-arr">→</span> <span class="rv-up">'+esc(m.in.name)+'</span></span><span>'+rvMoney(m.in.price_tenths)+' · '+rvNum(m.in.transfers_in_event)+' in</span></div>').join('')+'</div>':'')+
+  '</div>';
+ }
  return '<div class="rv-analysis"><div class="rv-subhead-row" style="margin-bottom:4px"><button type="button" class="rv-subhead-btn" onclick="rvMarketLoad()">Next-GW Move Analysis <small>GW'+rvNum(nextGw)+'</small></button></div>'+
   '<ul class="rv-analysis-bullets">'+bullets.map(b=>'<li>'+esc(b)+'</li>').join('')+'</ul>'+
   (suggested.length?'<div class="rv-analysis-moves">'+suggested.map(m=>'<div class="rv-analysis-move"><span><span class="rv-down">'+esc(m.out.name)+'</span> <span class="rv-tr-arr">→</span> <span class="rv-up">'+esc(m.in.name)+'</span></span><span>'+rvMoney(m.in.price_tenths)+' · '+rvNum(m.in.transfers_in_event)+' in</span></div>').join('')+'</div>':'')+
@@ -2176,7 +2190,8 @@ function rvRankJourneySvg(d){
  const rows=(d?.history_current||[]).filter(r=>Number.isInteger(r.gw));
  if(!rows.length)return '<p class="rv-sub">Gameweek journey unavailable.</p>';
  const mode=RV.journeyMode==='points'?'points':'rank';
- const W=540,H=165,PL=38,PR=28,PT=22,PB=28,PW=W-PL-PR,PH=H-PT-PB;
+ const fx8=Boolean(window.VX_RIVALS_FIX_8);
+ const W=540,H=165,PL=fx8?50:38,PR=fx8?32:28,PT=fx8?18:22,PB=fx8?28:28,PW=W-PL-PR,PH=H-PT-PB;
  const xAt=i=>rows.length===1?PL+PW/2:PL+(i/(rows.length-1))*PW;
  let yAt,yTicks=[];
  if(mode==='rank'){
@@ -2205,11 +2220,11 @@ function rvRankJourneySvg(d){
  const chipLabels={bboost:'BB',freehit:'FH','3xc':'TC',wildcard:'WC'};
  const markers=coords.filter(c=>c.r.chip&&chipLabels[c.r.chip]).map(c=>
   '<line x1="'+c.x.toFixed(1)+'" y1="'+PT+'" x2="'+c.x.toFixed(1)+'" y2="'+(PT+PH)+'" stroke="var(--rv-border-ctl)" stroke-dasharray="3 3"/>'+
-  '<text x="'+c.x.toFixed(1)+'" y="13" text-anchor="middle" fill="var(--rv-muted)" font-size="9.5" font-weight="800">'+chipLabels[c.r.chip]+'</text>'
+  '<text class="'+(fx8?'rv-chart-axis-lbl':'')+'" x="'+c.x.toFixed(1)+'" y="'+(fx8?12:13)+'" text-anchor="middle" fill="var(--rv-muted)" font-size="9.5" font-weight="800">'+chipLabels[c.r.chip]+'</text>'
  ).join('');
  const grid=yTicks.map(t=>
-  '<line x1="'+PL+'" y1="'+t.y.toFixed(1)+'" x2="'+(W-PR)+'" y2="'+t.y.toFixed(1)+'" stroke="var(--rv-border)" stroke-opacity=".55"/>'+
-  '<text x="'+(PL-5)+'" y="'+(t.y+3).toFixed(1)+'" text-anchor="end" fill="var(--rv-muted)" font-size="9.5" font-weight="700">'+esc(t.label)+'</text>'
+  '<line class="'+(fx8?'rv-chart-gridline':'')+'" x1="'+PL+'" y1="'+t.y.toFixed(1)+'" x2="'+(W-PR)+'" y2="'+t.y.toFixed(1)+'" stroke="'+(fx8?'rgba(148,163,184,0.28)':'var(--rv-border)')+'" stroke-opacity="'+(fx8?'1':'.55')+'"/>'+
+  '<text class="'+(fx8?'rv-chart-axis-lbl':'')+'" x="'+(PL-(fx8?7:5))+'" y="'+(t.y+3.5).toFixed(1)+'" text-anchor="end" fill="var(--rv-muted)" font-size="'+(fx8?'10':'9.5')+'" font-weight="700">'+esc(t.label)+'</text>'
  ).join('');
  const sliceW=coords.length>1?PW/(coords.length-1):PW;
  const dots=coords.map((c,i)=>{
@@ -2223,9 +2238,9 @@ function rvRankJourneySvg(d){
   const chipCode=chipLabels[c.r.chip]||'';
   const rx=Math.max(PL,c.x-sliceW/2),rw=Math.min(W-PR,c.x+sliceW/2)-rx;
   return '<g>'+
-   '<circle cx="'+c.x.toFixed(1)+'" cy="'+c.y.toFixed(1)+'" r="3.4" fill="var(--rv-surface)" stroke="var(--rv-cyan)" stroke-width="2"/>'+
-   (showLbl?'<text x="'+c.x.toFixed(1)+'" y="'+(H-12)+'" text-anchor="middle" fill="var(--rv-muted)" font-size="8.8" font-weight="700">'+c.r.gw+'</text>':'')+
-   '<text x="'+c.x.toFixed(1)+'" y="'+(H-2)+'" text-anchor="middle" fill="'+col+'" font-size="7.5" font-weight="900">'+tri+'</text>'+
+   '<circle cx="'+c.x.toFixed(1)+'" cy="'+c.y.toFixed(1)+'" r="'+(fx8?'3.6':'3.4')+'" fill="var(--rv-surface)" stroke="var(--rv-cyan)" stroke-width="2"/>'+
+   (showLbl?'<text class="'+(fx8?'rv-chart-axis-lbl':'')+'" x="'+c.x.toFixed(1)+'" y="'+(H-(fx8?14:12))+'" text-anchor="middle" fill="var(--rv-muted)" font-size="'+(fx8?'9':'8.8')+'" font-weight="700">'+c.r.gw+'</text>':'')+
+   '<text x="'+c.x.toFixed(1)+'" y="'+(H-(fx8?4:2))+'" text-anchor="middle" fill="'+col+'" font-size="'+(fx8?'7.5':'7.5')+'" font-weight="900">'+tri+'</text>'+
    '<rect class="rv-chart-hit" tabindex="0" x="'+rx.toFixed(1)+'" y="'+PT+'" width="'+Math.max(12,rw).toFixed(1)+'" height="'+(PH+18)+'" fill="transparent" '+
    'data-x="'+c.x.toFixed(1)+'" data-y="'+c.y.toFixed(1)+'" data-gw="'+c.r.gw+'" data-chip="'+esc(chipCode)+'" '+
    'data-rank="'+esc(rvNum(c.r.overall_rank))+'" data-delta="'+esc(deltaTxt)+'" data-dcls="'+dcls+'" '+
@@ -2235,14 +2250,16 @@ function rvRankJourneySvg(d){
    'onfocus="rvChartShow(this,this.closest(\'.rv-chart-wrap\'))" onblur="rvChartLeave(this.closest(\'.rv-chart-wrap\'))" onclick="rvDrillJumpGw('+c.r.gw+')"/></g>';
  }).join('');
  const endLbl=mode==='rank'?rvShortRank(last.r.overall_rank):rvNum(last.r.net??last.r.points);
+ const plotBg=fx8?'<rect class="rv-chart-plotbg" x="'+PL+'" y="'+PT+'" width="'+PW+'" height="'+PH+'" rx="4"/>':'';
+ const endX=fx8?Math.min(W-16,Math.max(PL+12,last.x)):Math.min(W-4,last.x);
  return '<div class="rv-chart-wrap" onmouseleave="rvChartLeave(this)" onmousemove="rvChartMove(event,this)" ontouchstart="rvChartTouch(event,this)" ontouchmove="rvChartTouch(event,this)">'+
   '<div class="rv-chart-tip" hidden></div>'+
   '<svg class="rv-journey-svg" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Rank and points journey">'+
-  '<defs><linearGradient id="rvAreaGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--rv-cyan)" stop-opacity=".22"/><stop offset="100%" stop-color="var(--rv-cyan)" stop-opacity="0"/></linearGradient></defs>'+
-  grid+markers+'<line class="rv-chart-xline" x1="0" y1="'+PT+'" x2="0" y2="'+(PT+PH)+'" stroke="var(--rv-cyan)" stroke-width="1.2" stroke-dasharray="3 3" hidden/>'+
-  '<path d="'+area+'" fill="url(#rvAreaGrad)"/><path d="'+path+'" fill="none" stroke="var(--rv-cyan)" stroke-width="2.2" stroke-linejoin="round"/>'+dots+
+  '<defs><linearGradient id="rvAreaGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--rv-cyan)" stop-opacity="'+(fx8?'.26':'.22')+'"/><stop offset="100%" stop-color="var(--rv-cyan)" stop-opacity="0"/></linearGradient></defs>'+
+  plotBg+grid+markers+'<line class="rv-chart-xline" x1="0" y1="'+PT+'" x2="0" y2="'+(PT+PH)+'" stroke="var(--rv-cyan)" stroke-width="1.2" stroke-dasharray="3 3" hidden/>'+
+  '<path d="'+area+'" fill="url(#rvAreaGrad)"/><path class="'+(fx8?'rv-chart-line':'')+'" d="'+path+'" fill="none" stroke="var(--rv-cyan)" stroke-width="'+(fx8?'2.4':'2.2')+'" stroke-linejoin="round"/>'+dots+
   '<circle class="rv-chart-active-dot" cx="0" cy="0" r="5.5" fill="var(--rv-cyan)" stroke="#fff" stroke-width="2" hidden/>'+
-  '<text x="'+Math.min(W-4,last.x).toFixed(1)+'" y="'+Math.max(12,last.y-8).toFixed(1)+'" text-anchor="middle" fill="var(--rv-text)" font-size="10.5" font-weight="850">'+esc(endLbl)+'</text></svg></div>';
+  '<text class="'+(fx8?'rv-chart-end-lbl':'')+'" x="'+endX.toFixed(1)+'" y="'+Math.max(12,last.y-8).toFixed(1)+'" text-anchor="middle" fill="var(--rv-text)" font-size="10.5" font-weight="850">'+esc(endLbl)+'</text></svg></div>';
 }
 
 function rvDrillStep(delta){
@@ -2480,6 +2497,7 @@ function rvDrilldownHtml(){
      rvRankJourneySvg(d)+
     '</div>'+
     rvSquadTableHtml(pitchData,false,gwView)+
+    (window.VX_RIVALS_FIX_8?'<div class="rv-hct-grid">':'')+
     '<div class="rv-card-box">'+
      '<div class="rv-subhead-row"><button type="button" class="rv-subhead-btn" onclick="if('+Number(bestGw?.gw||0)+')rvChipOpen('+Number(d.id)+','+Number(bestGw?.gw)+')">Highlights <small>Click to view GW</small></button></div>'+
      '<div class="rv-mini-grid-4">'+
@@ -2507,6 +2525,7 @@ function rvDrilldownHtml(){
       '<div class="rv-mini-stat"><span>Success Rate</span><b>'+(trSi&&trSi.success_rate!=null?trSi.success_rate+'%':'…')+'</b><small>'+(trSi?trSi.paid_off+' of '+trSi.transfer_weeks+' weeks':'Net positive')+'</small></div>'+
      '</div>'+
     '</div>'+
+    (window.VX_RIVALS_FIX_8?'</div>':'')+
    '</div>'+
   '</div>'+
   rvRankLadderHtml(d)+
