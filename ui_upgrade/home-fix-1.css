@@ -175,14 +175,24 @@ html[data-theme="light"] body:has(#pitch.active) header.top .vx-workspace-title:
 @media (min-width: 1280px) {
   html:has(#pitch.active),
   body:has(#pitch.active) {
-    height: 100dvh !important;
-    overflow: hidden !important;
+    height: auto !important;
+    min-height: 100dvh !important;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+  }
+
+  body:has(#pitch.active) .shell,
+  body:has(#pitch.active) main {
+    height: auto !important;
+    overflow: visible !important;
+    padding-bottom: var(--hf1-sp-6) !important;
   }
 
   #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch.active {
     padding-top: var(--hf1-sp-3) !important;
     padding-bottom: var(--hf1-sp-3) !important;
     height: calc(100dvh - 56px) !important;
+    min-height: 0 !important;
     overflow: hidden !important;
     box-sizing: border-box !important;
   }
