@@ -719,7 +719,7 @@ function insXp(p,n){return horizonXP(p,n)}
         '<link rel="preconnect" href="https://fonts.googleapis.com">'
         '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
         '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap">'
-        '<link rel="stylesheet" href="/design-system.css?v=55">'
+        '<link rel="stylesheet" href="/design-system.css?v=58">'
         '<script src="/enhancements.js?v=39" defer></script>'
         '<script src="/optimize_tab.js?v=11" defer></script>'
     )
@@ -1131,7 +1131,10 @@ def app(environ, start_response):
                 result = asyncio.run(site_competitions.home_calendar(start, count=count, interactive=interactive))
             except Exception:
                 return err(502, "Fresh canonical all-competitions FDR unavailable.")
-            return _cached_ok(json.dumps(result, ensure_ascii=False, separators=(",", ":")).encode())
+            raw_comp = json.dumps(result, ensure_ascii=False, separators=(",", ":")).encode()
+            if "cup-slot-head" in result.get("html", ""):
+                return _cached_ok(raw_comp)
+            return _send_precompressed(environ, start_response, 200, raw_comp, None, "application/json; charset=utf-8", cache_control="no-store")
         if path == "/api/plan-fixture-matrix" and method in ("GET", "HEAD"):
             try:
                 result = asyncio.run(vortex.team_matrix(38, plan_season=True))

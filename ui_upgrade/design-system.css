@@ -25640,52 +25640,119 @@ html[data-theme="light"] #minileague#minileague#minileague#minileague .ml-ws-sel
   --vx-fdr-row-min: clamp(20px, calc((100dvh - 134px) / 20), 42px);
 }
 
-/* Fix 2a: FA / EFL / UCL/UEL header & cell fill matching attached sample image */
-#fixtureinsights#fixtureinsights .calendar-grid thead th.cup-slot-head {
-  background: #1A2436 !important;
-  color: #E2E8F0 !important;
-}
-
-#fixtureinsights#fixtureinsights .calendar-grid thead th.cup-slot-head small {
-  color: #94A3B8 !important;
-}
-
-#fixtureinsights#fixtureinsights .calendar-grid .day-card.event {
-  background: #131C2B !important;
-  color: #F1F5F9 !important;
-  border: 0 !important;
-  box-shadow: inset 0 0 0 1px rgba(148, 163, 184, 0.14) !important;
-}
-
-#fixtureinsights#fixtureinsights .calendar-grid .cup-head b {
-  color: #F1F5F9 !important;
-}
-
-#fixtureinsights#fixtureinsights .calendar-grid .cup-label {
-  color: #CBD5E1 !important;
-}
-
+/* Fix 2a: All Competitions (FA / EFL / UCL/UEL) — whole-column two-stop light pink gradient, transparent no-fill boxes, bright green text & cup trophy, FDR-matched short rest blocks */
+#fixtureinsights#fixtureinsights .calendar-grid thead th.cup-slot-head,
 html[data-theme="light"] #fixtureinsights#fixtureinsights .calendar-grid thead th.cup-slot-head {
-  background: #E9EEF5 !important;
-  color: #1E293B !important;
+  background: linear-gradient(180deg, #FDF2F8 0%, #FCE4F0 100%) !important;
+  color: #047857 !important;
+  box-shadow: inset 0 -2px 0 rgba(4, 120, 87, 0.32) !important;
+  padding: 2px 3px !important;
 }
 
+#fixtureinsights#fixtureinsights .calendar-grid thead th.cup-slot-head small,
 html[data-theme="light"] #fixtureinsights#fixtureinsights .calendar-grid thead th.cup-slot-head small {
-  color: #64748B !important;
+  color: #065F46 !important;
 }
 
+#fixtureinsights#fixtureinsights .calendar-grid td.cal-cup-td,
+#fixtureinsights#fixtureinsights .calendar-grid td.cal-rest-td,
+#fixtureinsights#fixtureinsights .calendar-grid td.day.blank.dash:not([colspan]),
+html[data-theme="light"] #fixtureinsights#fixtureinsights .calendar-grid td.cal-cup-td,
+html[data-theme="light"] #fixtureinsights#fixtureinsights .calendar-grid td.cal-rest-td,
+html[data-theme="light"] #fixtureinsights#fixtureinsights .calendar-grid td.day.blank.dash:not([colspan]) {
+  background: linear-gradient(180deg, #FDF2F8 0%, #FCE4F0 100%) !important;
+  border-radius: 4px !important;
+  padding: 0 2px !important;
+}
+
+#fixtureinsights#fixtureinsights .calendar-grid td.day.blank.dash:not([colspan]),
+html[data-theme="light"] #fixtureinsights#fixtureinsights .calendar-grid td.day.blank.dash:not([colspan]) {
+  color: #065F46 !important;
+  opacity: 0.72 !important;
+}
+
+#fixtureinsights#fixtureinsights .calendar-grid .day-card.event,
 html[data-theme="light"] #fixtureinsights#fixtureinsights .calendar-grid .day-card.event {
-  background: #F1F5F9 !important;
-  color: #0F172A !important;
-  box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.12) !important;
+  background: transparent !important;
+  color: #047857 !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  border-radius: 0 !important;
+  padding: 1px 1px !important;
 }
 
+#fixtureinsights#fixtureinsights .calendar-grid .cup-head b,
 html[data-theme="light"] #fixtureinsights#fixtureinsights .calendar-grid .cup-head b {
-  color: #0F172A !important;
+  color: #047857 !important;
+  font-weight: 850 !important;
 }
 
+#fixtureinsights#fixtureinsights .calendar-grid .cup-label,
 html[data-theme="light"] #fixtureinsights#fixtureinsights .calendar-grid .cup-label {
-  color: #475569 !important;
+  color: #047857 !important;
+  font-weight: 900 !important;
+  letter-spacing: 0.02em !important;
+}
+
+#fixtureinsights#fixtureinsights .calendar-grid .cup-label::before,
+html[data-theme="light"] #fixtureinsights#fixtureinsights .calendar-grid .cup-label::before {
+  content: '';
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  flex-shrink: 0;
+  background: center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23047857' d='M7 2h10v2h5v3a7 7 0 0 1-6 7l-2 2v3h4v3H6v-3h4v-3l-2-2a7 7 0 0 1-6-7V4h5zm0 4H4v1a5 5 0 0 0 3 4zm10 0v5a5 5 0 0 0 3-4V6z'/%3E%3C/svg%3E") !important;
+}
+
+#fixtureinsights#fixtureinsights .calendar-grid .day-card.event:has(+ .day-card.event),
+#fixtureinsights#fixtureinsights .calendar-grid .day-card.event + .day-card.event {
+  padding: 0 1px !important;
+  gap: 0 !important;
+}
+
+#fixtureinsights#fixtureinsights .calendar-grid .day-card.event:has(+ .day-card.event) .cup-head b,
+#fixtureinsights#fixtureinsights .calendar-grid .day-card.event + .day-card.event .cup-head b {
+  font-size: clamp(7.5px, 0.58vw, 9px) !important;
+  line-height: 1 !important;
+}
+
+#fixtureinsights#fixtureinsights .calendar-grid .day-card.event:has(+ .day-card.event) .cup-label,
+#fixtureinsights#fixtureinsights .calendar-grid .day-card.event + .day-card.event .cup-label {
+  font-size: clamp(7px, 0.52vw, 8.2px) !important;
+  line-height: 1 !important;
+}
+
+#fixtureinsights#fixtureinsights .calendar-grid .day-card.event:has(+ .day-card.event) .cup-label::before,
+#fixtureinsights#fixtureinsights .calendar-grid .day-card.event + .day-card.event .cup-label::before {
+  width: 7.5px !important;
+  height: 7.5px !important;
+}
+
+#fixtureinsights#fixtureinsights .calendar-grid .rest-block {
+  border-radius: 4px !important;
+  box-shadow: none !important;
+  font-weight: 800 !important;
+}
+
+#fixtureinsights#fixtureinsights .calendar-grid .rest-block.rest-easy,
+html[data-theme="light"] #fixtureinsights#fixtureinsights .calendar-grid .rest-block.rest-easy {
+  background: #20C967 !important;
+  color: #06130C !important;
+  box-shadow: none !important;
+}
+
+#fixtureinsights#fixtureinsights .calendar-grid .rest-block.rest-med,
+html[data-theme="light"] #fixtureinsights#fixtureinsights .calendar-grid .rest-block.rest-med {
+  background: #35BFF2 !important;
+  color: #061320 !important;
+  box-shadow: none !important;
+}
+
+#fixtureinsights#fixtureinsights .calendar-grid .rest-block.rest-low,
+html[data-theme="light"] #fixtureinsights#fixtureinsights .calendar-grid .rest-block.rest-low {
+  background: #DA2C49 !important;
+  color: #FFFFFF !important;
+  box-shadow: none !important;
 }
 
 /* Fix 2b: Subtle vertical divider line before AVG XG matching attached sample image */

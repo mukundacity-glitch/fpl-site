@@ -192,7 +192,7 @@ async def _canonical_payload(boot, fixtures, teams, start, horizon, *, include_s
 
         async def _get_remote():
             try:
-                return await asyncio.wait_for(asyncio.to_thread(site_fdr._remote_payload), timeout=3.5)
+                return await asyncio.wait_for(asyncio.to_thread(site_fdr._remote_payload), timeout=8.0)
             except Exception:
                 return {}
 
@@ -205,7 +205,7 @@ async def _canonical_payload(boot, fixtures, teams, start, horizon, *, include_s
             try:
                 return await asyncio.wait_for(
                     asyncio.to_thread(fetch_espn_competitions, list(teams.values()), span_start, span_end),
-                    timeout=4.0,
+                    timeout=10.0,
                 )
             except Exception:
                 return []
@@ -231,7 +231,8 @@ async def _canonical_payload(boot, fixtures, teams, start, horizon, *, include_s
             'events': deduped,
             'complete_club_coverage': coverage,
         }
-        sup_cache.clear()
-        sup_cache[cache_key] = (_time.monotonic(), sup_doc)
+        if deduped:
+            sup_cache.clear()
+            sup_cache[cache_key] = (_time.monotonic(), sup_doc)
         data['supplemental_schedule'] = sup_doc
     return data,verified

@@ -540,10 +540,10 @@ def _interactive_calendar_table(payload, weeks, assets, mode):
 
     slots.sort(key=lambda s: (s['start_dt'], 0 if s['kind'] == 'PL' else 1))
 
-    w_club = 2.10
-    w_fdr, w_xg, w_cs = 1.68, 0.86, 0.86
-    w_cup = 1.44
-    w_avg_xg, w_avg_cs, w_avg_fdr = 0.98, 0.98, 1.04
+    w_club = 2.04
+    w_fdr, w_xg, w_cs = 1.58, 0.82, 0.82
+    w_cup = 1.66
+    w_avg_xg, w_avg_cs, w_avg_fdr = 0.96, 0.96, 1.02
     total_w = (
         w_club
         + sum((w_fdr + w_xg + w_cs) if sl['kind'] == 'PL' else w_cup for sl in slots)
