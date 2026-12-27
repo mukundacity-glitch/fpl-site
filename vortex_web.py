@@ -33,6 +33,10 @@ import home_live_tracker
 import player_advanced_stats
 from pathlib import Path
 
+# Fast-revert toggle for the isolated Home tab (#pitch) redesign stylesheet.
+# Set to False (or delete ui_upgrade/home-redesign.css) to revert instantly.
+HOME_REDESIGN_ENABLED = True
+
 def _yt_feed_five(xml, cid):
     """Keep the five newest unique uploads from the configured channel."""
     import xml.etree.ElementTree as ET
@@ -720,7 +724,8 @@ function insXp(p,n){return horizonXP(p,n)}
         '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
         '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap">'
         '<link rel="stylesheet" href="/design-system.css?v=60">'
-        '<script src="/enhancements.js?v=39" defer></script>'
+        + ('<link rel="stylesheet" href="/home-redesign.css?v=1">' if HOME_REDESIGN_ENABLED else '')
+        + '<script src="/enhancements.js?v=39" defer></script>'
         '<script src="/optimize_tab.js?v=11" defer></script>'
     )
     if '</head>' in page and '/design-system.css' not in page:
@@ -955,6 +960,7 @@ def app(environ, start_response):
         _ui_dir = Path(__file__).resolve().parent / "ui_upgrade"
         _ui_map = {
             "/design-system.css": ("design-system.css", "text/css; charset=utf-8", "no-cache"),
+            "/home-redesign.css": ("home-redesign.css", "text/css; charset=utf-8", "no-cache"),
             "/enhancements.js": ("enhancements.js", "application/javascript; charset=utf-8", "no-cache"),
             "/optimize_tab.js": ("optimize_tab.js", "application/javascript; charset=utf-8", "no-cache"),
             "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json; charset=utf-8", "private, max-age=3600"),
