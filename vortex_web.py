@@ -59,9 +59,9 @@ RIVALS_FIX_7_ENABLED = True
 RIVALS_FIX_8_ENABLED = True
 # Fast-revert toggle for Rival Tracker tab "Fix A" (ui_upgrade/rivals-fix-a.css — Rival Tracker only).
 # Set to False to revert Fix A instantly without touching Fix 7/8 or other tabs.
-RIVALS_FIX_A_ENABLED = True
-# Fast-revert toggle for Rival Tracker tab "Fix B" (ui_upgrade/rivals-fix-b.css — watchlist row only).
-# Set to False to revert Fix B instantly without touching Fix 7/8/A or other tabs.
+RIVALS_FIX_A_ENABLED = False
+# Fast-revert toggle for Rival Tracker tab "Fix B" (ui_upgrade/rivals-fix-b.css — Rival Tracker only).
+# Set to False to revert Fix B instantly without touching Fix 7/8 or other tabs.
 RIVALS_FIX_B_ENABLED = True
 
 def _yt_feed_five(xml, cid):
@@ -770,7 +770,7 @@ function insXp(p,n){return horizonXP(p,n)}
         + f'<script>window.VX_RIVALS_FIX_8={"true" if RIVALS_FIX_8_ENABLED else "false"};</script>'
         + ('<link rel="stylesheet" href="/rivals-fix-a.css?v=1">' if RIVALS_FIX_A_ENABLED else '')
         + f'<script>window.VX_RIVALS_FIX_A={"true" if RIVALS_FIX_A_ENABLED else "false"};</script>'
-        + ('<link rel="stylesheet" href="/rivals-fix-b.css?v=1">' if RIVALS_FIX_B_ENABLED else '')
+        + ('<link rel="stylesheet" href="/rivals-fix-b.css?v=2">' if RIVALS_FIX_B_ENABLED else '')
         + '<script src="/enhancements.js?v=39" defer></script>'
         '<script src="/optimize_tab.js?v=11" defer></script>'
     )
