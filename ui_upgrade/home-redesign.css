@@ -233,6 +233,12 @@ html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch 
   overflow: hidden !important;
 }
 
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad,
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad {
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+}
+
 /* --------------------------------------------------------------------------
    4. LEFT COLUMN — MY TEAM CARD + KPI TILES + CHIPS
    -------------------------------------------------------------------------- */
@@ -640,7 +646,8 @@ html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch 
   flex-direction: column !important;
   min-width: 0 !important;
   min-height: 0 !important;
-  overflow: hidden !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
 }
 
 #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad .pitchHead {

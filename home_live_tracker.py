@@ -649,13 +649,23 @@ function vxTrackContext(){
  return {pitch,share,key:String(state.managerId)+':'+g,mid:String(state.managerId),gw:g,historical:g<current}
 }
 function vxTrackTone(margin){return typeof margin==='number'&&Number.isFinite(margin)?margin<0?'negative':'positive':'unknown'}
-function vxTrackPaint(ctx,now=Date.now()){
+let vxTrackQueued=false;
+function vxTrackSchedule(){
+ if(vxTrackQueued||document.visibilityState==='hidden')return;
+ vxTrackQueued=true;
+ setTimeout(()=>{vxTrackQueued=false;vxTrackTick()},0);
+}
+function vxTrackPaint(ctx,now=Date.now(),fromTick=false){
  let box=ctx.pitch.querySelector(':scope > .vxLiveTracker');
  if(!box){
   box=document.createElement('div');box.className='vxLiveTracker';box.setAttribute('role','group');box.innerHTML='<div class="vxTrackNet"><b data-net>—</b><small>GW NET</small></div><button type="button" class="vxTrackSafety" data-safety aria-label="Open safety calculation">—</button>';box.querySelector('[data-safety]').addEventListener('click',()=>vxSafetyDetails(box));
   ctx.pitch.prepend(box)
  }
- if((vxTrack.key!==ctx.key||(!vxTrack.data&&!vxTrack.busy&&now>=vxTrack.next))&&document.visibilityState!=='hidden'){queueMicrotask(()=>vxTrackTick())}
+ const isFinal=vxFinalSafety.get(ctx.key)?.final===true;
+ const needsTick=!fromTick&&document.visibilityState!=='hidden'&&(
+  vxTrack.key!==ctx.key||(!ctx.historical&&!isFinal&&!vxTrack.data&&!vxTrack.busy&&now>=vxTrack.next)
+ );
+ if(needsTick)vxTrackSchedule();
  const d=vxTrack.key===ctx.key?vxTrack.data:null;
  const age=d&&Number.isFinite(d.source_time)&&Number.isFinite(d.server_time)?Math.max(0,Math.floor((now-vxTrack.received)/1000+(d.server_time-d.source_time))):null;
  const valid=d&&String(d.id)===ctx.mid&&Number(d.gw)===ctx.gw&&d.fresh===true&&age!==null&&age<=180&&(d.started===true||d.live===true||d.final===true);
@@ -701,9 +711,10 @@ async function vxTrackTick(now=Date.now()){
  const ctx=vxTrackContext();
  if(!ctx||document.visibilityState==='hidden')return;
  if(vxTrack.key!==ctx.key){vxTrack.key=ctx.key;vxTrack.data=null;vxTrack.next=0;vxFinalRetry.delete(ctx.key)}
- vxTrackPaint(ctx,now);
+ vxTrackPaint(ctx,now,true);
  if(ctx.gw<=Number(state.gw)||(vxTrack.data?.gw===ctx.gw&&(vxTrack.data.final===true||vxTrack.data.started===true||vxTrack.data.live===true)))vxTrackFinal(ctx);
- if(ctx.historical||vxFinalSafety.get(ctx.key)?.final===true||vxTrack.busy||now<vxTrack.next)return;
+ if(ctx.historical||vxFinalSafety.get(ctx.key)?.final===true){vxTrack.next=Math.max(vxTrack.next,now+15000);return}
+ if(vxTrack.busy||now<vxTrack.next)return;
  vxTrack.busy=true;vxTrack.next=now+6000;
  try{
   const d=await api('/api/home-live-tracker/'+encodeURIComponent(ctx.mid),{timeout:12000,retries:0});
@@ -712,7 +723,7 @@ async function vxTrackTick(now=Date.now()){
   if(Number(d.gw)!==ctx.gw){vxTrack.data=null;vxTrack.next=Date.now()+15000;return}
   vxTrack.data=d;vxTrack.received=Date.now();vxTrack.next=vxTrack.received+(d.live?5000:d.started&&!d.final?10000:30000)
  }catch(_){vxTrack.next=Date.now()+6000}
- finally{vxTrack.busy=false;const current=vxTrackContext();if(current)vxTrackPaint(current)}
+ finally{vxTrack.busy=false;const current=vxTrackContext();if(current)vxTrackPaint(current,Date.now(),true)}
 }
 setTimeout(vxTrackTick,0);setInterval(vxTrackTick,3000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')vxTrackTick()});
