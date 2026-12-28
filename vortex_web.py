@@ -81,6 +81,9 @@ MINILEAGUE_FIX_AT_ENABLED = True
 # Fast-revert toggle for Mini-Leagues tab "XY" (ui_upgrade/minileague-fix-xy.css — Mini-Leagues only).
 # Set to False ("revert XY" / "xr") to revert XY instantly without touching AT or any other tab.
 MINILEAGUE_FIX_XY_ENABLED = True
+# Fast-revert toggle for "TASK ZZ" (ui_upgrade/ui-zz.css — remove 5 unused Analytics & Tools tabs + heading parity).
+# Set to False ("revert ZZ") to revert ZZ instantly without touching XY or any other tab.
+UI_ZZ_ENABLED = True
 
 def _yt_feed_five(xml, cid):
     """Keep the five newest unique uploads from the configured channel."""
@@ -535,12 +538,32 @@ async function vxLoadTeamMatrix(force=false){""")
                     ("(m.start_prob||0)<.70","m.start_prob!=null&&m.start_prob<.70"),
                     ("${p.xmins}m","${p.xmins==null?'—':p.xmins+'m'}")):
         page=page.replace(old,new)
-    return apply_navigation_accessibility(apply_forecast_availability(page))
+    page = apply_navigation_accessibility(apply_forecast_availability(page))
+    if UI_ZZ_ENABLED:
+        for removed_sec in (
+            '<section id="solver" class="page"></section>',
+            '<section id="chips" class="page"></section>',
+            '<section id="insights" class="page"></section>',
+            '<section id="settings" class="page"></section>',
+        ):
+            page = page.replace(removed_sec, "")
+        page = _replace_once(
+            page,
+            "function showTab(id){",
+            "function showTab(id){if(window.VX_UI_ZZ&&['videos','solver','chips','insights','settings'].includes(id))id='pitch';",
+        )
+    return page
 
 
 def apply_navigation_accessibility(page):
     page = _replace_once(page, '<nav class="footer">', '<nav class="footer" aria-label="Primary navigation">')
-    page = _replace_between(page, "function tabs(){", "function moreSync(", """function tabs(){
+    more_filter = (
+        "const _zzSkip=new Set(['videos','solver','chips','insights','settings']);"
+        "panel.innerHTML=TABS.filter(([id])=>!PRIMARY_TABS.includes(id)&&!_zzSkip.has(id)).map(([id,label])=>item(id,label,'moreItem')).join('');"
+        if UI_ZZ_ENABLED
+        else "panel.innerHTML=TABS.filter(([id])=>!PRIMARY_TABS.includes(id)).map(([id,label])=>item(id,label,'moreItem')).join('');"
+    )
+    tpl = """function tabs(){
  const labels=Object.fromEntries(TABS);
  const item=(id,label,style)=>`<button class="${style}" data-tab="${id}" aria-controls="${id}">${label}</button>`;
  const footer=document.querySelector('.footer');
@@ -553,7 +576,7 @@ def apply_navigation_accessibility(page):
   panel.className='moreMenu';
   footer.prepend(panel);
  }
- panel.innerHTML=TABS.filter(([id])=>!PRIMARY_TABS.includes(id)).map(([id,label])=>item(id,label,'moreItem')).join('');
+ __MORE_FILTER__
  const more=$('#moreBtn');
  more.onclick=()=>{
   const open=panel.classList.toggle('open');
@@ -573,7 +596,8 @@ def apply_navigation_accessibility(page):
  });
  moreSync(document.querySelector('main > .page.active')?.id||'pitch');
 }
-""")
+"""
+    page = _replace_between(page, "function tabs(){", "function moreSync(", tpl.replace("__MORE_FILTER__", more_filter))
     return _replace_between(page, "function moreSync(", "function showTab(", """function moreSync(id){
  const panel=$('#moreMenu'),more=$('#moreBtn');
  if(panel?.contains(document.activeElement))more?.focus();
@@ -801,7 +825,9 @@ function insXp(p,n){return horizonXP(p,n)}
         + f'<script>window.VX_MINILEAGUE_FIX_AT={"true" if MINILEAGUE_FIX_AT_ENABLED else "false"};</script>'
         + ('<link rel="stylesheet" href="/minileague-fix-xy.css?v=3">' if MINILEAGUE_FIX_XY_ENABLED else '')
         + f'<script>window.VX_MINILEAGUE_FIX_XY={"true" if MINILEAGUE_FIX_XY_ENABLED else "false"};</script>'
-        + '<script src="/enhancements.js?v=39" defer></script>'
+        + ('<link rel="stylesheet" href="/ui-zz.css?v=1">' if UI_ZZ_ENABLED else '')
+        + f'<script>window.VX_UI_ZZ={"true" if UI_ZZ_ENABLED else "false"};</script>'
+        + '<script src="/enhancements.js?v=40" defer></script>'
         '<script src="/optimize_tab.js?v=11" defer></script>'
     )
     if '</head>' in page and '/design-system.css' not in page:

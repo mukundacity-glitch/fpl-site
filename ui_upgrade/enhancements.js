@@ -39,6 +39,8 @@
   } catch (_err) {}
 
   /* 2. Navigation Taxonomy & Clean Icons */
+  const UI_ZZ = !!window.VX_UI_ZZ;
+  const ZZ_REMOVED_TABS = new Set(['videos', 'solver', 'chips', 'insights', 'settings']);
   const PRIMARY_ORDER = ['pitch', 'fixtureinsights', 'manualplan', 'rivals', 'players', 'planner'];
   const DOCK_ORDER = [...PRIMARY_ORDER, '__more__'];
 
@@ -167,7 +169,9 @@
     };
 
     const primaryIds = PRIMARY_ORDER;
-    const secondaryIds = ['videos', 'minileague', 'ownership', 'prices', 'injuries', 'press', 'solver', 'chips', 'insights', 'settings'];
+    const secondaryIds = UI_ZZ
+      ? ['minileague', 'ownership', 'prices', 'injuries', 'press']
+      : ['videos', 'minileague', 'ownership', 'prices', 'injuries', 'press', 'solver', 'chips', 'insights', 'settings'];
 
     nav.appendChild(makeGroup('Workspace', primaryIds, true));
     nav.appendChild(makeGroup('Analytics & Tools', secondaryIds, false));
@@ -228,7 +232,19 @@
         if (actions) header.insertBefore(ctx, actions);
         else header.appendChild(ctx);
       }
-      const nextTitle = (PAGE_TITLES[activeId] || NAV_LABELS[activeId] || 'HOME').toUpperCase();
+      let nextTitle = (PAGE_TITLES[activeId] || NAV_LABELS[activeId] || 'HOME').toUpperCase();
+      if (UI_ZZ) {
+        if (activeId === 'ownership') {
+          const gwNum = Number((typeof _vxState === 'function' ? _vxState()?.gw : 0) || window.HOME?.gw || 0);
+          nextTitle = gwNum ? `OWNERSHIP & EO — GW${gwNum}` : 'OWNERSHIP & EO';
+        } else if (activeId === 'prices') {
+          nextTitle = 'PRICE WATCH';
+        } else if (activeId === 'injuries') {
+          nextTitle = 'INJURY & AVAILABILITY MONITOR';
+        } else if (activeId === 'press') {
+          nextTitle = 'PRESS ROOM & TEAM NEWS';
+        }
+      }
       if (ctx.textContent !== nextTitle) ctx.textContent = nextTitle;
       const fdrTitle = document.getElementById('vxTopFdrTitle');
       const onFixtures = activeId === 'fixtureinsights';
@@ -805,22 +821,24 @@
       st.page = Math.min(st.page, pages - 1);
       const shown = rows.slice(st.page * st.size, (st.page + 1) * st.size);
 
+      if (UI_ZZ) syncWorkspaceState();
       const thSort = (k, label) => `<th class="num"><button type="button" class="vx-sort-hdr ${st.sort === k ? 'is-on' : ''}" data-vx-own-sort="${k}">${label}${st.sort === k ? (st.dir < 0 ? ' ↓' : ' ↑') : ''}</button></th>`;
+      const ownMetaHtml = `<span class="tiny">${rows.length} players</span><button type="button" class="btn vx-compact-refresh" data-vx-compact-refresh="ownership" style="min-height:28px;padding:0 10px;font-size:12px">↻ Refresh</button>`;
 
       root.innerHTML = `<div class="vx-compact-panel">
-        <div class="vx-compact-top">
+        ${UI_ZZ ? '' : `<div class="vx-compact-top">
           <h2>Ownership &amp; EO — GW${vxEsc(appState?.gw || '')}</h2>
           <div style="display:flex;align-items:center;gap:8px">
-            <span class="tiny">${rows.length} players</span>
-            <button type="button" class="btn vx-compact-refresh" data-vx-compact-refresh="ownership" style="min-height:28px;padding:0 10px;font-size:12px">↻ Refresh</button>
+            ${ownMetaHtml}
           </div>
-        </div>
+        </div>`}
         <div class="vx-compact-bar">
           <div class="vx-compact-segs">
             ${['ALL', 'GK', 'DEF', 'MID', 'FWD'].map(pos => `<button type="button" class="${st.pos === pos ? 'is-on' : ''}" data-vx-own-pos="${pos}">${pos}</button>`).join('')}
           </div>
           <input id="vxOwnSearch" class="vx-compact-search" placeholder="⌕ Search player or club" value="${vxEsc(st.q)}">
           ${squadIds.size ? `<button type="button" class="btn ${st.squadOnly ? 'primary' : ''}" data-vx-own-squad="1">${st.squadOnly ? '✓ My Squad' : 'My Squad'}</button>` : ''}
+          ${UI_ZZ ? `<div class="vx-compact-bar-meta">${ownMetaHtml}</div>` : ''}
         </div>
         <div class="vx-compact-wrap">
           <table class="vx-compact-tbl">
@@ -997,14 +1015,16 @@
         </section>`;
       };
 
+      if (UI_ZZ) syncWorkspaceState();
+      const priceMetaHtml = `<span class="tiny">Live FPL transfer pressure · ${risers.length} risers · ${fallers.length} fallers</span><button type="button" class="btn vx-compact-refresh" data-vx-compact-refresh="prices" style="min-height:28px;padding:0 10px;font-size:12px">↻ Refresh</button>`;
+
       root.innerHTML = `<div class="vx-compact-panel">
-        <div class="vx-compact-top">
+        ${UI_ZZ ? '' : `<div class="vx-compact-top">
           <h2>Price Watch</h2>
           <div style="display:flex;align-items:center;gap:8px">
-            <span class="tiny">Live FPL transfer pressure · ${risers.length} risers · ${fallers.length} fallers</span>
-            <button type="button" class="btn vx-compact-refresh" data-vx-compact-refresh="prices" style="min-height:28px;padding:0 10px;font-size:12px">↻ Refresh</button>
+            ${priceMetaHtml}
           </div>
-        </div>
+        </div>`}
         <div class="vx-compact-bar">
           <div class="vx-compact-segs">
             <button type="button" class="${!useSquad ? 'is-on' : ''}" data-vx-pr-scope="all">All PL</button>
@@ -1014,6 +1034,7 @@
             ${[['ALL', 'Pos: All'], ['GK', 'GK'], ['DEF', 'DEF'], ['MID', 'MID'], ['FWD', 'FWD']].map(([v, l]) => `<option value="${v}" ${st.pos === v ? 'selected' : ''}>${l}</option>`).join('')}
           </select>
           <input id="vxPriceSearch" class="vx-compact-search" placeholder="⌕ Search player or club" value="${vxEsc(st.q)}">
+          ${UI_ZZ ? `<div class="vx-compact-bar-meta">${priceMetaHtml}</div>` : ''}
         </div>
         <div class="vx-prices-split">
           ${renderHalf('Price Increase', shownRisers, risers.length, true)}
@@ -1080,14 +1101,16 @@
       st.page = Math.min(st.page, pages - 1);
       const shown = rows.slice(st.page * st.size, (st.page + 1) * st.size);
 
+      if (UI_ZZ) syncWorkspaceState();
+      const injMetaHtml = `<span class="tiny">${rows.length} flagged players</span><button type="button" class="btn vx-compact-refresh" data-vx-compact-refresh="injuries" style="min-height:28px;padding:0 10px;font-size:12px">↻ Refresh</button>`;
+
       root.innerHTML = `<div class="vx-compact-panel">
-        <div class="vx-compact-top">
+        ${UI_ZZ ? '' : `<div class="vx-compact-top">
           <h2>Injury &amp; Availability Monitor</h2>
           <div style="display:flex;align-items:center;gap:8px">
-            <span class="tiny">${rows.length} flagged players</span>
-            <button type="button" class="btn vx-compact-refresh" data-vx-compact-refresh="injuries" style="min-height:28px;padding:0 10px;font-size:12px">↻ Refresh</button>
+            ${injMetaHtml}
           </div>
-        </div>
+        </div>`}
         <div class="vx-compact-bar">
           <div class="vx-compact-segs">
             <button type="button" class="${!useSquad ? 'is-on' : ''}" data-vx-inj-scope="all">All PL</button>
@@ -1097,6 +1120,7 @@
             ${[['FLAGGED', 'Flagged'], ['AVOID', 'Unavailable'], ['DOUBT', 'Doubtful'], ['MINUTES', 'Mins Risk']].map(([k, l]) => `<button type="button" class="${st.filt === k ? 'is-on' : ''}" data-vx-inj-filt="${k}">${l}</button>`).join('')}
           </div>
           <input id="vxInjSearch" class="vx-compact-search" placeholder="⌕ Search player, club or news" value="${vxEsc(st.q)}">
+          ${UI_ZZ ? `<div class="vx-compact-bar-meta">${injMetaHtml}</div>` : ''}
         </div>
         <div class="vx-compact-wrap">
           <table class="vx-compact-tbl">
@@ -1210,14 +1234,16 @@
       st.page = Math.min(st.page, pages - 1);
       const shown = rows.slice(st.page * st.size, (st.page + 1) * st.size);
 
+      if (UI_ZZ) syncWorkspaceState();
+      const pressMetaHtml = `<span class="tiny">FPL status + club wire</span><button type="button" class="btn vx-compact-refresh" data-vx-compact-refresh="press" style="min-height:28px;padding:0 10px;font-size:12px">↻ Refresh</button>`;
+
       root.innerHTML = `<div class="vx-compact-panel">
-        <div class="vx-compact-top">
+        ${UI_ZZ ? '' : `<div class="vx-compact-top">
           <h2>Press Room &amp; Team News</h2>
           <div style="display:flex;align-items:center;gap:8px">
-            <span class="tiny">FPL status + club wire</span>
-            <button type="button" class="btn vx-compact-refresh" data-vx-compact-refresh="press" style="min-height:28px;padding:0 10px;font-size:12px">↻ Refresh</button>
+            ${pressMetaHtml}
           </div>
-        </div>
+        </div>`}
         <div class="vx-compact-bar">
           <div class="vx-compact-segs">
             <button type="button" class="${!useSquad ? 'is-on' : ''}" data-vx-pr-scope="all">All PL</button>
@@ -1228,6 +1254,7 @@
             ${teams.map(t => `<option value="${vxEsc(t)}" ${st.team === t ? 'selected' : ''}>${vxEsc(t)}</option>`).join('')}
           </select>
           <input id="vxPressSearch" class="vx-compact-search" placeholder="⌕ Search player or status" value="${vxEsc(st.q)}">
+          ${UI_ZZ ? `<div class="vx-compact-bar-meta">${pressMetaHtml}</div>` : ''}
         </div>
         <div class="vx-press-grid">
           <div>
@@ -6555,6 +6582,13 @@
   function upgradeMoreMenuDrawer() {
     const panel = document.getElementById('moreMenu');
     if (!panel) return;
+    if (UI_ZZ) {
+      panel.querySelector('[data-vx-more-feat]')?.remove();
+      panel.querySelectorAll('[data-tab]').forEach((el) => {
+        if (ZZ_REMOVED_TABS.has(el.dataset.tab)) el.remove();
+      });
+      return;
+    }
     if (!panel.querySelector('[data-vx-more-feat]')) {
       const feat = document.createElement('button');
       feat.type = 'button';
@@ -6591,20 +6625,26 @@
   }
 
   function installVideosHub() {
-    const main = document.querySelector('main.shell');
-    if (main && !document.getElementById('videos')) {
-      const sec = document.createElement('section');
-      sec.id = 'videos';
-      sec.className = 'page';
-      sec.setAttribute('aria-label', 'VORTEX Videos');
-      main.appendChild(sec);
+    if (!UI_ZZ) {
+      const main = document.querySelector('main.shell');
+      if (main && !document.getElementById('videos')) {
+        const sec = document.createElement('section');
+        sec.id = 'videos';
+        sec.className = 'page';
+        sec.setAttribute('aria-label', 'VORTEX Videos');
+        main.appendChild(sec);
+      }
     }
 
     if (typeof window.showTab === 'function' && !window.showTab._vxVideosWrapped) {
       const origShowTab = window.showTab;
       const wrapped = function (id) {
+        if (UI_ZZ && ZZ_REMOVED_TABS.has(id)) {
+          id = 'pitch';
+          arguments[0] = 'pitch';
+        }
         const res = origShowTab.apply(this, arguments);
-        if (id === 'videos') {
+        if (!UI_ZZ && id === 'videos') {
           ensureVideosLoaded(false);
           renderVideosHub();
         }

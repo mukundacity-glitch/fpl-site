@@ -1,0 +1,43 @@
+/* ==========================================================================
+   TASK ZZ — WORKSPACE HEADINGS PARITY, COMPACT ANALYTICS META & TAB CLEANUP
+   Target:
+   1. Hide removed Analytics & Tools pages/tabs (videos, solver, chips, insights, settings).
+   2. Reclaim empty duplicate-heading row on Ownership, Price Watch, Injury Monitor & Press.
+   3. Match Workspace page top heading font-family & font-size to OWNERSHIP & EO — GW17.
+   Instant revert ("revert ZZ"): set UI_ZZ_ENABLED = False in vortex_web.py.
+   ========================================================================== */
+
+/* 1. Belt-and-suspenders hiding for removed tabs/sections */
+#moreMenu :is([data-tab="videos"], [data-tab="solver"], [data-tab="chips"], [data-tab="insights"], [data-tab="settings"], .vx-more-video-feat),
+#vxSidebar :is([data-vx-tab="videos"], [data-vx-tab="solver"], [data-vx-tab="chips"], [data-vx-tab="insights"], [data-vx-tab="settings"]),
+#videos,
+#solver,
+#chips,
+#insights,
+#settings {
+  display: none !important;
+}
+
+/* 2. Inline count + Refresh in .vx-compact-bar after reclaiming duplicate heading row */
+.vx-compact-bar .vx-compact-bar-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+/* 3. Workspace Top Headings — exact font-family & font-size match with OWNERSHIP & EO — GW17 */
+html body:has(:is(#pitch, #fixtureinsights, #manualplan, #rivals, #planner).active) header.top :is(#vxWorkspaceTitle, #vxTopFdrTitle):not([hidden]),
+html[data-theme="light"] body:has(:is(#pitch, #fixtureinsights, #manualplan, #rivals, #planner).active) header.top :is(#vxWorkspaceTitle, #vxTopFdrTitle):not([hidden]) {
+  font-family: var(--vx-font-sans, 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif) !important;
+  font-size: 15px !important;
+}
+
+@media (max-width: 1023px) {
+  html body:has(:is(#pitch, #fixtureinsights, #manualplan, #rivals, #planner).active) header.top :is(#vxWorkspaceTitle, #vxTopFdrTitle):not([hidden]),
+  html[data-theme="light"] body:has(:is(#pitch, #fixtureinsights, #manualplan, #rivals, #planner).active) header.top :is(#vxWorkspaceTitle, #vxTopFdrTitle):not([hidden]) {
+    font-size: 11.5px !important;
+  }
+}
