@@ -72,6 +72,9 @@ MINILEAGUE_FIX_A_ENABLED = False
 # Fast-revert toggle for Mini-Leagues tab "Fix ML-B" (ui_upgrade/minileague-fix-b.css — Mini-Leagues only).
 # Set to False to revert Fix ML-B instantly without touching any other tab.
 MINILEAGUE_FIX_B_ENABLED = True
+# Fast-revert toggle for Mini-Leagues tab "Fix AC" (ui_upgrade/minileague-fix-ac.css — Mini-Leagues only).
+# Set to False to revert Fix AC instantly back to Fix ML-B without touching any other tab.
+MINILEAGUE_FIX_AC_ENABLED = True
 
 def _yt_feed_five(xml, cid):
     """Keep the five newest unique uploads from the configured channel."""
@@ -786,6 +789,8 @@ function insXp(p,n){return horizonXP(p,n)}
         + f'<script>window.VX_MINILEAGUE_FIX_A={"true" if MINILEAGUE_FIX_A_ENABLED else "false"};</script>'
         + ('<link rel="stylesheet" href="/minileague-fix-b.css?v=1">' if MINILEAGUE_FIX_B_ENABLED else '')
         + f'<script>window.VX_MINILEAGUE_FIX_B={"true" if MINILEAGUE_FIX_B_ENABLED else "false"};</script>'
+        + ('<link rel="stylesheet" href="/minileague-fix-ac.css?v=1">' if MINILEAGUE_FIX_AC_ENABLED else '')
+        + f'<script>window.VX_MINILEAGUE_FIX_AC={"true" if MINILEAGUE_FIX_AC_ENABLED else "false"};</script>'
         + '<script src="/enhancements.js?v=39" defer></script>'
         '<script src="/optimize_tab.js?v=11" defer></script>'
     )
@@ -1035,6 +1040,7 @@ def app(environ, start_response):
             "/rivals-fix-c.css": ("rivals-fix-c.css", "text/css; charset=utf-8", "no-cache"),
             "/minileague-fix-a.css": ("minileague-fix-a.css", "text/css; charset=utf-8", "no-cache"),
             "/minileague-fix-b.css": ("minileague-fix-b.css", "text/css; charset=utf-8", "no-cache"),
+            "/minileague-fix-ac.css": ("minileague-fix-ac.css", "text/css; charset=utf-8", "no-cache"),
             "/enhancements.js": ("enhancements.js", "application/javascript; charset=utf-8", "no-cache"),
             "/optimize_tab.js": ("optimize_tab.js", "application/javascript; charset=utf-8", "no-cache"),
             "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json; charset=utf-8", "private, max-age=3600"),

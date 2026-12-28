@@ -1,0 +1,295 @@
+/* ==========================================================================
+   FIX-AC — MINI-LEAGUES 4-COLUMN COMPACT ARENA & SORTABLE LEAGUE TABLE
+   Target: ONLY Mini-Leagues (#minileague .ml-ws.is-mlac & dialog.ml-dialog).
+   Zero changes to any other page, shared nav, or global styles.
+   Instant revert: set MINILEAGUE_FIX_AC_ENABLED = False in vortex_web.py.
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   1. 4-COLUMN UPPER WORKSPACE (League Table | My Team | Opponent | Month + Pulse)
+   -------------------------------------------------------------------------- */
+html body:has(#minileague#minileague.active .ml-ws.is-mlac) .shell {
+  max-width: 1860px !important;
+  padding: 6px 12px 20px !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlac .ml-mlb-upper.is-ac {
+  display: grid !important;
+  grid-template-columns: minmax(320px, 1.3fr) minmax(225px, 0.82fr) minmax(225px, 0.82fr) minmax(270px, 1.06fr) !important;
+  gap: 8px !important;
+  align-items: stretch !important;
+  overflow: visible !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlac .ml-mlb-upper.is-tab.is-ac {
+  grid-template-columns: minmax(320px, 1.08fr) minmax(0, 1.42fr) minmax(275px, 0.96fr) !important;
+}
+
+@media (max-width: 1279px) {
+  #minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlac .ml-mlb-upper.is-ac {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    align-items: start !important;
+  }
+  #minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlac .ml-mlb-upper.is-tab.is-ac {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) !important;
+  }
+  #minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlac .ml-mlb-upper.is-tab.is-ac > .ml-mlb-col-4 {
+    grid-column: 1 / -1 !important;
+  }
+}
+
+@media (max-width: 780px) {
+  #minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlac .ml-mlb-upper.is-ac,
+  #minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlac .ml-mlb-upper.is-tab.is-ac {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+
+/* Even vertical column alignment across all 4 adjacent sections */
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlac .ml-mlb-upper.is-ac > .ml-mlb-standings {
+  height: 100% !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlac .ml-mlb-upper.is-ac > .ml-mlb-col,
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlac .ml-mlb-upper.is-ac > .ml-mlb-col-4 {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 8px !important;
+  height: 100% !important;
+  min-width: 0 !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlac .ml-mlb-col > .ml-mlb-extras-card,
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlac .ml-mlb-col-4 > .ml-card:last-child {
+  flex: 1 1 auto !important;
+  display: flex !important;
+  flex-direction: column !important;
+}
+
+/* --------------------------------------------------------------------------
+   2. LEAGUE TABLE — # | Team | In Play | To Start | GWxx | Total + Sort Headers
+   -------------------------------------------------------------------------- */
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlac .ml-standings th {
+  padding: 4px 3px !important;
+  font-size: 10.5px !important;
+  white-space: nowrap !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlac .ml-standings th:first-child,
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlac .ml-standings td:first-child {
+  padding-left: 6px !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlac .ml-standings th:last-child,
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlac .ml-standings td:last-child {
+  padding-right: 6px !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlac .ml-st-sort-btn {
+  appearance: none !important;
+  border: 0 !important;
+  background: transparent !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  font: inherit !important;
+  color: inherit !important;
+  -webkit-text-fill-color: currentColor !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 2px !important;
+  cursor: pointer !important;
+  white-space: nowrap !important;
+  width: 100% !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlac .ml-standings th.num .ml-st-sort-btn {
+  justify-content: flex-end !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlac .ml-st-sort-btn:hover,
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlac .ml-st-sort-btn.is-on {
+  color: var(--ml-accent) !important;
+  -webkit-text-fill-color: var(--ml-accent) !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlac .ml-st-sort-ind {
+  font-size: 8.5px !important;
+  opacity: 0.55 !important;
+  line-height: 1 !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlac .ml-st-sort-btn.is-on .ml-st-sort-ind {
+  opacity: 1 !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlac .ml-standings td {
+  padding: 2.5px 3px !important;
+  line-height: 1.15 !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlac .ml-standings .ml-st-team {
+  padding-top: 2.5px !important;
+  padding-bottom: 2.5px !important;
+  gap: 1px !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlac .ml-standings .ml-st-line1 {
+  flex-wrap: nowrap !important;
+  overflow: hidden !important;
+  gap: 4px !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlac .ml-standings .ml-st-tname {
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlac .ml-st-num-btn {
+  appearance: none !important;
+  border: 0 !important;
+  background: transparent !important;
+  padding: 1px 4px !important;
+  border-radius: 4px !important;
+  font-family: inherit !important;
+  font-size: 11px !important;
+  font-weight: 750 !important;
+  color: var(--ml-link) !important;
+  -webkit-text-fill-color: var(--ml-link) !important;
+  cursor: pointer !important;
+  text-decoration: underline !important;
+  text-decoration-color: color-mix(in srgb, var(--ml-link) 45%, transparent) !important;
+  text-underline-offset: 2px !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlac .ml-st-num-btn:hover {
+  background: var(--ml-row-hover) !important;
+  text-decoration-color: var(--ml-link) !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlac .ml-st-num-btn.is-live {
+  color: var(--ml-accent-2) !important;
+  -webkit-text-fill-color: var(--ml-accent-2) !important;
+  text-decoration-color: color-mix(in srgb, var(--ml-accent-2) 50%, transparent) !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlac .ml-mlb-standings .ml-pager {
+  margin-top: auto !important;
+}
+
+/* --------------------------------------------------------------------------
+   3. MY TEAM & OPPONENT TABLES (Player+Logo+vsOPP | Pts | Imp, tighter height)
+   -------------------------------------------------------------------------- */
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlac .ml-roster-tbl th {
+  height: 22px !important;
+  padding: 2px 3px !important;
+  font-size: 10px !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlac .ml-roster-tbl tbody tr {
+  height: 22px !important;
+  min-height: 22px !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlac .ml-roster-tbl td {
+  height: 22px !important;
+  padding: 1px 3px !important;
+  font-size: 11px !important;
+  line-height: 1.15 !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlac .ml-roster-tbl th:first-child,
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlac .ml-roster-tbl td:first-child {
+  padding-left: 6px !important;
+  padding-right: 2px !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlac .ml-roster-tbl th:last-child,
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlac .ml-roster-tbl td:last-child {
+  padding-right: 6px !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlac .ml-roster-tbl .ml-pcell {
+  display: flex !important;
+  align-items: center !important;
+  gap: 3px !important;
+  min-width: 0 !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlac .ml-roster-tbl .ml-pcell .ml-pname {
+  flex: 0 1 auto !important;
+  min-width: 0 !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlac .ml-ac-fx {
+  display: inline-block !important;
+  flex: 0 0 auto !important;
+  padding: 1px 4px !important;
+  border-radius: 3px !important;
+  font-size: 9.5px !important;
+  font-weight: 700 !important;
+  line-height: 1.15 !important;
+  white-space: nowrap !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlac .ml-roster-tbl .ml-imp-track {
+  min-width: 14px !important;
+  height: 9px !important;
+}
+
+/* Adjust Pitch View cleanly for the 4-col compact card width */
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlac .ml-pitch {
+  padding: 8px 4px 6px !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlac .ml-pitch-lines {
+  gap: 5px !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlac .ml-pitch-row {
+  gap: 3px !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlac .ml-pcard {
+  max-width: 68px !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlac .ml-pcard-top {
+  height: 36px !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlac .ml-pitch-bench {
+  padding: 6px 4px 6px !important;
+  gap: 4px !important;
+}
+
+/* --------------------------------------------------------------------------
+   4. MANAGER OF THE MONTH + MATCHDAY PULSE IN COLUMN 4 (Tighter row heights)
+   -------------------------------------------------------------------------- */
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlac .ml-mlb-col-4 .ml-tbl th {
+  padding: 3px 6px !important;
+  font-size: 10.5px !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlac .ml-mlb-col-4 .ml-month-tbl tbody tr,
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlac .ml-mlb-col-4 .ml-brief-tbl tbody tr {
+  height: 22px !important;
+  min-height: 22px !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlac .ml-mlb-col-4 .ml-month-tbl td,
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlac .ml-mlb-col-4 .ml-brief-tbl td {
+  padding: 2px 6px !important;
+  line-height: 1.15 !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlac .ml-mlb-col-4 .ml-brief-gw {
+  display: inline-flex !important;
+  align-items: baseline !important;
+  gap: 4px !important;
+  white-space: nowrap !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlac .ml-mlb-col-4 .ml-feed-head {
+  padding: 4px 8px !important;
+}
