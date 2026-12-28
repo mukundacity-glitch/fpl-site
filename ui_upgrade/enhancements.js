@@ -9216,6 +9216,7 @@
         }
         syncLiveNetRankTone();
         if (activeId === 'pitch') syncPitchScheduleHeight();
+        setTimeout(syncPitchClubBackdrops, 0);
         return out;
       };
       wrappedShow._vxForecastWrapped = true;
@@ -9225,6 +9226,228 @@
     if (getActiveTabId() === 'players' && !forecastState.open) {
       renderInsightsStatsPanel();
     }
+  }
+
+  /* 15b. Pitch-Only Club Color Backdrop & Transparent Logo Watermark */
+  const PITCH_CLUB_BG = {
+    ARS: 'linear-gradient(155deg, #d71920 0%, #8f0a12 100%)',
+    AVL: 'linear-gradient(155deg, #670e36 0%, #430722 70%, #95bfe5 160%)',
+    BOU: 'linear-gradient(155deg, #d71920 0%, #6b0c12 72%, #18181b 100%)',
+    BRE: 'linear-gradient(155deg, #e30613 0%, #960610 100%)',
+    BHA: 'linear-gradient(155deg, #0057b8 0%, #003575 100%)',
+    BUR: 'linear-gradient(155deg, #6c1d45 0%, #46102c 72%, #99d6ea 160%)',
+    CHE: 'linear-gradient(155deg, #034694 0%, #022a5e 100%)',
+    COV: 'linear-gradient(155deg, #27a9e1 0%, #0369a1 100%)',
+    CRY: 'linear-gradient(155deg, #1b458f 0%, #163670 62%, #c4122e 100%)',
+    EVE: 'linear-gradient(155deg, #003399 0%, #001f63 100%)',
+    FUL: 'linear-gradient(155deg, #f8fafc 0%, #cbd5e1 100%)',
+    HUL: 'linear-gradient(155deg, #f5a400 0%, #b46900 100%)',
+    IPS: 'linear-gradient(155deg, #0044aa 0%, #00296b 100%)',
+    LEE: 'linear-gradient(155deg, #f1f5f9 0%, #cbd5e1 70%, #1d428a 145%)',
+    LIV: 'linear-gradient(155deg, #c8102e 0%, #86091e 100%)',
+    MCI: 'linear-gradient(155deg, #6cabdd 0%, #3b7db3 100%)',
+    MUN: 'linear-gradient(155deg, #da291c 0%, #8f140d 100%)',
+    NEW: 'linear-gradient(155deg, #27272a 0%, #09090b 100%)',
+    NFO: 'linear-gradient(155deg, #dd0000 0%, #8e0000 100%)',
+    SUN: 'linear-gradient(155deg, #eb172b 0%, #9b0c1a 100%)',
+    TOT: 'linear-gradient(155deg, #eef2f9 0%, #c6d3e8 78%, #132257 150%)',
+    WHU: 'linear-gradient(155deg, #7a263a 0%, #4d1423 72%, #1bb1e7 165%)',
+    WOL: 'linear-gradient(155deg, #fdb913 0%, #c48504 100%)',
+  };
+  const PITCH_CODE_SHORT = {
+    1: 'MUN', 2: 'LEE', 3: 'ARS', 4: 'NEW', 6: 'TOT', 7: 'AVL', 8: 'CHE',
+    9: 'COV', 11: 'EVE', 14: 'LIV', 17: 'NFO', 21: 'WHU', 31: 'CRY', 36: 'BHA',
+    39: 'WOL', 40: 'IPS', 43: 'MCI', 54: 'FUL', 56: 'SUN', 88: 'HUL', 90: 'BUR',
+    91: 'BOU', 94: 'BRE',
+  };
+
+  function resolvePitchClub(box) {
+    const teams = window.state?.catalog?.teams || window.HOME?.data?.teams || [];
+    let short = String(box.dataset.teamShort || '').toUpperCase().trim();
+    let code = Number(box.dataset.teamCode || 0) || 0;
+    let badgeUrls = box.dataset.badgeUrl ? [box.dataset.badgeUrl] : [];
+
+    const photoImg = box.querySelector('img.photo, img.mp-photo, img.rv-pcard-photo, img.ml-pcard-photo');
+    const pid = Number(photoImg?.dataset.vortexPlayer || 0);
+    if ((!short || !code || !badgeUrls.length) && pid > 0) {
+      const pools = [
+        window.state?.squad,
+        window.HOME?.data?.elements,
+        window.state?.catalog?.players,
+        window.state?.playerDb,
+        window.vxStats?.rows,
+        window.MP?.data?.candidates,
+        window.MP?.weeks?.[window.MP?.wi]?.players,
+        window.state?.teamPlanner?.all_players,
+      ];
+      let p = null;
+      for (const arr of pools) {
+        if (Array.isArray(arr)) {
+          p = arr.find((x) => +x.id === pid);
+          if (p) break;
+        }
+      }
+      if (p) {
+        const tid = p.team_id ?? (Number.isInteger(p.team) ? p.team : null);
+        const tm = teams.find((t) => +t.id === +tid || t.short_name === p.team_short || t.short_name === p.team);
+        if (!short) short = String(tm?.short_name || p.team_short || (typeof p.team === 'string' ? p.team : '')).toUpperCase().trim();
+        if (!code) code = Number(tm?.code || p.team_code || 0) || 0;
+        if (!badgeUrls.length) {
+          badgeUrls = [...(tm?.badge_urls || []), ...(p.badge_urls || [])].filter(Boolean);
+        }
+      }
+    }
+
+    if (!code || !badgeUrls.length || !short) {
+      const badgeEl = box.querySelector('img.badge, img.rv-pcard-crest, img.ml-pcard-badge');
+      const src = badgeEl?.getAttribute('src') || '';
+      if (src && !badgeUrls.includes(src) && !src.includes('/api/jersey/')) badgeUrls.unshift(src);
+      const m = src.match(/(?:\/crest\/|\/badges\/\d+\/t)(\d+)\.png/i);
+      if (m && !code) code = Number(m[1]) || 0;
+    }
+
+    if (!short && code) {
+      const tm = teams.find((t) => +t.code === code);
+      short = String(tm?.short_name || PITCH_CODE_SHORT[code] || '').toUpperCase().trim();
+    }
+    if (!code && short) {
+      const tm = teams.find((t) => String(t.short_name || '').toUpperCase() === short);
+      code = Number(tm?.code || 0) || 0;
+      if (!code) {
+        const found = Object.entries(PITCH_CODE_SHORT).find(([, s]) => s === short);
+        if (found) code = Number(found[0]) || 0;
+      }
+    }
+    if (code) {
+      const localCrest = `/crest/${code}.png`;
+      if (!badgeUrls.includes(localCrest)) badgeUrls.unshift(localCrest);
+    }
+    if (typeof window.badgeUrlsFor === 'function' && (short || code)) {
+      try {
+        const extra = window.badgeUrlsFor({ team_short: short, team_code: code });
+        if (Array.isArray(extra)) {
+          for (const u of extra) {
+            if (u && !badgeUrls.includes(u) && !u.includes('/api/jersey/')) badgeUrls.push(u);
+          }
+        }
+      } catch (_e) {}
+    }
+
+    return { short, code, badgeUrls };
+  }
+
+  function clearPitchPortraitBackdrop(box) {
+    if (box.dataset.vxPitchBgApplied) {
+      box.style.removeProperty('background');
+      delete box.dataset.vxPitchBgApplied;
+    }
+    box.querySelector('.vx-pitch-wm')?.remove();
+  }
+
+  function syncPitchClubBackdrops() {
+    document.querySelectorAll('.homeSquad[data-home-view="list"] .vxHomePortrait').forEach(clearPitchPortraitBackdrop);
+
+    const selector = [
+      '.homeSquad:not([data-home-view="list"]) .pCard .vxHomePortrait',
+      '#manualplan .mp-pitch .mp-portrait',
+      '#planner .tpPitch .mp-pitch .mp-portrait',
+      '#rivals .rv-site-pitch .rv-pcard-top',
+      '#rivals .rv-pitch-bench .rv-pcard-top',
+      'dialog.rv-dialog .rv-pcard-top',
+      '.ml-pcard.is-xy-circle .ml-pcard-circle',
+      '.ml-pcard:not(.is-xy-circle) .ml-pcard-top',
+    ].join(', ');
+
+    document.querySelectorAll(selector).forEach((box) => {
+      const photoImg = box.querySelector('img.photo, img.mp-photo, img.rv-pcard-photo, img.ml-pcard-photo');
+      if (photoImg) {
+        photoImg.style.setProperty('background', 'transparent', 'important');
+      }
+
+      const { short, badgeUrls } = resolvePitchClub(box);
+      const bg = PITCH_CLUB_BG[short];
+      if (bg && box.dataset.vxPitchBgApplied !== short) {
+        box.style.setProperty('background', bg, 'important');
+        box.dataset.vxPitchBgApplied = short;
+      }
+
+      const photoSrc = photoImg?.getAttribute('src') || '';
+      const photoIsCrestFallback = !photoImg || photoSrc.includes('/badges/') || photoSrc.includes('/crest/') || photoSrc.includes('/api/jersey/');
+      const wmSrc = badgeUrls[0] || '';
+      let wm = box.querySelector('.vx-pitch-wm');
+
+      if (!wmSrc || photoIsCrestFallback) {
+        if (wm) wm.remove();
+        return;
+      }
+
+      if (!wm) {
+        wm = document.createElement('img');
+        wm.className = 'vx-pitch-wm';
+        wm.alt = '';
+        wm.setAttribute('aria-hidden', 'true');
+        wm.decoding = 'async';
+        wm.loading = 'lazy';
+        box.insertBefore(wm, box.firstChild);
+      }
+
+      if (wm.dataset.wmKey !== `${short}:${wmSrc}`) {
+        wm.dataset.wmKey = `${short}:${wmSrc}`;
+        wm.dataset.wmFallbacks = JSON.stringify(badgeUrls.slice(1));
+        wm.dataset.wmIdx = '0';
+        wm.onerror = function () {
+          try {
+            const list = JSON.parse(this.dataset.wmFallbacks || '[]');
+            const idx = Number(this.dataset.wmIdx || '0');
+            if (idx < list.length) {
+              this.dataset.wmIdx = String(idx + 1);
+              this.src = list[idx];
+              return;
+            }
+          } catch (_e) {}
+          this.style.display = 'none';
+        };
+        wm.style.display = '';
+        wm.src = wmSrc;
+      }
+    });
+  }
+
+  let pitchBackdropObserverInstalled = false;
+  function observePitchClubBackdrops() {
+    if (pitchBackdropObserverInstalled || !('MutationObserver' in window)) return;
+    pitchBackdropObserverInstalled = true;
+    let rafId = 0;
+    const queue = () => {
+      if (rafId) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = 0;
+        syncPitchClubBackdrops();
+      });
+    };
+    const obs = new MutationObserver((records) => {
+      for (const r of records) {
+        if (r.type === 'attributes') {
+          if (r.attributeName === 'data-home-view') { queue(); return; }
+          continue;
+        }
+        for (const n of r.addedNodes) {
+          if (n.nodeType !== 1) continue;
+          if (n.classList?.contains('vx-pitch-wm')) continue;
+          if (n.matches?.('.vxHomePortrait, .mp-portrait, .rv-pcard-top, .ml-pcard-circle, .ml-pcard-top, .pCard, .mp-person, .rv-pcard, .ml-pcard, .pitchWrap, .mp-pitch, .rv-pitch-shell, .ml-pitch, dialog.rv-dialog, dialog.ml-dialog') ||
+              n.querySelector?.('.vxHomePortrait, .mp-portrait, .rv-pcard-top, .ml-pcard-circle, .ml-pcard-top')) {
+            queue();
+            return;
+          }
+        }
+      }
+    });
+    obs.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['data-home-view'],
+    });
   }
 
   /* 16. Live Data Bootstrap */
@@ -9250,6 +9473,7 @@
       const wrappedRenderPitch = function () {
         const out = origRenderPitch.apply(this, arguments);
         ensureHomeEditorialHero();
+        syncPitchClubBackdrops();
         return out;
       };
       wrappedRenderPitch._vxHeroWrapped = true;
@@ -9260,6 +9484,8 @@
     attachMetricMotion();
     optimizeImages();
     observeUI();
+    syncPitchClubBackdrops();
+    observePitchClubBackdrops();
     scheduleBackgroundPrefetch();
     registerServiceWorker();
   }
@@ -9271,6 +9497,7 @@
       enhanceHomeOverview();
       syncLiveNetRankTone();
       if (typeof window.vxRenderStudio === 'function') window.vxRenderStudio();
+      syncPitchClubBackdrops();
       return out;
     };
     wrappedHomeRender._vxEnhanced = true;

@@ -2869,6 +2869,9 @@ function mlPitchCardHtml(p,benchLabel=''){
  const burls=p.badge_urls||[];
  const badge=burls[0]||'';
  const bfb=burls[1]||'';
+ const tShort=esc(p.team_short||'');
+ const tCode=esc(p.team_code!=null?String(p.team_code):'');
+ const bUrl=esc(badge||'');
  if(window.VX_MINILEAGUE_FIX_XY){
   const avatar=photo||badge||'';
   const afb=[...purls.slice(1),...burls].filter(Boolean).join('|');
@@ -2876,7 +2879,7 @@ function mlPitchCardHtml(p,benchLabel=''){
   const recvNum=Number(recvPts)||0;
   const ptsCls=recvNum>=6?' is-hi':recvNum>0?' is-pos':recvNum<0?' is-neg':'';
   const card='<div class="ml-pcard is-xy-circle" title="'+esc(p.name+' · '+p.opp+' · '+p.status+' · Imp '+mlSigned(p.imp_pct)+'%')+'">'+
-   '<div class="ml-pcard-cwrap"><div class="ml-pcard-circle">'+(avatar?'<img class="ml-pcard-photo" src="'+esc(avatar)+'" data-fb="'+esc(afb)+'" onerror="mlImgErr(this)" alt="'+esc(p.name)+'">':'')+'</div>'+arm+'</div>'+
+   '<div class="ml-pcard-cwrap"><div class="ml-pcard-circle" data-team-short="'+tShort+'" data-team-code="'+tCode+'" data-badge-url="'+bUrl+'">'+(avatar?'<img class="ml-pcard-photo" src="'+esc(avatar)+'" data-fb="'+esc(afb)+'" onerror="mlImgErr(this)" alt="'+esc(p.name)+'">':'')+'</div>'+arm+'</div>'+
    '<div class="ml-pcard-name">'+esc(p.name)+'</div>'+
    '<div class="ml-pcard-val'+ptsCls+'">'+mlFmtNum(recvNum)+' pts</div>'+
   '</div>';
@@ -2884,7 +2887,7 @@ function mlPitchCardHtml(p,benchLabel=''){
  }
  const valShow=(p.live_state==='playing'||p.live_state==='played')?(p.contribution+' pts'):(p.xpts!=null?(p.xpts.toFixed(1)+' xP'):(p.pts+' pts'));
  const card='<div class="ml-pcard" title="'+esc(p.name+' · '+p.opp+' · '+p.status+' · Imp '+mlSigned(p.imp_pct)+'%')+'">'+
-  '<div class="ml-pcard-top">'+(badge?'<img class="ml-pcard-badge" src="'+esc(badge)+'" data-fb="'+esc(bfb)+'" onerror="mlImgErr(this)" alt="">':'')+arm+(photo?'<img class="ml-pcard-photo" src="'+esc(photo)+'" data-fb="'+esc(pfb)+'" onerror="mlImgErr(this)" alt="'+esc(p.name)+'">':'')+'</div>'+
+  '<div class="ml-pcard-top" data-team-short="'+tShort+'" data-team-code="'+tCode+'" data-badge-url="'+bUrl+'">'+(badge?'<img class="ml-pcard-badge" src="'+esc(badge)+'" data-fb="'+esc(bfb)+'" onerror="mlImgErr(this)" alt="">':'')+arm+(photo?'<img class="ml-pcard-photo" src="'+esc(photo)+'" data-fb="'+esc(pfb)+'" onerror="mlImgErr(this)" alt="'+esc(p.name)+'">':'')+'</div>'+
   '<div class="ml-pcard-name">'+esc(p.name)+'</div>'+
   '<div class="ml-pcard-val">'+esc(valShow)+'</div>'+
   '<div class="ml-pcard-fdr vortex-fdr '+mlFdrClass(p.fdr)+'">'+esc(p.opp||'—')+'</div>'+

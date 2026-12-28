@@ -26289,3 +26289,53 @@ body:has(#players.active) #vxCommunityStrip {
     overflow: auto !important;
   }
 }
+
+/* ==========================================================================
+   PITCH PORTRAIT CLUB COLOR + TRANSPARENT LOGO WATERMARK (PITCH VIEWS ONLY)
+   ========================================================================== */
+.homeSquad:not([data-home-view="list"]) .pCard .vxHomePortrait,
+#manualplan .mp-pitch .mp-portrait,
+#planner .tpPitch .mp-pitch .mp-portrait,
+#rivals .rv-site-pitch .rv-pcard-top,
+#rivals .rv-pitch-bench .rv-pcard-top,
+dialog.rv-dialog .rv-pcard-top,
+.ml-pcard.is-xy-circle .ml-pcard-circle,
+.ml-pcard:not(.is-xy-circle) .ml-pcard-top {
+  position: relative !important;
+  overflow: hidden !important;
+}
+
+.vx-pitch-wm {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 78% !important;
+  height: 78% !important;
+  max-width: none !important;
+  max-height: none !important;
+  margin: auto !important;
+  object-fit: contain !important;
+  object-position: center !important;
+  opacity: 0.28 !important;
+  pointer-events: none !important;
+  user-select: none !important;
+  z-index: 0 !important;
+  background: transparent !important;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.25)) !important;
+}
+
+.ml-pcard.is-xy-circle .ml-pcard-circle .vx-pitch-wm {
+  width: 82% !important;
+  height: 82% !important;
+  opacity: 0.30 !important;
+}
+
+.ml-pcard.is-xy-circle .ml-pcard-circle img.ml-pcard-photo,
+.ml-pcard:not(.is-xy-circle) .ml-pcard-top img.ml-pcard-photo,
+#rivals .rv-site-pitch .rv-pcard-photo,
+#rivals .rv-pitch-bench .rv-pcard-photo,
+dialog.rv-dialog .rv-pcard-photo {
+  position: relative !important;
+  z-index: 1 !important;
+  background: transparent !important;
+}
+
