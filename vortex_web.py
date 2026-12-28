@@ -70,7 +70,7 @@ RIVALS_FIX_C_ENABLED = True
 # Set to False to revert Fix ML-A instantly without touching any other tab.
 MINILEAGUE_FIX_A_ENABLED = False
 # Fast-revert toggle for Mini-Leagues tab "Fix ML-B" (ui_upgrade/minileague-fix-b.css — Mini-Leagues only).
-# Set to False to revert Fix ML-B instantly back to ML-A without touching any other tab.
+# Set to False to revert Fix ML-B instantly without touching any other tab.
 MINILEAGUE_FIX_B_ENABLED = True
 
 def _yt_feed_five(xml, cid):
