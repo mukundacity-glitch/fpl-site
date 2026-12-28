@@ -87,6 +87,9 @@ UI_ZZ_ENABLED = True
 # Fast-revert toggle for "TASK A1" (ui_upgrade/a1-light.css — unified light mode matching reference dashboard).
 # Set to False ("Revert A1") to revert Task A1 cleanly without affecting dark mode.
 UI_A1_ENABLED = True
+# Fast-revert toggle for "TASK A2 / Fix 2" (ui_upgrade/a2-light-fixes.css — subheading hover & pop-up table header/footer contrast fixes).
+# Set to False ("revert 2") to revert Fix 2 cleanly without affecting Task A1 or dark mode.
+UI_A2_ENABLED = True
 
 def _yt_feed_five(xml, cid):
     """Keep the five newest unique uploads from the configured channel."""
@@ -832,6 +835,8 @@ function insXp(p,n){return horizonXP(p,n)}
         + f'<script>window.VX_UI_ZZ={"true" if UI_ZZ_ENABLED else "false"};</script>'
         + ('<link rel="stylesheet" href="/a1-light.css?v=1">' if UI_A1_ENABLED else '')
         + f'<script>window.VX_UI_A1={"true" if UI_A1_ENABLED else "false"};</script>'
+        + ('<link rel="stylesheet" href="/a2-light-fixes.css?v=1">' if UI_A2_ENABLED else '')
+        + f'<script>window.VX_UI_A2={"true" if UI_A2_ENABLED else "false"};</script>'
         + '<script src="/enhancements.js?v=40" defer></script>'
         '<script src="/optimize_tab.js?v=11" defer></script>'
     )
@@ -1086,6 +1091,7 @@ def app(environ, start_response):
             "/minileague-fix-xy.css": ("minileague-fix-xy.css", "text/css; charset=utf-8", "no-cache"),
             "/ui-zz.css": ("ui-zz.css", "text/css; charset=utf-8", "no-cache"),
             "/a1-light.css": ("a1-light.css", "text/css; charset=utf-8", "no-cache"),
+            "/a2-light-fixes.css": ("a2-light-fixes.css", "text/css; charset=utf-8", "no-cache"),
             "/enhancements.js": ("enhancements.js", "application/javascript; charset=utf-8", "no-cache"),
             "/optimize_tab.js": ("optimize_tab.js", "application/javascript; charset=utf-8", "no-cache"),
             "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json; charset=utf-8", "private, max-age=3600"),

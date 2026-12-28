@@ -1,0 +1,902 @@
+/* ==========================================================================
+   TASK A2 ("Fix 2") — LIGHT MODE SUBHEADING HOVER & POP-UP TABLE HEADER/FOOTER FIXES
+   Scope: Strictly light mode (html[data-theme="light"] and prefers-color-scheme: light fallback).
+   Dark mode (VORTEX_DESIGN.md) and Task A1 (ui_upgrade/a1-light.css) remain 100% intact.
+   Instant revert ("revert 2"): set UI_A2_ENABLED = False in vortex_web.py.
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   PART A: FIX SUBHEADING, SUBTAB, SUMMARY & COLUMN HEADER HOVER STATES
+   Stops white/rgba-white/dark-teal/transparent fills from hiding or graying out
+   subheading text on light backgrounds across every page and pop-up modal.
+   -------------------------------------------------------------------------- */
+
+/* A1. Rival Tracker (#rivals) — beats 7x #rivals specificity in rivals-fix-c.css */
+html[data-theme="light"] #rivals#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-sq-sort,
+html[data-theme="light"] #rivals#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-subhead-btn,
+html[data-theme="light"] #rivals#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-season-btn {
+  color: #0F1B3D !important;
+  -webkit-text-fill-color: #0F1B3D !important;
+  opacity: 1 !important;
+}
+
+html[data-theme="light"] #rivals#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-sq-sort:is(:hover, :focus-visible),
+html[data-theme="light"] #rivals#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-sq-sort.is-on,
+html[data-theme="light"] #rivals#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-sq-sort.is-on:hover {
+  background: #E8ECFC !important;
+  border-color: #1E2FD6 !important;
+  color: #1E2FD6 !important;
+  -webkit-text-fill-color: #1E2FD6 !important;
+  opacity: 1 !important;
+}
+
+html[data-theme="light"] #rivals#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-sq-sort:is(:hover, :focus-visible, .is-on) :is(span, small, b, i, svg) {
+  color: #1E2FD6 !important;
+  -webkit-text-fill-color: #1E2FD6 !important;
+  opacity: 1 !important;
+}
+
+html[data-theme="light"] #rivals#rivals#rivals#rivals#rivals#rivals#rivals#rivals :is(.rv-subhead-btn, .rv-season-btn, .rv-mgr-btn, .rv-sq-pbtn, .rv-ladder-rowbtn):is(:hover, :focus-visible) {
+  background: #E8ECFC !important;
+  color: #1E2FD6 !important;
+  -webkit-text-fill-color: #1E2FD6 !important;
+  opacity: 1 !important;
+  text-decoration: underline !important;
+}
+
+html[data-theme="light"] #rivals#rivals#rivals#rivals#rivals#rivals#rivals#rivals :is(.rv-subhead-btn, .rv-season-btn):is(:hover, :focus-visible) :is(small, span, b) {
+  color: #1E2FD6 !important;
+  -webkit-text-fill-color: #1E2FD6 !important;
+  opacity: 1 !important;
+}
+
+html[data-theme="light"] #rivals#rivals#rivals#rivals#rivals#rivals#rivals#rivals :is(.rv-head, .rv-fc-banner, .rv-section-head, .rv-vs-head):hover {
+  background: #F1F4FC !important;
+  color: #0F1B3D !important;
+  -webkit-text-fill-color: #0F1B3D !important;
+  opacity: 1 !important;
+}
+
+html[data-theme="light"] #rivals#rivals#rivals#rivals#rivals#rivals#rivals#rivals :is(.rv-head, .rv-fc-banner, .rv-section-head, .rv-vs-head):hover :is(h2, h3, h4, strong, b, span, small) {
+  color: #0F1B3D !important;
+  -webkit-text-fill-color: #0F1B3D !important;
+  opacity: 1 !important;
+}
+
+html[data-theme="light"] #rivals#rivals#rivals#rivals#rivals#rivals#rivals#rivals :is(.rv-watch-table, .rv-squad-table, .rv-ladder-table, .rv-fc-tbl) thead th:hover {
+  background: #E8ECFC !important;
+  color: #1E2FD6 !important;
+  -webkit-text-fill-color: #1E2FD6 !important;
+  opacity: 1 !important;
+}
+
+/* A2. Mini-Leagues (#minileague) — beats minileague-fix-at/b/xy.css */
+html[data-theme="light"] #minileague#minileague#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlat .ml-mlb-subtab {
+  background: transparent !important;
+  color: #475579 !important;
+  -webkit-text-fill-color: #475579 !important;
+  opacity: 1 !important;
+}
+
+html[data-theme="light"] #minileague#minileague#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlat .ml-mlb-subtab:not(.is-on):is(:hover, :focus-visible) {
+  background: #E8ECFC !important;
+  color: #1E2FD6 !important;
+  -webkit-text-fill-color: #1E2FD6 !important;
+  border-color: #1E2FD6 !important;
+  opacity: 1 !important;
+}
+
+html[data-theme="light"] #minileague#minileague#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlat .ml-mlb-subtab.is-on,
+html[data-theme="light"] #minileague#minileague#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlat .ml-mlb-subtab.is-on:hover {
+  background: #1E2FD6 !important;
+  color: #FFFFFF !important;
+  -webkit-text-fill-color: #FFFFFF !important;
+  border-color: #1E2FD6 !important;
+  opacity: 1 !important;
+}
+
+html[data-theme="light"] #minileague#minileague#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlat .ml-mlb-subtab.is-on[data-dock="threat"],
+html[data-theme="light"] #minileague#minileague#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlat .ml-mlb-subtab.is-on[data-dock="threat"]:hover {
+  background: #B51445 !important;
+  color: #FFFFFF !important;
+  -webkit-text-fill-color: #FFFFFF !important;
+  border-color: #B51445 !important;
+}
+
+html[data-theme="light"] #minileague#minileague#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlat .ml-mlb-subtab.is-on[data-dock="suggest"],
+html[data-theme="light"] #minileague#minileague#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlat .ml-mlb-subtab.is-on[data-dock="suggest"]:hover {
+  background: #096B2B !important;
+  color: #FFFFFF !important;
+  -webkit-text-fill-color: #FFFFFF !important;
+  border-color: #096B2B !important;
+}
+
+html[data-theme="light"] #minileague#minileague#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlb .ml-st-circ:is(:hover, :focus-visible),
+html[data-theme="light"] #minileague#minileague#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlxy .ml-st-num-btn:is(:hover, :focus-visible) {
+  background: #E8ECFC !important;
+  border-color: #1E2FD6 !important;
+  color: #1E2FD6 !important;
+  -webkit-text-fill-color: #1E2FD6 !important;
+  opacity: 1 !important;
+}
+
+html[data-theme="light"] #minileague#minileague#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlxy .ml-st-num-btn.is-live:is(:hover, :focus-visible) {
+  background: #E3F6E8 !important;
+  border-color: #096B2B !important;
+  color: #096B2B !important;
+  -webkit-text-fill-color: #096B2B !important;
+}
+
+html[data-theme="light"] #minileague#minileague#minileague#minileague#minileague#minileague#minileague :is(.ml-panel.ml-landing .ml-league-btn, thead th, thead th button):is(:hover, :focus-visible) {
+  background: #E8ECFC !important;
+  color: #1E2FD6 !important;
+  -webkit-text-fill-color: #1E2FD6 !important;
+  opacity: 1 !important;
+}
+
+html[data-theme="light"] #minileague#minileague#minileague#minileague#minileague#minileague#minileague :is(.ml-card-head, .ml-head, .ml-ws-head, .ml-feed-head):hover,
+html[data-theme="light"] #minileague#minileague#minileague#minileague#minileague#minileague#minileague :is(.ml-card-head, .ml-head, .ml-ws-head, .ml-feed-head):hover :is(h2, h3, h4, strong, b, span, small) {
+  color: #0F1B3D !important;
+  -webkit-text-fill-color: #0F1B3D !important;
+  opacity: 1 !important;
+}
+
+/* A3. Fixtures (#fixtureinsights) — beats fixtures-fix-4.css */
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights :is(.rolling-grid, .date-grid) thead th:hover,
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights :is(.rolling-grid, .date-grid) thead th button[data-sort]:is(:hover, :focus-visible) {
+  background: #E8ECFC !important;
+  color: #1E2FD6 !important;
+  -webkit-text-fill-color: #1E2FD6 !important;
+  opacity: 1 !important;
+}
+
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights :is(.rolling-grid, .date-grid) thead th:hover :is(button, small, span, b),
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights :is(.rolling-grid, .date-grid) thead th button[data-sort]:is(:hover, :focus-visible) :is(small, span, b) {
+  color: #1E2FD6 !important;
+  -webkit-text-fill-color: #1E2FD6 !important;
+  opacity: 1 !important;
+}
+
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights :is(#vxInsightsModeBar .vx-ins-modebtn, #homeTop .vxMetricCarousel .vxInsightMetricTabs button):not([aria-pressed="true"]):not(.is-active):is(:hover, :focus-visible) {
+  background: #E8ECFC !important;
+  border-color: #1E2FD6 !important;
+  color: #1E2FD6 !important;
+  -webkit-text-fill-color: #1E2FD6 !important;
+  opacity: 1 !important;
+}
+
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights .vxDashPanelHead:hover,
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights .vxDashPanelHead:hover :is(h2, h3, h4, span, small, b) {
+  color: #0F1B3D !important;
+  -webkit-text-fill-color: #0F1B3D !important;
+  opacity: 1 !important;
+}
+
+/* A4. Plan (#manualplan) — beats plan-fix-5.css */
+html[data-theme="light"] #manualplan#manualplan#manualplan#manualplan#manualplan :is(
+  .vx-mp-table thead th:hover,
+  .vx-mp-table thead th.vx-sorted,
+  .vx-mp-table thead th.vx-sorted:hover,
+  .mp-market-wrap thead th:hover,
+  .mp-fixturewrap thead th:hover,
+  .vx-mp-table thead th :is(.vx-sort, .vx-sort-fx, button):is(:hover, :focus-visible)
+) {
+  background: #E8ECFC !important;
+  color: #1E2FD6 !important;
+  -webkit-text-fill-color: #1E2FD6 !important;
+  opacity: 1 !important;
+}
+
+html[data-theme="light"] #manualplan#manualplan#manualplan#manualplan#manualplan :is(
+  .vx-mp-table thead th:hover,
+  .vx-mp-table thead th.vx-sorted,
+  .vx-mp-table thead th.vx-sorted:hover,
+  .mp-market-wrap thead th:hover,
+  .mp-fixturewrap thead th:hover
+) :is(button, .vx-sort, .vx-sort-fx, .vx-sort-arrow, .vx-fx-arrow, span, small, b) {
+  color: #1E2FD6 !important;
+  -webkit-text-fill-color: #1E2FD6 !important;
+  opacity: 1 !important;
+}
+
+html[data-theme="light"] #manualplan#manualplan#manualplan#manualplan#manualplan :is(.vx-mp-toptab, .vx-mp-tabbtn, .vx-mp-bandbtn):not(.is-on):is(:hover, :focus-visible) {
+  background: #E8ECFC !important;
+  color: #1E2FD6 !important;
+  -webkit-text-fill-color: #1E2FD6 !important;
+  opacity: 1 !important;
+}
+
+html[data-theme="light"] #manualplan#manualplan#manualplan#manualplan#manualplan :is(.vx-mp-pw-cardhead, .vx-mp-av-cardhead, .mp-sectionbar, .mp-head):hover,
+html[data-theme="light"] #manualplan#manualplan#manualplan#manualplan#manualplan :is(.vx-mp-pw-cardhead, .vx-mp-av-cardhead, .mp-sectionbar, .mp-head):hover :is(h2, h3, h4, span:not(.vx-mp-pw-sumpill):not(.vx-mp-av-pill), small) {
+  color: #0F1B3D !important;
+  -webkit-text-fill-color: #0F1B3D !important;
+  opacity: 1 !important;
+}
+
+/* A5. Home (#pitch) & Matrix (#teamMatrix) */
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch #teamMatrix thead th.gwSortHead:is(:hover, :active, :focus-visible) {
+  background: #E8ECFC !important;
+  border-color: #1E2FD6 !important;
+  color: #1E2FD6 !important;
+  -webkit-text-fill-color: #1E2FD6 !important;
+  opacity: 1 !important;
+}
+
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch #teamMatrix thead th.gwSortHead:is(:hover, :active, :focus-visible) :is(.sortMark, small, span, b) {
+  color: #1E2FD6 !important;
+  -webkit-text-fill-color: #1E2FD6 !important;
+  opacity: 1 !important;
+}
+
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch #teamMatrix thead th.gwSortHead.activeSort,
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch #teamMatrix thead th.gwSortHead.activeSort:hover {
+  background: #1E2FD6 !important;
+  color: #FFFFFF !important;
+  -webkit-text-fill-color: #FFFFFF !important;
+  box-shadow: inset 0 -2px 0 #096B2B !important;
+}
+
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch #teamMatrix thead th.gwSortHead.activeSort :is(.sortMark, small, span, b) {
+  color: #FFFFFF !important;
+  -webkit-text-fill-color: #FFFFFF !important;
+}
+
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch :is(.trHead button, .vxHomeTable thead th, .vxHomeMarket .vxMarketTeams thead th, .insTbl thead th):is(:hover, :focus-visible),
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch :is(.vxInsightsMatrix summary):is(:hover, :focus-visible) {
+  background: #E8ECFC !important;
+  color: #1E2FD6 !important;
+  -webkit-text-fill-color: #1E2FD6 !important;
+  opacity: 1 !important;
+}
+
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch :is(.hpHead, .sectionHead, .vxDashPanelHead, .trHead, .vxHomeMarket caption):hover,
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch :is(.hpHead, .sectionHead, .vxDashPanelHead):hover :is(h2, h3, h4, span, small, b) {
+  color: #0F1B3D !important;
+  -webkit-text-fill-color: #0F1B3D !important;
+  opacity: 1 !important;
+}
+
+/* A6. Players, Availability & Price Watch (#players, #ownership, #prices, #injuries) */
+html[data-theme="light"] :is(#players, #ownership, #prices, #injuries) :is(
+  .vx-ins-modebtn-seg:not(.is-active),
+  .vx-ins-modebtn,
+  .vx-ins-filterbtn,
+  .vx-ins-sortbtn,
+  .vx-table thead th,
+  .vx-table thead th button,
+  .vx-compact-tbl thead th,
+  #vxForecastPanel .vx-fc-sortbtn,
+  .vx-fc-table thead th
+):is(:hover, :focus-visible) {
+  background: #E8ECFC !important;
+  border-color: #1E2FD6 !important;
+  color: #1E2FD6 !important;
+  -webkit-text-fill-color: #1E2FD6 !important;
+  opacity: 1 !important;
+}
+
+html[data-theme="light"] :is(#players, #ownership, #prices, #injuries) :is(
+  .vx-ins-sortbtn,
+  .vx-table thead th,
+  .vx-table thead th button,
+  #vxForecastPanel .vx-fc-sortbtn
+):is(:hover, :focus-visible) :is(span, small, b, svg) {
+  color: #1E2FD6 !important;
+  -webkit-text-fill-color: #1E2FD6 !important;
+  opacity: 1 !important;
+}
+
+html[data-theme="light"] :is(#players, #ownership, #prices, #injuries) :is(.vx-compact-head, .vx-pr-halfHead, .vx-heading):hover,
+html[data-theme="light"] :is(#players, #ownership, #prices, #injuries) :is(.vx-compact-head, .vx-pr-halfHead, .vx-heading):hover :is(h2, h3, h4, span, small) {
+  color: #0F1B3D !important;
+  -webkit-text-fill-color: #0F1B3D !important;
+  opacity: 1 !important;
+}
+
+/* A7. Optimize (#planner) */
+html[data-theme="light"] #planner :is(.tp-thbtn, .tp-rk-tblhead th, .tp-pr-tbl thead th):is(:hover, :focus-visible),
+html[data-theme="light"] #planner .tp-thbtn.is-sorted,
+html[data-theme="light"] #planner .tp-thbtn.is-sorted:hover {
+  color: #1E2FD6 !important;
+  -webkit-text-fill-color: #1E2FD6 !important;
+  opacity: 1 !important;
+}
+
+html[data-theme="light"] #planner .tp-subtabs-inline button:not(.active):is(:hover, :focus-visible) {
+  background: #E8ECFC !important;
+  color: #1E2FD6 !important;
+  -webkit-text-fill-color: #1E2FD6 !important;
+  opacity: 1 !important;
+}
+
+html[data-theme="light"] #planner .tp-subtabs-inline button.active,
+html[data-theme="light"] #planner .tp-subtabs-inline button.active:hover {
+  background: #1E2FD6 !important;
+  color: #FFFFFF !important;
+  -webkit-text-fill-color: #FFFFFF !important;
+}
+
+html[data-theme="light"] #planner :is(.tp-rk-colhead, .tp-pr-head, .tp90PanelHead, .tp-card > h3, .tp90ControlTitle, .tp90Paths, .tp90Market):hover,
+html[data-theme="light"] #planner :is(.tp-rk-colhead, .tp-pr-head, .tp90PanelHead, .tp90ControlTitle, .tp90Paths, .tp90Market):hover :is(h2, h3, h4, span, small) {
+  color: #0F1B3D !important;
+  -webkit-text-fill-color: #0F1B3D !important;
+  opacity: 1 !important;
+}
+
+/* A8. Universal Light-Mode Subheading, Section Bar & Table Header Hover Guard */
+html[data-theme="light"] :is(.page, dialog, [role="dialog"], .vx-umodal-card, #modal, #mpProfile) :is(
+  h1, h2, h3, h4, h5, caption, summary,
+  .sectionHead, .hpHead, .mp-sectionbar, .trHead, .vx-pr-halfHead, .vx-compact-head,
+  thead th, thead th button, thead th a
+):not(.fdr):not([class*="fdr" i]):not(.matrixCell):not(.vortex-fdr):not(.primary):not(.on):not(.active):not(.vx-on):not(.is-on):not(.is-active):not(.red):not(.activeSort):hover {
+  color: #0F1B3D !important;
+  -webkit-text-fill-color: #0F1B3D !important;
+  opacity: 1 !important;
+}
+
+html[data-theme="light"] :is(.page, dialog, [role="dialog"], .vx-umodal-card, #modal, #mpProfile) :is(
+  thead th button, thead th a, thead th [data-sort], summary
+):not(.primary):not(.on):not(.active):not(.is-on):hover {
+  color: #1E2FD6 !important;
+  -webkit-text-fill-color: #1E2FD6 !important;
+  opacity: 1 !important;
+}
+
+/* --------------------------------------------------------------------------
+   PART B: FIX WHITE / UNREADABLE HEADER & FOOTER TEXT IN POP-UP TABLES & MODALS
+   -------------------------------------------------------------------------- */
+
+/* B1. Mini-League Pop-Up Dialogs (dialog.ml-dialog) */
+html[data-theme="light"] dialog.ml-dialog {
+  background: #FFFFFF !important;
+  color: #0F1B3D !important;
+  border-color: #D5DCF0 !important;
+}
+
+html[data-theme="light"] dialog.ml-dialog .ml-dlg-head {
+  background: #F1F4FC !important;
+  color: #0F1B3D !important;
+  -webkit-text-fill-color: #0F1B3D !important;
+  border-bottom: 1px solid #D5DCF0 !important;
+  box-shadow: inset 3px 0 0 #1E2FD6 !important;
+}
+
+html[data-theme="light"] dialog.ml-dialog .ml-dlg-title {
+  background: transparent !important;
+  border: 0 !important;
+  color: #0F1B3D !important;
+  -webkit-text-fill-color: #0F1B3D !important;
+}
+
+html[data-theme="light"] dialog.ml-dialog .ml-dlg-close {
+  background: #FFFFFF !important;
+  border: 1px solid #7A89B4 !important;
+  color: #0F1B3D !important;
+  -webkit-text-fill-color: #0F1B3D !important;
+}
+
+html[data-theme="light"] dialog.ml-dialog .ml-dlg-close:is(:hover, :focus-visible) {
+  background: #B51445 !important;
+  border-color: #B51445 !important;
+  color: #FFFFFF !important;
+  -webkit-text-fill-color: #FFFFFF !important;
+}
+
+html[data-theme="light"] dialog.ml-dialog .ml-dlg-ok {
+  background: #1E2FD6 !important;
+  border: 1px solid #1E2FD6 !important;
+  color: #FFFFFF !important;
+  -webkit-text-fill-color: #FFFFFF !important;
+}
+
+html[data-theme="light"] dialog.ml-dialog .ml-dlg-ok:is(:hover, :focus-visible) {
+  background: #1725AD !important;
+  border-color: #1725AD !important;
+  color: #FFFFFF !important;
+  -webkit-text-fill-color: #FFFFFF !important;
+  filter: none !important;
+}
+
+html[data-theme="light"] dialog.ml-dialog :is(thead th, .ml-hist-tbl thead th, .ml-tr-tbl thead th, .ml-gh-tbl thead th) {
+  background: #F4F6FC !important;
+  color: #0F1B3D !important;
+  -webkit-text-fill-color: #0F1B3D !important;
+  border-bottom: 1px solid #D5DCF0 !important;
+}
+
+html[data-theme="light"] dialog.ml-dialog :is(tfoot th, tfoot td) {
+  background: #F4F6FC !important;
+  color: #0F1B3D !important;
+  -webkit-text-fill-color: #0F1B3D !important;
+  border-top: 1px solid #D5DCF0 !important;
+}
+
+html[data-theme="light"] dialog.ml-dialog .ml-tr-foot {
+  color: #0F1B3D !important;
+  -webkit-text-fill-color: #0F1B3D !important;
+}
+
+html[data-theme="light"] dialog.ml-dialog .ml-tr-foot .ml-tr-diff.is-pos {
+  color: #096B2B !important;
+  -webkit-text-fill-color: #096B2B !important;
+}
+
+html[data-theme="light"] dialog.ml-dialog .ml-tr-foot .ml-tr-diff.is-neg {
+  color: #B51445 !important;
+  -webkit-text-fill-color: #B51445 !important;
+}
+
+html[data-theme="light"] dialog.ml-dialog .ml-tr-banner {
+  background: #F1F4FC !important;
+  border-color: #D5DCF0 !important;
+  color: #0F1B3D !important;
+}
+
+html[data-theme="light"] dialog.ml-dialog .ml-tr-banner-sub,
+html[data-theme="light"] dialog.ml-dialog .ml-dlg-meta .ml-mk {
+  color: #475579 !important;
+  -webkit-text-fill-color: #475579 !important;
+}
+
+/* B2. Home Matrix Team Intelligence Pop-Up (#vxTeamDialog) */
+html[data-theme="light"] #vxTeamDialog,
+html[data-theme="light"] #vxTeamDialog .vxTeamDetail {
+  background: #FFFFFF !important;
+  color: #0F1B3D !important;
+  border-color: #D5DCF0 !important;
+}
+
+html[data-theme="light"] #vxTeamDialog .vxDialogHead {
+  background: #F1F4FC !important;
+  padding: 12px 16px !important;
+  margin: -18px -18px 14px -18px !important;
+  border-bottom: 1px solid #D5DCF0 !important;
+  box-shadow: inset 3px 0 0 #1E2FD6 !important;
+}
+
+html[data-theme="light"] #vxTeamDialog .vxDialogHead h2 {
+  color: #0F1B3D !important;
+  -webkit-text-fill-color: #0F1B3D !important;
+}
+
+html[data-theme="light"] #vxTeamDialog .vxDialogHead small {
+  color: #1E2FD6 !important;
+  -webkit-text-fill-color: #1E2FD6 !important;
+}
+
+html[data-theme="light"] #vxTeamDialog .vxTeamClose {
+  background: #FFFFFF !important;
+  border: 1px solid #7A89B4 !important;
+  color: #0F1B3D !important;
+  -webkit-text-fill-color: #0F1B3D !important;
+}
+
+html[data-theme="light"] #vxTeamDialog .vxTeamClose:is(:hover, :focus-visible) {
+  background: #B51445 !important;
+  border-color: #B51445 !important;
+  color: #FFFFFF !important;
+  -webkit-text-fill-color: #FFFFFF !important;
+}
+
+html[data-theme="light"] #vxTeamDialog .vxMetricCard {
+  background: #F4F6FC !important;
+  border: 1px solid #D5DCF0 !important;
+  color: #0F1B3D !important;
+}
+
+html[data-theme="light"] #vxTeamDialog .vxMetricCard.on {
+  background: #E8ECFC !important;
+  border-color: #1E2FD6 !important;
+}
+
+html[data-theme="light"] #vxTeamDialog .vxMetricCard small {
+  color: #475579 !important;
+}
+
+html[data-theme="light"] #vxTeamDialog .vxMetricCard strong {
+  color: #1E2FD6 !important;
+}
+
+html[data-theme="light"] #vxTeamDialog .vxChartLabel,
+html[data-theme="light"] #vxTeamDialog .vxForecastBar :is(b, small) {
+  color: #0F1B3D !important;
+}
+
+html[data-theme="light"] #vxTeamDialog .vxChartLabel span {
+  color: #475579 !important;
+}
+
+html[data-theme="light"] #vxTeamDialog .vxForecastTrack {
+  border-bottom-color: #7A89B4 !important;
+  background: repeating-linear-gradient(to top, rgba(15, 27, 61, 0.08) 0 1px, transparent 1px 25%) !important;
+}
+
+html[data-theme="light"] #vxTeamDialog .vxTeamData :is(thead th, tfoot th, tfoot td) {
+  background: #F4F6FC !important;
+  color: #0F1B3D !important;
+  -webkit-text-fill-color: #0F1B3D !important;
+  border-color: #D5DCF0 !important;
+}
+
+html[data-theme="light"] #vxTeamDialog .vxTeamData tbody td {
+  color: #0F1B3D !important;
+  border-bottom-color: #D5DCF0 !important;
+}
+
+html[data-theme="light"] #vxTeamDialog p,
+html[data-theme="light"] #vxTeamDialog .vxTeamLoading {
+  color: #475579 !important;
+  -webkit-text-fill-color: #475579 !important;
+}
+
+/* B3. Legacy / Transfer / Lineup Modal (#modal & .sheet) */
+html[data-theme="light"] #modal {
+  background: rgba(15, 27, 61, 0.45) !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+html[data-theme="light"] #modal .sheet {
+  background: #FFFFFF !important;
+  color: #0F1B3D !important;
+  border: 1px solid #D5DCF0 !important;
+}
+
+html[data-theme="light"] #modal .candHead {
+  background: #F1F4FC !important;
+  color: #0F1B3D !important;
+  border-bottom: 1px solid #D5DCF0 !important;
+  padding: 6px 8px 8px !important;
+}
+
+html[data-theme="light"] #modal :is(.sheetTitle, .candName, .detailStat b) {
+  color: #0F1B3D !important;
+  -webkit-text-fill-color: #0F1B3D !important;
+}
+
+html[data-theme="light"] #modal :is(.sheetSub, .candMeta, .detailStat span) {
+  color: #475579 !important;
+}
+
+html[data-theme="light"] #modal :is(.candRow, .subRow, .detailStat) {
+  background: #F4F6FC !important;
+  border-color: #D5DCF0 !important;
+  color: #0F1B3D !important;
+}
+
+html[data-theme="light"] #modal table :is(thead th, tfoot th, tfoot td) {
+  background: #F4F6FC !important;
+  color: #0F1B3D !important;
+  -webkit-text-fill-color: #0F1B3D !important;
+  border-color: #D5DCF0 !important;
+}
+
+/* B4. Plan Compare Drafts Dialog (#mpCompareDialog) */
+html[data-theme="light"] #mpCompareDialog .mp-cmp-head {
+  background: #F1F4FC !important;
+  color: #0F1B3D !important;
+  padding: 12px 16px !important;
+  margin: -20px -22px 14px -22px !important;
+  border-bottom: 1px solid #D5DCF0 !important;
+  box-shadow: inset 3px 0 0 #1E2FD6 !important;
+}
+
+html[data-theme="light"] #mpCompareDialog .mp-cmp-head h3 {
+  color: #0F1B3D !important;
+  -webkit-text-fill-color: #0F1B3D !important;
+}
+
+html[data-theme="light"] #mpCompareDialog :is(.mp-cmp-sub, .mp-cmp-meta, .mp-cmp-cell-sub) {
+  color: #475579 !important;
+}
+
+html[data-theme="light"] #mpCompareDialog .mp-cmp-card {
+  background: #F4F6FC !important;
+  border-color: #D5DCF0 !important;
+  color: #0F1B3D !important;
+}
+
+html[data-theme="light"] #mpCompareDialog .mp-cmp-badge.best {
+  background: #E3F6E8 !important;
+  color: #096B2B !important;
+  border-color: #8AD7A4 !important;
+}
+
+html[data-theme="light"] #mpCompareDialog .mp-cmp-badge.active {
+  background: #E8ECFC !important;
+  color: #1E2FD6 !important;
+  border-color: #B9C5F5 !important;
+}
+
+html[data-theme="light"] #mpCompareDialog :is(.mp-cmp-delta.up, .mp-cmp-diff .in) {
+  color: #096B2B !important;
+}
+
+html[data-theme="light"] #mpCompareDialog :is(.mp-cmp-delta.dn, .mp-cmp-diff .out) {
+  color: #B51445 !important;
+}
+
+html[data-theme="light"] #mpCompareDialog .mp-cmp-table :is(thead th, tfoot th, tfoot td) {
+  background: #F4F6FC !important;
+  color: #0F1B3D !important;
+  -webkit-text-fill-color: #0F1B3D !important;
+  border-color: #D5DCF0 !important;
+}
+
+html[data-theme="light"] #mpCompareDialog .mp-cmp-table tbody td {
+  color: #0F1B3D !important;
+  border-color: #D5DCF0 !important;
+}
+
+/* B5. Player Profile Modal (#mpProfile) & Unified Modal (.vx-umodal-card / .vx-prof-*) */
+html[data-theme="light"] #mpProfile {
+  background: rgba(15, 27, 61, 0.50) !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+html[data-theme="light"] #mpProfile .mp-profileinner {
+  background: #FFFFFF !important;
+  color: #0F1B3D !important;
+  border: 1px solid #D5DCF0 !important;
+}
+
+html[data-theme="light"] #mpProfile .mp-profhero {
+  background: #F1F4FC !important;
+  color: #0F1B3D !important;
+  border-bottom: 1px solid #D5DCF0 !important;
+}
+
+html[data-theme="light"] #mpProfile .mp-profhero :is(h2, p) {
+  color: #0F1B3D !important;
+  -webkit-text-fill-color: #0F1B3D !important;
+}
+
+html[data-theme="light"] #mpProfile .mp-profhero small {
+  color: #475579 !important;
+  -webkit-text-fill-color: #475579 !important;
+}
+
+html[data-theme="light"] #mpProfile .mp-profbuttons b {
+  background: #E8ECFC !important;
+  color: #1E2FD6 !important;
+  border: 1px solid #B9C5F5 !important;
+}
+
+html[data-theme="light"] #mpProfile .mp-profvisual .mp-proflogo {
+  background: #0F1B3D !important;
+  border-radius: 6px !important;
+  padding: 3px 7px !important;
+}
+
+html[data-theme="light"] #mpProfile .mp-profileclose {
+  background: #FFFFFF !important;
+  border: 1px solid #7A89B4 !important;
+  color: #0F1B3D !important;
+  -webkit-text-fill-color: #0F1B3D !important;
+}
+
+html[data-theme="light"] #mpProfile .mp-profileclose:is(:hover, :focus-visible) {
+  background: #B51445 !important;
+  border-color: #B51445 !important;
+  color: #FFFFFF !important;
+  -webkit-text-fill-color: #FFFFFF !important;
+}
+
+html[data-theme="light"] #mpProfile :is(.mp-table thead th, .mp-table tfoot th, .mp-table tfoot td, .mp-stathead) {
+  background: #F4F6FC !important;
+  color: #0F1B3D !important;
+  -webkit-text-fill-color: #0F1B3D !important;
+  border-color: #D5DCF0 !important;
+}
+
+html[data-theme="light"] .vx-umodal-card :is(.vx-umodal-head, .vx-umodal-foot) {
+  background: #F1F4FC !important;
+  color: #0F1B3D !important;
+  border-color: #D5DCF0 !important;
+}
+
+html[data-theme="light"] .vx-umodal-card .vx-umodal-title {
+  color: #0F1B3D !important;
+  -webkit-text-fill-color: #0F1B3D !important;
+}
+
+html[data-theme="light"] .vx-umodal-card :is(thead th, tfoot th, tfoot td, .vx-prof-tbl th) {
+  background: #F4F6FC !important;
+  color: #0F1B3D !important;
+  -webkit-text-fill-color: #0F1B3D !important;
+  border-color: #D5DCF0 !important;
+}
+
+html[data-theme="light"] .vx-umodal-card .vx-prof-hero-sub {
+  color: #475579 !important;
+}
+
+html[data-theme="light"] .vx-umodal-card .vx-prof-hero-pill {
+  background: #FFFFFF !important;
+  border-color: #D5DCF0 !important;
+  color: #0F1B3D !important;
+}
+
+html[data-theme="light"] .vx-umodal-card :is(.vx-prof-footer, .vx-prof-footer a) {
+  color: #475579 !important;
+  border-top-color: #D5DCF0 !important;
+}
+
+html[data-theme="light"] .vx-umodal-card .vx-prof-footer a:hover {
+  color: #1E2FD6 !important;
+}
+
+/* B6. Rival Tracker Pop-Up Dialogs (dialog.rv-dialog, #rvSeasonDlg, #rvTrDlg) */
+html[data-theme="light"] dialog.rv-dialog {
+  background: #FFFFFF !important;
+  color: #0F1B3D !important;
+  border-color: #D5DCF0 !important;
+}
+
+html[data-theme="light"] dialog.rv-dialog .rv-dialog-head {
+  background: #F1F4FC !important;
+  color: #0F1B3D !important;
+  padding: 10px 12px !important;
+  border-bottom: 1px solid #D5DCF0 !important;
+  box-shadow: inset 3px 0 0 #1E2FD6 !important;
+}
+
+html[data-theme="light"] dialog.rv-dialog .rv-dialog-head h3 {
+  color: #0F1B3D !important;
+  -webkit-text-fill-color: #0F1B3D !important;
+}
+
+html[data-theme="light"] dialog.rv-dialog .rv-dialog-close {
+  background: #FFFFFF !important;
+  border: 1px solid #7A89B4 !important;
+  color: #0F1B3D !important;
+  -webkit-text-fill-color: #0F1B3D !important;
+}
+
+html[data-theme="light"] dialog.rv-dialog .rv-dialog-close:is(:hover, :focus-visible) {
+  background: #B51445 !important;
+  border-color: #B51445 !important;
+  color: #FFFFFF !important;
+  -webkit-text-fill-color: #FFFFFF !important;
+}
+
+html[data-theme="light"] #rvSeasonDlg .rv-season-head,
+html[data-theme="light"] #rvTrDlg .rv-tr-dlg-head {
+  background: #F1F4FC !important;
+  border-bottom: 1px solid #D5DCF0 !important;
+  box-shadow: inset 3px 0 0 #1E2FD6 !important;
+}
+
+html[data-theme="light"] #rvSeasonDlg .rv-season-head-txt strong,
+html[data-theme="light"] #rvTrDlg .rv-tr-dlg-head-txt strong {
+  background: none !important;
+  color: #0F1B3D !important;
+  -webkit-text-fill-color: #0F1B3D !important;
+}
+
+html[data-theme="light"] #rvSeasonDlg .rv-season-head-txt small,
+html[data-theme="light"] #rvTrDlg .rv-tr-dlg-head-txt small {
+  color: #475579 !important;
+  -webkit-text-fill-color: #475579 !important;
+}
+
+html[data-theme="light"] dialog.rv-dialog :is(thead th, tfoot th, tfoot td, .rv-modal-table thead th, .rv-season-tbl thead th) {
+  background: #F4F6FC !important;
+  color: #0F1B3D !important;
+  -webkit-text-fill-color: #0F1B3D !important;
+  border-color: #D5DCF0 !important;
+}
+
+html[data-theme="light"] #rvTrDlg .rv-tr-dlg-tbl thead th {
+  background: #F4F6FC !important;
+  border-bottom-color: #D5DCF0 !important;
+}
+
+html[data-theme="light"] #rvTrDlg .rv-tr-dlg-tbl thead th:first-child {
+  color: #0F1B3D !important;
+  -webkit-text-fill-color: #0F1B3D !important;
+}
+
+html[data-theme="light"] #rvTrDlg .rv-tr-dlg-tbl thead th:nth-child(2) {
+  color: #B51445 !important;
+  -webkit-text-fill-color: #B51445 !important;
+}
+
+html[data-theme="light"] #rvTrDlg .rv-tr-dlg-tbl thead th:nth-child(3) {
+  color: #096B2B !important;
+  -webkit-text-fill-color: #096B2B !important;
+}
+
+html[data-theme="light"] dialog.rv-dialog :is(.rv-cmp-fc, .rv-season-empty, .rv-tr-dlg-empty) {
+  background: #F4F6FC !important;
+  color: #475579 !important;
+  -webkit-text-fill-color: #475579 !important;
+  border-color: #D5DCF0 !important;
+}
+
+html[data-theme="light"] dialog.rv-dialog .rv-cmp-fc :is(strong, b) {
+  color: #0F1B3D !important;
+  -webkit-text-fill-color: #0F1B3D !important;
+}
+
+/* B7. Optimize Pop-Up Modals (#planner .tp-modal-card, .tp-chips-popover) */
+html[data-theme="light"] #planner .tp-modal-head,
+html[data-theme="light"] #planner .tp-modal-foot {
+  background: #F1F4FC !important;
+  color: #0F1B3D !important;
+  border-color: #D5DCF0 !important;
+  padding: 8px 10px !important;
+  border-radius: 8px !important;
+}
+
+html[data-theme="light"] #planner :is(.tp-modal-card, .tp-chips-popover) :is(h2, h3, h4, thead th, tfoot th, tfoot td) {
+  color: #0F1B3D !important;
+  -webkit-text-fill-color: #0F1B3D !important;
+}
+
+html[data-theme="light"] #planner :is(.tp-modal-card, .tp-chips-popover) :is(thead th, tfoot th, tfoot td) {
+  background: #F4F6FC !important;
+  border-color: #D5DCF0 !important;
+}
+
+/* B8. Universal Pop-Up Table Header & Footer Safety Net (preserves pitch & FDR cells) */
+html[data-theme="light"] :is(dialog, [role="dialog"], .modal .sheet, .vx-umodal-card) table:not(.ml-pitch *):not(.rv-pitch *) :is(thead th, tfoot th, tfoot td):not(.fdr):not([class*="fdr" i]):not(.matrixCell):not(.vortex-fdr):not(.rv-tr-dlg-tbl th:nth-child(2)):not(.rv-tr-dlg-tbl th:nth-child(3)) {
+  background: #F4F6FC !important;
+  color: #0F1B3D !important;
+  -webkit-text-fill-color: #0F1B3D !important;
+  border-color: #D5DCF0 !important;
+}
+
+/* --------------------------------------------------------------------------
+   PART C: OS PREFERS-COLOR-SCHEME: LIGHT FALLBACK (before JS setTheme)
+   Ensures zero light-mode flicker or missed rules when data-theme is unset.
+   -------------------------------------------------------------------------- */
+@media (prefers-color-scheme: light) {
+  html:not([data-theme="dark"]) #rivals#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-sq-sort:is(:hover, :focus-visible),
+  html:not([data-theme="dark"]) #rivals#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-sq-sort.is-on,
+  html:not([data-theme="dark"]) #minileague#minileague#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlat .ml-mlb-subtab:not(.is-on):is(:hover, :focus-visible),
+  html:not([data-theme="dark"]) #minileague#minileague#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlb .ml-st-circ:is(:hover, :focus-visible),
+  html:not([data-theme="dark"]) #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights :is(.rolling-grid, .date-grid) thead th:hover,
+  html:not([data-theme="dark"]) #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights :is(.rolling-grid, .date-grid) thead th button[data-sort]:is(:hover, :focus-visible),
+  html:not([data-theme="dark"]) #manualplan#manualplan#manualplan#manualplan#manualplan :is(.vx-mp-table thead th:hover, .vx-mp-table thead th.vx-sorted, .vx-mp-table thead th.vx-sorted:hover),
+  html:not([data-theme="dark"]) #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch #teamMatrix thead th.gwSortHead:is(:hover, :active, :focus-visible),
+  html:not([data-theme="dark"]) :is(#players, #ownership, #prices, #injuries) :is(.vx-ins-modebtn-seg:not(.is-active), .vx-ins-filterbtn, .vx-ins-sortbtn, .vx-table thead th button, #vxForecastPanel .vx-fc-sortbtn):is(:hover, :focus-visible),
+  html:not([data-theme="dark"]) #planner :is(.tp-thbtn, .tp-subtabs-inline button:not(.active)):is(:hover, :focus-visible) {
+    background: #E8ECFC !important;
+    color: #1E2FD6 !important;
+    -webkit-text-fill-color: #1E2FD6 !important;
+    opacity: 1 !important;
+  }
+
+  html:not([data-theme="dark"]) :is(dialog.ml-dialog .ml-dlg-head, #vxTeamDialog .vxDialogHead, #mpCompareDialog .mp-cmp-head, #mpProfile .mp-profhero, dialog.rv-dialog .rv-dialog-head, #rvSeasonDlg .rv-season-head, #rvTrDlg .rv-tr-dlg-head, .vx-umodal-card .vx-umodal-head, #modal .candHead, #planner .tp-modal-head, #planner .tp-modal-foot) {
+    background: #F1F4FC !important;
+    color: #0F1B3D !important;
+    -webkit-text-fill-color: #0F1B3D !important;
+  }
+
+  html:not([data-theme="dark"]) :is(dialog.ml-dialog .ml-dlg-title, #vxTeamDialog .vxDialogHead h2, #mpCompareDialog .mp-cmp-head h3, #mpProfile .mp-profhero h2, dialog.rv-dialog .rv-dialog-head h3, #rvSeasonDlg .rv-season-head-txt strong, #rvTrDlg .rv-tr-dlg-head-txt strong, .vx-umodal-card .vx-umodal-title, #modal .sheetTitle, #modal .candName) {
+    color: #0F1B3D !important;
+    -webkit-text-fill-color: #0F1B3D !important;
+  }
+
+  html:not([data-theme="dark"]) :is(dialog.ml-dialog .ml-dlg-close, #vxTeamDialog .vxTeamClose, #mpProfile .mp-profileclose, dialog.rv-dialog .rv-dialog-close, #rvSeasonDlg .rv-season-close, #rvTrDlg .rv-tr-dlg-close) {
+    background: #FFFFFF !important;
+    border-color: #7A89B4 !important;
+    color: #0F1B3D !important;
+    -webkit-text-fill-color: #0F1B3D !important;
+  }
+
+  html:not([data-theme="dark"]) dialog.ml-dialog .ml-dlg-ok {
+    background: #1E2FD6 !important;
+    color: #FFFFFF !important;
+    -webkit-text-fill-color: #FFFFFF !important;
+  }
+
+  html:not([data-theme="dark"]) :is(dialog, [role="dialog"], .modal .sheet, .vx-umodal-card) table:not(.ml-pitch *):not(.rv-pitch *) :is(thead th, tfoot th, tfoot td):not(.fdr):not([class*="fdr" i]):not(.matrixCell):not(.vortex-fdr) {
+    background: #F4F6FC !important;
+    color: #0F1B3D !important;
+    -webkit-text-fill-color: #0F1B3D !important;
+    border-color: #D5DCF0 !important;
+  }
+}
