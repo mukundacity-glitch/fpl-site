@@ -18,7 +18,7 @@
     fallDir: -1,
     risePage: 0,
     fallPage: 0,
-    pageSize: 35,
+    pageSize: computePageSize(),
     data: null,
     fetchedAtMs: 0,
     serverOffsetMs: 0,
@@ -28,6 +28,10 @@
     inFlight: null,
     _qTimer: null,
   };
+
+  function computePageSize() {
+    return 16;
+  }
 
   function escHtml(v) {
     if (typeof window.esc === 'function') return window.esc(v);
@@ -292,6 +296,14 @@
       </div>
       <div class="vx-fc-tableWrap">
         <table class="vx-fc-tbl">
+          <colgroup>
+            <col class="col-player">
+            <col class="col-own">
+            <col class="col-team">
+            <col class="col-progress">
+            <col class="col-pred">
+            <col class="col-hourly">
+          </colgroup>
           <thead>
             <tr>
               <th class="col-player">Player</th>
@@ -362,6 +374,7 @@
   function renderView() {
     const root = document.getElementById('prices');
     if (!root) return;
+    fcState.pageSize = computePageSize();
     if (window.VX_UI_ZZ && typeof window.syncWorkspaceState === 'function') {
       try { window.syncWorkspaceState(); } catch (_e) {}
     }
@@ -442,7 +455,6 @@
         <div class="vx-fc-clockCenter">
           <div class="vx-fc-analogWrap">
             ${buildAnalogClockSvg()}
-            <div class="vx-fc-localTime" aria-hidden="true"></div>
           </div>
           <div class="vx-fc-countdownWrap">
             <div class="vx-fc-nextLabel">Next Price Change</div>
@@ -450,6 +462,8 @@
             <div class="vx-fc-syncMeta">
               <span class="vx-fc-liveDot" aria-hidden="true"></span>
               <span>Official FPL API Live${updatedStr ? ` · Updated ${escHtml(updatedStr)}` : ''}</span>
+              <span class="vx-fc-sep" aria-hidden="true">·</span>
+              <span class="vx-fc-localTime" aria-hidden="true"></span>
             </div>
           </div>
         </div>
@@ -630,6 +644,21 @@
 
   function installFixC() {
     window.renderPrices = vxFixCRenderPrices;
+    if (!window._vxFixCResizeBound) {
+      window._vxFixCResizeBound = true;
+      let resizeTimer = null;
+      window.addEventListener('resize', () => {
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(() => {
+          const activePrices = document.querySelector('#prices.active');
+          if (!activePrices || !fcState.data) return;
+          const nextSize = computePageSize();
+          if (nextSize !== fcState.pageSize) {
+            renderView();
+          }
+        }, 120);
+      });
+    }
     const activePrices = document.querySelector('#prices.active');
     if (activePrices) {
       vxFixCRenderPrices();

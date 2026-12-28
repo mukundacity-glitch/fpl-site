@@ -272,16 +272,16 @@
 
   function buildRankChartSvg(series, tone) {
     const { pts, startRank } = series;
-    const W = 160;
-    const H = 62;
-    const padX = 5;
-    const padY = 8;
+    const W = 200;
+    const H = 94;
+    const padX = 8;
+    const padY = 12;
 
     if (!pts.length || !startRank) {
       return {
         svg: `<svg class="vxBbChartSvg" viewBox="0 0 ${W} ${H}" aria-hidden="true">
-          <line x1="${padX}" y1="${H / 2}" x2="${W - padX}" y2="${H / 2}" stroke="#10B981" stroke-width="1.4" stroke-dasharray="3 3" opacity="0.7"/>
-          <text x="${W / 2}" y="${H / 2 - 6}" text-anchor="middle" fill="#94A3B8" font-size="8.5" font-weight="700">Awaiting live rank data</text>
+          <line x1="${padX}" y1="${H / 2}" x2="${W - padX}" y2="${H / 2}" stroke="#10B981" stroke-width="1.6" stroke-dasharray="4 3" opacity="0.75"/>
+          <text x="${W / 2}" y="${H / 2 - 8}" text-anchor="middle" fill="#94A3B8" font-size="11" font-weight="700">Awaiting live rank data</text>
         </svg>`,
         coords: [],
       };
@@ -327,21 +327,26 @@
         .join(' ');
     }
 
-    const firstX = coords[0].x;
-    const lastX = coords[coords.length - 1].x;
-    const areaD = `${lineD} L ${lastX} ${safeY} L ${firstX} ${safeY} Z`;
-
-    const strokeCol = tone === 'green' ? '#10B981' : tone === 'red' ? '#E11D48' : '#6366F1';
-    const fillCol =
-      tone === 'green' ? 'rgba(16, 185, 129, 0.16)' : tone === 'red' ? 'rgba(225, 29, 72, 0.14)' : 'rgba(99, 102, 241, 0.14)';
+    const first = coords[0];
     const last = coords[coords.length - 1];
+    const areaD = `${lineD} L ${last.x} ${safeY} L ${first.x} ${safeY} Z`;
+
+    const strokeCol = tone === 'green' ? '#10B981' : tone === 'red' ? '#F43F5E' : '#818CF8';
+    const fillCol =
+      tone === 'green' ? 'rgba(16, 185, 129, 0.28)' : tone === 'red' ? 'rgba(244, 63, 94, 0.26)' : 'rgba(129, 140, 248, 0.22)';
+    const gridYs = [padY, +(H / 2).toFixed(1), +(H - padY).toFixed(1)];
+    const gridLines = gridYs
+      .map((gy) => `<line x1="${padX}" y1="${gy}" x2="${W - padX}" y2="${gy}" stroke="rgba(148, 163, 184, 0.2)" stroke-width="1" stroke-dasharray="2 3" />`)
+      .join('');
 
     const svg = `<svg class="vxBbChartSvg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Gameweek rank trajectory compared to start rank">
+      ${gridLines}
       <path d="${areaD}" fill="${fillCol}" />
-      <line x1="${padX}" y1="${safeY}" x2="${W - padX}" y2="${safeY}" stroke="#10B981" stroke-width="1.35" />
-      <path d="${lineD}" fill="none" stroke="${strokeCol}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-      <line class="vxBbCross" x1="${last.x}" y1="2" x2="${last.x}" y2="${H - 2}" stroke="#94A3B8" stroke-width="1" stroke-dasharray="2 2" opacity="0" />
-      <circle class="vxBbHoverDot" cx="${last.x}" cy="${last.y}" r="3.4" fill="${strokeCol}" stroke="#FFFFFF" stroke-width="1.4" />
+      <line x1="${padX}" y1="${safeY}" x2="${W - padX}" y2="${safeY}" stroke="#10B981" stroke-width="1.8" stroke-dasharray="4 3" />
+      <path d="${lineD}" fill="none" stroke="${strokeCol}" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />
+      <circle cx="${first.x}" cy="${first.y}" r="2.8" fill="#94A3B8" stroke="#FFFFFF" stroke-width="1.1" />
+      <line class="vxBbCross" x1="${last.x}" y1="3" x2="${last.x}" y2="${H - 3}" stroke="#CBD5E1" stroke-width="1.2" stroke-dasharray="3 2" opacity="0" />
+      <circle class="vxBbHoverDot" cx="${last.x}" cy="${last.y}" r="4.5" fill="${strokeCol}" stroke="#FFFFFF" stroke-width="1.8" />
     </svg>`;
 
     return { svg, coords, startRank, strokeCol, W, H };
@@ -373,7 +378,7 @@
       const deltaText =
         pt.delta === 0
           ? 'At Safe Line'
-          : `${pt.delta > 0 ? '▲' : '▼'} ${sign}${fmtCompactRank(Math.abs(pt.delta))}${pctStr}`;
+          : `${pt.delta > 0 ? '↗' : '↘'} ${sign}${fmtCompactRank(Math.abs(pt.delta))}${pctStr}`;
       tip.innerHTML = `<div>${safeEsc(pt.label)} · <b>#${fmtInt(pt.rank)}</b></div><div>${safeEsc(deltaText)}</div>`;
       const pctX = (pt.x / W) * 100;
       if (pctX > 55) {
@@ -419,14 +424,20 @@
     box.addEventListener('pointercancel', hidePoint);
   }
 
+  function trendArrowSvg(dir, strokeColor = 'currentColor', cls = 'vxBbTrendSvg') {
+    if (dir === 'up') {
+      return `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="${strokeColor}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>`;
+    }
+    if (dir === 'down') {
+      return `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="${strokeColor}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 17 13.5 8.5 8.5 13.5 2 7"/><polyline points="16 17 22 17 22 11"/></svg>`;
+    }
+    return `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="${strokeColor}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 12 7 12 10 5 14 19 17 12 21 12"/></svg>`;
+  }
+
   function statusVectorSvg(tone) {
-    if (tone === 'green') {
-      return '<svg viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="7 14 12 9 17 14"/><polyline points="7 19 12 14 17 19"/></svg>';
-    }
-    if (tone === 'red') {
-      return '<svg viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="7 10 12 15 17 10"/><polyline points="7 5 12 10 17 5"/></svg>';
-    }
-    return '<svg viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 12 7 12 10 5 14 19 17 12 21 12"/></svg>';
+    if (tone === 'green') return trendArrowSvg('up', '#FFFFFF', 'vxBbBadgeTrend');
+    if (tone === 'red') return trendArrowSvg('down', '#FFFFFF', 'vxBbBadgeTrend');
+    return trendArrowSvg('neutral', '#FFFFFF', 'vxBbBadgeTrend');
   }
 
   function targetVectorSvg() {
@@ -619,48 +630,58 @@
     const hiBound = Number.isInteger(src?.safety_upper) ? src.safety_upper : null;
 
     let tone = 'neutral';
-    let headline = `LIVE RANK TRACKER · GW ${gw}`;
+    let headline = `Live Rank Tracker · GW ${gw}`;
+    let headlineArrow = '';
     if (exactSafety !== null && activePoints !== null) {
       const margin = activePoints - exactSafety;
       tone = margin < 0 ? 'red' : 'green';
       if (margin < 0) {
         const need = Math.abs(margin);
-        headline = `FOR GREEN: ${need} MORE ${need === 1 ? 'PT' : 'PTS'} NEEDED`;
+        headline = `For Green ${need} ${need === 1 ? 'Point' : 'Points'}`;
       } else if (margin === 0) {
-        headline = 'GREEN ARROW · ON SAFETY LINE';
+        headlineArrow = trendArrowSvg('up', 'currentColor', 'vxBbHeadlineArrow');
+        headline = '0 Above Safety';
       } else {
-        headline = `GREEN ARROW · +${margin} ${margin === 1 ? 'PT' : 'PTS'} CLEAR`;
+        headlineArrow = trendArrowSvg('up', 'currentColor', 'vxBbHeadlineArrow');
+        headline = `${margin} Above Safety`;
       }
     } else if (movement !== null) {
       if (subMode === 'pre' && activePoints !== null && loBound !== null) {
         if (activePoints < loBound) {
           tone = 'red';
           const need = Math.max(1, loBound - activePoints);
-          headline = `FOR GREEN: ≥${need} MORE ${need === 1 ? 'PT' : 'PTS'} NEEDED`;
+          headline = `For Green ≥${need} ${need === 1 ? 'Point' : 'Points'}`;
         } else {
           tone = movement < 0 ? 'red' : 'green';
-          headline = `SAFETY BOUND: ≥${loBound} PTS`;
+          if (tone === 'green') {
+            headlineArrow = trendArrowSvg('up', 'currentColor', 'vxBbHeadlineArrow');
+            headline = 'Above Safety';
+          } else {
+            headline = `Safety Bound ≥${loBound} Points`;
+          }
         }
       } else if (movement < 0) {
         tone = 'red';
         if (loBound !== null && activePoints !== null && loBound > activePoints) {
           const need = Math.max(1, loBound - activePoints);
-          headline = `FOR GREEN: ≥${need} MORE ${need === 1 ? 'PT' : 'PTS'} NEEDED`;
+          headline = `For Green ≥${need} ${need === 1 ? 'Point' : 'Points'}`;
         } else {
-          headline = `RED ARROW · GW ${gw}`;
+          headline = `For Green · GW ${gw}`;
         }
       } else {
         tone = 'green';
-        headline = 'GREEN ARROW · ABOVE SAFETY';
+        headlineArrow = trendArrowSvg('up', 'currentColor', 'vxBbHeadlineArrow');
+        headline = 'Above Safety';
       }
     }
 
     const deltaPct = movement !== null && prevRank ? (movement / prevRank) * 100 : null;
+    const deltaArrowSvg = movement !== null ? trendArrowSvg(movement < 0 ? 'down' : 'up', 'currentColor', 'vxBbDeltaArrow') : '';
     const deltaHtml =
       movement !== null
-        ? `<span class="${movement < 0 ? 'is-neg' : 'is-pos'}">${movement < 0 ? '▼' : '▲'} ${fmtCompactRank(
+        ? `<span class="${movement < 0 ? 'is-neg' : 'is-pos'}">${deltaArrowSvg}<span>${fmtCompactRank(
             Math.abs(movement)
-          )} (${deltaPct >= 0 ? '+' : ''}${deltaPct.toFixed(1)}%)</span><span>· from ${fmtCompactRank(prevRank)}</span>`
+          )} (${deltaPct >= 0 ? '+' : ''}${deltaPct.toFixed(1)}%)</span></span><span>· from ${fmtCompactRank(prevRank)}</span>`
         : prevRank
         ? `<span>Start rank ${fmtCompactRank(prevRank)}</span>`
         : '<span>Awaiting published GW rank</span>';
@@ -715,8 +736,10 @@
       mostCapPts || 0
     );
     const barRow = (lbl, val, cls) => {
-      if (val === null || !Number.isFinite(val)) return '';
-      const w = Math.max(4, Math.min(100, (val / barMax) * 100));
+      if (val === null || !Number.isFinite(val)) {
+        return `<div class="vxBbBarRow is-empty"><span class="vxBbBarLbl">${lbl}</span><span class="vxBbBarTrack"><span class="vxBbBarFill ${cls}" style="width:0%"></span></span><span class="vxBbBarNum">—</span></div>`;
+      }
+      const w = Math.max(6, Math.min(100, (val / barMax) * 100));
       const numStr = Number.isInteger(val) ? String(val) : val.toFixed(1);
       return `<div class="vxBbBarRow"><span class="vxBbBarLbl">${lbl}</span><span class="vxBbBarTrack"><span class="vxBbBarFill ${cls}" style="width:${w.toFixed(1)}%"></span></span><span class="vxBbBarNum">${numStr}</span></div>`;
     };
@@ -727,6 +750,7 @@
       ? prevGwHist.total_points + activePoints
       : null;
     const moveModel = buildRankMovementModel(ladder, rank, prevRank, curTotal);
+    const nowArrowSvg = trendArrowSvg(movement < 0 ? 'down' : 'up', 'currentColor', 'vxBbNowArrow');
 
     const railHtml = moveModel.valid
       ? `<div class="vxBbRailWrap">
@@ -739,13 +763,13 @@
             <span class="vxBbDot is-hi" style="left:92%"></span>
             <div class="vxBbNowTag" style="left:${moveModel.nowTagLeft.toFixed(1)}%">
               <small>Now</small> <span>${fmtCompactRank(moveModel.curRank)}</span>
-              <span class="${movement < 0 ? 'arr-red' : 'arr-green'}">${movement < 0 ? '▼' : '▲'}</span>
+              <span class="${movement < 0 ? 'arr-red' : 'arr-green'}">${nowArrowSvg}</span>
             </div>
             <div class="vxBbLoTag"><b>${safeEsc(moveModel.loLabel)}</b><small>${safeEsc(moveModel.loSub)}</small></div>
             <div class="vxBbStartTag" style="left:${moveModel.startTagLeft.toFixed(1)}%"><b>${fmtCompactRank(moveModel.prevRank)}</b><small>GW Start</small></div>
           </div>
         </div>`
-      : `<div class="vxBbRailWrap"><div class="vxBbKpiSub" style="padding-top:16px">Rank ladder tiers loading…</div></div>`;
+      : `<div class="vxBbRailWrap"><div class="vxBbKpiSub" style="padding-top:20px">Rank ladder tiers loading…</div></div>`;
 
     const legCurCls = tone === 'green' ? 'is-cur-green' : tone === 'red' ? 'is-cur-red' : 'is-cur-neutral';
 
@@ -779,7 +803,7 @@
         <div class="vxBbHeroLeft">
           <div class="vxBbStatusRow">
             <span class="vxBbBadgeIcon">${statusVectorSvg(tone)}</span>
-            <h4 class="vxBbHeadline">${safeEsc(headline)}</h4>
+            <h4 class="vxBbHeadline">${headlineArrow}<span>${safeEsc(headline)}</span></h4>
           </div>
           <div class="vxBbRankBlock">
             <div class="vxBbRankTop">

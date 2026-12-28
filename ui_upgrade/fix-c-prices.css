@@ -5,10 +5,47 @@
    Instant revert via UI_FIX_C_ENABLED = False in vortex_web.py.
    ========================================================================== */
 
+@media (min-width: 1024px) {
+  html:has(#prices#prices.active),
+  body:has(#prices#prices.active) {
+    height: auto !important;
+    min-height: 100dvh !important;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+  }
+  html body:has(#prices#prices.active) {
+    padding-bottom: 14px !important;
+  }
+  html body:has(#prices#prices.active) header.top {
+    margin-bottom: 4px !important;
+    flex: 0 0 auto !important;
+  }
+  html body:has(#prices#prices.active) .shell {
+    display: flex !important;
+    flex-direction: column !important;
+    max-width: none !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 4px 10px 8px !important;
+    box-sizing: border-box !important;
+  }
+  #prices#prices#prices#prices.page.active {
+    display: flex !important;
+    flex-direction: column !important;
+    min-height: calc(100dvh - 64px) !important;
+    margin-bottom: 16px !important;
+  }
+  html body:has(#prices#prices.active) #vxCommunityStrip {
+    margin-top: 8px !important;
+  }
+}
+
 #prices .vx-fc-shell {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  flex: 1 1 auto;
+  min-height: 0;
+  gap: 7px;
   width: 100%;
   max-width: 100%;
 }
@@ -53,31 +90,32 @@ html[data-theme="light"] #prices .vx-fc-headBox h2 {
 }
 
 /* --------------------------------------------------------------------------
-   1. Centered Analog Clock + Next Price Change Countdown Box
+   1. Horizontal Analog Clock (Left) + Next Price Change Text (Right)
+   Row height matches the analog clock diameter.
    -------------------------------------------------------------------------- */
 #prices .vx-fc-clockBox {
-  padding: 16px 20px;
+  padding: 4px 14px;
 }
 
 #prices .vx-fc-clockCenter {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: center;
   justify-content: center;
-  text-align: center;
-  gap: 10px;
+  text-align: left;
+  gap: 16px;
 }
 
 #prices .vx-fc-analogWrap {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 4px;
+  justify-content: center;
+  flex: none;
 }
 
 #prices .vx-fc-analog {
-  width: 96px;
-  height: 96px;
+  width: 72px;
+  height: 72px;
   display: block;
   filter: drop-shadow(0 4px 12px rgba(2, 6, 23, 0.35));
 }
@@ -184,15 +222,18 @@ html[data-theme="light"] #prices .vx-fc-localTime {
 #prices .vx-fc-countdownWrap {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 4px;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
 }
 
 #prices .vx-fc-nextLabel {
-  font-size: 12.5px;
+  font-size: 11px;
   font-weight: 800;
   text-transform: uppercase;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.09em;
+  line-height: 1.1;
   color: #93C5FD;
 }
 
@@ -202,9 +243,9 @@ html[data-theme="light"] #prices .vx-fc-nextLabel {
 
 #prices .vx-fc-countdown {
   font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
-  font-size: clamp(1.85rem, 3.2vw, 2.35rem);
+  font-size: clamp(1.45rem, 2.3vw, 1.9rem);
   font-weight: 900;
-  line-height: 1.05;
+  line-height: 1.02;
   letter-spacing: 0.05em;
   font-variant-numeric: tabular-nums;
   color: #F8FAFC;
@@ -216,9 +257,11 @@ html[data-theme="light"] #prices .vx-fc-countdown {
 
 #prices .vx-fc-syncMeta {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  font-size: 11.5px;
+  gap: 5px;
+  font-size: 11px;
+  line-height: 1.15;
   font-weight: 600;
   color: #94A3B8;
 }
@@ -235,6 +278,16 @@ html[data-theme="light"] #prices .vx-fc-syncMeta {
   box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.2);
 }
 
+@media (max-width: 520px) {
+  #prices .vx-fc-clockCenter {
+    gap: 10px;
+  }
+  #prices .vx-fc-analog {
+    width: 64px;
+    height: 64px;
+  }
+}
+
 /* --------------------------------------------------------------------------
    2. Search Bar & All Players Dropdown Row Box
    -------------------------------------------------------------------------- */
@@ -243,15 +296,15 @@ html[data-theme="light"] #prices .vx-fc-syncMeta {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 10px 14px;
+  gap: 8px;
+  padding: 6px 12px;
 }
 
 #prices .vx-fc-searchBlock {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 #prices .vx-fc-searchWrap {
@@ -298,7 +351,7 @@ html[data-theme="light"] #prices .vx-fc-searchIcon {
 #prices .vx-fc-searchInput {
   width: 100%;
   min-width: 0;
-  height: 34px;
+  height: 30px;
   border: 0 !important;
   outline: none !important;
   background: transparent !important;
@@ -333,14 +386,14 @@ html[data-theme="light"] #prices .vx-fc-searchInput::placeholder {
 }
 
 #prices .vx-fc-posSelect {
-  height: 36px;
-  min-width: 132px;
-  padding: 0 12px;
+  height: 32px;
+  min-width: 124px;
+  padding: 0 10px;
   border-radius: 10px;
   border: 1px solid rgba(148, 163, 184, 0.28);
   background: rgba(15, 23, 42, 0.78);
   color: #F8FAFC;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 700;
   cursor: pointer;
 }
@@ -371,7 +424,7 @@ html[data-theme="light"] #prices .vx-fc-posSelect {
   color: #CBD5E1;
   font-size: 12px;
   font-weight: 700;
-  padding: 5px 10px;
+  padding: 4px 10px;
   border-radius: 7px;
   cursor: pointer;
 }
@@ -396,8 +449,8 @@ html[data-theme="light"] #prices .vx-fc-segs button.is-on {
 }
 
 #prices .vx-fc-refreshBtn {
-  height: 34px;
-  padding: 0 12px;
+  height: 30px;
+  padding: 0 11px;
   border-radius: 9px;
   border: 1px solid rgba(148, 163, 184, 0.28);
   background: rgba(30, 41, 59, 0.8);
@@ -429,21 +482,33 @@ html[data-theme="light"] #prices .vx-fc-refreshBtn:hover {
 #prices .vx-fc-split {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
-  align-items: start;
+  gap: 10px;
+  align-items: stretch;
+  flex: 1 1 auto;
+  min-height: 0;
 }
 
-@media (max-width: 1120px) {
+@media (max-width: 1023px) {
   #prices .vx-fc-split {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 
 #prices .vx-fc-half {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
   border-radius: 14px;
   overflow: hidden;
   box-shadow: 0 6px 24px rgba(2, 6, 23, 0.28);
+}
+
+@media (min-width: 1024px) {
+  #prices#prices#prices#prices .vx-fc-half {
+    min-height: 100%;
+    height: auto;
+    max-height: none;
+  }
 }
 
 /* Left = Risers (Dark Mode two-tone subtle emerald gradient) */
@@ -473,11 +538,12 @@ html[data-theme="light"] #prices .vx-fc-half.is-fall {
 }
 
 #prices .vx-fc-halfHead {
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 10px 14px;
+  padding: 6px 10px;
   border-bottom: 1px solid rgba(148, 163, 184, 0.18);
 }
 
@@ -521,7 +587,7 @@ html[data-theme="light"] #prices .vx-fc-half.is-fall .vx-fc-halfHead {
 
 #prices .vx-fc-halfHead h3 {
   margin: 0;
-  font-size: 13.5px;
+  font-size: 14.5px;
   font-weight: 800;
   letter-spacing: 0.01em;
 }
@@ -543,9 +609,9 @@ html[data-theme="light"] #prices .vx-fc-half.is-fall .vx-fc-halfHead h3 {
 }
 
 #prices .vx-fc-countBadge {
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 700;
-  padding: 2px 8px;
+  padding: 2px 9px;
   border-radius: 7px;
   background: rgba(15, 23, 42, 0.45);
   color: #E2E8F0;
@@ -559,93 +625,168 @@ html[data-theme="light"] #prices .vx-fc-countBadge {
 }
 
 /* --------------------------------------------------------------------------
-   4. Compact 6-Column Table & Crisp Typography
+   4. Compact 6-Column Table (Zero Horizontal Scroll, 16 Taller Rows)
+   4x #prices specificity cleanly overrides design-system 44px/10px table rules.
    -------------------------------------------------------------------------- */
-#prices .vx-fc-tableWrap {
+#prices#prices#prices#prices .vx-fc-tableWrap {
+  flex: 1 1 auto;
+  min-height: 0;
   width: 100%;
-  overflow-x: auto;
+  overflow-y: visible;
+  overflow-x: hidden;
   -webkit-overflow-scrolling: touch;
 }
 
-#prices .vx-fc-tbl {
-  width: 100%;
-  border-collapse: collapse;
-  table-layout: auto;
+@media (max-width: 1023px) {
+  #prices#prices#prices#prices .vx-fc-tableWrap {
+    overflow-x: auto;
+  }
+}
+
+#prices#prices#prices#prices .vx-fc-tbl {
+  width: 100% !important;
+  border-collapse: collapse !important;
+  border-spacing: 0 !important;
+  table-layout: fixed !important;
   font-variant-numeric: tabular-nums;
 }
 
-#prices .vx-fc-tbl thead th {
-  padding: 7px 6px;
-  font-size: 11px;
-  font-weight: 800;
+#prices#prices#prices#prices .vx-fc-tbl col.col-player,
+#prices#prices#prices#prices .vx-fc-tbl th.col-player,
+#prices#prices#prices#prices .vx-fc-tbl td.col-player {
+  width: 33%;
+}
+
+#prices#prices#prices#prices .vx-fc-tbl col.col-own,
+#prices#prices#prices#prices .vx-fc-tbl th.col-own,
+#prices#prices#prices#prices .vx-fc-tbl td.col-own {
+  width: 11%;
+}
+
+#prices#prices#prices#prices .vx-fc-tbl col.col-team,
+#prices#prices#prices#prices .vx-fc-tbl th.col-team,
+#prices#prices#prices#prices .vx-fc-tbl td.col-team {
+  width: 13%;
+}
+
+#prices#prices#prices#prices .vx-fc-tbl col.col-progress,
+#prices#prices#prices#prices .vx-fc-tbl th.col-progress,
+#prices#prices#prices#prices .vx-fc-tbl td.col-progress {
+  width: 16%;
+  min-width: 0 !important;
+}
+
+#prices#prices#prices#prices .vx-fc-tbl col.col-pred,
+#prices#prices#prices#prices .vx-fc-tbl th.col-pred,
+#prices#prices#prices#prices .vx-fc-tbl td.col-pred {
+  width: 14%;
+}
+
+#prices#prices#prices#prices .vx-fc-tbl col.col-hourly,
+#prices#prices#prices#prices .vx-fc-tbl th.col-hourly,
+#prices#prices#prices#prices .vx-fc-tbl td.col-hourly {
+  width: 13%;
+}
+
+#prices#prices#prices#prices .vx-fc-tbl thead th {
+  height: 30px !important;
+  min-height: 30px !important;
+  padding: 3px 4px !important;
+  font-size: 10.5px !important;
+  font-weight: 800 !important;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.015em !important;
   color: #CBD5E1;
   text-align: left;
   white-space: nowrap;
+  overflow: hidden;
   border-bottom: 1px solid rgba(148, 163, 184, 0.22);
-  background: rgba(15, 23, 42, 0.34);
+  background: rgba(15, 23, 42, 0.88);
   vertical-align: middle;
+  position: sticky;
+  top: 0;
+  z-index: 2;
 }
 
-#prices .vx-fc-tbl thead th.num,
-#prices .vx-fc-tbl tbody td.num {
+#prices#prices#prices#prices .vx-fc-tbl thead th:first-child,
+#prices#prices#prices#prices .vx-fc-tbl tbody td:first-child {
+  padding-left: 8px !important;
+}
+
+#prices#prices#prices#prices .vx-fc-tbl thead th:last-child,
+#prices#prices#prices#prices .vx-fc-tbl tbody td:last-child {
+  padding-right: 8px !important;
+}
+
+#prices#prices#prices#prices .vx-fc-tbl thead th.num,
+#prices#prices#prices#prices .vx-fc-tbl tbody td.num {
   text-align: right;
 }
 
-html[data-theme="light"] #prices .vx-fc-tbl thead th {
-  color: #334155;
-  border-bottom-color: rgba(148, 163, 184, 0.32);
-  background: rgba(255, 255, 255, 0.62);
+#prices#prices#prices#prices .vx-fc-tbl thead th.num .vx-fc-sortBtn {
+  justify-content: flex-end;
+  width: 100%;
 }
 
-#prices .vx-fc-tbl tbody tr {
+html[data-theme="light"] #prices#prices#prices#prices .vx-fc-tbl thead th {
+  color: #334155;
+  border-bottom-color: rgba(148, 163, 184, 0.32);
+  background: rgba(248, 250, 254, 0.96);
+}
+
+#prices#prices#prices#prices .vx-fc-tbl tbody tr {
+  height: clamp(28px, calc((100dvh - 314px) / 16), 54px) !important;
+  min-height: clamp(28px, calc((100dvh - 314px) / 16), 54px) !important;
   border-bottom: 1px solid rgba(148, 163, 184, 0.12);
   transition: background-color 120ms ease;
 }
 
-#prices .vx-fc-tbl tbody tr:last-child {
+#prices#prices#prices#prices .vx-fc-tbl tbody tr:last-child {
   border-bottom: 0;
 }
 
-#prices .vx-fc-half.is-rise .vx-fc-tbl tbody tr:nth-child(even) {
+#prices#prices#prices#prices .vx-fc-half.is-rise .vx-fc-tbl tbody tr:nth-child(even) {
   background: rgba(16, 185, 129, 0.05);
 }
 
-#prices .vx-fc-half.is-fall .vx-fc-tbl tbody tr:nth-child(even) {
+#prices#prices#prices#prices .vx-fc-half.is-fall .vx-fc-tbl tbody tr:nth-child(even) {
   background: rgba(244, 63, 94, 0.05);
 }
 
-#prices .vx-fc-tbl tbody tr:hover {
+#prices#prices#prices#prices .vx-fc-tbl tbody tr:hover {
   background: rgba(148, 163, 184, 0.12) !important;
 }
 
-html[data-theme="light"] #prices .vx-fc-tbl tbody tr {
+html[data-theme="light"] #prices#prices#prices#prices .vx-fc-tbl tbody tr {
   border-bottom-color: rgba(148, 163, 184, 0.18);
 }
 
-html[data-theme="light"] #prices .vx-fc-half.is-rise .vx-fc-tbl tbody tr:nth-child(even) {
+html[data-theme="light"] #prices#prices#prices#prices .vx-fc-half.is-rise .vx-fc-tbl tbody tr:nth-child(even) {
   background: rgba(220, 252, 231, 0.42);
 }
 
-html[data-theme="light"] #prices .vx-fc-half.is-fall .vx-fc-tbl tbody tr:nth-child(even) {
+html[data-theme="light"] #prices#prices#prices#prices .vx-fc-half.is-fall .vx-fc-tbl tbody tr:nth-child(even) {
   background: rgba(255, 241, 242, 0.72);
 }
 
-html[data-theme="light"] #prices .vx-fc-tbl tbody tr:hover {
+html[data-theme="light"] #prices#prices#prices#prices .vx-fc-tbl tbody tr:hover {
   background: rgba(226, 232, 240, 0.48) !important;
 }
 
-#prices .vx-fc-tbl tbody td {
-  padding: 6px 6px;
-  font-size: 12px;
-  font-weight: 600;
+#prices#prices#prices#prices .vx-fc-tbl tbody td {
+  height: clamp(28px, calc((100dvh - 314px) / 16), 54px) !important;
+  padding: 2px 4px !important;
+  font-size: 13px !important;
+  font-weight: 700 !important;
+  line-height: 1.15 !important;
   color: #E2E8F0;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   vertical-align: middle;
 }
 
-html[data-theme="light"] #prices .vx-fc-tbl tbody td {
+html[data-theme="light"] #prices#prices#prices#prices .vx-fc-tbl tbody td {
   color: #1E293B;
 }
 
@@ -653,7 +794,7 @@ html[data-theme="light"] #prices .vx-fc-tbl tbody td {
 #prices .vx-fc-sortBtn {
   border: 0;
   background: transparent;
-  padding: 2px 3px;
+  padding: 1px 2px;
   margin: 0;
   font: inherit;
   text-transform: inherit;
@@ -663,6 +804,7 @@ html[data-theme="light"] #prices .vx-fc-tbl tbody td {
   display: inline-flex;
   align-items: center;
   gap: 2px;
+  max-width: 100%;
 }
 
 #prices .vx-fc-sortBtn.is-on {
@@ -674,14 +816,15 @@ html[data-theme="light"] #prices .vx-fc-sortBtn.is-on {
 }
 
 #prices .vx-fc-teamSelect {
-  height: 25px;
-  max-width: 92px;
-  padding: 0 4px;
+  height: 24px;
+  width: 100%;
+  max-width: 78px;
+  padding: 0 3px;
   border-radius: 6px;
   border: 1px solid rgba(148, 163, 184, 0.34);
   background: rgba(15, 23, 42, 0.78);
   color: #F8FAFC;
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 700;
   cursor: pointer;
 }
@@ -696,29 +839,29 @@ html[data-theme="light"] #prices .vx-fc-teamSelect {
 #prices .vx-fc-hourlyBtn {
   flex-direction: column;
   align-items: flex-end;
-  gap: 2px;
+  gap: 1px;
   line-height: 1;
 }
 
 #prices .vx-fc-hourlyLbl {
   font-size: 9.5px;
   font-weight: 700;
-  opacity: 0.85;
+  opacity: 0.88;
 }
 
 #prices .vx-fc-deltaBox {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 2px 6px;
+  padding: 1px 4px;
   border-radius: 4px;
   border: 1px solid rgba(148, 163, 184, 0.45);
   background: rgba(15, 23, 42, 0.6);
   color: #F8FAFC;
   font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 800;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.02em;
   text-transform: none;
 }
 
@@ -732,15 +875,17 @@ html[data-theme="light"] #prices .vx-fc-deltaBox {
 #prices .vx-fc-playerCell {
   display: flex;
   align-items: center;
-  gap: 6px;
-  min-width: 145px;
+  gap: 5px;
+  min-width: 0;
+  width: 100%;
+  overflow: hidden;
   cursor: pointer;
 }
 
 #prices .vx-fc-pic {
   width: 24px;
   height: 28px;
-  border-radius: 5px;
+  border-radius: 4px;
   object-fit: cover;
   flex: none;
   background: rgba(148, 163, 184, 0.16);
@@ -756,8 +901,9 @@ html[data-theme="light"] #prices .vx-fc-deltaBox {
 #prices .vx-fc-pMeta {
   display: flex;
   flex-direction: column;
+  flex: 1 1 auto;
   min-width: 0;
-  line-height: 1.18;
+  line-height: 1.15;
   gap: 1px;
 }
 
@@ -765,15 +911,19 @@ html[data-theme="light"] #prices .vx-fc-deltaBox {
   display: flex;
   align-items: baseline;
   gap: 5px;
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 #prices .vx-fc-pName {
-  font-size: 12.5px;
-  font-weight: 750;
+  font-size: 13px;
+  font-weight: 800;
   color: #F8FAFC;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 html[data-theme="light"] #prices .vx-fc-pName {
@@ -782,9 +932,10 @@ html[data-theme="light"] #prices .vx-fc-pName {
 
 /* Bright Green for ARS | £8.4 visible cleanly in both Dark and Light backgrounds */
 #prices .vx-fc-pPrice {
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 800;
   color: #4ADE80;
+  flex: 0 0 auto;
 }
 
 html[data-theme="light"] #prices .vx-fc-pPrice {
@@ -799,7 +950,7 @@ html[data-theme="light"] #prices .vx-fc-pPrice {
 
 /* Position text (GK / DEF / MID / FWD): Dark Blue in Light Mode, Crisp Blue in Dark Mode */
 #prices .vx-fc-pPos {
-  font-size: 10px;
+  font-size: 10.5px;
   font-weight: 800;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -815,7 +966,7 @@ html[data-theme="light"] #prices .vx-fc-pPos {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 700;
 }
 
@@ -826,13 +977,24 @@ html[data-theme="light"] #prices .vx-fc-pPos {
   flex: none;
 }
 
-/* Progress Column: Percentage XX.X% ABOVE Green/Red Progress Bar */
-#prices .vx-fc-tbl th.col-progress,
-#prices .vx-fc-tbl td.col-progress {
-  min-width: 84px;
-  width: 96px;
+@media (min-width: 1024px) and (max-width: 1240px) {
+  #prices#prices#prices#prices .vx-fc-tbl thead th {
+    font-size: 9.5px !important;
+  }
+  #prices#prices#prices#prices .vx-fc-tbl tbody td {
+    font-size: 11.5px !important;
+  }
+  #prices .vx-fc-pName {
+    font-size: 11.5px;
+  }
+  #prices .vx-fc-pPrice,
+  #prices .vx-fc-teamCell,
+  #prices .vx-fc-progPct {
+    font-size: 11px;
+  }
 }
 
+/* Progress Column: Percentage XX.X% ABOVE Green/Red Progress Bar */
 #prices .vx-fc-progCell {
   display: flex;
   flex-direction: column;
@@ -842,8 +1004,8 @@ html[data-theme="light"] #prices .vx-fc-pPos {
 
 #prices .vx-fc-progPct {
   font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
-  font-size: 11.5px;
-  font-weight: 800;
+  font-size: 12.5px;
+  font-weight: 850;
   line-height: 1.05;
   text-align: center;
 }
@@ -866,7 +1028,7 @@ html[data-theme="light"] #prices .vx-fc-progCell.is-fall .vx-fc-progPct {
 
 #prices .vx-fc-barTrack {
   width: 100%;
-  height: 7px;
+  height: 8px;
   border-radius: 999px;
   overflow: hidden;
   background: rgba(148, 163, 184, 0.22);
@@ -894,7 +1056,7 @@ html[data-theme="light"] #prices .vx-fc-barTrack {
 /* Prediction & Hourly Change Cells */
 #prices .vx-fc-tbl td.col-pred {
   font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
-  font-weight: 750;
+  font-weight: 800;
 }
 
 #prices .vx-fc-tbl td.col-pred.is-hot-rise {
@@ -944,13 +1106,15 @@ html[data-theme="light"] #prices .vx-fc-tbl td.col-hourly.is-flat {
 
 /* Footer & Pagination inside each box */
 #prices .vx-fc-halfFoot {
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 8px 12px;
+  padding: 6px 12px;
   border-top: 1px solid rgba(148, 163, 184, 0.18);
-  font-size: 11px;
+  font-size: 12px;
+  font-weight: 600;
   color: #94A3B8;
 }
 
@@ -962,16 +1126,16 @@ html[data-theme="light"] #prices .vx-fc-halfFoot {
 #prices .vx-fc-pager {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
 }
 
 #prices .vx-fc-pager button {
-  padding: 3px 9px;
+  padding: 4px 10px;
   border-radius: 7px;
   border: 1px solid rgba(148, 163, 184, 0.28);
   background: rgba(15, 23, 42, 0.55);
   color: #E2E8F0;
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 700;
   cursor: pointer;
 }
