@@ -1,0 +1,1017 @@
+/* ==========================================================================
+   FIX C — Price Watch Live FPL Redesign (#prices ONLY)
+   Light Mode + Dark Mode box styling, two-tone Riser (green) & Faller (pink/white)
+   gradients, crisp player/club/position contrast, and compact 6-column alignment.
+   Instant revert via UI_FIX_C_ENABLED = False in vortex_web.py.
+   ========================================================================== */
+
+#prices .vx-fc-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  max-width: 100%;
+}
+
+/* Separate Theme-Matched Box Surfaces */
+#prices .vx-fc-headBox,
+#prices .vx-fc-clockBox,
+#prices .vx-fc-controlsBox,
+#prices .vx-fc-loadingBox,
+#prices .vx-fc-errorBox {
+  border-radius: 14px;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  background: linear-gradient(160deg, rgba(22, 30, 54, 0.94) 0%, rgba(13, 19, 36, 0.96) 100%);
+  box-shadow: 0 6px 22px rgba(2, 6, 23, 0.28);
+}
+
+html[data-theme="light"] #prices .vx-fc-headBox,
+html[data-theme="light"] #prices .vx-fc-clockBox,
+html[data-theme="light"] #prices .vx-fc-controlsBox,
+html[data-theme="light"] #prices .vx-fc-loadingBox,
+html[data-theme="light"] #prices .vx-fc-errorBox {
+  border: 1px solid #D9DDF0;
+  background: linear-gradient(160deg, #FFFFFF 0%, #F7F6FC 100%);
+  box-shadow: 0 2px 10px rgba(19, 27, 56, 0.05), 0 1px 2px rgba(19, 27, 56, 0.03);
+}
+
+#prices .vx-fc-headBox {
+  padding: 12px 18px;
+}
+
+#prices .vx-fc-headBox h2 {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  text-align: center;
+  color: #F8FAFC;
+}
+
+html[data-theme="light"] #prices .vx-fc-headBox h2 {
+  color: #0F172A;
+}
+
+/* --------------------------------------------------------------------------
+   1. Centered Analog Clock + Next Price Change Countdown Box
+   -------------------------------------------------------------------------- */
+#prices .vx-fc-clockBox {
+  padding: 16px 20px;
+}
+
+#prices .vx-fc-clockCenter {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 10px;
+}
+
+#prices .vx-fc-analogWrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+#prices .vx-fc-analog {
+  width: 96px;
+  height: 96px;
+  display: block;
+  filter: drop-shadow(0 4px 12px rgba(2, 6, 23, 0.35));
+}
+
+html[data-theme="light"] #prices .vx-fc-analog {
+  filter: drop-shadow(0 3px 10px rgba(19, 27, 56, 0.1));
+}
+
+#prices .vx-fc-dialOuter {
+  fill: rgba(15, 23, 42, 0.92);
+  stroke: rgba(96, 165, 250, 0.42);
+  stroke-width: 2.2;
+}
+
+#prices .vx-fc-dialInner {
+  fill: rgba(30, 41, 59, 0.55);
+  stroke: rgba(148, 163, 184, 0.18);
+  stroke-width: 1;
+}
+
+html[data-theme="light"] #prices .vx-fc-dialOuter {
+  fill: #FFFFFF;
+  stroke: #C7D0EA;
+}
+
+html[data-theme="light"] #prices .vx-fc-dialInner {
+  fill: #F8FAFE;
+  stroke: #E5E9F6;
+}
+
+#prices .vx-fc-tick {
+  stroke: rgba(148, 163, 184, 0.5);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+}
+
+#prices .vx-fc-tick.is-major {
+  stroke: #93C5FD;
+  stroke-width: 2.2;
+}
+
+html[data-theme="light"] #prices .vx-fc-tick {
+  stroke: #94A3B8;
+}
+
+html[data-theme="light"] #prices .vx-fc-tick.is-major {
+  stroke: #1E3A8A;
+}
+
+#prices .vx-fc-hand-hr {
+  stroke: #F8FAFC;
+  stroke-width: 3.1;
+  stroke-linecap: round;
+}
+
+#prices .vx-fc-hand-min {
+  stroke: #CBD5E1;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+
+#prices .vx-fc-hand-sec {
+  stroke: #22C55E;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+}
+
+#prices .vx-fc-centerPin {
+  fill: #22C55E;
+  stroke: #0F172A;
+  stroke-width: 1;
+}
+
+html[data-theme="light"] #prices .vx-fc-hand-hr {
+  stroke: #0F172A;
+}
+
+html[data-theme="light"] #prices .vx-fc-hand-min {
+  stroke: #334155;
+}
+
+html[data-theme="light"] #prices .vx-fc-hand-sec {
+  stroke: #16A34A;
+}
+
+html[data-theme="light"] #prices .vx-fc-centerPin {
+  fill: #16A34A;
+  stroke: #FFFFFF;
+}
+
+#prices .vx-fc-localTime {
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #94A3B8;
+  letter-spacing: 0.04em;
+}
+
+html[data-theme="light"] #prices .vx-fc-localTime {
+  color: #475569;
+}
+
+#prices .vx-fc-countdownWrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+#prices .vx-fc-nextLabel {
+  font-size: 12.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: #93C5FD;
+}
+
+html[data-theme="light"] #prices .vx-fc-nextLabel {
+  color: #1E3A8A;
+}
+
+#prices .vx-fc-countdown {
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
+  font-size: clamp(1.85rem, 3.2vw, 2.35rem);
+  font-weight: 900;
+  line-height: 1.05;
+  letter-spacing: 0.05em;
+  font-variant-numeric: tabular-nums;
+  color: #F8FAFC;
+}
+
+html[data-theme="light"] #prices .vx-fc-countdown {
+  color: #0F172A;
+}
+
+#prices .vx-fc-syncMeta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #94A3B8;
+}
+
+html[data-theme="light"] #prices .vx-fc-syncMeta {
+  color: #536079;
+}
+
+#prices .vx-fc-liveDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #22C55E;
+  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.2);
+}
+
+/* --------------------------------------------------------------------------
+   2. Search Bar & All Players Dropdown Row Box
+   -------------------------------------------------------------------------- */
+#prices .vx-fc-controlsBox {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+}
+
+#prices .vx-fc-searchBlock {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+#prices .vx-fc-searchWrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 260px;
+  max-width: 100%;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(15, 23, 42, 0.72);
+  padding: 0 10px;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+#prices .vx-fc-searchWrap:focus-within {
+  border-color: #38BDF8;
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.16);
+}
+
+html[data-theme="light"] #prices .vx-fc-searchWrap {
+  border: 1px solid #C5CBE0;
+  background: #F6F7FC;
+}
+
+html[data-theme="light"] #prices .vx-fc-searchWrap:focus-within {
+  border-color: #3949AB;
+  background: #FFFFFF;
+  box-shadow: 0 0 0 3px rgba(57, 73, 171, 0.14);
+}
+
+#prices .vx-fc-searchIcon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: #94A3B8;
+  margin-right: 7px;
+}
+
+html[data-theme="light"] #prices .vx-fc-searchIcon {
+  color: #475569;
+}
+
+#prices .vx-fc-searchInput {
+  width: 100%;
+  min-width: 0;
+  height: 34px;
+  border: 0 !important;
+  outline: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  font-size: 13px;
+  font-weight: 600;
+  color: #F8FAFC;
+  padding: 0;
+}
+
+#prices .vx-fc-searchInput::placeholder {
+  color: #94A3B8;
+  font-weight: 500;
+}
+
+html[data-theme="light"] #prices .vx-fc-searchInput {
+  color: #0F172A;
+}
+
+html[data-theme="light"] #prices .vx-fc-searchInput::placeholder {
+  color: #64748B;
+}
+
+#prices .vx-fc-clearSearch {
+  border: 0;
+  background: transparent;
+  color: #94A3B8;
+  font-size: 16px;
+  line-height: 1;
+  padding: 2px 4px;
+  cursor: pointer;
+}
+
+#prices .vx-fc-posSelect {
+  height: 36px;
+  min-width: 132px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(15, 23, 42, 0.78);
+  color: #F8FAFC;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+html[data-theme="light"] #prices .vx-fc-posSelect {
+  border: 1px solid #C5CBE0;
+  background: #F6F7FC;
+  color: #0F172A;
+}
+
+#prices .vx-fc-controlsRight {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+#prices .vx-fc-segs {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 9px;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  background: rgba(15, 23, 42, 0.6);
+}
+
+#prices .vx-fc-segs button {
+  border: 0;
+  background: transparent;
+  color: #CBD5E1;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 5px 10px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+#prices .vx-fc-segs button.is-on {
+  background: #2563EB;
+  color: #FFFFFF;
+}
+
+html[data-theme="light"] #prices .vx-fc-segs {
+  background: #F1F3FA;
+  border-color: #D1D6E8;
+}
+
+html[data-theme="light"] #prices .vx-fc-segs button {
+  color: #334155;
+}
+
+html[data-theme="light"] #prices .vx-fc-segs button.is-on {
+  background: #3949AB;
+  color: #FFFFFF;
+}
+
+#prices .vx-fc-refreshBtn {
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 9px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(30, 41, 59, 0.8);
+  color: #E2E8F0;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+#prices .vx-fc-refreshBtn:hover {
+  border-color: #38BDF8;
+}
+
+html[data-theme="light"] #prices .vx-fc-refreshBtn {
+  border-color: #C5CBE0;
+  background: #FFFFFF;
+  color: #1E293B;
+}
+
+html[data-theme="light"] #prices .vx-fc-refreshBtn:hover {
+  background: #F1F4FC;
+  border-color: #3949AB;
+}
+
+/* --------------------------------------------------------------------------
+   3. Split Tables: Left Risers (Light Green 2-Tone) & Right Fallers (Pink/White)
+   -------------------------------------------------------------------------- */
+#prices .vx-fc-split {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+
+@media (max-width: 1120px) {
+  #prices .vx-fc-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+#prices .vx-fc-half {
+  min-width: 0;
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 6px 24px rgba(2, 6, 23, 0.28);
+}
+
+/* Left = Risers (Dark Mode two-tone subtle emerald gradient) */
+#prices .vx-fc-half.is-rise {
+  border: 1px solid rgba(52, 211, 153, 0.28);
+  background: linear-gradient(160deg, rgba(16, 60, 42, 0.84) 0%, rgba(12, 28, 28, 0.94) 100%);
+}
+
+/* Right = Fallers (Dark Mode two-tone subtle rose gradient) */
+#prices .vx-fc-half.is-fall {
+  border: 1px solid rgba(251, 113, 133, 0.28);
+  background: linear-gradient(160deg, rgba(66, 20, 35, 0.8) 0%, rgba(22, 20, 34, 0.94) 100%);
+}
+
+/* Light Mode: Left = Slight Light Green two-color gradient */
+html[data-theme="light"] #prices .vx-fc-half.is-rise {
+  border: 1px solid #A7EBC3;
+  background: linear-gradient(165deg, #E8FCEF 0%, #F7FEFA 58%, #FFFFFF 100%);
+  box-shadow: 0 3px 14px rgba(16, 128, 67, 0.08);
+}
+
+/* Light Mode: Right = Slight Light Pink & White two-color gradient */
+html[data-theme="light"] #prices .vx-fc-half.is-fall {
+  border: 1px solid #F9C5CF;
+  background: linear-gradient(165deg, #FFEBEF 0%, #FFF7F9 58%, #FFFFFF 100%);
+  box-shadow: 0 3px 14px rgba(190, 24, 93, 0.07);
+}
+
+#prices .vx-fc-halfHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+}
+
+#prices .vx-fc-half.is-rise .vx-fc-halfHead {
+  background: rgba(16, 185, 129, 0.12);
+}
+
+#prices .vx-fc-half.is-fall .vx-fc-halfHead {
+  background: rgba(244, 63, 94, 0.12);
+}
+
+html[data-theme="light"] #prices .vx-fc-half.is-rise .vx-fc-halfHead {
+  background: rgba(22, 163, 74, 0.08);
+  border-bottom-color: #BCEFD0;
+}
+
+html[data-theme="light"] #prices .vx-fc-half.is-fall .vx-fc-halfHead {
+  background: rgba(225, 29, 72, 0.07);
+  border-bottom-color: #FACCD5;
+}
+
+#prices .vx-fc-halfTitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+#prices .vx-fc-halfDot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+}
+
+#prices .vx-fc-half.is-rise .vx-fc-halfDot {
+  background: #22C55E;
+}
+
+#prices .vx-fc-half.is-fall .vx-fc-halfDot {
+  background: #F43F5E;
+}
+
+#prices .vx-fc-halfHead h3 {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+}
+
+#prices .vx-fc-half.is-rise .vx-fc-halfHead h3 {
+  color: #4ADE80;
+}
+
+#prices .vx-fc-half.is-fall .vx-fc-halfHead h3 {
+  color: #FB7185;
+}
+
+html[data-theme="light"] #prices .vx-fc-half.is-rise .vx-fc-halfHead h3 {
+  color: #15803D;
+}
+
+html[data-theme="light"] #prices .vx-fc-half.is-fall .vx-fc-halfHead h3 {
+  color: #BE123C;
+}
+
+#prices .vx-fc-countBadge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 7px;
+  background: rgba(15, 23, 42, 0.45);
+  color: #E2E8F0;
+  font-variant-numeric: tabular-nums;
+}
+
+html[data-theme="light"] #prices .vx-fc-countBadge {
+  background: rgba(255, 255, 255, 0.85);
+  color: #334155;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+}
+
+/* --------------------------------------------------------------------------
+   4. Compact 6-Column Table & Crisp Typography
+   -------------------------------------------------------------------------- */
+#prices .vx-fc-tableWrap {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+#prices .vx-fc-tbl {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+#prices .vx-fc-tbl thead th {
+  padding: 7px 6px;
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #CBD5E1;
+  text-align: left;
+  white-space: nowrap;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(15, 23, 42, 0.34);
+  vertical-align: middle;
+}
+
+#prices .vx-fc-tbl thead th.num,
+#prices .vx-fc-tbl tbody td.num {
+  text-align: right;
+}
+
+html[data-theme="light"] #prices .vx-fc-tbl thead th {
+  color: #334155;
+  border-bottom-color: rgba(148, 163, 184, 0.32);
+  background: rgba(255, 255, 255, 0.62);
+}
+
+#prices .vx-fc-tbl tbody tr {
+  border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+  transition: background-color 120ms ease;
+}
+
+#prices .vx-fc-tbl tbody tr:last-child {
+  border-bottom: 0;
+}
+
+#prices .vx-fc-half.is-rise .vx-fc-tbl tbody tr:nth-child(even) {
+  background: rgba(16, 185, 129, 0.05);
+}
+
+#prices .vx-fc-half.is-fall .vx-fc-tbl tbody tr:nth-child(even) {
+  background: rgba(244, 63, 94, 0.05);
+}
+
+#prices .vx-fc-tbl tbody tr:hover {
+  background: rgba(148, 163, 184, 0.12) !important;
+}
+
+html[data-theme="light"] #prices .vx-fc-tbl tbody tr {
+  border-bottom-color: rgba(148, 163, 184, 0.18);
+}
+
+html[data-theme="light"] #prices .vx-fc-half.is-rise .vx-fc-tbl tbody tr:nth-child(even) {
+  background: rgba(220, 252, 231, 0.42);
+}
+
+html[data-theme="light"] #prices .vx-fc-half.is-fall .vx-fc-tbl tbody tr:nth-child(even) {
+  background: rgba(255, 241, 242, 0.72);
+}
+
+html[data-theme="light"] #prices .vx-fc-tbl tbody tr:hover {
+  background: rgba(226, 232, 240, 0.48) !important;
+}
+
+#prices .vx-fc-tbl tbody td {
+  padding: 6px 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #E2E8F0;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+html[data-theme="light"] #prices .vx-fc-tbl tbody td {
+  color: #1E293B;
+}
+
+/* Sort buttons & All Team dropdown */
+#prices .vx-fc-sortBtn {
+  border: 0;
+  background: transparent;
+  padding: 2px 3px;
+  margin: 0;
+  font: inherit;
+  text-transform: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+#prices .vx-fc-sortBtn.is-on {
+  color: #38BDF8;
+}
+
+html[data-theme="light"] #prices .vx-fc-sortBtn.is-on {
+  color: #1D4ED8;
+}
+
+#prices .vx-fc-teamSelect {
+  height: 25px;
+  max-width: 92px;
+  padding: 0 4px;
+  border-radius: 6px;
+  border: 1px solid rgba(148, 163, 184, 0.34);
+  background: rgba(15, 23, 42, 0.78);
+  color: #F8FAFC;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+html[data-theme="light"] #prices .vx-fc-teamSelect {
+  border-color: #CBD5E1;
+  background: #FFFFFF;
+  color: #0F172A;
+}
+
+/* Rectangular Δ/Hr subheading badge */
+#prices .vx-fc-hourlyBtn {
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  line-height: 1;
+}
+
+#prices .vx-fc-hourlyLbl {
+  font-size: 9.5px;
+  font-weight: 700;
+  opacity: 0.85;
+}
+
+#prices .vx-fc-deltaBox {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid rgba(148, 163, 184, 0.45);
+  background: rgba(15, 23, 42, 0.6);
+  color: #F8FAFC;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  text-transform: none;
+}
+
+html[data-theme="light"] #prices .vx-fc-deltaBox {
+  border-color: #94A3B8;
+  background: #FFFFFF;
+  color: #0F172A;
+}
+
+/* Player Cell: Name Black in White Mode, ARS|£8.4 Bright Green, Pos Dark Blue */
+#prices .vx-fc-playerCell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 145px;
+  cursor: pointer;
+}
+
+#prices .vx-fc-pic {
+  width: 24px;
+  height: 28px;
+  border-radius: 5px;
+  object-fit: cover;
+  flex: none;
+  background: rgba(148, 163, 184, 0.16);
+}
+
+#prices .vx-fc-crest {
+  width: 15px;
+  height: 15px;
+  object-fit: contain;
+  flex: none;
+}
+
+#prices .vx-fc-pMeta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.18;
+  gap: 1px;
+}
+
+#prices .vx-fc-pLine1 {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#prices .vx-fc-pName {
+  font-size: 12.5px;
+  font-weight: 750;
+  color: #F8FAFC;
+}
+
+html[data-theme="light"] #prices .vx-fc-pName {
+  color: #000000;
+}
+
+/* Bright Green for ARS | £8.4 visible cleanly in both Dark and Light backgrounds */
+#prices .vx-fc-pPrice {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #4ADE80;
+}
+
+html[data-theme="light"] #prices .vx-fc-pPrice {
+  color: #059669;
+}
+
+#prices .vx-fc-pLine2 {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Position text (GK / DEF / MID / FWD): Dark Blue in Light Mode, Crisp Blue in Dark Mode */
+#prices .vx-fc-pPos {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #60A5FA;
+}
+
+html[data-theme="light"] #prices .vx-fc-pPos {
+  color: #1E3A8A;
+}
+
+/* Team Column Cell */
+#prices .vx-fc-teamCell {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+#prices .vx-fc-teamLogo {
+  width: 15px;
+  height: 15px;
+  object-fit: contain;
+  flex: none;
+}
+
+/* Progress Column: Percentage XX.X% ABOVE Green/Red Progress Bar */
+#prices .vx-fc-tbl th.col-progress,
+#prices .vx-fc-tbl td.col-progress {
+  min-width: 84px;
+  width: 96px;
+}
+
+#prices .vx-fc-progCell {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+}
+
+#prices .vx-fc-progPct {
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
+  font-size: 11.5px;
+  font-weight: 800;
+  line-height: 1.05;
+  text-align: center;
+}
+
+#prices .vx-fc-progCell.is-rise .vx-fc-progPct {
+  color: #4ADE80;
+}
+
+#prices .vx-fc-progCell.is-fall .vx-fc-progPct {
+  color: #FB7185;
+}
+
+html[data-theme="light"] #prices .vx-fc-progCell.is-rise .vx-fc-progPct {
+  color: #15803D;
+}
+
+html[data-theme="light"] #prices .vx-fc-progCell.is-fall .vx-fc-progPct {
+  color: #DC2626;
+}
+
+#prices .vx-fc-barTrack {
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(148, 163, 184, 0.22);
+}
+
+html[data-theme="light"] #prices .vx-fc-barTrack {
+  background: rgba(15, 23, 42, 0.1);
+}
+
+#prices .vx-fc-barFill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  transition: width 220ms ease;
+}
+
+#prices .vx-fc-barFill.is-rise {
+  background: linear-gradient(90deg, #16A34A 0%, #22C55E 100%);
+}
+
+#prices .vx-fc-barFill.is-fall {
+  background: linear-gradient(90deg, #E11D48 0%, #F43F5E 100%);
+}
+
+/* Prediction & Hourly Change Cells */
+#prices .vx-fc-tbl td.col-pred {
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
+  font-weight: 750;
+}
+
+#prices .vx-fc-tbl td.col-pred.is-hot-rise {
+  color: #4ADE80;
+}
+
+#prices .vx-fc-tbl td.col-pred.is-hot-fall {
+  color: #FB7185;
+}
+
+html[data-theme="light"] #prices .vx-fc-tbl td.col-pred.is-hot-rise {
+  color: #15803D;
+}
+
+html[data-theme="light"] #prices .vx-fc-tbl td.col-pred.is-hot-fall {
+  color: #DC2626;
+}
+
+#prices .vx-fc-tbl td.col-hourly {
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
+  font-weight: 800;
+}
+
+#prices .vx-fc-tbl td.col-hourly.is-pos {
+  color: #4ADE80;
+}
+
+#prices .vx-fc-tbl td.col-hourly.is-neg {
+  color: #FB7185;
+}
+
+#prices .vx-fc-tbl td.col-hourly.is-flat {
+  color: #94A3B8;
+}
+
+html[data-theme="light"] #prices .vx-fc-tbl td.col-hourly.is-pos {
+  color: #16A34A;
+}
+
+html[data-theme="light"] #prices .vx-fc-tbl td.col-hourly.is-neg {
+  color: #DC2626;
+}
+
+html[data-theme="light"] #prices .vx-fc-tbl td.col-hourly.is-flat {
+  color: #64748B;
+}
+
+/* Footer & Pagination inside each box */
+#prices .vx-fc-halfFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-top: 1px solid rgba(148, 163, 184, 0.18);
+  font-size: 11px;
+  color: #94A3B8;
+}
+
+html[data-theme="light"] #prices .vx-fc-halfFoot {
+  border-top-color: rgba(148, 163, 184, 0.25);
+  color: #475569;
+}
+
+#prices .vx-fc-pager {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+#prices .vx-fc-pager button {
+  padding: 3px 9px;
+  border-radius: 7px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(15, 23, 42, 0.55);
+  color: #E2E8F0;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+#prices .vx-fc-pager button:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+
+html[data-theme="light"] #prices .vx-fc-pager button {
+  border-color: #CBD5E1;
+  background: #FFFFFF;
+  color: #1E293B;
+}
+
+#prices .vx-fc-empty,
+#prices .vx-fc-loadingBox,
+#prices .vx-fc-errorBox {
+  padding: 24px 16px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+#prices .vx-fc-loadingBox {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+#prices .vx-fc-spinner {
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  border: 2px solid rgba(148, 163, 184, 0.35);
+  border-top-color: #22C55E;
+  animation: vxFcSpin 0.8s linear infinite;
+}
+
+@keyframes vxFcSpin {
+  to { transform: rotate(360deg); }
+}

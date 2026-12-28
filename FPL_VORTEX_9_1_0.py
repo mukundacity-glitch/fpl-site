@@ -333,8 +333,20 @@ def price_pressure(player: dict) -> dict[str, Any]:
         first = projections[0] if isinstance(projections[0], dict) else {}
         likelihood = first.get("likelihood")
     signal_label = None
-    if type(official_pct) in (int, float) and math.isfinite(float(official_pct)):
-        score = float(official_pct)
+    parsed_official_pct = None
+    if isinstance(official_pct, (int, float)) and not isinstance(official_pct, bool):
+        cand = float(official_pct)
+        if math.isfinite(cand):
+            parsed_official_pct = cand
+    elif isinstance(official_pct, str) and official_pct.strip():
+        try:
+            cand = float(official_pct.strip())
+            if math.isfinite(cand):
+                parsed_official_pct = cand
+        except ValueError:
+            parsed_official_pct = None
+    if parsed_official_pct is not None:
+        score = parsed_official_pct
         source = "Official FPL price_change_percent"
         calibrated = True
         if score >= 100: label = "RISE"

@@ -96,6 +96,9 @@ UI_TEST_100_ENABLED = True
 # Fast-revert toggle for "TEST BB" (ui_upgrade/test-bb-rank.css + test-bb-rank.js — Home Current GW only).
 # Set to False ("revert BB") to revert TEST BB instantly without affecting anything else.
 UI_TEST_BB_ENABLED = True
+# Fast-revert toggle for "Fix C" (ui_upgrade/fix-c-prices.css + fix-c-prices.js — Prices page only).
+# Set to False ("revert C") to revert Fix C instantly without affecting anything else.
+UI_FIX_C_ENABLED = True
 
 def _yt_feed_five(xml, cid):
     """Keep the five newest unique uploads from the configured channel."""
@@ -147,6 +150,7 @@ _CACHEABLE_TTL = {
     "/api/home-rotation-fdr": 180.0,
     "/api/gw-stats": 8.0,
     "/api/home-fixtures": 8.0,
+    "/api/live-prices": 15.0,
 }
 
 
@@ -881,9 +885,12 @@ function insXp(p,n){return horizonXP(p,n)}
         + f'<script>window.VX_UI_TEST_100={"true" if UI_TEST_100_ENABLED else "false"};</script>'
         + ('<link rel="stylesheet" href="/test-bb-rank.css?v=1">' if UI_TEST_BB_ENABLED else '')
         + f'<script>window.VX_UI_TEST_BB={"true" if UI_TEST_BB_ENABLED else "false"};</script>'
+        + ('<link rel="stylesheet" href="/fix-c-prices.css?v=1">' if UI_FIX_C_ENABLED else '')
+        + f'<script>window.VX_UI_FIX_C={"true" if UI_FIX_C_ENABLED else "false"};</script>'
         + '<script src="/enhancements.js?v=40" defer></script>'
         '<script src="/optimize_tab.js?v=11" defer></script>'
         + ('<script src="/test-bb-rank.js?v=1" defer></script>' if UI_TEST_BB_ENABLED else '')
+        + ('<script src="/fix-c-prices.js?v=1" defer></script>' if UI_FIX_C_ENABLED else '')
     )
     if '</head>' in page and '/design-system.css' not in page:
         page = page.replace('</head>', ui_head + '</head>', 1)
@@ -1139,9 +1146,11 @@ def app(environ, start_response):
             "/a2-light-fixes.css": ("a2-light-fixes.css", "text/css; charset=utf-8", "no-cache"),
             "/test-100-light.css": ("test-100-light.css", "text/css; charset=utf-8", "no-cache"),
             "/test-bb-rank.css": ("test-bb-rank.css", "text/css; charset=utf-8", "no-cache"),
+            "/fix-c-prices.css": ("fix-c-prices.css", "text/css; charset=utf-8", "no-cache"),
             "/enhancements.js": ("enhancements.js", "application/javascript; charset=utf-8", "no-cache"),
             "/optimize_tab.js": ("optimize_tab.js", "application/javascript; charset=utf-8", "no-cache"),
             "/test-bb-rank.js": ("test-bb-rank.js", "application/javascript; charset=utf-8", "no-cache"),
+            "/fix-c-prices.js": ("fix-c-prices.js", "application/javascript; charset=utf-8", "no-cache"),
             "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json; charset=utf-8", "private, max-age=3600"),
             "/manifest.json": ("manifest.webmanifest", "application/manifest+json; charset=utf-8", "private, max-age=3600"),
             "/sw.js": ("sw.js", "application/javascript; charset=utf-8", "no-cache"),
@@ -1485,6 +1494,123 @@ def app(environ, start_response):
                 }
             return _cached_ok(
                 json.dumps({**boot, "_vortex_source": meta}, ensure_ascii=False, separators=(",", ":")).encode()
+            )
+        if path == "/api/live-prices" and method in ("GET", "HEAD"):
+            from datetime import datetime, timezone
+            def _num_or_none(val):
+                if val is None or isinstance(val, bool):
+                    return None
+                try:
+                    n = float(str(val).strip())
+                    return n if math.isfinite(n) else None
+                except (TypeError, ValueError):
+                    return None
+            if _is_refresh:
+                vortex.CACHE.pop("bootstrap-static/", None)
+                vortex.CACHE_META.pop("bootstrap-static/", None)
+                vortex._FPL_RETRY_AFTER.pop("bootstrap-static/", None)
+            boot = asyncio.run(vortex.bootstrap(ttl=15 if not _is_refresh else 0))
+            stamp = vortex.CACHE_META.get("bootstrap-static/", 0)
+            game_cfg = boot.get("game_config") or {}
+            cfg_settings = game_cfg.get("settings") or {}
+            cfg_status = game_cfg.get("status") or {}
+            deadlines = [str(d) for d in (cfg_settings.get("price_change_deadlines") or []) if d]
+            last_updated = cfg_status.get("price_change_last_updated")
+            now_dt = datetime.now(timezone.utc)
+            hrs_to_dl = None
+            ref_dt = now_dt
+            if isinstance(last_updated, str) and last_updated.strip():
+                try:
+                    ref_dt = datetime.fromisoformat(last_updated.strip().replace("Z", "+00:00"))
+                except ValueError:
+                    ref_dt = now_dt
+            for dl in deadlines:
+                try:
+                    dl_dt = datetime.fromisoformat(dl.strip().replace("Z", "+00:00"))
+                    if dl_dt > ref_dt:
+                        hrs_to_dl = (dl_dt - ref_dt).total_seconds() / 3600.0
+                        break
+                except ValueError:
+                    continue
+            pos_map = {1: "GK", 2: "DEF", 3: "MID", 4: "FWD"}
+            teams_by_id = {}
+            teams_out = []
+            for t in boot.get("teams", []):
+                tid = t.get("id")
+                if tid is None:
+                    continue
+                tid_int = int(tid)
+                teams_by_id[tid_int] = t
+                teams_out.append({
+                    "id": tid_int,
+                    "name": t.get("name") or "",
+                    "short_name": t.get("short_name") or "",
+                    "code": int(t.get("code") or 0),
+                })
+            teams_out.sort(key=lambda x: str(x["name"]))
+            elements_out = []
+            for e in boot.get("elements", []):
+                if e.get("removed"):
+                    continue
+                tid = int(e.get("team") or 0)
+                team_obj = teams_by_id.get(tid, {})
+                pct = _num_or_none(e.get("price_change_percent"))
+                projs = e.get("price_change_projections") or []
+                p0 = _num_or_none(projs[0].get("projected_percent")) if len(projs) > 0 and isinstance(projs[0], dict) else None
+                p1 = _num_or_none(projs[1].get("projected_percent")) if len(projs) > 1 and isinstance(projs[1], dict) else None
+                p2 = _num_or_none(projs[2].get("projected_percent")) if len(projs) > 2 and isinstance(projs[2], dict) else None
+                proj_pct = p0 if p0 is not None else pct
+                if p2 is not None and p0 is not None:
+                    hr_change = round((p2 - p0) / 48.0, 2)
+                elif p1 is not None and p0 is not None:
+                    hr_change = round((p1 - p0) / 24.0, 2)
+                elif p0 is not None and pct is not None and hrs_to_dl and hrs_to_dl > 0.05:
+                    hr_change = round((p0 - pct) / hrs_to_dl, 2)
+                else:
+                    hr_change = 0.0
+                if hr_change == -0.0:
+                    hr_change = 0.0
+                elements_out.append({
+                    "id": int(e.get("id") or 0),
+                    "code": int(e.get("code") or 0),
+                    "photo": e.get("photo") or "",
+                    "name": e.get("web_name") or "",
+                    "first_name": e.get("first_name") or "",
+                    "second_name": e.get("second_name") or "",
+                    "team": tid,
+                    "team_short": team_obj.get("short_name") or "",
+                    "team_name": team_obj.get("name") or "",
+                    "team_code": int(team_obj.get("code") or 0),
+                    "badge_urls": vortex.badge_candidates(team_obj) if team_obj else [],
+                    "element_type": int(e.get("element_type") or 0),
+                    "position": pos_map.get(int(e.get("element_type") or 0), ""),
+                    "price_tenths": int(e.get("now_cost") or 0),
+                    "selected_by_percent": round(_num_or_none(e.get("selected_by_percent")) or 0.0, 1),
+                    "price_change_percent": pct,
+                    "projected_percent": proj_pct,
+                    "hourly_change": hr_change,
+                    "price_change_hourly_rate": e.get("price_change_hourly_rate"),
+                    "cost_change_event": int(e.get("cost_change_event") or 0),
+                    "transfers_in_event": int(e.get("transfers_in_event") or 0),
+                    "transfers_out_event": int(e.get("transfers_out_event") or 0),
+                    "status": e.get("status") or "a",
+                    "news": e.get("news") or "",
+                    "chance_of_playing_next_round": e.get("chance_of_playing_next_round"),
+                    "calibrating": bool(e.get("price_change_calibrating")),
+                    "locked_until": e.get("price_change_locked_until"),
+                })
+            payload = {
+                "source": "Official FPL Live",
+                "server_time": time.time(),
+                "fetched_at": datetime.fromtimestamp(stamp, timezone.utc).isoformat() if stamp else None,
+                "last_updated": last_updated,
+                "deadlines": deadlines,
+                "teams": teams_out,
+                "elements": elements_out,
+            }
+            return _cached_ok(
+                json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode(),
+                cache_control="no-store",
             )
         if path == "/api/player-advanced-stats" and method in ("GET", "HEAD"):
             finished_gw = None
