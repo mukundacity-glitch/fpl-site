@@ -272,16 +272,16 @@
 
   function buildRankChartSvg(series, tone) {
     const { pts, startRank } = series;
-    const W = 200;
-    const H = 94;
-    const padX = 8;
-    const padY = 12;
+    const W = 240;
+    const H = 124;
+    const padX = 10;
+    const padY = 16;
 
     if (!pts.length || !startRank) {
       return {
         svg: `<svg class="vxBbChartSvg" viewBox="0 0 ${W} ${H}" aria-hidden="true">
-          <line x1="${padX}" y1="${H / 2}" x2="${W - padX}" y2="${H / 2}" stroke="#10B981" stroke-width="1.6" stroke-dasharray="4 3" opacity="0.75"/>
-          <text x="${W / 2}" y="${H / 2 - 8}" text-anchor="middle" fill="#94A3B8" font-size="11" font-weight="700">Awaiting live rank data</text>
+          <line x1="${padX}" y1="${H / 2}" x2="${W - padX}" y2="${H / 2}" stroke="#10B981" stroke-width="2" stroke-dasharray="5 4" opacity="0.8"/>
+          <text x="${W / 2}" y="${H / 2 - 10}" text-anchor="middle" fill="#CBD5E1" font-size="12.5" font-weight="700">Awaiting live rank data</text>
         </svg>`,
         coords: [],
       };
@@ -290,9 +290,9 @@
     const allRanks = pts.map((p) => p.rank).concat([startRank]);
     const minR = Math.min(...allRanks);
     const maxR = Math.max(...allRanks);
-    const span = Math.max(Math.round(startRank * 0.08), maxR - minR, 10);
-    const topR = Math.max(1, minR - span * 0.16);
-    const botR = maxR + span * 0.16;
+    const span = Math.max(Math.round(startRank * 0.025), maxR - minR, 10);
+    const topR = Math.max(1, minR - span * 0.18);
+    const botR = maxR + span * 0.18;
 
     const yFor = (r) => {
       const t = (r - topR) / Math.max(1, botR - topR);
@@ -333,20 +333,22 @@
 
     const strokeCol = tone === 'green' ? '#10B981' : tone === 'red' ? '#F43F5E' : '#818CF8';
     const fillCol =
-      tone === 'green' ? 'rgba(16, 185, 129, 0.28)' : tone === 'red' ? 'rgba(244, 63, 94, 0.26)' : 'rgba(129, 140, 248, 0.22)';
+      tone === 'green' ? 'rgba(16, 185, 129, 0.34)' : tone === 'red' ? 'rgba(244, 63, 94, 0.32)' : 'rgba(129, 140, 248, 0.28)';
     const gridYs = [padY, +(H / 2).toFixed(1), +(H - padY).toFixed(1)];
     const gridLines = gridYs
-      .map((gy) => `<line x1="${padX}" y1="${gy}" x2="${W - padX}" y2="${gy}" stroke="rgba(148, 163, 184, 0.2)" stroke-width="1" stroke-dasharray="2 3" />`)
+      .map((gy) => `<line x1="${padX}" y1="${gy}" x2="${W - padX}" y2="${gy}" stroke="rgba(148, 163, 184, 0.24)" stroke-width="1" stroke-dasharray="3 3" vector-effect="non-scaling-stroke" />`)
       .join('');
+    const safeLabelY = safeY > H / 2 ? +(safeY - 6).toFixed(1) : +(safeY + 12).toFixed(1);
 
     const svg = `<svg class="vxBbChartSvg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Gameweek rank trajectory compared to start rank">
       ${gridLines}
       <path d="${areaD}" fill="${fillCol}" />
-      <line x1="${padX}" y1="${safeY}" x2="${W - padX}" y2="${safeY}" stroke="#10B981" stroke-width="1.8" stroke-dasharray="4 3" />
-      <path d="${lineD}" fill="none" stroke="${strokeCol}" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />
-      <circle cx="${first.x}" cy="${first.y}" r="2.8" fill="#94A3B8" stroke="#FFFFFF" stroke-width="1.1" />
-      <line class="vxBbCross" x1="${last.x}" y1="3" x2="${last.x}" y2="${H - 3}" stroke="#CBD5E1" stroke-width="1.2" stroke-dasharray="3 2" opacity="0" />
-      <circle class="vxBbHoverDot" cx="${last.x}" cy="${last.y}" r="4.5" fill="${strokeCol}" stroke="#FFFFFF" stroke-width="1.8" />
+      <line x1="${padX}" y1="${safeY}" x2="${W - padX}" y2="${safeY}" stroke="#10B981" stroke-width="2" stroke-dasharray="5 3" vector-effect="non-scaling-stroke" />
+      <text x="${padX + 2}" y="${safeLabelY}" fill="#10B981" font-size="10" font-weight="800" opacity="0.95">Safe ${safeEsc(fmtCompactRank(startRank))}</text>
+      <path d="${lineD}" fill="none" stroke="${strokeCol}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
+      <circle cx="${first.x}" cy="${first.y}" r="3.4" fill="#94A3B8" stroke="#FFFFFF" stroke-width="1.3" />
+      <line class="vxBbCross" x1="${last.x}" y1="3" x2="${last.x}" y2="${H - 3}" stroke="#CBD5E1" stroke-width="1.4" stroke-dasharray="3 2" opacity="0" vector-effect="non-scaling-stroke" />
+      <circle class="vxBbHoverDot" cx="${last.x}" cy="${last.y}" r="5.2" fill="${strokeCol}" stroke="#FFFFFF" stroke-width="2" />
     </svg>`;
 
     return { svg, coords, startRank, strokeCol, W, H };
@@ -502,8 +504,8 @@
     const startPos = posForRank(prevRank);
     const fillLeft = Math.min(nowPos, startPos);
     const fillWidth = Math.max(2, Math.abs(nowPos - startPos));
-    const nowTagLeft = Math.max(16, Math.min(64, nowPos));
-    const startTagLeft = Math.max(38, Math.min(88, startPos));
+    const nowTagLeft = Math.max(20, Math.min(54, nowPos));
+    const startTagLeft = Math.max(44, Math.min(78, startPos));
 
     const ptsClear = Number.isInteger(curTotal) ? Math.max(0, curTotal - loTier.points) : null;
     const ptsAway = Number.isInteger(curTotal) ? Math.max(0, hiTier.points - curTotal) : null;
@@ -665,6 +667,9 @@
         if (loBound !== null && activePoints !== null && loBound > activePoints) {
           const need = Math.max(1, loBound - activePoints);
           headline = `For Green ≥${need} ${need === 1 ? 'Point' : 'Points'}`;
+        } else if (hiBound !== null && activePoints !== null && hiBound > activePoints) {
+          const needMax = Math.max(1, hiBound - activePoints);
+          headline = `For Green ≤${needMax} ${needMax === 1 ? 'Point' : 'Points'}`;
         } else {
           headline = `For Green · GW ${gw}`;
         }
@@ -719,7 +724,14 @@
       tpl && Number.isFinite(Number(tpl.avg_captain_points)) ? Number(tpl.avg_captain_points) : null;
 
     let mostCapPts = null;
-    const bootEvents = typeof HOME !== 'undefined' && Array.isArray(HOME.data?.events) ? HOME.data.events : [];
+    const bootEvents =
+      typeof HOME !== 'undefined' && Array.isArray(HOME.data?.events)
+        ? HOME.data.events
+        : Array.isArray(window.HOME?.data?.events)
+        ? window.HOME.data.events
+        : Array.isArray(state?.events)
+        ? state.events
+        : [];
     const curEv = bootEvents.find((e) => Number(e.id) === gw);
     const mostCapId = Number(curEv?.most_captained || 0);
     if (mostCapId && state?.liveMap?.[mostCapId]?.stats) {
@@ -750,7 +762,8 @@
       ? prevGwHist.total_points + activePoints
       : null;
     const moveModel = buildRankMovementModel(ladder, rank, prevRank, curTotal);
-    const nowArrowSvg = trendArrowSvg(movement < 0 ? 'down' : 'up', 'currentColor', 'vxBbNowArrow');
+    const isDrop = movement !== null ? movement < 0 : tone === 'red';
+    const nowArrowSvg = trendArrowSvg(isDrop ? 'down' : 'up', 'currentColor', 'vxBbNowArrow');
 
     const railHtml = moveModel.valid
       ? `<div class="vxBbRailWrap">
@@ -763,7 +776,7 @@
             <span class="vxBbDot is-hi" style="left:92%"></span>
             <div class="vxBbNowTag" style="left:${moveModel.nowTagLeft.toFixed(1)}%">
               <small>Now</small> <span>${fmtCompactRank(moveModel.curRank)}</span>
-              <span class="${movement < 0 ? 'arr-red' : 'arr-green'}">${nowArrowSvg}</span>
+              <span class="${isDrop ? 'arr-red' : 'arr-green'}">${nowArrowSvg}</span>
             </div>
             <div class="vxBbLoTag"><b>${safeEsc(moveModel.loLabel)}</b><small>${safeEsc(moveModel.loSub)}</small></div>
             <div class="vxBbStartTag" style="left:${moveModel.startTagLeft.toFixed(1)}%"><b>${fmtCompactRank(moveModel.prevRank)}</b><small>GW Start</small></div>

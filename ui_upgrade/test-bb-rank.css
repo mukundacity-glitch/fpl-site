@@ -122,50 +122,51 @@ html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#
   font-variant-numeric: tabular-nums;
   border-radius: 14px;
   overflow: hidden;
-  border: 1px solid rgba(148, 163, 184, 0.28);
+  border: 1px solid rgba(148, 163, 184, 0.34);
   background: #0F172A;
   color: #F8FAFC;
-  box-shadow: 0 6px 20px rgba(2, 6, 23, 0.36);
+  box-shadow: 0 8px 24px rgba(2, 6, 23, 0.42);
   box-sizing: border-box;
   width: 100%;
+  min-height: 460px;
   flex: 1 0 auto;
   display: flex;
   flex-direction: column;
 }
 
 #vxTestBbCard.is-red {
-  background: linear-gradient(155deg, rgba(225, 29, 72, 0.36) 0%, rgba(159, 18, 57, 0.24) 44%, rgba(15, 23, 42, 0.96) 100%);
-  border-color: rgba(251, 113, 133, 0.45);
+  background: linear-gradient(145deg, rgba(225, 29, 72, 0.48) 0%, rgba(159, 18, 57, 0.36) 48%, rgba(88, 12, 34, 0.44) 100%), #0F172A;
+  border-color: rgba(251, 113, 133, 0.55);
 }
 
 #vxTestBbCard.is-green {
-  background: linear-gradient(155deg, rgba(16, 185, 129, 0.34) 0%, rgba(6, 95, 70, 0.24) 44%, rgba(15, 23, 42, 0.96) 100%);
-  border-color: rgba(52, 211, 153, 0.45);
+  background: linear-gradient(145deg, rgba(16, 185, 129, 0.44) 0%, rgba(5, 122, 85, 0.34) 48%, rgba(6, 78, 59, 0.44) 100%), #0F172A;
+  border-color: rgba(52, 211, 153, 0.55);
 }
 
 #vxTestBbCard.is-neutral {
-  background: linear-gradient(155deg, rgba(99, 102, 241, 0.22) 0%, rgba(15, 23, 42, 0.96) 100%);
+  background: linear-gradient(145deg, rgba(99, 102, 241, 0.28) 0%, rgba(15, 23, 42, 0.96) 100%);
 }
 
 html[data-theme="light"] #vxTestBbCard {
   background: #FFFFFF;
   color: #0F172A;
   border-color: #CBD5E1;
-  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.08);
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.1);
 }
 
 html[data-theme="light"] #vxTestBbCard.is-red {
-  background: linear-gradient(155deg, #FECDD3 0%, #FFE4E6 42%, #FFF5F6 76%, #FFFFFF 100%);
-  border-color: #FDA4AF;
+  background: linear-gradient(145deg, #FECDD3 0%, #FFE4E6 48%, #FFF1F2 100%);
+  border-color: #FB7185;
 }
 
 html[data-theme="light"] #vxTestBbCard.is-green {
-  background: linear-gradient(155deg, #A7F3D0 0%, #D1FAE5 42%, #ECFDF5 76%, #FFFFFF 100%);
-  border-color: #6EE7B7;
+  background: linear-gradient(145deg, #A7F3D0 0%, #D1FAE5 48%, #ECFDF5 100%);
+  border-color: #34D399;
 }
 
 html[data-theme="light"] #vxTestBbCard.is-neutral {
-  background: linear-gradient(155deg, #E0E7FF 0%, #F8FAFC 55%, #FFFFFF 100%);
+  background: linear-gradient(145deg, #E0E7FF 0%, #F8FAFC 55%, #FFFFFF 100%);
   border-color: #CBD5E1;
 }
 
@@ -178,85 +179,85 @@ html[data-theme="light"] #vxTestBbCard.is-neutral {
 /* Top Hero Split */
 #vxTestBbCard .vxBbHero {
   display: grid;
-  grid-template-columns: minmax(0, 1.18fr) minmax(0, 1.02fr);
-  border-bottom: 1px solid rgba(148, 163, 184, 0.22);
-  flex: 1.15 0 auto;
+  grid-template-columns: minmax(0, 1.12fr) minmax(0, 1.08fr);
+  border-bottom: 1px solid rgba(148, 163, 184, 0.24);
+  flex: 1.25 0 auto;
 }
 
 html[data-theme="light"] #vxTestBbCard .vxBbHero {
-  border-bottom-color: rgba(148, 163, 184, 0.28);
+  border-bottom-color: rgba(148, 163, 184, 0.34);
 }
 
 /* Arrow Background Gradients */
 #vxTestBbCard.is-red .vxBbHeroLeft {
-  background: linear-gradient(135deg, rgba(225, 29, 72, 0.3) 0%, rgba(225, 29, 72, 0.08) 70%, transparent 100%);
+  background: linear-gradient(135deg, rgba(225, 29, 72, 0.34) 0%, rgba(225, 29, 72, 0.08) 75%, transparent 100%);
 }
 #vxTestBbCard.is-green .vxBbHeroLeft {
-  background: linear-gradient(135deg, rgba(16, 185, 129, 0.28) 0%, rgba(16, 185, 129, 0.08) 70%, transparent 100%);
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.32) 0%, rgba(16, 185, 129, 0.08) 75%, transparent 100%);
 }
 #vxTestBbCard.is-neutral .vxBbHeroLeft {
-  background: linear-gradient(135deg, rgba(99, 102, 241, 0.2) 0%, transparent 100%);
+  background: linear-gradient(135deg, rgba(99, 102, 241, 0.22) 0%, transparent 100%);
 }
 
 html[data-theme="light"] #vxTestBbCard.is-red .vxBbHeroLeft {
-  background: linear-gradient(135deg, rgba(254, 205, 211, 0.65) 0%, rgba(255, 241, 242, 0.4) 100%);
+  background: linear-gradient(135deg, rgba(253, 164, 175, 0.55) 0%, rgba(255, 241, 242, 0.25) 100%);
 }
 html[data-theme="light"] #vxTestBbCard.is-green .vxBbHeroLeft {
-  background: linear-gradient(135deg, rgba(167, 243, 208, 0.65) 0%, rgba(236, 253, 245, 0.4) 100%);
+  background: linear-gradient(135deg, rgba(110, 231, 183, 0.55) 0%, rgba(236, 253, 245, 0.25) 100%);
 }
 html[data-theme="light"] #vxTestBbCard.is-neutral .vxBbHeroLeft {
   background: linear-gradient(135deg, rgba(224, 231, 255, 0.65) 0%, rgba(255, 255, 255, 0.4) 100%);
 }
 
 #vxTestBbCard .vxBbHeroLeft {
-  padding: 13px 14px;
+  padding: 15px 15px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 10px;
+  gap: 12px;
   min-width: 0;
-  border-right: 1px solid rgba(148, 163, 184, 0.2);
+  border-right: 1px solid rgba(148, 163, 184, 0.24);
 }
 
 html[data-theme="light"] #vxTestBbCard .vxBbHeroLeft {
-  border-right-color: rgba(148, 163, 184, 0.26);
+  border-right-color: rgba(148, 163, 184, 0.32);
 }
 
 #vxTestBbCard .vxBbStatusRow {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 10px;
   min-width: 0;
 }
 
 #vxTestBbCard .vxBbBadgeIcon {
-  width: 34px;
-  height: 34px;
+  width: 38px;
+  height: 38px;
   border-radius: 999px;
   flex: none;
   display: grid;
   place-items: center;
-  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.24);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
 }
 
 #vxTestBbCard.is-red .vxBbBadgeIcon {
   background: linear-gradient(145deg, #FF245B 0%, #D9043B 100%);
-  box-shadow: 0 3px 10px rgba(225, 29, 72, 0.4);
+  box-shadow: 0 4px 12px rgba(225, 29, 72, 0.45);
 }
 
 #vxTestBbCard.is-green .vxBbBadgeIcon {
   background: linear-gradient(145deg, #10B981 0%, #059669 100%);
-  box-shadow: 0 3px 10px rgba(16, 185, 129, 0.4);
+  box-shadow: 0 4px 12px rgba(16, 185, 129, 0.45);
 }
 
 #vxTestBbCard.is-neutral .vxBbBadgeIcon {
   background: linear-gradient(145deg, #6366F1 0%, #4338CA 100%);
-  box-shadow: 0 3px 10px rgba(99, 102, 241, 0.32);
+  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.35);
 }
 
 #vxTestBbCard .vxBbBadgeIcon svg {
-  width: 19px;
-  height: 19px;
+  width: 21px;
+  height: 21px;
   display: block;
 }
 
@@ -265,23 +266,23 @@ html[data-theme="light"] #vxTestBbCard .vxBbHeroLeft {
   display: inline-flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 5px;
-  font-size: 13.5px;
-  font-weight: 800;
+  gap: 6px;
+  font-size: 15px;
+  font-weight: 900;
   line-height: 1.2;
   letter-spacing: 0.01em;
   overflow-wrap: break-word;
 }
 
 #vxTestBbCard .vxBbHeadlineArrow {
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   flex: none;
   display: inline-block;
 }
 
 #vxTestBbCard.is-red .vxBbHeadline {
-  color: #FF5C77;
+  color: #FF4D6D;
 }
 #vxTestBbCard.is-green .vxBbHeadline {
   color: #34D399;
@@ -303,7 +304,7 @@ html[data-theme="light"] #vxTestBbCard.is-neutral .vxBbHeadline {
 #vxTestBbCard .vxBbRankBlock {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 5px;
   min-width: 0;
 }
 
@@ -311,27 +312,27 @@ html[data-theme="light"] #vxTestBbCard.is-neutral .vxBbHeadline {
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
-  gap: 7px;
+  gap: 8px;
   min-width: 0;
 }
 
 #vxTestBbCard .vxBbRankKicker {
-  font-size: 10.5px;
-  font-weight: 700;
+  font-size: 11.5px;
+  font-weight: 800;
   letter-spacing: 0.05em;
   text-transform: uppercase;
-  color: #CBD5E1;
+  color: #E2E8F0;
   white-space: nowrap;
 }
 
 html[data-theme="light"] #vxTestBbCard .vxBbRankKicker {
-  color: #475569;
+  color: #334155;
 }
 
 #vxTestBbCard .vxBbRankNum {
-  font-size: 21px;
+  font-size: 26px;
   font-weight: 900;
-  line-height: 1.05;
+  line-height: 1.02;
   letter-spacing: -0.02em;
   color: #FFFFFF;
 }
@@ -341,18 +342,18 @@ html[data-theme="light"] #vxTestBbCard .vxBbRankNum {
 }
 
 #vxTestBbCard .vxBbRankDelta {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
   line-height: 1.25;
-  color: #E2E8F0;
+  color: #F1F5F9;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 5px;
+  gap: 6px;
 }
 
 html[data-theme="light"] #vxTestBbCard .vxBbRankDelta {
-  color: #334155;
+  color: #1E293B;
 }
 
 #vxTestBbCard .vxBbRankDelta .is-neg,
@@ -364,7 +365,7 @@ html[data-theme="light"] #vxTestBbCard .vxBbRankDelta {
 }
 
 #vxTestBbCard .vxBbRankDelta .is-neg {
-  color: #FB7185;
+  color: #FF5C77;
 }
 #vxTestBbCard .vxBbRankDelta .is-pos {
   color: #34D399;
@@ -378,8 +379,8 @@ html[data-theme="light"] #vxTestBbCard .vxBbRankDelta .is-pos {
 }
 
 #vxTestBbCard .vxBbDeltaArrow {
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
   flex: none;
   display: block;
 }
@@ -389,15 +390,15 @@ html[data-theme="light"] #vxTestBbCard .vxBbRankDelta .is-pos {
   display: inline-grid;
   grid-template-columns: 1fr 1fr;
   width: 100%;
-  max-width: 228px;
+  max-width: 244px;
   padding: 3px;
   border-radius: 999px;
   background: rgba(15, 23, 42, 0.72);
-  border: 1px solid rgba(148, 163, 184, 0.34);
+  border: 1px solid rgba(148, 163, 184, 0.36);
 }
 
 html[data-theme="light"] #vxTestBbCard .vxBbSubSwitch {
-  background: rgba(241, 245, 249, 0.9);
+  background: rgba(255, 255, 255, 0.88);
   border-color: #CBD5E1;
 }
 
@@ -405,12 +406,12 @@ html[data-theme="light"] #vxTestBbCard .vxBbSubSwitch {
   appearance: none;
   border: 0;
   background: transparent;
-  color: #CBD5E1;
+  color: #E2E8F0;
   font-family: inherit;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   line-height: 1.15;
-  padding: 5px 8px;
+  padding: 6px 10px;
   border-radius: 999px;
   cursor: pointer;
   white-space: nowrap;
@@ -420,28 +421,28 @@ html[data-theme="light"] #vxTestBbCard .vxBbSubSwitch {
 }
 
 html[data-theme="light"] #vxTestBbCard .vxBbSubSwitch button {
-  color: #334155;
+  color: #1E293B;
 }
 
 #vxTestBbCard .vxBbSubSwitch button[aria-pressed="true"] {
   background: #10B981;
   color: #FFFFFF !important;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.22);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
 }
 
 /* Top-Right Rank Chart */
 #vxTestBbCard .vxBbHeroRight {
-  padding: 12px 13px;
+  padding: 14px 15px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
-  background: rgba(11, 18, 34, 0.46);
+  background: rgba(15, 23, 42, 0.28);
 }
 
 html[data-theme="light"] #vxTestBbCard .vxBbHeroRight {
-  background: rgba(255, 255, 255, 0.56);
+  background: rgba(255, 255, 255, 0.44);
 }
 
 #vxTestBbCard .vxBbChartHead {
@@ -453,28 +454,28 @@ html[data-theme="light"] #vxTestBbCard .vxBbHeroRight {
 }
 
 #vxTestBbCard .vxBbChartTitle {
-  font-size: 12px;
-  font-weight: 700;
-  color: #F1F5F9;
+  font-size: 13px;
+  font-weight: 800;
+  color: #F8FAFC;
   white-space: nowrap;
 }
 
 html[data-theme="light"] #vxTestBbCard .vxBbChartTitle {
-  color: #1E293B;
+  color: #0F172A;
 }
 
 #vxTestBbCard .vxBbLegend {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 10.5px;
+  gap: 10px;
+  font-size: 11.5px;
   font-weight: 700;
-  color: #CBD5E1;
+  color: #E2E8F0;
   white-space: nowrap;
 }
 
 html[data-theme="light"] #vxTestBbCard .vxBbLegend {
-  color: #475569;
+  color: #334155;
 }
 
 #vxTestBbCard .vxBbLegItem {
@@ -484,8 +485,8 @@ html[data-theme="light"] #vxTestBbCard .vxBbLegend {
 }
 
 #vxTestBbCard .vxBbLegLine {
-  width: 11px;
-  height: 3px;
+  width: 12px;
+  height: 3.5px;
   border-radius: 2px;
   display: inline-block;
 }
@@ -498,8 +499,8 @@ html[data-theme="light"] #vxTestBbCard .vxBbLegend {
 #vxTestBbCard .vxBbChartBox {
   position: relative;
   width: 100%;
-  height: 94px;
-  min-height: 94px;
+  height: 124px;
+  min-height: 124px;
   flex: 1 0 auto;
   touch-action: pan-y;
 }
@@ -518,16 +519,16 @@ html[data-theme="light"] #vxTestBbCard .vxBbLegend {
   left: 4px;
   z-index: 4;
   pointer-events: none;
-  padding: 4px 8px;
-  border-radius: 6px;
-  background: rgba(15, 23, 42, 0.94);
-  border: 1px solid rgba(148, 163, 184, 0.42);
+  padding: 5px 9px;
+  border-radius: 7px;
+  background: rgba(15, 23, 42, 0.96);
+  border: 1px solid rgba(148, 163, 184, 0.45);
   color: #F8FAFC;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   line-height: 1.25;
   white-space: nowrap;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
   opacity: 0;
   transition: opacity 0.1s ease;
 }
@@ -545,41 +546,41 @@ html[data-theme="light"] #vxTestBbCard .vxBbChartTip {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-size: 10.5px;
+  font-size: 11.5px;
   font-weight: 700;
-  color: #CBD5E1;
+  color: #E2E8F0;
 }
 
 html[data-theme="light"] #vxTestBbCard .vxBbChartFoot {
-  color: #475569;
+  color: #334155;
 }
 
 /* Middle 3-Col KPI Strip */
 #vxTestBbCard .vxBbKpiRow {
   display: grid;
   grid-template-columns: minmax(0, 0.9fr) minmax(0, 0.92fr) minmax(0, 1.18fr);
-  border-bottom: 1px solid rgba(148, 163, 184, 0.22);
-  flex: 0.85 0 auto;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.24);
+  flex: 0.95 0 auto;
 }
 
 html[data-theme="light"] #vxTestBbCard .vxBbKpiRow {
-  border-bottom-color: rgba(148, 163, 184, 0.28);
+  border-bottom-color: rgba(148, 163, 184, 0.34);
 }
 
 #vxTestBbCard .vxBbKpiCell {
-  padding: 12px 12px;
+  padding: 16px 14px;
   min-width: 0;
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 4px;
-  border-right: 1px solid rgba(148, 163, 184, 0.2);
-  background: rgba(15, 23, 42, 0.42);
+  gap: 6px;
+  border-right: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(15, 23, 42, 0.22);
 }
 
 html[data-theme="light"] #vxTestBbCard .vxBbKpiCell {
-  border-right-color: rgba(148, 163, 184, 0.26);
-  background: rgba(255, 255, 255, 0.54);
+  border-right-color: rgba(148, 163, 184, 0.3);
+  background: rgba(255, 255, 255, 0.42);
 }
 
 #vxTestBbCard .vxBbKpiCell:last-child {
@@ -589,31 +590,31 @@ html[data-theme="light"] #vxTestBbCard .vxBbKpiCell {
 #vxTestBbCard .vxBbKpiLabel {
   display: flex;
   align-items: center;
-  gap: 4px;
-  font-size: 10.5px;
+  gap: 5px;
+  font-size: 11.5px;
   font-weight: 800;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: #CBD5E1;
+  color: #E2E8F0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 html[data-theme="light"] #vxTestBbCard .vxBbKpiLabel {
-  color: #334155;
+  color: #1E293B;
 }
 
 #vxTestBbCard .vxBbKpiLabel svg {
-  width: 12px;
-  height: 12px;
+  width: 14px;
+  height: 14px;
   flex: none;
 }
 
 #vxTestBbCard .vxBbKpiVal {
-  font-size: 21px;
+  font-size: 26px;
   font-weight: 900;
-  line-height: 1.08;
+  line-height: 1.05;
   color: #FFFFFF;
   white-space: nowrap;
 }
@@ -645,93 +646,93 @@ html[data-theme="light"] #vxTestBbCard .vxBbSafetyBtn:hover .vxBbKpiVal {
 }
 
 #vxTestBbCard .vxBbKpiSub {
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 600;
-  line-height: 1.25;
+  line-height: 1.3;
   color: #E2E8F0;
   white-space: normal;
 }
 
 html[data-theme="light"] #vxTestBbCard .vxBbKpiSub {
-  color: #475569;
+  color: #334155;
 }
 
 /* Bottom 2-Col Row (CAPTAIN + RANK MOVEMENT) */
 #vxTestBbCard .vxBbBottomRow {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
-  flex: 1.25 0 auto;
+  flex: 1.35 0 auto;
 }
 
 #vxTestBbCard .vxBbCapCell {
-  padding: 13px 12px;
+  padding: 16px 14px;
   min-width: 0;
-  border-right: 1px solid rgba(148, 163, 184, 0.2);
-  background: rgba(15, 23, 42, 0.52);
+  border-right: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(15, 23, 42, 0.28);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 9px;
+  gap: 11px;
 }
 
 html[data-theme="light"] #vxTestBbCard .vxBbCapCell {
-  border-right-color: rgba(148, 163, 184, 0.26);
-  background: rgba(255, 255, 255, 0.62);
+  border-right-color: rgba(148, 163, 184, 0.3);
+  background: rgba(255, 255, 255, 0.46);
 }
 
 #vxTestBbCard .vxBbSectionTitle {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 800;
   letter-spacing: 0.05em;
   text-transform: uppercase;
-  color: #CBD5E1;
+  color: #E2E8F0;
 }
 
 html[data-theme="light"] #vxTestBbCard .vxBbSectionTitle {
-  color: #334155;
+  color: #1E293B;
 }
 
 #vxTestBbCard .vxBbCapHead {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 11px;
   min-width: 0;
 }
 
 #vxTestBbCard .vxBbCapAvatar {
   position: relative;
-  width: 40px;
-  height: 40px;
+  width: 46px;
+  height: 46px;
   flex: none;
 }
 
 #vxTestBbCard .vxBbCapImg {
-  width: 40px;
-  height: 40px;
+  width: 46px;
+  height: 46px;
   border-radius: 999px;
   object-fit: cover;
   object-position: center top;
   background: #1E293B;
-  border: 1.5px solid rgba(148, 163, 184, 0.42);
+  border: 2px solid rgba(148, 163, 184, 0.48);
   display: block;
 }
 
 html[data-theme="light"] #vxTestBbCard .vxBbCapImg {
   background: #F1F5F9;
-  border-color: #CBD5E1;
+  border-color: #94A3B8;
 }
 
 #vxTestBbCard .vxBbCapC {
   position: absolute;
   top: -2px;
   right: -2px;
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   border-radius: 999px;
   background: #0F172A;
   color: #FFFFFF;
   border: 1.5px solid #FFFFFF;
-  font-size: 9.5px;
+  font-size: 10.5px;
   font-weight: 900;
   display: grid;
   place-items: center;
@@ -742,11 +743,11 @@ html[data-theme="light"] #vxTestBbCard .vxBbCapImg {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
 }
 
 #vxTestBbCard .vxBbCapName {
-  font-size: 13.5px;
+  font-size: 15px;
   font-weight: 800;
   color: #FFFFFF;
   white-space: nowrap;
@@ -759,21 +760,21 @@ html[data-theme="light"] #vxTestBbCard .vxBbCapName {
 }
 
 #vxTestBbCard .vxBbCapPts {
-  font-size: 12px;
-  font-weight: 700;
-  color: #E2E8F0;
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #F1F5F9;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
   white-space: nowrap;
 }
 
 html[data-theme="light"] #vxTestBbCard .vxBbCapPts {
-  color: #1E293B;
+  color: #0F172A;
 }
 
 #vxTestBbCard .vxBbCapStatus {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   color: #CBD5E1;
 }
@@ -784,20 +785,20 @@ html[data-theme="light"] #vxTestBbCard .vxBbCapStatus {
 
 #vxTestBbCard .vxBbBars {
   display: grid;
-  gap: 7px;
+  gap: 9px;
   margin-top: 2px;
 }
 
 #vxTestBbCard .vxBbBarRow {
   display: grid;
-  grid-template-columns: 60px minmax(0, 1fr) 34px;
+  grid-template-columns: 66px minmax(0, 1fr) 40px;
   align-items: center;
-  gap: 7px;
-  font-size: 11.5px;
+  gap: 8px;
+  font-size: 13px;
 }
 
 #vxTestBbCard .vxBbBarLbl {
-  color: #E2E8F0;
+  color: #F1F5F9;
   font-weight: 700;
   white-space: nowrap;
   overflow: hidden;
@@ -805,21 +806,21 @@ html[data-theme="light"] #vxTestBbCard .vxBbCapStatus {
 }
 
 html[data-theme="light"] #vxTestBbCard .vxBbBarLbl {
-  color: #334155;
+  color: #1E293B;
 }
 
 #vxTestBbCard .vxBbBarTrack {
-  height: 11px;
+  height: 15px;
   border-radius: 999px;
-  background: rgba(15, 23, 42, 0.55);
-  border: 1px solid rgba(148, 163, 184, 0.34);
+  background: rgba(15, 23, 42, 0.58);
+  border: 1px solid rgba(148, 163, 184, 0.44);
   overflow: hidden;
   position: relative;
 }
 
 html[data-theme="light"] #vxTestBbCard .vxBbBarTrack {
-  background: #E2E8F0;
-  border-color: #CBD5E1;
+  background: rgba(226, 232, 240, 0.92);
+  border-color: #94A3B8;
 }
 
 #vxTestBbCard .vxBbBarFill {
@@ -836,7 +837,7 @@ html[data-theme="light"] #vxTestBbCard .vxBbBarTrack {
 #vxTestBbCard .vxBbBarNum {
   text-align: right;
   font-weight: 800;
-  color: #F8FAFC;
+  color: #FFFFFF;
 }
 
 html[data-theme="light"] #vxTestBbCard .vxBbBarNum {
@@ -845,31 +846,31 @@ html[data-theme="light"] #vxTestBbCard .vxBbBarNum {
 
 /* Bottom Right: Rank Movement Milestone Rail */
 #vxTestBbCard .vxBbMoveCell {
-  padding: 13px 12px;
+  padding: 16px 14px;
   min-width: 0;
-  background: rgba(15, 23, 42, 0.52);
+  background: rgba(15, 23, 42, 0.28);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 8px;
+  gap: 10px;
 }
 
 html[data-theme="light"] #vxTestBbCard .vxBbMoveCell {
-  background: rgba(255, 255, 255, 0.62);
+  background: rgba(255, 255, 255, 0.46);
 }
 
 #vxTestBbCard .vxBbRailWrap {
   position: relative;
-  padding: 28px 6px 28px;
-  min-height: 82px;
+  padding: 34px 8px 34px;
+  min-height: 98px;
   margin: auto 0;
 }
 
 #vxTestBbCard .vxBbRailTrack {
   position: relative;
-  height: 8px;
+  height: 10px;
   border-radius: 999px;
-  background: rgba(148, 163, 184, 0.28);
+  background: rgba(148, 163, 184, 0.34);
 }
 
 html[data-theme="light"] #vxTestBbCard .vxBbRailTrack {
@@ -899,29 +900,29 @@ html[data-theme="light"] #vxTestBbCard .vxBbRailTrack {
 }
 
 #vxTestBbCard .vxBbDot.is-lo {
-  width: 8px;
-  height: 8px;
+  width: 10px;
+  height: 10px;
   background: #F43F5E;
 }
 
 #vxTestBbCard .vxBbDot.is-start {
-  width: 9px;
-  height: 9px;
+  width: 11px;
+  height: 11px;
   background: #94A3B8;
 }
 
 #vxTestBbCard .vxBbDot.is-hi {
-  width: 8px;
-  height: 8px;
+  width: 10px;
+  height: 10px;
   background: #10B981;
 }
 
 #vxTestBbCard .vxBbDot.is-now {
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
   background: #10B981;
-  border: 2px solid #FFFFFF;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+  border: 2.5px solid #FFFFFF;
+  box-shadow: 0 2px 7px rgba(0, 0, 0, 0.45);
   z-index: 2;
 }
 
@@ -931,17 +932,17 @@ html[data-theme="light"] #vxTestBbCard .vxBbRailTrack {
 
 #vxTestBbCard .vxBbNowTag {
   position: absolute;
-  top: -26px;
+  top: -31px;
   transform: translateX(-50%);
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 2px 7px;
-  border-radius: 6px;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 7px;
   background: #1E293B;
-  border: 1px solid rgba(148, 163, 184, 0.42);
+  border: 1px solid rgba(148, 163, 184, 0.48);
   color: #FFFFFF;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 800;
   white-space: nowrap;
   z-index: 3;
@@ -949,9 +950,9 @@ html[data-theme="light"] #vxTestBbCard .vxBbRailTrack {
 
 html[data-theme="light"] #vxTestBbCard .vxBbNowTag {
   background: #FFFFFF;
-  border-color: #CBD5E1;
+  border-color: #94A3B8;
   color: #0F172A;
-  box-shadow: 0 2px 5px rgba(15, 23, 42, 0.1);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12);
 }
 
 #vxTestBbCard .vxBbNowTag .arr-red,
@@ -960,40 +961,40 @@ html[data-theme="light"] #vxTestBbCard .vxBbNowTag {
   align-items: center;
 }
 
-#vxTestBbCard .vxBbNowTag .arr-red { color: #FB7185; }
+#vxTestBbCard .vxBbNowTag .arr-red { color: #FF5C77; }
 #vxTestBbCard .vxBbNowTag .arr-green { color: #34D399; }
 html[data-theme="light"] #vxTestBbCard .vxBbNowTag .arr-red { color: #DC2626; }
 html[data-theme="light"] #vxTestBbCard .vxBbNowTag .arr-green { color: #059669; }
 
 #vxTestBbCard .vxBbNowArrow {
-  width: 12px;
-  height: 12px;
+  width: 14px;
+  height: 14px;
   display: block;
 }
 
 #vxTestBbCard .vxBbHiTag {
   position: absolute;
-  top: -26px;
-  right: 0;
+  top: 2px;
+  right: 8px;
   text-align: right;
-  line-height: 1.1;
+  line-height: 1.15;
   white-space: nowrap;
 }
 
 #vxTestBbCard .vxBbHiTag small {
   display: block;
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 700;
-  color: #E2E8F0;
+  color: #F1F5F9;
 }
 
 html[data-theme="light"] #vxTestBbCard .vxBbHiTag small {
-  color: #475569;
+  color: #334155;
 }
 
 #vxTestBbCard .vxBbHiTag b {
   display: block;
-  font-size: 12px;
+  font-size: 13.5px;
   font-weight: 800;
   color: #34D399;
 }
@@ -1004,64 +1005,64 @@ html[data-theme="light"] #vxTestBbCard .vxBbHiTag b {
 
 #vxTestBbCard .vxBbLoTag {
   position: absolute;
-  bottom: -27px;
+  bottom: -33px;
   left: 0;
   text-align: left;
-  line-height: 1.1;
+  line-height: 1.15;
   white-space: nowrap;
 }
 
 #vxTestBbCard .vxBbLoTag b {
   display: block;
-  font-size: 12px;
+  font-size: 13.5px;
   font-weight: 800;
-  color: #FB7185;
+  color: #FF5C77;
 }
 
 html[data-theme="light"] #vxTestBbCard .vxBbLoTag b {
-  color: #BE123C;
+  color: #DC2626;
 }
 
 #vxTestBbCard .vxBbLoTag small {
   display: block;
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 700;
-  color: #E2E8F0;
+  color: #F1F5F9;
 }
 
 html[data-theme="light"] #vxTestBbCard .vxBbLoTag small {
-  color: #475569;
+  color: #334155;
 }
 
 #vxTestBbCard .vxBbStartTag {
   position: absolute;
-  bottom: -27px;
+  bottom: -33px;
   transform: translateX(-50%);
   text-align: center;
-  line-height: 1.1;
+  line-height: 1.15;
   white-space: nowrap;
 }
 
 #vxTestBbCard .vxBbStartTag b {
   display: block;
-  font-size: 11.5px;
+  font-size: 13px;
   font-weight: 800;
-  color: #F1F5F9;
+  color: #FFFFFF;
 }
 
 html[data-theme="light"] #vxTestBbCard .vxBbStartTag b {
-  color: #1E293B;
+  color: #0F172A;
 }
 
 #vxTestBbCard .vxBbStartTag small {
   display: block;
-  font-size: 9.5px;
-  font-weight: 600;
-  color: #CBD5E1;
+  font-size: 11px;
+  font-weight: 700;
+  color: #E2E8F0;
 }
 
 html[data-theme="light"] #vxTestBbCard .vxBbStartTag small {
-  color: #475569;
+  color: #334155;
 }
 
 /* Responsive narrow container fallback (< 335px) */
@@ -1075,11 +1076,11 @@ html[data-theme="light"] #vxTestBbCard .vxBbStartTag small {
   #vxTestBbCard .vxBbKpiCell,
   #vxTestBbCard .vxBbCapCell {
     border-right: 0;
-    border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+    border-bottom: 1px solid rgba(148, 163, 184, 0.24);
   }
   html[data-theme="light"] #vxTestBbCard .vxBbHeroLeft,
   html[data-theme="light"] #vxTestBbCard .vxBbKpiCell,
   html[data-theme="light"] #vxTestBbCard .vxBbCapCell {
-    border-bottom-color: rgba(148, 163, 184, 0.28);
+    border-bottom-color: rgba(148, 163, 184, 0.34);
   }
 }
