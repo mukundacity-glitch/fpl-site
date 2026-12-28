@@ -26307,15 +26307,20 @@ dialog.rv-dialog .rv-pcard-top,
 
 .vx-pitch-wm {
   position: absolute !important;
-  inset: 0 !important;
-  width: 78% !important;
-  height: 78% !important;
-  max-width: none !important;
+  inset: auto !important;
+  top: 50% !important;
+  right: -4px !important;
+  left: auto !important;
+  bottom: auto !important;
+  transform: translateY(-50%) !important;
+  width: 56% !important;
+  height: 84% !important;
+  max-width: 54px !important;
   max-height: none !important;
-  margin: auto !important;
+  margin: 0 !important;
   object-fit: contain !important;
-  object-position: center !important;
-  opacity: 0.28 !important;
+  object-position: right center !important;
+  opacity: 0.38 !important;
   pointer-events: none !important;
   user-select: none !important;
   z-index: 0 !important;
@@ -26324,17 +26329,28 @@ dialog.rv-dialog .rv-pcard-top,
 }
 
 .ml-pcard.is-xy-circle .ml-pcard-circle .vx-pitch-wm {
-  width: 82% !important;
-  height: 82% !important;
-  opacity: 0.30 !important;
+  top: 3px !important;
+  right: -3px !important;
+  left: auto !important;
+  bottom: auto !important;
+  transform: none !important;
+  width: 60% !important;
+  height: 60% !important;
+  max-width: 26px !important;
+  object-position: right top !important;
+  opacity: 0.38 !important;
 }
 
 .ml-pcard.is-xy-circle .ml-pcard-circle img.ml-pcard-photo,
-.ml-pcard:not(.is-xy-circle) .ml-pcard-top img.ml-pcard-photo,
+.ml-pcard:not(.is-xy-circle) .ml-pcard-top img.ml-pcard-photo {
+  position: relative !important;
+  z-index: 1 !important;
+  background: transparent !important;
+}
+
 #rivals .rv-site-pitch .rv-pcard-photo,
 #rivals .rv-pitch-bench .rv-pcard-photo,
 dialog.rv-dialog .rv-pcard-photo {
-  position: relative !important;
   z-index: 1 !important;
   background: transparent !important;
 }

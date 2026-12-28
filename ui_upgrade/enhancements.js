@@ -9429,6 +9429,9 @@
       for (const r of records) {
         if (r.type === 'attributes') {
           if (r.attributeName === 'data-home-view') { queue(); return; }
+          if (r.attributeName === 'src' && r.target.matches?.('img.photo, img.mp-photo, img.rv-pcard-photo, img.ml-pcard-photo')) {
+            queue(); return;
+          }
           continue;
         }
         for (const n of r.addedNodes) {
@@ -9446,7 +9449,7 @@
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ['data-home-view'],
+      attributeFilter: ['data-home-view', 'src'],
     });
   }
 
