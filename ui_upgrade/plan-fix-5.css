@@ -1757,9 +1757,9 @@ html[data-theme="light"] #manualplan#manualplan#manualplan .vx-mp-acticon.is-arr
 
 #manualplan#manualplan#manualplan .vx-mp-pw-chartbody {
   display: grid !important;
-  grid-template-columns: minmax(0, 1fr) 92px !important;
+  grid-template-columns: minmax(0, 1fr) 98px !important;
   align-items: center !important;
-  gap: 7px !important;
+  gap: 8px !important;
 }
 
 #manualplan#manualplan#manualplan .vx-mp-pw-svgwrap {
@@ -1768,7 +1768,7 @@ html[data-theme="light"] #manualplan#manualplan#manualplan .vx-mp-acticon.is-arr
 
 #manualplan#manualplan#manualplan .vx-mp-pw-svg {
   width: 100% !important;
-  height: 62px !important;
+  height: 94px !important;
   display: block !important;
 }
 
@@ -1780,7 +1780,8 @@ html[data-theme="light"] #manualplan#manualplan#manualplan .vx-mp-acticon.is-arr
 #manualplan#manualplan#manualplan .vx-mp-pw-grid text,
 #manualplan#manualplan#manualplan .vx-mp-pw-xlabel {
   fill: var(--pl-text-muted) !important;
-  font-size: 9px !important;
+  font-size: 9.5px !important;
+  font-weight: 600 !important;
   font-family: var(--pl-font) !important;
 }
 
@@ -1807,15 +1808,15 @@ html[data-theme="light"] #manualplan#manualplan#manualplan .vx-mp-acticon.is-arr
 
 #manualplan#manualplan#manualplan .vx-mp-pw-summarybox {
   display: grid !important;
-  gap: 4px !important;
-  padding: 6px !important;
+  gap: 5px !important;
+  padding: 7px 6px !important;
   border-radius: 8px !important;
   border: 1px solid var(--pl-border) !important;
   background: var(--pl-bg) !important;
 }
 
 #manualplan#manualplan#manualplan .vx-mp-pw-sumhead {
-  font-size: 10.5px !important;
+  font-size: 11px !important;
   font-weight: 700 !important;
   color: var(--pl-text) !important;
   text-align: center !important;
@@ -1825,7 +1826,7 @@ html[data-theme="light"] #manualplan#manualplan#manualplan .vx-mp-acticon.is-arr
   display: flex !important;
   align-items: center !important;
   justify-content: space-between !important;
-  padding: 3px 6px !important;
+  padding: 4px 7px !important;
   border-radius: 6px !important;
   font-size: 11px !important;
   font-variant-numeric: tabular-nums !important;
@@ -1846,7 +1847,7 @@ html[data-theme="light"] #manualplan#manualplan#manualplan .vx-mp-acticon.is-arr
   align-items: center !important;
   flex-wrap: wrap !important;
   gap: 6px !important;
-  padding: 4px 10px 6px !important;
+  padding: 4px 10px 5px !important;
   border-bottom: 1px solid var(--pl-border) !important;
   flex: 0 0 auto !important;
 }
@@ -1855,11 +1856,11 @@ html[data-theme="light"] #manualplan#manualplan#manualplan .vx-mp-acticon.is-arr
   display: inline-flex !important;
   align-items: center !important;
   gap: 5px !important;
-  padding: 3px 8px !important;
+  padding: 2.5px 8px !important;
   border-radius: 7px !important;
   border: 1px solid var(--pl-border-strong) !important;
   background: var(--pl-surface) !important;
-  font-size: 11.5px !important;
+  font-size: 11px !important;
   font-weight: 600 !important;
   cursor: pointer !important;
 }
@@ -1873,29 +1874,118 @@ html[data-theme="light"] #manualplan#manualplan#manualplan .vx-mp-acticon.is-arr
   accent-color: #2563EB !important;
 }
 
+/* 2-Column Split Grids for Price Watch & Availability */
+#manualplan#manualplan#manualplan .vx-mp-pw-split,
+#manualplan#manualplan#manualplan .vx-mp-av-split {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important;
+  gap: 6px !important;
+  align-items: start !important;
+  min-width: 0 !important;
+}
+
+#manualplan#manualplan#manualplan .vx-mp-av-col {
+  display: grid !important;
+  gap: 6px !important;
+  min-width: 0 !important;
+}
+
 #manualplan#manualplan#manualplan .vx-mp-pw-sections,
 #manualplan#manualplan#manualplan .vx-mp-av-sections {
   display: grid !important;
-  gap: 7px !important;
+  gap: 6px !important;
 }
 
 #manualplan#manualplan#manualplan .vx-mp-pw-card,
 #manualplan#manualplan#manualplan .vx-mp-av-card {
   border: 1px solid var(--pl-border) !important;
-  border-radius: 10px !important;
+  border-radius: 9px !important;
   background: var(--pl-surface) !important;
   overflow: hidden !important;
+  min-width: 0 !important;
 }
 
-#manualplan#manualplan#manualplan .vx-mp-pw-cardhead,
-#manualplan#manualplan#manualplan .vx-mp-av-cardhead {
+#manualplan#manualplan#manualplan .vx-mp-pw-cardhead {
+  display: grid !important;
+  gap: 1px !important;
+  padding: 5px 7px !important;
+  border-bottom: 1px solid var(--pl-border) !important;
+  font-size: 11.5px !important;
+}
+
+#manualplan#manualplan#manualplan .vx-mp-pw-headtop {
   display: flex !important;
   align-items: center !important;
   justify-content: space-between !important;
-  gap: 6px !important;
-  padding: 5px 9px !important;
+  gap: 4px !important;
+  min-width: 0 !important;
+}
+
+#manualplan#manualplan#manualplan .vx-mp-pw-sub {
+  font-style: italic !important;
+  font-size: 9.5px !important;
+  color: var(--pl-text-muted) !important;
+  line-height: 1.15 !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+#manualplan#manualplan#manualplan .vx-mp-pw-clock {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 3px !important;
+  padding: 1.5px 5px !important;
+  border-radius: 5px !important;
+  border: 1px solid rgba(22, 163, 74, 0.35) !important;
+  background: rgba(22, 163, 74, 0.14) !important;
+  color: #15803D !important;
+  font-size: 9.5px !important;
+  font-variant-numeric: tabular-nums !important;
+  white-space: nowrap !important;
+  flex: 0 0 auto !important;
+}
+
+html[data-theme="dark"] #manualplan#manualplan#manualplan .vx-mp-pw-clock {
+  color: #4ADE80 !important;
+  border-color: rgba(74, 222, 128, 0.35) !important;
+}
+
+#manualplan#manualplan#manualplan .vx-mp-pw-clock svg {
+  width: 10px !important;
+  height: 10px !important;
+  flex: 0 0 10px !important;
+}
+
+#manualplan#manualplan#manualplan .vx-mp-pw-clock b {
+  font-weight: 800 !important;
+}
+
+#manualplan#manualplan#manualplan .vx-mp-pw-clock small {
+  font-size: 8.5px !important;
+  opacity: 0.85 !important;
+}
+
+#manualplan#manualplan#manualplan .vx-mp-av-cardhead {
+  display: flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+  padding: 5px 7px !important;
   border-bottom: 1px solid var(--pl-border) !important;
-  font-size: 12px !important;
+  font-size: 11.5px !important;
+}
+
+#manualplan#manualplan#manualplan .vx-mp-av-cardhead em {
+  font-style: italic !important;
+  font-size: 9.5px !important;
+  color: var(--pl-text-muted) !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+#manualplan#manualplan#manualplan .vx-mp-av-cardhead .vx-mp-pw-cnt {
+  margin-left: auto !important;
 }
 
 #manualplan#manualplan#manualplan .vx-mp-pw-cardhead.is-rise,
@@ -1916,37 +2006,41 @@ html[data-theme="light"] #manualplan#manualplan#manualplan .vx-mp-acticon.is-arr
   background: rgba(124, 58, 237, 0.12) !important;
 }
 
-#manualplan#manualplan#manualplan .vx-mp-pw-cardtitle,
-#manualplan#manualplan#manualplan .vx-mp-av-cardhead {
-  display: flex !important;
+#manualplan#manualplan#manualplan .vx-mp-pw-cardtitle {
+  display: inline-flex !important;
   align-items: center !important;
-  gap: 6px !important;
-}
-
-#manualplan#manualplan#manualplan .vx-mp-av-cardhead {
-  justify-content: flex-start !important;
-}
-
-#manualplan#manualplan#manualplan :is(.vx-mp-pw-cardtitle, .vx-mp-av-cardhead) em {
-  font-style: italic !important;
-  font-size: 11px !important;
-  color: var(--pl-text-muted) !important;
+  gap: 5px !important;
+  white-space: nowrap !important;
 }
 
 #manualplan#manualplan#manualplan .vx-mp-pw-cnt {
-  font-size: 10.5px !important;
-  font-weight: 600 !important;
+  font-size: 10px !important;
+  font-weight: 700 !important;
   color: var(--pl-text-muted) !important;
+  flex: 0 0 auto !important;
 }
 
-#manualplan#manualplan#manualplan .vx-mp-pw-colhead,
-#manualplan#manualplan#manualplan .vx-mp-pw-row {
+#manualplan#manualplan#manualplan .vx-mp-pw-colhead.is-compact,
+#manualplan#manualplan#manualplan .vx-mp-pw-row.is-compact {
   display: grid !important;
-  grid-template-columns: minmax(86px, 1.2fr) 44px 52px minmax(64px, 0.85fr) minmax(56px, 0.72fr) minmax(68px, 1.05fr) auto !important;
+  grid-template-columns: minmax(0, 1.32fr) 44px minmax(0, 0.9fr) auto !important;
   align-items: center !important;
-  gap: 5px !important;
-  padding: 3.5px 8px !important;
+  gap: 4px !important;
+  padding: 4px 6px !important;
   min-width: 0 !important;
+}
+
+#manualplan#manualplan#manualplan .vx-mp-pw-act,
+#manualplan#manualplan#manualplan .vx-mp-av-act {
+  display: flex !important;
+  justify-content: flex-end !important;
+  align-items: center !important;
+  flex: 0 0 auto !important;
+}
+
+#manualplan#manualplan#manualplan .vx-mp-pw-row.is-compact {
+  min-height: 38px !important;
+  border-bottom: 1px solid var(--pl-border) !important;
 }
 
 #manualplan#manualplan#manualplan .vx-mp-pw-colhead {
@@ -1954,16 +2048,13 @@ html[data-theme="light"] #manualplan#manualplan#manualplan .vx-mp-acticon.is-arr
   font-weight: 600 !important;
   color: var(--pl-text-muted) !important;
   border-bottom: 1px solid var(--pl-border) !important;
+  padding: 3px 6px !important;
 }
 
 #manualplan#manualplan#manualplan .vx-mp-pw-colhead span {
   white-space: nowrap !important;
   overflow: hidden !important;
   text-overflow: ellipsis !important;
-}
-
-#manualplan#manualplan#manualplan .vx-mp-pw-row {
-  border-bottom: 1px solid var(--pl-border) !important;
 }
 
 #manualplan#manualplan#manualplan .vx-mp-pw-row:last-child {
@@ -1978,24 +2069,60 @@ html[data-theme="light"] #manualplan#manualplan#manualplan .vx-mp-acticon.is-arr
 #manualplan#manualplan#manualplan .vx-mp-av-player {
   display: flex !important;
   align-items: center !important;
-  gap: 6px !important;
+  gap: 5px !important;
   min-width: 0 !important;
   cursor: pointer !important;
 }
 
-#manualplan#manualplan#manualplan .vx-mp-pw-price strong {
-  font-size: 11.5px !important;
+#manualplan#manualplan#manualplan :is(.vx-mp-pw-split, .vx-mp-av-split) .vx-mp-avwrap {
+  width: 24px !important;
+  height: 24px !important;
+  flex: 0 0 24px !important;
+  border-radius: 6px !important;
+}
+
+#manualplan#manualplan#manualplan :is(.vx-mp-pw-split, .vx-mp-av-split) .vx-mp-d-pname strong {
+  font-size: 11px !important;
+}
+
+#manualplan#manualplan#manualplan :is(.vx-mp-pw-split, .vx-mp-av-split) .vx-mp-d-psub {
+  font-size: 9.5px !important;
+}
+
+#manualplan#manualplan#manualplan :is(.vx-mp-pw-split, .vx-mp-av-split) .vx-mp-addbtn {
+  width: 24px !important;
+  height: 22px !important;
+  font-size: 14px !important;
+}
+
+#manualplan#manualplan#manualplan :is(.vx-mp-pw-split, .vx-mp-av-split) .vx-mp-actpill {
+  height: 20px !important;
+  padding: 0 4px !important;
+  font-size: 9px !important;
+}
+
+#manualplan#manualplan#manualplan .vx-mp-pw-pricecol {
+  display: grid !important;
+  justify-items: start !important;
+  gap: 1px !important;
   font-variant-numeric: tabular-nums !important;
+}
+
+#manualplan#manualplan#manualplan .vx-mp-pw-pricecol strong {
+  font-size: 10.5px !important;
+  line-height: 1.1 !important;
+  color: var(--pl-text) !important;
 }
 
 #manualplan#manualplan#manualplan .vx-mp-deltabadge {
   display: inline-block !important;
-  padding: 2px 5px !important;
-  border-radius: 5px !important;
-  font-size: 10.5px !important;
+  padding: 1px 4px !important;
+  border-radius: 4px !important;
+  font-size: 9px !important;
   font-weight: 700 !important;
   font-variant-numeric: tabular-nums !important;
   white-space: nowrap !important;
+  line-height: 1.1 !important;
 }
 
 #manualplan#manualplan#manualplan .vx-mp-deltabadge.is-rise {
@@ -2008,11 +2135,17 @@ html[data-theme="light"] #manualplan#manualplan#manualplan .vx-mp-acticon.is-arr
   color: #E11D48 !important;
 }
 
-#manualplan#manualplan#manualplan .vx-mp-pw-chance {
+#manualplan#manualplan#manualplan .vx-mp-pw-chancecol {
+  display: grid !important;
+  gap: 2px !important;
+  min-width: 0 !important;
+}
+
+#manualplan#manualplan#manualplan .vx-mp-pw-chancetop {
   display: flex !important;
   align-items: center !important;
-  gap: 5px !important;
-  font-size: 11px !important;
+  gap: 4px !important;
+  font-size: 10px !important;
   font-weight: 700 !important;
   font-variant-numeric: tabular-nums !important;
 }
@@ -2020,7 +2153,7 @@ html[data-theme="light"] #manualplan#manualplan#manualplan .vx-mp-acticon.is-arr
 #manualplan#manualplan#manualplan .vx-mp-pw-bar,
 #manualplan#manualplan#manualplan .vx-mp-av-bar {
   flex: 1 1 auto !important;
-  height: 6px !important;
+  height: 5px !important;
   border-radius: 999px !important;
   background: rgba(148, 163, 184, 0.25) !important;
   overflow: hidden !important;
@@ -2040,10 +2173,11 @@ html[data-theme="light"] #manualplan#manualplan#manualplan .vx-mp-acticon.is-arr
 #manualplan#manualplan#manualplan .vx-mp-av-bar.is-doubtful i { background: #F59E0B !important; }
 
 #manualplan#manualplan#manualplan .vx-mp-pw-net {
-  font-size: 11px !important;
+  font-size: 9.5px !important;
   font-weight: 700 !important;
   font-variant-numeric: tabular-nums !important;
   white-space: nowrap !important;
+  line-height: 1.1 !important;
 }
 
 #manualplan#manualplan#manualplan .vx-mp-pw-net.is-rise { color: #16A34A !important; }
@@ -2055,9 +2189,9 @@ html[data-theme="light"] #manualplan#manualplan#manualplan .vx-mp-acticon.is-arr
   align-items: center !important;
   justify-content: space-between !important;
   flex-wrap: wrap !important;
-  gap: 6px !important;
-  margin: 5px 8px 3px !important;
-  padding: 5px 8px !important;
+  gap: 5px !important;
+  margin: 4px 8px 3px !important;
+  padding: 4px 8px !important;
   border-radius: 9px !important;
   border: 1px solid var(--pl-border) !important;
   background: var(--pl-surface) !important;
@@ -2068,14 +2202,14 @@ html[data-theme="light"] #manualplan#manualplan#manualplan .vx-mp-acticon.is-arr
   display: flex !important;
   align-items: center !important;
   flex-wrap: wrap !important;
-  gap: 5px !important;
+  gap: 4px !important;
 }
 
 #manualplan#manualplan#manualplan .vx-mp-av-pill {
   border: 1px solid transparent !important;
   border-radius: 6px !important;
-  padding: 2px 7px !important;
-  font-size: 11px !important;
+  padding: 2px 6px !important;
+  font-size: 10.5px !important;
   font-weight: 600 !important;
   cursor: pointer !important;
 }
@@ -2107,8 +2241,8 @@ html[data-theme="light"] #manualplan#manualplan#manualplan .vx-mp-acticon.is-arr
 #manualplan#manualplan#manualplan .vx-mp-switchwrap {
   display: inline-flex !important;
   align-items: center !important;
-  gap: 6px !important;
-  font-size: 11px !important;
+  gap: 5px !important;
+  font-size: 10.5px !important;
   font-weight: 700 !important;
   cursor: pointer !important;
   position: relative !important;
@@ -2122,8 +2256,8 @@ html[data-theme="light"] #manualplan#manualplan#manualplan .vx-mp-acticon.is-arr
 }
 
 #manualplan#manualplan#manualplan .vx-mp-switchtrack {
-  width: 32px !important;
-  height: 17px !important;
+  width: 30px !important;
+  height: 16px !important;
   border-radius: 999px !important;
   background: #94A3B8 !important;
   position: relative !important;
@@ -2134,8 +2268,8 @@ html[data-theme="light"] #manualplan#manualplan#manualplan .vx-mp-acticon.is-arr
   position: absolute !important;
   top: 2px !important;
   left: 2px !important;
-  width: 13px !important;
-  height: 13px !important;
+  width: 12px !important;
+  height: 12px !important;
   border-radius: 50% !important;
   background: #FFFFFF !important;
   transition: transform 150ms ease !important;
@@ -2146,21 +2280,24 @@ html[data-theme="light"] #manualplan#manualplan#manualplan .vx-mp-acticon.is-arr
 }
 
 #manualplan#manualplan#manualplan .vx-mp-switchwrap input:checked + .vx-mp-switchtrack i {
-  transform: translateX(15px) !important;
+  transform: translateX(14px) !important;
 }
 
 #manualplan#manualplan#manualplan .vx-mp-av-rightnote {
   margin-left: auto !important;
-  font-size: 11px !important;
+  font-size: 10.5px !important;
   font-style: italic !important;
   color: var(--pl-text-muted) !important;
 }
 
-#manualplan#manualplan#manualplan .vx-mp-av-row {
-  display: flex !important;
+#manualplan#manualplan#manualplan .vx-mp-av-row.is-compact {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1.02fr) 48px auto !important;
   align-items: center !important;
-  gap: 5px !important;
-  padding: 4.5px 7px !important;
+  gap: 4px !important;
+  padding: 4px 6px !important;
+  min-height: 38px !important;
+  height: 38px !important;
   border-bottom: 1px solid var(--pl-border) !important;
   min-width: 0 !important;
 }
@@ -2173,34 +2310,39 @@ html[data-theme="light"] #manualplan#manualplan#manualplan .vx-mp-acticon.is-arr
   background: var(--pl-row-hover) !important;
 }
 
-#manualplan#manualplan#manualplan .vx-mp-av-player {
-  flex: 1.15 1 92px !important;
-  min-width: 84px !important;
-  border-right: 1px solid var(--pl-border) !important;
-  padding-right: 5px !important;
-}
-
-#manualplan#manualplan#manualplan .vx-mp-av-status {
-  flex: 0.65 0 60px !important;
+#manualplan#manualplan#manualplan .vx-mp-av-midcol {
   display: grid !important;
-  justify-items: center !important;
-  gap: 1px !important;
-  border-right: 1px solid var(--pl-border) !important;
-  padding-right: 5px !important;
+  gap: 1.5px !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  overflow: hidden !important;
 }
 
-#manualplan#manualplan#manualplan .vx-mp-av-status small {
-  font-size: 9.5px !important;
+#manualplan#manualplan#manualplan .vx-mp-av-fitline,
+#manualplan#manualplan#manualplan .vx-mp-av-reasonline {
+  display: flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  overflow: hidden !important;
+}
+
+#manualplan#manualplan#manualplan .vx-mp-av-fitline small {
+  font-size: 9px !important;
   color: var(--pl-text-muted) !important;
   white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
 }
 
 #manualplan#manualplan#manualplan .vx-mp-av-badge {
-  padding: 1.5px 6px !important;
-  border-radius: 5px !important;
-  font-size: 10.5px !important;
+  padding: 1px 4px !important;
+  border-radius: 4px !important;
+  font-size: 9px !important;
   font-weight: 700 !important;
   white-space: nowrap !important;
+  line-height: 1.15 !important;
 }
 
 #manualplan#manualplan#manualplan .vx-mp-av-badge.is-out { background: rgba(225, 29, 72, 0.14) !important; color: #E11D48 !important; }
@@ -2208,75 +2350,48 @@ html[data-theme="light"] #manualplan#manualplan#manualplan .vx-mp-acticon.is-arr
 #manualplan#manualplan#manualplan .vx-mp-av-badge.is-suspended { background: rgba(124, 58, 237, 0.16) !important; color: #7C3AED !important; }
 #manualplan#manualplan#manualplan .vx-mp-av-badge.is-returning { background: rgba(22, 163, 74, 0.16) !important; color: #15803D !important; }
 
-#manualplan#manualplan#manualplan .vx-mp-av-reason {
-  flex: 0.9 1 68px !important;
-  min-width: 56px !important;
-  display: grid !important;
-  gap: 1px !important;
-  border-right: 1px solid var(--pl-border) !important;
-  padding-right: 5px !important;
-}
-
-#manualplan#manualplan#manualplan .vx-mp-av-reason strong {
-  font-size: 11px !important;
-  font-weight: 700 !important;
-  color: var(--pl-text) !important;
+#manualplan#manualplan#manualplan .vx-mp-av-reasonline strong {
+  display: block !important;
+  font-size: 9.5px !important;
+  font-weight: 600 !important;
+  color: var(--pl-text-muted) !important;
   white-space: nowrap !important;
   overflow: hidden !important;
   text-overflow: ellipsis !important;
-}
-
-#manualplan#manualplan#manualplan .vx-mp-av-reason small {
-  font-size: 9.5px !important;
-  font-style: italic !important;
-  color: var(--pl-text-muted) !important;
-}
-
-#manualplan#manualplan#manualplan .vx-mp-av-pct {
-  flex: 0.5 0 38px !important;
-  display: grid !important;
-  gap: 3px !important;
-  border-right: 1px solid var(--pl-border) !important;
-  padding-right: 5px !important;
-}
-
-#manualplan#manualplan#manualplan .vx-mp-av-pct strong {
-  font-size: 10.5px !important;
-  font-weight: 700 !important;
+  line-height: 1.15 !important;
 }
 
 #manualplan#manualplan#manualplan .vx-mp-av-ret {
-  flex: 0.72 1 56px !important;
-  min-width: 48px !important;
   display: grid !important;
+  justify-items: end !important;
   gap: 1px !important;
-  border-right: 1px solid var(--pl-border) !important;
-  padding-right: 5px !important;
+  min-width: 0 !important;
   overflow: hidden !important;
 }
 
 #manualplan#manualplan#manualplan .vx-mp-av-ret small {
-  font-size: 9px !important;
+  font-size: 8.5px !important;
   font-style: italic !important;
   color: var(--pl-text-muted) !important;
   white-space: nowrap !important;
-  overflow: hidden !important;
-  text-overflow: ellipsis !important;
+  line-height: 1.1 !important;
 }
 
 #manualplan#manualplan#manualplan .vx-mp-av-ret strong {
-  font-size: 10.5px !important;
+  font-size: 9.5px !important;
   font-weight: 700 !important;
   color: var(--pl-text) !important;
   white-space: nowrap !important;
   overflow: hidden !important;
   text-overflow: ellipsis !important;
+  max-width: 100% !important;
+  line-height: 1.1 !important;
 }
 
-#manualplan#manualplan#manualplan .vx-mp-av-row .vx-mp-d-l6wrap {
-  flex: 0.95 0 68px !important;
-  min-width: 66px !important;
-  max-width: 96px !important;
+#manualplan#manualplan#manualplan .vx-mp-av-split .vx-mp-acticon.is-arrow {
+  width: 21px !important;
+  height: 21px !important;
+  font-size: 14px !important;
 }
 
 /* Footer with Injuries / Press redirect + Previous / Next */
@@ -2391,4 +2506,12 @@ html[data-theme="light"] #manualplan#manualplan#manualplan .vx-mp-panel-foot .vx
     grid-template-columns: minmax(0, 1fr) !important;
   }
 }
+
+@media (max-width: 640px) {
+  #manualplan#manualplan#manualplan .vx-mp-pw-split,
+  #manualplan#manualplan#manualplan .vx-mp-av-split {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+
 

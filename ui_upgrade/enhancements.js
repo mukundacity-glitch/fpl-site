@@ -4771,6 +4771,8 @@
       _enrAdv: null,
       _enrList: null,
       _searchTimer: 0,
+      _serverOffsetMs: 0,
+      _clockTimer: 0,
     };
 
     const num = (v) => {
@@ -5037,6 +5039,49 @@
       return `${sign}${Math.abs(v).toLocaleString()}`;
     }
 
+    function formatPriceCountdown() {
+      const nowMs = Date.now() + (Number(ui._serverOffsetMs) || 0);
+      try {
+        const parts = new Intl.DateTimeFormat('en-US', {
+          timeZone: 'Europe/London',
+          hourCycle: 'h23',
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+        }).formatToParts(new Date(nowMs));
+        const map = {};
+        for (const pt of parts) map[pt.type] = Number(pt.value);
+        const h = Number.isFinite(map.hour) ? map.hour : 0;
+        const m = Number.isFinite(map.minute) ? map.minute : 0;
+        const s = Number.isFinite(map.second) ? map.second : 0;
+        const secOfDay = h * 3600 + m * 60 + s;
+        const targetSec = 1 * 3600 + 30 * 60; // Official FPL daily price change: 01:30 UK
+        const rem = secOfDay < targetSec ? (targetSec - secOfDay) : (86400 - secOfDay + targetSec);
+        const hh = String(Math.floor(rem / 3600)).padStart(2, '0');
+        const mm = String(Math.floor((rem % 3600) / 60)).padStart(2, '0');
+        const ss = String(rem % 60).padStart(2, '0');
+        return `${hh}:${mm}:${ss}`;
+      } catch (_e) {
+        const d = new Date(nowMs);
+        const secOfDay = d.getUTCHours() * 3600 + d.getUTCMinutes() * 60 + d.getUTCSeconds();
+        const targetSec = 5400;
+        const rem = secOfDay < targetSec ? (targetSec - secOfDay) : (86400 - secOfDay + targetSec);
+        const hh = String(Math.floor(rem / 3600)).padStart(2, '0');
+        const mm = String(Math.floor((rem % 3600) / 60)).padStart(2, '0');
+        const ss = String(rem % 60).padStart(2, '0');
+        return `${hh}:${mm}:${ss}`;
+      }
+    }
+
+    function ensurePriceClockTicking() {
+      if (ui._clockTimer) return;
+      ui._clockTimer = setInterval(() => {
+        const el = document.querySelector('#manualplan.active [data-vx-pw-countdown]');
+        if (!el) return;
+        el.textContent = formatPriceCountdown();
+      }, 1000);
+    }
+
     function renderPriceMovementsChart(risersAll, fallersAll, w) {
       const tiers = [
         { label: 'All', min: 1 },
@@ -5053,12 +5098,13 @@
       const niceStep = maxVal <= 10 ? 2 : maxVal <= 25 ? 5 : maxVal <= 60 ? 15 : maxVal <= 120 ? 30 : Math.ceil(maxVal / 4 / 20) * 20;
       const yTop = Math.ceil(maxVal / niceStep) * niceStep;
 
-      const W = 380;
+      // Rectangular viewBox matched to container aspect ratio so text never distorts
+      const W = 330;
       const H = 104;
-      const padL = 26;
-      const padR = 10;
-      const padT = 8;
-      const padB = 18;
+      const padL = 30;
+      const padR = 12;
+      const padT = 10;
+      const padB = 20;
       const plotW = W - padL - padR;
       const plotH = H - padT - padB;
       const toX = (i) => padL + (i / (tiers.length - 1)) * plotW;
@@ -5087,14 +5133,14 @@
           </div>
           <div class="vx-mp-pw-chartbody">
             <div class="vx-mp-pw-svgwrap">
-              <svg class="vx-mp-pw-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Live risers and fallers across probability bands">
+              <svg class="vx-mp-pw-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Live risers and fallers across probability bands">
                 <g class="vx-mp-pw-grid">
-                  ${gridTicks.map(g => `<line x1="${padL}" y1="${g.y.toFixed(1)}" x2="${W - padR}" y2="${g.y.toFixed(1)}"/><text x="${padL - 4}" y="${(g.y + 3).toFixed(1)}" text-anchor="end">${g.val}</text>`).join('')}
+                  ${gridTicks.map(g => `<line x1="${padL}" y1="${g.y.toFixed(1)}" x2="${W - padR}" y2="${g.y.toFixed(1)}"/><text x="${padL - 5}" y="${(g.y + 3.5).toFixed(1)}" text-anchor="end">${g.val}</text>`).join('')}
                 </g>
                 <polyline fill="none" stroke="#16A34A" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" points="${risePoly}"/>
                 <polyline fill="none" stroke="#E11D48" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" points="${fallPoly}"/>
-                ${risePts.map((v, i) => `<circle cx="${toX(i).toFixed(1)}" cy="${toY(v).toFixed(1)}" r="2.7" fill="#FFFFFF" stroke="#16A34A" stroke-width="1.6"><title>${tiers[i].label}: ${v} Rising</title></circle>`).join('')}
-                ${fallPts.map((v, i) => `<circle cx="${toX(i).toFixed(1)}" cy="${toY(v).toFixed(1)}" r="2.7" fill="#FFFFFF" stroke="#E11D48" stroke-width="1.6"><title>${tiers[i].label}: ${v} Falling</title></circle>`).join('')}
+                ${risePts.map((v, i) => `<circle cx="${toX(i).toFixed(1)}" cy="${toY(v).toFixed(1)}" r="2.8" fill="#FFFFFF" stroke="#16A34A" stroke-width="1.7"><title>${tiers[i].label}: ${v} Rising</title></circle>`).join('')}
+                ${fallPts.map((v, i) => `<circle cx="${toX(i).toFixed(1)}" cy="${toY(v).toFixed(1)}" r="2.8" fill="#FFFFFF" stroke="#E11D48" stroke-width="1.7"><title>${tiers[i].label}: ${v} Falling</title></circle>`).join('')}
                 ${tiers.map((t, i) => `<text class="vx-mp-pw-xlabel" x="${toX(i).toFixed(1)}" y="${H - 4}" text-anchor="middle">${vxEsc(t.label)}</text>`).join('')}
               </svg>
               <div class="vx-mp-pw-legend">
@@ -5328,10 +5374,12 @@
         return true;
       };
 
-      const renderActionCell = (p, isListArrow = false) => {
+      const renderActionCell = (p, isListArrow = false, isCompact = false) => {
         const isCurrent = (out && +p.id === +out.id) || owned.has(+p.id);
         if (isCurrent) {
-          return `<span class="vx-mp-actpill is-current">${out && +p.id === +out.id ? 'Current' : 'In squad'}</span>`;
+          const isTarget = out && +p.id === +out.id;
+          const label = isCompact ? (isTarget ? 'Current' : 'Squad') : (isTarget ? 'Current' : 'In squad');
+          return `<span class="vx-mp-actpill is-current" title="${isTarget ? 'Currently selected player' : 'In your squad'}">${label}</span>`;
         }
         const overPrice = out && availBudget !== null && p.price_tenths > availBudget;
         const clubConflict = (clubs.get(+p.team_id) || 0) >= 3;
@@ -5339,7 +5387,7 @@
         const isUnavailable = (out && (overPrice || clubConflict || alreadySold)) || (!out && clubConflict);
         if (isUnavailable) {
           const tip = alreadySold ? 'Already transferred out' : clubConflict ? `Max 3 from ${p.team_short || 'club'}` : 'Exceeds budget';
-          return `<span class="vx-mp-actpill is-unavail" title="${vxEsc(tip)}">Unavailable</span>`;
+          return `<span class="vx-mp-actpill is-unavail" title="${vxEsc(tip)}">${isCompact ? 'N/A' : 'Unavailable'}</span>`;
         }
         if (isListArrow && !out) {
           return `<button type="button" class="vx-mp-acticon is-arrow" data-vx-mp-prof="${+p.id}" title="View ${vxEsc(p.name)} details" aria-label="View ${vxEsc(p.name)} details">›</button>`;
@@ -5612,7 +5660,6 @@
         const sortMoves = (arr) => {
           arr.sort((a, b) => {
             if (ui.pwSort === 'net') return Math.abs(b._pm.net) - Math.abs(a._pm.net) || (b._pm.chance - a._pm.chance);
-            if (ui.pwSort === 'last6') return (getLast6Sum(b.p) ?? -1) - (getLast6Sum(a.p) ?? -1);
             if (ui.pwSort === 'price') return (num(b.p.price_tenths) ?? 0) - (num(a.p.price_tenths) ?? 0);
             return (b._pm.chance - a._pm.chance) || (Math.abs(b._pm.net) - Math.abs(a._pm.net));
           });
@@ -5620,13 +5667,14 @@
         sortMoves(risers);
         sortMoves(fallers);
 
-        const perSide = 6; // 6 Likely rises + 6 Likely falls = 12 movers per page so both tables are visible together
+        const perSide = 25; // Up to 25 risers on left half + 25 fallers on right half = 50 players/page
         const totalMovers = risers.length + fallers.length;
         totalPages = Math.max(1, Math.ceil(Math.max(risers.length, fallers.length) / perSide));
         currentPage = Math.max(0, Math.min(currentPage, totalPages - 1));
         mp.page = currentPage;
         const shownRises = risers.slice(currentPage * perSide, (currentPage + 1) * perSide);
         const shownFalls = fallers.slice(currentPage * perSide, (currentPage + 1) * perSide);
+        ensurePriceClockTicking();
 
         subcontrolsHtml = `
           <div class="vx-mp-filterrow">
@@ -5636,7 +5684,6 @@
             <select id="vxMpPwSortTop" class="vx-mp-ctlselect" aria-label="Sort price movers">
               <option value="chance" ${ui.pwSort === 'chance' ? 'selected' : ''}>Sort: Change probability</option>
               <option value="net" ${ui.pwSort === 'net' ? 'selected' : ''}>Sort: Net transfers</option>
-              <option value="last6" ${ui.pwSort === 'last6' ? 'selected' : ''}>Sort: Last 6 pts</option>
               <option value="price" ${ui.pwSort === 'price' ? 'selected' : ''}>Sort: Price</option>
             </select>
             <select id="vxMpPwScope" class="vx-mp-ctlselect" aria-label="Squad scope">
@@ -5673,21 +5720,20 @@
             <select id="vxMpPwSortMid" class="vx-mp-ctlselect" aria-label="Sort price movers">
               <option value="chance" ${ui.pwSort === 'chance' ? 'selected' : ''}>Sort: Change probability</option>
               <option value="net" ${ui.pwSort === 'net' ? 'selected' : ''}>Sort: Net transfers</option>
-              <option value="last6" ${ui.pwSort === 'last6' ? 'selected' : ''}>Sort: Last 6 pts</option>
               <option value="price" ${ui.pwSort === 'price' ? 'selected' : ''}>Sort: Price</option>
             </select>
           </div>
         `;
 
-        const renderMoveSection = (title, sub, tone, list, startIdx) => {
-          const rows = list.map((item, idx) => {
+        const renderMoveHalf = (title, sub, tone, list, totalSide, withClock) => {
+          const rows = list.map((item) => {
             const { p, _pm } = item;
             const priceTxt = p.price_tenths != null ? `£${(Number(p.price_tenths) / 10).toFixed(1)}m` : '—';
             const deltaVal = _pm.confirmed ? _pm.costDelta : (tone === 'rise' ? 0.1 : -0.1);
             const deltaTxt = `${deltaVal >= 0 ? '+' : '−'}£${Math.abs(deltaVal).toFixed(1)}m`;
             const pct = Math.max(4, Math.min(100, Math.round(_pm.chance)));
             return `
-              <div class="vx-mp-pw-row ${out && +p.id === +out.id ? 'is-current' : ''}">
+              <div class="vx-mp-pw-row is-compact ${out && +p.id === +out.id ? 'is-current' : ''}">
                 <div class="vx-mp-pw-player" data-vx-mp-prof="${+p.id}" role="button" tabindex="0">
                   ${avatarMarkup(p)}
                   <div class="vx-mp-d-pmeta">
@@ -5695,36 +5741,42 @@
                     <div class="vx-mp-d-psub">${clubLogoMarkup(p)}<span>${vxEsc(formatPosShort(p.position))}</span></div>
                   </div>
                 </div>
-                <div class="vx-mp-pw-price"><strong>${vxEsc(priceTxt)}</strong></div>
-                <div class="vx-mp-pw-delta"><span class="vx-mp-deltabadge is-${tone}${_pm.confirmed ? ' is-conf' : ''}" title="${_pm.confirmed ? 'Confirmed GW change' : 'Projected change'}">${vxEsc(deltaTxt)}</span></div>
-                <div class="vx-mp-pw-chance">
-                  <span>${pct}%</span>
-                  <div class="vx-mp-pw-bar is-${tone}"><i style="width:${pct}%"></i></div>
+                <div class="vx-mp-pw-pricecol">
+                  <strong>${vxEsc(priceTxt)}</strong>
+                  <span class="vx-mp-deltabadge is-${tone}${_pm.confirmed ? ' is-conf' : ''}" title="${_pm.confirmed ? 'Confirmed GW change' : 'Projected change'}">${vxEsc(deltaTxt)}</span>
                 </div>
-                <div class="vx-mp-pw-net is-${tone}">${vxEsc(formatSignedInt(_pm.net))}</div>
-                <div class="vx-mp-d-l6wrap">${renderLast6Block(p, startIdx + idx, true)}</div>
-                <div class="vx-mp-pw-act">${renderActionCell(p, false)}</div>
+                <div class="vx-mp-pw-chancecol">
+                  <div class="vx-mp-pw-chancetop">
+                    <span>${pct}%</span>
+                    <div class="vx-mp-pw-bar is-${tone}"><i style="width:${pct}%"></i></div>
+                  </div>
+                  <div class="vx-mp-pw-net is-${tone}">${vxEsc(formatSignedInt(_pm.net))}</div>
+                </div>
+                <div class="vx-mp-pw-act">${renderActionCell(p, false, true)}</div>
               </div>
             `;
           }).join('') || `<div class="vx-mp-empty-inline">No players match current filters.</div>`;
 
+          const headRight = withClock
+            ? `<span class="vx-mp-pw-clock" title="Next official FPL nightly price change (01:30 UK · Live API clock)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><b data-vx-pw-countdown>${vxEsc(formatPriceCountdown())}</b><small>01:30 UK</small></span>`
+            : `<span class="vx-mp-pw-cnt">${totalSide}</span>`;
+
           return `
             <section class="vx-mp-pw-card is-${tone}">
               <div class="vx-mp-pw-cardhead is-${tone}">
-                <div class="vx-mp-pw-cardtitle">
-                  <span class="vx-mp-bar-accent is-${tone}" aria-hidden="true"></span>
-                  <strong>${vxEsc(title)}</strong>
-                  <em>(${vxEsc(sub)})</em>
+                <div class="vx-mp-pw-headtop">
+                  <div class="vx-mp-pw-cardtitle">
+                    <span class="vx-mp-bar-accent is-${tone}" aria-hidden="true"></span>
+                    <strong>${vxEsc(title)}</strong>
+                  </div>
+                  ${headRight}
                 </div>
-                <span class="vx-mp-pw-cnt">${list.length} shown</span>
+                <em class="vx-mp-pw-sub">(${vxEsc(sub)})</em>
               </div>
-              <div class="vx-mp-pw-colhead">
+              <div class="vx-mp-pw-colhead is-compact">
                 <span>Player</span>
-                <span>Price</span>
-                <span>Change</span>
-                <span>Change chance</span>
-                <span>Net transfers</span>
-                <span>Last 6</span>
+                <span>Price / Δ</span>
+                <span>Chance / Net</span>
                 <span></span>
               </div>
               <div class="vx-mp-pw-rows">${rows}</div>
@@ -5734,9 +5786,9 @@
 
         bodyHtml = `
           <div class="vx-mp-scroll" tabindex="0" aria-label="Price watch risers and fallers">
-            <div class="vx-mp-pw-sections">
-              ${renderMoveSection('Likely rises', 'prices expected to increase', 'rise', shownRises, 0)}
-              ${renderMoveSection('Likely falls', 'prices expected to decrease', 'fall', shownFalls, 100)}
+            <div class="vx-mp-pw-split">
+              ${renderMoveHalf('Likely rises', 'prices expected to increase', 'rise', shownRises, risers.length, true)}
+              ${renderMoveHalf('Likely falls', 'prices expected to decrease', 'fall', shownFalls, fallers.length, false)}
             </div>
           </div>
         `;
@@ -5761,16 +5813,15 @@
           parsedPool.push({ p, av });
         }
 
-        const groupOrder = { out: 0, doubtful: 1, suspended: 2, returning: 3 };
+        const groupOrder = { returning: 0, suspended: 1, out: 2, doubtful: 3 };
         parsedPool.sort((a, b) => {
-          if (ui.avSort === 'last6') return (getLast6Sum(b.p) ?? -1) - (getLast6Sum(a.p) ?? -1);
           if (ui.avSort === 'own') return (num(b.p.selected_by_percent) ?? -1) - (num(a.p.selected_by_percent) ?? -1);
           if (ui.avSort === 'severity') {
-            const gd = groupOrder[a.av.group] - groupOrder[b.av.group];
+            const sev = { out: 0, suspended: 1, doubtful: 2, returning: 3 };
+            const gd = sev[a.av.group] - sev[b.av.group];
             if (gd !== 0) return gd;
             return (num(b.p.selected_by_percent) ?? 0) - (num(a.p.selected_by_percent) ?? 0);
           }
-          // Default: Expected return (known dates before Unknown, then ownership)
           const ga = groupOrder[a.av.group];
           const gb = groupOrder[b.av.group];
           if (ga !== gb) return ga - gb;
@@ -5780,30 +5831,22 @@
           return (num(b.p.selected_by_percent) ?? 0) - (num(a.p.selected_by_percent) ?? 0);
         });
 
-        let orderedPool = parsedPool;
-        if (ui.avStatus === 'all') {
-          const buckets = { out: [], doubtful: [], suspended: [], returning: [] };
-          for (const item of parsedPool) {
-            if (buckets[item.av.group]) buckets[item.av.group].push(item);
-          }
-          const roundChunk = 3;
-          const interleaved = [];
-          let offset = 0;
-          while (interleaved.length < parsedPool.length) {
-            for (const gk of ['out', 'doubtful', 'suspended', 'returning']) {
-              const slice = buckets[gk].slice(offset, offset + roundChunk);
-              if (slice.length) interleaved.push(...slice);
-            }
-            offset += roundChunk;
-          }
-          orderedPool = interleaved;
+        const buckets = { out: [], doubtful: [], suspended: [], returning: [] };
+        for (const item of parsedPool) {
+          if (buckets[item.av.group]) buckets[item.av.group].push(item);
         }
 
-        const pageSize = ui.avStatus === 'all' ? 12 : 24;
-        totalPages = Math.max(1, Math.ceil(orderedPool.length / pageSize));
+        const perGroup = ui.avStatus === 'all' ? 16 : 36;
+        const maxGroupLen = Math.max(
+          buckets.out.length,
+          buckets.doubtful.length,
+          buckets.suspended.length,
+          buckets.returning.length,
+          1
+        );
+        totalPages = Math.max(1, Math.ceil(maxGroupLen / perGroup));
         currentPage = Math.max(0, Math.min(currentPage, totalPages - 1));
         mp.page = currentPage;
-        const shownAvail = orderedPool.slice(currentPage * pageSize, (currentPage + 1) * pageSize);
 
         subcontrolsHtml = `
           <div class="vx-mp-filterrow">
@@ -5820,7 +5863,6 @@
             <select id="vxMpAvSort" class="vx-mp-ctlselect" aria-label="Sort availability">
               <option value="return" ${ui.avSort === 'return' ? 'selected' : ''}>Sort: Expected return</option>
               <option value="severity" ${ui.avSort === 'severity' ? 'selected' : ''}>Sort: Severity</option>
-              <option value="last6" ${ui.avSort === 'last6' ? 'selected' : ''}>Sort: Last 6 pts</option>
               <option value="own" ${ui.avSort === 'own' ? 'selected' : ''}>Sort: Ownership</option>
             </select>
           </div>
@@ -5856,20 +5898,29 @@
           </div>
         `;
 
-        const groupMeta = [
-          { key: 'out', title: 'Out', sub: 'currently unavailable' },
-          { key: 'doubtful', title: 'Doubtful', sub: 'a risk of not playing' },
-          { key: 'suspended', title: 'Suspended', sub: 'not available due to a ban' },
-          { key: 'returning', title: 'Returning', sub: 'close to a return' },
-        ];
-
-        const sectionsHtml = groupMeta.map(gm => {
-          const items = shownAvail.filter(x => x.av.group === gm.key);
-          if (!items.length) return '';
-          const rowsHtml = items.map((item, idx) => {
-            const { p, av } = item;
+        const renderAvailSection = (key, title, sub) => {
+          const allItems = buckets[key] || [];
+          const items = allItems.slice(currentPage * perGroup, (currentPage + 1) * perGroup);
+          if (!items.length && ui.avStatus === 'all') {
             return `
-              <div class="vx-mp-av-row">
+              <section class="vx-mp-av-card is-${key}">
+                <div class="vx-mp-av-cardhead is-${key}">
+                  <span class="vx-mp-bar-accent is-${key}" aria-hidden="true"></span>
+                  <strong>${vxEsc(title)}</strong>
+                  <em>(${vxEsc(sub)})</em>
+                </div>
+                <div class="vx-mp-empty-inline">None</div>
+              </section>
+            `;
+          }
+          if (!items.length) return '';
+
+          const rowsHtml = items.map(({ p, av }) => {
+            const pctHtml = av.barPct !== null
+              ? `<div class="vx-mp-av-fitline"><span class="vx-mp-av-badge is-${key}">${vxEsc(av.statusLabel)} ${av.barPct}%</span><div class="vx-mp-av-bar is-${key}"><i style="width:${av.barPct}%"></i></div></div>`
+              : `<div class="vx-mp-av-fitline"><span class="vx-mp-av-badge is-${key}">${vxEsc(av.statusLabel)}</span><small>${vxEsc(av.subPctText)}</small></div>`;
+            return `
+              <div class="vx-mp-av-row is-compact">
                 <div class="vx-mp-av-player" data-vx-mp-prof="${+p.id}" role="button" tabindex="0">
                   ${avatarMarkup(p)}
                   <div class="vx-mp-d-pmeta">
@@ -5877,45 +5928,60 @@
                     <div class="vx-mp-d-psub">${clubLogoMarkup(p)}<span>${vxEsc(formatPosShort(p.position))}</span></div>
                   </div>
                 </div>
-                <div class="vx-mp-av-status">
-                  <span class="vx-mp-av-badge is-${gm.key}">${vxEsc(av.statusLabel)}</span>
-                  <small>${vxEsc(av.subPctText)}</small>
+                <div class="vx-mp-av-midcol" title="${vxEsc(p.news || av.reason)}">
+                  ${pctHtml}
+                  <div class="vx-mp-av-reasonline"><strong>${vxEsc(av.reason)}</strong></div>
                 </div>
-                <div class="vx-mp-av-reason">
-                  <strong title="${vxEsc(p.news || av.reason)}">${vxEsc(av.reason)}</strong>
-                  <small>(${vxEsc(av.subKind)})</small>
-                </div>
-                ${av.barPct !== null ? `
-                  <div class="vx-mp-av-pct">
-                    <strong>${av.barPct}%</strong>
-                    <div class="vx-mp-av-bar is-${gm.key}"><i style="width:${av.barPct}%"></i></div>
-                  </div>
-                ` : ''}
                 <div class="vx-mp-av-ret">
-                  <small>Expected return</small>
+                  <small>Return</small>
                   <strong>${vxEsc(av.expectedReturn)}</strong>
                 </div>
-                <div class="vx-mp-d-l6wrap">${renderLast6Block(p, idx, true)}</div>
-                <div class="vx-mp-av-act">${renderActionCell(p, true)}</div>
+                <div class="vx-mp-av-act">${renderActionCell(p, true, true)}</div>
               </div>
             `;
           }).join('');
 
           return `
-            <section class="vx-mp-av-card is-${gm.key}">
-              <div class="vx-mp-av-cardhead is-${gm.key}">
-                <span class="vx-mp-bar-accent is-${gm.key}" aria-hidden="true"></span>
-                <strong>${vxEsc(gm.title)}</strong>
-                <em>(${vxEsc(gm.sub)})</em>
+            <section class="vx-mp-av-card is-${key}">
+              <div class="vx-mp-av-cardhead is-${key}">
+                <span class="vx-mp-bar-accent is-${key}" aria-hidden="true"></span>
+                <strong>${vxEsc(title)}</strong>
+                <em>(${vxEsc(sub)})</em>
+                <span class="vx-mp-pw-cnt">${allItems.length}</span>
               </div>
               <div class="vx-mp-av-rows">${rowsHtml}</div>
             </section>
           `;
-        }).filter(Boolean).join('') || `<div class="vx-mp-empty">No flagged players match the selected filters.</div>`;
+        };
+
+        let avSectionsHtml = '';
+        if (ui.avStatus === 'all') {
+          avSectionsHtml = `
+            <div class="vx-mp-av-split">
+              <div class="vx-mp-av-col is-left">
+                ${renderAvailSection('returning', 'Returning', 'close to a return')}
+                ${renderAvailSection('suspended', 'Suspended', 'due to a ban')}
+              </div>
+              <div class="vx-mp-av-col is-right">
+                ${renderAvailSection('out', 'Out', 'currently unavailable')}
+                ${renderAvailSection('doubtful', 'Doubtful', 'risk of not playing')}
+              </div>
+            </div>
+          `;
+        } else {
+          const singleMap = {
+            out: ['Out', 'currently unavailable'],
+            doubtful: ['Doubtful', 'a risk of not playing'],
+            suspended: ['Suspended', 'not available due to a ban'],
+            returning: ['Returning', 'close to a return'],
+          };
+          const meta = singleMap[ui.avStatus] || ['Players', 'flagged'];
+          avSectionsHtml = `<div class="vx-mp-av-sections">${renderAvailSection(ui.avStatus, meta[0], meta[1]) || `<div class="vx-mp-empty">No flagged players match the selected filters.</div>`}</div>`;
+        }
 
         bodyHtml = `
           <div class="vx-mp-scroll" tabindex="0" aria-label="Availability injury and suspension list">
-            <div class="vx-mp-av-sections">${sectionsHtml}</div>
+            ${parsedPool.length ? avSectionsHtml : `<div class="vx-mp-empty">No flagged players match the selected filters.</div>`}
           </div>
         `;
         footerCountText = `${parsedPool.length} players · Page ${currentPage + 1} of ${totalPages}`;
