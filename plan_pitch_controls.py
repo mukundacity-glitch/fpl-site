@@ -528,10 +528,10 @@ function mpAlignMarket(){
  market.style.setProperty('height',totalH+'px','important');
  market.style.setProperty('max-height',totalH+'px','important');
  const wrapRect=wrap.getBoundingClientRect();
- const footer=market.querySelector('.vx-mp-loadmore');
+ const footer=market.querySelector('.vx-mp-panel-foot, .vx-mp-loadmore');
  const footerH=footer?footer.getBoundingClientRect().height:0;
  const available=mainRect.bottom-wrapRect.top-footerH-1;
- const h=Math.max(200,Math.floor(available));
+ const h=Math.max(180,Math.floor(available));
  market.style.setProperty('--mp-market-height',h+'px');
  wrap.style.setProperty('max-height',h+'px','important');
 }
