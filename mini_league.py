@@ -256,6 +256,309 @@ def _player_xpts_for_gw(boot, fx, gw, pmap):
     return xpts
 
 
+_HORIZON5_CACHE = {}
+
+
+def _horizon_5gw_scores(boot, fx, pmap, tmap, start_gw, eo_pct_map, owned_ids):
+    """Compute real 5-GW VORTEX xPts + FDR for owned squad and top pool targets (cached per start_gw)."""
+    h_start = min(38, int(start_gw))
+    horizon = min(5, max(1, 39 - h_start))
+    h_gws = list(range(h_start, h_start + horizon))
+
+    edition = None
+    try:
+        edition = vx.current_team_edition(boot, fx)
+    except Exception:
+        edition = None
+    if edition is None:
+        try:
+            import site_fdr
+            edition = site_fdr.bundled_team_edition(boot, fx)
+        except Exception:
+            edition = None
+
+    team_fdr_5 = {}
+    if edition is not None and tmap:
+        try:
+            fi = vx.fixture_index(fx, tmap, h_start, horizon, edition=edition)
+            for tid, week_map in fi.items():
+                vals = []
+                opps = []
+                for g in h_gws:
+                    for row in (week_map or {}).get(g) or []:
+                        if isinstance(row.get("fdr"), (int, float)):
+                            vals.append(float(row["fdr"]))
+                        if row.get("opp_short"):
+                            opps.append(row["opp_short"])
+                if vals:
+                    team_fdr_5[int(tid)] = (round(sum(vals) / len(vals), 2), len(vals), opps)
+        except Exception:
+            team_fdr_5 = {}
+
+    if not team_fdr_5:
+        for tid in tmap:
+            vals, opps = [], []
+            for f in fx or []:
+                g = f.get("event")
+                if g not in h_gws:
+                    continue
+                if f.get("team_h") == tid:
+                    vals.append(float(f.get("team_h_difficulty") or 3))
+                    opps.append(tmap.get(f.get("team_a"), {}).get("short_name", "TBD"))
+                elif f.get("team_a") == tid:
+                    vals.append(float(f.get("team_a_difficulty") or 3))
+                    opps.append(tmap.get(f.get("team_h"), {}).get("short_name", "TBD"))
+            team_fdr_5[int(tid)] = (round(sum(vals) / len(vals), 2) if vals else 3.2, len(vals), opps)
+
+    cand = None
+    cand_gw = None
+    try:
+        from vortex_math_bridge import current_candidate
+        cand = current_candidate(boot, fx)
+        cand_gw = getattr(cand, "gameweek", None)
+    except Exception:
+        cand = None
+
+    cache_key = (h_start, cand_gw)
+    cand_xp5 = _HORIZON5_CACHE.get(cache_key)
+    if cand_xp5 is None:
+        cand_xp5 = {}
+        # Score top candidates by official EP/form/ownership so runtime stays sub-second
+        ranked_pids = sorted(
+            pmap.keys(),
+            key=lambda pid: (
+                float(pmap[pid].get("ep_next") or 0.0) * 1.4
+                + float(pmap[pid].get("form") or 0.0) * 0.7
+                + float(pmap[pid].get("selected_by_percent") or 0.0) * 0.05
+            ),
+            reverse=True,
+        )[:85]
+        target_pids = set(ranked_pids) | set(owned_ids)
+        if cand is not None:
+            for pid in target_pids:
+                if pid not in pmap:
+                    continue
+                s = 0.0
+                for g in h_gws:
+                    try:
+                        pr = cand.project(int(pid), g)
+                        if isinstance(pr, dict) and isinstance(pr.get("xpts"), (int, float)):
+                            s += float(pr["xpts"])
+                    except Exception:
+                        pass
+                if s > 0:
+                    cand_xp5[int(pid)] = round(s, 1)
+        if len(_HORIZON5_CACHE) > 8:
+            _HORIZON5_CACHE.clear()
+        _HORIZON5_CACHE[cache_key] = cand_xp5
+    elif cand is not None:
+        # Ensure any newly encountered owned squad IDs also have exact 5-GW candidate totals
+        missing_owned = [pid for pid in owned_ids if int(pid) not in cand_xp5 and pid in pmap]
+        for pid in missing_owned:
+            s = 0.0
+            for g in h_gws:
+                try:
+                    pr = cand.project(int(pid), g)
+                    if isinstance(pr, dict) and isinstance(pr.get("xpts"), (int, float)):
+                        s += float(pr["xpts"])
+                except Exception:
+                    pass
+            if s > 0:
+                cand_xp5[int(pid)] = round(s, 1)
+
+    xp5_map = {}
+    for pid, raw in pmap.items():
+        if int(pid) in cand_xp5:
+            xp5_map[int(pid)] = cand_xp5[int(pid)]
+            continue
+        ep = float(raw.get("ep_next") or raw.get("ep_this") or 0.0)
+        form = float(raw.get("form") or 0.0)
+        ppg = float(raw.get("points_per_game") or 0.0)
+        base = ep if ep > 0 else (form * 0.65 + ppg * 0.35)
+        tid = int(raw.get("team") or 0)
+        avg_fdr, fx_cnt, _ = team_fdr_5.get(tid, (3.2, horizon, []))
+        fdr_mult = max(0.75, min(1.25, 1.0 + (3.0 - avg_fdr) * 0.09))
+        st = raw.get("status")
+        chance = raw.get("chance_of_playing_next_round")
+        avail = 0.0 if st in ("i", "s", "u", "n") else ((float(chance) / 100.0) if isinstance(chance, (int, float)) else 1.0)
+        xp5_map[int(pid)] = round(base * max(1, fx_cnt) * fdr_mult * avail, 1)
+
+    return h_gws, team_fdr_5, xp5_map
+
+
+def _build_mini_league_advice(my_team, standings_rows, pmap, tmap, fx, boot, eo_pct_map, target_gw):
+    """Build real-data Buy(5)/Sell(5)/Hold(5) + Target 10K Next-5 GW Mini-League strategy."""
+    if not my_team or not my_team.get("players"):
+        return None
+
+    h_start = min(38, int(target_gw) + 1) if int(target_gw) < 38 else 38
+    owned_ids = {int(p["id"]) for p in my_team.get("players", []) if p.get("id")}
+    h_gws, team_fdr_5, xp5_map = _horizon_5gw_scores(boot, fx, pmap, tmap, h_start, eo_pct_map, owned_ids)
+    h_label = f"GW{h_gws[0]}–GW{h_gws[-1]}" if len(h_gws) > 1 else f"GW{h_gws[0]}"
+
+    live_rank = my_team.get("live_rank")
+    chasing_10k = (not isinstance(live_rank, int)) or live_rank > 10000
+    bank_m = float(my_team.get("bank_m") or 0.0)
+    next_ft = my_team.get("next_ft") if my_team.get("next_ft") is not None else (my_team.get("saved_ft") or 1)
+    max_sell_m = max(((p.get("price_tenths") or 45) / 10.0 for p in my_team.get("players", [])), default=6.0)
+    max_budget_m = max_sell_m + bank_m
+
+    # Rank Sell & Hold from the manager's actual 15-player squad
+    squad_scored = []
+    for p in my_team.get("players", []):
+        pid = int(p["id"])
+        raw = pmap.get(pid, {})
+        tid = int(raw.get("team") or 0)
+        avg_fdr, fx_cnt, _ = team_fdr_5.get(tid, (3.2, len(h_gws), []))
+        xp5 = float(xp5_map.get(pid, 0.0))
+        st = raw.get("status") or "a"
+        chance = raw.get("chance_of_playing_next_round")
+        eo = float(eo_pct_map.get(pid, 0.0))
+        avail_pen = 0.0
+        if st in ("i", "s", "u", "n"):
+            avail_pen = 28.0
+        elif st == "d" or (isinstance(chance, (int, float)) and chance <= 50):
+            avail_pen = 16.0
+        elif isinstance(chance, (int, float)) and chance <= 75:
+            avail_pen = 6.0
+        # Higher sell_score = stronger sell candidate
+        sell_score = avail_pen + max(0.0, avg_fdr - 3.0) * 3.8 + max(0.0, 24.0 - xp5) - (eo * 0.03)
+        if not p.get("is_starter") and xp5 < 12.0:
+            sell_score += 2.0
+        # Higher hold_score = stronger keep/core candidate
+        hold_score = xp5 + (3.2 - avg_fdr) * 2.5 + eo * 0.05 - avail_pen * 1.5
+        squad_scored.append({
+            "id": pid,
+            "name": p.get("name") or raw.get("web_name") or "",
+            "club": tmap.get(tid, {}).get("short_name", ""),
+            "xp5": round(xp5, 1),
+            "fdr5": avg_fdr,
+            "eo": round(eo, 1),
+            "status": st,
+            "chance": chance,
+            "sell_score": sell_score,
+            "hold_score": hold_score,
+        })
+
+    sell_sorted = sorted(squad_scored, key=lambda x: (-x["sell_score"], x["xp5"], x["id"]))
+    sell_items = sell_sorted[:5]
+    sell_ids = {x["id"] for x in sell_items}
+
+    hold_pool = [x for x in squad_scored if x["id"] not in sell_ids]
+    hold_sorted = sorted(hold_pool, key=lambda x: (-x["hold_score"], -x["xp5"], x["id"]))
+    hold_items = hold_sorted[:5]
+
+    # Rank Top 5 Buy candidates from non-owned available players
+    buy_candidates = []
+    for pid, raw in pmap.items():
+        pid = int(pid)
+        if pid in owned_ids:
+            continue
+        st = raw.get("status")
+        chance = raw.get("chance_of_playing_next_round")
+        if st not in ("a", None):
+            continue
+        if isinstance(chance, (int, float)) and chance < 75:
+            continue
+        if (raw.get("minutes") or 0) <= 0:
+            continue
+        price_m = (raw.get("now_cost") or 0) / 10.0
+        if price_m <= 0 or price_m > max_budget_m + 0.5:
+            continue
+        tid = int(raw.get("team") or 0)
+        avg_fdr, fx_cnt, _ = team_fdr_5.get(tid, (3.2, len(h_gws), []))
+        xp5 = float(xp5_map.get(pid, 0.0))
+        if xp5 <= 0:
+            continue
+        eo = float(eo_pct_map.get(pid, 0.0))
+        # Blend 5-GW xPts, fixture ease, and Top 10K rank chase vs shield EO balance
+        if chasing_10k:
+            diff_boost = 2.4 if eo < 35.0 else (1.2 if eo >= 75.0 else 0.6)
+        else:
+            diff_boost = eo * 0.04
+        buy_score = xp5 + (3.1 - avg_fdr) * 2.2 + diff_boost
+        buy_candidates.append({
+            "id": pid,
+            "name": raw.get("web_name") or "",
+            "club": tmap.get(tid, {}).get("short_name", ""),
+            "price_m": round(price_m, 1),
+            "xp5": round(xp5, 1),
+            "fdr5": avg_fdr,
+            "eo": round(eo, 1),
+            "buy_score": buy_score,
+        })
+
+    buy_candidates.sort(key=lambda x: (-x["buy_score"], -x["xp5"], x["id"]))
+    buy_items = buy_candidates[:5]
+
+    # League leader / chasing edge analysis
+    leader_row = min(
+        (r for r in (standings_rows or []) if isinstance(r.get("total"), int)),
+        key=lambda r: (r.get("rank") if isinstance(r.get("rank"), int) else 999999, -r["total"]),
+        default=(standings_rows[0] if standings_rows else None),
+    )
+    my_tot = my_team.get("total_points")
+    leader_tot = leader_row.get("total") if leader_row else None
+    league_gap = (leader_tot - my_tot) if isinstance(leader_tot, int) and isinstance(my_tot, int) else None
+    top_threat = (my_team.get("other_important") or [None])[0]
+    top_buy = buy_items[0] if buy_items else None
+    top_sell = sell_items[0] if sell_items else None
+    top_hold = hold_items[0] if hold_items else None
+
+    if isinstance(live_rank, int):
+        rank_label = f"Top 10K (#{live_rank:,})" if live_rank <= 10000 else f"OR {live_rank:,} → 10K"
+    else:
+        rank_label = "Target 10K"
+
+    parts = []
+    if league_gap is not None and league_gap > 0:
+        per_gw = round(league_gap / max(1, len(h_gws)), 1)
+        parts.append(f"Target 10K ({h_label}): trail ML #1 by {league_gap} pts (~+{per_gw}/GW).")
+    elif leader_row and leader_row.get("id") and my_team.get("id") and int(leader_row["id"]) == int(my_team["id"]):
+        runners = [r for r in standings_rows if r.get("id") != my_team["id"] and isinstance(r.get("total"), int)]
+        runner = max(runners, key=lambda r: r["total"], default=None)
+        lead_by = (my_tot - runner["total"]) if (runner and isinstance(my_tot, int) and my_tot > runner["total"]) else None
+        parts.append(f"Target 10K ({h_label}): lead ML by {lead_by} pts over #{runner.get('rank', 2)}." if lead_by else f"Target 10K ({h_label}): leading ML.")
+    else:
+        parts.append(f"Target 10K ({h_label}) plan ({next_ft} FT, £{bank_m:.1f}m ITB).")
+
+    if top_sell and top_buy:
+        if top_sell["status"] != "a":
+            parts.append(
+                f"With {next_ft} FT & £{bank_m:.1f}m ITB, prioritize moving {top_sell['name']} ({top_sell['club']}) → {top_buy['name']} ({top_buy['club']}, {top_buy['xp5']} xP, FDR {top_buy['fdr5']:.1f})."
+            )
+        else:
+            parts.append(
+                f"Target {top_buy['name']} ({top_buy['club']}, {top_buy['xp5']} xP / FDR {top_buy['fdr5']:.1f}) over {top_sell['name']} (FDR {top_sell['fdr5']:.1f}) using {next_ft} FT."
+            )
+
+    if top_threat and top_hold:
+        if chasing_10k:
+            parts.append(
+                f"Cover or outscore {top_threat['name']} ({top_threat['eo_pct']:.0f}% LE) by riding {top_hold['name']} ({top_hold['xp5']} xP) & fixture-swing differentials."
+            )
+        else:
+            parts.append(
+                f"Protect Top 10K by anchoring captaincy on {top_hold['name']} ({top_hold['xp5']} xP) and monitoring {top_threat['name']} ({top_threat['eo_pct']:.0f}% LE)."
+            )
+    elif top_hold:
+        parts.append(
+            f"Anchor core around {top_hold['name']} ({top_hold['xp5']} xP) across {h_label}."
+        )
+
+    return {
+        "horizon_label": h_label,
+        "rank_label": rank_label,
+        "live_rank": live_rank,
+        "next_ft": next_ft,
+        "bank_m": round(bank_m, 1),
+        "buy": [x["name"] for x in buy_items],
+        "sell": [x["name"] for x in sell_items],
+        "hold": [x["name"] for x in hold_items],
+        "advice_text": " ".join(parts),
+    }
+
+
 def memberships(entry):
     groups = entry.get("leagues") or {}
     result = []
@@ -1219,6 +1522,7 @@ async def workspace(mid, category, kind, lid_or_key, page=1, gw=None):
     stats_feed = _compute_stats_and_feed(mid, teams_by_id, pmap, tmap, scores, live, fx_gw, target_gw, eo_pct_map)
     my_team = teams_by_id.get(mid)
     suggestions = _transfer_suggestions(my_team, pmap, tmap, fx_by_team, fdr_map, xpts_map, boot)
+    ml_advice = _build_mini_league_advice(my_team, standings_rows, pmap, tmap, fx, boot, eo_pct_map, target_gw)
 
     return {
         "league": league_meta,
@@ -1240,6 +1544,7 @@ async def workspace(mid, category, kind, lid_or_key, page=1, gw=None):
         "my_feed": stats_feed["my_feed"],
         "matches": matches_obj,
         "transfer_suggestions": suggestions,
+        "mini_league_advice": ml_advice,
         "source_time": stamp,
     }
 
@@ -2565,6 +2870,19 @@ function mlPitchCardHtml(p,benchLabel=''){
  const burls=p.badge_urls||[];
  const badge=burls[0]||'';
  const bfb=burls[1]||'';
+ if(window.VX_MINILEAGUE_FIX_XY){
+  const avatar=photo||badge||'';
+  const afb=[...purls.slice(1),...burls].filter(Boolean).join('|');
+  const recvPts=(Number(p.mult||0)>0?p.contribution:p.pts)??0;
+  const recvNum=Number(recvPts)||0;
+  const ptsCls=recvNum>=6?' is-hi':recvNum>0?' is-pos':recvNum<0?' is-neg':'';
+  const card='<div class="ml-pcard is-xy-circle" title="'+esc(p.name+' · '+p.opp+' · '+p.status+' · Imp '+mlSigned(p.imp_pct)+'%')+'">'+
+   '<div class="ml-pcard-cwrap"><div class="ml-pcard-circle">'+(avatar?'<img class="ml-pcard-photo" src="'+esc(avatar)+'" data-fb="'+esc(afb)+'" onerror="mlImgErr(this)" alt="'+esc(p.name)+'">':'')+'</div>'+arm+'</div>'+
+   '<div class="ml-pcard-name">'+esc(p.name)+'</div>'+
+   '<div class="ml-pcard-val'+ptsCls+'">'+mlFmtNum(recvNum)+' pts</div>'+
+  '</div>';
+  return benchLabel?'<div class="ml-bench-slot"><small>'+esc(benchLabel)+'</small>'+card+'</div>':card;
+ }
  const valShow=(p.live_state==='playing'||p.live_state==='played')?(p.contribution+' pts'):(p.xpts!=null?(p.xpts.toFixed(1)+' xP'):(p.pts+' pts'));
  const card='<div class="ml-pcard" title="'+esc(p.name+' · '+p.opp+' · '+p.status+' · Imp '+mlSigned(p.imp_pct)+'%')+'">'+
   '<div class="ml-pcard-top">'+(badge?'<img class="ml-pcard-badge" src="'+esc(badge)+'" data-fb="'+esc(bfb)+'" onerror="mlImgErr(this)" alt="">':'')+arm+(photo?'<img class="ml-pcard-photo" src="'+esc(photo)+'" data-fb="'+esc(pfb)+'" onerror="mlImgErr(this)" alt="'+esc(p.name)+'">':'')+'</div>'+
@@ -2582,6 +2900,22 @@ function mlPitchViewHtml(tm){
  const lines=[1,2,3,4].map(et=>'<div class="ml-pitch-row">'+xi.filter(p=>p.element_type===et).map(p=>mlPitchCardHtml(p)).join('')+'</div>').join('');
  const benchHtml=bench.map((p,i)=>mlPitchCardHtml(p,i===0?'GKP':String(i))).join('');
  return '<div class="ml-pitch"><div class="ml-pitch-lines">'+lines+'</div></div><div class="ml-pitch-bench">'+benchHtml+'</div>';
+}
+function mlXyAdviceHtml(ws){
+ const adv=ws?.mini_league_advice;
+ if(!adv)return '';
+ const buyList=(adv.buy||[]).slice(0,5).join(', ')||'—';
+ const sellList=(adv.sell||[]).slice(0,5).join(', ')||'—';
+ const holdList=(adv.hold||[]).slice(0,5).join(', ')||'—';
+ return '<div class="ml-xy-adv">'+
+  '<div class="ml-xy-adv-hd"><span class="ml-xy-adv-title">Mini-League Advice · Target 10K (Next 5 GWs)</span><span class="ml-xy-adv-badge">'+esc(adv.horizon_label||'Next 5')+' · '+esc(adv.rank_label||'10K Target')+'</span></div>'+
+  '<div class="ml-xy-adv-grid">'+
+   '<div class="ml-xy-adv-row"><strong class="ml-xy-tag is-buy">BUY:</strong> <span class="ml-xy-names">'+esc(buyList)+'</span></div>'+
+   '<div class="ml-xy-adv-row"><strong class="ml-xy-tag is-sell">SELL:</strong> <span class="ml-xy-names">'+esc(sellList)+'</span></div>'+
+   '<div class="ml-xy-adv-row"><strong class="ml-xy-tag is-hold">HOLD:</strong> <span class="ml-xy-names">'+esc(holdList)+'</span></div>'+
+  '</div>'+
+  (adv.advice_text?'<p class="ml-xy-adv-note">'+esc(adv.advice_text)+'</p>':'')+
+ '</div>';
 }
 function mlBottomExtrasHtml(rows,mode='important',compactAc=false,compactAt=false){
  if(!rows||!rows.length)return '<div class="ml-empty-opp">'+(mode==='suggest'?'No transfer suggestions available for this budget.':'No notable non-owned players found.')+'</div>';
@@ -2926,7 +3260,7 @@ function mlWorkspaceHtml(){
   return '<th'+(isNum?' class="num"':'')+'><button type="button" class="ml-st-sort-btn'+(on?' is-on':'')+'" onclick="mlSortStandings(\''+key+'\')" title="Sort by '+esc(label)+'"><span>'+label+'</span><span class="ml-st-sort-ind" aria-hidden="true">'+ind+'</span></button></th>';
  };
  const stCols=mlac
-  ?('<colgroup>'+(mlxy?'<col style="width:7%"><col style="width:36%"><col style="width:14%"><col style="width:15%"><col style="width:14%"><col style="width:14%">':'<col style="width:8%"><col style="width:37%"><col style="width:13%"><col style="width:14%"><col style="width:14%"><col style="width:14%">')+'</colgroup><thead><tr>'+
+  ?('<colgroup>'+(mlxy?'<col style="width:7%"><col style="width:34%"><col style="width:15%"><col style="width:16%"><col style="width:14%"><col style="width:14%">':'<col style="width:8%"><col style="width:37%"><col style="width:13%"><col style="width:14%"><col style="width:14%"><col style="width:14%">')+'</colgroup><thead><tr>'+
     stSortTh('rank','#',false)+
     stSortTh('team','Team',false)+
     stSortTh('in_play','In Play',true)+
@@ -3093,21 +3427,23 @@ function mlWorkspaceHtml(){
   }
   const monthCard=mlMonthlyScoresHtml(ws);
   const upperXy=ML.rightTab==='opponent'
-   ?('<div class="ml-xy-upper">'+standingsCard+myTeamCard+oppTeamCard+monthCard+'</div>')
-   :('<div class="ml-xy-upper is-tab">'+standingsCard+'<div class="ml-mlb-view-full">'+rContent+'</div>'+monthCard+'</div>');
+   ?('<div class="ml-xy-upper">'+myTeamCard+oppTeamCard+monthCard+'</div>')
+   :('<div class="ml-xy-upper is-tab"><div class="ml-mlb-view-full">'+rContent+'</div>'+monthCard+'</div>');
   const oppThreatsCount=(opp?.other_important||[]).length;
   const activeSub=(ML.selfSubTab==='opp'&&(!opp||!oppThreatsCount))?'important':ML.selfSubTab;
   const rivalMode=activeSub==='suggest'?'suggest':'important';
-  const rivalRows=activeSub==='suggest'?ws?.transfer_suggestions:(activeSub==='opp'?opp?.other_important:my?.other_important);
-  const rivalCardCls=activeSub==='suggest'?'is-suggest':'is-threat';
+  const rivalRows=activeSub==='suggest'?ws?.transfer_suggestions:(activeSub==='opp'?opp?.other_important:(my?.other_important||[]).slice(0,8));
+  const rivalCardCls=(activeSub==='suggest'?'is-suggest':'is-threat')+(activeSub==='important'&&ws?.mini_league_advice?' has-adv':'');
   const rivalBadge=activeSub==='suggest'?'VORTEX xPts Targets':(activeSub==='opp'?(esc(opp?.team||'Opponent')+' Non-Owned'):'My Non-Owned Impact');
+  const adviceBlock=activeSub==='important'?mlXyAdviceHtml(ws):'';
   const rivalCard='<div class="ml-mlb-extras-card ml-xy-rival-card '+rivalCardCls+'"><div class="ml-mlb-extras-head"><div class="ml-mlb-subtabs">'+
    '<button type="button" data-dock="threat" class="ml-mlb-subtab '+(activeSub==='important'?'is-on':'')+'" onclick="ML.selfSubTab=\'important\';mlDraw()">Rival Threats ('+myThreatsCount+')</button>'+
    '<button type="button" data-dock="suggest" class="ml-mlb-subtab '+(activeSub==='suggest'?'is-on':'')+'" onclick="ML.selfSubTab=\'suggest\';mlDraw()">Suggested Moves ('+mySuggestCount+')</button>'+
    (opp?'<button type="button" data-dock="opp" class="ml-mlb-subtab '+(activeSub==='opp'?'is-on':'')+'" onclick="ML.selfSubTab=\'opp\';mlDraw()">Opp Threats ('+oppThreatsCount+')</button>':'')+
-  '</div><span class="ml-mlb-extras-badge">'+rivalBadge+'</span></div><div class="ml-mlb-extras-body">'+mlBottomExtrasHtml(rivalRows,rivalMode,false,false)+'</div></div>';
+  '</div><span class="ml-mlb-extras-badge">'+rivalBadge+'</span></div><div class="ml-mlb-extras-body">'+mlBottomExtrasHtml(rivalRows,rivalMode,false,false)+adviceBlock+'</div></div>';
   const lowerXy='<div class="ml-xy-lower">'+rivalCard+feedHtml+'</div>';
-  return '<div class="ml-panel ml-mlb-panel"><div class="ml-ws'+wsCls+'">'+topBar+mlH2hBannerHtml(my,opp,activeGw)+upperXy+lowerXy+'</div></div>';
+  const boardXy='<div class="ml-xy-board'+(ML.rightTab==='opponent'?'':' is-tab')+'">'+standingsCard+'<div class="ml-xy-right">'+upperXy+lowerXy+'</div></div>';
+  return '<div class="ml-panel ml-mlb-panel"><div class="ml-ws'+wsCls+'">'+topBar+mlH2hBannerHtml(my,opp,activeGw)+boardXy+'</div></div>';
  }
  if(mlac){
   const col4='<div class="ml-mlb-col-4">'+mlMonthlyScoresHtml(ws)+feedHtml+'</div>';
