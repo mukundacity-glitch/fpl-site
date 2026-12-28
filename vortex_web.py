@@ -90,6 +90,9 @@ UI_A1_ENABLED = False
 # Fast-revert toggle for "TASK A2 / Fix 2" (ui_upgrade/a2-light-fixes.css — subheading hover & pop-up table header/footer contrast fixes).
 # Set to False ("revert 2") to revert Fix 2 cleanly without affecting Task A1 or dark mode.
 UI_A2_ENABLED = False
+# Fast-revert toggle for "TEST 100" (ui_upgrade/test-100-light.css — global subtle-lavender Light Mode).
+# Set to False ("Revert 100") to revert TEST 100 instantly without affecting dark mode or pitch cards.
+UI_TEST_100_ENABLED = True
 
 def _yt_feed_five(xml, cid):
     """Keep the five newest unique uploads from the configured channel."""
@@ -293,31 +296,56 @@ PREMIUM_STYLE = r"""
   --vx-gap:8px;
   --vx-font:'Inter',system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;
 }
+@media (prefers-color-scheme: light){
+  html:not([data-theme="dark"]){
+    --bg:#F2F0F9;
+    --panel:#FFFFFF;
+    --panel2:#F6F4FC;
+    --line:#D9DCE8;
+    --text:#24324B;
+    --muted:#536079;
+    --vx-surface:#F2F0F9;
+    --vx-control:#F0EEF8;
+    --vx-control-edge:#BFC5D9;
+    --vx-accent:#3949AB;
+    --ds-header-bg:rgba(255,255,255,0.95);
+    --ds-dock-bg:rgba(255,255,255,0.96);
+    background:#F2F0F9;
+    color:#24324B;
+    color-scheme:light;
+  }
+}
 html[data-theme="light"]{
-  --bg:#EEF1FA;
+  --bg:#F2F0F9;
   --panel:#FFFFFF;
-  --panel2:#F4F6FC;
-  --line:#D5DCF0;
-  --text:#0F1B3D;
-  --muted:#475579;
-  --vx-surface:#EEF1FA;
-  --vx-control:#F4F6FC;
-  --vx-control-edge:#7A89B4;
-  --vx-accent:#1E2FD6;
+  --panel2:#F6F4FC;
+  --line:#D9DCE8;
+  --text:#24324B;
+  --muted:#536079;
+  --vx-surface:#F2F0F9;
+  --vx-control:#F0EEF8;
+  --vx-control-edge:#BFC5D9;
+  --vx-accent:#3949AB;
+  --ds-header-bg:rgba(255,255,255,0.95);
+  --ds-dock-bg:rgba(255,255,255,0.96);
+  background:#F2F0F9;
+  color:#24324B;
+  color-scheme:light;
 }
 html,body{font-family:var(--vx-font);-webkit-font-smoothing:antialiased}
 body{line-height:1.4}
 button,input,select,textarea{font-family:inherit}
 button,summary,a,input,select,textarea{-webkit-tap-highlight-color:transparent}
 .top{background:var(--ds-header-bg,rgba(10,14,23,0.86));border-bottom:1px solid var(--line);box-shadow:0 4px 16px rgba(0,0,0,0.18);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+html[data-theme="light"] .top{background:rgba(255,255,255,0.95);border-bottom:1px solid #D9DCE8;box-shadow:0 1px 4px rgba(19,27,56,0.06)}
 .top .brand{align-items:center}
 .top .wordmark{letter-spacing:.055em!important;font-weight:900}
 .top .brandText small{letter-spacing:.12em!important;color:var(--muted)!important}
 .top .mp-top-title{color:var(--vx-accent);text-shadow:none}
 .top .themeSw{background:var(--vx-control);border-color:var(--vx-control-edge);border-radius:var(--vx-radius);gap:3px;padding:3px;box-shadow:none}
-html[data-theme=light] .top .themeSw{background:#F4F6FC;border-color:#7A89B4}
-html[data-theme=light] .top .themeSw button{color:#475579}
-html[data-theme=light] .top .themeSw button.on{background:#E8ECFC;color:#1E2FD6}
+html[data-theme=light] .top .themeSw{background:#F6F4FC;border-color:#BFC5D9}
+html[data-theme=light] .top .themeSw button{color:#536079}
+html[data-theme=light] .top .themeSw button.on{background:#E9E7FA;color:#3949AB}
 .top .themeSw i{display:none}
 .top .themeSw button{display:grid;place-items:center;flex:0 0 auto;min-width:40px;width:40px;height:40px;padding:0;border-radius:8px;color:var(--muted);opacity:1;font-size:0;position:relative}
 .top .themeSw button svg{display:block;width:20px;height:20px;flex:none}
@@ -329,11 +357,20 @@ html[data-theme=light] .top #themeToggle .vx-theme-moon{display:block}
 .top .themeSw button:not(.on):hover{color:var(--vx-accent)}
 .top .themeSw button:focus-visible{outline:2px solid var(--vx-accent);outline-offset:1px}
 @media(max-width:420px){.top .themeSw button{min-width:36px;width:36px;height:36px}}
+@media(min-width:1024px){.footer,nav.footer{display:none!important}}
+.footer:has(#tabsBottom:empty){display:none}
 @media(max-width:560px){
  .footer #tabsBottom{display:grid;grid-template-columns:1fr 1fr 1.2fr 1.2fr 1.7fr 1fr;gap:2px}
  .footer #tabsBottom button.tab{min-width:0;padding-inline:0;text-transform:none;letter-spacing:0;font-size:clamp(8px,2.4vw,11px)!important}
 }
 .footer{background:var(--ds-dock-bg,rgba(17,24,39,0.88));border-color:var(--line);box-shadow:0 -4px 18px rgba(0,0,0,0.22);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+html[data-theme="light"] .footer,html[data-theme="light"] nav.footer{background:rgba(255,255,255,0.96);border-top:1px solid #D9DCE8;box-shadow:0 -4px 16px rgba(19,27,56,0.08)}
+html[data-theme="light"] .footer #tabsBottom .tab,html[data-theme="light"] .footer #tabsBottom #moreBtn{background:#F0EEF8;border-color:#D9DCE8;color:#17243D}
+html[data-theme="light"] .footer #tabsBottom .tab.active,html[data-theme="light"] .footer #tabsBottom .tab[data-tab=pitch].active,html[data-theme="light"] .footer #tabsBottom #moreBtn.active{background:#E9E7FA;border-color:#3949AB;color:#3949AB;box-shadow:inset 0 -3px #3949AB}
+html[data-theme="light"] .toast{background:#FFFFFF;border-color:#D9DCE8;color:#131B38;box-shadow:0 10px 26px rgba(19,27,56,0.12)}
+html[data-theme="light"] #vxCommunityStrip{background:#FFFFFF;border:1px solid #D9DCE8;color:#131B38}
+html[data-theme="light"] .plannerLoading,html[data-theme="light"] .tpLoading,html[data-theme="light"] .tpEmpty{background:#FAF9FE;border-color:#D9DCE8;color:#536079}
+html[data-theme="light"] .modal{background:rgba(19,27,56,0.42)}
 .footer #tabsBottom .tab{background:var(--vx-control);border-color:var(--vx-control-edge);border-radius:var(--vx-radius);color:var(--text);font-weight:750;letter-spacing:.02em;box-shadow:none}
 .footer #tabsBottom .tab.active,.footer #tabsBottom .tab[data-tab=pitch].active{background:var(--ds-cyan-soft,rgba(34,211,238,0.14));border-color:var(--nav-accent,var(--vx-accent));box-shadow:inset 0 -3px var(--nav-accent,var(--vx-accent));color:var(--vx-accent)}
 .page .card,#pitch .vxHomeGrid .hp,#pitch .homeSquad,#pitch .homeMatrix,#pitch .hpCard,#manualplan .mp-main,#manualplan .mp-market,#manualplan .mp-grid>.mp-fixturepanel,#players .vx-panel,#planner .tp90Landing,#planner .tp90Control,#planner .tp90Paths,#planner .tp90Market,#planner .tp90Draft,#rivals .rv-panel,#minileague .ml-panel{
@@ -365,7 +402,7 @@ html[data-theme=light] .top #themeToggle .vx-theme-moon{display:block}
   background:var(--vx-action);border:1px solid #2cac8a;color:#fff;box-shadow:none
 }
 #players .vx-btn.vx-on,.page .hpChip.on,.page .hpSeg button.on{background:var(--ds-cyan,#22D3EE);border-color:var(--ds-cyan,#22D3EE);color:#06121E}
-html[data-theme="light"] #players .vx-btn.vx-on,html[data-theme="light"] .page .hpChip.on,html[data-theme="light"] .page .hpSeg button.on{background:#1E2FD6;border-color:#1E2FD6;color:#FFFFFF}
+html[data-theme="light"] #players .vx-btn.vx-on,html[data-theme="light"] .page .hpChip.on,html[data-theme="light"] .page .hpSeg button.on{background:#3949AB;border-color:#3949AB;color:#FFFFFF}
 #manualplan .mp-plan-actions .mp-history{background:var(--vx-blue)!important;color:#fff!important}
 #manualplan .mp-plan-actions .mp-more summary{background:var(--vx-control);color:var(--text)}
 .page .btn:not(:disabled):hover,.page .iconBtn:not(:disabled):hover,#players .vx-btn:not(:disabled):hover{border-color:var(--vx-accent);box-shadow:0 0 0 1px var(--ds-cyan-soft,rgba(34,211,238,0.14))}
@@ -787,7 +824,7 @@ function insXp(p,n){return horizonXP(p,n)}
     page = _replace_once(page,
         "document.addEventListener('DOMContentLoaded',()=>setTheme(document.documentElement.getAttribute('data-theme')));",
         "document.addEventListener('DOMContentLoaded',()=>setTheme(document.documentElement.getAttribute('data-theme'),false));")
-    page = page.replace("m.setAttribute('content',t==='light'?'#ffffff':'#061426')", "m.setAttribute('content',t==='light'?'#EEF1FA':'#0A1122')")
+    page = page.replace("m.setAttribute('content',t==='light'?'#ffffff':'#061426')", "m.setAttribute('content',t==='light'?'#F2F0F9':'#0A1122')")
     page = page.replace('<meta name="theme-color" content="#061426">', '<meta name="theme-color" content="#0A1122">')
     ui_head = (
         '<meta name="description" content="FPL VORTEX delivers live Fantasy Premier League squad intelligence, fixture difficulty ratings, projected goals, clean-sheet odds, planner tools, and rival tracking.">'
@@ -837,6 +874,8 @@ function insXp(p,n){return horizonXP(p,n)}
         + f'<script>window.VX_UI_A1={"true" if UI_A1_ENABLED else "false"};</script>'
         + ('<link rel="stylesheet" href="/a2-light-fixes.css?v=1">' if UI_A2_ENABLED else '')
         + f'<script>window.VX_UI_A2={"true" if UI_A2_ENABLED else "false"};</script>'
+        + ('<link rel="stylesheet" href="/test-100-light.css?v=1">' if UI_TEST_100_ENABLED else '')
+        + f'<script>window.VX_UI_TEST_100={"true" if UI_TEST_100_ENABLED else "false"};</script>'
         + '<script src="/enhancements.js?v=40" defer></script>'
         '<script src="/optimize_tab.js?v=11" defer></script>'
     )
@@ -1092,6 +1131,7 @@ def app(environ, start_response):
             "/ui-zz.css": ("ui-zz.css", "text/css; charset=utf-8", "no-cache"),
             "/a1-light.css": ("a1-light.css", "text/css; charset=utf-8", "no-cache"),
             "/a2-light-fixes.css": ("a2-light-fixes.css", "text/css; charset=utf-8", "no-cache"),
+            "/test-100-light.css": ("test-100-light.css", "text/css; charset=utf-8", "no-cache"),
             "/enhancements.js": ("enhancements.js", "application/javascript; charset=utf-8", "no-cache"),
             "/optimize_tab.js": ("optimize_tab.js", "application/javascript; charset=utf-8", "no-cache"),
             "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json; charset=utf-8", "private, max-age=3600"),
