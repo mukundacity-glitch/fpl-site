@@ -86,10 +86,10 @@ MINILEAGUE_FIX_XY_ENABLED = True
 UI_ZZ_ENABLED = True
 # Fast-revert toggle for "TASK A1" (ui_upgrade/a1-light.css — unified light mode matching reference dashboard).
 # Set to False ("Revert A1") to revert Task A1 cleanly without affecting dark mode.
-UI_A1_ENABLED = True
+UI_A1_ENABLED = False
 # Fast-revert toggle for "TASK A2 / Fix 2" (ui_upgrade/a2-light-fixes.css — subheading hover & pop-up table header/footer contrast fixes).
 # Set to False ("revert 2") to revert Fix 2 cleanly without affecting Task A1 or dark mode.
-UI_A2_ENABLED = True
+UI_A2_ENABLED = False
 
 def _yt_feed_five(xml, cid):
     """Keep the five newest unique uploads from the configured channel."""
