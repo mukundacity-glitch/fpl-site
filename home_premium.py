@@ -905,6 +905,7 @@ function vxDashDrawMatches(){
  const bodyHtml=blankDuringUpdate?'<div class="vxDashMatchBlank" aria-label="Fixtures table loading"></div>':(html||'<p class="vxDashNotice" role="status">'+notice+'</p>');
  const markup='<div class="vxDashPanelHead"><div class="vxDashHeadStack"><h3>'+heading+'</h3>'+editionHtml+'</div><div class="vxDashPanelTools"><button type="button" class="btn" onclick="vxOpenFixtureBoard()" aria-label="Open fixture difficulty ratings">FDR</button><button type="button" class="btn" onclick="vxDashLoadMatches(true)">Refresh</button></div></div><div class="vxDashMatchList">'+stale+bodyHtml+'</div>';
  if(root._vxMarkup!==markup){root.innerHTML=markup;root._vxMarkup=markup}
+ window.vxRenderTestBb?.();
 }
 let vxHomeVideoObserver=null;
 function vxObserveHomeVideo(){
@@ -998,6 +999,7 @@ function vxStudioSetMobile(tab){
  if(shell)shell.dataset.mobileStage=tab;
  document.querySelectorAll('#pitch [data-vx-mtab]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.vxMtab===tab)));
  if(tab==='next5')vxRenderNextFive();
+ if(tab==='fixtures')window.vxRenderTestBb?.();
  requestAnimationFrame(()=>{if(typeof vxFitNames==='function')vxFitNames()});
 }
 function vxStudioSetRight(tab){
@@ -1008,6 +1010,7 @@ function vxStudioSetRight(tab){
  if(panel)panel.dataset.rightTab=tab;
  document.querySelectorAll('#pitch [data-vx-rtab]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.vxRtab===tab)));
  if(tab==='next5')vxRenderNextFive();
+ if(tab==='fixtures')window.vxRenderTestBb?.();
 }
 function vxStudioActiveLineup(){
  const g=vxDashSelected(),current=Number(state.gw)||1;

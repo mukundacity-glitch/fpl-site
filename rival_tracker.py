@@ -1004,6 +1004,20 @@ async def template_team_snapshot(limit, force=False):
 
     gw_scores = [m["meta"]["event_total"] for m in members if isinstance(m["meta"].get("event_total"), int)]
     tot_scores = [m["meta"]["total"] for m in members if isinstance(m["meta"].get("total"), int)]
+    cap_scores = []
+    if scores:
+        for m in members:
+            picks_m = m["picks"]
+            cap_pk = next((pk for pk in picks_m if pk.get("is_captain") and (pk.get("multiplier") or 0) >= 2), None)
+            if not cap_pk:
+                cap_pk = next((pk for pk in picks_m if pk.get("is_vice_captain") and (pk.get("multiplier") or 0) >= 2), None)
+            if not cap_pk:
+                cap_pk = next((pk for pk in picks_m if pk.get("is_captain")), None)
+            if cap_pk:
+                c_pts = scores.get(cap_pk["element"], {}).get("points")
+                if isinstance(c_pts, int):
+                    mult = cap_pk.get("multiplier") if cap_pk.get("multiplier") in (2, 3) else (3 if m.get("chip") == "3xc" else 2)
+                    cap_scores.append(c_pts * mult)
     top_transfers = []
     for (out_id, in_id), cnt in sorted(pair_counts.items(), key=lambda x: (-x[1], x[0]))[:10]:
         o_vis = player_visual(out_id, pmap, tmap) or {"id": out_id, "name": "Unknown"}
@@ -1032,6 +1046,7 @@ async def template_team_snapshot(limit, force=False):
         "updated_at": time.time(),
         "avg_gw_points": round(sum(gw_scores) / len(gw_scores), 1) if gw_scores else None,
         "avg_total_points": round(sum(tot_scores) / len(tot_scores)) if tot_scores else None,
+        "avg_captain_points": round(sum(cap_scores) / len(cap_scores), 1) if cap_scores else None,
         "template_xi_points": tpl_xi_pts if scores else None,
         "players": players,
         "top_transfers": top_transfers,

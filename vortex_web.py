@@ -93,6 +93,9 @@ UI_A2_ENABLED = False
 # Fast-revert toggle for "TEST 100" (ui_upgrade/test-100-light.css — global subtle-lavender Light Mode).
 # Set to False ("Revert 100") to revert TEST 100 instantly without affecting dark mode or pitch cards.
 UI_TEST_100_ENABLED = True
+# Fast-revert toggle for "TEST BB" (ui_upgrade/test-bb-rank.css + test-bb-rank.js — Home Current GW only).
+# Set to False ("revert BB") to revert TEST BB instantly without affecting anything else.
+UI_TEST_BB_ENABLED = True
 
 def _yt_feed_five(xml, cid):
     """Keep the five newest unique uploads from the configured channel."""
@@ -876,8 +879,11 @@ function insXp(p,n){return horizonXP(p,n)}
         + f'<script>window.VX_UI_A2={"true" if UI_A2_ENABLED else "false"};</script>'
         + ('<link rel="stylesheet" href="/test-100-light.css?v=1">' if UI_TEST_100_ENABLED else '')
         + f'<script>window.VX_UI_TEST_100={"true" if UI_TEST_100_ENABLED else "false"};</script>'
+        + ('<link rel="stylesheet" href="/test-bb-rank.css?v=1">' if UI_TEST_BB_ENABLED else '')
+        + f'<script>window.VX_UI_TEST_BB={"true" if UI_TEST_BB_ENABLED else "false"};</script>'
         + '<script src="/enhancements.js?v=40" defer></script>'
         '<script src="/optimize_tab.js?v=11" defer></script>'
+        + ('<script src="/test-bb-rank.js?v=1" defer></script>' if UI_TEST_BB_ENABLED else '')
     )
     if '</head>' in page and '/design-system.css' not in page:
         page = page.replace('</head>', ui_head + '</head>', 1)
@@ -1132,8 +1138,10 @@ def app(environ, start_response):
             "/a1-light.css": ("a1-light.css", "text/css; charset=utf-8", "no-cache"),
             "/a2-light-fixes.css": ("a2-light-fixes.css", "text/css; charset=utf-8", "no-cache"),
             "/test-100-light.css": ("test-100-light.css", "text/css; charset=utf-8", "no-cache"),
+            "/test-bb-rank.css": ("test-bb-rank.css", "text/css; charset=utf-8", "no-cache"),
             "/enhancements.js": ("enhancements.js", "application/javascript; charset=utf-8", "no-cache"),
             "/optimize_tab.js": ("optimize_tab.js", "application/javascript; charset=utf-8", "no-cache"),
+            "/test-bb-rank.js": ("test-bb-rank.js", "application/javascript; charset=utf-8", "no-cache"),
             "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json; charset=utf-8", "private, max-age=3600"),
             "/manifest.json": ("manifest.webmanifest", "application/manifest+json; charset=utf-8", "private, max-age=3600"),
             "/sw.js": ("sw.js", "application/javascript; charset=utf-8", "no-cache"),

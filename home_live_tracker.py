@@ -800,6 +800,7 @@ function vxTrackPaint(ctx,now=Date.now(),fromTick=false){
  if(box.getAttribute('aria-label')!==label)box.setAttribute('aria-label',label);
  box.title=label;
  box._vxSafetyDetails={gw:ctx.gw,net,standings_net:source?.net,rank,previous_rank:source?.previous_rank,previous_total:source?.previous_total,cutoff_total:source?.cutoff_total,tie_break_extra:source?.tie_break_extra,safety,delta,lo,hi,bottom,verified:safety!==null,source:source?.source,reason:source?.reason,official_average:source?.official_average,near_rank_average:source?.near_rank_average,near_rank_sample:source?.near_rank_sample};
+ window.vxRenderTestBb?.();
 }
 async function vxTrackTick(now=Date.now()){
  const ctx=vxTrackContext();
