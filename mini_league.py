@@ -2389,6 +2389,7 @@ function mlStatsTabHtml(ws){
  return '<div class="ml-card"><div class="ml-cardhead"><span class="ml-cardhead-title">League Stats</span></div><div class="ml-stats-box">'+ovHtml+chipHtml+capHtml+'</div></div>';
 }
 function mlExtraTabHtml(ws,tab){
+ const mlb=Boolean(window.VX_MINILEAGUE_FIX_B);
  const teams=Object.values(ws?.teams||{});
  if(tab==='inplay'){
   const rows=[...teams].sort((a,b)=>((b.in_play||0)-(a.in_play||0))||((b.to_start||0)-(a.to_start||0))).map(t=>{
@@ -2400,7 +2401,7 @@ function mlExtraTabHtml(ws,tab){
     '<td class="num"><b>'+mlFmtNum(t.gw_net)+'</b></td>'+
    '</tr>';
   }).join('');
-  return '<div class="ml-card"><div class="ml-cardhead"><span class="ml-cardhead-title">In Play &amp; Remaining</span></div><table class="ml-stat-tbl"><colgroup><col style="width:45%"><col style="width:16%"><col style="width:19%"><col style="width:20%"></colgroup><thead><tr><th>Team</th><th class="num">Live</th><th class="num">Left</th><th class="num">GW</th></tr></thead><tbody>'+rows+'</tbody></table></div>';
+  return '<div class="ml-card"><div class="ml-cardhead"><span class="ml-cardhead-title">'+(mlb?'Live &amp; Remaining':'In Play &amp; Remaining')+'</span></div><table class="ml-stat-tbl"><colgroup><col style="width:45%"><col style="width:16%"><col style="width:19%"><col style="width:20%"></colgroup><thead><tr><th>Team</th><th class="num">Live</th><th class="num">Left</th><th class="num">GW</th></tr></thead><tbody>'+rows+'</tbody></table></div>';
  }
  if(tab==='race'){
   const sorted=[...teams].sort((a,b)=>(b.total_points||0)-(a.total_points||0)).slice(0,15);
@@ -2419,7 +2420,7 @@ function mlExtraTabHtml(ws,tab){
     '<div class="ml-race-meta"><span>'+(i===0?'League Leader':(gap+' pts behind'))+'</span><span>GW Net: '+mlFmtNum(t.gw_net)+' · Left: '+(t.to_start??0)+'/'+mlPlayersLeftDenom(t.chip)+'</span></div>'+
    '</button>';
   }).join('');
-  return '<div class="ml-card"><div class="ml-cardhead"><span class="ml-cardhead-title">League Race</span></div><div class="ml-race-list">'+(items||'<div class="ml-empty-opp">No race standings available.</div>')+'</div></div>';
+  return '<div class="ml-card"><div class="ml-cardhead"><span class="ml-cardhead-title">'+(mlb?'Title Race':'League Race')+'</span></div><div class="ml-race-list">'+(items||'<div class="ml-empty-opp">No race standings available.</div>')+'</div></div>';
  }
  return '';
 }
@@ -2476,16 +2477,50 @@ function mlMonthlyScoresHtml(ws){
   '</tr>';
  }).join(''):'<tr><td colspan="2" style="text-align:center;padding:10px 4px">No monthly scores available.</td></tr>';
  const gwSpan='GW '+activePhase.start_event+(activePhase.stop_event>activePhase.start_event?('–'+activePhase.stop_event):'');
- if(window.VX_MINILEAGUE_FIX_A){
-  return '<div class="ml-card ml-month-card"><div class="ml-cardhead"><span class="ml-cardhead-title">Monthly Highest Score</span><span class="ml-cardhead-right"><span class="ml-cardhead-badge">'+esc(gwSpan)+'</span><select id="mlMonthSelect" class="ml-month-sel" aria-label="Month" onchange="ML.selectedMonth=this.value;mlDraw()">'+optHtml+'</select></span></div>'+
-   '<div class="ml-tbl-wrap"><table class="ml-tbl ml-month-tbl"><colgroup><col style="width:74%"><col style="width:26%"></colgroup>'+
+ const monthTitle=window.VX_MINILEAGUE_FIX_B?'Manager of the Month':'Monthly Highest Score';
+ if(window.VX_MINILEAGUE_FIX_A||window.VX_MINILEAGUE_FIX_B){
+  return '<div class="ml-card ml-month-card"><div class="ml-cardhead"><span class="ml-cardhead-title">'+monthTitle+'</span><span class="ml-cardhead-right"><span class="ml-cardhead-badge">'+esc(gwSpan)+'</span><select id="mlMonthSelect" class="ml-month-sel" aria-label="Month" onchange="ML.selectedMonth=this.value;mlDraw()">'+optHtml+'</select></span></div>'+
+   '<div class="ml-tbl-wrap"><table class="ml-tbl ml-month-tbl"><colgroup><col style="width:78%"><col style="width:22%"></colgroup>'+
    '<thead><tr><th>Manager</th><th class="num">Pts</th></tr></thead>'+
    '<tbody>'+rowsHtml+'</tbody></table></div></div>';
  }
- return '<div class="ml-card ml-month-card"><div class="ml-cardhead"><span class="ml-cardhead-title">Monthly Highest Score</span><span class="ml-cardhead-badge">'+esc(gwSpan)+'</span></div>'+
+ return '<div class="ml-card ml-month-card"><div class="ml-cardhead"><span class="ml-cardhead-title">'+monthTitle+'</span><span class="ml-cardhead-badge">'+esc(gwSpan)+'</span></div>'+
   '<div class="ml-tbl-wrap"><table class="ml-tbl ml-month-tbl"><colgroup><col style="width:60%"><col style="width:40%"></colgroup>'+
   '<thead><tr><th>Manager</th><th class="num"><select id="mlMonthSelect" class="ml-month-sel" aria-label="Month" onchange="ML.selectedMonth=this.value;mlDraw()">'+optHtml+'</select></th></tr></thead>'+
   '<tbody>'+rowsHtml+'</tbody></table></div></div>';
+}
+function mlMlbSideHtml(tm,isOpp,gw){
+ if(!tm){
+  return '<div class="ml-mlb-side is-opp"><div class="ml-mlb-side-top"><div class="ml-mlb-ident"><span class="ml-mlb-tname">Select an opponent</span><div class="ml-mlb-mgr-row">Click any manager in League Table below or pick from the Team selector</div></div><div class="ml-mlb-score-grp"><span class="ml-mlb-gw-pts">—</span></div></div></div>';
+ }
+ const usedHtml=(tm.used_chips||[]).filter(c=>c.gw<=Number(gw||38)).map(c=>'<span class="ml-chip-tag" data-c="'+esc(c.code)+'">'+esc(c.code)+'</span>').join(' ');
+ const safe=tm.safety_score;
+ const marg=tm.safety_margin;
+ const safeCls=(marg!=null&&marg>=0)?' is-pos':'';
+ const safePill=safe!=null?('<span class="ml-h2h-safe'+safeCls+'">Safe '+safe+' ('+mlSigned(marg)+')</span>'):'';
+ const histTxt=tm.seasons!=null?('<button type="button" class="ml-link-btn" onclick="mlOpenHistoryModal('+tm.id+')">'+tm.seasons+' Seasons</button>'+(tm.last3_avg!=null?' <span class="ml-meta-sub">(L3: '+mlFmtNum(tm.last3_avg)+')</span>':'')):'—';
+ const trDisplay=tm.chip&&tm.chip.startsWith('WC')?('WC'+(tm.chip==='WC2'?'2':'1')):tm.chip&&tm.chip.startsWith('FH')?'FH':(tm.transfers_count>0?(tm.transfers_count+' ('+(tm.hits?'-'+tm.hits:'0')+')'):('0 (FT '+(tm.saved_ft??'—')+')'+(tm.hits?(' (-'+tm.hits+')'):'')));
+ const valTxt=tm.value_m!=null?(tm.value_m.toFixed(1)+'m'):'—';
+ const gwRank=tm.gw_rank?(' <span class="ml-meta-sub">(GW '+mlFmtNum(tm.gw_rank)+')</span>'):'';
+ const denom=mlPlayersLeftDenom(tm.chip);
+ const toStartN=Number(tm.to_start??0);
+ const top='<div class="ml-mlb-side-top">'+
+  '<div class="ml-mlb-ident">'+
+   '<span class="ml-mlb-tname" title="'+esc(tm.team||'Team')+'">'+esc(tm.team||'Team')+'</span>'+
+   '<div class="ml-mlb-mgr-row"><button type="button" class="ml-mgr-name-btn" onclick="mlOpenManagerPopup('+tm.id+')" title="'+esc(tm.manager||'—')+'">'+esc(tm.manager||'—')+'</button>'+(tm.chip?' <span class="ml-chip-tag" data-c="'+esc(tm.chip)+'">'+esc(tm.chip)+'</span>':'')+'</div>'+
+  '</div>'+
+  '<div class="ml-mlb-score-grp">'+safePill+'<span class="ml-mlb-gw-pts" title="GW Net Points">'+mlFmtNum(tm.gw_net)+'</span></div>'+
+ '</div>';
+ const strip='<div class="ml-mlb-stats-strip">'+
+  '<span class="ml-mlb-stat"><span class="ml-mlb-stat-k">Total</span><b>'+mlFmtNum(tm.total_points)+'</b>'+(tm.expected_final_points!=null?' <span class="ml-meta-sub">(Exp '+mlFmtNum(tm.expected_final_points)+')</span>':'')+'</span>'+
+  '<span class="ml-mlb-stat"><span class="ml-mlb-stat-k">Live Rank</span><button type="button" class="ml-link-btn" onclick="mlOpenRankHistoryModal('+tm.id+')">'+mlFmtNum(tm.live_rank)+'</button>'+gwRank+'</span>'+
+  '<span class="ml-mlb-stat"><span class="ml-mlb-stat-k">Transfers</span><button type="button" class="ml-link-btn is-bold" onclick="mlOpenTransfersModal('+tm.id+')">'+esc(trDisplay)+'</button></span>'+
+  '<span class="ml-mlb-stat"><span class="ml-mlb-stat-k">FPL History</span>'+histTxt+'</span>'+
+  '<span class="ml-mlb-stat"><span class="ml-mlb-stat-k">Value</span><b>'+valTxt+'</b></span>'+
+  (usedHtml?'<span class="ml-mlb-stat"><span class="ml-mlb-stat-k">Used</span><span class="ml-used-chips">'+usedHtml+'</span></span>':'')+
+  '<span class="ml-mlb-stat"><span class="ml-mlb-stat-k">Left</span><button type="button" class="ml-link-btn is-bold" onclick="mlOpenPlayersLeftModal('+tm.id+')">'+toStartN+'/'+denom+'</button></span>'+
+ '</div>';
+ return '<div class="ml-mlb-side'+(isOpp?' is-opp':'')+'">'+top+strip+'</div>';
 }
 function mlH2hBannerHtml(my,opp,gw){
  const myPts=my?.gw_net!=null?Number(my.gw_net):null;
@@ -2493,6 +2528,10 @@ function mlH2hBannerHtml(my,opp,gw){
  const delta=(myPts!=null&&oppPts!=null)?(myPts-oppPts):null;
  const dCls=delta==null?'':(delta>0?'is-pos':delta<0?'is-neg':'');
  const dTxt=delta==null?'VS':(delta===0?'EVEN':mlSigned(delta));
+ if(window.VX_MINILEAGUE_FIX_B){
+  const center='<div class="ml-mlb-center-delta '+dCls+'"><small>GW '+(gw||'')+'</small><b>'+dTxt+'</b></div>';
+  return '<div class="ml-h2h-banner is-mlb">'+mlMlbSideHtml(my,false,gw)+center+mlMlbSideHtml(opp,true,gw)+'</div>';
+ }
  const safePill=tm=>{
   if(!tm||tm.safety_score==null)return '';
   const m=tm.safety_margin;
@@ -2507,32 +2546,42 @@ function mlH2hBannerHtml(my,opp,gw){
 }
 function mlWorkspaceHtml(){
  const ws=ML.ws;
- const mla=Boolean(window.VX_MINILEAGUE_FIX_A);
+ const mlb=Boolean(window.VX_MINILEAGUE_FIX_B);
+ const mla=!mlb&&Boolean(window.VX_MINILEAGUE_FIX_A);
  const metaLabel=ML.target?.label||'League';
  const leagueTitle=ws?.league?.name||metaLabel;
  const teamRows=ws?.standings||[];
  const teamOpts='<option value="">Team...</option>'+teamRows.map(r=>'<option value="'+r.id+'" '+(Number(r.id)===Number(ML.opponentId)?'selected':'')+'>#'+mlFmtNum(r.rank)+' · '+esc(r.team)+'</option>').join('');
  const gwOpts=Array.from({length:Math.max(1,Number(ws?.current_gw||state.gw||17))},(_,i)=>i+1).reverse().map(g=>'<option value="'+g+'" '+(Number(ws?.gw||ML.wsGw)===g?'selected':'')+'>GW '+g+'</option>').join('');
  const activeGw=ws?.gw||ML.wsGw||state.gw||'—';
- const navTabsHtml='<div class="ml-ws-nav-tabs" role="tablist" aria-label="Workspace views">'+
-  '<button type="button" class="ml-rtab is-self-tab'+(mla?(ML.rightTab==='opponent'?' is-on':''):' is-on')+'" onclick="mlFocusMyTeam()">My Team</button>'+
-  [
-   ['opponent','Opponent',''],
-   ['stats','Stats',''],
-   ['inplay','<span class="ml-rtab-live-dot" aria-hidden="true"></span>In Play',''],
-   ['race','League Race','ml-rtab-race']
-  ].map(([k,l,extra])=>'<button type="button" class="ml-rtab '+extra+(ML.rightTab===k?' is-on':'')+'" onclick="ML.rightTab=\''+k+'\';mlDraw()">'+(k==='race'&&!mla?'🏆 '+l:l)+'</button>').join('')+
- '</div>';
+ const navTabsHtml=mlb
+  ?('<div class="ml-ws-nav-tabs" role="tablist" aria-label="Workspace views">'+
+   [
+    ['opponent','Head-to-Head',''],
+    ['stats','Stats',''],
+    ['inplay','<span class="ml-rtab-live-dot" aria-hidden="true"></span>Live',''],
+    ['race','Title Race','ml-rtab-race']
+   ].map(([k,l,extra])=>'<button type="button" class="ml-rtab '+extra+(ML.rightTab===k?' is-on':'')+'" onclick="ML.rightTab=\''+k+'\';mlDraw()">'+l+'</button>').join('')+
+  '</div>')
+  :('<div class="ml-ws-nav-tabs" role="tablist" aria-label="Workspace views">'+
+   '<button type="button" class="ml-rtab is-self-tab'+(mla?(ML.rightTab==='opponent'?' is-on':''):' is-on')+'" onclick="mlFocusMyTeam()">My Team</button>'+
+   [
+    ['opponent','Opponent',''],
+    ['stats','Stats',''],
+    ['inplay','<span class="ml-rtab-live-dot" aria-hidden="true"></span>In Play',''],
+    ['race','League Race','ml-rtab-race']
+   ].map(([k,l,extra])=>'<button type="button" class="ml-rtab '+extra+(ML.rightTab===k?' is-on':'')+'" onclick="ML.rightTab=\''+k+'\';mlDraw()">'+(k==='race'&&!mla?'🏆 '+l:l)+'</button>').join('')+
+  '</div>');
  const creatorMeta=ws?.league?.subtitle?(' · '+esc(ws.league.subtitle)):'';
- const topBar=mla
-  ?('<div class="ml-ws-bar is-mla">'+
-    '<div class="ml-mla-tb-left">'+
+ const topBar=mlb
+  ?('<div class="ml-ws-bar is-mlb">'+
+    '<div class="ml-mlb-tb-left">'+
      '<button type="button" class="ml-ws-back-arrow" onclick="mlBackHome()" aria-label="Back to Mini-Leagues" title="Back to Mini-Leagues">←</button>'+
      '<h2 class="ml-ws-title">Mini-Leagues</h2>'+
      mlLeagueSwitcherHtml()+
-     '<span class="ml-mla-gw-chip">GW '+esc(activeGw)+'</span>'+
+     '<span class="ml-mlb-gw-chip">GW '+esc(activeGw)+'</span>'+
     '</div>'+
-    '<div class="ml-mla-tb-right">'+
+    '<div class="ml-mlb-tb-right">'+
      '<input id="mlWsSearch" class="ml-ws-search" type="search" placeholder="Filter teams..." value="'+esc(ML.wsFilter)+'" oninput="ML.wsFilter=this.value;mlDraw()">'+
      '<select id="mlTeamSelect" class="ml-ws-select ml-ws-team-select" aria-label="Team" onchange="if(this.value)mlSelectOpponent(+this.value);else{ML.opponentId=null;mlDraw();}">'+teamOpts+'</select>'+
      '<select class="ml-ws-select" aria-label="Gameweek" onchange="ML.wsGw=+this.value;mlLoadWorkspace(true)">'+gwOpts+'</select>'+
@@ -2540,99 +2589,134 @@ function mlWorkspaceHtml(){
      navTabsHtml+
     '</div>'+
    '</div>')
-  :('<div class="ml-ws-bar">'+
-    '<div class="ml-ws-row-top">'+
-     '<div class="ml-ws-left">'+
-      '<div class="ml-ws-brand">'+
-       '<button type="button" class="ml-ws-back-arrow" onclick="mlBackHome()" aria-label="Back to Mini-Leagues" title="Back to Mini-Leagues">←</button>'+
-       '<h2 class="ml-ws-title">Mini-Leagues</h2>'+
-      '</div>'+
+  :mla
+   ?('<div class="ml-ws-bar is-mla">'+
+     '<div class="ml-mla-tb-left">'+
+      '<button type="button" class="ml-ws-back-arrow" onclick="mlBackHome()" aria-label="Back to Mini-Leagues" title="Back to Mini-Leagues">←</button>'+
+      '<h2 class="ml-ws-title">Mini-Leagues</h2>'+
       mlLeagueSwitcherHtml()+
+      '<span class="ml-mla-gw-chip">GW '+esc(activeGw)+'</span>'+
      '</div>'+
-     '<div class="ml-ws-right">'+
+     '<div class="ml-mla-tb-right">'+
       '<input id="mlWsSearch" class="ml-ws-search" type="search" placeholder="Filter teams..." value="'+esc(ML.wsFilter)+'" oninput="ML.wsFilter=this.value;mlDraw()">'+
       '<select id="mlTeamSelect" class="ml-ws-select ml-ws-team-select" aria-label="Team" onchange="if(this.value)mlSelectOpponent(+this.value);else{ML.opponentId=null;mlDraw();}">'+teamOpts+'</select>'+
       '<select class="ml-ws-select" aria-label="Gameweek" onchange="ML.wsGw=+this.value;mlLoadWorkspace(true)">'+gwOpts+'</select>'+
       '<button type="button" class="ml-ws-refresh" onclick="mlLoadWorkspace(false)">↻ Refresh</button>'+
+      navTabsHtml+
      '</div>'+
-    '</div>'+
-    '<div class="ml-ws-row-sub">'+
-     '<div class="ml-ws-meta">GW '+activeGw+' · Live standings &amp; manager comparison'+creatorMeta+'</div>'+
-     navTabsHtml+
-    '</div>'+
-   '</div>');
+    '</div>')
+   :('<div class="ml-ws-bar">'+
+     '<div class="ml-ws-row-top">'+
+      '<div class="ml-ws-left">'+
+       '<div class="ml-ws-brand">'+
+        '<button type="button" class="ml-ws-back-arrow" onclick="mlBackHome()" aria-label="Back to Mini-Leagues" title="Back to Mini-Leagues">←</button>'+
+        '<h2 class="ml-ws-title">Mini-Leagues</h2>'+
+       '</div>'+
+       mlLeagueSwitcherHtml()+
+      '</div>'+
+      '<div class="ml-ws-right">'+
+       '<input id="mlWsSearch" class="ml-ws-search" type="search" placeholder="Filter teams..." value="'+esc(ML.wsFilter)+'" oninput="ML.wsFilter=this.value;mlDraw()">'+
+       '<select id="mlTeamSelect" class="ml-ws-select ml-ws-team-select" aria-label="Team" onchange="if(this.value)mlSelectOpponent(+this.value);else{ML.opponentId=null;mlDraw();}">'+teamOpts+'</select>'+
+       '<select class="ml-ws-select" aria-label="Gameweek" onchange="ML.wsGw=+this.value;mlLoadWorkspace(true)">'+gwOpts+'</select>'+
+       '<button type="button" class="ml-ws-refresh" onclick="mlLoadWorkspace(false)">↻ Refresh</button>'+
+      '</div>'+
+     '</div>'+
+     '<div class="ml-ws-row-sub">'+
+      '<div class="ml-ws-meta">GW '+activeGw+' · Live standings &amp; manager comparison'+creatorMeta+'</div>'+
+      navTabsHtml+
+     '</div>'+
+    '</div>');
 
- if(ML.wsBusy&&!ws)return '<div class="ml-panel'+(mla?' ml-mla-panel':'')+'"><div class="ml-ws'+(mla?' is-mla':'')+'">'+topBar+'<p class="ml-empty-note" role="status">Loading league standings &amp; team comparisons…</p></div></div>';
- if(ML.wsError&&!ws)return '<div class="ml-panel'+(mla?' ml-mla-panel':'')+'"><div class="ml-ws'+(mla?' is-mla':'')+'">'+topBar+'<p class="ml-empty-note" role="alert">'+esc(ML.wsError)+'</p></div></div>';
+ const panelCls=mlb?' ml-mlb-panel':(mla?' ml-mla-panel':'');
+ const wsCls=mlb?' is-mlb':(mla?' is-mla':'');
+ if(ML.wsBusy&&!ws)return '<div class="ml-panel'+panelCls+'"><div class="ml-ws'+wsCls+'">'+topBar+'<p class="ml-empty-note" role="status">Loading league standings &amp; team comparisons…</p></div></div>';
+ if(ML.wsError&&!ws)return '<div class="ml-panel'+panelCls+'"><div class="ml-ws'+wsCls+'">'+topBar+'<p class="ml-empty-note" role="alert">'+esc(ML.wsError)+'</p></div></div>';
 
  const q=ML.wsFilter.trim().toLowerCase();
  const stRows=(ws?.standings||[]).filter(r=>!q||String(r.team||'').toLowerCase().includes(q)||String(r.manager||'').toLowerCase().includes(q));
- const stCols=mla
-  ?'<colgroup><col style="width:6%"><col style="width:41%"><col style="width:8%"><col style="width:7%"><col style="width:9%"><col style="width:8%"><col style="width:9%"><col style="width:12%"></colgroup><thead><tr><th>#</th><th>Manager</th><th>Chip</th><th class="num">Play</th><th class="num">Left</th><th class="num">GW</th><th class="num">Mo</th><th class="num">Tot</th></tr></thead>'
-  :'<colgroup><col style="width:7%"><col style="width:34%"><col style="width:9%"><col style="width:9%"><col style="width:10%"><col style="width:9%"><col style="width:10%"><col style="width:12%"></colgroup><thead><tr><th>#</th><th>Manager</th><th>Chip</th><th class="num">In<br>Play</th><th class="num">To<br>Start</th><th class="num">GW<br>Net</th><th class="num">Month<br>Total</th><th class="num">Total</th></tr></thead>';
- const standingsHtml='<div class="ml-col-standings"><div class="ml-card"><div class="ml-cardhead"><span class="ml-cardhead-title">'+esc(leagueTitle)+'</span></div><div class="ml-tbl-wrap ml-standings-wrap"><table class="ml-tbl ml-standings">'+stCols+'<tbody>'+
-  stRows.map(r=>{
-   const isSelf=Number(r.id)===Number(ws?.my_id);
-   const isAct=Number(r.id)===Number(ML.opponentId);
-   const cls=(isSelf?'is-self ':'')+(isAct?'is-active':'');
-   const denom=mlPlayersLeftDenom(r.chip);
-   const toStartCell=r.to_start!=null?'<button type="button" class="ml-link-btn" onclick="event.stopPropagation();mlOpenPlayersLeftModal('+r.id+')" title="Players left to play">'+r.to_start+'/'+denom+'</button>':'—';
-   return '<tr class="'+cls.trim()+'" onclick="mlSelectOpponent('+r.id+')">'+
-    '<td class="ml-st-rank"><b>'+mlFmtNum(r.rank)+'</b></td>'+
-    '<td class="ml-st-team"><div class="ml-st-line1"><span class="ml-st-tname" title="'+esc(r.team)+'">'+esc(r.team)+'</span><button type="button" class="ml-st-mgr-btn" onclick="event.stopPropagation();mlOpenManagerPopup('+r.id+')" title="'+esc(r.manager)+'">('+esc(r.manager)+')</button></div><span class="ml-st-cap"><span class="ml-cap-dot">C</span>'+esc(r.captain_name||'—')+'</span></td>'+
-    '<td>'+(r.chip?'<span class="ml-chip-tag" data-c="'+esc(r.chip)+'">'+esc(r.chip)+'</span>':'')+'</td>'+
-    '<td class="num">'+(r.in_play??'—')+'</td><td class="num">'+toStartCell+'</td>'+
-    '<td class="num">'+(r.gw_net??'—')+'</td><td class="num">'+(r.month_total??'—')+'</td>'+
-    '<td class="num">'+mlFmtNum(r.total)+'</td>'+
-   '</tr>';
-  }).join('')+'</tbody></table></div>'+
-  '<div class="ml-pager"><button type="button" '+(ML.wsPage<=1?'disabled':'')+' onclick="ML.wsPage=Math.max(1,ML.wsPage-1);mlLoadWorkspace(true)">‹ Prev</button><span>Page '+ML.wsPage+'</span><button type="button" '+(ws?.has_next?'':'disabled')+' onclick="ML.wsPage++;mlLoadWorkspace(true)">Next ›</button></div></div>'+mlMonthlyScoresHtml(ws)+'</div>';
+ const stCols=mlb
+  ?'<colgroup><col style="width:5%"><col style="width:49%"><col style="width:7%"><col style="width:6%"><col style="width:8%"><col style="width:8%"><col style="width:8%"><col style="width:9%"></colgroup><thead><tr><th>#</th><th>Team &amp; Manager</th><th>Chip</th><th class="num">Play</th><th class="num">Left</th><th class="num">GW</th><th class="num">Mo</th><th class="num">Total</th></tr></thead>'
+  :mla
+   ?'<colgroup><col style="width:6%"><col style="width:41%"><col style="width:8%"><col style="width:7%"><col style="width:9%"><col style="width:8%"><col style="width:9%"><col style="width:12%"></colgroup><thead><tr><th>#</th><th>Manager</th><th>Chip</th><th class="num">Play</th><th class="num">Left</th><th class="num">GW</th><th class="num">Mo</th><th class="num">Tot</th></tr></thead>'
+   :'<colgroup><col style="width:7%"><col style="width:34%"><col style="width:9%"><col style="width:9%"><col style="width:10%"><col style="width:9%"><col style="width:10%"><col style="width:12%"></colgroup><thead><tr><th>#</th><th>Manager</th><th>Chip</th><th class="num">In<br>Play</th><th class="num">To<br>Start</th><th class="num">GW<br>Net</th><th class="num">Month<br>Total</th><th class="num">Total</th></tr></thead>';
+ const standingsRowsHtml=stRows.map(r=>{
+  const isSelf=Number(r.id)===Number(ws?.my_id);
+  const isAct=Number(r.id)===Number(ML.opponentId);
+  const cls=(isSelf?'is-self ':'')+(isAct?'is-active':'');
+  const denom=mlPlayersLeftDenom(r.chip);
+  const toStartCell=r.to_start!=null?'<button type="button" class="ml-link-btn" onclick="event.stopPropagation();mlOpenPlayersLeftModal('+r.id+')" title="Players left to play">'+r.to_start+'/'+denom+'</button>':'—';
+  return '<tr class="'+cls.trim()+'" onclick="mlSelectOpponent('+r.id+')">'+
+   '<td class="ml-st-rank"><b>'+mlFmtNum(r.rank)+'</b></td>'+
+   '<td class="ml-st-team"><div class="ml-st-line1"><span class="ml-st-tname" title="'+esc(r.team)+'">'+esc(r.team)+'</span><button type="button" class="ml-st-mgr-btn" onclick="event.stopPropagation();mlOpenManagerPopup('+r.id+')" title="'+esc(r.manager)+'">('+esc(r.manager)+')</button></div><span class="ml-st-cap"><span class="ml-cap-dot">C</span>'+esc(r.captain_name||'—')+'</span></td>'+
+   '<td>'+(r.chip?'<span class="ml-chip-tag" data-c="'+esc(r.chip)+'">'+esc(r.chip)+'</span>':'')+'</td>'+
+   '<td class="num">'+(r.in_play??'—')+'</td><td class="num">'+toStartCell+'</td>'+
+   '<td class="num">'+(r.gw_net??'—')+'</td><td class="num">'+(r.month_total??'—')+'</td>'+
+   '<td class="num">'+mlFmtNum(r.total)+'</td>'+
+  '</tr>';
+ }).join('');
+ const pagerHtml='<div class="ml-pager"><button type="button" '+(ML.wsPage<=1?'disabled':'')+' onclick="ML.wsPage=Math.max(1,ML.wsPage-1);mlLoadWorkspace(true)">‹ Prev</button><span>Page '+ML.wsPage+'</span><button type="button" '+(ws?.has_next?'':'disabled')+' onclick="ML.wsPage++;mlLoadWorkspace(true)">Next ›</button></div>';
+ const standingsCard='<div class="ml-card"><div class="ml-cardhead"><span class="ml-cardhead-title">'+(mlb?'League Table':esc(leagueTitle))+'</span>'+(mlb?'<span class="ml-cardhead-badge">'+esc(leagueTitle)+' · Page '+ML.wsPage+'</span>':'')+'</div><div class="ml-tbl-wrap ml-standings-wrap"><table class="ml-tbl ml-standings">'+stCols+'<tbody>'+standingsRowsHtml+'</tbody></table></div>'+pagerHtml+'</div>';
+ const standingsHtml='<div class="ml-col-standings">'+standingsCard+mlMonthlyScoresHtml(ws)+'</div>';
 
  const my=ws?.my_team;
  const myBodyRaw=ML.pitchSelf?mlPitchViewHtml(my):mlRosterTableHtml(my?.players);
  const myExtras=ML.selfSubTab==='suggest'?mlBottomExtrasHtml(ws?.transfer_suggestions,'suggest'):mlBottomExtrasHtml(my?.other_important,'important');
- const myCol=mla
-  ?('<div class="ml-col-my"><div class="ml-card"><div class="ml-cardhead"><span class="ml-cardhead-title">'+esc(my?.team||'My Team')+'</span><button type="button" class="ml-toggle" aria-pressed="'+(ML.pitchSelf?'true':'false')+'" onclick="ML.pitchSelf=!ML.pitchSelf;mlDraw()"><span>Pitch View</span><span class="ml-switch" aria-hidden="true"></span></button></div>'+mlTeamMetaHtml(my)+
+ const myThreatsCount=(my?.other_important||[]).length;
+ const mySuggestCount=(ws?.transfer_suggestions||[]).length;
+ const myCol=mlb
+  ?('<div class="ml-mlb-col"><div class="ml-card"><div class="ml-cardhead"><span class="ml-cardhead-title">'+esc(my?.team||'My Team')+(my?.manager?'<span class="ml-mlb-card-sub">· '+esc(my.manager)+'</span>':'')+'</span><button type="button" class="ml-toggle" aria-pressed="'+(ML.pitchSelf?'true':'false')+'" onclick="ML.pitchSelf=!ML.pitchSelf;mlDraw()"><span>Pitch View</span><span class="ml-switch" aria-hidden="true"></span></button></div>'+
     '<div class="'+(ML.pitchSelf?'ml-pitch-scroll':'ml-roster-scroll')+'">'+myBodyRaw+'</div>'+
-    '<div class="ml-dock '+(ML.selfSubTab==='suggest'?'is-suggest':'is-threat')+'"><div class="ml-subtabs"><button type="button" data-dock="threat" class="ml-subtab '+(ML.selfSubTab==='important'?'is-on':'')+'" onclick="ML.selfSubTab=\'important\';mlDraw()">Threat</button><button type="button" data-dock="suggest" class="ml-subtab '+(ML.selfSubTab==='suggest'?'is-on':'')+'" onclick="ML.selfSubTab=\'suggest\';mlDraw()">Recommended Transfer</button></div><div class="ml-dock-body">'+myExtras+'</div></div>'+
-   '</div></div>')
-  :('<div class="ml-col-my"><div class="ml-card"><div class="ml-cardhead"><span class="ml-cardhead-title">'+esc(my?.team||'My Team')+'</span><button type="button" class="ml-toggle" aria-pressed="'+(ML.pitchSelf?'true':'false')+'" onclick="ML.pitchSelf=!ML.pitchSelf;mlDraw()"><span>Pitch View</span><span class="ml-switch" aria-hidden="true"></span></button></div>'+mlTeamMetaHtml(my)+myBodyRaw+
-   '<div class="ml-subtabs"><button type="button" class="ml-subtab '+(ML.selfSubTab==='important'?'is-on':'')+'" onclick="ML.selfSubTab=\'important\';mlDraw()">Threat</button><button type="button" class="ml-subtab '+(ML.selfSubTab==='suggest'?'is-on':'')+'" onclick="ML.selfSubTab=\'suggest\';mlDraw()">Recommended Transfer</button></div>'+myExtras+'</div></div>');
+   '</div>'+
+   '<div class="ml-mlb-extras-card '+(ML.selfSubTab==='suggest'?'is-suggest':'is-threat')+'"><div class="ml-mlb-extras-head"><div class="ml-mlb-subtabs"><button type="button" data-dock="threat" class="ml-mlb-subtab '+(ML.selfSubTab==='important'?'is-on':'')+'" onclick="ML.selfSubTab=\'important\';mlDraw()">Rival Threats ('+myThreatsCount+')</button><button type="button" data-dock="suggest" class="ml-mlb-subtab '+(ML.selfSubTab==='suggest'?'is-on':'')+'" onclick="ML.selfSubTab=\'suggest\';mlDraw()">Suggested Moves ('+mySuggestCount+')</button></div><span class="ml-mlb-extras-badge">'+(ML.selfSubTab==='suggest'?'VORTEX xPts Targets':'Non-Owned Impact')+'</span></div><div class="ml-mlb-extras-body">'+myExtras+'</div></div>'+
+  '</div>')
+  :mla
+   ?('<div class="ml-col-my"><div class="ml-card"><div class="ml-cardhead"><span class="ml-cardhead-title">'+esc(my?.team||'My Team')+'</span><button type="button" class="ml-toggle" aria-pressed="'+(ML.pitchSelf?'true':'false')+'" onclick="ML.pitchSelf=!ML.pitchSelf;mlDraw()"><span>Pitch View</span><span class="ml-switch" aria-hidden="true"></span></button></div>'+mlTeamMetaHtml(my)+
+     '<div class="'+(ML.pitchSelf?'ml-pitch-scroll':'ml-roster-scroll')+'">'+myBodyRaw+'</div>'+
+     '<div class="ml-dock '+(ML.selfSubTab==='suggest'?'is-suggest':'is-threat')+'"><div class="ml-subtabs"><button type="button" data-dock="threat" class="ml-subtab '+(ML.selfSubTab==='important'?'is-on':'')+'" onclick="ML.selfSubTab=\'important\';mlDraw()">Threat</button><button type="button" data-dock="suggest" class="ml-subtab '+(ML.selfSubTab==='suggest'?'is-on':'')+'" onclick="ML.selfSubTab=\'suggest\';mlDraw()">Recommended Transfer</button></div><div class="ml-dock-body">'+myExtras+'</div></div>'+
+    '</div></div>')
+   :('<div class="ml-col-my"><div class="ml-card"><div class="ml-cardhead"><span class="ml-cardhead-title">'+esc(my?.team||'My Team')+'</span><button type="button" class="ml-toggle" aria-pressed="'+(ML.pitchSelf?'true':'false')+'" onclick="ML.pitchSelf=!ML.pitchSelf;mlDraw()"><span>Pitch View</span><span class="ml-switch" aria-hidden="true"></span></button></div>'+mlTeamMetaHtml(my)+myBodyRaw+
+    '<div class="ml-subtabs"><button type="button" class="ml-subtab '+(ML.selfSubTab==='important'?'is-on':'')+'" onclick="ML.selfSubTab=\'important\';mlDraw()">Threat</button><button type="button" class="ml-subtab '+(ML.selfSubTab==='suggest'?'is-on':'')+'" onclick="ML.selfSubTab=\'suggest\';mlDraw()">Recommended Transfer</button></div>'+myExtras+'</div></div>');
 
  const opp=ML.opponentId?(ws?.teams?.[String(ML.opponentId)]||null):null;
  let rContent='';
  if(ML.rightTab==='opponent'){
   if(!ML.opponentId){
-   rContent='<div class="ml-card"><div class="ml-cardhead"><span class="ml-cardhead-title">Select team</span><button type="button" class="ml-toggle" aria-pressed="'+(ML.pitchOpp?'true':'false')+'" onclick="ML.pitchOpp=!ML.pitchOpp;mlDraw()"><span>Pitch View</span><span class="ml-switch" aria-hidden="true"></span></button></div><div class="ml-empty-opp">Click on a team from your league to compare with your own team.</div></div>';
+   rContent='<div class="ml-card"><div class="ml-cardhead"><span class="ml-cardhead-title">Select Rival</span><button type="button" class="ml-toggle" aria-pressed="'+(ML.pitchOpp?'true':'false')+'" onclick="ML.pitchOpp=!ML.pitchOpp;mlDraw()"><span>Pitch View</span><span class="ml-switch" aria-hidden="true"></span></button></div><div class="ml-empty-opp">Click on a team from the League Table below or choose from the Team selector above to compare head-to-head.</div></div>';
   }else if(ML.opponentLoading&&!opp){
    rContent='<div class="ml-card"><div class="ml-cardhead"><span class="ml-cardhead-title">Loading team…</span></div><div class="ml-empty-opp">Fetching selected manager squad and stats…</div></div>';
   }else{
    const oppBodyRaw=ML.pitchOpp?mlPitchViewHtml(opp):mlRosterTableHtml(opp?.players);
-   rContent=mla
-    ?('<div class="ml-card"><div class="ml-cardhead"><span class="ml-cardhead-title">'+esc(opp?.team||'Selected Team')+'</span><button type="button" class="ml-toggle" aria-pressed="'+(ML.pitchOpp?'true':'false')+'" onclick="ML.pitchOpp=!ML.pitchOpp;mlDraw()"><span>Pitch View</span><span class="ml-switch" aria-hidden="true"></span></button></div>'+mlTeamMetaHtml(opp)+
+   const oppThreatsCount=(opp?.other_important||[]).length;
+   rContent=mlb
+    ?('<div class="ml-card"><div class="ml-cardhead"><span class="ml-cardhead-title">'+esc(opp?.team||'Selected Team')+(opp?.manager?'<span class="ml-mlb-card-sub">· '+esc(opp.manager)+'</span>':'')+'</span><button type="button" class="ml-toggle" aria-pressed="'+(ML.pitchOpp?'true':'false')+'" onclick="ML.pitchOpp=!ML.pitchOpp;mlDraw()"><span>Pitch View</span><span class="ml-switch" aria-hidden="true"></span></button></div>'+
       '<div class="'+(ML.pitchOpp?'ml-pitch-scroll':'ml-roster-scroll')+'">'+oppBodyRaw+'</div>'+
-      '<div class="ml-dock is-threat"><div class="ml-subtabs"><button type="button" data-dock="threat" class="ml-subtab is-on">Threat</button></div><div class="ml-dock-body">'+mlBottomExtrasHtml(opp?.other_important,'important')+'</div></div>'+
-     '</div>')
-    :('<div class="ml-card"><div class="ml-cardhead"><span class="ml-cardhead-title">'+esc(opp?.team||'Selected Team')+'</span><button type="button" class="ml-toggle" aria-pressed="'+(ML.pitchOpp?'true':'false')+'" onclick="ML.pitchOpp=!ML.pitchOpp;mlDraw()"><span>Pitch View</span><span class="ml-switch" aria-hidden="true"></span></button></div>'+mlTeamMetaHtml(opp)+oppBodyRaw+
-     '<div class="ml-subtabs"><button type="button" class="ml-subtab is-on">Threat</button></div>'+mlBottomExtrasHtml(opp?.other_important,'important')+'</div>');
+     '</div>'+
+     '<div class="ml-mlb-extras-card is-threat"><div class="ml-mlb-extras-head"><div class="ml-mlb-subtabs"><button type="button" data-dock="threat" class="ml-mlb-subtab is-on">Rival Threats ('+oppThreatsCount+')</button></div><span class="ml-mlb-extras-badge">Non-Owned Impact</span></div><div class="ml-mlb-extras-body">'+mlBottomExtrasHtml(opp?.other_important,'important')+'</div></div>')
+    :mla
+     ?('<div class="ml-card"><div class="ml-cardhead"><span class="ml-cardhead-title">'+esc(opp?.team||'Selected Team')+'</span><button type="button" class="ml-toggle" aria-pressed="'+(ML.pitchOpp?'true':'false')+'" onclick="ML.pitchOpp=!ML.pitchOpp;mlDraw()"><span>Pitch View</span><span class="ml-switch" aria-hidden="true"></span></button></div>'+mlTeamMetaHtml(opp)+
+       '<div class="'+(ML.pitchOpp?'ml-pitch-scroll':'ml-roster-scroll')+'">'+oppBodyRaw+'</div>'+
+       '<div class="ml-dock is-threat"><div class="ml-subtabs"><button type="button" data-dock="threat" class="ml-subtab is-on">Threat</button></div><div class="ml-dock-body">'+mlBottomExtrasHtml(opp?.other_important,'important')+'</div></div>'+
+      '</div>')
+     :('<div class="ml-card"><div class="ml-cardhead"><span class="ml-cardhead-title">'+esc(opp?.team||'Selected Team')+'</span><button type="button" class="ml-toggle" aria-pressed="'+(ML.pitchOpp?'true':'false')+'" onclick="ML.pitchOpp=!ML.pitchOpp;mlDraw()"><span>Pitch View</span><span class="ml-switch" aria-hidden="true"></span></button></div>'+mlTeamMetaHtml(opp)+oppBodyRaw+
+      '<div class="ml-subtabs"><button type="button" class="ml-subtab is-on">Threat</button></div>'+mlBottomExtrasHtml(opp?.other_important,'important')+'</div>');
   }
  }else if(ML.rightTab==='stats'){
   rContent=mla?'<div class="ml-tab-scroll">'+mlStatsTabHtml(ws)+'</div>':mlStatsTabHtml(ws);
  }else{
   rContent=mla?'<div class="ml-tab-scroll">'+mlExtraTabHtml(ws,ML.rightTab)+'</div>':mlExtraTabHtml(ws,ML.rightTab);
  }
- const rightCol='<div class="ml-col-opp">'+rContent+'</div>';
+ const rightCol=mlb?('<div class="ml-mlb-col">'+rContent+'</div>'):('<div class="ml-col-opp">'+rContent+'</div>');
 
  const feed=ws?.my_feed||{};
  const pDiff=Number(feed.points_diff);
  const lDiff=Number(feed.players_left_diff);
  const pPillCls=Number.isFinite(pDiff)?(pDiff>0?'is-pos':pDiff<0?'is-neg':''):'';
  const lPillCls=Number.isFinite(lDiff)?(lDiff>0?'is-pos':lDiff<0?'is-neg':''):'';
- const feedSub=mla
+ const feedSub=(mla||mlb)
   ?('<div class="ml-feed-head"><span>vs League Avg</span><span class="ml-brief-pills"><span class="ml-brief-pill '+pPillCls+'">Pts '+mlSigned(feed.points_diff)+'</span><span class="ml-brief-pill '+lPillCls+'">Left '+mlSigned(feed.players_left_diff)+'</span></span></div>')
   :('<div class="ml-feed-head"><div>vs League Avg · <b>Pts '+mlSigned(feed.points_diff)+'</b> · <b>Left '+mlSigned(feed.players_left_diff)+'</b></div></div>');
- const feedHtml='<div class="ml-card"><div class="ml-cardhead"><span class="ml-cardhead-title">Matchday Brief</span></div>'+feedSub+
-  '<div class="ml-tbl-wrap"><table class="ml-tbl ml-brief-tbl"><colgroup><col style="width:19%"><col style="width:37%"><col style="width:20%"><col style="width:24%"></colgroup><thead><tr><th>GW</th><th>Player</th><th class="num">Point</th><th class="num">Gain/Loss</th></tr></thead><tbody>'+
+ const feedHtml='<div class="ml-card"><div class="ml-cardhead"><span class="ml-cardhead-title">'+(mlb?'Matchday Pulse':'Matchday Brief')+'</span></div>'+feedSub+
+  '<div class="ml-tbl-wrap"><table class="ml-tbl ml-brief-tbl"><colgroup><col style="width:19%"><col style="width:37%"><col style="width:20%"><col style="width:24%"></colgroup><thead><tr><th>GW</th><th>Player</th><th class="num">'+(mlb?'Pts':'Point')+'</th><th class="num">Gain/Loss</th></tr></thead><tbody>'+
   ((feed.events||[]).length?(feed.events||[]).map(ev=>{
    const gwNum=ev.gw||ws?.gw||'';
    const minsTxt=ev.minutes!=null?(ev.minutes+' min'):'—';
@@ -2647,6 +2731,13 @@ function mlWorkspaceHtml(){
   '</tbody></table></div></div>';
 
  const railCol='<div class="ml-col-rail">'+feedHtml+'</div>';
+ if(mlb){
+  const mainView=ML.rightTab==='opponent'
+   ?('<div class="ml-mlb-arena">'+myCol+rightCol+'</div>')
+   :('<div class="ml-mlb-view-full">'+rContent+'</div>');
+  const lowerSection='<div class="ml-mlb-lower">'+standingsCard+'<div class="ml-mlb-lower-pair">'+mlMonthlyScoresHtml(ws)+feedHtml+'</div></div>';
+  return '<div class="ml-panel ml-mlb-panel"><div class="ml-ws is-mlb">'+topBar+mlH2hBannerHtml(my,opp,activeGw)+mainView+lowerSection+'</div></div>';
+ }
  if(mla){
   const arena='<div class="ml-zone-arena">'+mlH2hBannerHtml(my,opp,activeGw)+'<div class="ml-arena-split">'+myCol+rightCol+'</div></div>';
   return '<div class="ml-panel ml-mla-panel"><div class="ml-ws is-mla">'+topBar+'<div class="ml-ws-grid is-mla">'+standingsHtml+arena+railCol+'</div></div></div>';
@@ -2669,8 +2760,24 @@ function mlFormatLabel(label){
 function mlLeagueBtn(category,key,label,leagueId='',leagueKind='',featured=false){
  return '<button type="button" class="ml-league-btn'+(featured?' is-featured':'')+'" data-ml-category="'+esc(category)+'" data-ml-key="'+esc(key)+'" data-ml-label="'+esc(label)+'" data-ml-league-id="'+esc(leagueId)+'" data-ml-league-kind="'+esc(leagueKind)+'" onclick="mlOpenTarget(this)"><span class="ml-btn-dot" aria-hidden="true"></span><span>'+mlFormatLabel(label)+'</span><span class="ml-btn-chev" aria-hidden="true">›</span></button>';
 }
+let mlTitleObs=null;
+function mlSyncPageTitle(){
+ if(!window.VX_MINILEAGUE_FIX_B)return;
+ const root=$('#minileague');
+ const wt=document.getElementById('vxWorkspaceTitle');
+ if(wt&&!mlTitleObs){
+  mlTitleObs=new MutationObserver(()=>{
+   if($('#minileague')?.classList.contains('active')&&wt.textContent!=='Mini-Leagues')wt.textContent='Mini-Leagues';
+  });
+  mlTitleObs.observe(wt,{childList:true,characterData:true,subtree:true});
+ }
+ if(!root?.classList.contains('active'))return;
+ if(wt&&wt.textContent!=='Mini-Leagues')wt.textContent='Mini-Leagues';
+}
 function mlDraw(){
  const root=$('#minileague');if(!root?.classList.contains('active'))return;
+ mlSyncPageTitle();
+ if(window.VX_MINILEAGUE_FIX_B)requestAnimationFrame(mlSyncPageTitle);
  const wasSearch=document.activeElement?.id==='mlWsSearch';
  const selStart=wasSearch?document.activeElement.selectionStart:null;
  if(ML.view==='workspace'&&ML.target){

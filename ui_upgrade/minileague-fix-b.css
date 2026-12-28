@@ -1,0 +1,1027 @@
+/* ==========================================================================
+   FIX ML-B — MINI-LEAGUES SPACIOUS PRO LAYOUT & FULL UNCLIPPED DATA (ISOLATED)
+   Target: ONLY Mini-Leagues (#minileague, dialog.ml-dialog, and header/footer
+           ONLY when #minileague.active is open).
+   Zero changes to any other page, shared nav, or global styles.
+   Instant revert: set MINILEAGUE_FIX_B_ENABLED = False in vortex_web.py.
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   0. SCOPED TOKENS (Dark + Light Mode)
+   -------------------------------------------------------------------------- */
+#minileague#minileague#minileague#minileague#minileague,
+dialog.ml-dialog {
+  --ml-bg: var(--bg, #0B1020);
+  --ml-surface: var(--surface, var(--panel, #111827));
+  --ml-surface-raised: var(--surface-raised, var(--panel2, #172033));
+  --ml-tint-info: rgba(56, 189, 248, 0.13);
+  --ml-tint-good: rgba(16, 185, 129, 0.14);
+  --ml-tint-bad: rgba(244, 63, 94, 0.14);
+  --ml-header-strip: #16243D;
+  --ml-header-fg: #F8FAFC;
+  --ml-border: rgba(148, 163, 184, 0.22);
+  --ml-border-strong: rgba(148, 163, 184, 0.38);
+  --ml-text: #F2F5FA;
+  --ml-text-muted: #94A3B8;
+  --ml-accent: #38BDF8;
+  --ml-accent-2: #10B981;
+  --ml-warning: #F59E0B;
+  --ml-danger: #F43F5E;
+  --ml-link: #7DD3FC;
+  --ml-row-alt: rgba(255, 255, 255, 0.025);
+  --ml-row-hover: rgba(56, 189, 248, 0.10);
+  --ml-self-bg: rgba(16, 185, 129, 0.14);
+  --ml-opp-bg: rgba(59, 130, 246, 0.16);
+  --ml-bench-bg: rgba(100, 116, 139, 0.18);
+  --ml-shadow: 0 8px 24px rgba(2, 6, 23, 0.28);
+  font-family: 'Inter', system-ui, -apple-system, sans-serif !important;
+  font-variant-numeric: tabular-nums;
+}
+
+html[data-theme="light"] #minileague#minileague#minileague#minileague#minileague,
+html[data-theme="light"] dialog.ml-dialog {
+  --ml-bg: #F4F6FB;
+  --ml-surface: #FFFFFF;
+  --ml-surface-raised: #F1F5F9;
+  --ml-tint-info: #EFF6FF;
+  --ml-tint-good: #ECFDF5;
+  --ml-tint-bad: #FFF1F2;
+  --ml-header-strip: #132952;
+  --ml-header-fg: #FFFFFF;
+  --ml-border: #CBD5E1;
+  --ml-border-strong: #94A3B8;
+  --ml-text: #0F172A;
+  --ml-text-muted: #1E293B;
+  --ml-accent: #0284C7;
+  --ml-accent-2: #047857;
+  --ml-warning: #B45309;
+  --ml-danger: #BE123C;
+  --ml-link: #0369A1;
+  --ml-row-alt: #F8FAFC;
+  --ml-row-hover: #E0F2FE;
+  --ml-self-bg: #ECFDF5;
+  --ml-opp-bg: #EFF6FF;
+  --ml-bench-bg: #E2E8F0;
+  --ml-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+}
+
+html[data-theme="light"] #minileague#minileague#minileague#minileague#minileague :is(.ml-ws-meta, .ml-meta-k, .ml-meta-sub, .ml-st-mgr-btn, .ml-st-cap, .ml-btn-sub, .ml-feed-head, .ml-brief-gw small, .ml-race-meta, .ml-empty-opp, .ml-hero-sub, .ml-h2h-sub, .ml-h2h-delta small, .ml-stat-tbl th, .ml-stat-tbl th small, .ml-stat-tbl td.ml-muted, .ml-mlb-stat-k) {
+  color: #1E293B !important;
+  -webkit-text-fill-color: #1E293B !important;
+  opacity: 1 !important;
+}
+
+/* --------------------------------------------------------------------------
+   1. NATURAL VERTICAL SCROLLING (UNDO ML-A 100dvh / OVERFLOW:HIDDEN LOCK)
+   -------------------------------------------------------------------------- */
+html body:has(#minileague#minileague.active) {
+  display: block !important;
+  height: auto !important;
+  min-height: 100dvh !important;
+  max-height: none !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  padding-bottom: 24px !important;
+}
+
+html body:has(#minileague#minileague.active) header.top {
+  margin-bottom: 10px !important;
+}
+
+html body:has(#minileague#minileague.active) .shell {
+  display: flex !important;
+  flex-direction: column !important;
+  flex: none !important;
+  height: auto !important;
+  min-height: calc(100dvh - 76px) !important;
+  max-height: none !important;
+  max-width: 1720px !important;
+  width: 100% !important;
+  margin: 0 auto !important;
+  padding: 6px 16px 24px !important;
+  overflow: visible !important;
+  box-sizing: border-box !important;
+}
+
+html body:has(#minileague#minileague.active) #minileague#minileague.page.active {
+  display: block !important;
+  flex: 1 0 auto !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  overflow: visible !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+/* Top header plain-text title (strip glowing #00E87B pill on Mini-Leagues only) */
+html body:has(#minileague#minileague.active) header.top #vxWorkspaceTitle#vxWorkspaceTitle#vxWorkspaceTitle#vxWorkspaceTitle#vxWorkspaceTitle.vx-workspace-title:not([hidden]),
+html[data-theme="light"] body:has(#minileague#minileague.active) header.top #vxWorkspaceTitle#vxWorkspaceTitle#vxWorkspaceTitle#vxWorkspaceTitle#vxWorkspaceTitle.vx-workspace-title:not([hidden]) {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  min-height: 0 !important;
+  height: auto !important;
+  border-radius: 0 !important;
+  font-family: 'Inter', system-ui, -apple-system, sans-serif !important;
+  font-size: 24px !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.02em !important;
+  line-height: 1.2 !important;
+  text-transform: none !important;
+  -webkit-text-fill-color: currentColor !important;
+  text-shadow: none !important;
+  filter: none !important;
+  color: #F2F5FA !important;
+}
+
+html[data-theme="light"] body:has(#minileague#minileague.active) header.top #vxWorkspaceTitle#vxWorkspaceTitle#vxWorkspaceTitle#vxWorkspaceTitle#vxWorkspaceTitle.vx-workspace-title:not([hidden]) {
+  color: #0F172A !important;
+}
+
+@media (max-width: 1020px) {
+  html body:has(#minileague#minileague.active) header.top #vxWorkspaceTitle#vxWorkspaceTitle#vxWorkspaceTitle#vxWorkspaceTitle#vxWorkspaceTitle.vx-workspace-title:not([hidden]),
+  html[data-theme="light"] body:has(#minileague#minileague.active) header.top #vxWorkspaceTitle#vxWorkspaceTitle#vxWorkspaceTitle#vxWorkspaceTitle#vxWorkspaceTitle.vx-workspace-title:not([hidden]) {
+    font-size: 19px !important;
+  }
+}
+
+/* Inside workspace, title lives cleanly in Top Control Bar so header stays uncluttered */
+html body:has(#minileague#minileague.active .ml-ws.is-mlb) header.top #vxWorkspaceTitle#vxWorkspaceTitle#vxWorkspaceTitle#vxWorkspaceTitle#vxWorkspaceTitle.vx-workspace-title:not([hidden]) {
+  display: none !important;
+}
+
+/* Bottom Footer — always below ALL content, never clipped or hidden */
+html body:has(#minileague#minileague.active) #vxCommunityStrip {
+  flex: 0 0 auto !important;
+  margin: 22px 0 8px !important;
+  padding: 10px 16px !important;
+  gap: 8px 12px !important;
+  border-radius: 12px !important;
+}
+
+html body:has(#minileague#minileague.active) #vxCommunityStrip::before {
+  font-size: 13.5px !important;
+}
+
+html body:has(#minileague#minileague.active) #vxCommunityStrip .socBtn,
+html body:has(#minileague#minileague.active) #vxCommunityStrip .socIc {
+  width: 34px !important;
+  height: 34px !important;
+  flex: 0 0 34px !important;
+  border-radius: 9px !important;
+}
+
+html body:has(#minileague#minileague.active) #vxCommunityStrip .socIc svg {
+  width: 19px !important;
+  height: 19px !important;
+}
+
+html body:has(#minileague#minileague.active) .vx-soc-note {
+  display: block !important;
+  flex: 0 0 auto !important;
+  margin: 4px auto 12px !important;
+  text-align: center !important;
+  max-width: 960px !important;
+}
+
+/* Outer Workspace Panel — full natural height, zero inner cutoff */
+#minileague#minileague#minileague#minileague#minileague .ml-panel.ml-mlb-panel {
+  flex: 0 0 auto !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  display: block !important;
+  margin: 0 !important;
+  padding: 12px !important;
+  overflow: visible !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlb {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 12px !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  overflow: visible !important;
+}
+
+/* --------------------------------------------------------------------------
+   2. TOP CONTROL BAR (Plain Title + Neutral Dropdown + Unified Tabs)
+   -------------------------------------------------------------------------- */
+#minileague#minileague#minileague#minileague#minileague .ml-ws-bar.is-mlb {
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px 10px !important;
+  padding: 9px 12px !important;
+  border-radius: 12px !important;
+  background: var(--ml-surface) !important;
+  border: 1px solid var(--ml-border) !important;
+  box-shadow: var(--ml-shadow) !important;
+}
+
+@media (min-width: 1260px) {
+  #minileague#minileague#minileague#minileague#minileague .ml-ws-bar.is-mlb,
+  #minileague#minileague#minileague#minileague#minileague .ml-ws-bar.is-mlb .ml-mlb-tb-right {
+    flex-wrap: nowrap !important;
+  }
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws-bar.is-mlb .ml-mlb-tb-left {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  min-width: 0 !important;
+  flex: 0 1 auto !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws-bar.is-mlb .ml-mlb-tb-right {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  flex-wrap: wrap !important;
+  gap: 6px !important;
+  min-width: 0 !important;
+  margin-left: auto !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws-bar.is-mlb .ml-ws-back-arrow {
+  width: 32px !important;
+  height: 32px !important;
+  min-width: 32px !important;
+  min-height: 32px !important;
+  border-radius: 8px !important;
+  background: var(--ml-surface-raised) !important;
+  border: 1px solid var(--ml-border) !important;
+  color: var(--ml-text) !important;
+  -webkit-text-fill-color: var(--ml-text) !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws-bar.is-mlb .ml-ws-back-arrow:hover {
+  border-color: var(--ml-accent) !important;
+  color: var(--ml-accent) !important;
+}
+
+/* Plain-text 24px / 700 page title — ZERO neon pill */
+#minileague#minileague#minileague#minileague#minileague .ml-ws-bar.is-mlb .ml-ws-title,
+html[data-theme="light"] #minileague#minileague#minileague#minileague#minileague .ml-ws-bar.is-mlb .ml-ws-title {
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  font-family: 'Inter', system-ui, -apple-system, sans-serif !important;
+  font-size: 24px !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.02em !important;
+  line-height: 1.15 !important;
+  text-transform: none !important;
+  color: var(--ml-text) !important;
+  -webkit-text-fill-color: var(--ml-text) !important;
+  white-space: nowrap !important;
+}
+
+/* Premium Neutral League Selector — ZERO teal gradient (beats 4x #minileague specificity) */
+#minileague#minileague#minileague#minileague#minileague .ml-ws-bar.is-mlb .ml-ws-select.ml-ws-league-select,
+#minileague#minileague#minileague#minileague#minileague .ml-ws-bar.is-mlb .ml-ws-select.ml-ws-league-select.is-selected {
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  background-color: var(--ml-surface-raised) !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2394A3B8' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E") !important;
+  background-repeat: no-repeat !important;
+  background-position: right 9px center !important;
+  background-size: 12px 12px !important;
+  border: 1px solid var(--ml-border-strong) !important;
+  color: var(--ml-text) !important;
+  -webkit-text-fill-color: var(--ml-text) !important;
+  box-shadow: none !important;
+  font-weight: 700 !important;
+  font-size: 12.5px !important;
+  max-width: 185px !important;
+  height: 32px !important;
+  min-height: 32px !important;
+  padding: 0 26px 0 10px !important;
+  border-radius: 8px !important;
+}
+
+html[data-theme="light"] #minileague#minileague#minileague#minileague#minileague .ml-ws-bar.is-mlb .ml-ws-select.ml-ws-league-select,
+html[data-theme="light"] #minileague#minileague#minileague#minileague#minileague .ml-ws-bar.is-mlb .ml-ws-select.ml-ws-league-select.is-selected {
+  background-color: #FFFFFF !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23334155' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E") !important;
+  border: 1px solid #CBD5E1 !important;
+  color: #0F172A !important;
+  -webkit-text-fill-color: #0F172A !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws-bar.is-mlb .ml-ws-league-select:hover,
+#minileague#minileague#minileague#minileague#minileague .ml-ws-bar.is-mlb .ml-ws-league-select:focus-visible {
+  border-color: var(--ml-accent) !important;
+  outline: none !important;
+}
+
+/* Subtle GW pill */
+#minileague#minileague#minileague#minileague#minileague .ml-mlb-gw-chip {
+  display: inline-flex !important;
+  align-items: center !important;
+  height: 24px !important;
+  padding: 0 8px !important;
+  border-radius: 6px !important;
+  background: var(--ml-surface-raised) !important;
+  border: 1px solid var(--ml-border) !important;
+  color: var(--ml-text-muted) !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  white-space: nowrap !important;
+  flex: 0 0 auto !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws-bar.is-mlb .ml-ws-search,
+#minileague#minileague#minileague#minileague#minileague .ml-ws-bar.is-mlb .ml-ws-select:not(.ml-ws-league-select),
+#minileague#minileague#minileague#minileague#minileague .ml-ws-bar.is-mlb .ml-ws-refresh {
+  height: 32px !important;
+  min-height: 32px !important;
+  padding: 0 9px !important;
+  border-radius: 8px !important;
+  border: 1px solid var(--ml-border) !important;
+  background: var(--ml-surface-raised) !important;
+  color: var(--ml-text) !important;
+  -webkit-text-fill-color: var(--ml-text) !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  box-shadow: none !important;
+}
+
+html[data-theme="light"] #minileague#minileague#minileague#minileague#minileague .ml-ws-bar.is-mlb .ml-ws-search,
+html[data-theme="light"] #minileague#minileague#minileague#minileague#minileague .ml-ws-bar.is-mlb .ml-ws-select:not(.ml-ws-league-select),
+html[data-theme="light"] #minileague#minileague#minileague#minileague#minileague .ml-ws-bar.is-mlb .ml-ws-refresh {
+  background: #FFFFFF !important;
+  border-color: #CBD5E1 !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws-bar.is-mlb .ml-ws-search {
+  width: 112px !important;
+  min-width: 96px !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws-bar.is-mlb .ml-ws-team-select {
+  max-width: 145px !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws-bar.is-mlb .ml-ws-refresh:hover {
+  border-color: var(--ml-accent) !important;
+  color: var(--ml-accent) !important;
+  -webkit-text-fill-color: var(--ml-accent) !important;
+}
+
+/* Unified Cohesive Segmented Tabs (Head-to-Head | Stats | Live | Title Race) */
+#minileague#minileague#minileague#minileague#minileague .ml-ws-bar.is-mlb .ml-ws-nav-tabs {
+  display: inline-flex !important;
+  align-items: center !important;
+  flex-wrap: nowrap !important;
+  gap: 2px !important;
+  padding: 2px !important;
+  margin: 0 !important;
+  border-radius: 9px !important;
+  background: var(--ml-surface-raised) !important;
+  border: 1px solid var(--ml-border) !important;
+  flex: 0 0 auto !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws-bar.is-mlb .ml-rtab,
+#minileague#minileague#minileague#minileague#minileague .ml-ws-bar.is-mlb .ml-rtab.ml-rtab-race {
+  appearance: none !important;
+  height: 26px !important;
+  min-height: 26px !important;
+  padding: 0 9px !important;
+  border: 0 !important;
+  border-radius: 6px !important;
+  background: transparent !important;
+  color: var(--ml-text-muted) !important;
+  -webkit-text-fill-color: var(--ml-text-muted) !important;
+  font-size: 11.5px !important;
+  font-weight: 700 !important;
+  box-shadow: none !important;
+  transform: none !important;
+  white-space: nowrap !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws-bar.is-mlb .ml-rtab:hover {
+  background: var(--ml-row-hover) !important;
+  color: var(--ml-text) !important;
+  -webkit-text-fill-color: var(--ml-text) !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws-bar.is-mlb .ml-rtab.is-on,
+#minileague#minileague#minileague#minileague#minileague .ml-ws-bar.is-mlb .ml-rtab.ml-rtab-race.is-on {
+  background: var(--ml-header-strip) !important;
+  color: var(--ml-header-fg) !important;
+  -webkit-text-fill-color: var(--ml-header-fg) !important;
+  box-shadow: 0 1px 4px rgba(2, 6, 23, 0.22) !important;
+}
+
+/* --------------------------------------------------------------------------
+   3. MATCHUP SCOREBOARD BANNER (Full Width, Rich Interactive Metadata)
+   -------------------------------------------------------------------------- */
+#minileague#minileague#minileague#minileague#minileague .ml-h2h-banner.is-mlb {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) !important;
+  align-items: stretch !important;
+  gap: 14px !important;
+  padding: 12px 16px !important;
+  border-radius: 12px !important;
+  background: var(--ml-surface) !important;
+  border: 1px solid var(--ml-border) !important;
+  box-shadow: var(--ml-shadow) !important;
+  min-width: 0 !important;
+}
+
+@media (max-width: 980px) {
+  #minileague#minileague#minileague#minileague#minileague .ml-h2h-banner.is-mlb {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-mlb-side {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 8px !important;
+  min-width: 0 !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-mlb-side-top {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 12px !important;
+  min-width: 0 !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-mlb-side.is-opp .ml-mlb-side-top {
+  flex-direction: row-reverse !important;
+  text-align: right !important;
+}
+
+@media (max-width: 980px) {
+  #minileague#minileague#minileague#minileague#minileague .ml-mlb-side.is-opp .ml-mlb-side-top {
+    flex-direction: row !important;
+    text-align: left !important;
+  }
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-mlb-ident {
+  min-width: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 2px !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-mlb-tname {
+  font-size: 16px !important;
+  font-weight: 800 !important;
+  color: var(--ml-text) !important;
+  line-height: 1.2 !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-mlb-mgr-row {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  font-size: 12px !important;
+  color: var(--ml-text-muted) !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-mlb-side.is-opp .ml-mlb-mgr-row {
+  justify-content: flex-end !important;
+}
+
+@media (max-width: 980px) {
+  #minileague#minileague#minileague#minileague#minileague .ml-mlb-side.is-opp .ml-mlb-mgr-row {
+    justify-content: flex-start !important;
+  }
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-mlb-score-grp {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  flex: 0 0 auto !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-mlb-gw-pts {
+  font-size: 24px !important;
+  font-weight: 900 !important;
+  line-height: 1 !important;
+  color: var(--ml-text) !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-mlb-stats-strip {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  gap: 6px 14px !important;
+  padding: 7px 10px !important;
+  border-radius: 8px !important;
+  background: var(--ml-surface-raised) !important;
+  border: 1px solid var(--ml-border) !important;
+  font-size: 11.5px !important;
+  line-height: 1.3 !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-mlb-side.is-opp .ml-mlb-stats-strip {
+  justify-content: flex-end !important;
+}
+
+@media (max-width: 980px) {
+  #minileague#minileague#minileague#minileague#minileague .ml-mlb-side.is-opp .ml-mlb-stats-strip {
+    justify-content: flex-start !important;
+  }
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-mlb-stat {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  white-space: nowrap !important;
+  color: var(--ml-text) !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-mlb-stat-k {
+  color: var(--ml-text-muted) !important;
+  font-weight: 600 !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-mlb-stat b {
+  font-weight: 700 !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-mlb-center-delta {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  min-width: 108px !important;
+  padding: 8px 14px !important;
+  border-radius: 10px !important;
+  background: var(--ml-surface-raised) !important;
+  border: 1px solid var(--ml-border) !important;
+  text-align: center !important;
+  align-self: center !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-mlb-center-delta.is-pos {
+  background: var(--ml-tint-good) !important;
+  border-color: color-mix(in srgb, var(--ml-accent-2) 45%, transparent) !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-mlb-center-delta.is-neg {
+  background: var(--ml-tint-bad) !important;
+  border-color: color-mix(in srgb, var(--ml-danger) 45%, transparent) !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-mlb-center-delta small {
+  font-size: 10.5px !important;
+  font-weight: 700 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.04em !important;
+  color: var(--ml-text-muted) !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-mlb-center-delta b {
+  font-size: 20px !important;
+  font-weight: 900 !important;
+  line-height: 1.15 !important;
+  color: var(--ml-text) !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-mlb-center-delta.is-pos b {
+  color: var(--ml-accent-2) !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-mlb-center-delta.is-neg b {
+  color: var(--ml-danger) !important;
+}
+
+/* --------------------------------------------------------------------------
+   4. HEAD-TO-HEAD ARENA (Wide 2-Column Grid, 100% Unclipped)
+   -------------------------------------------------------------------------- */
+#minileague#minileague#minileague#minileague#minileague .ml-mlb-arena {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 12px !important;
+  align-items: start !important;
+  overflow: visible !important;
+}
+
+@media (max-width: 960px) {
+  #minileague#minileague#minileague#minileague#minileague .ml-mlb-arena {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-mlb-col {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 10px !important;
+  min-width: 0 !important;
+  height: auto !important;
+  overflow: visible !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-mlb-view-full {
+  width: 100% !important;
+  min-width: 0 !important;
+  overflow: visible !important;
+}
+
+/* Shared Crisp Cards — zero height limits or vertical clipping */
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlb .ml-card {
+  background: var(--ml-surface) !important;
+  border: 1px solid var(--ml-border) !important;
+  border-radius: 11px !important;
+  box-shadow: var(--ml-shadow) !important;
+  overflow: hidden !important;
+  height: auto !important;
+  max-height: none !important;
+  min-height: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlb .ml-cardhead {
+  flex: 0 0 auto !important;
+  background: var(--ml-header-strip) !important;
+  color: var(--ml-header-fg) !important;
+  min-height: 36px !important;
+  padding: 6px 12px !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+  font-size: 13.5px !important;
+  font-weight: 800 !important;
+  position: static !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-mlb-card-sub {
+  font-size: 11.5px !important;
+  font-weight: 500 !important;
+  color: rgba(255, 255, 255, 0.82) !important;
+  margin-left: 6px !important;
+}
+
+html[data-theme="light"] #minileague#minileague#minileague#minileague#minileague .ml-cardhead .ml-mlb-card-sub {
+  color: rgba(255, 255, 255, 0.88) !important;
+  -webkit-text-fill-color: rgba(255, 255, 255, 0.88) !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlb .ml-roster-scroll,
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlb .ml-pitch-scroll,
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlb .ml-tab-scroll,
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlb .ml-tbl-wrap {
+  flex: 0 0 auto !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  overflow-y: visible !important;
+  overflow-x: auto !important;
+}
+
+/* Compact, crisp lineup rows (100% visible — all 15 players) */
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlb .ml-roster-tbl th {
+  position: static !important;
+  background: var(--ml-surface-raised) !important;
+  color: var(--ml-text-muted) !important;
+  border-bottom: 1px solid var(--ml-border) !important;
+  height: 27px !important;
+  padding: 4px 8px !important;
+  font-size: 10.5px !important;
+  font-weight: 700 !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlb .ml-roster-tbl tbody tr {
+  height: 29px !important;
+  min-height: 29px !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlb .ml-roster-tbl td {
+  height: 29px !important;
+  padding: 2px 8px !important;
+  font-size: 11px !important;
+  border-bottom: 1px solid color-mix(in srgb, var(--ml-border) 55%, transparent) !important;
+  color: var(--ml-text) !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlb .ml-roster-tbl tbody tr.is-bench td {
+  background: var(--ml-bench-bg) !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlb .ml-roster-tbl tbody tr:not(.is-bench):nth-child(even) td {
+  background: var(--ml-row-alt) !important;
+}
+
+/* Pitch View — uncropped heads & complete GK/DEF/MID/FWD/Bench */
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlb .ml-pitch {
+  padding: 14px 10px 12px !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlb .ml-pcard {
+  max-width: 102px !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlb .ml-pcard-top {
+  height: 52px !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlb .ml-pcard-top img.ml-pcard-photo {
+  width: 100% !important;
+  height: 100% !important;
+  max-width: 100% !important;
+  object-fit: cover !important;
+  object-position: top center !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlb .ml-pcard-name {
+  font-size: 10.5px !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlb .ml-pcard-val {
+  font-size: 11.5px !important;
+}
+
+/* Rival Threats & Suggested Moves Card — ZERO clipping, soft tinted headers */
+#minileague#minileague#minileague#minileague#minileague .ml-mlb-extras-card {
+  border-radius: 11px !important;
+  border: 1px solid var(--ml-border) !important;
+  background: var(--ml-surface) !important;
+  box-shadow: var(--ml-shadow) !important;
+  overflow: hidden !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-mlb-extras-head {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+  padding: 6px 10px !important;
+  background: var(--ml-surface-raised) !important;
+  border-bottom: 1px solid var(--ml-border) !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-mlb-extras-card.is-threat .ml-mlb-extras-head {
+  background: color-mix(in srgb, var(--ml-tint-bad) 65%, var(--ml-surface-raised)) !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-mlb-extras-card.is-suggest .ml-mlb-extras-head {
+  background: color-mix(in srgb, var(--ml-tint-good) 65%, var(--ml-surface-raised)) !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-mlb-subtabs {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-mlb-subtab {
+  appearance: none !important;
+  padding: 4px 11px !important;
+  border-radius: 7px !important;
+  border: 1px solid transparent !important;
+  background: transparent !important;
+  color: var(--ml-text-muted) !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  cursor: pointer !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-mlb-subtab.is-on[data-dock="threat"] {
+  background: var(--ml-tint-bad) !important;
+  border-color: color-mix(in srgb, var(--ml-danger) 42%, transparent) !important;
+  color: var(--ml-danger) !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-mlb-subtab.is-on[data-dock="suggest"] {
+  background: var(--ml-tint-good) !important;
+  border-color: color-mix(in srgb, var(--ml-accent-2) 42%, transparent) !important;
+  color: var(--ml-accent-2) !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-mlb-extras-badge {
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  color: var(--ml-text-muted) !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-mlb-extras-body {
+  height: auto !important;
+  max-height: none !important;
+  overflow: visible !important;
+}
+
+/* --------------------------------------------------------------------------
+   5. LEAGUE TABLE (WIDE, ZERO HARSH TRUNCATION) & PULSE + MONTH ROW
+   -------------------------------------------------------------------------- */
+#minileague#minileague#minileague#minileague#minileague .ml-mlb-lower {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 12px !important;
+  min-width: 0 !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-mlb-lower-pair {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 12px !important;
+  align-items: start !important;
+}
+
+@media (max-width: 960px) {
+  #minileague#minileague#minileague#minileague#minileague .ml-mlb-lower-pair {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+
+/* Crisp table headers & compact single-line rows across League Table, Month, Pulse */
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlb .ml-tbl th {
+  position: static !important;
+  background: var(--ml-surface-raised) !important;
+  color: var(--ml-text-muted) !important;
+  border-bottom: 1px solid var(--ml-border) !important;
+  padding: 6px 8px !important;
+  font-size: 10.5px !important;
+  font-weight: 700 !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlb .ml-tbl td {
+  padding: 5px 8px !important;
+  line-height: 1.25 !important;
+  border-bottom: 1px solid color-mix(in srgb, var(--ml-border) 55%, transparent) !important;
+  color: var(--ml-text) !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlb .ml-standings tbody tr:nth-child(even) td,
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlb .ml-month-tbl tbody tr:nth-child(even) td,
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlb .ml-brief-tbl tbody tr:nth-child(even) td {
+  background: var(--ml-row-alt) !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlb .ml-standings tbody tr:hover td,
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlb .ml-month-tbl tbody tr:hover td {
+  background: var(--ml-row-hover) !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlb .ml-standings tbody tr.is-self td,
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlb .ml-month-tbl tbody tr.is-self td {
+  background: var(--ml-self-bg) !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlb .ml-standings tbody tr.is-self td:first-child,
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlb .ml-month-tbl tbody tr.is-self td:first-child {
+  box-shadow: inset 3px 0 0 var(--ml-accent-2) !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlb .ml-standings tbody tr.is-active td,
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlb .ml-month-tbl tbody tr.is-active td {
+  background: var(--ml-opp-bg) !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlb .ml-standings tbody tr.is-active td:first-child,
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlb .ml-month-tbl tbody tr.is-active td:first-child {
+  box-shadow: inset 3px 0 0 var(--ml-accent) !important;
+}
+
+/* Wide League Table: single clean horizontal line per team with full legible names */
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlb .ml-standings .ml-st-team {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 10px !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlb .ml-standings .ml-st-line1 {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  gap: 6px !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlb .ml-standings .ml-st-tname {
+  font-size: 12px !important;
+  font-weight: 700 !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlb .ml-standings .ml-st-mgr-btn {
+  font-size: 11.5px !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlb .ml-standings .ml-st-cap {
+  margin-top: 0 !important;
+  flex: 0 0 auto !important;
+  font-size: 11px !important;
+}
+
+@media (max-width: 720px) {
+  #minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlb .ml-standings .ml-st-team {
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    gap: 2px !important;
+  }
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlb .ml-pager {
+  padding: 7px 12px !important;
+  border-top: 1px solid var(--ml-border) !important;
+  background: var(--ml-surface-raised) !important;
+  color: var(--ml-text-muted) !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlb .ml-pager button {
+  padding: 4px 12px !important;
+  border-radius: 7px !important;
+  border: 1px solid var(--ml-border) !important;
+  background: var(--ml-surface) !important;
+  color: var(--ml-text) !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlb .ml-pager button:hover:not(:disabled) {
+  border-color: var(--ml-accent) !important;
+  color: var(--ml-accent) !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlb .ml-feed-head {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+  padding: 7px 12px !important;
+  background: var(--ml-surface-raised) !important;
+  border-bottom: 1px solid var(--ml-border) !important;
+  font-size: 12px !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlb .ml-month-card .ml-cardhead-right {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlb .ml-month-sel {
+  background: rgba(255, 255, 255, 0.14) !important;
+  color: #FFFFFF !important;
+  -webkit-text-fill-color: #FFFFFF !important;
+  border: 1px solid rgba(255, 255, 255, 0.28) !important;
+  border-radius: 6px !important;
+  padding: 2px 8px !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlb .ml-month-sel option {
+  background: #0F172A !important;
+  color: #F8FAFC !important;
+}
+
+html[data-theme="light"] #minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlb .ml-month-sel option {
+  background: #FFFFFF !important;
+  color: #0F172A !important;
+}
+
+/* --------------------------------------------------------------------------
+   6. STATS, LIVE, AND TITLE RACE FULL-WIDTH CARDS
+   -------------------------------------------------------------------------- */
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlb .ml-stat-tbl th {
+  background: var(--ml-surface-raised) !important;
+  color: var(--ml-text-muted) !important;
+  border-bottom: 1px solid var(--ml-border) !important;
+  padding: 6px 10px !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-ws.is-mlb .ml-stat-tbl td {
+  color: var(--ml-text) !important;
+  padding: 6px 10px !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-link-btn,
+#minileague#minileague#minileague#minileague#minileague .ml-meta-v .ml-blue,
+#minileague#minileague#minileague#minileague#minileague .ml-kpi-left {
+  color: var(--ml-link) !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-cap-dot,
+#minileague#minileague#minileague#minileague#minileague .ml-arm-tag {
+  background: #0F172A !important;
+  color: #FFFFFF !important;
+  -webkit-text-fill-color: #FFFFFF !important;
+}

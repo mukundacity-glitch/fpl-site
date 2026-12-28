@@ -69,6 +69,9 @@ RIVALS_FIX_C_ENABLED = True
 # Fast-revert toggle for Mini-Leagues tab "Fix ML-A" (ui_upgrade/minileague-fix-a.css — Mini-Leagues only).
 # Set to False to revert Fix ML-A instantly without touching any other tab.
 MINILEAGUE_FIX_A_ENABLED = True
+# Fast-revert toggle for Mini-Leagues tab "Fix ML-B" (ui_upgrade/minileague-fix-b.css — Mini-Leagues only).
+# Set to False to revert Fix ML-B instantly back to ML-A without touching any other tab.
+MINILEAGUE_FIX_B_ENABLED = True
 
 def _yt_feed_five(xml, cid):
     """Keep the five newest unique uploads from the configured channel."""
@@ -781,6 +784,8 @@ function insXp(p,n){return horizonXP(p,n)}
         + f'<script>window.VX_RIVALS_FIX_C={"true" if RIVALS_FIX_C_ENABLED else "false"};</script>'
         + ('<link rel="stylesheet" href="/minileague-fix-a.css?v=2">' if MINILEAGUE_FIX_A_ENABLED else '')
         + f'<script>window.VX_MINILEAGUE_FIX_A={"true" if MINILEAGUE_FIX_A_ENABLED else "false"};</script>'
+        + ('<link rel="stylesheet" href="/minileague-fix-b.css?v=1">' if MINILEAGUE_FIX_B_ENABLED else '')
+        + f'<script>window.VX_MINILEAGUE_FIX_B={"true" if MINILEAGUE_FIX_B_ENABLED else "false"};</script>'
         + '<script src="/enhancements.js?v=39" defer></script>'
         '<script src="/optimize_tab.js?v=11" defer></script>'
     )
