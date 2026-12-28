@@ -1477,7 +1477,7 @@ JS = r'''
 const RV_KEY='vortex_rivals_v1';
 const RV_VALID=v=>/^[1-9][0-9]{0,7}$/.test(String(v));
 const RV_REFRESH_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>';
-const RV={ids:[],ladderIds:new Set(),ladderMeta:new Map(),data:new Map(),errors:new Map(),gwCache:new Map(),seasonCache:new Map(),seasonBusy:new Set(),drillId:null,drillGw:null,viewMode:'manager',templateLimit:null,templateCache:new Map(),templateBusy:false,templateError:'',journeyMode:'rank',compareIds:[],ladder:null,ladderBusy:false,market:null,marketBusy:false,marketError:'',busy:false,updated:null,editingOwn:false,abortCtrl:null};
+const RV={ids:[],ladderIds:new Set(),ladderMeta:new Map(),data:new Map(),errors:new Map(),gwCache:new Map(),seasonCache:new Map(),seasonBusy:new Set(),drillId:null,drillGw:null,viewMode:'manager',templateLimit:null,templateCache:new Map(),templateBusy:false,templateError:'',journeyMode:'rank',squadSort:{key:'slot',dir:1},compareIds:[],ladder:null,ladderBusy:false,market:null,marketBusy:false,marketError:'',busy:false,updated:null,editingOwn:false,abortCtrl:null};
 function rvIsActive(){return Boolean($('#rivals')?.classList.contains('active'))}
 function rvAbortBackground(){try{RV.abortCtrl?.abort()}catch(_){}RV.abortCtrl=null;RV.busy=false;RV.marketBusy=false;RV.ladderBusy=false;RV.seasonBusy.clear()}
 window.rvAbortBackground=rvAbortBackground;
@@ -1636,6 +1636,7 @@ function rvShortRank(v){
  return n.toLocaleString();
 }
 function rvMoney(v){return v==null||!Number.isFinite(+v)?'—':'£'+(+v/10).toFixed(1)+'m'}
+function rvShortMoney(v){return v==null||!Number.isFinite(+v)?'—':'£'+(+v/10).toFixed(1)}
 function rvDiff(v){return v==null||!Number.isFinite(+v)?'—':(v>0?'+':'')+rvNum(v)}
 function rvGap(a,b){return a==null||b==null?null:a-b}
 function rvActiveDrillId(){
@@ -2340,6 +2341,7 @@ function rvRankJourneySvg(d){
  if(!rows.length)return '<p class="rv-sub">Gameweek journey unavailable.</p>';
  const mode=RV.journeyMode==='points'?'points':'rank';
  const fx8=Boolean(window.VX_RIVALS_FIX_8);
+ const fxC=rvFxC();
  const W=540,H=165,PL=fx8?50:38,PR=fx8?32:28,PT=fx8?18:22,PB=fx8?28:28,PW=W-PL-PR,PH=H-PT-PB;
  const xAt=i=>rows.length===1?PL+PW/2:PL+(i/(rows.length-1))*PW;
  let yAt,yTicks=[];
@@ -2362,9 +2364,28 @@ function rvRankJourneySvg(d){
    yTicks.push({y:py,label:String(Math.round(val))});
   });
  }
- const coords=rows.map((r,i)=>({r,x:xAt(i),y:yAt(r),prev:i>0?rows[i-1]:null}));
+ const dirOf=(prev,cur)=>{
+  if(!prev)return 'eq';
+  if(mode==='rank'){
+   if(prev.overall_rank&&cur.overall_rank){
+    return cur.overall_rank<prev.overall_rank?'up':cur.overall_rank>prev.overall_rank?'dn':'eq';
+   }
+   return 'eq';
+  }
+  const a=Number(prev.net??prev.points??0),b=Number(cur.net??cur.points??0);
+  return b>a?'up':b<a?'dn':'eq';
+ };
+ const colorOf=dir=>fxC?(dir==='up'?'var(--rv-chart-up)':dir==='dn'?'var(--rv-chart-dn)':'var(--rv-chart-eq)'):(dir==='up'?'var(--rv-mint)':dir==='dn'?'var(--rv-red)':'var(--rv-muted)');
+ const coords=rows.map((r,i)=>({r,x:xAt(i),y:yAt(r),prev:i>0?rows[i-1]:null,dir:i>0?dirOf(rows[i-1],r):'eq'}));
  const path=coords.map((c,i)=>(i?'L':'M')+c.x.toFixed(1)+','+c.y.toFixed(1)).join(' ');
  const area=path+' L'+coords[coords.length-1].x.toFixed(1)+','+(PT+PH)+' L'+coords[0].x.toFixed(1)+','+(PT+PH)+' Z';
+ const segsHtml=fxC
+  ?coords.slice(1).map((c,idx)=>{
+    const p0=coords[idx];
+    const strokeCol=colorOf(c.dir);
+    return '<line class="rv-chart-seg is-'+c.dir+'" x1="'+p0.x.toFixed(1)+'" y1="'+p0.y.toFixed(1)+'" x2="'+c.x.toFixed(1)+'" y2="'+c.y.toFixed(1)+'" stroke="'+strokeCol+'" stroke-width="2.6" stroke-linecap="round"/>';
+   }).join('')
+  :'<path class="'+(fx8?'rv-chart-line':'')+'" d="'+path+'" fill="none" stroke="var(--rv-cyan)" stroke-width="'+(fx8?'2.4':'2.2')+'" stroke-linejoin="round"/>';
  const last=coords[coords.length-1];
  const chipLabels={bboost:'BB',freehit:'FH','3xc':'TC',wildcard:'WC'};
  const markers=coords.filter(c=>c.r.chip&&chipLabels[c.r.chip]).map(c=>
@@ -2377,19 +2398,22 @@ function rvRankJourneySvg(d){
  ).join('');
  const sliceW=coords.length>1?PW/(coords.length-1):PW;
  const dots=coords.map((c,i)=>{
-  const arrow=c.prev&&c.prev.overall_rank&&c.r.overall_rank?(c.r.overall_rank<c.prev.overall_rank?'up':c.r.overall_rank>c.prev.overall_rank?'dn':'eq'):'eq';
-  const col=arrow==='up'?'var(--rv-mint)':arrow==='dn'?'var(--rv-red)':'var(--rv-muted)';
-  const dcls=arrow==='up'?'rv-up':arrow==='dn'?'rv-down':'rv-flat';
+  const arrow=c.dir;
+  const col=colorOf(arrow);
+  const rankArrow=c.prev&&c.prev.overall_rank&&c.r.overall_rank?(c.r.overall_rank<c.prev.overall_rank?'up':c.r.overall_rank>c.prev.overall_rank?'dn':'eq'):'eq';
+  const dcls=rankArrow==='up'?'rv-up':rankArrow==='dn'?'rv-down':'rv-flat';
   const rDiff=(c.prev&&c.prev.overall_rank&&c.r.overall_rank)?(c.prev.overall_rank-c.r.overall_rank):0;
   const deltaTxt=rDiff>0?('▲ '+rvShortRank(rDiff)):rDiff<0?('▼ '+rvShortRank(Math.abs(rDiff))):'';
-  const tri=arrow==='up'?'▲':arrow==='dn'?'▼':'–';
+  const tri=arrow==='up'?'▲':arrow==='dn'?'▼':'●';
   const showLbl=rows.length<=12||i%2===0||i===rows.length-1;
   const chipCode=chipLabels[c.r.chip]||'';
   const rx=Math.max(PL,c.x-sliceW/2),rw=Math.min(W-PR,c.x+sliceW/2)-rx;
+  const dotStroke=fxC?col:'var(--rv-cyan)';
+  const dotFill=fxC?col:'var(--rv-surface)';
   return '<g>'+
-   '<circle cx="'+c.x.toFixed(1)+'" cy="'+c.y.toFixed(1)+'" r="'+(fx8?'3.6':'3.4')+'" fill="var(--rv-surface)" stroke="var(--rv-cyan)" stroke-width="2"/>'+
+   '<circle cx="'+c.x.toFixed(1)+'" cy="'+c.y.toFixed(1)+'" r="'+(fxC?'3.9':fx8?'3.6':'3.4')+'" fill="'+dotFill+'" stroke="'+(fxC?'var(--rv-surface)':dotStroke)+'" stroke-width="'+(fxC?'1.5':'2')+'"/>'+
    (showLbl?'<text class="'+(fx8?'rv-chart-axis-lbl':'')+'" x="'+c.x.toFixed(1)+'" y="'+(H-(fx8?14:12))+'" text-anchor="middle" fill="var(--rv-muted)" font-size="'+(fx8?'9':'8.8')+'" font-weight="700">'+c.r.gw+'</text>':'')+
-   '<text x="'+c.x.toFixed(1)+'" y="'+(H-(fx8?4:2))+'" text-anchor="middle" fill="'+col+'" font-size="'+(fx8?'7.5':'7.5')+'" font-weight="900">'+tri+'</text>'+
+   '<text x="'+c.x.toFixed(1)+'" y="'+(H-(fx8?3.5:2))+'" text-anchor="middle" fill="'+col+'" font-size="'+(arrow==='eq'?'7':'8')+'" font-weight="900">'+tri+'</text>'+
    '<rect class="rv-chart-hit" tabindex="0" x="'+rx.toFixed(1)+'" y="'+PT+'" width="'+Math.max(12,rw).toFixed(1)+'" height="'+(PH+18)+'" fill="transparent" '+
    'data-x="'+c.x.toFixed(1)+'" data-y="'+c.y.toFixed(1)+'" data-gw="'+c.r.gw+'" data-chip="'+esc(chipCode)+'" '+
    'data-rank="'+esc(rvNum(c.r.overall_rank))+'" data-delta="'+esc(deltaTxt)+'" data-dcls="'+dcls+'" '+
@@ -2404,9 +2428,9 @@ function rvRankJourneySvg(d){
  return '<div class="rv-chart-wrap" onmouseleave="rvChartLeave(this)" onmousemove="rvChartMove(event,this)" ontouchstart="rvChartTouch(event,this)" ontouchmove="rvChartTouch(event,this)">'+
   '<div class="rv-chart-tip" hidden></div>'+
   '<svg class="rv-journey-svg" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Rank and points journey">'+
-  '<defs><linearGradient id="rvAreaGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--rv-cyan)" stop-opacity="'+(fx8?'.26':'.22')+'"/><stop offset="100%" stop-color="var(--rv-cyan)" stop-opacity="0"/></linearGradient></defs>'+
+  '<defs><linearGradient id="rvAreaGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--rv-cyan)" stop-opacity="'+(fxC?'.14':fx8?'.26':'.22')+'"/><stop offset="100%" stop-color="var(--rv-cyan)" stop-opacity="0"/></linearGradient></defs>'+
   plotBg+grid+markers+'<line class="rv-chart-xline" x1="0" y1="'+PT+'" x2="0" y2="'+(PT+PH)+'" stroke="var(--rv-cyan)" stroke-width="1.2" stroke-dasharray="3 3" hidden/>'+
-  '<path d="'+area+'" fill="url(#rvAreaGrad)"/><path class="'+(fx8?'rv-chart-line':'')+'" d="'+path+'" fill="none" stroke="var(--rv-cyan)" stroke-width="'+(fx8?'2.4':'2.2')+'" stroke-linejoin="round"/>'+dots+
+  '<path d="'+area+'" fill="url(#rvAreaGrad)"/>'+segsHtml+dots+
   '<circle class="rv-chart-active-dot" cx="0" cy="0" r="5.5" fill="var(--rv-cyan)" stroke="#fff" stroke-width="2" hidden/>'+
   '<text class="'+(fx8?'rv-chart-end-lbl':'')+'" x="'+endX.toFixed(1)+'" y="'+Math.max(12,last.y-8).toFixed(1)+'" text-anchor="middle" fill="var(--rv-text)" font-size="10.5" font-weight="850">'+esc(endLbl)+'</text></svg></div>';
 }
@@ -2437,6 +2461,13 @@ function rvRecentGwMovesHtml(d,gwView){
  '</div>';
 }
 
+function rvSortSquad(key){
+ const cur=RV.squadSort||{key:'slot',dir:1};
+ if(cur.key===key)RV.squadSort={key,dir:cur.dir*-1};
+ else RV.squadSort={key,dir:(key==='slot'||key==='player')?1:-1};
+ rvDraw();
+}
+
 function rvSquadTableHtml(d,isTemplate=false,gwView=null){
  const players=[...(d?.players||[])].sort((a,b)=>(a.position||99)-(b.position||99));
  if(!players.length)return '';
@@ -2444,6 +2475,58 @@ function rvSquadTableHtml(d,isTemplate=false,gwView=null){
  const vxPool=(Array.isArray(state.players)&&state.players.length?state.players:null)||(Array.isArray(window.vxStats?.rows)&&window.vxStats.rows.length?window.vxStats.rows:null)||(Array.isArray(state.playerDb)&&state.playerDb.length?state.playerDb:[]);
  const vxById=new Map(vxPool.map(p=>[Number(p.id),p]));
  const gw=gwView||d?.pick_gw||d?.gw||1;
+ if(rvFxC()){
+  const rows=players.map((p,i)=>{
+   const vx=vxById.get(Number(p.id));
+   const slotIdx=Number(p.position)||(i+1);
+   const slotLbl=slotIdx<=11?('XI '+slotIdx):('B'+(slotIdx-11));
+   const price=p.price_tenths??vx?.price_tenths;
+   const ownRaw=isTemplate?p.template_own_pct:(p.selected_by_percent??vx?.selected_by_percent);
+   const ownVal=ownRaw!=null&&Number.isFinite(Number(ownRaw))?Number(ownRaw):null;
+   const xpVal=vx?.next_xpts!=null&&Number.isFinite(Number(vx.next_xpts))?Number(vx.next_xpts):null;
+   return {p,slotIdx,slotLbl,isBench:slotIdx>11,price,ownVal,xpVal};
+  });
+  const sort=RV.squadSort||{key:'slot',dir:1};
+  const mult=sort.dir>=0?1:-1;
+  const sorted=[...rows].sort((a,b)=>{
+   if(sort.key==='player'){
+    const cmp=String(a.p.name||'').localeCompare(String(b.p.name||''));
+    return cmp!==0?cmp*mult:(a.slotIdx-b.slotIdx);
+   }
+   if(sort.key==='price'){
+    const av=a.price??-1,bv=b.price??-1;
+    return av!==bv?(av-bv)*mult:(a.slotIdx-b.slotIdx);
+   }
+   if(sort.key==='own'){
+    const av=a.ownVal??-1,bv=b.ownVal??-1;
+    return av!==bv?(av-bv)*mult:(a.slotIdx-b.slotIdx);
+   }
+   if(sort.key==='xpts'){
+    const av=a.xpVal??-1,bv=b.xpVal??-1;
+    return av!==bv?(av-bv)*mult:(a.slotIdx-b.slotIdx);
+   }
+   return (a.slotIdx-b.slotIdx)*mult;
+  });
+  const thBtn=(key,lbl)=>{
+   const act=sort.key===key;
+   const arr=act?(sort.dir>=0?' ▲':' ▼'):'';
+   return '<th><button type="button" class="rv-sq-sort'+(act?' is-active':'')+'" onclick="rvSortSquad(\''+key+'\')" aria-label="Sort by '+esc(lbl)+'">'+esc(lbl)+(arr?'<span class="rv-sq-arr">'+arr+'</span>':'')+'</button></th>';
+  };
+  return '<div class="rv-card-box rv-squad-card"><div class="rv-subhead-row"><span class="rv-subhead-btn" style="cursor:default">'+(isTemplate?esc(d.label||'Template')+' Squad Data Table':'Squad Data Table')+' <small>GW'+rvNum(gw)+'</small></span></div>'+
+   '<div class="rv-squad-wrap"><table class="rv-squad-table"><thead><tr>'+
+   thBtn('slot','Slot')+thBtn('player','Player')+thBtn('price','Price')+thBtn('own',isTemplate?'Top%':'Own%')+thBtn('xpts','xPts')+
+   '</tr></thead><tbody>'+sorted.map(row=>{
+    const p=row.p;
+    const role=p.is_captain?'C':p.is_vice?'V':'';
+    return '<tr class="'+(row.isBench?'is-bench':'')+'">'+
+     '<td class="rv-sq-c">'+row.slotLbl+'</td>'+
+     '<td><button type="button" class="rv-sq-pbtn" onclick="rvProfile('+Number(p.id)+')">'+esc(p.name||'Player')+(role?' <span class="rv-sq-role">'+role+'</span>':'')+'</button></td>'+
+     '<td class="rv-sq-c">'+rvMoney(row.price)+'</td>'+
+     '<td class="rv-sq-c">'+(row.ownVal!=null?row.ownVal.toFixed(1)+'%':'—')+'</td>'+
+     '<td class="rv-sq-c">'+(row.xpVal!=null?row.xpVal.toFixed(1):'—')+'</td>'+
+    '</tr>';
+   }).join('')+'</tbody></table></div></div>';
+ }
  return '<div class="rv-card-box"><div class="rv-subhead-row"><span class="rv-subhead-btn" style="cursor:default">'+(isTemplate?esc(d.label||'Template')+' Squad Data Table':'Squad Data Table')+' <small>GW'+rvNum(gw)+'</small></span></div>'+
   '<div class="rv-squad-wrap"><table class="rv-squad-table"><thead><tr>'+
   '<th>Slot</th><th>Player</th><th>Pos</th><th>Club</th><th>Price</th><th>Pts</th><th>'+(isTemplate?'Top%':'Own%')+'</th><th>xPts</th>'+
@@ -2612,9 +2695,7 @@ function rvDrilldownHtml(){
     '<div class="rv-fc-box"><span class="rv-fc-box-title">Career · '+rvNum(car.seasons||0)+' seasons</span><div class="rv-fc-pair-row"><div class="rv-fc-mini"><b class="rv-mint-txt">'+rvNum(car.best_rank)+'</b><span>Best ('+esc(car.best_season||'—')+')</span></div><div class="rv-fc-mini"><b>'+rvNum(car.median_rank)+'</b><span>Median</span></div></div></div>'+
     '<div class="rv-fc-box"><span class="rv-fc-box-title">Finishes</span><div class="rv-fc-pair-row is-3"><div class="rv-fc-mini"><b>'+rvNum(car.top_100k)+'×</b><span>Top 100k</span></div><div class="rv-fc-mini"><b>'+rvNum(car.top_500k)+'×</b><span>Top 500k</span></div><div class="rv-fc-mini"><b>'+rvNum(car.top_1m)+'×</b><span>Top 1M</span></div></div></div>'+
     '<div class="rv-fc-box is-kpi"><span class="rv-fc-box-title">Season Rank</span><strong>#'+rvNum(d.official_rank)+'</strong><small>'+(car.top_pct!=null?'Top '+car.top_pct+'%':'—')+'</small></div>'+
-    '<div class="rv-fc-box"><span class="rv-fc-box-title">Squad Value</span><div class="rv-fc-pair-row"><div class="rv-fc-mini"><b>'+rvMoney(d.value)+'</b><span>Total</span></div><div class="rv-fc-mini"><b>'+rvMoney(d.bank)+'</b><span>Bank</span></div></div></div>'+
     '<div class="rv-fc-box is-kpi"><span class="rv-fc-box-title">Overall Rank</span><strong>'+rvNum(d.official_rank)+'</strong><small>'+(bestEver?'Best '+rvShortRank(bestEver.overall_rank)+' in GW '+bestEver.gw:'—')+'</small></div>'+
-    '<div class="rv-fc-box is-kpi"><span class="rv-fc-box-title">Total Points</span><strong>'+rvNum(d.live_total)+'</strong><small>'+esc(avgPerGw)+' a gameweek</small></div>'+
     '<div class="rv-fc-box"><span class="rv-fc-box-title">Rank Arrows</span><div class="rv-kpi-split"><div><strong class="rv-up">'+greenArrows+'</strong><small class="rv-up">Green</small></div><div><strong class="rv-down">'+redArrows+'</strong><small class="rv-down">Red</small></div></div></div>'+
     '<div class="rv-fc-box"><span class="rv-fc-box-title">vs GW Avg</span><div class="rv-kpi-split"><div><strong class="rv-up">'+aboveAvg+'</strong><small class="rv-up">Above</small></div><div><strong class="rv-down">'+belowAvg+'</strong><small class="rv-down">Below</small></div></div></div>'+
    '</div>'
@@ -2689,16 +2770,17 @@ function rvDrilldownHtml(){
    '<div class="rv-drill-left">'+
     leftGwHtml+
     (gwObj?rvPitchHtml(gwObj,null,gwView):'<p class="rv-sub">Loading '+(hideLad?'GW ':'Gameweek ')+gwView+' squad…</p>')+
-    rvRecentGwMovesHtml(d,gwView)+
-    rvMoveAnalysisHtml(d)+
+    (fxC?'':rvRecentGwMovesHtml(d,gwView)+rvMoveAnalysisHtml(d))+
    '</div>'+
    '<div class="rv-drill-right">'+
     rightTopKpis+
-    '<div class="rv-card-box">'+
+    '<div class="rv-card-box rv-journey-card">'+
      '<div class="rv-subhead-row"><button type="button" class="rv-subhead-btn" onclick="RV.journeyMode=(RV.journeyMode===\'rank\'?\'points\':\'rank\');rvDraw()">Rank Journey</button><div class="rv-seg" role="group" aria-label="Chart mode"><button type="button" class="'+(RV.journeyMode!=='points'?'on':'')+'" onclick="RV.journeyMode=\'rank\';rvDraw()">Rank</button><button type="button" class="'+(RV.journeyMode==='points'?'on':'')+'" onclick="RV.journeyMode=\'points\';rvDraw()">Points</button></div></div>'+
      rvRankJourneySvg(d)+
     '</div>'+
-    rvSquadTableHtml(pitchData,false,gwView)+
+    (fxC
+     ?'<div class="rv-fc-mid-split">'+rvSquadTableHtml(pitchData,false,gwView)+'<div class="rv-fc-moves-col">'+rvRecentGwMovesHtml(d,gwView)+rvMoveAnalysisHtml(d)+'</div></div>'
+     :rvSquadTableHtml(pitchData,false,gwView))+
     (window.VX_RIVALS_FIX_8?'<div class="rv-hct-grid">':'')+
     '<div class="rv-card-box">'+
      '<div class="rv-subhead-row"><button type="button" class="rv-subhead-btn" onclick="if('+Number(bestGw?.gw||0)+')rvChipOpen('+Number(d.id)+','+Number(bestGw?.gw)+')">Highlights <small>Click to view GW</small></button></div>'+
@@ -2783,7 +2865,7 @@ function rvDraw(){
  const cmpReady=RV.compareIds.length===2;
 
  const tableHtml='<div class="rv-watch"><table class="rv-watch-table"><thead><tr>'+
-  '<th>Manager</th>'+(fxC?'<th>Season</th>':'')+'<th>Chips</th><th>GW'+esc(gwNum)+'</th><th>Rank</th><th>Total</th><th>vs Me</th>'+(fxC?'<th>FT#'+esc(nextGwNum)+'</th>':'')+'<th>Transfer</th><th>Captain</th><th>In Play</th><th>Compare</th>'+
+  '<th>Manager</th>'+(fxC?'<th>Season</th>':'')+'<th>Chips</th><th>GW'+esc(gwNum)+'</th><th>Rank</th><th>Total</th><th>vs Me</th>'+(fxC?'<th>FT#'+esc(nextGwNum)+'</th><th>ITB</th>':'')+'<th>Transfer</th><th>Captain</th><th>In Play</th><th>Compare</th>'+
   '</tr></thead><tbody>'+records.map(r=>{
    const d=r.d;
    const flag=d?.flag&&/^[A-Z]{3}$/.test(d.flag)?'<img class="rv-flag" alt="'+esc(d.region||'')+'" src="https://fantasy.premierleague.com/img/flags/'+d.flag+'.svg" onerror="this.hidden=true">':'';
@@ -2803,6 +2885,9 @@ function rvDraw(){
    const ftCell=fxC
     ?'<td class="rv-ft-cell">'+(d?.next_ft!=null?'<strong>'+rvNum(d.next_ft)+'</strong>':'<span class="rv-flat">—</span>')+'</td>'
     :'';
+   const itbCell=fxC
+    ?'<td class="rv-itb-cell">'+(d?'<span class="rv-itb-line" title="Squad Value '+esc(rvMoney(d.value))+' · Bank '+esc(rvMoney(d.bank))+'"><b>'+esc(rvShortMoney(d.value))+'</b> <span class="rv-itb-lbl">Squad</span> <span class="rv-itb-sep">-</span> <b>'+esc(rvShortMoney(d.bank))+'</b> <span class="rv-itb-lbl">Bank</span></span>':'<span class="rv-flat">—</span>')+'</td>'
+    :'';
    return '<tr data-rv-manager="'+r.id+'" class="'+(activeDrill===r.id?'rv-row-selected':'')+'">'+
     '<td><div class="rv-mgr-cell"><div class="rv-mgr-stack"><div class="rv-mgr-top">'+flag+(r.own?'<span class="rv-you-tag">YOU</span>':'')+'</div><button type="button" class="rv-mgr-btn" onclick="rvDrillSelect(\''+r.id+'\')" title="'+esc((d?.manager||'ID '+r.id)+(d?.team?' · '+d.team:''))+'">'+esc(d?.manager||'ID '+r.id)+'</button></div>'+(!r.own?'<button type="button" class="rv-remove-btn" aria-label="Remove '+r.id+'" onclick="rvRemove(\''+r.id+'\')">×</button>':'')+'</div></td>'+
     seasonCell+
@@ -2812,6 +2897,7 @@ function rvDraw(){
     '<td><span class="rv-total-cell">'+rvNum(d?.live_total)+rvRankArrowHtml(d?.rank_change,false)+'</span></td>'+
     '<td class="rv-diff-cell">'+diff+'</td>'+
     ftCell+
+    itbCell+
     '<td>'+(d?rvTransfersCompactHtml(d):'<span class="rv-flat">—</span>')+'</td>'+
     '<td>'+capHtml+'</td>'+
     '<td>'+rvInPlayHtml(r.id,d,r.err)+'</td>'+
