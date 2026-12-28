@@ -78,6 +78,9 @@ MINILEAGUE_FIX_AC_ENABLED = True
 # Fast-revert toggle for Mini-Leagues tab "AT" (ui_upgrade/minileague-fix-at.css — Mini-Leagues only).
 # Set to False to revert AT instantly back to Fix AC without touching any other tab.
 MINILEAGUE_FIX_AT_ENABLED = True
+# Fast-revert toggle for Mini-Leagues tab "XY" (ui_upgrade/minileague-fix-xy.css — Mini-Leagues only).
+# Set to False ("revert XY" / "xr") to revert XY instantly without touching AT or any other tab.
+MINILEAGUE_FIX_XY_ENABLED = True
 
 def _yt_feed_five(xml, cid):
     """Keep the five newest unique uploads from the configured channel."""
@@ -796,6 +799,8 @@ function insXp(p,n){return horizonXP(p,n)}
         + f'<script>window.VX_MINILEAGUE_FIX_AC={"true" if MINILEAGUE_FIX_AC_ENABLED else "false"};</script>'
         + ('<link rel="stylesheet" href="/minileague-fix-at.css?v=2">' if MINILEAGUE_FIX_AT_ENABLED else '')
         + f'<script>window.VX_MINILEAGUE_FIX_AT={"true" if MINILEAGUE_FIX_AT_ENABLED else "false"};</script>'
+        + ('<link rel="stylesheet" href="/minileague-fix-xy.css?v=1">' if MINILEAGUE_FIX_XY_ENABLED else '')
+        + f'<script>window.VX_MINILEAGUE_FIX_XY={"true" if MINILEAGUE_FIX_XY_ENABLED else "false"};</script>'
         + '<script src="/enhancements.js?v=39" defer></script>'
         '<script src="/optimize_tab.js?v=11" defer></script>'
     )
@@ -1047,6 +1052,7 @@ def app(environ, start_response):
             "/minileague-fix-b.css": ("minileague-fix-b.css", "text/css; charset=utf-8", "no-cache"),
             "/minileague-fix-ac.css": ("minileague-fix-ac.css", "text/css; charset=utf-8", "no-cache"),
             "/minileague-fix-at.css": ("minileague-fix-at.css", "text/css; charset=utf-8", "no-cache"),
+            "/minileague-fix-xy.css": ("minileague-fix-xy.css", "text/css; charset=utf-8", "no-cache"),
             "/enhancements.js": ("enhancements.js", "application/javascript; charset=utf-8", "no-cache"),
             "/optimize_tab.js": ("optimize_tab.js", "application/javascript; charset=utf-8", "no-cache"),
             "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json; charset=utf-8", "private, max-age=3600"),
