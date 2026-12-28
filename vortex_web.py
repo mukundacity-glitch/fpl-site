@@ -68,7 +68,7 @@ RIVALS_FIX_B_ENABLED = True
 RIVALS_FIX_C_ENABLED = True
 # Fast-revert toggle for Mini-Leagues tab "Fix ML-A" (ui_upgrade/minileague-fix-a.css — Mini-Leagues only).
 # Set to False to revert Fix ML-A instantly without touching any other tab.
-MINILEAGUE_FIX_A_ENABLED = True
+MINILEAGUE_FIX_A_ENABLED = False
 # Fast-revert toggle for Mini-Leagues tab "Fix ML-B" (ui_upgrade/minileague-fix-b.css — Mini-Leagues only).
 # Set to False to revert Fix ML-B instantly back to ML-A without touching any other tab.
 MINILEAGUE_FIX_B_ENABLED = True
@@ -1034,6 +1034,7 @@ def app(environ, start_response):
             "/rivals-fix-b.css": ("rivals-fix-b.css", "text/css; charset=utf-8", "no-cache"),
             "/rivals-fix-c.css": ("rivals-fix-c.css", "text/css; charset=utf-8", "no-cache"),
             "/minileague-fix-a.css": ("minileague-fix-a.css", "text/css; charset=utf-8", "no-cache"),
+            "/minileague-fix-b.css": ("minileague-fix-b.css", "text/css; charset=utf-8", "no-cache"),
             "/enhancements.js": ("enhancements.js", "application/javascript; charset=utf-8", "no-cache"),
             "/optimize_tab.js": ("optimize_tab.js", "application/javascript; charset=utf-8", "no-cache"),
             "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json; charset=utf-8", "private, max-age=3600"),

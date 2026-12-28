@@ -65,7 +65,8 @@ html[data-theme="light"] dialog.ml-dialog {
   --ml-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
 }
 
-html[data-theme="light"] #minileague#minileague#minileague#minileague#minileague :is(.ml-ws-meta, .ml-meta-k, .ml-meta-sub, .ml-st-mgr-btn, .ml-st-cap, .ml-btn-sub, .ml-feed-head, .ml-brief-gw small, .ml-race-meta, .ml-empty-opp, .ml-hero-sub, .ml-h2h-sub, .ml-h2h-delta small, .ml-stat-tbl th, .ml-stat-tbl th small, .ml-stat-tbl td.ml-muted, .ml-mlb-stat-k) {
+html[data-theme="light"] #minileague#minileague#minileague#minileague#minileague :is(.ml-ws-meta, .ml-meta-k, .ml-meta-sub, .ml-st-mgr-btn, .ml-st-cap, .ml-btn-sub, .ml-feed-head, .ml-brief-gw small, .ml-race-meta, .ml-empty-opp, .ml-hero-sub, .ml-h2h-sub, .ml-h2h-delta small, .ml-stat-tbl th, .ml-stat-tbl th small, .ml-stat-tbl td.ml-muted, .ml-mlb-stat-k),
+html[data-theme="light"] dialog.ml-dialog :is(.ml-mk, .ml-tr-banner-sub, .ml-left-ko, .ml-left-vs, .ml-gh-tip-row span) {
   color: #1E293B !important;
   -webkit-text-fill-color: #1E293B !important;
   opacity: 1 !important;
@@ -1025,3 +1026,129 @@ html[data-theme="light"] #minileague#minileague#minileague#minileague#minileague
   color: #FFFFFF !important;
   -webkit-text-fill-color: #FFFFFF !important;
 }
+
+#minileague#minileague#minileague#minileague#minileague .ml-h2h-safe {
+  display: inline-flex !important;
+  align-items: center !important;
+  padding: 2px 7px !important;
+  border-radius: 5px !important;
+  font-size: 11px !important;
+  font-weight: 800 !important;
+  background: var(--ml-tint-bad) !important;
+  color: var(--ml-danger) !important;
+  white-space: nowrap !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-h2h-safe.is-pos {
+  background: var(--ml-tint-good) !important;
+  color: var(--ml-accent-2) !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-brief-pills {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+  flex: 0 0 auto !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-brief-pill {
+  display: inline-flex !important;
+  align-items: center !important;
+  padding: 2px 7px !important;
+  border-radius: 5px !important;
+  background: var(--ml-surface) !important;
+  border: 1px solid var(--ml-border) !important;
+  font-size: 11px !important;
+  font-weight: 800 !important;
+  color: var(--ml-text) !important;
+  white-space: nowrap !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-brief-pill.is-pos {
+  background: var(--ml-tint-good) !important;
+  border-color: color-mix(in srgb, var(--ml-accent-2) 38%, transparent) !important;
+  color: var(--ml-accent-2) !important;
+}
+
+#minileague#minileague#minileague#minileague#minileague .ml-brief-pill.is-neg {
+  background: var(--ml-tint-bad) !important;
+  border-color: color-mix(in srgb, var(--ml-danger) 38%, transparent) !important;
+  color: var(--ml-danger) !important;
+}
+
+/* --------------------------------------------------------------------------
+   7. POP-INS & POP-OUTS (FPL History, Transfers, Live Rank, Manager, Left)
+   -------------------------------------------------------------------------- */
+dialog.ml-dialog {
+  background: var(--ml-surface) !important;
+  color: var(--ml-text) !important;
+  border: 1px solid var(--ml-border-strong) !important;
+  border-radius: 13px !important;
+  box-shadow: 0 22px 54px rgba(2, 6, 23, 0.55) !important;
+}
+
+html[data-theme="light"] dialog.ml-dialog {
+  box-shadow: 0 18px 46px rgba(15, 23, 42, 0.22) !important;
+}
+
+dialog.ml-dialog .ml-dlg-head {
+  background: var(--ml-header-strip) !important;
+  color: var(--ml-header-fg) !important;
+  -webkit-text-fill-color: var(--ml-header-fg) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14) !important;
+}
+
+dialog.ml-dialog .ml-dlg-title {
+  background: transparent !important;
+  border: 0 !important;
+  padding: 0 !important;
+  font-size: 14.5px !important;
+  font-weight: 850 !important;
+}
+
+dialog.ml-dialog .ml-dlg-close {
+  border-radius: 7px !important;
+  background: rgba(255, 255, 255, 0.14) !important;
+  color: #FFFFFF !important;
+  -webkit-text-fill-color: #FFFFFF !important;
+  border: 1px solid rgba(255, 255, 255, 0.26) !important;
+}
+
+dialog.ml-dialog .ml-dlg-close:hover {
+  background: #E11D48 !important;
+  border-color: #E11D48 !important;
+}
+
+dialog.ml-dialog .ml-dlg-ok {
+  background: var(--ml-header-strip) !important;
+  color: #FFFFFF !important;
+  -webkit-text-fill-color: #FFFFFF !important;
+}
+
+dialog.ml-dialog .ml-dlg-ok:hover {
+  filter: brightness(1.12);
+}
+
+dialog.ml-dialog .ml-hist-tbl th,
+dialog.ml-dialog .ml-tr-tbl th,
+dialog.ml-dialog .ml-gh-tbl th {
+  color: var(--ml-text-muted) !important;
+  background: var(--ml-surface-raised) !important;
+}
+
+dialog.ml-dialog .ml-hist-tbl td,
+dialog.ml-dialog .ml-tr-tbl td,
+dialog.ml-dialog .ml-gh-tbl td {
+  color: var(--ml-text) !important;
+}
+
+/* --------------------------------------------------------------------------
+   8. LANDING PAGE POLISH (Crisp Dark/Light Surface)
+   -------------------------------------------------------------------------- */
+#minileague#minileague#minileague#minileague#minileague .ml-panel.ml-landing {
+  background: var(--ml-surface) !important;
+  border: 1px solid var(--ml-border) !important;
+  box-shadow: var(--ml-shadow) !important;
+  border-radius: 14px !important;
+}
+
