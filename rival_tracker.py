@@ -1175,7 +1175,7 @@ def apply(page):
 CSS = r'''
 /* Rival Tracker v2: tight 10-col watchlist + 1-page drill-down + Dark/Clear theme parity. */
 #rivals{--rv-surface:var(--ds-surface,var(--panel));--rv-elev:var(--ds-surface-elevated,var(--panel2));--rv-hover:var(--ds-surface-hover,rgba(56,189,248,.1));--rv-border:var(--ds-border,var(--line));--rv-border-ctl:var(--ds-border-control,var(--line));--rv-text:var(--ds-text,var(--text));--rv-muted:var(--ds-text-muted,var(--muted));--rv-cyan:var(--ds-cyan,#38bdf8);--rv-mint:var(--ds-mint,#34d399);--rv-gold:var(--ds-amber,#fbbf24);--rv-red:var(--ds-danger,#f87171);--rv-violet:#a78bfa;font-size:13px;line-height:1.4;color:var(--rv-text)}
-html[data-theme=light] #rivals{--rv-mint:#059669;--rv-cyan:#0284c7;--rv-gold:#b45309;--rv-red:#dc2626;--rv-violet:#6d28d9}
+html[data-theme=light] #rivals{--rv-mint:#096B2B;--rv-cyan:#1E2FD6;--rv-gold:#8A4B00;--rv-red:#B51445;--rv-violet:#5B21B6}
 #rivals .rv-panel{background:var(--rv-surface);border:1px solid var(--rv-border);border-radius:14px;padding:12px 14px;margin:0 0 12px;min-width:0;box-shadow:var(--shadow-sm,none)}
 #rivals .rv-watchlist-panel{margin-top:0;padding:10px 12px}
 #rivals .rv-controls{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0 0 8px}
@@ -1237,17 +1237,17 @@ html[data-theme=light] #rivals{--rv-mint:#059669;--rv-cyan:#0284c7;--rv-gold:#b4
 #rivals .rv-chip-pill{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;border-radius:6px;padding:2px 3px;min-width:28px;height:30px;cursor:pointer;line-height:1;opacity:1;filter:none;transition:transform 120ms ease,box-shadow 120ms ease;background:var(--rv-elev);border:1px solid var(--rv-border-ctl)}
 #rivals .rv-chip-img{width:17px;height:17px;object-fit:contain;display:block;flex:none}
 #rivals .rv-chip-sub{font-size:6.5px;font-weight:900;letter-spacing:.02em;line-height:1;text-transform:uppercase;color:#f87171;white-space:nowrap}
-html[data-theme=light] #rivals .rv-chip-sub{color:#dc2626}
+html[data-theme=light] #rivals .rv-chip-sub{color:#B51445}
 #rivals .rv-chip-pill.rv-chip-avail{background:rgba(16,185,129,.16);border:1px solid rgba(52,211,153,.65);box-shadow:0 0 8px rgba(52,211,153,.3)}
 #rivals .rv-chip-pill.rv-chip-avail[data-code="WC"]{background:rgba(167,139,250,.18);border-color:rgba(167,139,250,.7);box-shadow:0 0 8px rgba(167,139,250,.3)}
 #rivals .rv-chip-pill.rv-chip-avail[data-code="FH"]{background:rgba(56,189,248,.16);border-color:rgba(56,189,248,.7);box-shadow:0 0 8px rgba(56,189,248,.3)}
 #rivals .rv-chip-pill.rv-chip-avail[data-code="TC"]{background:rgba(251,191,36,.16);border-color:rgba(251,191,36,.7);box-shadow:0 0 8px rgba(251,191,36,.28)}
-html[data-theme=light] #rivals .rv-chip-pill.rv-chip-avail{background:rgba(5,150,105,.1);border-color:rgba(5,150,105,.55);box-shadow:0 0 6px rgba(5,150,105,.22)}
-html[data-theme=light] #rivals .rv-chip-pill.rv-chip-avail[data-code="WC"]{background:rgba(109,40,217,.1);border-color:rgba(109,40,217,.5);box-shadow:0 0 6px rgba(109,40,217,.2)}
-html[data-theme=light] #rivals .rv-chip-pill.rv-chip-avail[data-code="FH"]{background:rgba(2,132,199,.1);border-color:rgba(2,132,199,.5);box-shadow:0 0 6px rgba(2,132,199,.2)}
-html[data-theme=light] #rivals .rv-chip-pill.rv-chip-avail[data-code="TC"]{background:rgba(180,83,9,.1);border-color:rgba(180,83,9,.5);box-shadow:0 0 6px rgba(180,83,9,.18)}
+html[data-theme=light] #rivals .rv-chip-pill.rv-chip-avail{background:#E3F6E8;border-color:rgba(9,107,43,.45);box-shadow:0 0 6px rgba(9,107,43,.16)}
+html[data-theme=light] #rivals .rv-chip-pill.rv-chip-avail[data-code="WC"]{background:#EFEAFF;border-color:rgba(91,33,182,.42);box-shadow:0 0 6px rgba(91,33,182,.14)}
+html[data-theme=light] #rivals .rv-chip-pill.rv-chip-avail[data-code="FH"]{background:#E8ECFC;border-color:rgba(30,47,214,.42);box-shadow:0 0 6px rgba(30,47,214,.14)}
+html[data-theme=light] #rivals .rv-chip-pill.rv-chip-avail[data-code="TC"]{background:#FDF3E1;border-color:rgba(138,75,0,.42);box-shadow:0 0 6px rgba(138,75,0,.14)}
 #rivals .rv-chip-pill.rv-chip-used,#rivals .rv-chip-pill.rv-chip-locked{background:rgba(148,163,184,.09);border:1px solid rgba(148,163,184,.34);opacity:1;filter:none}
-html[data-theme=light] #rivals .rv-chip-pill.rv-chip-used,html[data-theme=light] #rivals .rv-chip-pill.rv-chip-locked{background:#f8fafc;border-color:rgba(15,23,42,.18)}
+html[data-theme=light] #rivals .rv-chip-pill.rv-chip-used,html[data-theme=light] #rivals .rv-chip-pill.rv-chip-locked{background:#F4F6FC;border-color:#BCC7E6}
 #rivals .rv-watch-table .rv-chip-pills{gap:2px}
 #rivals .rv-watch-table td:nth-child(2){padding-left:3px;padding-right:3px}
 #rivals .rv-watch-table .rv-chip-pill{width:25px;min-width:25px;height:28px;padding:1px}
@@ -1260,18 +1260,18 @@ html[data-theme=light] #rivals .rv-chip-pill.rv-chip-used,html[data-theme=light]
 #rivals .rv-rank-delta{font-size:10.5px;font-weight:750}
 #rivals .rv-up,#rivals .rv-kpi-card strong.rv-up,#rivals .rv-kpi-card small.rv-up{color:#22c55e!important}
 #rivals .rv-down,#rivals .rv-kpi-card strong.rv-down,#rivals .rv-kpi-card small.rv-down{color:#f87171!important}
-html[data-theme=light] #rivals .rv-up,html[data-theme=light] #rivals .rv-kpi-card strong.rv-up,html[data-theme=light] #rivals .rv-kpi-card small.rv-up{color:#16a34a!important}
-html[data-theme=light] #rivals .rv-down,html[data-theme=light] #rivals .rv-kpi-card strong.rv-down,html[data-theme=light] #rivals .rv-kpi-card small.rv-down{color:#dc2626!important}
+html[data-theme=light] #rivals .rv-up,html[data-theme=light] #rivals .rv-kpi-card strong.rv-up,html[data-theme=light] #rivals .rv-kpi-card small.rv-up{color:#096B2B!important}
+html[data-theme=light] #rivals .rv-down,html[data-theme=light] #rivals .rv-kpi-card strong.rv-down,html[data-theme=light] #rivals .rv-kpi-card small.rv-down{color:#B51445!important}
 #rivals .rv-flat{color:var(--rv-muted)}
 #rivals .rv-total-cell{display:inline-flex;align-items:center;justify-content:center;gap:4px;font-weight:800;font-size:12.5px}
 #rivals .rv-diff-cell{font-weight:800;font-size:12px}
 #rivals .rv-tr-list{display:flex;flex-direction:column;gap:3px;font-size:12px;line-height:1.32;min-width:0}
 #rivals .rv-tr-item{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px;white-space:normal;word-break:keep-all}
 #rivals .rv-tr-out{color:#f87171;font-weight:700}
-html[data-theme=light] #rivals .rv-tr-out{color:#dc2626}
+html[data-theme=light] #rivals .rv-tr-out{color:#B51445}
 #rivals .rv-tr-arr{color:var(--rv-muted);font-size:11px;font-weight:700}
 #rivals .rv-tr-in{color:#22c55e;font-weight:750}
-html[data-theme=light] #rivals .rv-tr-in{color:#16a34a}
+html[data-theme=light] #rivals .rv-tr-in{color:#096B2B}
 #rivals .rv-tr-none{color:var(--rv-muted);font-size:11.5px;font-weight:650}
 #rivals .rv-tr-more{background:none;border:0;padding:0;margin:0;color:var(--rv-cyan);font:inherit;font-size:11px;font-weight:750;text-align:left;cursor:pointer}
 #rivals .rv-tr-more:hover{text-decoration:underline}
@@ -1316,7 +1316,7 @@ html[data-theme=light] #rivals .rv-tr-in{color:#16a34a}
 .rv-cmp-fc{margin-top:8px;padding:7px 10px;border-radius:10px;border:1px solid var(--ds-border,var(--line));background:var(--ds-surface-elevated,var(--panel2));display:flex;flex-direction:column;gap:5px}
 .rv-cmp-fc-stats{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 10px;font-size:11px;font-variant-numeric:tabular-nums}
 .rv-cmp-fc-gw{font-size:10px;font-weight:850;text-transform:uppercase;letter-spacing:.04em;padding:2px 6px;border-radius:6px;background:rgba(56,189,248,.16);color:#38bdf8}
-html[data-theme=light] .rv-cmp-fc-gw{background:#E0F2FE;color:#0369A1}
+html[data-theme=light] .rv-cmp-fc-gw{background:#E8ECFC;color:#1E2FD6}
 .rv-cmp-fc-meta{display:inline-flex;flex-wrap:wrap;align-items:center;gap:8px;color:var(--ds-text-muted,var(--muted));font-weight:650}
 .rv-cmp-fc-meta b{color:var(--ds-text,var(--text));font-weight:850}
 .rv-cmp-fc-moves{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-top:4px;border-top:1px solid var(--ds-border,var(--line));font-size:11.5px;font-weight:750}
@@ -1324,8 +1324,8 @@ html[data-theme=light] .rv-cmp-fc-gw{background:#E0F2FE;color:#0369A1}
 .rv-cmp-mv{display:inline-flex;align-items:center;gap:5px;padding:2px 7px;border-radius:6px;background:var(--ds-surface,var(--panel));border:1px solid var(--ds-border,var(--line));white-space:nowrap}
 .rv-cmp-mv .rv-down{color:#F87171;font-weight:800}
 .rv-cmp-mv .rv-up{color:#34D399;font-weight:800}
-html[data-theme=light] .rv-cmp-mv .rv-down{color:#BE123C}
-html[data-theme=light] .rv-cmp-mv .rv-up{color:#047857}
+html[data-theme=light] .rv-cmp-mv .rv-down{color:#B51445}
+html[data-theme=light] .rv-cmp-mv .rv-up{color:#096B2B}
 .rv-cmp-mv-arr{color:var(--ds-text-muted,var(--muted));font-weight:900}
 
 /* Home-Matched Soccer Pitch Layout (used in Drill-Down, Template XI, Chip Modal, Compare Modal) */
@@ -1398,12 +1398,12 @@ html[data-theme=light] .rv-cmp-mv .rv-up{color:#047857}
 #rivals .rv-journey-svg{width:100%;height:175px;display:block;overflow:visible;touch-action:pan-y}
 #rivals .rv-chart-hit{cursor:pointer;outline:none}
 #rivals .rv-chart-tip{position:absolute;top:4px;z-index:8;min-width:162px;max-width:225px;padding:7px 9px;border-radius:9px;background:rgba(15,23,42,.96);border:1px solid var(--rv-cyan);color:#f8fafc;box-shadow:0 12px 26px rgba(0,0,0,.45);font-size:11.5px;line-height:1.35;pointer-events:none;font-variant-numeric:tabular-nums}
-html[data-theme=light] #rivals .rv-chart-tip{background:#fff;border-color:rgba(2,132,199,.5);color:#0f172a;box-shadow:0 10px 24px rgba(15,23,42,.16)}
+html[data-theme=light] #rivals .rv-chart-tip{background:#FFFFFF;border-color:#1E2FD6;color:#0F1B3D;box-shadow:0 10px 24px rgba(15,27,61,.14)}
 #rivals .rv-chart-tip-head{display:flex;align-items:center;justify-content:space-between;gap:6px;font-weight:800;margin-bottom:3px;padding-bottom:3px;border-bottom:1px solid rgba(148,163,184,.25)}
 #rivals .rv-chart-tip-chip{font-size:9.5px;padding:1px 5px;border-radius:4px;background:rgba(56,189,248,.18);color:var(--rv-cyan);font-weight:800}
 #rivals .rv-chart-tip-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
 #rivals .rv-chart-tip-row span{color:#94a3b8;font-size:10.5px;font-weight:650}
-html[data-theme=light] #rivals .rv-chart-tip-row span{color:#1E293B}
+html[data-theme=light] #rivals .rv-chart-tip-row span{color:#475579}
 #rivals .rv-chart-tip-row b{font-weight:800}
 #rivals .rv-mini-grid-4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 #rivals .rv-mini-stat{background:var(--rv-surface);border:1px solid var(--rv-border);border-radius:8px;padding:7px 8px;min-width:0}

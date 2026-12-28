@@ -3327,18 +3327,11 @@ HTML = (r'''<!doctype html>
 .themeSw i{font-style:normal;color:#4b6a80;font-size:12px}
 .themeSw button{border:0;background:transparent;font-size:15px;line-height:1;padding:4px 5px;border-radius:999px;opacity:.45;cursor:pointer;transition:opacity .15s,background .15s}
 .themeSw button.on{opacity:1;background:#143048}
-html[data-theme=light] .themeSw button.on{background:#143048}
-/* LIGHT THEME: one global inversion; media, pitch, FDR colours and the switch are re-inverted so they keep true colours */
-html[data-theme=light]{filter:invert(1) hue-rotate(180deg);background:#fff;color-scheme:light}
-html[data-theme=light] img,html[data-theme=light] video,html[data-theme=light] .pitchWrap,html[data-theme=light] .ytThumb,html[data-theme=light] .matrixCell,html[data-theme=light] .themeSw{filter:hue-rotate(180deg) invert(1)}
-html[data-theme=light] .wordmark{background:none!important;-webkit-text-fill-color:#f4f9ff!important;color:#f4f9ff!important}
-html[data-theme=light] .pitchWrap img,html[data-theme=light] .ytThumb img{filter:none}
-/* brand tiles: colours pre-compensated so they land on true brand colours after the global inversion */
-html[data-theme=light] .socIc svg,html[data-theme=light] .ytPlay svg{fill:#000}
-html[data-theme=light] .socBtn.youtube .socIc{background:linear-gradient(145deg,#fe7854,#fe867c)}
-html[data-theme=light] .socBtn.discord .socIc{background:linear-gradient(145deg,#6675ff,#8a9cff)}
-html[data-theme=light] .socBtn.telegram .socIc{background:linear-gradient(145deg,#0078b7,#2a99d5)}
-html[data-theme=light] .ytPlay{background:linear-gradient(145deg,#fe867c,#fe7854)}
+html[data-theme=light] .themeSw button.on{background:#E8ECFC;color:#1E2FD6}
+/* LIGHT THEME: real color tokens (zero CSS inversion) */
+html[data-theme=light]{background:#EEF1FA;color:#0F1B3D;color-scheme:light}
+html[data-theme=light] .wordmark{background:none!important;-webkit-text-fill-color:#0F1B3D!important;color:#0F1B3D!important}
+html[data-theme=light] .socIc svg,html[data-theme=light] .ytPlay svg{fill:#fff}
 html[data-theme=light] .shell{background:transparent}
 
 /* V8.7.1: readable fixture matrix and colorful community */
@@ -3500,8 +3493,6 @@ html,body{width:100%;max-width:100%;margin:0}body{overflow-x:clip}
 .teamTable .matrixCell.f3,.matrixCell.f3,.vortex-fdr.f3,#manualplan .mp-fx.f3{background:#e7e7e7!important;color:#181818!important}
 .teamTable .matrixCell.f4,.matrixCell.f4,.vortex-fdr.f4,#manualplan .mp-fx.f4{background:#ff1751!important;color:#fff!important}
 .teamTable .matrixCell.f5,.matrixCell.f5,.vortex-fdr.f5,#manualplan .mp-fx.f5{background:#80072d!important;color:#fff!important}
-html[data-theme=light] .vortex-fdr{filter:hue-rotate(180deg) invert(1)}
-html[data-theme=light] .pitchWrap .vortex-fdr{filter:none}
 #manualplan .mp-fixturewrap{max-width:100%;max-height:none;overflow-x:auto!important;overflow-y:hidden;touch-action:pan-x pan-y;-webkit-overflow-scrolling:touch;scrollbar-width:thin;scrollbar-color:#3ac5c1 #102337;padding-bottom:6px}
 #manualplan .mp-fixturewrap table{min-width:0!important;width:max-content!important;table-layout:auto!important;border-spacing:0 3px!important}
 #manualplan .mp-fixturewrap th,#manualplan .mp-fixturewrap td{font-size:12px!important;padding:3px!important;line-height:1.2!important;min-width:68px;white-space:nowrap;text-align:center}

@@ -579,8 +579,8 @@ MARKET_CSS = r'''
 #manualplan .mp-price-fixture .mp-fx{padding:1px 5px;font-size:10.5px;border-radius:4px}
 #manualplan .mp-price-in,.vx-mkt-in{color:#4ade80!important;font-size:13px;font-variant-numeric:tabular-nums;font-weight:750}
 #manualplan .mp-market-wrap .mp-price-out,.vx-mkt-out{color:#f87171!important;font-size:13px;font-variant-numeric:tabular-nums;font-weight:750}
-html[data-theme=light] :is(#manualplan .mp-price-in,.vx-mkt-in){color:#16a34a!important}
-html[data-theme=light] :is(#manualplan .mp-market-wrap .mp-price-out,.vx-mkt-out){color:#dc2626!important}
+html[data-theme=light] :is(#manualplan .mp-price-in,.vx-mkt-in){color:#096B2B!important}
+html[data-theme=light] :is(#manualplan .mp-market-wrap .mp-price-out,.vx-mkt-out){color:#B51445!important}
 #manualplan .mp-pressure-cell{min-width:108px;text-align:center!important}
 #manualplan .mp-pressure-top{display:flex;align-items:center;justify-content:center;gap:4px;font-size:11.5px;font-weight:800;margin-bottom:3px;font-variant-numeric:tabular-nums}
 #manualplan .mp-pressure-bar{width:100%;height:5px;border-radius:999px;background:rgba(148,163,184,.22);overflow:hidden}
@@ -788,8 +788,10 @@ ACTION_CSS = r'''
 #mpResetDialog p{font-size:14px;line-height:1.45;margin:0 0 18px}
 #mpResetDialog .mp-dialog-actions{display:flex;justify-content:flex-end;gap:10px}
 #mpResetDialog button{min-height:40px;min-width:92px;padding:8px 16px;font-weight:800;border:0;border-radius:8px;cursor:pointer}
-#mpResetDialog .mp-reset-cancel{background:#be123c!important;color:#fff!important}
-#mpResetDialog .mp-reset-ok{background:#10b981!important;color:#fff!important}
+#mpResetDialog .mp-reset-cancel{background:#BE2340!important;color:#FFFFFF!important}
+#mpResetDialog .mp-reset-ok{background:#43DF8C!important;color:#000000!important}
+html[data-theme=light] #mpResetDialog,html[data-theme=light] #mpCompareDialog{background:#FFFFFF;color:#0F1B3D;border-color:#D5DCF0;box-shadow:0 18px 44px rgba(15,27,61,.16)}
+html[data-theme=light] #mpResetDialog::backdrop,html[data-theme=light] #mpCompareDialog::backdrop{background:rgba(15,27,61,.42)}
 .mp-cmp-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:12px;border-bottom:1px solid var(--line);margin-bottom:14px}
 .mp-cmp-head h3{margin:0;font-size:21px;font-weight:850}
 .mp-cmp-sub{font-size:13px;color:var(--muted)}

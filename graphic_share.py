@@ -109,12 +109,31 @@ SHARE_CSS = r"""
 #vxShareDialog .vxShareSubBtns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:7px}
 #vxShareDialog .vxShareSubBtns button{min-height:34px;padding:5px 8px;border:1px solid #294357;border-radius:8px;background:#102333;color:#cbd5e1;font-size:12px;font-weight:700;cursor:pointer}
 #vxShareDialog .vxShareSubBtns button:disabled{opacity:.4;cursor:default}
-html[data-theme=light] #vxShareDialog{filter:none!important}
-html[data-theme=light] #vxShareDialog img{filter:none}
+html[data-theme=light] .vxShareButton,html[data-theme=light] #vxTopShareBtn{color:#0F1B3D;border-color:#7A89B4;background:#F4F6FC}
+html[data-theme=light] #vxTopShareBtn:hover,html[data-theme=light] .vxShareButton:hover{background:#E8ECFC;border-color:#1E2FD6;color:#1E2FD6}
+html[data-theme=light] #vxShareDialog{background:#FFFFFF;color:#0F1B3D;border-color:#D5DCF0;box-shadow:0 18px 44px rgba(15,27,61,.16)}
+html[data-theme=light] #vxShareDialog::backdrop{background:rgba(15,27,61,.45)}
+html[data-theme=light] #vxShareDialog h3{color:#0F1B3D}
+html[data-theme=light] #vxShareDialog p{color:#475579}
+html[data-theme=light] #vxShareDialog .vxShareClose{color:#475579}
+html[data-theme=light] #vxShareDialog .vxShareClose:hover{color:#0F1B3D}
+html[data-theme=light] #vxShareDialog .vxShareScopeSeg{background:#F4F6FC;border-color:#D5DCF0}
+html[data-theme=light] #vxShareDialog .vxShareScopeSeg button{color:#475579}
+html[data-theme=light] #vxShareDialog .vxShareScopeSeg button.is-on{background:#1E2FD6;color:#FFFFFF}
+html[data-theme=light] #vxShareDialog .vxShareActions button,html[data-theme=light] #vxShareDialog .vxShareNextQ,html[data-theme=light] #vxShareDialog .vxShareSubBtns button{background:#F4F6FC;color:#0F1B3D;border-color:#7A89B4}
+html[data-theme=light] #vxShareDialog .vxShareActions button:hover:not(:disabled),html[data-theme=light] #vxShareDialog .vxShareNextQ:hover{border-color:#1E2FD6;color:#1E2FD6;background:#E8ECFC}
+html[data-theme=light] #vxShareDialog .vxShareActions .vxShareDownload{background:#096B2B;border-color:#096B2B;color:#FFFFFF}
+html[data-theme=light] #vxShareDialog .vxShareActions .vxShareNative{background:#1E2FD6;border-color:#1E2FD6;color:#FFFFFF}
+html[data-theme=light] #vxShareDialog .vxShareCapHead label{color:#0F1B3D}
+html[data-theme=light] #vxShareDialog .vxShareMeta{color:#096B2B}
+html[data-theme=light] #vxShareDialog .vxShareMeta.is-over{color:#8A4B00}
+html[data-theme=light] #vxShareDialog textarea{background:#F4F6FC;color:#0F1B3D;border-color:#7A89B4}
+html[data-theme=light] #vxShareDialog textarea:focus{outline:2px solid #1E2FD6}
+html[data-theme=light] #vxShareDialog img{border-color:#D5DCF0}
 #vxShareDialog[data-vx-home-pitch="1"] #vxSharePreview{max-height:54dvh}
-#vxShareDialog .vxShareMeta.is-ok{color:#34d399}
+#vxShareDialog .vxShareMeta.is-ok{color:#096B2B}
 #vxShareStage.vxHomePitchOnly .vxHomePitchBar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 10px;padding:0 2px 8px;border-bottom:1px solid rgba(255,255,255,.12)}
-html[data-theme=light] #vxShareStage.vxHomePitchOnly .vxHomePitchBar{border-bottom-color:rgba(15,23,42,.12)}
+html[data-theme=light] #vxShareStage.vxHomePitchOnly .vxHomePitchBar{border-bottom-color:rgba(15,27,61,.14)}
 #vxShareStage.vxHomePitchOnly .vxHomePitchBar img{display:block;width:auto;max-width:190px;height:48px;object-fit:contain;filter:none}
 #vxShareStage.vxHomePitchOnly .vxHomePitchBar .vxHomePitchGw{font-size:16px;font-weight:900;letter-spacing:.04em;white-space:nowrap}
 #vxShareStage.vxHomePitchOnly .homeSquad{display:block!important;width:100%!important;margin:0!important;padding:0!important;border:0!important;background:transparent!important;box-shadow:none!important}
@@ -785,12 +804,12 @@ function makeStage(node,title,mode){
   const rectW=Math.ceil(node.getBoundingClientRect().width||innerWidth||1200);
   const compact=!homePitchMode&&pitchOnly&&rectW<560;
   const pad=homePitchMode?14:compact?10:18;
-  const stageBg=light?'#F3F5F9':'#0B101D';
-  const stageFg=light?'#0F172A':'#F8FAFC';
-  const ruleCol=light?'rgba(15,23,42,0.12)':'rgba(255,255,255,0.12)';
-  const brandCol=light?'#0284C7':'#38BDF8';
-  const subCol=light?'#475569':'#CBD5E1';
-  const footCols=light?['#DC2626','#4F46E5','#0284C7','#334155']:['#ff7b85','#a6adff','#61d9f1','#d8dee9'];
+  const stageBg=light?'#EEF1FA':'#0B101D';
+  const stageFg=light?'#0F1B3D':'#F8FAFC';
+  const ruleCol=light?'rgba(15,27,61,0.14)':'rgba(255,255,255,0.12)';
+  const brandCol=light?'#1E2FD6':'#38BDF8';
+  const subCol=light?'#475579':'#CBD5E1';
+  const footCols=light?['#B51445','#1E2FD6','#0369A1','#0F1B3D']:['#ff7b85','#a6adff','#61d9f1','#d8dee9'];
   copyRootTokens(stage);
   if(homePitchMode){
     stage.className='vxHomePitchOnly';
@@ -803,6 +822,7 @@ function makeStage(node,title,mode){
     const logo=document.createElement('img');
     logo.src='/logo.png';
     logo.alt='FPL VORTEX';
+    if(light)logo.style.cssText='background:#0F1B3D;border-radius:8px;padding:3px 8px;';
     header.append(logo);
     if(gwNum){
       const gwEl=document.createElement('span');
@@ -819,7 +839,7 @@ function makeStage(node,title,mode){
   const initW=pitchOnly?Math.max(360,Math.min(860,rectW+pad*2)):Math.max(1080,Math.min(1600,rectW+pad*2));
   stage.style.cssText+=';position:absolute;left:-100000px;top:0;width:'+initW+'px;box-sizing:border-box;background:'+stageBg+';color:'+stageFg+';padding:'+pad+'px;overflow:visible;pointer-events:none;border-radius:12px';
   const header=document.createElement('div');header.style.cssText='display:flex;align-items:center;gap:'+(compact?8:12)+'px;margin-bottom:'+(compact?8:12)+'px;padding-bottom:'+(compact?7:10)+'px;border-bottom:1px solid '+ruleCol;
-  const logo=document.createElement('img');logo.src='/logo.png';logo.alt='FPL VORTEX';logo.style.cssText='width:auto;max-width:'+(compact?132:180)+'px;height:'+(compact?40:54)+'px;object-fit:contain;filter:none';header.append(logo);
+  const logo=document.createElement('img');logo.src='/logo.png';logo.alt='FPL VORTEX';logo.style.cssText='width:auto;max-width:'+(compact?132:180)+'px;height:'+(compact?40:54)+'px;object-fit:contain;filter:none'+(light?';background:#0F1B3D;border-radius:8px;padding:3px 8px':'');header.append(logo);
   const label=document.createElement('div');const brand=document.createElement('strong');brand.textContent='FPL VORTEX';brand.style.cssText='display:block;color:'+brandCol+';font-size:'+(compact?16:21)+'px;font-weight:900';const sub=document.createElement('div');sub.textContent=title;sub.style.cssText='color:'+subCol+';font-size:'+(compact?11.5:14)+'px;font-weight:700';label.append(brand,sub);header.append(label);
   const content=lightClone(node,light);
   const foot=document.createElement('div');foot.style.cssText='margin-top:'+(compact?8:12)+'px;border-top:1px solid '+ruleCol+';padding-top:'+(compact?7:10)+'px;display:grid;grid-template-columns:repeat('+(initW<560?2:4)+',minmax(0,1fr));gap:'+(initW<560?'5px 8px':'8px')+';font-size:'+(initW<560?11:12)+'px;font-weight:700;color:'+subCol+';text-align:center;overflow-wrap:anywhere';

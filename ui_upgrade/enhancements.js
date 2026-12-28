@@ -2753,29 +2753,29 @@
       const isLight = resolveCompareTheme(theme) === 'light';
 
       const pal = isLight ? {
-        bgTop: '#F8FAFC',
-        bgBot: '#EDF2F8',
-        auraA: 'rgba(14, 165, 233, 0.08)',
-        auraB: 'rgba(168, 85, 247, 0.06)',
+        bgTop: '#EEF1FA',
+        bgBot: '#E6EBF7',
+        auraA: 'rgba(30, 47, 214, 0.08)',
+        auraB: 'rgba(109, 40, 217, 0.06)',
         cardBg: '#FFFFFF',
-        cardAlt: '#F8FAFC',
-        pillBg: '#F1F5F9',
-        border: 'rgba(15, 23, 42, 0.11)',
-        divider: 'rgba(15, 23, 42, 0.08)',
-        fg: '#0F172A',
-        fgSoft: '#334155',
-        muted: '#64748B',
-        trackBg: '#E2E8F0',
-        zeroLine: 'rgba(15, 23, 42, 0.24)',
-        gridLine: 'rgba(15, 23, 42, 0.06)',
-        badgeBg1: '#FDE047',
-        badgeBg2: '#FACC15',
-        badgeBorder: 'rgba(202, 138, 4, 0.35)',
-        badgeFg: '#0F172A',
-        winFg: '#059669',
-        slotBar: ['#0EA5E9', '#F59E0B', '#A855F7', '#F43F5E'],
-        slotText: ['#0284C7', '#D97706', '#9333EA', '#E11D48'],
-        shadow: 'rgba(15, 23, 42, 0.06)',
+        cardAlt: '#F4F6FC',
+        pillBg: '#E8ECFC',
+        border: '#D5DCF0',
+        divider: 'rgba(15, 27, 61, 0.10)',
+        fg: '#0F1B3D',
+        fgSoft: '#1D2948',
+        muted: '#475579',
+        trackBg: '#DCE3F5',
+        zeroLine: 'rgba(15, 27, 61, 0.28)',
+        gridLine: 'rgba(15, 27, 61, 0.08)',
+        badgeBg1: '#FDF3E1',
+        badgeBg2: '#FDE6B8',
+        badgeBorder: 'rgba(138, 75, 0, 0.35)',
+        badgeFg: '#0F1B3D',
+        winFg: '#096B2B',
+        slotBar: ['#1E2FD6', '#E5A910', '#6D28D9', '#D81B53'],
+        slotText: ['#1E2FD6', '#8A4B00', '#5B21B6', '#B51445'],
+        shadow: 'rgba(15, 27, 61, 0.07)',
       } : {
         bgTop: '#0A1424',
         bgBot: '#050B14',
@@ -5137,10 +5137,10 @@
                 <g class="vx-mp-pw-grid">
                   ${gridTicks.map(g => `<line x1="${padL}" y1="${g.y.toFixed(1)}" x2="${W - padR}" y2="${g.y.toFixed(1)}"/><text x="${padL - 5}" y="${(g.y + 3.5).toFixed(1)}" text-anchor="end">${g.val}</text>`).join('')}
                 </g>
-                <polyline fill="none" stroke="#16A34A" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" points="${risePoly}"/>
-                <polyline fill="none" stroke="#E11D48" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" points="${fallPoly}"/>
-                ${risePts.map((v, i) => `<circle cx="${toX(i).toFixed(1)}" cy="${toY(v).toFixed(1)}" r="2.8" fill="#FFFFFF" stroke="#16A34A" stroke-width="1.7"><title>${tiers[i].label}: ${v} Rising</title></circle>`).join('')}
-                ${fallPts.map((v, i) => `<circle cx="${toX(i).toFixed(1)}" cy="${toY(v).toFixed(1)}" r="2.8" fill="#FFFFFF" stroke="#E11D48" stroke-width="1.7"><title>${tiers[i].label}: ${v} Falling</title></circle>`).join('')}
+                <polyline fill="none" stroke="#10A343" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" points="${risePoly}"/>
+                <polyline fill="none" stroke="#D81B53" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" points="${fallPoly}"/>
+                ${risePts.map((v, i) => `<circle cx="${toX(i).toFixed(1)}" cy="${toY(v).toFixed(1)}" r="2.8" fill="#FFFFFF" stroke="#10A343" stroke-width="1.7"><title>${tiers[i].label}: ${v} Rising</title></circle>`).join('')}
+                ${fallPts.map((v, i) => `<circle cx="${toX(i).toFixed(1)}" cy="${toY(v).toFixed(1)}" r="2.8" fill="#FFFFFF" stroke="#D81B53" stroke-width="1.7"><title>${tiers[i].label}: ${v} Falling</title></circle>`).join('')}
                 ${tiers.map((t, i) => `<text class="vx-mp-pw-xlabel" x="${toX(i).toFixed(1)}" y="${H - 4}" text-anchor="middle">${vxEsc(t.label)}</text>`).join('')}
               </svg>
               <div class="vx-mp-pw-legend">

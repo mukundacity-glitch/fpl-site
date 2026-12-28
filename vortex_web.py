@@ -84,6 +84,9 @@ MINILEAGUE_FIX_XY_ENABLED = True
 # Fast-revert toggle for "TASK ZZ" (ui_upgrade/ui-zz.css — remove 5 unused Analytics & Tools tabs + heading parity).
 # Set to False ("revert ZZ") to revert ZZ instantly without touching XY or any other tab.
 UI_ZZ_ENABLED = True
+# Fast-revert toggle for "TASK A1" (ui_upgrade/a1-light.css — unified light mode matching reference dashboard).
+# Set to False ("Revert A1") to revert Task A1 cleanly without affecting dark mode.
+UI_A1_ENABLED = True
 
 def _yt_feed_five(xml, cid):
     """Keep the five newest unique uploads from the configured channel."""
@@ -288,16 +291,16 @@ PREMIUM_STYLE = r"""
   --vx-font:'Inter',system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;
 }
 html[data-theme="light"]{
-  --bg:#F3F5F9;
+  --bg:#EEF1FA;
   --panel:#FFFFFF;
-  --panel2:#F8FAFC;
-  --line:rgba(15,23,42,0.09);
-  --text:#0B1120;
-  --muted:#475569;
-  --vx-surface:#F3F5F9;
-  --vx-control:#F8FAFC;
-  --vx-control-edge:rgba(15,23,42,0.16);
-  --vx-accent:#B45309;
+  --panel2:#F4F6FC;
+  --line:#D5DCF0;
+  --text:#0F1B3D;
+  --muted:#475579;
+  --vx-surface:#EEF1FA;
+  --vx-control:#F4F6FC;
+  --vx-control-edge:#7A89B4;
+  --vx-accent:#1E2FD6;
 }
 html,body{font-family:var(--vx-font);-webkit-font-smoothing:antialiased}
 body{line-height:1.4}
@@ -309,9 +312,9 @@ button,summary,a,input,select,textarea{-webkit-tap-highlight-color:transparent}
 .top .brandText small{letter-spacing:.12em!important;color:var(--muted)!important}
 .top .mp-top-title{color:var(--vx-accent);text-shadow:none}
 .top .themeSw{background:var(--vx-control);border-color:var(--vx-control-edge);border-radius:var(--vx-radius);gap:3px;padding:3px;box-shadow:none}
-html[data-theme=light] .top .themeSw{background:#F4F7FB;border-color:rgba(15,23,42,0.18)}
-html[data-theme=light] .top .themeSw button{color:#334155}
-html[data-theme=light] .top .themeSw button.on{background:#E0F2FE;color:#0369A1}
+html[data-theme=light] .top .themeSw{background:#F4F6FC;border-color:#7A89B4}
+html[data-theme=light] .top .themeSw button{color:#475579}
+html[data-theme=light] .top .themeSw button.on{background:#E8ECFC;color:#1E2FD6}
 .top .themeSw i{display:none}
 .top .themeSw button{display:grid;place-items:center;flex:0 0 auto;min-width:40px;width:40px;height:40px;padding:0;border-radius:8px;color:var(--muted);opacity:1;font-size:0;position:relative}
 .top .themeSw button svg{display:block;width:20px;height:20px;flex:none}
@@ -359,7 +362,7 @@ html[data-theme=light] .top #themeToggle .vx-theme-moon{display:block}
   background:var(--vx-action);border:1px solid #2cac8a;color:#fff;box-shadow:none
 }
 #players .vx-btn.vx-on,.page .hpChip.on,.page .hpSeg button.on{background:var(--ds-cyan,#22D3EE);border-color:var(--ds-cyan,#22D3EE);color:#06121E}
-html[data-theme="light"] #players .vx-btn.vx-on,html[data-theme="light"] .page .hpChip.on,html[data-theme="light"] .page .hpSeg button.on{background:#0369A1;border-color:#0369A1;color:#FFFFFF}
+html[data-theme="light"] #players .vx-btn.vx-on,html[data-theme="light"] .page .hpChip.on,html[data-theme="light"] .page .hpSeg button.on{background:#1E2FD6;border-color:#1E2FD6;color:#FFFFFF}
 #manualplan .mp-plan-actions .mp-history{background:var(--vx-blue)!important;color:#fff!important}
 #manualplan .mp-plan-actions .mp-more summary{background:var(--vx-control);color:var(--text)}
 .page .btn:not(:disabled):hover,.page .iconBtn:not(:disabled):hover,#players .vx-btn:not(:disabled):hover{border-color:var(--vx-accent);box-shadow:0 0 0 1px var(--ds-cyan-soft,rgba(34,211,238,0.14))}
@@ -459,7 +462,7 @@ def apply_header_branding(page):
 .top .vxBrand{grid-area:logo;display:flex!important;align-items:center!important;justify-content:flex-start!important;min-width:0;width:100%;height:100%;gap:0!important}
 .top .vxBrandLockup{display:flex;align-items:center;justify-content:flex-start;min-width:0;width:100%;height:100%}
 .top .vxBrand .brandLogo{display:block;width:100%!important;max-width:225px!important;height:auto!important;max-height:100%!important;aspect-ratio:3/1;object-fit:contain!important;object-position:left center;filter:none!important;background:transparent}
-html[data-theme=light] .top .vxBrandLockup{height:auto;background:#111b30;border-radius:8px}
+html[data-theme=light] .top .vxBrandLockup{height:auto;background:#0F1B3D;border-radius:8px}
 .top .vxBrandTagline{grid-area:tagline;justify-self:start;display:block;max-width:100%;margin:0!important;padding:0;background:transparent;color:var(--muted)!important;font-size:10px!important;font-weight:850;letter-spacing:.025em!important;text-align:left;white-space:normal;line-height:1.2!important}
 .top:has(.vxBrand)>.topActions{grid-area:actions;justify-self:end}
 @media(max-width:650px){
@@ -781,7 +784,7 @@ function insXp(p,n){return horizonXP(p,n)}
     page = _replace_once(page,
         "document.addEventListener('DOMContentLoaded',()=>setTheme(document.documentElement.getAttribute('data-theme')));",
         "document.addEventListener('DOMContentLoaded',()=>setTheme(document.documentElement.getAttribute('data-theme'),false));")
-    page = page.replace("m.setAttribute('content',t==='light'?'#ffffff':'#061426')", "m.setAttribute('content',t==='light'?'#F5F7FB':'#0A1122')")
+    page = page.replace("m.setAttribute('content',t==='light'?'#ffffff':'#061426')", "m.setAttribute('content',t==='light'?'#EEF1FA':'#0A1122')")
     page = page.replace('<meta name="theme-color" content="#061426">', '<meta name="theme-color" content="#0A1122">')
     ui_head = (
         '<meta name="description" content="FPL VORTEX delivers live Fantasy Premier League squad intelligence, fixture difficulty ratings, projected goals, clean-sheet odds, planner tools, and rival tracking.">'
@@ -827,6 +830,8 @@ function insXp(p,n){return horizonXP(p,n)}
         + f'<script>window.VX_MINILEAGUE_FIX_XY={"true" if MINILEAGUE_FIX_XY_ENABLED else "false"};</script>'
         + ('<link rel="stylesheet" href="/ui-zz.css?v=3">' if UI_ZZ_ENABLED else '')
         + f'<script>window.VX_UI_ZZ={"true" if UI_ZZ_ENABLED else "false"};</script>'
+        + ('<link rel="stylesheet" href="/a1-light.css?v=1">' if UI_A1_ENABLED else '')
+        + f'<script>window.VX_UI_A1={"true" if UI_A1_ENABLED else "false"};</script>'
         + '<script src="/enhancements.js?v=40" defer></script>'
         '<script src="/optimize_tab.js?v=11" defer></script>'
     )
@@ -1079,6 +1084,8 @@ def app(environ, start_response):
             "/minileague-fix-ac.css": ("minileague-fix-ac.css", "text/css; charset=utf-8", "no-cache"),
             "/minileague-fix-at.css": ("minileague-fix-at.css", "text/css; charset=utf-8", "no-cache"),
             "/minileague-fix-xy.css": ("minileague-fix-xy.css", "text/css; charset=utf-8", "no-cache"),
+            "/ui-zz.css": ("ui-zz.css", "text/css; charset=utf-8", "no-cache"),
+            "/a1-light.css": ("a1-light.css", "text/css; charset=utf-8", "no-cache"),
             "/enhancements.js": ("enhancements.js", "application/javascript; charset=utf-8", "no-cache"),
             "/optimize_tab.js": ("optimize_tab.js", "application/javascript; charset=utf-8", "no-cache"),
             "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json; charset=utf-8", "private, max-age=3600"),

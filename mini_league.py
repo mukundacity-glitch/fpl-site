@@ -1634,7 +1634,7 @@ document.getElementById('vxCommunityStrip').innerHTML=homeSocial();"""
 CSS = r'''
 #rivals .ml-launch{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 #rivals .ml-launch-btn{background:#08a34f;color:white;border:1px solid #8cfac3;border-radius:10px;font-size:clamp(17px,2vw,30px);font-weight:950;padding:8px 18px;cursor:pointer;letter-spacing:.035em}
-html[data-theme=light] #rivals .ml-launch-btn{background:#047857;color:#ffffff;border-color:#065f46;filter:none}
+html[data-theme=light] #rivals .ml-launch-btn{background:#1E2FD6;color:#ffffff;border-color:#1725AD}
 
 /* ===========================
    MAIN MINI-LEAGUES LANDING
@@ -1657,7 +1657,7 @@ html[data-theme=light] #minileague#minileague .ml-hero-brand{background:#111b30;
 #minileague#minileague .ml-hero-title{margin:0;padding:0;font-family:Georgia,"Times New Roman",serif;font-size:clamp(30px,3.3vw,46px);font-weight:800;letter-spacing:.025em;line-height:1.05;background:linear-gradient(92deg,#f3d79e 0%,#f6e3ba 34%,#a7e4ea 66%,#73d7ea 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:#f3d79e}
 html[data-theme=light] #minileague#minileague .ml-hero-title{background:linear-gradient(92deg,#9a6715 0%,#0f766e 55%,#0369a1 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:#0f172a}
 #minileague#minileague .ml-hero-crown{width:clamp(26px,2.4vw,34px);height:clamp(22px,2vw,28px);color:#e6bd6b;filter:drop-shadow(0 0 10px rgba(230,189,107,.45));flex:none}
-html[data-theme=light] #minileague#minileague .ml-hero-crown{color:#b45309;filter:none}
+html[data-theme=light] #minileague#minileague .ml-hero-crown{color:#B45309}
 #minileague#minileague .ml-hero-sub{margin:2px 0 0;font-family:var(--vx-font-sans,system-ui,sans-serif);font-size:clamp(12.5px,1.05vw,14px);font-weight:450;color:#93a6b8;line-height:1.35}
 html[data-theme=light] #minileague#minileague .ml-hero-sub{color:#1E293B}
 
@@ -2072,7 +2072,6 @@ html[data-theme=light] #minileague#minileague .ml-brief-imp.is-neg{color:#be123c
 .vx-chip-mark[data-chip="FH"]{background:#235ca1;border-color:#9bd1ff}
 .vx-chip-mark[data-chip="WC"]{background:#87511d;border-color:#ffc981}
 .chipGlyph .vx-chip-mark{margin:0}
-html[data-theme=light] .vx-chip-mark,html[data-theme=light] dialog .vx-chip-mark{filter:none}
 '''
 
 
