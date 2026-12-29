@@ -1435,6 +1435,44 @@ html[data-theme="light"] #manualplan#manualplan#manualplan .vx-mp-scroll {
 }
 
 /* Discover Card List */
+#manualplan#manualplan#manualplan .vx-mp-d-colhead {
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 4 !important;
+  display: grid !important;
+  grid-template-columns: minmax(0, 1.45fr) 68px 104px 62px minmax(0, 0.95fr) 78px !important;
+  align-items: stretch !important;
+  gap: 6px !important;
+  padding: 5px 8px !important;
+  margin-bottom: 4px !important;
+  border-radius: 9px !important;
+  border: 1px solid var(--pl-border) !important;
+  background: var(--pl-header-strip) !important;
+  color: var(--pl-header-strip-fg) !important;
+  min-width: 0 !important;
+}
+
+#manualplan#manualplan#manualplan .vx-mp-d-colhead > span {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  text-align: center !important;
+  min-width: 0 !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+  font-size: 10px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.03em !important;
+  text-transform: uppercase !important;
+  line-height: 1.15 !important;
+}
+
+#manualplan#manualplan#manualplan .vx-mp-d-colhead > span:not(:last-child) {
+  border-right: 1px solid var(--pl-border) !important;
+  padding-right: 6px !important;
+}
+
 #manualplan#manualplan#manualplan .vx-mp-d-list {
   display: grid !important;
   gap: 4px !important;
@@ -1442,7 +1480,7 @@ html[data-theme="light"] #manualplan#manualplan#manualplan .vx-mp-scroll {
 
 #manualplan#manualplan#manualplan .vx-mp-d-row {
   display: grid !important;
-  grid-template-columns: minmax(98px, 1.35fr) minmax(54px, 0.72fr) minmax(88px, 1.05fr) minmax(46px, 0.62fr) minmax(62px, 1fr) auto !important;
+  grid-template-columns: minmax(0, 1.45fr) 68px 104px 62px minmax(0, 0.95fr) 78px !important;
   align-items: center !important;
   gap: 6px !important;
   padding: 5px 8px !important;
@@ -1469,24 +1507,30 @@ html[data-theme="light"] #manualplan#manualplan#manualplan .vx-mp-scroll {
 
 #manualplan#manualplan#manualplan .vx-mp-d-row > * {
   min-width: 0 !important;
+  overflow: hidden !important;
+  text-align: left !important;
 }
 
 #manualplan#manualplan#manualplan .vx-mp-d-player {
   display: flex !important;
   align-items: center !important;
+  justify-content: flex-start !important;
   gap: 7px !important;
   cursor: pointer !important;
   border-right: 1px solid var(--pl-border) !important;
   padding-right: 6px !important;
+  text-align: left !important;
 }
 
 #manualplan#manualplan#manualplan .vx-mp-d-price,
 #manualplan#manualplan#manualplan .vx-mp-d-xp {
   display: grid !important;
+  justify-items: start !important;
   gap: 1px !important;
   border-right: 1px solid var(--pl-border) !important;
   padding-right: 6px !important;
   font-variant-numeric: tabular-nums !important;
+  text-align: left !important;
 }
 
 #manualplan#manualplan#manualplan .vx-mp-d-price strong,
@@ -1496,6 +1540,7 @@ html[data-theme="light"] #manualplan#manualplan#manualplan .vx-mp-scroll {
   color: var(--pl-text) !important;
   line-height: 1.15 !important;
   white-space: nowrap !important;
+  text-align: left !important;
 }
 
 #manualplan#manualplan#manualplan .vx-mp-d-price span,
@@ -1505,16 +1550,20 @@ html[data-theme="light"] #manualplan#manualplan#manualplan .vx-mp-scroll {
   color: var(--pl-text-muted) !important;
   line-height: 1.1 !important;
   white-space: nowrap !important;
+  text-align: left !important;
 }
 
 #manualplan#manualplan#manualplan .vx-mp-d-fx {
   border-right: 1px solid var(--pl-border) !important;
   padding-right: 6px !important;
+  text-align: left !important;
 }
 
 #manualplan#manualplan#manualplan .vx-mp-d-fxwrap {
   display: grid !important;
+  justify-items: start !important;
   gap: 2px !important;
+  width: 100% !important;
 }
 
 #manualplan#manualplan#manualplan .vx-mp-d-fxgw {
@@ -1522,12 +1571,14 @@ html[data-theme="light"] #manualplan#manualplan#manualplan .vx-mp-scroll {
   font-weight: 600 !important;
   color: var(--pl-text-muted) !important;
   line-height: 1 !important;
+  text-align: left !important;
 }
 
 #manualplan#manualplan#manualplan .vx-mp-d-fxrow {
   display: grid !important;
   grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
   gap: 3px !important;
+  width: 100% !important;
 }
 
 #manualplan#manualplan#manualplan .vx-mp-d-fxchip {
@@ -1550,30 +1601,47 @@ html[data-theme="light"] #manualplan#manualplan#manualplan .vx-mp-scroll {
   color: var(--pl-text-muted) !important;
 }
 
-/* Flexible Last 6 Pts Block (Auto-sizes to exact fit on right) */
+/* Last 6 Pts Block (Left-aligned in uniform column) */
 #manualplan#manualplan#manualplan .vx-mp-d-l6wrap {
   display: flex !important;
   align-items: center !important;
-  justify-content: flex-end !important;
+  justify-content: flex-start !important;
   min-width: 0 !important;
   width: 100% !important;
+  border-right: 1px solid var(--pl-border) !important;
+  padding-right: 6px !important;
+  text-align: left !important;
+}
+
+#manualplan#manualplan#manualplan .vx-mp-d-act {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  min-width: 0 !important;
+  width: 100% !important;
+  text-align: left !important;
 }
 
 #manualplan#manualplan#manualplan .vx-mp-l6col {
   display: grid !important;
+  justify-items: start !important;
   gap: 1.5px !important;
   width: 100% !important;
   min-width: 0 !important;
-  max-width: 118px !important;
+  max-width: 100% !important;
+  text-align: left !important;
 }
 
 #manualplan#manualplan#manualplan .vx-mp-l6top {
   display: flex !important;
   align-items: center !important;
-  justify-content: space-between !important;
+  justify-content: flex-start !important;
+  gap: 6px !important;
   font-size: 9px !important;
   line-height: 1 !important;
   font-variant-numeric: tabular-nums !important;
+  width: 100% !important;
+  text-align: left !important;
 }
 
 #manualplan#manualplan#manualplan .vx-mp-l6lbl {
@@ -1596,8 +1664,8 @@ html[data-theme="light"] #manualplan#manualplan#manualplan .vx-mp-scroll {
 #manualplan#manualplan#manualplan .vx-mp-l6-pts {
   display: flex !important;
   align-items: center !important;
-  justify-content: space-between !important;
-  gap: 1px !important;
+  justify-content: flex-start !important;
+  gap: 2px !important;
   font-size: clamp(8px, 0.56vw, 9.5px) !important;
   font-weight: 700 !important;
   letter-spacing: -0.02em !important;
@@ -1605,7 +1673,9 @@ html[data-theme="light"] #manualplan#manualplan#manualplan .vx-mp-scroll {
   color: var(--pl-text) !important;
   line-height: 1 !important;
   white-space: nowrap !important;
-  overflow: visible !important;
+  overflow: hidden !important;
+  width: 100% !important;
+  text-align: left !important;
 }
 
 #manualplan#manualplan#manualplan .vx-mp-l6-pts i {
@@ -2499,8 +2569,9 @@ html[data-theme="light"] #manualplan#manualplan#manualplan .vx-mp-panel-foot .vx
     flex-wrap: wrap !important;
     padding-bottom: 6px !important;
   }
+  #manualplan#manualplan#manualplan .vx-mp-d-colhead,
   #manualplan#manualplan#manualplan .vx-mp-d-row {
-    grid-template-columns: minmax(90px, 1.3fr) 54px minmax(82px, 1fr) 48px minmax(64px, 0.95fr) auto !important;
+    grid-template-columns: minmax(0, 1.4fr) 62px 92px 56px minmax(0, 0.9fr) 74px !important;
   }
   #manualplan#manualplan#manualplan .vx-mp-pw-chartbody {
     grid-template-columns: minmax(0, 1fr) !important;
@@ -2508,6 +2579,13 @@ html[data-theme="light"] #manualplan#manualplan#manualplan .vx-mp-panel-foot .vx
 }
 
 @media (max-width: 640px) {
+  #manualplan#manualplan#manualplan .vx-mp-scroll:has(.vx-mp-d-colhead) {
+    overflow-x: auto !important;
+  }
+  #manualplan#manualplan#manualplan .vx-mp-d-colhead,
+  #manualplan#manualplan#manualplan .vx-mp-d-list {
+    min-width: 470px !important;
+  }
   #manualplan#manualplan#manualplan .vx-mp-pw-split,
   #manualplan#manualplan#manualplan .vx-mp-av-split {
     grid-template-columns: minmax(0, 1fr) !important;

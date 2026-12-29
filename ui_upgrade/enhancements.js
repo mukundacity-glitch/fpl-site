@@ -5693,7 +5693,20 @@
           `;
         }).join('') || `<div class="vx-mp-empty">No matching players. Try clearing search or resetting filters.</div>`;
 
-        bodyHtml = `<div class="vx-mp-scroll" tabindex="0" aria-label="Discover players list"><div class="vx-mp-d-list">${cardsHtml}</div></div>`;
+        const fxHeadLabel = gws3.length === 1 ? `GW${gws3[0]}` : (gws3.length ? `GW${gws3[0]}–${gws3[gws3.length - 1]}` : 'Fixtures');
+        const xpHeadLabel = ui.xpMode === 'avg5' ? '5GW xP' : `GW${w.gw} xP`;
+        const discoverHeadHtml = shown.length ? `
+          <div class="vx-mp-d-colhead" aria-hidden="true">
+            <span>Player</span>
+            <span>Price</span>
+            <span>${vxEsc(fxHeadLabel)}</span>
+            <span>${vxEsc(xpHeadLabel)}</span>
+            <span>Last 6</span>
+            <span>Action</span>
+          </div>
+        ` : '';
+
+        bodyHtml = `<div class="vx-mp-scroll" tabindex="0" aria-label="Discover players list">${discoverHeadHtml}<div class="vx-mp-d-list">${cardsHtml}</div></div>`;
         footerCountText = `${filtered.length} players · Page ${currentPage + 1} of ${totalPages}`;
         footerMidBtn = `<button type="button" class="vx-mp-foot-link" data-vx-mp-nav="prices" title="Go to Prices page">Injuries</button>`;
       } else if (ui.activeTab === 'prices') {
