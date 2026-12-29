@@ -107,6 +107,9 @@ UI_FIX_BB_ENABLED = True
 # Fast-revert toggle for "Task GG2" (Optimize tab FT unification, incomplete-history estimation, and manual FT override).
 # Set to False ("revert gg2") to revert Task GG2 Optimize UI enhancements cleanly.
 UI_GG2_ENABLED = True
+# Fast-revert toggle for "FIX 100" (ui_upgrade/fix-100-share.css + gated hooks in graphic_share.py — Home & Plan share + Home mobile order only).
+# Set to False ("REVERT 100") to revert instantly back to exact prior condition.
+UI_FIX_100_ENABLED = True
 
 def _yt_feed_five(xml, cid):
     """Keep the five newest unique uploads from the configured channel."""
@@ -903,6 +906,8 @@ function insXp(p,n){return horizonXP(p,n)}
         + ('<link rel="stylesheet" href="/fix-bb-optimize.css?v=3">' if UI_FIX_BB_ENABLED else '')
         + f'<script>window.VX_UI_FIX_BB={"true" if UI_FIX_BB_ENABLED else "false"};</script>'
         + f'<script>window.VX_UI_GG2={"true" if UI_GG2_ENABLED else "false"};</script>'
+        + ('<link rel="stylesheet" href="/fix-100-share.css?v=1">' if UI_FIX_100_ENABLED else '')
+        + f'<script>window.VX_UI_FIX_100={"true" if UI_FIX_100_ENABLED else "false"};</script>'
         + '<script src="/enhancements.js?v=41" defer></script>'
         '<script src="/optimize_tab.js?v=13" defer></script>'
         + ('<script src="/test-bb-rank.js?v=3" defer></script>' if UI_TEST_BB_ENABLED else '')
@@ -1182,6 +1187,7 @@ def app(environ, start_response):
             "/test-bb-rank.css": ("test-bb-rank.css", "text/css; charset=utf-8", "no-cache"),
             "/fix-c-prices.css": ("fix-c-prices.css", "text/css; charset=utf-8", "no-cache"),
             "/fix-bb-optimize.css": ("fix-bb-optimize.css", "text/css; charset=utf-8", "no-cache"),
+            "/fix-100-share.css": ("fix-100-share.css", "text/css; charset=utf-8", "no-cache"),
             "/enhancements.js": ("enhancements.js", "application/javascript; charset=utf-8", "no-cache"),
             "/optimize_tab.js": ("optimize_tab.js", "application/javascript; charset=utf-8", "no-cache"),
             "/test-bb-rank.js": ("test-bb-rank.js", "application/javascript; charset=utf-8", "no-cache"),

@@ -153,6 +153,8 @@ const android=/Android/i.test(navigator.userAgent);
 let renderQueue=Promise.resolve();
 let retrySectionNode=null, retryPageNode=null, retryTrigger=null, shareScope='page';
 let captionOptions=[], captionIdx=0;
+function isFix100(){return Boolean(window.VX_UI_FIX_100);}
+function isStrict277(){return shareScope==='homePitch'||(isFix100()&&shareScope==='planShare');}
 
 function normalizeText(s){return String(s||'').replace(/\s+/g,' ').trim()}
 function activeGwNum(){
@@ -198,7 +200,7 @@ function pageNodeOf(node){
 }
 function activeCaptureNode(){
   const pg=retryPageNode&&retryPageNode.isConnected?retryPageNode:document.querySelector('main.shell > .page.active');
-  if((shareScope==='section'||shareScope==='homePitch')&&retrySectionNode&&retrySectionNode.isConnected)return retrySectionNode;
+  if((shareScope==='section'||shareScope==='homePitch'||shareScope==='planShare')&&retrySectionNode&&retrySectionNode.isConnected)return retrySectionNode;
   return pg||retrySectionNode;
 }
 function getPlanShareCtx(){
@@ -485,10 +487,44 @@ function homePitchCaptionsOf(node){
   }
   return out;
 }
+function planShareCaptionsOf(){
+  const c=getPlanShareCtx();
+  const gw=c?.gw||activeGwNum()||'';
+  const tags='#FPL #FPLCommunity '+(gw?'#GW'+gw:'#FPLVortex');
+  const chipNames={WC:'Wildcard',FH:'Free Hit',BB:'Bench Boost',TC:'Triple Captain'};
+  const chipTxt=c?.chip?(chipNames[c.chip]||c.chip):'';
+  const meta=[];
+  if(c?.transfers!=null&&c?.ft!=null)meta.push(c.transfers+'/'+c.ft+' FT');
+  if(c?.hits)meta.push('−'+(4*c.hits)+' hit');
+  if(c?.bank)meta.push(c.bank+' ITB');
+  if(c?.xp)meta.push(c.xp+' GW xP');
+  const statLead=(gw?'GW'+gw:'Next GW')+(chipTxt?' '+chipTxt:'')+' draft locked'+(meta.length?': '+meta.join(', '):'')+'.';
+  const moveStr=c?.moves?.length?(' Transfers: '+c.moves.join(', ')+'.'):'';
+  const capBit=c?.capName?(' Armband on '+c.capName+(c.capFx?' vs '+c.capFx:'')+(c.capXp?' ('+c.capXp+' xP)':'')+'.'):'';
+  const viceBit=c?.viceName?(' VC: '+c.viceName+'.'):'';
+  const benchBit=c?.topBenchName?(' First bench call: '+c.topBenchName+(c.topBenchXp?' ('+c.topBenchXp+' xP)':'')+'.'):'';
+  const hooks=[
+    'GW'+(gw||'')+' masterplan is locked in. ♟️',
+    'Deadline prep dialed for GW'+(gw||'')+'. 🔥',
+    'Rate this GW'+(gw||'')+' draft before lock. ⚽'
+  ];
+  const closings=[
+    'Trust the data, back your call and climb. 👊',
+    'Smart move now or hold the transfer? Drop yours. 💪',
+    'One sharp call separates the green arrows. 🚀'
+  ];
+  const bodies=[
+    statLead+moveStr+capBit,
+    statLead+capBit+viceBit+benchBit,
+    statLead+' Squad structure built for fixtures and upside.'+moveStr
+  ];
+  return bodies.map((b,i)=>fitCaption277to280(hooks[i%hooks.length],b,closings[i%closings.length],tags));
+}
 function eliteCaptionsOf(node,title){
   const isPlan=node.matches('#manualplan,#manualplan .mp-pitch')||Boolean(node.closest('#manualplan'));
   const isHome=node.matches('#pitch,#pitch .homeSquad')||Boolean(node.closest('#pitch'));
   if(isPlan){
+    if(isFix100())return planShareCaptionsOf();
     const c=getPlanShareCtx();
     const gw=c?.gw||activeGwNum()||'';
     const chipNames={WC:'Wildcard',FH:'Free Hit',BB:'Bench Boost',TC:'Triple Captain'};
@@ -549,29 +585,47 @@ function titleOf(node){
 }
 function ensureTopShareBtn(){
   const bar=document.querySelector('header.top .topActions');
-  if(!bar||bar.querySelector('#vxTopShareBtn'))return;
-  const b=document.createElement('button');
-  b.type='button';b.id='vxTopShareBtn';b.title='Share full-page image to social media';
-  b.setAttribute('aria-label','Share full page image');
-  b.innerHTML=icon;
-  b.addEventListener('click',e=>{
-    e.preventDefault();e.stopPropagation();
-    const pg=document.querySelector('main.shell > .page.active');
-    if(!pg)return;
-    if(pg.id==='pitch'){
-      const sq=pg.querySelector('.homeSquad')||pg;
-      openShare(sq,b,false,'homePitch');
-      return;
+  if(!bar)return;
+  let b=bar.querySelector('#vxTopShareBtn');
+  if(!b){
+    b=document.createElement('button');
+    b.type='button';b.id='vxTopShareBtn';b.title='Share full-page image to social media';
+    b.setAttribute('aria-label','Share full page image');
+    b.innerHTML=icon;
+    b.addEventListener('click',e=>{
+      e.preventDefault();e.stopPropagation();
+      const pg=document.querySelector('main.shell > .page.active');
+      if(!pg)return;
+      if(pg.id==='pitch'){
+        const sq=pg.querySelector('.homeSquad')||pg;
+        openShare(sq,b,false,'homePitch');
+        return;
+      }
+      if(isFix100()&&pg.id==='manualplan'){
+        const mp=pg.querySelector('.mp-pitch')||pg;
+        openShare(mp,b,false,'planShare');
+        return;
+      }
+      openShare(pg,b,false,'page');
+    });
+  }
+  if(isFix100()){
+    const themeSw=bar.querySelector('#themeSw');
+    if(themeSw){
+      if(b.nextElementSibling!==themeSw)bar.insertBefore(b,themeSw);
+    }else if(b.parentElement!==bar){
+      bar.prepend(b);
     }
-    openShare(pg,b,false,'page');
-  });
-  bar.prepend(b);
+  }else if(b.parentElement!==bar){
+    bar.prepend(b);
+  }
 }
 function attach(){
   rafPending=false;
   ensureTopShareBtn();
   for(const node of document.querySelectorAll(selector)){
     if(node.closest('#vxShareDialog,#vxShareStage'))continue;
+    if(isFix100()&&node.closest('#pitch'))continue;
     if(node.matches('.vx-scroll,.mp-tablewrap')&&node.parentElement?.closest('.card,.mp-fixturepanel'))continue;
     if(!node.querySelector('table,canvas,svg,.pitchWrap,.mp-field,.pCard,.mp-chart,.vxProfileKpis,.mp-transferbar,.dbRow,.homeVideoGrid,.vxForecastChart,.mp-statrow,.mp-pointsummary,.vxProfileFixtureTable,.mp-proftabs,.vxHomeTable,.lvRow')&&!node.matches('.homeSquad,.homeMatrix,.tpPitch,.mp-pitch'))continue;
     const home=node.matches('#pitch .homeSquad');
@@ -598,7 +652,7 @@ function attach(){
     if(home&&node.dataset.vxDashWeek==='other'&&!pitch)continue;
     const head=home?(node.dataset.vxDashWeek==='other'?node.querySelector('#vxDashOther .sectionHead'):node.querySelector(':scope > .pitchHead')):node.querySelector('.vxDashPanelHead .vxDashPanelTools,.sectionHead,.hpHead,.mp-sectionbar,.tp90Head,h4,h3');
     const button=document.createElement('button');button.type='button';button.className='vxShareButton';button.innerHTML=icon;button.title='Share full page image';button.setAttribute('aria-label','Share '+titleOf(node)+' image');
-    button.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();openShare(node,button,false,home?'homePitch':'page')});
+    button.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();openShare(node,button,false,home?'homePitch':(plan&&isFix100()?'planShare':'page'))});
     if((home||plan)&&mount&&pitch){
       button.classList.add('vxPitchShare');
       if((homeActions&&mount===homeActions)||(planSlot&&mount===planSlot))mount.append(button);
@@ -795,22 +849,103 @@ function cloneHomePitchOnly(node,light){
   wrap.append(sqWrap);
   return wrap;
 }
+function buildFix100Header(headingText){
+  const bar=document.createElement('div');
+  bar.className='vxFix100Bar';
+  const logoWrap=document.createElement('div');
+  logoWrap.className='vxFix100LogoWrap';
+  const logo=document.createElement('img');
+  logo.src='/logo.png';
+  logo.alt='FPL VORTEX';
+  logoWrap.append(logo);
+  const h=document.createElement('h1');
+  h.className='vxFix100Heading';
+  h.textContent=headingText;
+  bar.append(logoWrap,h);
+  return bar;
+}
+function unwrapLightClone(el,origId){
+  if(el&&el.getAttribute&&el.getAttribute('data-vx-orig-id')===origId&&el.firstElementChild)return el.firstElementChild;
+  return el;
+}
+function cloneFix100Home(node){
+  const pitchRoot=node.closest('#pitch')||document.getElementById('pitch');
+  const squad=node.matches?.('.homeSquad')?node:pitchRoot?.querySelector('.homeSquad');
+  const other=squad?.dataset?.vxDashWeek==='other';
+  const liveContainer=other?squad?.querySelector('#vxDashOther'):squad;
+  const grid=document.createElement('div');
+  grid.className='vxFix100HomeGrid';
+  const leftCol=document.createElement('div');
+  leftCol.className='vxFix100LeftCol';
+  const liveTop=pitchRoot?.querySelector('.vxStudioLeft > .vxHomeTop')||pitchRoot?.querySelector('.vxHomeTop');
+  if(liveTop){
+    const clonedTop=unwrapLightClone(lightClone(liveTop,true),'pitch');
+    leftCol.append(clonedTop);
+  }
+  const rightCol=document.createElement('div');
+  rightCol.className='vxFix100RightCol';
+  const sqWrap=document.createElement('section');
+  sqWrap.className='homeSquad';
+  sqWrap.setAttribute('data-home-view','pitch');
+  const livePitch=liveContainer?.querySelector(':scope > .pitchWrap')||liveContainer?.querySelector('.pitchWrap');
+  const liveBench=liveContainer?.querySelector(':scope > .benchBox')||liveContainer?.querySelector('.benchBox');
+  if(livePitch)sqWrap.append(unwrapLightClone(lightClone(livePitch,true),'pitch'));
+  if(liveBench)sqWrap.append(unwrapLightClone(lightClone(liveBench,true),'pitch'));
+  rightCol.append(sqWrap);
+  grid.append(leftCol,rightCol);
+  return grid;
+}
+function cloneFix100Plan(node){
+  const planRoot=node.closest('#manualplan')||document.getElementById('manualplan');
+  const wrap=document.createElement('div');
+  wrap.className='vxFix100PlanBody';
+  const kpis=planRoot?.querySelector('.mp-kpis');
+  if(kpis){
+    wrap.append(unwrapLightClone(lightClone(kpis,true),'manualplan'));
+  }
+  const pitch=node.matches?.('.mp-pitch')?node:planRoot?.querySelector('.mp-pitch');
+  if(pitch){
+    wrap.append(unwrapLightClone(lightClone(pitch,true),'manualplan'));
+  }
+  return wrap;
+}
 function makeStage(node,title,mode){
   const stage=document.createElement('div');stage.id='vxShareStage';stage.setAttribute('aria-hidden','true');
-  const light=document.documentElement.dataset.theme==='light'||(!document.documentElement.dataset.theme&&window.matchMedia?.('(prefers-color-scheme: light)').matches);
+  const fix100Home=isFix100()&&mode==='homePitch';
+  const fix100Plan=isFix100()&&mode==='planShare';
+  const light=(fix100Home||fix100Plan)?true:(document.documentElement.dataset.theme==='light'||(!document.documentElement.dataset.theme&&window.matchMedia?.('(prefers-color-scheme: light)').matches));
   const homePitchMode=mode==='homePitch';
-  const fullPage=!homePitchMode&&node.matches('.page');
-  const pitchOnly=homePitchMode||node.matches('#pitch .homeSquad,#manualplan .mp-pitch,#planner .tpPitch');
+  const fullPage=!homePitchMode&&!fix100Plan&&node.matches('.page');
+  const pitchOnly=homePitchMode||fix100Plan||node.matches('#pitch .homeSquad,#manualplan .mp-pitch,#planner .tpPitch');
   const rectW=Math.ceil(node.getBoundingClientRect().width||innerWidth||1200);
-  const compact=!homePitchMode&&pitchOnly&&rectW<560;
-  const pad=homePitchMode?14:compact?10:18;
-  const stageBg=light?'#EEF1FA':'#0B101D';
+  const compact=!homePitchMode&&!fix100Plan&&pitchOnly&&rectW<560;
+  const pad=(fix100Home||fix100Plan)?22:homePitchMode?14:compact?10:18;
+  const stageBg=(fix100Home||fix100Plan)?'#F4F6FC':(light?'#EEF1FA':'#0B101D');
   const stageFg=light?'#0F1B3D':'#F8FAFC';
   const ruleCol=light?'rgba(15,27,61,0.14)':'rgba(255,255,255,0.12)';
   const brandCol=light?'#1E2FD6':'#38BDF8';
   const subCol=light?'#475579':'#CBD5E1';
   const footCols=light?['#B51445','#1E2FD6','#0369A1','#0F1B3D']:['#ff7b85','#a6adff','#61d9f1','#d8dee9'];
-  copyRootTokens(stage);
+  if(!(fix100Home||fix100Plan))copyRootTokens(stage);
+  if(fix100Home){
+    stage.className='vxFix100Home';
+    stage.setAttribute('data-theme','light');
+    stage.style.cssText='position:absolute;left:-100000px;top:0;width:1180px;box-sizing:border-box;background:#F4F6FC;color:#0F1B3D;padding:20px 22px;overflow:visible;pointer-events:none;border-radius:18px';
+    stage.append(buildFix100Header('SQUAD & MATCHDAY'),cloneFix100Home(node));
+    document.body.append(stage);
+    return {stage,light:true,pitchOnly:false,fullPage:false,pad:22,stageBg:'#F4F6FC',homePitchMode:true,fixedW:1180,forceLight:true};
+  }
+  if(fix100Plan){
+    stage.className='vxFix100Plan';
+    stage.setAttribute('data-theme','light');
+    const c=getPlanShareCtx();
+    const gw=c?.gw||activeGwNum()||'';
+    const heading=gw?('PLAN · GW'+gw):'PLAN';
+    stage.style.cssText='position:absolute;left:-100000px;top:0;width:960px;box-sizing:border-box;background:#F4F6FC;color:#0F1B3D;padding:20px 22px;overflow:visible;pointer-events:none;border-radius:18px';
+    stage.append(buildFix100Header(heading),cloneFix100Plan(node));
+    document.body.append(stage);
+    return {stage,light:true,pitchOnly:false,fullPage:false,pad:22,stageBg:'#F4F6FC',homePitchMode:false,fixedW:960,forceLight:true};
+  }
   if(homePitchMode){
     stage.className='vxHomePitchOnly';
     const ctx=getHomeShareCtx(node);
@@ -834,7 +969,7 @@ function makeStage(node,title,mode){
     const content=cloneHomePitchOnly(node,light);
     stage.append(header,content);
     document.body.append(stage);
-    return {stage,light,pitchOnly:true,fullPage:false,pad,stageBg,homePitchMode:true};
+    return {stage,light,pitchOnly:true,fullPage:false,pad,stageBg,homePitchMode:true,fixedW:0,forceLight:false};
   }
   const initW=pitchOnly?Math.max(360,Math.min(860,rectW+pad*2)):Math.max(1080,Math.min(1600,rectW+pad*2));
   stage.style.cssText+=';position:absolute;left:-100000px;top:0;width:'+initW+'px;box-sizing:border-box;background:'+stageBg+';color:'+stageFg+';padding:'+pad+'px;overflow:visible;pointer-events:none;border-radius:12px';
@@ -845,7 +980,7 @@ function makeStage(node,title,mode){
   const foot=document.createElement('div');foot.style.cssText='margin-top:'+(compact?8:12)+'px;border-top:1px solid '+ruleCol+';padding-top:'+(compact?7:10)+'px;display:grid;grid-template-columns:repeat('+(initW<560?2:4)+',minmax(0,1fr));gap:'+(initW<560?'5px 8px':'8px')+';font-size:'+(initW<560?11:12)+'px;font-weight:700;color:'+subCol+';text-align:center;overflow-wrap:anywhere';
   handles.forEach((h,i)=>{let el=document.createElement('span');el.textContent=h;el.style.color=footCols[i];foot.append(el)});
   stage.append(header,content,foot);document.body.append(stage);
-  return {stage,light,pitchOnly,fullPage,pad,stageBg,homePitchMode:false};
+  return {stage,light,pitchOnly,fullPage,pad,stageBg,homePitchMode:false,fixedW:0,forceLight:false};
 }
 function measureStageLayout(stage,pad,pitchOnly,rectW){
   stageToggleIds(stage,true);
@@ -880,15 +1015,26 @@ function enqueuePNG(node,title,mode){
 }
 async function createPNG(node,title,mode){
   const rectW=Math.ceil(node.getBoundingClientRect().width||innerWidth||1200);
-  const {stage,light,pitchOnly,pad,stageBg,homePitchMode}=makeStage(node,title,mode);
+  const {stage,light,pitchOnly,pad,stageBg,homePitchMode,fixedW,forceLight}=makeStage(node,title,mode);
   try{
     const render=await loadRenderer();
     const images=[...stage.querySelectorAll('img')],cache=new Map();
     const results=new Array(images.length);let next=0;await Promise.all(Array.from({length:Math.min(8,images.length)},async()=>{while(next<images.length){let i=next++;results[i]=await embedImage(images[i],cache)}}));
     if(!results[0])throw Error('VORTEX logo could not load; retry export.');
-    const {width,height,hasWideTable}=measureStageLayout(stage,pad,pitchOnly,rectW);
+    let width,height,hasWideTable=false;
+    if(fixedW>0){
+      stageToggleIds(stage,true);
+      try{
+        stage.style.width=fixedW+'px';
+        void stage.offsetHeight;
+        width=fixedW;
+        height=Math.ceil(Math.max(stage.scrollHeight,stage.getBoundingClientRect().height));
+      }finally{stageToggleIds(stage,false);}
+    }else{
+      ({width,height,hasWideTable}=measureStageLayout(stage,pad,pitchOnly,rectW));
+    }
     const maxDim=Math.max(1,width,height);
-    const scale=Math.max(0.55,Math.min(1.6,Math.sqrt(7500000/(Math.max(1,width)*Math.max(1,height))),3800/maxDim));
+    const scale=Math.max(0.55,Math.min(forceLight?2:1.6,Math.sqrt(7500000/(Math.max(1,width)*Math.max(1,height))),3800/maxDim));
     const options={
       scale,
       backgroundColor:stageBg,
@@ -905,6 +1051,7 @@ async function createPNG(node,title,mode){
       windowWidth:Math.max(innerWidth,width,hasWideTable?1240:0),
       windowHeight:Math.max(innerHeight,height),
       onclone:(doc)=>{
+        if(forceLight)doc.documentElement.setAttribute('data-theme','light');
         doc.documentElement.style.filter='none';
         doc.body.style.cssText+=';padding:0!important;margin:0!important;background:'+stageBg+'!important;';
         doc.querySelectorAll('body > :not(#vxShareStage)').forEach(el=>{
@@ -944,12 +1091,12 @@ function release(){if(url)URL.revokeObjectURL(url);url=null;file=null;compatible
 function buildDialog(){
   if(dialog?.isConnected)return dialog;
   dialog=document.createElement('dialog');dialog.id='vxShareDialog';dialog.setAttribute('aria-labelledby','vxShareTitle');
-  dialog.innerHTML='<button class="vxShareClose" type="button" aria-label="Close">×</button><h3 id="vxShareTitle">Share Full Page</h3><div class="vxShareScopeRow"><span role="status" id="vxShareStatus" style="margin:0;font-size:12.5px;color:#a7bacb"></span><div class="vxShareScopeSeg" id="vxShareScopeSeg" hidden><button type="button" data-scope="page" class="is-on">Full Page</button><button type="button" data-scope="section">Section</button></div></div><img id="vxSharePreview" alt="Full page PNG preview" hidden><div class="vxShareCapHead"><label for="vxShareCaption">Post caption (max 280 chars · 3 hashtags)</label><span id="vxShareMeta" class="vxShareMeta"></span><button type="button" class="vxShareNextQ" data-action="nextq" hidden>↻ New idea</button></div><textarea id="vxShareCaption" rows="4" maxlength="280"></textarea><div class="vxShareActions"><button type="button" class="vxShareNative" data-action="native">↗ Post Now (Image + Text)</button><button type="button" class="vxShareDownload" data-action="download">↓ Download PNG</button></div><div class="vxShareSocial"><a class="vxShareSocLink is-x" data-social="x" target="_blank" rel="noopener noreferrer" href="#">X / Twitter</a><a class="vxShareSocLink is-wa" data-social="whatsapp" target="_blank" rel="noopener noreferrer" href="#">WhatsApp</a><a class="vxShareSocLink is-tg" data-social="telegram" target="_blank" rel="noopener noreferrer" href="#">Telegram</a><a class="vxShareSocLink is-rd" data-social="reddit" target="_blank" rel="noopener noreferrer" href="#">Reddit</a><a class="vxShareSocLink is-fb" data-social="facebook" target="_blank" rel="noopener noreferrer" href="#">Facebook</a><a class="vxShareSocLink is-li" data-social="linkedin" target="_blank" rel="noopener noreferrer" href="#">LinkedIn</a></div><div class="vxShareSubBtns"><button type="button" data-action="copy">Copy caption &amp; image</button><button type="button" data-action="compatible">Share JPEG</button><button type="button" data-action="retry">Regenerate PNG</button><button type="button" data-action="close">Done</button></div><p>Tap Post Now for direct OS sharing, or pick any social platform to auto-copy your full-page image &amp; 280-char post with 3 hashtags and open the composer.</p>';
+  dialog.innerHTML='<button class="vxShareClose" type="button" aria-label="Close">×</button><h3 id="vxShareTitle">Share Full Page</h3><div class="vxShareScopeRow"><span role="status" id="vxShareStatus" style="margin:0;font-size:12.5px;color:#a7bacb"></span><div class="vxShareScopeSeg" id="vxShareScopeSeg" hidden><button type="button" data-scope="page" class="is-on">Full Page</button><button type="button" data-scope="section">Section</button></div></div><img id="vxSharePreview" alt="Full page PNG preview" hidden><div class="vxShareCapHead"><label for="vxShareCaption">Post caption (max 280 chars · 3 hashtags)</label><span id="vxShareMeta" class="vxShareMeta"></span><button type="button" class="vxShareNextQ" data-action="nextq" hidden>↻ New idea</button></div><textarea id="vxShareCaption" rows="4" maxlength="280"></textarea><div class="vxShareActions"><button type="button" class="vxShareNative" data-action="native">↗ Post Now (Image + Text)</button><button type="button" class="vxShareDownload" data-action="download">↓ Download PNG</button></div><div class="vxShareSocial"><a class="vxShareSocLink is-x" data-social="x" target="_blank" rel="noopener noreferrer" href="#">X / Twitter</a><a class="vxShareSocLink is-ms" data-social="messenger" target="_blank" rel="noopener noreferrer" href="#">Messenger</a><a class="vxShareSocLink is-wa" data-social="whatsapp" target="_blank" rel="noopener noreferrer" href="#">WhatsApp</a><a class="vxShareSocLink is-tg" data-social="telegram" target="_blank" rel="noopener noreferrer" href="#">Telegram</a><a class="vxShareSocLink is-rd" data-social="reddit" target="_blank" rel="noopener noreferrer" href="#">Reddit</a><a class="vxShareSocLink is-fb" data-social="facebook" target="_blank" rel="noopener noreferrer" href="#">Facebook</a><a class="vxShareSocLink is-li" data-social="linkedin" target="_blank" rel="noopener noreferrer" href="#">LinkedIn</a></div><div class="vxShareSubBtns"><button type="button" data-action="copy">Copy caption &amp; image</button><button type="button" data-action="compatible">Share JPEG</button><button type="button" data-action="retry">Regenerate PNG</button><button type="button" data-action="close">Done</button></div><p>Tap Post Now for direct OS sharing, or pick any social platform to auto-copy your full-page image &amp; 280-char post with 3 hashtags and open the composer.</p>';
   dialog.querySelector('.vxShareClose').onclick=()=>dialog.close();
   const capEl=dialog.querySelector('#vxShareCaption');
   capEl.addEventListener('input',e=>{caption=e.target.value;syncMetaAndLinks();});
   capEl.addEventListener('blur',()=>{
-    if(shareScope==='homePitch'){caption=capEl.value.slice(0,280);capEl.value=caption;syncMetaAndLinks();return;}
+    if(isStrict277()){caption=capEl.value.slice(0,280);capEl.value=caption;syncMetaAndLinks();return;}
     caption=enforceSocialCaption(capEl.value);capEl.value=caption;syncMetaAndLinks();
   });
   dialog.addEventListener('close',()=>{if(!dialog.open){token++;release();}});
@@ -962,29 +1109,29 @@ function buildDialog(){
   }));
   dialog.querySelectorAll('[data-social]').forEach(a=>a.addEventListener('click',async()=>{
     const rawCap=dialog.querySelector('#vxShareCaption').value||caption;
-    caption=shareScope==='homePitch'?rawCap.slice(0,280):enforceSocialCaption(rawCap);
+    caption=isStrict277()?rawCap.slice(0,280):enforceSocialCaption(rawCap);
     dialog.querySelector('#vxShareCaption').value=caption;
     syncMetaAndLinks();
     const imgCopied=await copyImageAndText(caption);
     if(!imgCopied)download();
-    const labels={x:'X',whatsapp:'WhatsApp',telegram:'Telegram',reddit:'Reddit',facebook:'Facebook',linkedin:'LinkedIn'};
+    const labels={x:'X',messenger:'Messenger',whatsapp:'WhatsApp',telegram:'Telegram',reddit:'Reddit',facebook:'Facebook',linkedin:'LinkedIn'};
     const nm=labels[a.dataset.social]||'your social app';
-    dialog.querySelector('#vxShareStatus').textContent=imgCopied?('Image + '+caption.length+'-char caption copied — paste into '+nm+'!'):('Pitch PNG downloaded & caption copied — attach in '+nm+'!');
+    dialog.querySelector('#vxShareStatus').textContent=imgCopied?('Image + '+caption.length+'-char caption copied — paste into '+nm+'!'):('PNG downloaded & caption copied — attach in '+nm+'!');
   }));
   document.body.append(dialog);return dialog;
 }
 function syncMetaAndLinks(){
   if(!dialog?.isConnected)return;
   const meta=dialog.querySelector('#vxShareMeta');
-  const isHp=shareScope==='homePitch';
-  const norm=isHp?String(caption||'').slice(0,280):enforceSocialCaption(caption);
+  const isStrict=isStrict277();
+  const norm=isStrict?String(caption||'').slice(0,280):enforceSocialCaption(caption);
   const tagCount=(caption.match(/#[\p{L}\p{N}_]+/gu)||[]).length;
   if(meta){
-    if(isHp){
+    if(isStrict){
       const inRange=caption.length>=277&&caption.length<=280;
       meta.textContent=caption.length+' / 280'+(inRange?' ✓':' (target 277–280)')+' · '+tagCount+' hashtag'+(tagCount===1?'':'s');
       meta.classList.toggle('is-ok',inRange);
-      meta.classList.toggle('is-over',!inRange);
+      meta.classList.toggle('is-over',!inRange||tagCount!==3);
     }else{
       meta.textContent=caption.length+' / 280 · '+tagCount+' hashtag'+(tagCount===1?'':'s');
       meta.classList.remove('is-ok');
@@ -994,8 +1141,10 @@ function syncMetaAndLinks(){
   const encoded=encodeURIComponent(norm);
   const titleLine=encodeURIComponent((norm.split('\n')[0]||'FPL VORTEX').slice(0,120));
   const shareUrl=encodeURIComponent(location.href);
+  const mobile=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
   const links={
     x:'https://x.com/intent/post?text='+encoded,
+    messenger:mobile?('fb-messenger://share/?link='+shareUrl):'https://www.messenger.com/',
     whatsapp:'https://wa.me/?text='+encoded,
     telegram:'https://t.me/share/url?url='+shareUrl+'&text='+encoded,
     reddit:'https://www.reddit.com/submit?title='+titleLine+'&text='+encoded,
@@ -1030,7 +1179,7 @@ async function nativeShareNow(current=preferredFile(file,compatibleFile),text=ca
   if(sharing||!nativeSupported(current))return false;
   const currentToken=token;sharing=true;
   try{
-    await navigator.share({files:[current],title:'FPL VORTEX',text:shareScope==='homePitch'?String(text||'').slice(0,280):enforceSocialCaption(text)});
+    await navigator.share({files:[current],title:'FPL VORTEX',text:isStrict277()?String(text||'').slice(0,280):enforceSocialCaption(text)});
     if(currentToken===token&&dialog?.open)dialog.close();return true;
   }catch(e){
     if(currentToken!==token)return true;
@@ -1047,7 +1196,7 @@ async function shareAction(action){
     if(captionOptions.length>1){
       captionIdx=(captionIdx+1)%captionOptions.length;
       const nextCap=captionOptions[captionIdx];
-      caption=shareScope==='homePitch'?nextCap:enforceSocialCaption(nextCap);
+      caption=isStrict277()?nextCap:enforceSocialCaption(nextCap);
       dialog.querySelector('#vxShareCaption').value=caption;
       syncMetaAndLinks();
       dialog.querySelector('#vxShareStatus').textContent='Post caption '+(captionIdx+1)+' of '+captionOptions.length+' ('+caption.length+' chars) loaded.';
@@ -1056,7 +1205,7 @@ async function shareAction(action){
   }
   const field=dialog.querySelector('#vxShareCaption');
   const rawVal=field.value||caption;
-  caption=shareScope==='homePitch'?rawVal.slice(0,280):enforceSocialCaption(rawVal);
+  caption=isStrict277()?rawVal.slice(0,280):enforceSocialCaption(rawVal);
   field.value=caption;
   syncMetaAndLinks();
   if(action==='copy'){
@@ -1081,36 +1230,39 @@ async function renderCurrentScope(){
   if(!dialog)return;
   const node=activeCaptureNode();if(!node)return;
   const isHp=shareScope==='homePitch';
-  const title=isHp?'MY PITCH':titleOf(node);
-  dialog.dataset.vxHomePitch=isHp?'1':'0';
+  const isPs=isFix100()&&shareScope==='planShare';
+  const isStrict=isHp||isPs;
+  const title=isHp?(isFix100()?'SQUAD & MATCHDAY':'MY PITCH'):isPs?('PLAN · GW'+(getPlanShareCtx()?.gw||activeGwNum()||'')):titleOf(node);
+  dialog.dataset.vxHomePitch=isStrict?'1':'0';
+  dialog.classList.toggle('vxFix100Dialog',isFix100()&&isStrict);
   const seg=dialog.querySelector('#vxShareScopeSeg');
   if(seg){
-    const canToggle=!isHp&&Boolean(retrySectionNode&&retryPageNode&&retrySectionNode!==retryPageNode);
+    const canToggle=!isStrict&&Boolean(retrySectionNode&&retryPageNode&&retrySectionNode!==retryPageNode);
     seg.hidden=!canToggle;
     seg.querySelectorAll('[data-scope]').forEach(b=>b.classList.toggle('is-on',b.dataset.scope===shareScope));
   }
-  captionOptions=isHp?homePitchCaptionsOf(node):eliteCaptionsOf(node,title);captionIdx=0;
+  captionOptions=isHp?homePitchCaptionsOf(node):isPs?planShareCaptionsOf():eliteCaptionsOf(node,title);captionIdx=0;
   release();
   const id=++token;
-  caption=isHp?(captionOptions[0]||''):enforceSocialCaption(captionOptions[0]||'');
+  caption=isStrict?(captionOptions[0]||''):enforceSocialCaption(captionOptions[0]||'');
   dialog.querySelector('#vxShareCaption').value=caption;
   syncMetaAndLinks();
   const nextBtn=dialog.querySelector('[data-action=nextq]');if(nextBtn)nextBtn.hidden=captionOptions.length<2;
   const capLabel=dialog.querySelector('label[for="vxShareCaption"]');
-  if(capLabel)capLabel.textContent=isHp?'Post caption (277–280 chars)':'Post caption (max 280 chars · 3 hashtags)';
-  dialog.querySelector('#vxShareTitle').textContent=isHp?'Share My Pitch':(shareScope==='page'?'Share Full Page · '+title:title);
+  if(capLabel)capLabel.textContent=isStrict?'Post caption (277–280 chars · 3 hashtags)':'Post caption (max 280 chars · 3 hashtags)';
+  dialog.querySelector('#vxShareTitle').textContent=isHp?(isFix100()?'Share Squad & Matchday':'Share My Pitch'):isPs?('Share '+title):(shareScope==='page'?'Share Full Page · '+title:title);
   const status=dialog.querySelector('#vxShareStatus'),preview=dialog.querySelector('#vxSharePreview');
-  status.textContent=isHp?'Capturing pitch PNG…':'Capturing full-page PNG…';preview.hidden=true;preview.removeAttribute('src');
+  status.textContent=isStrict?'Capturing light-mode PNG…':'Capturing full-page PNG…';preview.hidden=true;preview.removeAttribute('src');
   dialog.querySelectorAll('[data-action]').forEach(b=>{if(b.dataset.action!=='nextq'&&b.dataset.action!=='copy'&&b.dataset.action!=='close')b.disabled=true});
   dialog.querySelectorAll('[data-social]').forEach(a=>a.setAttribute('aria-disabled','true'));
   try{
-    const result=await enqueuePNG(node,title,isHp?'homePitch':'page');
+    const result=await enqueuePNG(node,title,isHp?'homePitch':isPs?'planShare':'page');
     if(id!==token||!dialog.open)return;
     const {blob,missing,width,height}=result;
     pngBlob=blob;
     file=fileFor(blob,title);compatibleFile=compatibleFor(result,title);url=URL.createObjectURL(blob);preview.src=url;preview.hidden=false;
     const target=preferredFile(file,compatibleFile),supported=!!target;
-    status.textContent=(isHp?'Pitch PNG ready':'Full-page PNG ready')+' ('+width+' × '+height+' px). '+(missing?missing+' image asset(s) unavailable. ':'')+'Pick X or any platform below to post.';
+    status.textContent=(isStrict?'Share PNG ready':'Full-page PNG ready')+' ('+width+' × '+height+' px). '+(missing?missing+' image asset(s) unavailable. ':'')+'Pick X, Messenger or any platform below to post.';
     dialog.querySelectorAll('[data-action]').forEach(b=>b.disabled=b.dataset.action==='native'?!supported&&!pngBlob:b.dataset.action==='compatible'?!nativeSupported(compatibleFile):false);
     dialog.querySelectorAll('[data-social]').forEach(a=>a.removeAttribute('aria-disabled'));
   }catch(e){
