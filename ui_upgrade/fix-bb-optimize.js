@@ -181,20 +181,39 @@
     const bank = Number(st.bank || 0);
     let ftStart = 1;
     try {
-      const savedFt = Number(localStorage.getItem('vortex_planner_ft_v1'));
-      if (Number.isFinite(savedFt) && savedFt >= 0 && savedFt <= 5) ftStart = savedFt;
-      else if (Number.isFinite(Number(st.home_next_ft))) ftStart = Math.max(0, Math.min(5, Number(st.home_next_ft)));
+      const savedFt = localStorage.getItem('vortex_v9_planner_ft');
+      const parsedFt = savedFt !== null && savedFt !== '' ? Number(savedFt) : NaN;
+      if (Number.isFinite(parsedFt) && parsedFt >= 0 && parsedFt <= 5) {
+        ftStart = Math.round(parsedFt);
+      } else if (Number.isFinite(Number(st.home_next_ft))) {
+        ftStart = Math.max(0, Math.min(5, Math.round(Number(st.home_next_ft))));
+      }
     } catch (_) {}
 
+    const stepFn = typeof window.tpStepFT === 'function'
+      ? window.tpStepFT
+      : ((ftB, n = 0, chip = '') => {
+          const b = Math.max(0, Math.min(5, Number.isFinite(+ftB) ? Math.round(+ftB) : 1));
+          const c = String(chip || '').trim().toLowerCase();
+          if (c === 'wc' || c === 'wildcard' || c === 'fh' || c === 'freehit') {
+            return { ftBefore: b, transfersUsed: n, hits: 0, remainingFree: b, ftAfter: b, isFreeChip: true };
+          }
+          const u = Math.max(0, Math.round(+n || 0));
+          const hits = Math.max(0, u - b);
+          const rem = Math.max(0, b - u);
+          return { ftBefore: b, transfersUsed: u, hits, remainingFree: rem, ftAfter: Math.min(5, rem + 1), isFreeChip: false };
+        });
+
     const weeks = [];
+    let rollingFt = ftStart;
     for (let wi = 0; wi < horizon; wi++) {
       const gw = Number(normPlayers[0]?.weeks?.[wi]?.gw || (startGw + wi));
       const baseXi = starters.reduce((a, p) => a + (Number(p.weeks[wi]?.xpts) || 0), 0);
       const capXp = Number(pById.get(capId)?.weeks?.[wi]?.xpts || 0);
       const benchPts = bench.reduce((a, p) => a + (Number(p.weeks[wi]?.xpts) || 0), 0);
       const score = Number((baseXi + capXp).toFixed(2));
-      const ftBef = Math.min(5, ftStart + wi);
-      const ftAft = Math.min(5, ftBef + 1);
+      const ftStep = stepFn(rollingFt, 0, '');
+      rollingFt = ftStep.ftAfter;
       weeks.push({
         wi,
         gw,
@@ -204,10 +223,10 @@
         bench_points: Number(benchPts.toFixed(2)),
         score,
         score_net: score,
-        hits: 0,
+        hits: ftStep.hits,
         bank,
-        ft_before: ftBef,
-        ft_after: ftAft,
+        ft_before: ftStep.ftBefore,
+        ft_after: ftStep.ftAfter,
         transfers: [],
         starters,
         bench,
@@ -589,7 +608,13 @@
       in: best.inP.name,
     });
     const ftBef = Math.max(0, Number(eff.ft_before ?? 1));
-    const extraHits = Math.max(0, prevTransfers.length - ftBef);
+    const ftStep = typeof window.tpStepFT === 'function'
+      ? window.tpStepFT(ftBef, prevTransfers.length, eff.active_chip || '')
+      : {
+          ftBefore: ftBef,
+          hits: Math.max(0, prevTransfers.length - ftBef),
+          ftAfter: Math.min(5, Math.max(0, ftBef - prevTransfers.length) + 1),
+        };
 
     if (!t.manual) t.manual = {};
     t.manual[key] = {
@@ -600,9 +625,9 @@
       vice_id: viceId,
       bank: best.newBank,
       transfers: prevTransfers,
-      hits: extraHits,
-      ft_before: ftBef,
-      ft_after: Math.min(5, Math.max(0, ftBef - prevTransfers.length) + 1),
+      hits: ftStep.hits,
+      ft_before: ftStep.ftBefore,
+      ft_after: ftStep.ftAfter,
       active_chip: eff.active_chip || '',
     };
     if (typeof tpSave === 'function') tpSave();

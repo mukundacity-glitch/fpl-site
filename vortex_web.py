@@ -104,6 +104,9 @@ UI_FIX_C_ENABLED = True
 # Fast-revert toggle for "Fix BB" (ui_upgrade/fix-bb-optimize.css + fix-bb-optimize.js — Optimize tab #planner only).
 # Set to False ("Revert BB") to revert Fix BB instantly without touching any other tab or file behavior.
 UI_FIX_BB_ENABLED = True
+# Fast-revert toggle for "Task GG2" (Optimize tab FT unification, incomplete-history estimation, and manual FT override).
+# Set to False ("revert gg2") to revert Task GG2 Optimize UI enhancements cleanly.
+UI_GG2_ENABLED = True
 
 def _yt_feed_five(xml, cid):
     """Keep the five newest unique uploads from the configured channel."""
@@ -896,13 +899,14 @@ function insXp(p,n){return horizonXP(p,n)}
         + f'<script>window.VX_UI_TEST_BB={"true" if UI_TEST_BB_ENABLED else "false"};</script>'
         + ('<link rel="stylesheet" href="/fix-c-prices.css?v=1">' if UI_FIX_C_ENABLED else '')
         + f'<script>window.VX_UI_FIX_C={"true" if UI_FIX_C_ENABLED else "false"};</script>'
-        + ('<link rel="stylesheet" href="/fix-bb-optimize.css?v=1">' if UI_FIX_BB_ENABLED else '')
+        + ('<link rel="stylesheet" href="/fix-bb-optimize.css?v=2">' if UI_FIX_BB_ENABLED else '')
         + f'<script>window.VX_UI_FIX_BB={"true" if UI_FIX_BB_ENABLED else "false"};</script>'
+        + f'<script>window.VX_UI_GG2={"true" if UI_GG2_ENABLED else "false"};</script>'
         + '<script src="/enhancements.js?v=41" defer></script>'
-        '<script src="/optimize_tab.js?v=11" defer></script>'
+        '<script src="/optimize_tab.js?v=12" defer></script>'
         + ('<script src="/test-bb-rank.js?v=3" defer></script>' if UI_TEST_BB_ENABLED else '')
         + ('<script src="/fix-c-prices.js?v=1" defer></script>' if UI_FIX_C_ENABLED else '')
-        + ('<script src="/fix-bb-optimize.js?v=1" defer></script>' if UI_FIX_BB_ENABLED else '')
+        + ('<script src="/fix-bb-optimize.js?v=2" defer></script>' if UI_FIX_BB_ENABLED else '')
     )
     if '</head>' in page and '/design-system.css' not in page:
         page = page.replace('</head>', ui_head + '</head>', 1)
@@ -915,46 +919,57 @@ def _web_html_bytes(local_jobs=False):
 
 
 def home_current_ft(data):
-    """Opening free transfers for the current active GW from published FPL history."""
+    """Opening free transfers for the current active GW from published FPL history (estimates if incomplete)."""
     gw = data.get("gw")
     entry = data.get("entry") or {}
     history = data.get("history") or {}
     first = entry.get("started_event")
-    if type(gw) is not int or type(first) is not int or gw < first:
+    if type(gw) is not int or not 1 <= gw <= 38:
         return None
-    if gw == first:
-        return 1
-    rows = list(history.get("current") or [])
-    chips = list(history.get("chips") or [])
+    if type(first) is int and gw < first:
+        return None
     pick_gw = data.get("pick_gw") if type(data.get("pick_gw")) is int else gw
-    eh = data.get("entry_history") or {}
-    if eh.get("event") == pick_gw and type(eh.get("event_transfers")) is int and type(eh.get("event_transfers_cost")) is int:
-        rows = [r for r in rows if r.get("event") != pick_gw] + [eh]
-        chips = [r for r in chips if r.get("event") != pick_gw]
-        if data.get("active_chip"):
-            chips.append({"event": pick_gw, "name": data["active_chip"]})
-    return team_state.free_transfers_at_deadline({"current": rows, "chips": chips}, gw, first)
+    res = team_state.resolve_free_transfers(
+        history,
+        gw,
+        first if type(first) is int else 1,
+        entry_history=data.get("entry_history"),
+        pick_gw=pick_gw,
+        active_chip=data.get("active_chip"),
+    )
+    return res.get("ft")
+
+
+def home_next_ft_meta(data):
+    """Resolve next/planning-GW FT with entry_history merge, incomplete-history estimation, and pending subtraction."""
+    if not data.get("public_picks_available"):
+        return {"ft": None, "opening_ft": None, "pending_transfers": 0, "estimated": False, "reason": "picks_unavailable"}
+    gw = data.get("gw")
+    target = data.get("planning_gw")
+    if type(target) is not int or not 1 <= target <= 38:
+        target = (gw + 1) if (type(gw) is int and 1 <= gw < 38) else None
+    if target is None:
+        return {"ft": None, "opening_ft": None, "pending_transfers": 0, "estimated": False, "reason": "season_complete"}
+    entry = data.get("entry") or {}
+    history = data.get("history") or {}
+    first = entry.get("started_event")
+    if type(first) is not int or not 1 <= first <= 38:
+        first = 1
+    pick_gw = data.get("pick_gw") if type(data.get("pick_gw")) is int else gw
+    return team_state.resolve_free_transfers(
+        history,
+        target,
+        first,
+        transfers=data.get("transfers"),
+        entry_history=data.get("entry_history"),
+        pick_gw=pick_gw,
+        active_chip=data.get("active_chip"),
+    )
 
 
 def home_next_ft(data):
-    """Reuse the existing published-history estimator; never infer a private balance."""
-    if not data.get("public_picks_available"):
-        return None
-    gw = data.get("gw")
-    entry = data.get("entry") or {}
-    history = data.get("history") or {}
-    first = entry.get("started_event")
-    if type(gw) is not int or type(first) is not int:
-        return None
-    rows = list(history.get("current") or [])
-    chips = list(history.get("chips") or [])
-    eh = data.get("entry_history") or {}
-    if eh.get("event") == gw and type(eh.get("event_transfers")) is int and type(eh.get("event_transfers_cost")) is int:
-        rows = [r for r in rows if r.get("event") != gw] + [eh]
-        chips = [r for r in chips if r.get("event") != gw]
-        if data.get("active_chip"):
-            chips.append({"event": gw, "name": data["active_chip"]})
-    return rival_tracker.estimate_ft({"current": rows, "chips": chips}, first, gw)
+    """Opening FT for next/planning GW after subtracting transfers already made for that GW."""
+    return home_next_ft_meta(data).get("ft")
 
 
 def _response(environ, start_response, code, body, content_type="application/json; charset=utf-8", extra=(), cache_control="no-store"):
@@ -1737,7 +1752,15 @@ def app(environ, start_response):
         if method == "GET" and request.code == 200 and re.fullmatch(r"/api/manager/[1-9][0-9]{0,7}", path):
             data = json.loads(response_body)
             data["home_current_ft"] = home_current_ft(data)
-            data["home_next_ft"] = home_next_ft(data)
+            ft_meta = home_next_ft_meta(data)
+            data["home_next_ft"] = ft_meta.get("ft")
+            data["home_next_ft_estimated"] = bool(ft_meta.get("estimated"))
+            if data.get("public_picks_available"):
+                data["free_transfers_at_deadline"] = ft_meta.get("ft")
+                data["opening_free_transfers"] = ft_meta.get("opening_ft")
+                data["pending_transfers_count"] = ft_meta.get("pending_transfers", 0)
+                data["free_transfers_estimated"] = bool(ft_meta.get("estimated"))
+                data["free_transfers_reason"] = ft_meta.get("reason")
             response_body = json.dumps(data, ensure_ascii=False).encode()
         if method in ("GET", "HEAD") and request.code == 200 and _cache_key is not None:
             return _cached_ok(response_body, request.content_type)

@@ -729,3 +729,201 @@ html[data-theme="light"] #planner .tp-bb-sources-bar {
   background: #F1F5F9;
   color: #334155;
 }
+
+/* ==========================================================================
+   TASK GG2 PHASE 1 — Free Transfers Override Popover & Estimated/Manual Tags
+   ========================================================================== */
+#planner .tp-ft-kpi {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+#planner .tp-ft-trigger {
+  appearance: none;
+  display: inline-flex;
+  flex-direction: row;
+  align-items: baseline;
+  gap: 5px;
+  padding: 3px 7px;
+  margin: -3px -5px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  cursor: pointer;
+  color: inherit;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+#planner .tp-ft-trigger:hover,
+#planner .tp-ft-trigger.is-open {
+  background: rgba(148, 163, 184, 0.12);
+  border-color: rgba(148, 163, 184, 0.28);
+}
+
+html[data-theme="light"] #planner .tp-ft-trigger:hover,
+html[data-theme="light"] #planner .tp-ft-trigger.is-open {
+  background: rgba(15, 23, 42, 0.06);
+  border-color: rgba(15, 23, 42, 0.2);
+}
+
+#planner .tp-ft-trigger > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+#planner .tp-ft-trigger > b {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+#planner .tp-ft-caret {
+  font-size: 10px;
+  opacity: 0.72;
+  margin-left: 1px;
+}
+
+#planner .tp-ft-tag {
+  display: inline-flex;
+  align-items: center;
+  font-style: normal;
+  font-size: 8.5px;
+  font-weight: 850;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  padding: 1px 5px;
+  border-radius: 4px;
+  line-height: 1.25;
+  vertical-align: middle;
+}
+
+#planner .tp-ft-tag.is-est {
+  background: rgba(245, 158, 11, 0.16);
+  color: #FCD34D;
+  border: 1px solid rgba(245, 158, 11, 0.36);
+}
+
+html[data-theme="light"] #planner .tp-ft-tag.is-est {
+  background: #FEF3C7;
+  color: #92400E;
+  border-color: rgba(217, 119, 6, 0.42);
+}
+
+#planner .tp-ft-tag.is-manual {
+  background: rgba(56, 189, 248, 0.15);
+  color: #7DD3FC;
+  border: 1px solid rgba(56, 189, 248, 0.36);
+}
+
+html[data-theme="light"] #planner .tp-ft-tag.is-manual {
+  background: #E0F2FE;
+  color: #0369A1;
+  border-color: rgba(2, 132, 199, 0.4);
+}
+
+#planner .tp-ft-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 65;
+  width: 224px;
+  max-width: calc(100vw - 24px);
+  padding: 11px 12px;
+  border-radius: 11px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: #131B2E;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.52);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+html[data-theme="light"] #planner .tp-ft-popover {
+  background: #FFFFFF;
+  border-color: rgba(15, 23, 42, 0.18);
+  box-shadow: 0 14px 32px rgba(15, 23, 42, 0.16);
+}
+
+#planner .tp-ft-pop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+#planner .tp-ft-pop-head strong {
+  font-size: 12px;
+  font-weight: 850;
+  color: #F8FAFC;
+}
+
+html[data-theme="light"] #planner .tp-ft-pop-head strong {
+  color: #0F172A;
+}
+
+#planner .tp-ft-numgrid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 4px;
+}
+
+#planner .tp-ft-num {
+  appearance: none;
+  height: 30px;
+  border-radius: 7px;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  background: rgba(148, 163, 184, 0.08);
+  color: #E2E8F0;
+  font-size: 12px;
+  font-weight: 850;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+#planner .tp-ft-num:hover {
+  border-color: rgba(16, 185, 129, 0.55);
+  background: rgba(16, 185, 129, 0.12);
+}
+
+#planner .tp-ft-num.active {
+  background: #10B981;
+  border-color: #10B981;
+  color: #041D14;
+}
+
+html[data-theme="light"] #planner .tp-ft-num {
+  background: #F1F5F9;
+  border-color: rgba(15, 23, 42, 0.14);
+  color: #0F172A;
+}
+
+html[data-theme="light"] #planner .tp-ft-num.active {
+  background: #047857;
+  border-color: #047857;
+  color: #FFFFFF;
+}
+
+#planner .tp-ft-note {
+  margin: 0;
+  font-size: 10px;
+  line-height: 1.35;
+  color: #94A3B8;
+}
+
+html[data-theme="light"] #planner .tp-ft-note {
+  color: #475569;
+}
+
+@media (max-width: 560px) {
+  #planner .tp-ft-popover {
+    left: auto;
+    right: -12px;
+    transform: none;
+  }
+}
+
