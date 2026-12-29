@@ -385,6 +385,11 @@ def _validate_and_parse(payload: dict[str, Any]) -> dict[str, Any]:
     target_pos_id = None if target_pos_filter == "ANY" else POS_CODE_TO_ID[target_pos_filter]
     max_own_pct = max(0.0, min(100.0, _safe_float(adv.get("maxOwnershipPct"), 100.0)))
 
+    num_plans = max(1, min(8, _safe_int(payload.get("numPlans"), 5)))
+    depth_mode = str(payload.get("depth") or "deep").lower()
+    if depth_mode not in ("quick", "standard", "deep"):
+        depth_mode = "deep"
+
     return {
         "teamId": _safe_int(payload.get("teamId"), 0),
         "baseDraftId": str(payload.get("baseDraftId") or "current_team"),
@@ -413,6 +418,8 @@ def _validate_and_parse(payload: dict[str, Any]) -> dict[str, Any]:
         "maxGkPrice": max_gk_price if (max_gk_price and max_gk_price > 0) else None,
         "targetPosId": target_pos_id,
         "maxOwnPct": max_own_pct,
+        "numPlans": num_plans,
+        "depthMode": depth_mode,
     }
 
 
@@ -465,6 +472,86 @@ def _evaluate_chip_schedule(
             free_gws.remove(best_gw)
 
     return assigned
+
+
+def _candidate_chip_schedules(
+    cfg: dict[str, Any],
+    base_squad_ids: list[int],
+    p_by_id: dict[int, dict[str, Any]],
+    gws: list[int],
+) -> list[dict[int, str]]:
+    """Generate up to 4 non-overlapping candidate chip schedules for real beam evaluation."""
+    base_assigned: dict[int, str] = {}
+    for short, cinfo in cfg["chipPlan"].items():
+        if cinfo["status"] == "manual" and cinfo["gw"] in gws:
+            base_assigned[cinfo["gw"]] = short
+
+    auto_chips = [short for short, cinfo in cfg["chipPlan"].items() if cinfo["status"] == "auto"]
+    if not auto_chips:
+        return [base_assigned]
+
+    # Rank candidate GWs per auto chip using real xPts & fixture count (DGW/BGW awareness)
+    scored_gws: dict[str, list[tuple[float, int]]] = {}
+    for chip in auto_chips:
+        rows = []
+        for gi, gw in enumerate(gws):
+            if gw in base_assigned:
+                continue
+            _, _, _, _, base_g, _ = _best_xi_and_bench(
+                base_squad_ids, p_by_id, gi, lambda pid, idx: p_by_id[pid]["base_xpts"][idx], None, cfg["benchWeight"]
+            )
+            _, _, _, _, chip_g, _ = _best_xi_and_bench(
+                base_squad_ids, p_by_id, gi, lambda pid, idx: p_by_id[pid]["base_xpts"][idx],
+                chip if chip in ("BB", "TC") else None, cfg["benchWeight"]
+            )
+            dgw_bonus = sum(1 for pid in base_squad_ids if len(p_by_id[pid]["fixtures"][gi]) >= 2) * 0.45
+            if chip == "TC":
+                score = (chip_g - base_g) + dgw_bonus
+            elif chip == "BB":
+                score = (chip_g - base_g) + dgw_bonus * 1.2
+            elif chip == "FH":
+                bgw_bonus = sum(1 for pid in base_squad_ids if len(p_by_id[pid]["fixtures"][gi]) == 0) * 1.6
+                score = -base_g + 40.0 + bgw_bonus
+            else:  # WC favors earlier GWs with remaining horizon to compound gains
+                score = (len(gws) - gi) * 1.4 - (base_g * 0.04)
+            rows.append((score, gw))
+        rows.sort(reverse=True)
+        scored_gws[chip] = rows
+
+    schedules: list[dict[int, str]] = []
+    seen: set[tuple[tuple[int, str], ...]] = set()
+
+    def _add(sched: dict[int, str]):
+        key = tuple(sorted(sched.items()))
+        if key not in seen:
+            seen.add(key)
+            schedules.append(sched)
+
+    # Primary greedy schedule
+    _add(_evaluate_chip_schedule(cfg, base_squad_ids, p_by_id, gws))
+
+    # Alternate schedules shifting each auto chip to its 2nd-best legal GW
+    for shift_chip in auto_chips:
+        cands = scored_gws.get(shift_chip) or []
+        if len(cands) < 2:
+            continue
+        alt_gw = cands[1][1]
+        sched = dict(base_assigned)
+        sched[alt_gw] = shift_chip
+        used_gws = {alt_gw} | set(base_assigned.keys())
+        for other in auto_chips:
+            if other == shift_chip:
+                continue
+            for _, ogw in (scored_gws.get(other) or []):
+                if ogw not in used_gws:
+                    sched[ogw] = other
+                    used_gws.add(ogw)
+                    break
+        _add(sched)
+        if len(schedules) >= 4:
+            break
+
+    return schedules or [base_assigned]
 
 
 def _make_move_candidates(
@@ -636,15 +723,376 @@ def _build_wildcard_squad(
     return sq, sp, cur_bank, transfers
 
 
+def _transfer_obj(out_id: int, in_id: int, sell_p: float, buy_p: float, p_by_id: dict[int, dict[str, Any]], gi: int, horizon: int) -> dict[str, Any]:
+    out_p = p_by_id[out_id]
+    in_p = p_by_id[in_id]
+    gain = round(
+        sum((in_p["base_xpts"][i] - out_p["base_xpts"][i]) for i in range(gi, min(horizon, len(in_p["base_xpts"])))),
+        1,
+    )
+    return {
+        "outPlayerId": out_id,
+        "outName": out_p["name"],
+        "outClub": out_p["club"],
+        "outPrice": round(sell_p, 1),
+        "inPlayerId": in_id,
+        "inName": in_p["name"],
+        "inClub": in_p["club"],
+        "inPrice": round(buy_p, 1),
+        "xptsGain": gain,
+    }
+
+
+def _run_beam_search(
+    cfg: dict[str, Any],
+    base_squad_ids: list[int],
+    base_sell_prices: dict[int, float],
+    p_by_id: dict[int, dict[str, Any]],
+    buy_pool_by_pos: dict[int, list[int]],
+    gws: list[int],
+    chip_schedule: dict[int, str],
+    deadline_ts: float,
+    max_hits_override: int | None = None,
+    ft_roll_override: float | None = None,
+    beam_width: int = 12,
+    move_cap: int = 8,
+    allow_triples: bool = True,
+    strategy_tag: str = "Best Overall",
+) -> tuple[list[tuple], int]:
+    """Run one real multi-GW beam search and return (final_states, paths_evaluated)."""
+    eff_max_hits = cfg["maxHitsPerGw"] if max_hits_override is None else max_hits_override
+    eff_roll_bonus = cfg["ftRollBonus"] if ft_roll_override is None else ft_roll_override
+    horizon = cfg["horizonGws"]
+    paths_eval = 0
+
+    init_state = (
+        0.0, 0.0, 0.0, 0, 0,
+        tuple(base_squad_ids), dict(base_sell_prices), cfg["bank"], cfg["freeTransfers"],
+        [], (), strategy_tag,
+    )
+    beam = [init_state]
+
+    for gi, gw in enumerate(gws):
+        chip = chip_schedule.get(gw)
+        keep_ft = gw in cfg["keepFtsGws"]
+        next_beam = []
+
+        for st in beam:
+            if time.monotonic() > deadline_ts and next_beam:
+                break
+            obj_s, gross_s, hit_s, tr_s, hits_s, sq_t, sp_d, cur_bank, ft_avail, records, sig, stag = st
+            sq_list = list(sq_t)
+
+            if chip == "FH":
+                fh_sq, _, _, fh_moves = _build_free_hit_squad(
+                    sq_list, sp_d, cur_bank, gi, cfg, p_by_id, buy_pool_by_pos
+                )
+                xi, bench, cap_id, vc_id, gw_gross, gw_obj = _best_xi_and_bench(
+                    fh_sq, p_by_id, gi, lambda pid, idx: p_by_id[pid]["base_xpts"][idx], "FH", cfg["benchWeight"]
+                )
+                rec = {
+                    "gw": gw,
+                    "chip": "FH",
+                    "action": "CHIP_FH",
+                    "transfers": fh_moves,
+                    "hits": 0,
+                    "hitCost": 0.0,
+                    "gwGrossXpts": gw_gross,
+                    "gwNetXpts": gw_gross,
+                    "captainId": cap_id,
+                    "captainName": p_by_id[cap_id]["name"] if cap_id in p_by_id else "",
+                    "viceCaptainId": vc_id,
+                    "viceCaptainName": p_by_id[vc_id]["name"] if vc_id in p_by_id else "",
+                    "startingXiIds": xi,
+                    "benchOrderIds": bench,
+                    "ftAfterGw": min(MAX_FTS, ft_avail),
+                    "bankAfterGw": cur_bank,
+                }
+                next_beam.append((
+                    obj_s + gw_obj, gross_s + gw_gross, hit_s, tr_s + len(fh_moves), hits_s,
+                    sq_t, sp_d, cur_bank, min(MAX_FTS, ft_avail), records + [rec],
+                    sig + ((gw, "FH"),), stag,
+                ))
+                paths_eval += 1
+                continue
+
+            if chip == "WC":
+                wc_sq, wc_sp, wc_bank, wc_moves = _build_wildcard_squad(
+                    sq_list, sp_d, cur_bank, gi, cfg, p_by_id, buy_pool_by_pos
+                )
+                xi, bench, cap_id, vc_id, gw_gross, gw_obj = _best_xi_and_bench(
+                    wc_sq, p_by_id, gi, lambda pid, idx: p_by_id[pid]["base_xpts"][idx], "WC", cfg["benchWeight"]
+                )
+                ft_after = min(MAX_FTS, ft_avail)
+                rec = {
+                    "gw": gw,
+                    "chip": "WC",
+                    "action": "CHIP_WC",
+                    "transfers": wc_moves,
+                    "hits": 0,
+                    "hitCost": 0.0,
+                    "gwGrossXpts": gw_gross,
+                    "gwNetXpts": gw_gross,
+                    "captainId": cap_id,
+                    "captainName": p_by_id[cap_id]["name"] if cap_id in p_by_id else "",
+                    "viceCaptainId": vc_id,
+                    "viceCaptainName": p_by_id[vc_id]["name"] if vc_id in p_by_id else "",
+                    "startingXiIds": xi,
+                    "benchOrderIds": bench,
+                    "ftAfterGw": ft_after,
+                    "bankAfterGw": wc_bank,
+                }
+                next_beam.append((
+                    obj_s + gw_obj, gross_s + gw_gross, hit_s, tr_s + len(wc_moves), hits_s,
+                    tuple(wc_sq), wc_sp, wc_bank, ft_after, records + [rec],
+                    sig + ((gw, "WC"),), stag,
+                ))
+                paths_eval += 1
+                continue
+
+            # Option 1: ROLL (0 transfers)
+            xi_r, bench_r, cap_r, vc_r, gw_gross_r, gw_obj_r = _best_xi_and_bench(
+                sq_list, p_by_id, gi, lambda pid, idx: p_by_id[pid]["base_xpts"][idx], chip, cfg["benchWeight"]
+            )
+            ft_after_r = min(MAX_FTS, ft_avail + 1)
+            roll_bonus = eff_roll_bonus if ft_avail < MAX_FTS else 0.0
+            rec_r = {
+                "gw": gw,
+                "chip": chip,
+                "action": "ROLL" if not chip else f"CHIP_{chip}",
+                "transfers": [],
+                "hits": 0,
+                "hitCost": 0.0,
+                "gwGrossXpts": gw_gross_r,
+                "gwNetXpts": gw_gross_r,
+                "captainId": cap_r,
+                "captainName": p_by_id[cap_r]["name"] if cap_r in p_by_id else "",
+                "viceCaptainId": vc_r,
+                "viceCaptainName": p_by_id[vc_r]["name"] if vc_r in p_by_id else "",
+                "startingXiIds": xi_r,
+                "benchOrderIds": bench_r,
+                "ftAfterGw": ft_after_r,
+                "bankAfterGw": cur_bank,
+            }
+            next_beam.append((
+                obj_s + gw_obj_r + roll_bonus, gross_s + gw_gross_r, hit_s, tr_s, hits_s,
+                sq_t, sp_d, cur_bank, ft_after_r, records + [rec_r], sig, stag,
+            ))
+            paths_eval += 1
+
+            if keep_ft:
+                continue
+
+            max_transfers_here = min(ft_avail + eff_max_hits, 3 if allow_triples else 2)
+            if max_transfers_here <= 0:
+                continue
+
+            moves = _make_move_candidates(
+                sq_list, sp_d, cur_bank, gi, gw, cfg, p_by_id, buy_pool_by_pos, is_wc_or_fh=False
+            )
+
+            # Single transfers
+            for _, out_id, in_id, sell_p, buy_p in moves[:move_cap]:
+                hits_n = max(0, 1 - ft_avail)
+                if hits_n > eff_max_hits:
+                    continue
+                h_cost = hits_n * HIT_COST
+                new_sq = [in_id if pid == out_id else pid for pid in sq_list]
+                new_sp = dict(sp_d)
+                new_sp.pop(out_id, None)
+                new_sp[in_id] = buy_p
+                new_bank = round(cur_bank + sell_p - buy_p, 1)
+                ft_after = min(MAX_FTS, max(0, ft_avail - 1) + 1)
+
+                xi, bench, cap_id, vc_id, gw_gross, gw_obj = _best_xi_and_bench(
+                    new_sq, p_by_id, gi, lambda pid, idx: p_by_id[pid]["base_xpts"][idx], chip, cfg["benchWeight"]
+                )
+                tr_obj = _transfer_obj(out_id, in_id, sell_p, buy_p, p_by_id, gi, horizon)
+                rec = {
+                    "gw": gw,
+                    "chip": chip,
+                    "action": "TRANSFER",
+                    "transfers": [tr_obj],
+                    "hits": hits_n,
+                    "hitCost": h_cost,
+                    "gwGrossXpts": gw_gross,
+                    "gwNetXpts": round(gw_gross - h_cost, 2),
+                    "captainId": cap_id,
+                    "captainName": p_by_id[cap_id]["name"] if cap_id in p_by_id else "",
+                    "viceCaptainId": vc_id,
+                    "viceCaptainName": p_by_id[vc_id]["name"] if vc_id in p_by_id else "",
+                    "startingXiIds": xi,
+                    "benchOrderIds": bench,
+                    "ftAfterGw": ft_after,
+                    "bankAfterGw": new_bank,
+                }
+                next_beam.append((
+                    obj_s + gw_obj - h_cost, gross_s + gw_gross, hit_s + h_cost, tr_s + 1, hits_s + hits_n,
+                    tuple(new_sq), new_sp, new_bank, ft_after, records + [rec],
+                    sig + ((gw, out_id, in_id),), stag,
+                ))
+                paths_eval += 1
+
+            # Pair transfers across top-3 anchor moves (deeper than only moves[0])
+            if max_transfers_here >= 2 and len(moves) >= 2:
+                hits_n2 = max(0, 2 - ft_avail)
+                if hits_n2 <= eff_max_hits:
+                    h_cost2 = hits_n2 * HIT_COST
+                    pair_limit = 3 if time.monotonic() < deadline_ts - 1.0 else 1
+                    seen_pairs = set()
+                    for a_idx in range(min(pair_limit, len(moves) - 1)):
+                        _, o1, i1, sp1, bp1 = moves[a_idx]
+                        sq1 = [i1 if pid == o1 else pid for pid in sq_list]
+                        sp_d1 = dict(sp_d)
+                        sp_d1.pop(o1, None)
+                        sp_d1[i1] = bp1
+                        b1 = round(cur_bank + sp1 - bp1, 1)
+                        added_for_a = 0
+                        for _, o2, i2, sp2, bp2 in moves[a_idx + 1:min(len(moves), a_idx + 8)]:
+                            if o2 == o1 or i2 == i1 or i2 in sq1:
+                                continue
+                            pkey = (tuple(sorted((o1, o2))), tuple(sorted((i1, i2))))
+                            if pkey in seen_pairs:
+                                continue
+                            new_bank = round(b1 + sp2 - bp2, 1)
+                            if new_bank < -1e-6:
+                                continue
+                            new_sq = [i2 if pid == o2 else pid for pid in sq1]
+                            clubs: dict[str, int] = {}
+                            for pid in new_sq:
+                                c = p_by_id[pid]["club"]
+                                clubs[c] = clubs.get(c, 0) + 1
+                            if any(cnt > cfg["maxPerClub"] for cnt in clubs.values()):
+                                continue
+                            seen_pairs.add(pkey)
+                            new_sp = dict(sp_d1)
+                            new_sp.pop(o2, None)
+                            new_sp[i2] = bp2
+                            ft_after = min(MAX_FTS, max(0, ft_avail - 2) + 1)
+                            xi, bench, cap_id, vc_id, gw_gross, gw_obj = _best_xi_and_bench(
+                                new_sq, p_by_id, gi, lambda pid, idx: p_by_id[pid]["base_xpts"][idx], chip, cfg["benchWeight"]
+                            )
+                            tr_list = [
+                                _transfer_obj(o1, i1, sp1, bp1, p_by_id, gi, horizon),
+                                _transfer_obj(o2, i2, sp2, bp2, p_by_id, gi, horizon),
+                            ]
+                            rec = {
+                                "gw": gw,
+                                "chip": chip,
+                                "action": "TRANSFER",
+                                "transfers": tr_list,
+                                "hits": hits_n2,
+                                "hitCost": h_cost2,
+                                "gwGrossXpts": gw_gross,
+                                "gwNetXpts": round(gw_gross - h_cost2, 2),
+                                "captainId": cap_id,
+                                "captainName": p_by_id[cap_id]["name"] if cap_id in p_by_id else "",
+                                "viceCaptainId": vc_id,
+                                "viceCaptainName": p_by_id[vc_id]["name"] if vc_id in p_by_id else "",
+                                "startingXiIds": xi,
+                                "benchOrderIds": bench,
+                                "ftAfterGw": ft_after,
+                                "bankAfterGw": new_bank,
+                            }
+                            next_beam.append((
+                                obj_s + gw_obj - h_cost2, gross_s + gw_gross, hit_s + h_cost2, tr_s + 2, hits_s + hits_n2,
+                                tuple(new_sq), new_sp, new_bank, ft_after, records + [rec],
+                                sig + ((gw, pkey[0], pkey[1]),), stag,
+                            ))
+                            paths_eval += 1
+                            added_for_a += 1
+                            if added_for_a >= 2:
+                                break
+
+            # Triple transfers (when 3+ FTs or allowed hits, early-budget guard)
+            if allow_triples and max_transfers_here >= 3 and len(moves) >= 3 and time.monotonic() < deadline_ts - 1.4:
+                hits_n3 = max(0, 3 - ft_avail)
+                if hits_n3 <= eff_max_hits:
+                    h_cost3 = hits_n3 * HIT_COST
+                    picked = []
+                    used_o = set()
+                    used_i = set()
+                    cur_b3 = cur_bank
+                    sq3 = list(sq_list)
+                    sp3 = dict(sp_d)
+                    for mv in moves:
+                        _, ox, ix, spx, bpx = mv
+                        if ox in used_o or ix in used_i or ix in sq3:
+                            continue
+                        if round(cur_b3 + spx - bpx, 1) < -1e-6:
+                            continue
+                        test_sq = [ix if pid == ox else pid for pid in sq3]
+                        clubs: dict[str, int] = {}
+                        for pid in test_sq:
+                            c = p_by_id[pid]["club"]
+                            clubs[c] = clubs.get(c, 0) + 1
+                        if any(cnt > cfg["maxPerClub"] for cnt in clubs.values()):
+                            continue
+                        sq3 = test_sq
+                        sp3.pop(ox, None)
+                        sp3[ix] = bpx
+                        cur_b3 = round(cur_b3 + spx - bpx, 1)
+                        used_o.add(ox)
+                        used_i.add(ix)
+                        picked.append(mv)
+                        if len(picked) == 3:
+                            break
+                    if len(picked) == 3:
+                        ft_after = min(MAX_FTS, max(0, ft_avail - 3) + 1)
+                        xi, bench, cap_id, vc_id, gw_gross, gw_obj = _best_xi_and_bench(
+                            sq3, p_by_id, gi, lambda pid, idx: p_by_id[pid]["base_xpts"][idx], chip, cfg["benchWeight"]
+                        )
+                        tr_list = [_transfer_obj(ox, ix, spx, bpx, p_by_id, gi, horizon) for _, ox, ix, spx, bpx in picked]
+                        tkey = (tuple(sorted(used_o)), tuple(sorted(used_i)))
+                        rec = {
+                            "gw": gw,
+                            "chip": chip,
+                            "action": "TRANSFER",
+                            "transfers": tr_list,
+                            "hits": hits_n3,
+                            "hitCost": h_cost3,
+                            "gwGrossXpts": gw_gross,
+                            "gwNetXpts": round(gw_gross - h_cost3, 2),
+                            "captainId": cap_id,
+                            "captainName": p_by_id[cap_id]["name"] if cap_id in p_by_id else "",
+                            "viceCaptainId": vc_id,
+                            "viceCaptainName": p_by_id[vc_id]["name"] if vc_id in p_by_id else "",
+                            "startingXiIds": xi,
+                            "benchOrderIds": bench,
+                            "ftAfterGw": ft_after,
+                            "bankAfterGw": cur_b3,
+                        }
+                        next_beam.append((
+                            obj_s + gw_obj - h_cost3, gross_s + gw_gross, hit_s + h_cost3, tr_s + 3, hits_s + hits_n3,
+                            tuple(sq3), sp3, cur_b3, ft_after, records + [rec],
+                            sig + ((gw, tkey[0], tkey[1]),), stag,
+                        ))
+                        paths_eval += 1
+
+        next_beam.sort(key=lambda s: s[0], reverse=True)
+        deduped = []
+        seen_sigs = set()
+        for cand in next_beam:
+            key = (cand[5], cand[10])
+            if key in seen_sigs:
+                continue
+            seen_sigs.add(key)
+            deduped.append(cand)
+            if len(deduped) >= beam_width:
+                break
+        beam = deduped if deduped else beam
+
+    return beam, paths_eval
+
+
 def solve_plans(payload: dict[str, Any], raw_players: list[dict[str, Any]]) -> dict[str, Any]:
-    """Run validation + fast beam search and return TOP 3 distinct legal transfer plans."""
+    """Run deep legal multi-GW beam search and return TOP 5 distinct legal transfer plans."""
     t0 = time.monotonic()
-    deadline_ts = t0 + 3.8  # guaranteed fast response, never hangs on 10-GW solves
+    deadline_ts = t0 + 4.8
 
     cfg = _validate_and_parse(payload)
     p_by_id, gws = _normalize_player_pool(raw_players, cfg["startGw"], cfg["horizonGws"], cfg["riskMode"])
 
-    # Ensure every starting squad player exists in p_by_id
     base_squad_ids: list[int] = []
     base_sell_prices: dict[int, float] = {}
     for entry in cfg["squad"]:
@@ -672,7 +1120,6 @@ def solve_plans(payload: dict[str, Any], raw_players: list[dict[str, Any]]) -> d
         sp = entry["sellPrice"] if entry["sellPrice"] is not None else p_by_id[pid]["price"]
         base_sell_prices[pid] = round(sp, 1)
 
-    # Validate starting squad positional counts
     pos_counts = {1: 0, 2: 0, 3: 0, 4: 0}
     for pid in base_squad_ids:
         pos_counts[p_by_id[pid]["pos_id"]] += 1
@@ -681,7 +1128,6 @@ def solve_plans(payload: dict[str, Any], raw_players: list[dict[str, Any]]) -> d
             f"Squad formation invalid: got {pos_counts[1]} GKP, {pos_counts[2]} DEF, {pos_counts[3]} MID, {pos_counts[4]} FWD (need 2/5/5/3)."
         )
 
-    # Pre-rank buy candidates by position for fast move generation
     buy_pool_by_pos: dict[int, list[int]] = {1: [], 2: [], 3: [], 4: []}
     for pid, p in p_by_id.items():
         if p["status"] in ("i", "s", "u"):
@@ -691,7 +1137,7 @@ def solve_plans(payload: dict[str, Any], raw_players: list[dict[str, Any]]) -> d
         buy_pool_by_pos[p["pos_id"]].append(pid)
     for pos_id, lst in buy_pool_by_pos.items():
         lst.sort(key=lambda pid: (sum(p_by_id[pid]["adj_xpts"]), -p_by_id[pid]["price"]), reverse=True)
-        buy_pool_by_pos[pos_id] = lst[:40]
+        buy_pool_by_pos[pos_id] = lst[:55]
 
     # Compute baseline (do nothing, 0 transfers, 0 chips)
     base_gw_records = []
@@ -727,309 +1173,124 @@ def solve_plans(payload: dict[str, Any], raw_players: list[dict[str, Any]]) -> d
         ft_b = ft_after
     base_net_total = round(base_net_total, 1)
 
-    chip_schedule = _evaluate_chip_schedule(cfg, base_squad_ids, p_by_id, gws)
+    chip_schedules = _candidate_chip_schedules(cfg, base_squad_ids, p_by_id, gws)
+    is_deep = cfg["depthMode"] == "deep"
+    beam_w = (16 if cfg["horizonGws"] <= 6 else 12) if is_deep else 8
+    move_cap = 10 if is_deep else 6
 
-    # Beam search state:
-    # (objective_score, gross_total, hit_cost_total, total_transfers, total_hits,
-    #  squad_tuple, sell_prices_dict, bank, ft_avail, gw_records_list, signature_tuple)
-    init_state = (
-        0.0, 0.0, 0.0, 0, 0,
-        tuple(base_squad_ids), dict(base_sell_prices), cfg["bank"], cfg["freeTransfers"],
-        [], (),
-    )
-    beam = [init_state]
-    beam_width = 8 if cfg["horizonGws"] <= 6 else 6
+    all_candidates: list[tuple] = []
+    total_paths = 0
 
-    for gi, gw in enumerate(gws):
-        chip = chip_schedule.get(gw)
-        keep_ft = gw in cfg["keepFtsGws"]
-        next_beam = []
+    # 1. Primary deep search across candidate chip schedules (auto-chip real optimization!)
+    for s_idx, sched in enumerate(chip_schedules):
+        if s_idx > 0 and time.monotonic() > deadline_ts - 1.2:
+            break
+        tag = "Best Overall" if s_idx == 0 else f"Chip Timing {s_idx + 1}"
+        b_states, p_eval = _run_beam_search(
+            cfg, base_squad_ids, base_sell_prices, p_by_id, buy_pool_by_pos, gws,
+            sched, deadline_ts,
+            beam_width=beam_w if s_idx == 0 else max(6, beam_w - 4),
+            move_cap=move_cap if s_idx == 0 else 7,
+            allow_triples=(s_idx == 0),
+            strategy_tag=tag,
+        )
+        total_paths += p_eval
+        all_candidates.extend(b_states)
 
-        for st in beam:
-            if time.monotonic() > deadline_ts and next_beam:
-                break
-            obj_s, gross_s, hit_s, tr_s, hits_s, sq_t, sp_d, cur_bank, ft_avail, records, sig = st
-            sq_list = list(sq_t)
+    primary_sched = chip_schedules[0]
 
-            # Option 0: Chip GW (WC / FH)
-            if chip == "FH":
-                fh_sq, _, fh_bank, fh_moves = _build_free_hit_squad(
-                    sq_list, sp_d, cur_bank, gi, cfg, p_by_id, buy_pool_by_pos
-                )
-                xi, bench, cap_id, vc_id, gw_gross, gw_obj = _best_xi_and_bench(
-                    fh_sq, p_by_id, gi, lambda pid, idx: p_by_id[pid]["base_xpts"][idx], "FH", cfg["benchWeight"]
-                )
-                # After FH, squad reverts and FTs stay preserved (official FPL rule)
-                rec = {
-                    "gw": gw,
-                    "chip": "FH",
-                    "action": "CHIP_FH",
-                    "transfers": fh_moves,
-                    "hits": 0,
-                    "hitCost": 0.0,
-                    "gwGrossXpts": gw_gross,
-                    "gwNetXpts": gw_gross,
-                    "captainId": cap_id,
-                    "captainName": p_by_id[cap_id]["name"] if cap_id in p_by_id else "",
-                    "viceCaptainId": vc_id,
-                    "viceCaptainName": p_by_id[vc_id]["name"] if vc_id in p_by_id else "",
-                    "startingXiIds": xi,
-                    "benchOrderIds": bench,
-                    "ftAfterGw": min(MAX_FTS, ft_avail),
-                    "bankAfterGw": cur_bank,
-                }
-                next_beam.append((
-                    obj_s + gw_obj, gross_s + gw_gross, hit_s, tr_s + len(fh_moves), hits_s,
-                    sq_t, sp_d, cur_bank, min(MAX_FTS, ft_avail), records + [rec],
-                    sig + ((gw, "FH"),),
-                ))
-                continue
+    # 2. Diverse strategic branches so top 5 plans offer real tactical choice:
+    #    - Zero-Hit / Conservative (save -4s)
+    #    - High-Flexibility / Roll-First (value keeping FTs higher)
+    if cfg["maxHitsPerGw"] > 0 and time.monotonic() < deadline_ts - 0.8:
+        no_hit_states, p_eval = _run_beam_search(
+            cfg, base_squad_ids, base_sell_prices, p_by_id, buy_pool_by_pos, gws,
+            primary_sched, deadline_ts,
+            max_hits_override=0,
+            ft_roll_override=max(cfg["ftRollBonus"], 1.0),
+            beam_width=8, move_cap=7, allow_triples=False,
+            strategy_tag="No-Hit Safe",
+        )
+        total_paths += p_eval
+        all_candidates.extend(no_hit_states[:4])
 
-            if chip == "WC":
-                wc_sq, wc_sp, wc_bank, wc_moves = _build_wildcard_squad(
-                    sq_list, sp_d, cur_bank, gi, cfg, p_by_id, buy_pool_by_pos
-                )
-                xi, bench, cap_id, vc_id, gw_gross, gw_obj = _best_xi_and_bench(
-                    wc_sq, p_by_id, gi, lambda pid, idx: p_by_id[pid]["base_xpts"][idx], "WC", cfg["benchWeight"]
-                )
-                ft_after = min(MAX_FTS, ft_avail)
-                rec = {
-                    "gw": gw,
-                    "chip": "WC",
-                    "action": "CHIP_WC",
-                    "transfers": wc_moves,
-                    "hits": 0,
-                    "hitCost": 0.0,
-                    "gwGrossXpts": gw_gross,
-                    "gwNetXpts": gw_gross,
-                    "captainId": cap_id,
-                    "captainName": p_by_id[cap_id]["name"] if cap_id in p_by_id else "",
-                    "viceCaptainId": vc_id,
-                    "viceCaptainName": p_by_id[vc_id]["name"] if vc_id in p_by_id else "",
-                    "startingXiIds": xi,
-                    "benchOrderIds": bench,
-                    "ftAfterGw": ft_after,
-                    "bankAfterGw": wc_bank,
-                }
-                next_beam.append((
-                    obj_s + gw_obj, gross_s + gw_gross, hit_s, tr_s + len(wc_moves), hits_s,
-                    tuple(wc_sq), wc_sp, wc_bank, ft_after, records + [rec],
-                    sig + ((gw, "WC"),),
-                ))
-                continue
+    if time.monotonic() < deadline_ts - 0.6:
+        flex_states, p_eval = _run_beam_search(
+            cfg, base_squad_ids, base_sell_prices, p_by_id, buy_pool_by_pos, gws,
+            primary_sched, deadline_ts,
+            ft_roll_override=max(cfg["ftRollBonus"] + 1.4, 2.2),
+            beam_width=8, move_cap=7, allow_triples=False,
+            strategy_tag="Bank FT Flex",
+        )
+        total_paths += p_eval
+        all_candidates.extend(flex_states[:4])
 
-            # Regular / BB / TC gameweek: Option 1 = ROLL (0 transfers)
-            xi_r, bench_r, cap_r, vc_r, gw_gross_r, gw_obj_r = _best_xi_and_bench(
-                sq_list, p_by_id, gi, lambda pid, idx: p_by_id[pid]["base_xpts"][idx], chip, cfg["benchWeight"]
-            )
-            ft_after_r = min(MAX_FTS, ft_avail + 1)
-            roll_bonus = cfg["ftRollBonus"] if ft_avail < MAX_FTS else 0.0
-            rec_r = {
-                "gw": gw,
-                "chip": chip,
-                "action": "ROLL" if not chip else f"CHIP_{chip}",
-                "transfers": [],
-                "hits": 0,
-                "hitCost": 0.0,
-                "gwGrossXpts": gw_gross_r,
-                "gwNetXpts": gw_gross_r,
-                "captainId": cap_r,
-                "captainName": p_by_id[cap_r]["name"] if cap_r in p_by_id else "",
-                "viceCaptainId": vc_r,
-                "viceCaptainName": p_by_id[vc_r]["name"] if vc_r in p_by_id else "",
-                "startingXiIds": xi_r,
-                "benchOrderIds": bench_r,
-                "ftAfterGw": ft_after_r,
-                "bankAfterGw": cur_bank,
-            }
-            next_beam.append((
-                obj_s + gw_obj_r + roll_bonus, gross_s + gw_gross_r, hit_s, tr_s, hits_s,
-                sq_t, sp_d, cur_bank, ft_after_r, records + [rec_r], sig,
-            ))
+    # Sort all candidate paths by real net xPts (gross - hits), breaking ties by objective
+    all_candidates.sort(key=lambda s: (s[1] - s[2], s[0]), reverse=True)
 
-            # If user forced Keep FTs in this GW, skip transfer exploration
-            if keep_ft:
-                continue
-
-            max_transfers_here = min(ft_avail + cfg["maxHitsPerGw"], 2)
-            if max_transfers_here <= 0:
-                continue
-
-            moves = _make_move_candidates(
-                sq_list, sp_d, cur_bank, gi, gw, cfg, p_by_id, buy_pool_by_pos, is_wc_or_fh=False
-            )
-
-            # Single transfers
-            for _, out_id, in_id, sell_p, buy_p in moves[:6]:
-                hits_n = max(0, 1 - ft_avail)
-                if hits_n > cfg["maxHitsPerGw"]:
-                    continue
-                h_cost = hits_n * HIT_COST
-                new_sq = [in_id if pid == out_id else pid for pid in sq_list]
-                new_sp = dict(sp_d)
-                new_sp.pop(out_id, None)
-                new_sp[in_id] = buy_p
-                new_bank = round(cur_bank + sell_p - buy_p, 1)
-                ft_after = min(MAX_FTS, max(0, ft_avail - 1) + 1)
-
-                xi, bench, cap_id, vc_id, gw_gross, gw_obj = _best_xi_and_bench(
-                    new_sq, p_by_id, gi, lambda pid, idx: p_by_id[pid]["base_xpts"][idx], chip, cfg["benchWeight"]
-                )
-                tr_obj = {
-                    "outPlayerId": out_id,
-                    "outName": p_by_id[out_id]["name"],
-                    "outClub": p_by_id[out_id]["club"],
-                    "outPrice": round(sell_p, 1),
-                    "inPlayerId": in_id,
-                    "inName": p_by_id[in_id]["name"],
-                    "inClub": p_by_id[in_id]["club"],
-                    "inPrice": round(buy_p, 1),
-                }
-                rec = {
-                    "gw": gw,
-                    "chip": chip,
-                    "action": "TRANSFER",
-                    "transfers": [tr_obj],
-                    "hits": hits_n,
-                    "hitCost": h_cost,
-                    "gwGrossXpts": gw_gross,
-                    "gwNetXpts": round(gw_gross - h_cost, 2),
-                    "captainId": cap_id,
-                    "captainName": p_by_id[cap_id]["name"] if cap_id in p_by_id else "",
-                    "viceCaptainId": vc_id,
-                    "viceCaptainName": p_by_id[vc_id]["name"] if vc_id in p_by_id else "",
-                    "startingXiIds": xi,
-                    "benchOrderIds": bench,
-                    "ftAfterGw": ft_after,
-                    "bankAfterGw": new_bank,
-                }
-                next_beam.append((
-                    obj_s + gw_obj - h_cost, gross_s + gw_gross, hit_s + h_cost, tr_s + 1, hits_s + hits_n,
-                    tuple(new_sq), new_sp, new_bank, ft_after, records + [rec],
-                    sig + ((gw, out_id, in_id),),
-                ))
-
-            # Pair transfers (when 2 transfers allowed)
-            if max_transfers_here >= 2 and len(moves) >= 2:
-                m0 = moves[0]
-                _, o1, i1, sp1, bp1 = m0
-                hits_n = max(0, 2 - ft_avail)
-                if hits_n <= cfg["maxHitsPerGw"]:
-                    h_cost = hits_n * HIT_COST
-                    sq1 = [i1 if pid == o1 else pid for pid in sq_list]
-                    sp_d1 = dict(sp_d)
-                    sp_d1.pop(o1, None)
-                    sp_d1[i1] = bp1
-                    b1 = round(cur_bank + sp1 - bp1, 1)
-                    # Try best compatible second move
-                    for _, o2, i2, sp2, bp2 in moves[1:6]:
-                        if o2 == o1 or i2 == i1 or i2 in sq1:
-                            continue
-                        new_bank = round(b1 + sp2 - bp2, 1)
-                        if new_bank < -1e-6:
-                            continue
-                        new_sq = [i2 if pid == o2 else pid for pid in sq1]
-                        clubs: dict[str, int] = {}
-                        for pid in new_sq:
-                            c = p_by_id[pid]["club"]
-                            clubs[c] = clubs.get(c, 0) + 1
-                        if any(cnt > cfg["maxPerClub"] for cnt in clubs.values()):
-                            continue
-                        new_sp = dict(sp_d1)
-                        new_sp.pop(o2, None)
-                        new_sp[i2] = bp2
-                        ft_after = min(MAX_FTS, max(0, ft_avail - 2) + 1)
-                        xi, bench, cap_id, vc_id, gw_gross, gw_obj = _best_xi_and_bench(
-                            new_sq, p_by_id, gi, lambda pid, idx: p_by_id[pid]["base_xpts"][idx], chip, cfg["benchWeight"]
-                        )
-                        tr_list = [
-                            {
-                                "outPlayerId": o1, "outName": p_by_id[o1]["name"], "outClub": p_by_id[o1]["club"], "outPrice": round(sp1, 1),
-                                "inPlayerId": i1, "inName": p_by_id[i1]["name"], "inClub": p_by_id[i1]["club"], "inPrice": round(bp1, 1),
-                            },
-                            {
-                                "outPlayerId": o2, "outName": p_by_id[o2]["name"], "outClub": p_by_id[o2]["club"], "outPrice": round(sp2, 1),
-                                "inPlayerId": i2, "inName": p_by_id[i2]["name"], "inClub": p_by_id[i2]["club"], "inPrice": round(bp2, 1),
-                            },
-                        ]
-                        rec = {
-                            "gw": gw,
-                            "chip": chip,
-                            "action": "TRANSFER",
-                            "transfers": tr_list,
-                            "hits": hits_n,
-                            "hitCost": h_cost,
-                            "gwGrossXpts": gw_gross,
-                            "gwNetXpts": round(gw_gross - h_cost, 2),
-                            "captainId": cap_id,
-                            "captainName": p_by_id[cap_id]["name"] if cap_id in p_by_id else "",
-                            "viceCaptainId": vc_id,
-                            "viceCaptainName": p_by_id[vc_id]["name"] if vc_id in p_by_id else "",
-                            "startingXiIds": xi,
-                            "benchOrderIds": bench,
-                            "ftAfterGw": ft_after,
-                            "bankAfterGw": new_bank,
-                        }
-                        next_beam.append((
-                            obj_s + gw_obj - h_cost, gross_s + gw_gross, hit_s + h_cost, tr_s + 2, hits_s + hits_n,
-                            tuple(new_sq), new_sp, new_bank, ft_after, records + [rec],
-                            sig + ((gw, tuple(sorted((o1, o2))), tuple(sorted((i1, i2)))),),
-                        ))
-                        break
-
-        # Keep top unique paths by objective score
-        next_beam.sort(key=lambda s: s[0], reverse=True)
-        deduped = []
-        seen_sigs = set()
-        for cand in next_beam:
-            key = (cand[5], cand[10])  # squad + move signature
-            if key in seen_sigs:
-                continue
-            seen_sigs.add(key)
-            deduped.append(cand)
-            if len(deduped) >= beam_width:
-                break
-        beam = deduped if deduped else beam
-
-    # Select TOP 3 DISTINCT plans (preferring different transfer signatures)
-    beam.sort(key=lambda s: (s[1] - s[2], s[0]), reverse=True)
+    target_n = cfg["numPlans"]
     chosen = []
     chosen_sigs = set()
-    for st in beam:
+    chosen_tags = set()
+
+    # Pass 1: pick best overall first, then best candidate from each distinct strategy branch
+    for st in all_candidates:
         sig_key = st[10]
         if sig_key in chosen_sigs:
             continue
-        chosen_sigs.add(sig_key)
-        chosen.append(st)
-        if len(chosen) >= 3:
+        if len(chosen) == 0:
+            chosen.append(st)
+            chosen_sigs.add(sig_key)
+            chosen_tags.add(st[11])
+            continue
+        if len(chosen) < target_n and st[11] not in chosen_tags:
+            chosen.append(st)
+            chosen_sigs.add(sig_key)
+            chosen_tags.add(st[11])
+        if len(chosen) >= target_n:
             break
 
-    # Ensure at least 1 plan (baseline hold) if beam somehow empty
-    if not chosen:
-        chosen = [(
+    # Pass 2: fill up to target_n (default 5) with highest-scoring distinct remaining paths
+    if len(chosen) < target_n:
+        for st in all_candidates:
+            sig_key = st[10]
+            if sig_key in chosen_sigs:
+                continue
+            chosen_sigs.add(sig_key)
+            chosen.append(st)
+            if len(chosen) >= target_n:
+                break
+
+    # Guarantee baseline hold plan is always included if fewer than target_n exist
+    if len(chosen) < target_n and () not in chosen_sigs:
+        chosen.append((
             base_net_total, base_net_total, 0.0, 0, 0,
             tuple(base_squad_ids), dict(base_sell_prices), cfg["bank"], cfg["freeTransfers"],
-            base_gw_records, (),
-        )]
+            base_gw_records, (), "Hold Baseline",
+        ))
 
-    chips_used_list = [{"chip": c, "gw": gw} for gw, c in sorted(chip_schedule.items())]
+    # Re-sort final chosen set by real net xPts descending
+    chosen.sort(key=lambda s: (s[1] - s[2], s[0]), reverse=True)
+
     plans = []
     for rank, st in enumerate(chosen, start=1):
-        _, gross_s, hit_s, tr_s, hits_s, _, _, end_bank, _, records, _ = st
+        _, gross_s, hit_s, tr_s, hits_s, _, _, end_bank, _, records, _, stag = st
         gross_r = round(gross_s, 1)
         hit_r = round(hit_s, 1)
         net_r = round(gross_s - hit_s, 1)
+        plan_chips = [{"chip": r["chip"], "gw": r["gw"]} for r in records if r.get("chip")]
         plans.append({
             "planId": f"plan_{rank}",
             "rank": rank,
             "label": f"Plan {rank}",
+            "strategyTag": "Best Overall" if rank == 1 else (stag if stag != "Best Overall" else "Alternative Path"),
             "grossXpts": gross_r,
             "hitCost": hit_r,
             "netXpts": net_r,
             "deltaVsBaseline": round(net_r - base_net_total, 1),
             "totalTransfers": int(tr_s),
             "totalHits": int(hits_s),
-            "chipsUsed": chips_used_list,
+            "chipsUsed": plan_chips,
             "endingBank": round(end_bank, 1),
             "gameweeks": records,
         })
@@ -1043,6 +1304,8 @@ def solve_plans(payload: dict[str, Any], raw_players: list[dict[str, Any]]) -> d
             "count": cfg["horizonGws"],
         },
         "baselineNetXpts": base_net_total,
+        "pathsEvaluated": int(total_paths),
+        "chipSchedulesTested": len(chip_schedules),
         "elapsedMs": int((time.monotonic() - t0) * 1000),
         "plans": plans,
     }

@@ -1136,7 +1136,236 @@ html[data-theme="light"] #planner .gg-shell {
   gap: 12px;
 }
 
-/* Responsive Breakpoints */
+#planner .gg-plans-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+  gap: 14px;
+}
+
+/* Small arrow-to-apply action button */
+#planner .gg-arrow-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 24px;
+  border-radius: 6px;
+  border: 1px solid var(--gg-accent);
+  background: var(--gg-surface);
+  color: var(--gg-accent);
+  font-weight: 800;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 140ms ease, color 140ms ease, transform 140ms ease;
+}
+
+#planner .gg-arrow-btn:hover {
+  background: var(--gg-accent);
+  color: var(--gg-accent-ink);
+  transform: translateX(1px);
+}
+
+/* Inline overwrite vs new draft prompt bar */
+#planner .gg-apply-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-radius: var(--gg-radius-card);
+  border: 1px solid var(--gg-accent);
+  background: var(--gg-surface);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+}
+
+#planner .gg-apply-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+  color: var(--gg-muted);
+}
+
+#planner .gg-apply-copy strong {
+  font-size: 13px;
+  color: var(--gg-text);
+}
+
+#planner .gg-apply-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* Side recommendations panel (persistent beside pitch) */
+#planner .gg-rec-tabs-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+#planner .gg-rec-summary {
+  font-size: 13px;
+  color: var(--gg-text);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+#planner .gg-rec-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+#planner .gg-rec-row {
+  display: grid;
+  grid-template-columns: 76px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--gg-border);
+  background: var(--gg-surface-alt);
+  font-size: 12px;
+}
+
+#planner .gg-rec-gw {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+#planner .gg-rec-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+#planner .gg-rec-move {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+#planner .gg-rec-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+#planner .gg-rec-foot {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--gg-border);
+  padding-top: 10px;
+}
+
+#planner .gg-rec-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 3px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px dashed var(--gg-border-strong);
+  font-size: 11px;
+  color: var(--gg-muted);
+}
+
+#planner .gg-gain {
+  color: var(--gg-pos);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Per-GW mini chip dropdown inside Planner timeline */
+#planner .gg-chip-mini {
+  margin-top: 2px;
+  min-height: 24px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--gg-border-strong);
+  background: var(--gg-surface);
+  color: var(--gg-text);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* Chip GW slide bar inside Solver */
+#planner .gg-chip-slider-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--gg-surface);
+  border: 1px solid var(--gg-border);
+}
+
+#planner .gg-chip-slider-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+  color: var(--gg-muted);
+}
+
+#planner .gg-chip-slider-head strong {
+  color: var(--gg-accent);
+  font-size: 12px;
+}
+
+#planner .gg-slider-ticks {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--gg-muted);
+  margin-top: 2px;
+}
+
+/* Manual swap grid inside Planner */
+#planner .gg-swap-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+  gap: 6px;
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+/* Spinning logo overlay helper text & Cancel button */
+#planner #vxSolverOverlay .gg-overlay-status {
+  font-size: 13px;
+  font-weight: 600;
+  color: #cfe6f7;
+  margin: 4px 0 8px;
+  text-align: center;
+}
+
+html[data-theme="light"] #planner #vxSolverOverlay .gg-overlay-status {
+  color: #1e3a5f;
+}
+
+#planner #vxSolverOverlay .gg-overlay-cancel {
+  margin-top: 14px;
+}
+
 @media (max-width: 1120px) {
   #planner .gg-grid {
     grid-template-columns: 1fr;

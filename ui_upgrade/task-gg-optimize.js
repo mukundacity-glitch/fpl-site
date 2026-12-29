@@ -144,7 +144,9 @@
     solveAbort: null,
     solveResults: null,        // response from POST /api/solver/run
     modalOpen: false,
-    modalTab: 'compare',       // 'compare' | 'plan_1' | 'plan_2' | 'plan_3'
+    modalTab: 'compare',       // 'compare' | 'plan_1' .. 'plan_5'
+    sideRecTab: 'plan_1',      // persistent side recommendation preview tab
+    pendingApply: null,        // { kind: 'move'|'gw'|'plan', gw?, move?, planId?, label }
     saveFlash: '',             // e.g. 'Saved to Draft 2'
     toastMsg: '',
     // Swap picker inside Planner
@@ -270,7 +272,8 @@
 
   async function ensureProjections(forceRefresh = false) {
     const { gw, dl, key } = computeDeadlineKey();
-    const wantH = Math.max(store.horizonGws, 5);
+    // Always fetch up to 10 GWs once (cached by gw + deadline) so sliding 1..10 is instant
+    const wantH = Math.max(store.horizonGws, 10);
     const cacheKey = `${key}_h${wantH}`;
     if (!forceRefresh && readCachedProjections(cacheKey)) return true;
 
@@ -890,6 +893,119 @@
     return '#ef4444';
   }
 
+  function renderPendingApplyBanner() {
+    const pa = store.pendingApply;
+    if (!pa) return '';
+    return `<div class="gg-apply-bar" role="dialog" aria-label="Apply recommendation">`
+      + `<div class="gg-apply-copy"><strong>Apply ${escHtml(pa.label)}</strong><span>Choose whether to update your active draft or start a new one.</span></div>`
+      + `<div class="gg-apply-actions">`
+      + `<button type="button" class="gg-btn is-sm is-primary" onclick="ggConfirmPendingApply('overwrite')">Overwrite Current Draft</button>`
+      + `<button type="button" class="gg-btn is-sm" onclick="ggConfirmPendingApply('new')">Save as New Draft</button>`
+      + `<button type="button" class="gg-btn is-sm is-link" onclick="ggCancelPendingApply()">Cancel</button>`
+      + `</div></div>`;
+  }
+
+  function renderSideRecommendationsCard() {
+    const res = store.solveResults;
+    const plans = res?.plans || [];
+    if (!plans.length) {
+      return `<section class="gg-card gg-side-rec">`
+        + `<div class="gg-card-head">`
+        + `<div><h3 class="gg-card-title">Advisor Recommendations</h3><div class="gg-card-sub">Analyze your current team to get 5 real legal plans (up to 10 GWs) with arrow-to-apply moves.</div></div>`
+        + `<button type="button" class="gg-btn is-sm is-primary" onclick="ggAnalyzeCurrentTeam()">Analyze My Team</button>`
+        + `</div></section>`;
+    }
+    const selId = plans.some(p => p.planId === store.sideRecTab) ? store.sideRecTab : plans[0].planId;
+    const p = plans.find(x => x.planId === selId) || plans[0];
+    const tabBtns = plans.map(pl =>
+      `<button type="button" class="${pl.planId === selId ? 'active' : ''}" onclick="ggSetSideRecTab('${escHtml(pl.planId)}')">P${pl.rank}${pl.rank === 1 ? ' ★' : ''}</button>`
+    ).join('');
+
+    const gwMovesHtml = (p.gameweeks || []).map((g, gi) => {
+      const mvs = g.transfers || [];
+      const chipBadge = g.chip ? ` <span class="gg-gw-chip is-${g.chip}">${g.chip}</span>` : '';
+      if (!mvs.length) {
+        return `<div class="gg-rec-row">`
+          + `<div class="gg-rec-gw"><strong class="gg-num">GW${g.gw}</strong>${chipBadge}</div>`
+          + `<div class="gg-rec-body"><span class="gg-roll-lbl">ROLL FT · C: ${escHtml(g.captainName || '—')}</span></div>`
+          + `<div class="gg-rec-meta"><span class="gg-num">${safeNum(g.gwNetXpts, 0).toFixed(1)}</span>`
+          + `<button type="button" class="gg-arrow-btn" onclick="ggSelectGw(${Math.min(gi, store.horizonGws - 1)});ggPreviewPlan('${escHtml(p.planId)}')" title="View GW${g.gw} on pitch" aria-label="View GW${g.gw} on pitch">→</button></div>`
+          + `</div>`;
+      }
+      return `<div class="gg-rec-row">`
+        + `<div class="gg-rec-gw"><strong class="gg-num">GW${g.gw}</strong>${chipBadge}</div>`
+        + `<div class="gg-rec-body">${mvs.map((m, mi) =>
+            `<div class="gg-rec-move"><span><span class="gg-out">${escHtml(m.outName)}</span> → <span class="gg-in">${escHtml(m.inName)}</span>${m.xptsGain != null ? ` <small class="gg-gain">${m.xptsGain >= 0 ? '+' : ''}${safeNum(m.xptsGain, 0).toFixed(1)}</small>` : ''}</span>`
+            + `<button type="button" class="gg-arrow-btn" onclick="ggPromptApplyMove('${escHtml(p.planId)}',${g.gw},${mi})" title="Apply this move (${escHtml(m.outName)} → ${escHtml(m.inName)})" aria-label="Apply move">→</button></div>`
+          ).join('')}</div>`
+        + `<div class="gg-rec-meta"><span class="gg-num">${safeNum(g.gwNetXpts, 0).toFixed(1)}</span></div>`
+        + `</div>`;
+    }).join('');
+
+    const metaBits = [
+      res.pathsEvaluated ? `${res.pathsEvaluated.toLocaleString()} paths` : null,
+      res.chipSchedulesTested > 1 ? `${res.chipSchedulesTested} chip schedules` : null,
+      `${res.elapsedMs || 0}ms`,
+    ].filter(Boolean).join(' · ');
+
+    return `<section class="gg-card gg-side-rec">`
+      + `<div class="gg-card-head">`
+      + `<div><h3 class="gg-card-title">Recommendations · ${plans.length} Plans</h3><div class="gg-card-sub">GW${res.horizon.startGw}–${res.horizon.endGw} · ${escHtml(metaBits)}</div></div>`
+      + `<div style="display:flex;gap:6px;flex-wrap:wrap">`
+      + `<button type="button" class="gg-btn is-sm" onclick="ggOpenResultsModal()">Compare All ${plans.length}</button>`
+      + `<button type="button" class="gg-btn is-sm" onclick="ggAnalyzeCurrentTeam()">Re-Analyze</button>`
+      + `</div></div>`
+      + `<div class="gg-rec-tabs-row">`
+      + `<div class="gg-seg">${tabBtns}</div>`
+      + `<div class="gg-rec-summary"><strong>${escHtml(p.strategyTag || p.label)}</strong> · <span class="gg-num">${safeNum(p.netXpts, 0).toFixed(1)}</span> pts <span class="gg-delta ${p.deltaVsBaseline >= 0 ? 'is-pos' : 'is-neg'}">${p.deltaVsBaseline >= 0 ? '+' : ''}${safeNum(p.deltaVsBaseline, 0).toFixed(1)}</span></div>`
+      + `</div>`
+      + `<div class="gg-rec-list">${gwMovesHtml}</div>`
+      + `<div class="gg-rec-foot">`
+      + `<button type="button" class="gg-btn is-sm" onclick="ggPreviewPlan('${escHtml(p.planId)}')">Preview on Pitch</button>`
+      + `<button type="button" class="gg-btn is-sm is-primary" onclick="ggSavePlanToCurrent('${escHtml(p.planId)}')">Overwrite Current Draft</button>`
+      + `<button type="button" class="gg-btn is-sm" onclick="ggSavePlanAsNew('${escHtml(p.planId)}')">Save as New Draft</button>`
+      + `</div></section>`;
+  }
+
+  function renderSwapPickerCard(activeSummary) {
+    const st = store.swapTarget;
+    if (!st) return '';
+    const wk = activeSummary.weeks[st.gwIdx];
+    if (!wk) return '';
+    const sqPlayers = (wk.squadIds || []).map(id => playerById(id)).filter(Boolean);
+    const outP = st.outId ? sqPlayers.find(p => p.id === st.outId) : null;
+    const q = String(store.swapQ || '').trim().toLowerCase();
+
+    if (!outP) {
+      return `<section class="gg-card gg-swap-card">`
+        + `<div class="gg-card-head"><div><h3 class="gg-card-title">Manual Transfer · GW${wk.gw}</h3><div class="gg-card-sub">Step 1: Pick the player to transfer OUT (Bank: ${fmtBank(wk.bankAfter)})</div></div>`
+        + `<button type="button" class="gg-btn is-sm is-link" onclick="ggCloseSwapPicker()">Close</button></div>`
+        + `<div class="gg-swap-grid">${sqPlayers.map(p =>
+            `<button type="button" class="gg-search-row" onclick="ggPickSwapOut(${p.id})"><span><strong>${escHtml(p.name)}</strong> · ${escHtml(p.team_short)} · ${p.position}</span><span class="gg-num">${fmtBank(p.sellPrice ?? p.price)}</span></button>`
+          ).join('')}</div></section>`;
+    }
+
+    const sqSet = new Set(wk.squadIds || []);
+    const clubCounts = {};
+    sqPlayers.forEach(p => {
+      if (p.id !== outP.id) clubCounts[p.team_short] = (clubCounts[p.team_short] || 0) + 1;
+    });
+    const budget = safeNum(wk.bankAfter, 0) + safeNum(outP.sellPrice ?? outP.price, 4.5);
+    const candidates = [...store.projectionsById.values()]
+      .filter(p => p.position === outP.position && !sqSet.has(p.id) && safeNum(p.price, 99) <= budget + 1e-6 && (clubCounts[p.team_short] || 0) < 3)
+      .filter(p => !q || p.name.toLowerCase().includes(q) || String(p.team_short || '').toLowerCase().includes(q))
+      .sort((a, b) => playerGwXpts(b, st.gwIdx) - playerGwXpts(a, st.gwIdx))
+      .slice(0, 10);
+
+    return `<section class="gg-card gg-swap-card">`
+      + `<div class="gg-card-head"><div><h3 class="gg-card-title">Replace ${escHtml(outP.name)} · GW${wk.gw}</h3><div class="gg-card-sub">Step 2: Choose ${outP.position} within ${fmtBank(budget)} budget</div></div>`
+      + `<div style="display:flex;gap:6px"><button type="button" class="gg-btn is-sm is-link" onclick="ggBackSwapOut()">← Back</button><button type="button" class="gg-btn is-sm is-link" onclick="ggCloseSwapPicker()">Close</button></div></div>`
+      + `<input id="ggSwapSearchInput" class="gg-input" placeholder="Search ${outP.position} replacements…" value="${escHtml(store.swapQ)}" oninput="ggSetSwapSearch(this.value)">`
+      + `<div class="gg-search-results">${candidates.map(p =>
+          `<button type="button" class="gg-search-row" onclick="ggPromptManualSwap(${wk.gw},${outP.id},${p.id})"><span><strong>${escHtml(p.name)}</strong> · ${escHtml(p.team_short)} · <span class="gg-gain">${playerGwXpts(p, st.gwIdx).toFixed(1)} xPts</span></span><span class="gg-num">${fmtBank(p.price)} →</span></button>`
+        ).join('') || '<div class="gg-card-sub">No affordable legal replacements found.</div>'}</div></section>`;
+  }
+
   function renderPlannerTab(summaries, activeSummary) {
     const startGw = store.startGw;
     const endGw = startGw + store.horizonGws - 1;
@@ -910,7 +1026,7 @@
         : `<span class="gg-draft-name">${isUnsaved ? '<span class="gg-unsaved-dot" title="Unsaved changes"></span>' : ''}${escHtml(s.name)}</span>`;
 
       const menuHtml = s.locked
-        ? `<span class="gg-card-sub">Locked</span>`
+        ? `<button type="button" class="gg-arrow-btn" onclick="event.stopPropagation();ggAnalyzeCurrentTeam()" title="Analyze Current Team" aria-label="Analyze Current Team">→</button>`
         : `<div class="gg-menu-wrap">`
           + `<button type="button" class="gg-btn is-sm is-link" onclick="event.stopPropagation();ggToggleDraftMenu('${escHtml(s.draftId)}')" aria-label="Draft options">⋮</button>`
           + (store.draftMenuOpenId === s.draftId
@@ -934,7 +1050,7 @@
 
     const draftsCard = `<section class="gg-card">`
       + `<div class="gg-card-head">`
-      + `<div><h3 class="gg-card-title">Saved Plans &amp; Drafts</h3><div class="gg-card-sub">Horizon Total (Net xPts minus hits) · GW${startGw}–${endGw}</div></div>`
+      + `<div><h3 class="gg-card-title">Saved Plans &amp; Drafts</h3><div class="gg-card-sub">Horizon Total (Net xPts minus hits) · GW${startGw}–${endGw} (${store.horizonGws} GWs)</div></div>`
       + `<div style="display:flex;gap:8px;flex-wrap:wrap">`
       + `<button type="button" class="gg-btn is-sm" onclick="ggNewBlankDraft()">+ New Blank Draft</button>`
       + `<button type="button" class="gg-btn is-sm is-primary" onclick="ggSaveAllDrafts()">Save All</button>`
@@ -945,7 +1061,8 @@
       + `</table></div>`
       + `</section>`;
 
-    // 2. Selected Draft Timeline (1:1 synced with slider & pitch)
+    // 2. Selected Draft Timeline (1:1 synced with slider & pitch + chip picker + manual swap + small arrow)
+    const bestPlan = store.solveResults?.plans?.[0] || null;
     const timelineRows = activeSummary.weeks.map((w, idx) => {
       const selCls = idx === store.selectedGwIdx ? 'is-selected' : '';
       const dots = (w.fdrSample || []).map(f => `<span class="gg-fdr-dot" style="background:${fdrDotColor(f)}" title="FDR ${f}"></span>`).join('');
@@ -957,32 +1074,47 @@
             + `<button type="button" class="gg-btn is-sm is-link" style="padding:0 5px;min-height:22px" onclick="event.stopPropagation();ggUndoMove(${w.gw},${mi})" title="Undo transfer" aria-label="Undo transfer">✕</button>`
             + `</div>`).join('')
         : `<span class="gg-roll-lbl">ROLL FT (${w.ftBefore} → ${w.ftAfter})</span>`;
-      const chipBadge = w.chip
-        ? `<button type="button" class="gg-gw-chip is-${w.chip}" style="border:none;cursor:pointer" onclick="event.stopPropagation();ggJumpToSolverChips()" title="Edit chip in Solver">${w.chip}</button>`
+
+      // Hint arrow from latest real Solver plan if available and not yet applied
+      const recGw = bestPlan?.gameweeks?.find(g => g.gw === w.gw);
+      const recHint = (recGw && (recGw.transfers || []).length && !(w.transfers || []).length)
+        ? `<div class="gg-rec-hint"><span>Suggested: <span class="gg-out">${escHtml(recGw.transfers[0].outName)}</span> → <span class="gg-in">${escHtml(recGw.transfers[0].inName)}</span>${recGw.transfers.length > 1 ? ` (+${recGw.transfers.length - 1})` : ''}</span>`
+          + `<button type="button" class="gg-arrow-btn" onclick="event.stopPropagation();ggPromptApplyGw('${escHtml(bestPlan.planId)}',${w.gw})" title="Apply suggested GW${w.gw} move" aria-label="Apply suggested move">→</button></div>`
         : '';
 
+      const chipOpts = ['', ...CHIP_ORDER].map(code => {
+        if (!code) return `<option value="" ${!w.chip ? 'selected' : ''}>Chip: —</option>`;
+        const used = store.chipsUsedThisHalf.includes(code);
+        return `<option value="${code}" ${w.chip === code ? 'selected' : ''} ${used ? 'disabled' : ''}>${code}${used ? ' (used)' : ''}</option>`;
+      }).join('');
+
       return `<div class="gg-gw-row ${selCls}" onclick="ggSelectGw(${idx})">`
-        + `<div class="gg-gw-row-head"><div style="display:flex;align-items:center;gap:5px"><span class="gg-gw-row-num">GW${w.gw}</span>${chipBadge}</div><div class="gg-fdr-dots">${dots}</div></div>`
-        + `<div class="gg-moves-list">${movesHtml}<div class="gg-card-sub">C: ${escHtml(w.captainName || '—')} · ${w.hits ? `<span style="color:var(--gg-neg)">-${w.hitCost} hit</span> · ` : ''}FT ${w.ftAfter}/5 · ${fmtBank(w.bankAfter)}</div></div>`
-        + `<div class="gg-gw-row-meta"><span class="gg-gw-row-pts">${w.gwNetXpts.toFixed(1)}</span><span class="gg-gw-row-sub">xPts</span></div>`
+        + `<div class="gg-gw-row-head">`
+        + `<div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap"><span class="gg-gw-row-num">GW${w.gw}</span>${w.chip ? `<span class="gg-gw-chip is-${w.chip}">${w.chip}</span>` : ''}</div>`
+        + `<div class="gg-fdr-dots">${dots}</div>`
+        + `<select class="gg-chip-mini" onclick="event.stopPropagation()" onchange="ggSetDraftChip(${w.gw},this.value)" aria-label="Plan chip for GW${w.gw}">${chipOpts}</select>`
+        + `</div>`
+        + `<div class="gg-moves-list">${movesHtml}${recHint}<div class="gg-card-sub">C: ${escHtml(w.captainName || '—')} · ${w.hits ? `<span style="color:var(--gg-neg)">-${w.hitCost} hit</span> · ` : ''}FT ${w.ftAfter}/5 · ${fmtBank(w.bankAfter)}</div></div>`
+        + `<div class="gg-gw-row-meta"><span class="gg-gw-row-pts">${w.gwNetXpts.toFixed(1)}</span><span class="gg-gw-row-sub">xPts</span>`
+        + `<button type="button" class="gg-btn is-sm is-link" style="padding:2px 4px;min-height:22px;font-size:11px" onclick="event.stopPropagation();ggOpenSwapPicker(${idx})" title="Manual transfer in GW${w.gw}">+ Swap</button></div>`
         + `</div>`;
     }).join('');
 
     const timelineCard = `<section class="gg-card">`
       + `<div class="gg-card-head">`
-      + `<div><h3 class="gg-card-title">${escHtml(activeSummary.name)} Timeline</h3><div class="gg-card-sub">Click any GW row to sync the pitch</div></div>`
+      + `<div><h3 class="gg-card-title">${escHtml(activeSummary.name)} Timeline</h3><div class="gg-card-sub">Click any GW row to sync pitch · use chip dropdown or → arrow to apply advice</div></div>`
       + `</div>`
       + `<div class="gg-timeline">${timelineRows}</div>`
       + `</section>`;
 
-    // 3. Bottom Quick Actions Bar (ONLY 3 buttons)
+    // 3. Bottom Quick Actions Bar (clean 3 actions)
     const actionsCard = `<div class="gg-quick-actions">`
       + `<button type="button" class="gg-btn is-primary" onclick="ggOptimizeXiAndCaptain()">Optimize XI &amp; Captain</button>`
-      + `<button type="button" class="gg-btn" onclick="ggAskSolverForUpgrades()">Ask Solver for Upgrades</button>`
+      + `<button type="button" class="gg-btn" onclick="ggAnalyzeCurrentTeam()">Analyze Team (5 Plans)</button>`
       + `<button type="button" class="gg-btn" onclick="ggUndoResetDraft()">Undo / Reset Draft</button>`
       + `</div>`;
 
-    return draftsCard + timelineCard + actionsCard;
+    return renderPendingApplyBanner() + renderSwapPickerCard(activeSummary) + renderSideRecommendationsCard() + draftsCard + timelineCard + actionsCard;
   }
 
   function renderSolverTab() {
@@ -1012,7 +1144,15 @@
       + `<input class="gg-slider" type="range" min="0" max="15" step="1" value="${Math.round(safeNum(st.benchWeight, 0.05) * 100)}" oninput="ggSetStrategy('benchWeight', Number(this.value)/100)">`
       + `</div></div></section>`;
 
-    // CARD 2: Chips Strategy (2x2 rectangular cards INSIDE Solver)
+    // Solver Horizon Slide Bar (1..10 GWs synced with top bar!)
+    const cardHorizon = `<section class="gg-card">`
+      + `<div class="gg-card-head"><h3 class="gg-card-title">Solver Gameweek Horizon</h3>`
+      + `<span class="gg-horizon-readout">GW${store.startGw} → GW${store.startGw + store.horizonGws - 1} (${store.horizonGws} GW${store.horizonGws > 1 ? 's' : ''})</span></div>`
+      + `<input class="gg-slider" type="range" min="1" max="10" step="1" value="${store.horizonGws}" oninput="ggSetHorizon(this.value)" aria-label="Solver horizon gameweeks">`
+      + `<div class="gg-slider-ticks"><span>1 GW</span><span>5 GWs</span><span>8 GWs</span><span>10 GWs (Deep)</span></div>`
+      + `</section>`;
+
+    // CARD 2: Chips Strategy (2x2 rectangular cards INSIDE Solver — Manual GW Slide Bar + Auto Best)
     const gwConflictSet = new Set();
     const seenGws = {};
     if (ch.mode !== 'none') {
@@ -1024,18 +1164,25 @@
         }
       }
     }
+    const minGw = store.startGw;
+    const maxGw = store.startGw + store.horizonGws - 1;
     const chipCards = CHIP_ORDER.map(code => {
       const meta = CHIP_META[code];
       const used = store.chipsUsedThisHalf.includes(code);
       const c = ch[meta.key];
       const isConf = gwConflictSet.has(code);
       const status = (ch.mode === 'none' || used) ? 'off' : c.status;
+      const curGw = Math.max(minGw, Math.min(maxGw, safeNum(c.gw, minGw)));
       return `<div class="gg-chip-card ${used ? 'is-used' : ''} ${isConf ? 'is-conflict' : ''}">`
         + `<div class="gg-chip-top"><span class="gg-chip-name"><span class="gg-gw-chip is-${code}">${code}</span>${meta.name}</span>`
-        + (used ? `<span class="gg-card-sub">Used</span>` : `<div class="gg-seg">${[['off', 'Off'], ['manual', 'GW'], ['auto', 'Auto']].map(([k, l]) => `<button type="button" class="${status === k ? 'active' : ''}" onclick="ggSetChip('${code}','${k}')">${l}</button>`).join('')}</div>`)
+        + (used ? `<span class="gg-card-sub">Used</span>` : `<div class="gg-seg">${[['off', 'Off'], ['manual', 'Manual'], ['auto', 'Auto Best']].map(([k, l]) => `<button type="button" class="${status === k ? 'active' : ''}" onclick="ggSetChip('${code}','${k}')">${l}</button>`).join('')}</div>`)
         + `</div>`
         + (status === 'manual' && !used
-            ? `<select class="gg-select" onchange="ggSetChipGw('${code}',Number(this.value))">${gws.map(g => `<option value="${g}" ${safeNum(c.gw, 0) === g ? 'selected' : ''}>GW${g}</option>`).join('')}</select>`
+            ? `<div class="gg-chip-slider-wrap">`
+              + `<div class="gg-chip-slider-head"><span>Target Gameweek</span><strong class="gg-num">GW${curGw}</strong></div>`
+              + `<input class="gg-slider" type="range" min="${minGw}" max="${maxGw}" step="1" value="${curGw}" oninput="ggSetChipGw('${code}',Number(this.value))" aria-label="${meta.name} gameweek">`
+              + `<div class="gg-slider-ticks"><span>GW${minGw}</span><span>GW${maxGw}</span></div>`
+              + `</div>`
             : '')
         + `<div class="gg-chip-desc">${meta.desc}</div>`
         + `</div>`;
@@ -1043,7 +1190,7 @@
 
     const card2 = `<section class="gg-card" id="ggSolverChipsCard">`
       + `<div class="gg-card-head"><h3 class="gg-card-title">2. Chips Strategy</h3>`
-      + `<div class="gg-seg">${[['none', 'None'], ['manual', 'Manual GW'], ['auto', 'Auto-Find Best GW']].map(([k, l]) => `<button type="button" class="${ch.mode === k ? 'active' : ''}" onclick="ggSetChipsMode('${k}')">${l}</button>`).join('')}</div></div>`
+      + `<div class="gg-seg">${[['none', 'None'], ['manual', 'Manual'], ['auto', 'Auto Best']].map(([k, l]) => `<button type="button" class="${ch.mode === k ? 'active' : ''}" onclick="ggSetChipsMode('${k}')">${l}</button>`).join('')}</div></div>`
       + (chipConflict ? `<div class="gg-conflict-msg">${escHtml(chipConflict)}</div>` : '')
       + `<div class="gg-chips-grid">${chipCards}</div>`
       + `</section>`;
@@ -1142,19 +1289,12 @@
       + `<button type="button" class="gg-btn is-primary" onclick="ggRunSolver()" ${store.solveRunning || chipConflict || ruleConflict ? 'disabled' : ''}>${store.solveRunning ? 'Solving…' : 'Analyze & Solve'}</button>`
       + `</div></div>`;
 
-    return card1 + card2 + card3 + card4 + sticky;
+    return cardHorizon + card1 + card2 + card3 + card4 + sticky + (store.solveResults?.plans?.length ? renderPendingApplyBanner() + renderSideRecommendationsCard() : '');
   }
 
   function renderModals() {
-    if (store.solveRunning) {
-      return `<div class="gg-modal-backdrop" role="dialog" aria-modal="true" aria-label="Solving transfer plans">`
-        + `<div class="gg-modal is-compact">`
-        + `<h3 class="gg-card-title" style="font-size:18px">Optimizing Transfer Plans</h3>`
-        + `<div class="gg-card-sub">${escHtml(store.solveStatus || 'Testing paths…')}</div>`
-        + `<div class="gg-progress-track"><div class="gg-progress-fill" style="width:${store.solveProgress}%"></div></div>`
-        + `<div><button type="button" class="gg-btn is-danger" onclick="ggCancelSolver()">Cancel</button></div>`
-        + `</div></div>`;
-    }
+    // Running overlay uses #vxSolverOverlay directly in #planner (spinning logo + flute music + progress bar)
+    if (store.solveRunning) return '';
 
     if (!store.modalOpen || !store.solveResults) return '';
     const res = store.solveResults;
@@ -1182,8 +1322,9 @@
         }).join('');
         const flashCls = store.saveFlash && store.saveFlash.includes(p.planId) ? 'is-success' : '';
         return `<div class="gg-plan-card ${p.rank === 1 ? 'is-best' : ''}">`
-          + `<div><div style="display:flex;justify-content:space-between;align-items:baseline"><strong style="font-size:16px">${escHtml(p.label)} · <span class="gg-num">${safeNum(p.netXpts, 0).toFixed(1)}</span> pts</strong>`
-          + `<span class="gg-delta ${p.deltaVsBaseline >= 0 ? 'is-pos' : 'is-neg'}">${p.deltaVsBaseline >= 0 ? '+' : ''}${safeNum(p.deltaVsBaseline, 0).toFixed(1)}</span></div></div>`
+          + `<div><div style="display:flex;justify-content:space-between;align-items:baseline;gap:6px"><strong style="font-size:15px">${escHtml(p.label)} · <span class="gg-num">${safeNum(p.netXpts, 0).toFixed(1)}</span> pts</strong>`
+          + `<span class="gg-delta ${p.deltaVsBaseline >= 0 ? 'is-pos' : 'is-neg'}">${p.deltaVsBaseline >= 0 ? '+' : ''}${safeNum(p.deltaVsBaseline, 0).toFixed(1)}</span></div>`
+          + `<div class="gg-card-sub">${escHtml(p.strategyTag || (p.rank === 1 ? 'Best Overall' : 'Alternative'))}</div></div>`
           + `<div class="gg-plan-stats">`
           + `<div>Transfers<b>${p.totalTransfers}</b></div>`
           + `<div>Hits<b>${p.totalHits}${p.hitCost ? ` (-${p.hitCost})` : ''}</b></div>`
@@ -1194,7 +1335,7 @@
           + `<div class="gg-plan-foot">`
           + `<button type="button" class="gg-btn is-sm" onclick="ggPreviewPlan('${escHtml(p.planId)}')">Preview on Pitch</button>`
           + `<div class="gg-plan-foot-row">`
-          + `<button type="button" class="gg-btn is-sm is-primary ${flashCls}" onclick="ggSavePlanToCurrent('${escHtml(p.planId)}')">Save to Current</button>`
+          + `<button type="button" class="gg-btn is-sm is-primary ${flashCls}" onclick="ggSavePlanToCurrent('${escHtml(p.planId)}')">Overwrite Current</button>`
           + `<button type="button" class="gg-btn is-sm" onclick="ggSavePlanAsNew('${escHtml(p.planId)}')">Save as New Draft</button>`
           + `</div></div></div>`;
       }).join('')}</div>`;
@@ -1202,7 +1343,7 @@
       const p = plans.find(x => x.planId === tab) || plans[0];
       const rows = (p?.gameweeks || []).map(g => {
         const mv = (g.transfers || []).length
-          ? g.transfers.map(m => `<div class="gg-move-line"><span class="gg-out">${escHtml(m.outName)}</span> (${escHtml(m.outClub)} · ${fmtBank(m.outPrice)}) → <span class="gg-in">${escHtml(m.inName)}</span> (${escHtml(m.inClub)} · ${fmtBank(m.inPrice)})</div>`).join('')
+          ? g.transfers.map((m, mi) => `<div class="gg-move-line"><span class="gg-out">${escHtml(m.outName)}</span> (${escHtml(m.outClub)} · ${fmtBank(m.outPrice)}) → <span class="gg-in">${escHtml(m.inName)}</span> (${escHtml(m.inClub)} · ${fmtBank(m.inPrice)}) <button type="button" class="gg-arrow-btn" onclick="ggCloseModal();ggPromptApplyMove('${escHtml(p.planId)}',${g.gw},${mi})" title="Apply this transfer" aria-label="Apply transfer">→</button></div>`).join('')
           : `<span class="gg-roll-lbl">ROLL FT (keep flexibility)</span>`;
         return `<div class="gg-gw-row" style="cursor:default">`
           + `<div class="gg-gw-row-head"><span class="gg-gw-row-num">GW${g.gw}</span>${g.chip ? `<span class="gg-gw-chip is-${g.chip}">${g.chip}</span>` : ''}</div>`
@@ -1214,14 +1355,21 @@
         + `<div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;border-top:1px solid var(--gg-border);padding-top:12px">`
         + `<button type="button" class="gg-btn" onclick="ggExportPlanImage('${escHtml(p.planId)}')">Export Image</button>`
         + `<button type="button" class="gg-btn is-link" onclick="ggCloseModal()">Close</button>`
-        + `<button type="button" class="gg-btn is-primary" onclick="ggSavePlanToCurrent('${escHtml(p.planId)}')">Save to Current Plan</button>`
+        + `<button type="button" class="gg-btn is-primary" onclick="ggSavePlanToCurrent('${escHtml(p.planId)}')">Overwrite Current Draft</button>`
         + `<button type="button" class="gg-btn" onclick="ggSavePlanAsNew('${escHtml(p.planId)}')">Save as New Draft</button>`
         + `</div>`;
     }
 
+    const statsSub = [
+      `Baseline: ${safeNum(res.baselineNetXpts, 0).toFixed(1)} net pts`,
+      res.pathsEvaluated ? `${res.pathsEvaluated.toLocaleString()} paths analyzed` : null,
+      res.chipSchedulesTested > 1 ? `${res.chipSchedulesTested} chip schedules` : null,
+      `${res.elapsedMs || 0}ms`,
+    ].filter(Boolean).join(' · ');
+
     return `<div class="gg-modal-backdrop" role="dialog" aria-modal="true" aria-label="Transfer Plans" onclick="if(event.target===this)ggCloseModal()">`
       + `<div class="gg-modal">`
-      + `<div class="gg-card-head"><div><h3 class="gg-card-title" style="font-size:18px">Transfer Plans · GW${res.horizon.startGw}–${res.horizon.endGw}</h3><div class="gg-card-sub">Baseline (Current Team): ${safeNum(res.baselineNetXpts, 0).toFixed(1)} net pts · Solved in ${res.elapsedMs || 0}ms</div></div>`
+      + `<div class="gg-card-head"><div><h3 class="gg-card-title" style="font-size:18px">Transfer Plans (${plans.length}) · GW${res.horizon.startGw}–${res.horizon.endGw}</h3><div class="gg-card-sub">${escHtml(statsSub)}</div></div>`
       + `<button type="button" class="gg-btn is-sm is-link" onclick="ggCloseModal()" aria-label="Close modal">✕</button></div>`
       + tabsHtml
       + bodyHtml
@@ -1306,8 +1454,8 @@
       + renderModals()
       + `</div>`;
 
-    if (activeId === 'ggRuleSearchInput') {
-      const inp = document.getElementById('ggRuleSearchInput');
+    if (activeId === 'ggRuleSearchInput' || activeId === 'ggSwapSearchInput') {
+      const inp = document.getElementById(activeId);
       if (inp) {
         inp.focus();
         try { if (typeof caretPos === 'number') inp.setSelectionRange(caretPos, caretPos); } catch (_) {}
@@ -1508,6 +1656,26 @@
     store.solverConfig.chips.mode = mode;
     if (mode === 'none') {
       CHIP_ORDER.forEach(c => { store.solverConfig.chips[CHIP_META[c].key] = { status: 'off', gw: null }; });
+    } else if (mode === 'auto') {
+      CHIP_ORDER.forEach(c => {
+        if (!store.chipsUsedThisHalf.includes(c)) {
+          store.solverConfig.chips[CHIP_META[c].key] = { status: 'auto', gw: null };
+        }
+      });
+    } else if (mode === 'manual') {
+      let offIdx = 0;
+      CHIP_ORDER.forEach(c => {
+        if (!store.chipsUsedThisHalf.includes(c)) {
+          const cur = store.solverConfig.chips[CHIP_META[c].key];
+          if (cur.status === 'off') {
+            store.solverConfig.chips[CHIP_META[c].key] = {
+              status: 'manual',
+              gw: Math.min(store.startGw + store.horizonGws - 1, store.startGw + offIdx),
+            };
+            offIdx++;
+          }
+        }
+      });
     }
     persistSolverConfig();
     renderGG();
@@ -1584,8 +1752,433 @@
   window.ggSetAdv = (k, v) => { store.solverConfig.advanced[k] = v; persistSolverConfig(); renderGG(); };
   window.ggResetSolverRules = () => { store.solverConfig = defaultSolverConfig(); persistSolverConfig(); showToast('Solver rules reset'); renderGG(); };
 
-  // Async non-blocking POST /api/solver/run with AbortController
-  window.ggRunSolver = async () => {
+  // =====================================================================
+  // SWEET FLUTE AMBIENT SYNTH + CENTERED SPINNING LOGO OVERLAY
+  // Reuses existing #vxSolverOverlay styles and /assets/aistudio/logo_988005b6.png
+  // =====================================================================
+  const ggFluteAudio = (() => {
+    let ctx = null;
+    let masterGain = null;
+    let muteGain = null;
+    let timer = 0;
+    let stopTimer = 0;
+    let runToken = 0;
+    let muted = false;
+    let playing = false;
+
+    // Gentle peaceful bamboo/concert flute pentatonic melody (D major / B minor feel)
+    const MELODY = [
+      587.33, 659.25, 739.99, 880.00, 739.99, 659.25, 587.33, 493.88,
+      587.33, 739.99, 880.00, 987.77, 880.00, 739.99, 659.25, 587.33,
+      493.88, 587.33, 659.25, 739.99, 659.25, 587.33, 493.88, 440.00,
+    ];
+    const DRONES = [146.83, 220.00, 196.00, 220.00];
+
+    function ensureGraph() {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      if (!ctx) ctx = new AC();
+      if (ctx.state === 'suspended') {
+        try { ctx.resume(); } catch (_) {}
+      }
+      if (!masterGain) {
+        muteGain = ctx.createGain();
+        muteGain.gain.setValueAtTime(muted ? 0.0001 : 1.0, ctx.currentTime);
+        muteGain.connect(ctx.destination);
+        masterGain = ctx.createGain();
+        masterGain.gain.setValueAtTime(0.0001, ctx.currentTime);
+        masterGain.connect(muteGain);
+      }
+      return ctx;
+    }
+
+    function playFluteNote(freq, startTime, dur, peak) {
+      if (!ctx || !masterGain) return;
+      try {
+        // Warm flute fundamental + soft 2nd harmonic + gentle vibrato LFO
+        const osc = ctx.createOscillator();
+        const over = ctx.createOscillator();
+        const lfo = ctx.createOscillator();
+        const lfoGain = ctx.createGain();
+        const lp = ctx.createBiquadFilter();
+        const g = ctx.createGain();
+
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, startTime);
+        over.type = 'triangle';
+        over.frequency.setValueAtTime(freq * 2, startTime);
+
+        lfo.type = 'sine';
+        lfo.frequency.setValueAtTime(5.1, startTime);
+        lfoGain.gain.setValueAtTime(freq * 0.007, startTime);
+        lfo.connect(lfoGain);
+        lfoGain.connect(osc.frequency);
+
+        const overGain = ctx.createGain();
+        overGain.gain.setValueAtTime(0.11, startTime);
+        over.connect(overGain);
+
+        lp.type = 'lowpass';
+        lp.frequency.setValueAtTime(2100, startTime);
+        lp.Q.setValueAtTime(0.6, startTime);
+
+        g.gain.setValueAtTime(0.0001, startTime);
+        g.gain.linearRampToValueAtTime(peak, startTime + Math.min(0.14, dur * 0.25));
+        g.gain.exponentialRampToValueAtTime(0.0001, startTime + dur);
+
+        osc.connect(lp);
+        overGain.connect(lp);
+        lp.connect(g);
+        g.connect(masterGain);
+
+        osc.start(startTime);
+        over.start(startTime);
+        lfo.start(startTime);
+        osc.stop(startTime + dur + 0.06);
+        over.stop(startTime + dur + 0.06);
+        lfo.stop(startTime + dur + 0.06);
+      } catch (_) {}
+    }
+
+    function playDrone(freq, startTime, dur) {
+      if (!ctx || !masterGain) return;
+      try {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, startTime);
+        g.gain.setValueAtTime(0.0001, startTime);
+        g.gain.linearRampToValueAtTime(0.06, startTime + 0.45);
+        g.gain.exponentialRampToValueAtTime(0.0001, startTime + dur);
+        osc.connect(g);
+        g.connect(masterGain);
+        osc.start(startTime);
+        osc.stop(startTime + dur + 0.08);
+      } catch (_) {}
+    }
+
+    function startSync() {
+      clearTimeout(stopTimer);
+      clearInterval(timer);
+      const token = ++runToken;
+      const ac = ensureGraph();
+      if (!ac) return;
+      playing = true;
+      const now = ac.currentTime;
+      masterGain.gain.cancelScheduledValues(now);
+      masterGain.gain.setValueAtTime(0.0001, now);
+      masterGain.gain.linearRampToValueAtTime(0.28, now + 0.55);
+
+      let step = 0;
+      const stepMs = 460;
+      const tick = () => {
+        if (!playing || token !== runToken || !ctx) return;
+        const t0 = ctx.currentTime + 0.02;
+        if (step % 6 === 0) {
+          playDrone(DRONES[(step / 6) % DRONES.length | 0], t0, (stepMs * 6) / 1000);
+        }
+        const hz = MELODY[step % MELODY.length];
+        playFluteNote(hz, t0, (stepMs * 1.45) / 1000, step % 4 === 0 ? 0.14 : 0.10);
+        step++;
+      };
+      tick();
+      timer = setInterval(tick, stepMs);
+    }
+
+    function fadeOut(ms = 750) {
+      if (!playing) return;
+      const token = runToken;
+      clearInterval(timer);
+      timer = 0;
+      if (!ctx || !masterGain) { playing = false; return; }
+      const now = ctx.currentTime;
+      try {
+        masterGain.gain.cancelScheduledValues(now);
+        masterGain.gain.setValueAtTime(Math.max(0.0001, masterGain.gain.value), now);
+        masterGain.gain.linearRampToValueAtTime(0.0001, now + Math.max(0.15, ms / 1000));
+      } catch (_) {}
+      clearTimeout(stopTimer);
+      stopTimer = setTimeout(() => {
+        if (token !== runToken) return;
+        playing = false;
+        try { if (ctx && ctx.state === 'running') ctx.suspend().catch(() => {}); } catch (_) {}
+      }, ms + 60);
+    }
+
+    function stopNow() {
+      runToken++;
+      clearInterval(timer);
+      clearTimeout(stopTimer);
+      timer = 0;
+      playing = false;
+      if (ctx && masterGain) {
+        try {
+          const now = ctx.currentTime;
+          masterGain.gain.cancelScheduledValues(now);
+          masterGain.gain.setValueAtTime(0.0001, now);
+          if (ctx.state === 'running') ctx.suspend().catch(() => {});
+        } catch (_) {}
+      }
+    }
+
+    function toggleMute() {
+      muted = !muted;
+      if (ctx && muteGain) {
+        const now = ctx.currentTime;
+        muteGain.gain.cancelScheduledValues(now);
+        muteGain.gain.setTargetAtTime(muted ? 0.0001 : 1.0, now, 0.05);
+      }
+      return muted;
+    }
+
+    return { startSync, fadeOut, stopNow, toggleMute, isMuted: () => muted };
+  })();
+
+  const ggSolverOverlay = (() => {
+    const MUTE_ON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>';
+    const MUTE_OFF = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>';
+    let el = null;
+    let rafId = 0;
+    let currentPct = 1;
+    let startTs = 0;
+    let active = false;
+    let seq = 0;
+
+    function syncMute() {
+      if (!el) return;
+      const b = el.querySelector('.vx-solver-mute');
+      if (!b) return;
+      const m = ggFluteAudio.isMuted();
+      b.setAttribute('aria-pressed', m ? 'true' : 'false');
+      b.innerHTML = m ? MUTE_OFF : MUTE_ON;
+    }
+
+    function ensureEl() {
+      const root = document.getElementById('planner');
+      if (!root) return null;
+      if (el && el.parentElement === root) return el;
+      const node = document.getElementById('vxSolverOverlay') || document.createElement('div');
+      node.id = 'vxSolverOverlay';
+      node.className = 'vx-solver-overlay';
+      node.setAttribute('role', 'dialog');
+      node.setAttribute('aria-modal', 'true');
+      node.setAttribute('aria-label', 'Deep Analysis running');
+      node.innerHTML = `<div class="vx-solver-sticky">`
+        + `<button type="button" class="vx-solver-mute" aria-pressed="false" aria-label="Mute flute music" title="Mute / Unmute flute music">${MUTE_ON}</button>`
+        + `<div class="vx-solver-stage">`
+        + `<div class="vx-solver-orbit" aria-hidden="true">`
+        + `<span class="vx-solver-halo"></span>`
+        + `<span class="vx-solver-ring is-r3"></span>`
+        + `<span class="vx-solver-ring is-r2"></span>`
+        + `<span class="vx-solver-ring is-r1"></span>`
+        + `<div class="vx-solver-emblem"><img src="/assets/aistudio/logo_988005b6.png" onerror="this.onerror=null;this.src='/logo.png'" alt="FPL VORTEX"></div>`
+        + `</div>`
+        + `<div class="vx-solver-progress-box">`
+        + `<div class="vx-solver-pct" aria-live="polite">1%</div>`
+        + `<div class="gg-overlay-status">Deep analyzing squad, fixtures &amp; chip timing…</div>`
+        + `<div class="vx-solver-bar-track"><div class="vx-solver-bar-fill"></div></div>`
+        + `<button type="button" class="gg-btn is-sm is-danger gg-overlay-cancel" onclick="ggCancelSolver()">Cancel</button>`
+        + `</div></div></div>`;
+      const mb = node.querySelector('.vx-solver-mute');
+      mb.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); ggFluteAudio.toggleMute(); syncMute(); });
+      if (node.parentElement !== root) root.appendChild(node);
+      el = node;
+      return el;
+    }
+
+    function paint(pct, label) {
+      if (!el) return;
+      const c = Math.max(1, Math.min(100, Math.round(pct)));
+      currentPct = c;
+      const pEl = el.querySelector('.vx-solver-pct');
+      const fEl = el.querySelector('.vx-solver-bar-fill');
+      const sEl = el.querySelector('.gg-overlay-status');
+      if (pEl && !pEl.classList.contains('is-done')) pEl.textContent = c + '%';
+      if (fEl) fEl.style.width = c + '%';
+      if (sEl && label) sEl.textContent = label;
+    }
+
+    function begin(statusText) {
+      const root = document.getElementById('planner');
+      if (!root) return;
+      const mySeq = ++seq;
+      active = true;
+      cancelAnimationFrame(rafId);
+      const node = ensureEl();
+      if (!node) return;
+      root.classList.add('is-solver-locked');
+      node.classList.remove('is-exiting', 'is-done');
+      const pEl = node.querySelector('.vx-solver-pct');
+      if (pEl) { pEl.classList.remove('is-done'); pEl.textContent = '1%'; }
+      syncMute();
+      startTs = performance.now();
+      paint(1, statusText || `Deep analyzing ${store.horizonGws} GWs & building 5 plans…`);
+      const step = (now) => {
+        if (!active || mySeq !== seq) return;
+        const sec = Math.max(0, (now - startTs) / 1000);
+        let pct = 1;
+        if (sec < 1.0) pct = 1 + (sec / 1.0) * 32;
+        else if (sec < 3.0) pct = 33 + ((sec - 1.0) / 2.0) * 42;
+        else pct = 75 + 20 * (1 - Math.exp(-(sec - 3.0) / 5.0));
+        if (pct > currentPct) paint(Math.min(96, pct));
+        rafId = requestAnimationFrame(step);
+      };
+      rafId = requestAnimationFrame(step);
+    }
+
+    function finish() {
+      if (!active || !el) return Promise.resolve();
+      const mySeq = seq;
+      cancelAnimationFrame(rafId);
+      const waitMin = Math.max(0, 1250 - (performance.now() - startTs));
+      return new Promise((resolve) => {
+        setTimeout(() => {
+          if (mySeq !== seq || !el) return resolve();
+          paint(100, 'Top 5 distinct legal plans ready');
+          el.classList.add('is-done');
+          const pEl = el.querySelector('.vx-solver-pct');
+          if (pEl) { pEl.classList.add('is-done'); pEl.textContent = 'VORTEX SOLVER DONE'; }
+          ggFluteAudio.fadeOut(850);
+          setTimeout(() => {
+            if (mySeq !== seq || !el) return resolve();
+            el.classList.add('is-exiting');
+            setTimeout(() => {
+              if (mySeq !== seq) return resolve();
+              cleanup();
+              resolve();
+            }, 240);
+          }, 680);
+        }, waitMin);
+      });
+    }
+
+    function cleanup() {
+      active = false;
+      seq++;
+      cancelAnimationFrame(rafId);
+      const root = document.getElementById('planner');
+      if (root) root.classList.remove('is-solver-locked');
+      if (el) { el.remove(); el = null; }
+    }
+
+    return { begin, finish, cleanup, setStatus: (txt) => paint(currentPct, txt) };
+  })();
+
+  // Planner helper handlers (arrow actions, overwrite/new prompt, manual chip, manual swap)
+  window.ggSetSideRecTab = (id) => { store.sideRecTab = id; renderGG(); };
+  window.ggOpenResultsModal = () => { store.modalOpen = true; store.modalTab = 'compare'; renderGG(); };
+  window.ggSetDraftChip = (gw, code) => {
+    const d = ensureEditableDraft();
+    d.chips = d.chips || {};
+    if (code) {
+      if (store.chipsUsedThisHalf.includes(code)) return showToast(`${code} already used this half`);
+      // Prevent duplicate chip in two GWs inside same draft
+      for (const [k, v] of Object.entries(d.chips)) {
+        if (v === code && Number(k) !== Number(gw)) delete d.chips[k];
+      }
+      d.chips[gw] = code;
+      showToast(`${code} planned for GW${gw}`);
+    } else {
+      delete d.chips[gw];
+      showToast(`Chip cleared for GW${gw}`);
+    }
+    store.unsavedDraftIds[d.id] = true;
+    persistDrafts();
+    renderGG();
+  };
+
+  window.ggPromptApplyMove = (planId, gw, moveIdx) => {
+    const p = (store.solveResults?.plans || []).find(x => x.planId === planId);
+    const g = p?.gameweeks?.find(x => Number(x.gw) === Number(gw));
+    const mv = g?.transfers?.[moveIdx];
+    if (!mv) return;
+    store.pendingApply = {
+      kind: 'move',
+      gw: Number(gw),
+      move: mv,
+      label: `GW${gw}: ${mv.outName} → ${mv.inName}`,
+    };
+    renderGG();
+  };
+  window.ggPromptApplyGw = (planId, gw) => {
+    const p = (store.solveResults?.plans || []).find(x => x.planId === planId);
+    const g = p?.gameweeks?.find(x => Number(x.gw) === Number(gw));
+    if (!g) return;
+    store.pendingApply = {
+      kind: 'gw',
+      gw: Number(gw),
+      gwData: g,
+      label: `GW${gw} (${(g.transfers || []).length} transfer${(g.transfers || []).length === 1 ? '' : 's'})`,
+    };
+    renderGG();
+  };
+  window.ggOpenSwapPicker = (gwIdx) => { store.swapTarget = { gwIdx, outId: 0 }; store.swapQ = ''; renderGG(); };
+  window.ggPickSwapOut = (outId) => { if (store.swapTarget) { store.swapTarget.outId = outId; store.swapQ = ''; renderGG(); } };
+  window.ggBackSwapOut = () => { if (store.swapTarget) { store.swapTarget.outId = 0; store.swapQ = ''; renderGG(); } };
+  window.ggCloseSwapPicker = () => { store.swapTarget = null; store.swapQ = ''; renderGG(); };
+  window.ggSetSwapSearch = (v) => { store.swapQ = v; renderGG(); };
+  window.ggPromptManualSwap = (gw, outId, inId) => {
+    const outP = playerById(outId);
+    const inP = playerById(inId);
+    if (!outP || !inP) return;
+    store.pendingApply = {
+      kind: 'move',
+      gw: Number(gw),
+      move: {
+        outPlayerId: outP.id, outName: outP.name, outClub: outP.team_short, outPrice: safeNum(outP.sellPrice ?? outP.price, 4.5),
+        inPlayerId: inP.id, inName: inP.name, inClub: inP.team_short, inPrice: safeNum(inP.price, 4.5),
+      },
+      label: `GW${gw}: ${outP.name} → ${inP.name}`,
+    };
+    store.swapTarget = null;
+    store.swapQ = '';
+    renderGG();
+  };
+  window.ggCancelPendingApply = () => { store.pendingApply = null; renderGG(); };
+  window.ggConfirmPendingApply = (mode) => {
+    const pa = store.pendingApply;
+    if (!pa) return;
+    let d;
+    if (mode === 'new') {
+      const id = 'draft_' + Date.now();
+      const name = `Draft ${store.savedDrafts.length + 1} (${pa.label.slice(0, 18)})`;
+      d = { id, name, transfersByGw: {}, chips: {}, lineupByGw: {} };
+      store.savedDrafts.push(d);
+      store.activeDraftId = id;
+    } else {
+      d = ensureEditableDraft();
+    }
+    d.transfersByGw = d.transfersByGw || {};
+    if (pa.kind === 'move' && pa.move) {
+      d.transfersByGw[pa.gw] = [...(d.transfersByGw[pa.gw] || []), pa.move];
+    } else if (pa.kind === 'gw' && pa.gwData) {
+      d.transfersByGw[pa.gw] = JSON.parse(JSON.stringify(pa.gwData.transfers || []));
+      if (pa.gwData.chip) {
+        d.chips = d.chips || {};
+        d.chips[pa.gw] = pa.gwData.chip;
+      }
+    }
+    store.pendingApply = null;
+    store.previewPlan = null;
+    store.unsavedDraftIds[d.id] = false;
+    persistDrafts();
+    const targetIdx = Math.max(0, Math.min(store.horizonGws - 1, pa.gw - store.startGw));
+    store.selectedGwIdx = targetIdx;
+    showToast(`✓ Applied to ${d.name}`);
+    renderGG();
+  };
+
+  // Quick real deep analysis triggered from Planner ("Analyze My Team" / arrow)
+  window.ggAnalyzeCurrentTeam = () => {
+    if (store.horizonGws < 5) {
+      store.horizonGws = 5;
+      try { localStorage.setItem(HORIZON_KEY, '5'); } catch (_) {}
+    }
+    window.ggRunSolver(true);
+  };
+
+  // Async non-blocking POST /api/solver/run with spinning logo + sweet flute music + AbortController
+  window.ggRunSolver = async (fromPlanner = false) => {
     const chipConf = getChipConflict();
     const ruleConf = getRuleConflict();
     if (chipConf || ruleConf) {
@@ -1593,20 +2186,21 @@
       renderGG();
       return;
     }
+    // Start sweet flute music & centered spinning logo SYNCHRONOUSLY in click gesture
+    ggFluteAudio.startSync();
+    ggSolverOverlay.begin(`Deep analyzing ${store.horizonGws} GWs & building 5 legal plans…`);
+
     store.solveError = '';
     store.solveRunning = true;
-    store.solveProgress = 18;
-    store.solveStatus = `Testing transfer paths across ${store.horizonGws} gameweeks…`;
     const ctrl = new AbortController();
     store.solveAbort = ctrl;
-    renderGG();
 
     const t1 = setTimeout(() => {
-      if (store.solveRunning) { store.solveProgress = 52; store.solveStatus = 'Optimizing captaincy, bench & chips…'; renderGG(); }
-    }, 380);
+      if (store.solveRunning) ggSolverOverlay.setStatus('Testing transfers, pairs, triples & chip timings…');
+    }, 550);
     const t2 = setTimeout(() => {
-      if (store.solveRunning) { store.solveProgress = 82; store.solveStatus = 'Ranking top 3 distinct legal plans…'; renderGG(); }
-    }, 850);
+      if (store.solveRunning) ggSolverOverlay.setStatus('Ranking top 5 distinct legal plans…');
+    }, 1100);
 
     try {
       const body = {
@@ -1614,6 +2208,8 @@
         baseDraftId: store.activeDraftId,
         startGw: store.startGw,
         horizonGws: store.horizonGws,
+        numPlans: 5,
+        depth: 'deep',
         squad: store.squad.map(p => ({
           playerId: p.id,
           position: p.position,
@@ -1641,11 +2237,14 @@
       if (!resp.ok) {
         throw new Error(data?.error || `Solver failed (HTTP ${resp.status}).`);
       }
-      store.solveProgress = 100;
+      await ggSolverOverlay.finish();
       store.solveResults = data;
-      store.modalOpen = true;
+      store.sideRecTab = data?.plans?.[0]?.planId || 'plan_1';
+      store.modalOpen = !fromPlanner;
       store.modalTab = 'compare';
     } catch (e) {
+      ggFluteAudio.stopNow();
+      ggSolverOverlay.cleanup();
       if (e?.name === 'AbortError') {
         showToast('Solve cancelled');
       } else {
@@ -1662,6 +2261,8 @@
 
   window.ggCancelSolver = () => {
     try { store.solveAbort?.abort(); } catch (_) {}
+    ggFluteAudio.stopNow();
+    ggSolverOverlay.cleanup();
     store.solveRunning = false;
     store.solveAbort = null;
     renderGG();
