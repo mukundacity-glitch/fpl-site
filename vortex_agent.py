@@ -1549,8 +1549,8 @@ def minutes_distribution(player: dict[str, Any], wi: int = 0) -> dict[str, float
     f_p60 = [float(f["sixty_probability"]) for f in fxs if f.get("sixty_probability") is not None]
 
     if f_pplay and len(fxs) == 1:
-        p_play = max(0.0, min(0.995, f_pplay[0] * (1.0 if wi == 0 else 1.0)))
-        if wi == 0 and avail_cap < 0.99:
+        p_play = max(0.0, min(0.995, f_pplay[0]))
+        if wi == 0 and avail_cap < 0.99 and w.get("availability_factor") is None:
             p_play = min(p_play, max(0.02 if avail_cap > 0 else 0.0, avail_cap))
         p60 = max(0.0, min(p_play, f_p60[0])) if f_p60 else max(0.0, p_play * max(0.0, min(1.0, (xm_single - 25.0) / 50.0)))
     elif f_pplay and len(fxs) >= 2:
@@ -1840,7 +1840,18 @@ def _week_xpts(player: dict[str, Any], wi: int) -> float:
 
 
 def player_availability_shock(player: dict[str, Any], wi: int = 0) -> bool:
-    """True when official status, chance, or minutes show a material availability drop."""
+    """True when official status, chance, or per-GW horizon minutes show an availability drop."""
+    row = _week_row(player, wi)
+    cov = str(row.get("coverage") or "").lower()
+    xm = _week_xmins(player, wi)
+    xp = _week_xpts(player, wi)
+    af_raw = row.get("availability_factor")
+    if wi > 0 and af_raw is not None:
+        try:
+            af = float(af_raw)
+        except (TypeError, ValueError):
+            af = 1.0
+        return cov == "blank" or af <= 0.55 or (xm <= 0.0 and xp <= 0.0)
     status = str(player.get("status") or "a").lower()
     chance_raw = player.get("chance")
     if chance_raw is None:
@@ -1853,10 +1864,6 @@ def player_availability_shock(player: dict[str, Any], wi: int = 0) -> bool:
                 return True
         except (TypeError, ValueError):
             pass
-    row = _week_row(player, wi)
-    cov = str(row.get("coverage") or "").lower()
-    xm = _week_xmins(player, wi)
-    xp = _week_xpts(player, wi)
     return cov == "blank" or (xm <= 0.0 and xp <= 0.0)
 
 

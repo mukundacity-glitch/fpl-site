@@ -6,7 +6,14 @@ decision inputs are filtered or explicitly blocked before calling optimizers.
 from __future__ import annotations
 
 from math import fsum, isfinite
-from vortex_math_bridge import current_candidate, EditionUnavailable, SOURCE_NAME, overlay_live_availability
+from vortex_math_bridge import (
+    current_candidate,
+    EditionUnavailable,
+    SOURCE_NAME,
+    horizon_availability_schedule,
+    overlay_availability_factor,
+    overlay_live_availability,
+)
 
 
 def available(value):
@@ -52,8 +59,13 @@ def fixture_rows(edition, fixtures, teams, start, horizon):
     return rows
 
 
-def project_window(edition, player_id, team_id, start, horizon, teams, *, minutes_override=None, diagnostic=None, live_player=None):
+def project_window(edition, player_id, team_id, start, horizon, teams, *, minutes_override=None, diagnostic=None, live_player=None, event_deadlines=None, now=None):
     """Retain raw canonical precision and distinguish blank from pending."""
+    avail_schedule = (
+        horizon_availability_schedule(live_player, start, horizon, event_deadlines=event_deadlines, now=now)
+        if live_player is not None and minutes_override is None
+        else None
+    )
     weeks=[]
     for offset in range(horizon):
         gw=start+offset
@@ -106,28 +118,80 @@ def project_window(edition, player_id, team_id, start, horizon, teams, *, minute
             expected_goals=rows["expected_goals"],expected_assists=rows["expected_assists"],fixtures=items,
             joint_minute_risk_available=bool(scenarios),minute_event_violations=sum(not f["minute_events_coherent"] for f in items),
             diagnostics=rows.get("diagnostics",[]), scenarios=scenarios, **extra)
-        if live_player is not None and minutes_override is None and offset==0:
-            week=overlay_live_availability(week, live_player)
-            items=week.get("fixtures") or items
-            for fixture in items:
-                fixture["minute_events_coherent"]=coherent_minute_events(fixture)
-            week["minute_event_violations"]=sum(not f["minute_events_coherent"] for f in items)
-            week["fixtures"]=items
-            if edition is not None and getattr(edition, "stale_diagnostic", None):
+        if avail_schedule is not None:
+            w_spec=avail_schedule["weeks"][offset]
+            af=w_spec["factor"]
+            if af is not None and af < 0.9999:
+                if offset==0:
+                    week=overlay_live_availability(week, live_player)
+                    if week.get("live_availability_overlay") is None:
+                        week=overlay_availability_factor(week, af, reason=w_spec["source"])
+                else:
+                    overlay_kind = "ruled_out" if af <= 0.0 else w_spec["source"]
+                    week=overlay_availability_factor(week, af, reason=overlay_kind)
+                items=week.get("fixtures") or items
+                for fixture in items:
+                    fixture["minute_events_coherent"]=coherent_minute_events(fixture)
+                week["minute_event_violations"]=sum(not f["minute_events_coherent"] for f in items)
+                week["fixtures"]=items
+            week["availability_factor"]=1.0 if af is None else round(float(af), 3)
+            week["availability_source"]=w_spec["source"]
+            week["availability_note"]=w_spec["note"]
+            if offset==0 and edition is not None and getattr(edition, "stale_diagnostic", None):
                 week["diagnostics"]=list(week.get("diagnostics") or [])+[edition.stale_diagnostic]
+        elif minutes_override is not None:
+            week["availability_factor"]=round(max(0.0, min(1.0, float(minutes_override)/90.0)), 3)
+            week["availability_source"]="manual_override"
+            week["availability_note"]=f"Manual xMins override ({int(round(float(minutes_override)))}')"
         weeks.append(week)
     first=weeks[0]
     pending=any(w["coverage"]=="pending" for w in weeks)
     confidences=[f["minutes_confidence"] for f in first["fixtures"]]
     conf=confidences[0] if confidences and len(set(confidences))==1 else ("mixed" if confidences else first["coverage"])
+    if minutes_override is not None:
+        avail_summary={
+            "is_affected": True,
+            "source": "manual_override",
+            "status": (live_player or {}).get("status") or "a",
+            "chance": _chance_val(live_player) if live_player else None,
+            "override_minutes": int(round(float(minutes_override))),
+            "return_gw": None,
+            "return_date": None,
+            "note": f"Manual xMins {int(round(float(minutes_override)))}'",
+            "factors": [w.get("availability_factor", 1.0) for w in weeks],
+        }
+    elif avail_schedule is not None:
+        avail_summary={
+            "is_affected": bool(avail_schedule["is_affected"]),
+            "source": avail_schedule["source"],
+            "status": avail_schedule["status"],
+            "chance": avail_schedule["chance"],
+            "return_gw": avail_schedule["return_gw"],
+            "return_date": avail_schedule["return_date"],
+            "note": avail_schedule["note"],
+            "factors": [w.get("availability_factor", 1.0) for w in weeks],
+        }
+    else:
+        avail_summary=None
     return dict(weeks=weeks,next_xpts=first["xpts"],xmins=first["xmins"],xmins_confidence=conf,
         horizon_xpts=None if pending else fsum(w["xpts"] for w in weeks),
         forecast_coverage="pending" if pending else "complete",forecast_source=SOURCE_NAME,
         xpts_model=SOURCE_NAME,forecast_at=edition.calculated_at if edition else None,
         source_ref=edition.source_ref if edition else None,
+        availability_summary=avail_summary,
         diagnostics=([edition.stale_diagnostic] if edition is not None and getattr(edition, "stale_diagnostic", None) else [])+[d for w in weeks for d in w["diagnostics"]],
         scenario="manual_minutes" if minutes_override is not None else "canonical",
         original_xpts=first["xpts"],original_xmins=first["xmins"],original_haul=None,original_confidence=None)
+
+
+def _chance_val(player):
+    if not isinstance(player, dict):
+        return None
+    val = player.get("chance_of_playing_next_round", player.get("chance"))
+    try:
+        return None if val is None or val == "" else float(val)
+    except (TypeError, ValueError):
+        return None
 
 
 def decision_ready(player, indices):

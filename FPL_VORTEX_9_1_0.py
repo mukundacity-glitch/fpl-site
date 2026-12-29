@@ -472,11 +472,21 @@ async def build_pool(horizon: int = 10, overrides: dict[int, float] | None = Non
         ((pid, pmap[pid]) for pid in dict.fromkeys(int(x) for x in only_ids) if pid in pmap)
         if only_ids is not None else pmap.items()
     )
+    event_deadlines: dict[int, str] = {}
+    for ev in boot.get("events", []):
+        if ev.get("id") is not None and ev.get("deadline_time"):
+            event_deadlines[int(ev["id"])] = str(ev["deadline_time"])
+    for fx_row in fx or []:
+        ev_id = fx_row.get("event")
+        ko = fx_row.get("kickoff_time")
+        if ev_id is not None and ko and int(ev_id) not in event_deadlines:
+            event_deadlines[int(ev_id)] = str(ko)
     pool=[]
     for pid,p in target_items:
         team=tmap[int(p["team"])]
         projection=project_window(edition,pid,int(p["team"]),gw,horizon,tmap,
-                                  minutes_override=overrides.get(pid),diagnostic=diagnostic,live_player=p)
+                                  minutes_override=overrides.get(pid),diagnostic=diagnostic,live_player=p,
+                                  event_deadlines=event_deadlines)
         xm=projection["xmins"];conf=projection["xmins_confidence"]
         recent=[h.get("minutes") for h in smap.get(pid,{}).get("history",[])[-6:]]
         pp = price_pressure(p)
@@ -487,6 +497,8 @@ async def build_pool(horizon: int = 10, overrides: dict[int, float] | None = Non
             "price_tenths": int(p.get("now_cost") or 0), "price": round(int(p.get("now_cost") or 0) / 10, 1),
             "xmins": xm, "xmins_confidence": conf, "recent_minutes": recent,
             **projection,
+            "availability": projection.get("availability_summary"),
+            "manual_xmins": overrides.get(pid),
             "status": p.get("status"), "chance": p.get("chance_of_playing_next_round"), "news": p.get("news"), "news_added": p.get("news_added"),
             "selected_by_percent": p.get("selected_by_percent"), "form": p.get("form"), "ep_next": p.get("ep_next"),
             "total_points": p.get("total_points"), "minutes": p.get("minutes"), "starts": p.get("starts"),
@@ -839,8 +851,15 @@ def _planner_player_view(p: dict) -> dict:
     weeks=[]
     for w in p.get("weeks", []):
         fixtures=[{"opp_short": f.get("opp_short"), "home": bool(f.get("home")), "fdr": f.get("fdr"), "xpts": f.get("xpts"), "source": f.get("source")} for f in w.get("fixtures", [])]
-        weeks.append({"gw": w.get("gw"), "xpts": None if w.get("xpts") is None else round(float(w["xpts"]), 2), "fixtures": fixtures})
-    return {k:p.get(k) for k in ("id","name","first_name","second_name","team_id","team","team_short","position","element_type","price_tenths","price","xmins","xmins_confidence","next_xpts","horizon_xpts","status","chance","news","news_added","selected_by_percent","form","total_points","points_per_game","yellow_cards","red_cards","price_pressure","code","photo","has_temporary_code","photo_urls","badge_urls","forecast_source","transfers_in_event","transfers_out_event","original_haul","original_confidence") } | {"weeks":weeks}
+        weeks.append({
+            "gw": w.get("gw"),
+            "xpts": None if w.get("xpts") is None else round(float(w["xpts"]), 2),
+            "xmins": None if w.get("xmins") is None else round(float(w["xmins"]), 1),
+            "availability_factor": w.get("availability_factor"),
+            "availability_source": w.get("availability_source"),
+            "fixtures": fixtures,
+        })
+    return {k:p.get(k) for k in ("id","name","first_name","second_name","team_id","team","team_short","position","element_type","price_tenths","price","xmins","xmins_confidence","next_xpts","horizon_xpts","status","chance","news","news_added","availability","manual_xmins","selected_by_percent","form","total_points","points_per_game","yellow_cards","red_cards","price_pressure","code","photo","has_temporary_code","photo_urls","badge_urls","forecast_source","transfers_in_event","transfers_out_event","original_haul","original_confidence") } | {"weeks":weeks}
 
 
 def _planner_valid_xi(players: list[dict]) -> bool:

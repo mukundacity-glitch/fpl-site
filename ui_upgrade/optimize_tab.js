@@ -80,6 +80,155 @@
     return window.state?.teamPlanner?.data?.ft_estimated === true;
   }
 
+  function optManualXm(id) {
+    const ov = window.state?.overrides;
+    if (!ov || id == null) return null;
+    const raw = ov[String(id)];
+    if (raw == null || raw === '' || !Number.isFinite(Number(raw))) return null;
+    return Math.max(0, Math.min(90, Math.round(Number(raw))));
+  }
+
+  function optPlayerXm(p, wi = 0) {
+    if (!p) return null;
+    const manual = optManualXm(p.id);
+    if (manual !== null) return manual;
+    const wk = (p.weeks || [])[wi];
+    if (wk && wk.xmins != null && Number.isFinite(Number(wk.xmins))) {
+      return Math.max(0, Math.round(Number(wk.xmins)));
+    }
+    if (p.xmins != null && Number.isFinite(Number(p.xmins))) {
+      return Math.max(0, Math.round(Number(p.xmins)));
+    }
+    return null;
+  }
+
+  function optAvailInfo(p, wi = 0) {
+    if (!p) return null;
+    const manual = optManualXm(p.id);
+    const wk = (p.weeks || [])[wi] || {};
+    const av = p.availability || null;
+    const st = String(p.status || av?.status || 'a').toLowerCase();
+    const ch = p.chance ?? av?.chance ?? null;
+    const chNum = (ch !== null && ch !== '' && Number.isFinite(Number(ch))) ? Number(ch) : null;
+    const af = (wk.availability_factor != null && Number.isFinite(Number(wk.availability_factor)))
+      ? Number(wk.availability_factor)
+      : null;
+    const xm = optPlayerXm(p, wi);
+    const yc = +(p.yellow_cards || 0);
+    const retGw = av?.return_gw;
+    const news = String(p.news || av?.note || '').trim();
+    if (manual !== null) {
+      return {
+        kind: 'ovr',
+        short: `OVR ${manual}'`,
+        label: `OVR ${manual}m`,
+        title: `Manual xMins override: ${manual}'${news ? ` · ${news}` : ''}`,
+      };
+    }
+    if (st === 's' || (af === 0 && av?.source === 'suspension')) {
+      const retTxt = retGw ? ` · GW${retGw}` : '';
+      return {
+        kind: 'out',
+        short: `SUSP${retTxt}`,
+        label: retGw ? `SUSP → GW${retGw}` : 'SUSP',
+        title: news || 'Suspended',
+      };
+    }
+    if (st === 'i' || st === 'u' || st === 'n' || chNum === 0 || (af !== null && af <= 0.0)) {
+      const retTxt = retGw ? ` · GW${retGw}` : '';
+      return {
+        kind: 'out',
+        short: `OUT${retTxt}`,
+        label: retGw ? `INJ → GW${retGw}` : (av?.source === 'season_out' ? 'SEASON OUT' : 'INJ / OUT'),
+        title: news || 'Injured / unavailable',
+      };
+    }
+    if (st === 'd' || (chNum !== null && chNum < 100) || (af !== null && af < 0.99)) {
+      const pct = af !== null ? Math.round(af * 100) : (chNum !== null ? Math.round(chNum) : 50);
+      return {
+        kind: 'doubt',
+        short: `${pct}%`,
+        label: av?.source === 'recovery_curve' && wi > 0 ? `CURVE ${pct}%` : `${pct}%`,
+        title: news || `${pct}% availability (${wk.availability_source || av?.source || 'flag'})`,
+      };
+    }
+    if (yc === 4) {
+      return {
+        kind: 'doubt',
+        short: '4 YC',
+        label: '4 YC',
+        title: '4 yellow cards (1 away from suspension)',
+      };
+    }
+    if (xm !== null && xm < 65) {
+      return {
+        kind: 'low',
+        short: `${xm}'`,
+        label: `LOW xM ${xm}'`,
+        title: `Projected ${xm}' minutes`,
+      };
+    }
+    return null;
+  }
+
+  function optAvailBadgeHtml(p, wi = 0, { compact = false } = {}) {
+    if (window.VX_UI_GG2 === false) return '';
+    const info = optAvailInfo(p, wi);
+    if (!info) return '';
+    const txt = compact ? info.short : info.label;
+    return `<span class="tp-avail-flag is-${info.kind}" title="${optEsc(info.title)}">${optEsc(txt)}</span>`;
+  }
+
+  function optSyncLocalPlayerXmins(pid, targetXm) {
+    const t = state.teamPlanner;
+    if (!t?.data) return;
+    const scaleWeeks = (pl) => {
+      if (!pl || +pl.id !== +pid || !Array.isArray(pl.weeks)) return;
+      if (!pl._orig_weeks) {
+        pl._orig_weeks = tpClone(pl.weeks);
+        pl._orig_xmins = pl.xmins;
+        pl._orig_next_xpts = pl.next_xpts;
+        pl._orig_horizon_xpts = pl.horizon_xpts;
+      }
+      if (targetXm == null) {
+        pl.weeks = tpClone(pl._orig_weeks);
+        pl.xmins = pl._orig_xmins;
+        pl.next_xpts = pl._orig_next_xpts;
+        pl.horizon_xpts = pl._orig_horizon_xpts;
+        delete pl.manual_xmins;
+        return;
+      }
+      const nextXm = Math.max(0, Math.min(90, Math.round(Number(targetXm))));
+      pl.manual_xmins = nextXm;
+      pl.xmins = nextXm;
+      pl.weeks = pl._orig_weeks.map((w) => {
+        const hasFix = (w.fixtures || []).length > 0;
+        if (!hasFix) return { ...w, xmins: 0, xpts: 0 };
+        const baseXm = Number(w.xmins ?? pl._orig_xmins ?? 80);
+        const factor = baseXm > 0 ? (nextXm / baseXm) : (nextXm / 80.0);
+        const baseXp = Number(w.xpts || 0);
+        const nextXp = nextXm === 0 ? 0 : Number((baseXp * Math.max(0, Math.min(2.5, factor))).toFixed(2));
+        return { ...w, xmins: nextXm, xpts: nextXp, availability_source: 'manual_override' };
+      });
+      pl.next_xpts = pl.weeks[0]?.xpts ?? 0;
+      pl.horizon_xpts = Number(pl.weeks.reduce((a, w) => a + (+w.xpts || 0), 0).toFixed(2));
+    };
+    (t.data.candidates || []).forEach(scaleWeeks);
+    (t.data.paths || []).forEach(pa => {
+      (pa.weeks || []).forEach(w => {
+        (w.all_players || []).forEach(scaleWeeks);
+        (w.starters || []).forEach(scaleWeeks);
+        (w.bench || []).forEach(scaleWeeks);
+        const by = Object.fromEntries((w.all_players || []).map(x => [+x.id, x]));
+        const wiIdx = +w.wi || 0;
+        const pts = x => +(x?.weeks?.[wiIdx]?.xpts || 0);
+        w.base_xi = Number((w.starters || []).reduce((a, x) => a + pts(x), 0).toFixed(2));
+        w.score = Number((w.base_xi + pts(by[+w.captain_id]) + (+w.autosub_ev || 0)).toFixed(2));
+        w.score_net = Number((w.score - 4 * (+w.hits || 0)).toFixed(2));
+      });
+    });
+  }
+
   function optState() {
     if (!window.state) window.state = {};
     if (!state.tpOpt) {
@@ -127,6 +276,9 @@
         syncPlatform: 'desktop',  // 'desktop' | 'mobile'
         pasteModalOpen: false,
         pasteError: '',
+        xminsModalId: 0,
+        xminsModalVal: 0,
+        projFlaggedOnly: false,
       };
       if (!state.tpSolverCfg) {
         state.tpSolverCfg = Object.assign({
@@ -633,18 +785,23 @@
     const oppSummary = fs.length
       ? fs.map((f) => `${String(f.opp_short || '—').toUpperCase()} (${f.home ? 'H' : 'A'})`).join(' / ')
       : 'BGW';
-    const xmVal = p.xmins != null ? Math.round(+p.xmins) : 0;
+    const xmVal = optPlayerXm(p, wi) ?? 0;
+    const availFlag = optAvailInfo(p, wi);
     const nameHtml = typeof vxName === 'function'
       ? vxName(p)
       : `<span class="vxOneName">${optEsc((p.name || '').toUpperCase())}</span>`;
     const slotTag = benchIndex >= 0 ? (benchIndex === 0 ? 'GK' : 'B' + benchIndex) : '';
-    const card = `<button type="button" class="mp-person tp-opt-card${risk}${outCls}" data-tpid="${p.id}" onclick="mpProfile(${p.id},'optimization')" aria-label="Edit ${optEsc(p.name || 'player')}" title="GW${w.gw || ''} · ${oppSummary} · ${xpText} XPTS · ${xmVal}'">`
+    const cardFlagHtml = (window.VX_UI_GG2 !== false && availFlag && (availFlag.kind === 'out' || availFlag.kind === 'doubt' || availFlag.kind === 'ovr'))
+      ? `<span class="tp-card-flag is-${availFlag.kind}" title="${optEsc(availFlag.title)}">${optEsc(availFlag.short)}</span>`
+      : '';
+    const card = `<button type="button" class="mp-person tp-opt-card${risk}${outCls}" data-tpid="${p.id}" onclick="mpProfile(${p.id},'optimization')" aria-label="Edit ${optEsc(p.name || 'player')}" title="GW${w.gw || ''} · ${oppSummary} · ${xpText} XPTS · ${xmVal}'${availFlag ? ` · ${availFlag.title}` : ''}">`
       + `<div class="mp-portrait">${badgeTag(p)}${optStatusCard(p)}${imgTag(p, 'mp-photo')}`
       + `${slotTag ? `<span class="tp-bench-badge">${slotTag}</span>` : ''}`
       + `${arm ? `<span class="mp-arm ${arm === 'C' ? 'is-cap' : 'is-vice'}">${arm}</span>` : ''}`
       + `<span class="tp-stat">${xpText}</span>`
       + `</div>`
       + `<div class="mp-name">${nameHtml}</div>`
+      + cardFlagHtml
       + `<div class="tp-fix" title="Projected minutes: ${xmVal}'">${fxHtml}</div>`
       + `</button>`;
     return benchIndex >= 0 ? `<div class="mp-pitchslot">${card}</div>` : card;
@@ -664,6 +821,7 @@
   function tpListView(s) {
     const wi = state.teamPlanner?.wi || 0;
     const isBb = !!window.VX_UI_FIX_BB;
+    const gg2 = window.VX_UI_GG2 !== false;
     const renderRow = (p, isBench, idx) => {
       const w = (p.weeks || [])[wi] || {};
       const xp = mpNum(w.xpts);
@@ -672,15 +830,20 @@
       const fv = f ? vortexMetricRound(f.fdr, 1) : null;
       const fx = fs.length ? `${f.opp_short} (${f.home ? 'H' : 'A'})` : 'BGW';
       const arm = +p.id === +s.captain_id ? 'C' : (+p.id === +s.vice_id ? 'V' : '');
-      const xmNum = p.xmins != null && Number.isFinite(Number(p.xmins))
-        ? Math.min(99, Math.max(0, Math.round(Number(p.xmins))))
-        : null;
+      const xmNum = optPlayerXm(p, wi);
+      const hasOvr = optManualXm(p.id) !== null;
+      const availInfo = gg2 ? optAvailInfo(p, wi) : null;
+      const flagHtml = gg2 ? optAvailBadgeHtml(p, wi, { compact: true }) : '';
+      const xmTitle = hasOvr ? `Manual xMins override (${xmNum}') · click to edit` : `GW${w.gw || ''} projected minutes (${xmNum ?? '—'}') · click to override`;
+      const xmChip = gg2
+        ? `<button type="button" class="tp-xm-chip ${hasOvr ? 'is-ovr' : (availInfo ? `is-${availInfo.kind}` : '')}" onclick="event.stopPropagation();tpOptOpenXmins(${p.id})" title="${optEsc(xmTitle)}">${xmNum === null ? '—' : xmNum + (hasOvr ? '*' : '')}</button>`
+        : (xmNum === null ? '—' : xmNum);
       const xmCell = isBb
-        ? `<td class="num tp-sq-xm">${xmNum === null ? '—' : xmNum}</td>`
-        : `<td class="num">${p.xmins ?? '—'}'</td>`;
+        ? `<td class="num tp-sq-xm">${xmChip}</td>`
+        : `<td class="num">${xmChip}</td>`;
       return `<tr class="${isBench ? 'is-bench' : ''}">`
         + `<td><span class="tp-pos-tag">${isBench ? (idx === 0 ? 'GKP' : 'B' + idx) : optEsc(p.position)}</span></td>`
-        + `<td><button type="button" class="tp-proj-player" onclick="mpProfile(${p.id},'optimization')">${imgTag(p, 'tp-mini-pic')}<span class="tp-proj-meta"><b>${optStatusIcon(p)}${optEsc(p.name)}${arm ? ` <span class="tp-arm-inline">${arm}</span>` : ''}</b><small>${badgeTag(p)}${optEsc(p.team_short)} · ${money(p.price_tenths)}</small></span></button></td>`
+        + `<td><button type="button" class="tp-proj-player" onclick="mpProfile(${p.id},'optimization')">${imgTag(p, 'tp-mini-pic')}<span class="tp-proj-meta"><b>${optStatusIcon(p)}${optEsc(p.name)}${arm ? ` <span class="tp-arm-inline">${arm}</span>` : ''}${flagHtml}</b><small>${badgeTag(p)}${optEsc(p.team_short)} · ${money(p.price_tenths)}</small></span></button></td>`
         + `<td><span class="tp-fdrchip vortex-fdr ${fv === null ? 'vfdrUnknown' : fdrClassVal(fv)}">${optEsc(fx)}</span></td>`
         + xmCell
         + `<td class="num"><b>${xp === null ? '—' : xp.toFixed(1)}</b></td>`
@@ -773,6 +936,92 @@
     if (typeof saveSnapshot === 'function') saveSnapshot();
     if (typeof toast === 'function') toast(`Restored synced FT (${clamped})`);
     renderPlanner();
+  };
+
+  window.tpOptOpenXmins = function (id) {
+    const p = (typeof tpPlayerById === 'function' ? tpPlayerById(id) : null)
+      || (tpEffective()?.all_players || []).find(x => +x.id === +id);
+    if (!p) return;
+    const o = optState();
+    const wi = state.teamPlanner?.wi || 0;
+    o.xminsModalId = +p.id;
+    o.xminsModalVal = optPlayerXm(p, wi) ?? 80;
+    o.ftPopOpen = false;
+    o.chipsOpen = false;
+    renderPlanner();
+  };
+
+  window.tpOptSetModalXm = function (val) {
+    const o = optState();
+    const n = Math.max(0, Math.min(90, Math.round(Number(val) || 0)));
+    o.xminsModalVal = n;
+    const numEl = document.getElementById('tpXmModalNum');
+    const rngEl = document.getElementById('tpXmModalRange');
+    if (numEl && Number(numEl.value) !== n) numEl.value = String(n);
+    if (rngEl && Number(rngEl.value) !== n) rngEl.value = String(n);
+    const pv = document.getElementById('tpXmModalPreview');
+    const p = tpPlayerById(o.xminsModalId);
+    if (pv && p) {
+      const wi = state.teamPlanner?.wi || 0;
+      const baseW = (p._orig_weeks || p.weeks || [])[wi] || {};
+      const baseXm = Number(baseW.xmins ?? p._orig_xmins ?? p.xmins ?? 80);
+      const baseXp = Number(baseW.xpts || 0);
+      const factor = baseXm > 0 ? (n / baseXm) : (n / 80.0);
+      const estXp = n === 0 ? 0 : baseXp * Math.max(0, Math.min(2.5, factor));
+      pv.textContent = `${estXp.toFixed(1)} xPts (GW${baseW.gw || ''})`;
+    }
+    document.querySelectorAll('#planner .tp-xm-modal-presets button').forEach(btn => {
+      btn.classList.toggle('active', Number(btn.dataset.xm) === n);
+    });
+  };
+
+  window.tpOptSaveModalXm = async function (mode = 'preview') {
+    const o = optState();
+    const pid = +o.xminsModalId;
+    if (!pid) return;
+    const val = Math.max(0, Math.min(90, Math.round(Number(o.xminsModalVal) || 0)));
+    state.overrides = state.overrides || {};
+    state.overrides[String(pid)] = val;
+    try { localStorage.setItem('vortex_v4_xmins', JSON.stringify(state.overrides)); } catch (_) {}
+    optSyncLocalPlayerXmins(pid, val);
+    o.xminsModalId = 0;
+    if (mode === 'sync') {
+      if (typeof toast === 'function') toast(`Updating 10-GW projections (${val}' xMins)…`);
+      if (typeof tpSave === 'function') tpSave();
+      await tpLoad(true);
+      return;
+    }
+    if (mode === 'solve') {
+      if (typeof tpSave === 'function') tpSave();
+      tpRunCustomSolver();
+      return;
+    }
+    if (typeof toast === 'function') toast(`Saved ${val}' xMins preview`);
+    if (typeof tpSave === 'function') tpSave();
+    renderPlanner();
+  };
+
+  window.tpOptClearModalXm = async function (syncNow = false) {
+    const o = optState();
+    const pid = +o.xminsModalId;
+    if (!pid) return;
+    if (state.overrides) delete state.overrides[String(pid)];
+    try { localStorage.setItem('vortex_v4_xmins', JSON.stringify(state.overrides || {})); } catch (_) {}
+    optSyncLocalPlayerXmins(pid, null);
+    o.xminsModalId = 0;
+    if (syncNow) {
+      await tpLoad(true);
+      return;
+    }
+    if (typeof toast === 'function') toast('Restored official VORTEX xMins');
+    if (typeof tpSave === 'function') tpSave();
+    renderPlanner();
+  };
+
+  window.tpOptApplyXminsFast = async function () {
+    if (state.tpRun || state.tpWorkspaceLoading) return;
+    if (typeof toast === 'function') toast('Applying xMins overrides across GW+1..GW+10…');
+    await tpLoad(true);
   };
 
   if (!window._vxOptOutsideClickBound) {
@@ -1624,6 +1873,74 @@
     };
   }
 
+  const origTpSetOverride = window.tpSetOverride;
+  if (typeof origTpSetOverride === 'function') {
+    window.tpSetOverride = function (id, val) {
+      const n = Math.max(0, Math.min(90, Math.round(Number(val))));
+      const res = origTpSetOverride.apply(this, arguments);
+      if (Number.isFinite(n)) optSyncLocalPlayerXmins(id, n);
+      return res;
+    };
+  }
+
+  const origTpOpenPlayer = window.tpOpenPlayer;
+  if (typeof origTpOpenPlayer === 'function') {
+    window.tpOpenPlayer = function (id) {
+      const res = origTpOpenPlayer.apply(this, arguments);
+      const body = document.getElementById('modalBody');
+      if (!body || !window.VX_UI_GG2) return res;
+      const s = typeof tpEffective === 'function' ? tpEffective() : null;
+      const p = (s?.all_players || []).find(x => +x.id === +id);
+      if (!p) return res;
+      const wi = state.teamPlanner?.wi || 0;
+      const sub = body.querySelector('.sheetSub');
+      const xm = optPlayerXm(p, wi);
+      if (sub && xm != null) {
+        sub.textContent = `GW${s.gw} · ${p.team_short} · ${p.position} · ${money(p.price_tenths)} · xM ${xm}`;
+      }
+      if (p.news && !body.querySelector('.tp-modal-news')) {
+        const grow = body.querySelector('.grow');
+        if (grow) {
+          const note = document.createElement('div');
+          note.className = 'tiny tp-modal-news';
+          note.textContent = p.news;
+          grow.appendChild(note);
+        }
+      }
+      const actions = body.querySelector('.actionChoice');
+      if (actions && !actions.querySelector('.tp-xm-action')) {
+        const xmBtn = document.createElement('button');
+        xmBtn.type = 'button';
+        xmBtn.className = 'btn tp-xm-action';
+        xmBtn.textContent = '⏱ xMINS';
+        xmBtn.onclick = () => {
+          if (typeof closeModal === 'function') closeModal();
+          if (typeof window.tpOptOpenXmins === 'function') window.tpOptOpenXmins(id);
+        };
+        const closeBtn = actions.querySelector('.btn.red');
+        actions.insertBefore(xmBtn, closeBtn || null);
+      }
+      return res;
+    };
+  }
+
+  const origTpClearOverride = window.tpClearOverride;
+  if (typeof origTpClearOverride === 'function') {
+    window.tpClearOverride = function (id) {
+      if (id == null) {
+        const ids = Object.keys(state.overrides || {});
+        const res = origTpClearOverride.apply(this, arguments);
+        ids.forEach(k => optSyncLocalPlayerXmins(+k, null));
+        if (typeof renderPlanner === 'function') renderPlanner();
+        return res;
+      }
+      const res = origTpClearOverride.apply(this, arguments);
+      optSyncLocalPlayerXmins(id, null);
+      if (typeof renderPlanner === 'function') renderPlanner();
+      return res;
+    };
+  }
+
   const origTpApplyOverridesAndRun = window.tpApplyOverridesAndRun;
   if (typeof origTpApplyOverridesAndRun === 'function') {
     window.tpApplyOverridesAndRun = function () {
@@ -2009,7 +2326,7 @@
       const barPct = Math.min(100, Math.round((Math.abs(it.netEo) / maxDiffNet) * 100));
       const netSign = it.netEo >= 0 ? '+' : '';
       return `<button type="button" class="tp-rk-row" onclick="mpProfile(${x.id},'optimization')">`
-        + `<div class="tp-rk-p">${imgTag(x, 'tp-mini-pic')}<div class="tp-rk-meta"><b>${optStatusIcon(x)}${optEsc(x.name)}${tag}</b><small>${optEsc(x.team_short)} · ${optEsc(x.position)} · EO ${Math.round(it.eo)}%</small></div></div>`
+        + `<div class="tp-rk-p">${imgTag(x, 'tp-mini-pic')}<div class="tp-rk-meta"><b>${optStatusIcon(x)}${optEsc(x.name)}${tag}${optAvailBadgeHtml(x, wi, { compact: true })}</b><small>${optEsc(x.team_short)} · ${optEsc(x.position)} · EO ${Math.round(it.eo)}%</small></div></div>`
         + `<div class="tp-rk-net"><div class="tp-rk-track"><div class="tp-rk-bar is-pos" style="width:${barPct}%"></div></div><span class="${it.netEo >= 0 ? 'is-pos' : 'is-neg'}">${netSign}${Math.round(it.netEo)}%</span></div>`
         + `<div class="tp-rk-swing">±${it.swing.toFixed(1)}</div>`
         + `</button>`;
@@ -2034,7 +2351,7 @@
       const fp = it.p;
       const barPct = Math.min(100, Math.round((Math.abs(it.netEo) / maxThreatNet) * 100));
       return `<button type="button" class="tp-rk-row" onclick="mpProfile(${fp.id},'optimization')">`
-        + `<div class="tp-rk-p">${imgTag(fp, 'tp-mini-pic')}<div class="tp-rk-meta"><b>${optStatusIcon(fp)}${optEsc(fp.name)}</b><small>${optEsc(fp.team_short)} · ${optEsc(fp.position)} · EO ${Math.round(it.eo)}%</small></div></div>`
+        + `<div class="tp-rk-p">${imgTag(fp, 'tp-mini-pic')}<div class="tp-rk-meta"><b>${optStatusIcon(fp)}${optEsc(fp.name)}${optAvailBadgeHtml(fp, wi, { compact: true })}</b><small>${optEsc(fp.team_short)} · ${optEsc(fp.position)} · EO ${Math.round(it.eo)}%</small></div></div>`
         + `<div class="tp-rk-net"><div class="tp-rk-track"><div class="tp-rk-bar is-neg" style="width:${barPct}%"></div></div><span class="is-neg">${Math.round(it.netEo)}%</span></div>`
         + `<div class="tp-rk-swing">±${it.swing.toFixed(1)}</div>`
         + `</button>`;
@@ -2104,7 +2421,7 @@
         ? ms.map(m => {
             const po = byId(m.out_id) || { id: m.out_id, name: m.out };
             const pi = byId(m.in_id) || { id: m.in_id, name: m.in };
-            return `<span class="tp-move-chip">${imgTag(po, 'tp-micro-pic')}<span class="tp-out">${optStatusIcon(po)}${optEsc(m.out)}</span><span class="tp-arrow">→</span>${imgTag(pi, 'tp-micro-pic')}<span class="tp-in">${optStatusIcon(pi)}${optEsc(m.in)}</span></span>`;
+            return `<span class="tp-move-chip">${imgTag(po, 'tp-micro-pic')}<span class="tp-out">${optStatusIcon(po)}${optEsc(m.out)}${optAvailBadgeHtml(po, i, { compact: true })}</span><span class="tp-arrow">→</span>${imgTag(pi, 'tp-micro-pic')}<span class="tp-in">${optStatusIcon(pi)}${optEsc(m.in)}${optAvailBadgeHtml(pi, i, { compact: true })}</span></span>`;
           }).join('')
         : `<span class="tp-roll-pill">${chip === 'WC' ? 'WILDCARD ACTIVE' : (chip === 'FH' ? 'FREE HIT ACTIVE' : (chip ? `${CHIP_LABELS[chip] || chip} ACTIVE` : 'ROLL TRANSFER'))}</span>`;
       const estTag = (i === 0 && estActive) ? ` <em class="tp-ft-tag is-est" title="Estimated from incomplete FPL history">estimated</em>` : '';
@@ -2326,6 +2643,7 @@
       if (team !== 'ALL' && p.team_short !== team) return false;
       if (maxP < 200 && +p.price_tenths > maxP) return false;
       if (state.tpProjAvail && p.status !== 'a') return false;
+      if (o.projFlaggedOnly && !optAvailInfo(p, t?.wi || 0)) return false;
       if (state.tpProjExcludeOwned && owned.has(p.id)) return false;
       return true;
     });
@@ -2338,7 +2656,7 @@
       const wk = p.weeks?.[gi];
       if (!wk) return null;
       const xp = tpProjNum(wk.xpts);
-      const xm = tpProjNum(p.xmins);
+      const xm = optPlayerXm(p, gi);
       if (metric === 'xmins') {
         return (wk.fixtures?.length ? (xm ?? 0) : 0);
       }
@@ -2352,7 +2670,7 @@
     const valFor = (p, k) => {
       if (k === 'name') return String(p.name || '');
       if (k === 'own') return tpProjNum(p.selected_by_percent) ?? -1;
-      if (k === 'xm') return tpProjNum(p.xmins) ?? -1;
+      if (k === 'xm') return optPlayerXm(p, t?.wi || 0) ?? -1;
       if (k === 'val') return p.price_tenths > 0 ? ((+p.horizon_xpts || 0) / (p.price_tenths / 10)) : -1;
       if (k.startsWith('gw:')) return metricVal(p, +k.slice(3)) ?? -1;
       return (p.weeks || []).reduce((acc, _, gi) => acc + (metricVal(p, gi) || 0), 0);
@@ -2386,16 +2704,25 @@
       const legal = !!out && p.element_type === out.element_type && +p.price_tenths <= afford && ((s.all_players || []).filter(x => x.id !== out.id && +x.team_id === +p.team_id).length < 3);
       const totVal = gwList.reduce((acc, _, gi) => acc + (metricVal(p, gi) || 0), 0);
       const xpPerM = p.price_tenths > 0 ? ((+p.horizon_xpts || 0) / (p.price_tenths / 10)) : null;
+      const wiCur = t?.wi || 0;
+      const xmCur = optPlayerXm(p, wiCur);
+      const hasOvr = optManualXm(p.id) !== null;
+      const flagHtml = optAvailBadgeHtml(p, wiCur, { compact: true });
+      const availInfo = optAvailInfo(p, wiCur);
       return `<tr class="${isOwned ? 'is-owned' : ''} ${out && !legal ? 'is-over' : ''}">`
-        + `<td class="tp-sticky-col"><button type="button" class="tp-proj-player" onclick="${legal ? `tpTransferIn(${p.id})` : `mpProfile(${p.id},'optimization')`}">${imgTag(p, 'tp-proj-pic')}<span class="tp-proj-meta"><b>${optStatusIcon(p)}${optEsc(p.name)}</b><small>${badgeTag(p)}${optEsc(p.team_short)} · ${p.position} · ${money(p.price_tenths)}${isOwned ? ' · Squad' : ''}</small></span></button></td>`
+        + `<td class="tp-sticky-col"><button type="button" class="tp-proj-player" onclick="${legal ? `tpTransferIn(${p.id})` : `mpProfile(${p.id},'optimization')`}">${imgTag(p, 'tp-proj-pic')}<span class="tp-proj-meta"><b>${optStatusIcon(p)}${optEsc(p.name)}${flagHtml}</b><small>${badgeTag(p)}${optEsc(p.team_short)} · ${p.position} · ${money(p.price_tenths)}${isOwned ? ' · Squad' : ''}</small></span></button></td>`
         + `<td class="num">${p.selected_by_percent ?? '—'}%</td>`
         + gwList.map((_, gi) => {
+            const wk = p.weeks?.[gi];
             const mv = metricVal(p, gi);
             const hCls = metric === 'xmins' ? '' : tpHeatStyle(mv);
-            return `<td class="num ${hCls}">${mv === null ? '—' : (metric === 'xmins' ? Math.round(mv) + "'" : mv.toFixed(1))}</td>`;
+            const af = wk?.availability_factor;
+            const dimCls = (af != null && af < 0.99) ? (af === 0 ? ' is-gw-out' : ' is-gw-dim') : '';
+            const afTip = (af != null && af < 0.99) ? ` title="GW${wk?.gw || ''}: ${Math.round(af * 100)}% avail (${wk?.availability_source || 'curve'})"` : '';
+            return `<td class="num ${hCls}${dimCls}"${afTip}>${mv === null ? '—' : (metric === 'xmins' ? Math.round(mv) + "'" : mv.toFixed(1))}</td>`;
           }).join('')
         + `<td class="num tp-total-cell"><b>${metric === 'xmins' ? Math.round(totVal) + "'" : totVal.toFixed(1)}</b></td>`
-        + `<td class="num">${p.xmins ?? '—'}'<small class="tp-sub-val">${xpPerM === null ? '' : xpPerM.toFixed(1) + '/£m'}</small></td>`
+        + `<td class="num"><button type="button" class="tp-xm-chip ${hasOvr ? 'is-ovr' : (availInfo ? `is-${availInfo.kind}` : '')}" onclick="tpOptOpenXmins(${p.id})" title="Click to override xMins">${xmCur ?? '—'}'${hasOvr ? '*' : ''}</button><small class="tp-sub-val">${xpPerM === null ? '' : xpPerM.toFixed(1) + '/£m'}</small></td>`
         + `<td class="num">${out ? `<button type="button" class="btn ${legal ? 'primary' : ''}" ${legal ? '' : 'disabled'} onclick="tpTransferIn(${p.id})">${legal ? 'IN' : (+p.price_tenths > afford ? '££' : '3/C')}</button>` : (isOwned ? '<span class="tp-in-squad">XI</span>' : `<button type="button" class="tp-btn-xs" onclick="mpProfile(${p.id},'optimization')">View</button>`)}</td>`
         + `</tr>`;
     }).join('') || `<tr><td colspan="${gwList.length + 5}" class="tp-empty-cell">No matching players. Adjust filters.</td></tr>`;
@@ -2410,7 +2737,7 @@
       + `</div>`
       + `<div class="tp-proj-filterrow">`
       + `<div class="tp-seg">${[['per90', 'Per 90'], ['xpts', 'xPts'], ['xmins', 'xMins']].map(([k, l]) => `<button type="button" class="${metric === k ? 'active' : ''}" onclick="state.tpOpt.projMetric='${k}';renderPlanner()">${l}</button>`).join('')}</div>`
-      + `<div class="tp-proj-checks"><label class="tp-chk"><input type="checkbox" ${state.tpProjAvail ? 'checked' : ''} onchange="state.tpProjAvail=this.checked;state.tpProjPage=0;renderPlanner()"> Available only</label><label class="tp-chk"><input type="checkbox" ${state.tpProjExcludeOwned ? 'checked' : ''} onchange="state.tpProjExcludeOwned=this.checked;state.tpProjPage=0;renderPlanner()"> Hide owned</label></div>`
+      + `<div class="tp-proj-checks"><label class="tp-chk"><input type="checkbox" ${state.tpProjAvail ? 'checked' : ''} onchange="state.tpProjAvail=this.checked;state.tpProjPage=0;renderPlanner()"> Available only</label><label class="tp-chk"><input type="checkbox" ${o.projFlaggedOnly ? 'checked' : ''} onchange="state.tpOpt.projFlaggedOnly=this.checked;if(this.checked)state.tpProjAvail=false;state.tpProjPage=0;renderPlanner()"> Flagged only</label><label class="tp-chk"><input type="checkbox" ${state.tpProjExcludeOwned ? 'checked' : ''} onchange="state.tpProjExcludeOwned=this.checked;state.tpProjPage=0;renderPlanner()"> Hide owned</label></div>`
       + `</div></div>`
       + `<div class="tpTableWrap tp-proj-wrap"><table class="tpTable tp-proj-table"><thead><tr><th class="tp-sticky-col">${sortHdr('name', 'PLAYER')}</th><th class="num">${sortHdr('own', 'OWN')}</th>${gwList.map((wk, gi) => `<th class="num">${sortHdr('gw:' + gi, 'GW' + wk.gw)}</th>`).join('')}<th class="num">${sortHdr('horizon', 'TOTAL')}</th><th class="num">${sortHdr('xm', 'xM / £')}</th><th class="num">ACT</th></tr></thead><tbody>${bodyRows}</tbody></table></div>`
       + `<div class="tp-proj-foot"><span class="tiny">${list.length} players · Page ${page + 1}/${pages}</span><div class="tp-pager-btns"><button type="button" class="btn" ${page === 0 ? 'disabled' : ''} onclick="state.tpProjPage=${page - 1};renderPlanner()">‹ Prev</button><button type="button" class="btn" ${page >= pages - 1 ? 'disabled' : ''} onclick="state.tpProjPage=${page + 1};renderPlanner()">Next ›</button></div></div>`
@@ -2687,19 +3014,36 @@
     if (sub === 'overview' || sub === 'xmins') {
       const q = (state.tpEditQ || '').toLowerCase().trim();
       const owned = new Set((s?.all_players || []).map(p => +p.id));
-      const pool = [...(s?.all_players || []), ...(t.data?.candidates || []).filter(p => !owned.has(+p.id)).slice(0, 60)];
+      const cands = t.data?.candidates || [];
+      const wiCur = t?.wi || 0;
+      const flaggedPool = [...(s?.all_players || []), ...cands.filter(p => !owned.has(+p.id) && optAvailInfo(p, wiCur))];
+      const basePool = o.editFilter === 'flagged'
+        ? flaggedPool
+        : [...(s?.all_players || []), ...cands.filter(p => !owned.has(+p.id)).slice(0, 60)];
+      const seenIds = new Set();
+      const pool = basePool.filter(p => {
+        if (seenIds.has(+p.id)) return false;
+        seenIds.add(+p.id);
+        return true;
+      });
+      const flaggedCount = pool.filter(p => !!optAvailInfo(p, wiCur)).length;
       const shown = pool.filter(p => {
         if (o.editFilter === 'squad' && !owned.has(+p.id)) return false;
+        if (o.editFilter === 'flagged' && !optAvailInfo(p, wiCur)) return false;
         if (o.editFilter === 'edited' && ov[String(p.id)] === undefined) return false;
-        if (q && ![p.name, p.team_short, p.position].join(' ').toLowerCase().includes(q)) return false;
+        if (q && ![p.name, p.team_short, p.position, p.news || ''].join(' ').toLowerCase().includes(q)) return false;
         return true;
-      }).slice(0, 36);
+      }).slice(0, 42);
 
       const rows = shown.map(p => {
         const has = ov[String(p.id)] !== undefined;
-        const val = has ? ov[String(p.id)] : (p.xmins ?? 90);
+        const val = has ? ov[String(p.id)] : (optPlayerXm(p, wiCur) ?? p.xmins ?? 90);
+        const flagHtml = optAvailBadgeHtml(p, wiCur);
+        const curveTxt = (p.weeks || []).slice(wiCur, wiCur + 4)
+          .map(wk => `GW${wk.gw}:${wk.xmins != null ? Math.round(+wk.xmins) : Math.round(+p.xmins || 0)}'`).join(' · ');
+        const noteSub = p.news || p.availability?.note || '';
         return `<div class="tp-edit-row ${has ? 'is-edited' : ''}">`
-          + `<div class="tp-edit-id">${imgTag(p, 'tp-proj-pic')}<div><b>${optStatusIcon(p)}${optEsc(p.name)}</b><small>${badgeTag(p)}${optEsc(p.team_short)} · ${p.position}${owned.has(+p.id) ? ' · Squad' : ''}</small></div></div>`
+          + `<div class="tp-edit-id">${imgTag(p, 'tp-proj-pic')}<div><b>${optStatusIcon(p)}${optEsc(p.name)}${flagHtml}</b><small>${badgeTag(p)}${optEsc(p.team_short)} · ${p.position}${owned.has(+p.id) ? ' · Squad' : ''}${noteSub ? ` · ${optEsc(noteSub)}` : ''}</small>${curveTxt ? `<small class="tp-edit-curve">${optEsc(curveTxt)}</small>` : ''}</div></div>`
           + `<div class="tp-edit-ctrls">${[0, 60, 75, 90].map(m => `<button type="button" class="tp-xm-preset ${+val === m ? 'active' : ''}" onclick="tpSetOverride(${p.id},${m})">${m}</button>`).join('')}<input type="number" class="input tp-xm-input" min="0" max="90" value="${optEsc(val)}" onchange="tpSetOverride(${p.id},this.value)">${has ? `<button type="button" class="btn" title="Reset override" onclick="tpClearOverride(${p.id})">✕</button>` : ''}</div>`
           + `</div>`;
       }).join('') || `<p class="tiny tp-empty-cell">No players match current filter.</p>`;
@@ -2709,10 +3053,10 @@
         + `<div class="tp-blend-card">`
         + `<label class="tp-field"><span>Blend Model</span><select class="input" onchange="tpOptApplyBlend(this.value, null)">${[['canonical', 'VORTEX Canonical'], ['conservative', 'Conservative Minutes (-8%)'], ['ceiling', 'High Ceiling (+5%)'], ['custom', 'Custom Blend']].map(([k, l]) => `<option value="${k}" ${o.blendModel === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`
         + `<label class="tp-field tp-slider-field"><span>Weight <b>${o.blendWeight}%</b></span><input type="range" min="0" max="100" step="5" value="${o.blendWeight}" oninput="tpOptApplyBlend(null, this.value)"></label>`
-        + `<div class="tp-blend-actions"><button type="button" class="btn" onclick="tpClearOverride(null)">Reset (${ovCount})</button><button type="button" class="btn primary" onclick="tpApplyOverridesAndRun()">Apply & Solve</button></div>`
+        + `<div class="tp-blend-actions"><button type="button" class="btn" onclick="tpClearOverride(null)">Reset (${ovCount})</button><button type="button" class="btn" onclick="tpOptApplyXminsFast()">Apply xMins</button><button type="button" class="btn primary" onclick="tpApplyOverridesAndRun()">Apply &amp; Solve</button></div>`
         + `</div>`
-        + `<div class="tp-edit-toolbar"><input id="tpEditQ" class="input" placeholder="Search player or club…" value="${optEsc(state.tpEditQ || '')}" oninput="state.tpEditQ=this.value;clearTimeout(window._tpEditTimer);window._tpEditTimer=setTimeout(()=>renderPlanner(),90)"><div class="tp-seg">${[['all', 'All'], ['squad', 'Squad'], ['edited', `Edited (${ovCount})`]].map(([k, l]) => `<button type="button" class="${o.editFilter === k ? 'active' : ''}" onclick="state.tpOpt.editFilter='${k}';renderPlanner()">${l}</button>`).join('')}</div></div>`
-        + `<div class="tp-edit-hdr"><span>OVERRIDE EDITS</span><small>${ovCount} active override${ovCount === 1 ? '' : 's'}</small></div>`
+        + `<div class="tp-edit-toolbar"><input id="tpEditQ" class="input" placeholder="Search player, club, or injury news…" value="${optEsc(state.tpEditQ || '')}" oninput="state.tpEditQ=this.value;clearTimeout(window._tpEditTimer);window._tpEditTimer=setTimeout(()=>renderPlanner(),90)"><div class="tp-seg">${[['all', 'All'], ['squad', 'Squad'], ['flagged', `Flagged (${flaggedCount})`], ['edited', `Edited (${ovCount})`]].map(([k, l]) => `<button type="button" class="${o.editFilter === k ? 'active' : ''}" onclick="state.tpOpt.editFilter='${k}';renderPlanner()">${l}</button>`).join('')}</div></div>`
+        + `<div class="tp-edit-hdr"><span>xMINS &amp; AVAILABILITY OVERRIDES</span><small>${ovCount} active override${ovCount === 1 ? '' : 's'}</small></div>`
         + `<div class="tp-pane-scroll tp-edit-list">${rows}</div></div></div>`;
     }
 
@@ -2807,6 +3151,49 @@
       + (o.pasteError ? `<div class="plannerError">${optEsc(o.pasteError)}</div>` : '')
       + `<div class="tp-modal-foot"><button type="button" class="btn" onclick="state.tpOpt.pasteModalOpen=false;renderPlanner()">Cancel</button><button type="button" class="btn primary" onclick="tpOptImportJson()">Import Squad & Optimize</button></div>`
       + `</div></div>`;
+  }
+
+  function renderXminsModal() {
+    const o = optState();
+    const pid = +o.xminsModalId;
+    if (!pid || window.VX_UI_GG2 === false) return '';
+    const p = tpPlayerById(pid) || (tpEffective()?.all_players || []).find(x => +x.id === pid);
+    if (!p) return '';
+    const wi = state.teamPlanner?.wi || 0;
+    const hasOvr = optManualXm(pid) !== null;
+    const val = Math.max(0, Math.min(90, Math.round(Number(o.xminsModalVal ?? optPlayerXm(p, wi) ?? 80))));
+    const baseW = (p._orig_weeks || p.weeks || [])[wi] || {};
+    const baseXm = Number(baseW.xmins ?? p._orig_xmins ?? p.xmins ?? 80);
+    const baseXp = Number(baseW.xpts || 0);
+    const factor = baseXm > 0 ? (val / baseXm) : (val / 80.0);
+    const estXp = val === 0 ? 0 : baseXp * Math.max(0, Math.min(2.5, factor));
+    const flagHtml = optAvailBadgeHtml(p, wi);
+    const newsTxt = p.news || p.availability?.note || '';
+    const wks = (p._orig_weeks || p.weeks || []).slice(0, 10);
+    const curveHtml = wks.map(wk => {
+      const af = wk.availability_factor;
+      const pct = af != null ? Math.round(af * 100) : 100;
+      const xmW = wk.xmins != null ? Math.round(+wk.xmins) : Math.round(+p.xmins || 0);
+      const cls = af != null && af <= 0 ? 'is-out' : (af != null && af < 0.99 ? 'is-dim' : 'is-ok');
+      return `<div class="tp-xm-cell ${cls}" title="GW${wk.gw}: ${pct}% avail · ${xmW}' xMins"><span>GW${wk.gw}</span><b>${xmW}'</b></div>`;
+    }).join('');
+
+    return `<div class="tp-modal-backdrop" role="dialog" aria-modal="true" aria-label="Adjust Expected Minutes" onclick="if(event.target===this){state.tpOpt.xminsModalId=0;renderPlanner()}">`
+      + `<div class="tp-modal-card tp-xmins-modal">`
+      + `<div class="tp-modal-head">`
+      + `<div class="tp-xm-head-id">${imgTag(p, 'tp-mini-pic')}<div><h3>${optEsc(p.name)}${flagHtml}</h3><small>${optEsc(p.team_short)} · ${optEsc(p.position)} · ${money(p.price_tenths)}${newsTxt ? ` · ${optEsc(newsTxt)}` : ''}</small></div></div>`
+      + `<button type="button" class="btn" onclick="state.tpOpt.xminsModalId=0;renderPlanner()" aria-label="Close">✕</button>`
+      + `</div>`
+      + `<div class="tp-xm-curve-box"><div class="tp-xm-curve-lbl"><span>Official GW+1..GW+10 Availability Horizon</span><small>${optEsc(p.availability?.source || 'canonical')}</small></div><div class="tp-xm-curve-grid">${curveHtml}</div></div>`
+      + `<div class="tp-xm-edit-box">`
+      + `<div class="tp-xm-input-row"><label for="tpXmModalRange">Manual xMins Override</label><div class="tp-xm-num-wrap"><input id="tpXmModalNum" type="number" class="input tp-xm-input" min="0" max="90" value="${val}" oninput="tpOptSetModalXm(this.value)"><strong id="tpXmModalPreview">${estXp.toFixed(1)} xPts (GW${baseW.gw || ''})</strong></div></div>`
+      + `<input id="tpXmModalRange" type="range" min="0" max="90" step="5" value="${val}" oninput="tpOptSetModalXm(this.value)">`
+      + `<div class="tp-xm-modal-presets">${[[0, "0' Out"], [30, "30' Sub"], [45, "45' Risk"], [60, "60' Early"], [75, "75' Reg"], [90, "90' Full"]].map(([m, l]) => `<button type="button" data-xm="${m}" class="tp-xm-preset ${val === m ? 'active' : ''}" onclick="tpOptSetModalXm(${m})">${l}</button>`).join('')}</div>`
+      + `</div>`
+      + `<div class="tp-modal-foot tp-xm-modal-foot">`
+      + (hasOvr ? `<button type="button" class="btn" onclick="tpOptClearModalXm(true)">Reset Official</button>` : `<button type="button" class="btn" onclick="state.tpOpt.xminsModalId=0;renderPlanner()">Cancel</button>`)
+      + `<div class="tp-xm-foot-actions"><button type="button" class="btn" onclick="tpOptSaveModalXm('preview')">Preview</button><button type="button" class="btn" onclick="tpOptSaveModalXm('sync')">Apply xMins</button><button type="button" class="btn primary" onclick="tpOptSaveModalXm('solve')">Apply &amp; Solve</button></div>`
+      + `</div></div></div>`;
   }
 
   function ensureWorkspaceHost(root) {
@@ -3011,6 +3398,7 @@
       + `<section class="tp-right-pane">${rightTabsHtml}<div class="tp-right-body">${rightBody}</div></section>`
       + `</div>`
       + renderPasteModal()
+      + renderXminsModal()
       + `</div>`;
 
     if (busy) tpUpdateProgress(state.tpRun);

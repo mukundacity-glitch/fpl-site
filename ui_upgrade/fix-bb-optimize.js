@@ -480,8 +480,22 @@
     const projPct = Number(price?.projected_percent ?? price?.price_change_percent ?? 0);
     const priceEdge = projPct >= 75 ? 0.35 : (projPct <= -75 ? -0.35 : 0) + Math.max(-0.25, Math.min(0.25, hrVel * 0.08));
 
-    const xm = Number(p.xmins ?? 80);
-    const availFactor = p.status && p.status !== 'a' ? (xm >= 50 ? 0.65 : 0.15) : (xm >= 75 ? 1.0 : Math.max(0.45, xm / 80));
+    let availSum = 0;
+    let availN = 0;
+    for (let k = wi; k < Math.min(wks.length, wi + horizon); k++) {
+      const wk = wks[k] || {};
+      const wkAf = wk.availability_factor != null
+        ? Number(wk.availability_factor)
+        : (wk.xmins != null ? Math.min(1.0, Math.max(0.0, Number(wk.xmins) / 75.0)) : null);
+      if (wkAf != null && Number.isFinite(wkAf)) {
+        availSum += wkAf;
+        availN++;
+      }
+    }
+    const xm = Number((wks[wi] && wks[wi].xmins != null) ? wks[wi].xmins : (p.xmins ?? 80));
+    const availFactor = availN > 0
+      ? Math.max(0.05, availSum / availN)
+      : (p.status && p.status !== 'a' ? (xm >= 50 ? 0.65 : 0.15) : (xm >= 75 ? 1.0 : Math.max(0.45, xm / 80)));
     const score = xpSum * availFactor + xgDueBonus + defBonus + gkBonus + penBonus + priceEdge;
 
     return {
@@ -854,26 +868,34 @@
       ).join('')
       + `</div>`;
 
-    // 3. Squad Price & Availability Alerts
+    // 3. Squad Price & Availability Alerts (per-GW horizon aware + manual xMins)
     const sqAlerts = (eff.all_players || []).map(p => {
       const pr = getPricePlayer(p.id);
       const boot = getBootPlayer(p.id);
+      const wk = (p.weeks || [])[wi] || {};
+      const curXm = Number(wk.xmins ?? p.xmins ?? 80);
+      const ovVal = state.overrides && state.overrides[String(p.id)] != null ? Number(state.overrides[String(p.id)]) : null;
       const pct = Number(pr?.projected_percent ?? pr?.price_change_percent ?? p.price_pressure?.score ?? 0);
       const chance = boot?.chance_of_playing_next_round ?? p.chance;
-      const isFlagged = (p.status && p.status !== 'a') || (chance != null && Number(chance) < 100) || Number(p.xmins ?? 80) < 60;
+      const af = wk.availability_factor != null ? Number(wk.availability_factor) : null;
+      const isFlagged = ovVal != null || (p.status && p.status !== 'a') || (chance != null && Number(chance) < 100) || (af != null && af < 0.85) || curXm < 60;
       const isFalling = pct <= -50 || Number(pr?.hourly_change || 0) <= -2.0;
       const isRising = pct >= 65;
-      const urgency = (isFlagged ? 120 : 0) + (isFalling ? Math.abs(pct) : 0) + (isRising ? pct * 0.6 : 0);
-      return { p, pct, chance, isFlagged, isFalling, isRising, urgency, news: boot?.news || pr?.news || p.news || '' };
+      const retGw = p.availability?.expected_return_gw;
+      const retNote = ovVal != null
+        ? `Manual ${ovVal}' xMins override across GW+1..+10`
+        : (retGw ? `Est. return GW${retGw}${boot?.news || p.news ? ' · ' + (boot?.news || p.news) : ''}` : (boot?.news || pr?.news || p.news || ''));
+      const urgency = (ovVal != null ? 130 : (isFlagged ? 120 : 0)) + (isFalling ? Math.abs(pct) : 0) + (isRising ? pct * 0.6 : 0);
+      return { p, pct, chance, curXm, ovVal, retGw, retNote, isFlagged, isFalling, isRising, urgency };
     }).filter(x => x.urgency > 25).sort((a, b) => b.urgency - a.urgency).slice(0, 3);
 
     const alertsHtml = `<div class="tp-bb-box">`
       + `<div class="tp-bb-box-head"><h5>LIVE SQUAD FLAGS &amp; PRICES</h5><span>${sqAlerts.length ? `${sqAlerts.length} WATCH` : 'ALL CLEAR'}</span></div>`
       + (sqAlerts.length
         ? sqAlerts.map(a =>
-          `<button type="button" class="tp-bb-row" onclick="mpProfile(${a.p.id},'optimization')">`
-          + `<div class="tp-bb-row-l">${imgTagSafe(a.p)}<div class="tp-bb-row-meta"><b>${escHtml(a.p.name)}</b><small>${escHtml(a.news || (a.isFalling ? 'Net sells pushing price down' : (a.isRising ? 'High transfer-in momentum' : `Est. ${Math.round(Number(a.p.xmins ?? 0))}'`)))}</small></div></div>`
-          + `<div class="tp-bb-row-r ${a.isFlagged || a.isFalling ? 'is-warn' : ''}"><b>${a.isFlagged ? (a.chance != null ? `${a.chance}%` : 'FLAG') : `${a.pct >= 0 ? '+' : ''}${Math.round(a.pct)}%`}</b><small>${a.isFalling ? 'PRICE DROP' : (a.isRising ? 'RISING' : `${Math.round(Number(a.p.xmins ?? 0))} MIN`)}</small></div>`
+          `<button type="button" class="tp-bb-row" onclick="${a.isFlagged ? `tpOptOpenXmins(${a.p.id})` : `mpProfile(${a.p.id},'optimization')`}" title="${a.isFlagged ? 'Click to adjust xMins override' : 'Inspect price trend'}">`
+          + `<div class="tp-bb-row-l">${imgTagSafe(a.p)}<div class="tp-bb-row-meta"><b>${escHtml(a.p.name)}</b><small>${escHtml(a.retNote || (a.isFalling ? 'Net sells pushing price down' : (a.isRising ? 'High transfer-in momentum' : `Est. ${Math.round(a.curXm)}'`)))}</small></div></div>`
+          + `<div class="tp-bb-row-r ${a.isFlagged || a.isFalling ? 'is-warn' : ''}"><b>${a.ovVal != null ? `${a.ovVal}'*` : (a.isFlagged ? (a.chance != null ? `${a.chance}%` : 'FLAG') : `${a.pct >= 0 ? '+' : ''}${Math.round(a.pct)}%`)}</b><small>${a.isFalling ? 'PRICE DROP' : (a.isRising ? 'RISING' : `${Math.round(a.curXm)} MIN`)}</small></div>`
           + `</button>`
         ).join('')
         : `<p class="tiny">All 15 squad players healthy with low imminent price-drop exposure.</p>`)

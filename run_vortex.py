@@ -146,14 +146,14 @@ _HEAD_INJECT = (
     + f'<script>window.VX_UI_TEST_BB={"true" if getattr(vortex_web, "UI_TEST_BB_ENABLED", False) else "false"};</script>'
     + ('<link rel="stylesheet" href="/fix-c-prices.css?v=1">' if getattr(vortex_web, "UI_FIX_C_ENABLED", False) else '')
     + f'<script>window.VX_UI_FIX_C={"true" if getattr(vortex_web, "UI_FIX_C_ENABLED", False) else "false"};</script>'
-    + ('<link rel="stylesheet" href="/fix-bb-optimize.css?v=2">' if getattr(vortex_web, "UI_FIX_BB_ENABLED", False) else '')
+    + ('<link rel="stylesheet" href="/fix-bb-optimize.css?v=3">' if getattr(vortex_web, "UI_FIX_BB_ENABLED", False) else '')
     + f'<script>window.VX_UI_FIX_BB={"true" if getattr(vortex_web, "UI_FIX_BB_ENABLED", False) else "false"};</script>'
     + f'<script>window.VX_UI_GG2={"true" if getattr(vortex_web, "UI_GG2_ENABLED", True) else "false"};</script>'
     + '<script src="/enhancements.js?v=41" defer></script>'
-    '<script src="/optimize_tab.js?v=12" defer></script>'
+    '<script src="/optimize_tab.js?v=13" defer></script>'
     + ('<script src="/test-bb-rank.js?v=3" defer></script>' if getattr(vortex_web, "UI_TEST_BB_ENABLED", False) else '')
     + ('<script src="/fix-c-prices.js?v=1" defer></script>' if getattr(vortex_web, "UI_FIX_C_ENABLED", False) else '')
-    + ('<script src="/fix-bb-optimize.js?v=2" defer></script>' if getattr(vortex_web, "UI_FIX_BB_ENABLED", False) else '')
+    + ('<script src="/fix-bb-optimize.js?v=3" defer></script>' if getattr(vortex_web, "UI_FIX_BB_ENABLED", False) else '')
 )
 
 

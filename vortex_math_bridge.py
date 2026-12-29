@@ -8,12 +8,13 @@ from __future__ import annotations
 from collections import defaultdict
 from copy import deepcopy
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 import gzip
 from hashlib import sha256
 from importlib.util import find_spec
 from io import BytesIO
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -1022,6 +1023,37 @@ def _scale_minutes_row(row, live_avail, snap_avail):
                             for item in scenarios]
 
 
+def overlay_availability_factor(row, avail_factor, *, reason=None):
+    """Apply an explicit [0.0, 1.0] availability factor to a verified minutes/xPts row."""
+    if not isinstance(row, dict) or row.get('coverage') in ('pending', 'blank') or avail_factor is None:
+        return row
+    try:
+        factor = float(avail_factor)
+    except (TypeError, ValueError):
+        return row
+    if not math.isfinite(factor):
+        return row
+    factor = max(0.0, min(1.0, factor))
+    if factor >= 0.9999:
+        return row
+    updated = deepcopy(row)
+    if factor <= 0.0:
+        _zero_minutes_row(updated)
+        updated['live_availability_overlay'] = reason or 'ruled_out'
+        return updated
+    snap_avail = implied_availability(updated)
+    if factor + 1e-12 < snap_avail:
+        _scale_minutes_row(updated, factor, snap_avail)
+        fixtures = updated.get('fixtures') or []
+        if fixtures and all(_finite(f.get('xpts')) and _finite(f.get('xmins')) for f in fixtures):
+            updated['xpts'] = sum(float(f['xpts']) for f in fixtures)
+            updated['xmins'] = sum(float(f['xmins']) for f in fixtures)
+            updated['expected_goals'] = sum(float(f.get('expected_goals') or 0.0) for f in fixtures)
+            updated['expected_assists'] = sum(float(f.get('expected_assists') or 0.0) for f in fixtures)
+        updated['live_availability_overlay'] = reason or 'scaled'
+    return updated
+
+
 def overlay_live_availability(row, player):
     """Apply live official availability to a verified FPL Data minutes/xPts row."""
     if not isinstance(row, dict) or row.get('coverage') == 'pending' or player is None:
@@ -1043,6 +1075,288 @@ def overlay_live_availability(row, player):
                 updated['xmins'] = sum(float(f['xmins']) for f in fixtures)
             updated['live_availability_overlay'] = 'scaled'
     return updated
+
+
+_MONTH_MAP = {
+    'jan': 1, 'january': 1, 'feb': 2, 'february': 2, 'mar': 3, 'march': 3,
+    'apr': 4, 'april': 4, 'may': 5, 'jun': 6, 'june': 6,
+    'jul': 7, 'july': 7, 'aug': 8, 'august': 8, 'sep': 9, 'sept': 9, 'september': 9,
+    'oct': 10, 'october': 10, 'nov': 11, 'november': 11, 'dec': 12, 'december': 12,
+}
+_UNKNOWN_INJURY_CURVE = (0.0, 0.15, 0.35, 0.55, 0.75, 0.90)
+
+
+def _safe_parse_dt(raw):
+    if raw is None:
+        return None
+    if isinstance(raw, datetime):
+        return raw if raw.tzinfo else raw.replace(tzinfo=timezone.utc)
+    try:
+        dt = datetime.fromisoformat(str(raw).strip().replace('Z', '+00:00'))
+        return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+    except (ValueError, TypeError):
+        return None
+
+
+def _infer_year_date(day, month, year_opt, ref_date):
+    if year_opt is not None:
+        year = int(year_opt)
+        if year < 100:
+            year += 2000
+    else:
+        year = ref_date.year
+        if month < ref_date.month - 2:
+            year += 1
+        elif month > ref_date.month + 9:
+            year -= 1
+    try:
+        return date(year, int(month), int(day))
+    except ValueError:
+        return None
+
+
+def parse_availability_news(player, *, now=None):
+    """Parse structured return dates, suspension counts, and durations from official FPL news."""
+    status = str((player or {}).get('status') or 'a').strip().lower()
+    news = str((player or {}).get('news') or '').strip()
+    news_l = news.lower()
+    chance = _chance_of_playing(player)
+    ref_dt = _safe_parse_dt((player or {}).get('news_added')) or _safe_parse_dt(now) or datetime.now(timezone.utc)
+    ref_date = ref_dt.date()
+
+    is_suspension = (
+        status in ('s', 'n')
+        or any(tok in news_l for tok in ('suspend', 'match ban', '-match', 'red card', 'yellow card', 'ineligible', 'parent club'))
+    )
+    season_out = any(tok in news_l for tok in (
+        'out for the season', 'rest of the season', 'remainder of the season',
+        'season-ending', 'season ending', 'left the club', 'loaned out', 'no longer with',
+    ))
+
+    return_date = None
+    m_named = re.search(
+        r'\b(?:expected\s+back|back|until|return(?:ing)?(?:\s+on)?)\s+(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]{3,9})(?:\s+(\d{2,4}))?\b',
+        news_l,
+    )
+    if m_named and m_named.group(2) in _MONTH_MAP:
+        return_date = _infer_year_date(int(m_named.group(1)), _MONTH_MAP[m_named.group(2)], m_named.group(3), ref_date)
+    if return_date is None:
+        m_num = re.search(
+            r'\b(?:expected\s+back|back|until|return(?:ing)?(?:\s+on)?)\s+(\d{1,2})/(\d{1,2})(?:/(\d{2,4}))?\b',
+            news_l,
+        )
+        if m_num:
+            return_date = _infer_year_date(int(m_num.group(1)), int(m_num.group(2)), m_num.group(3), ref_date)
+
+    ban_matches = None
+    m_ban = re.search(
+        r'\b(?:suspended?\s+for\s+|for\s+|serve[sd]?\s+(?:a\s+)?)?(\d+)\s*[-\s]?\s*(?:match|game)(?:es|s)?(?:\s+ban)?\b',
+        news_l,
+    )
+    if not m_ban:
+        m_ban = re.search(r'\b(\d+)\s*[-\s]?(?:match|game)\s+(?:ban|suspension)\b', news_l)
+    if m_ban:
+        ban_matches = max(1, min(20, int(m_ban.group(1))))
+    elif 'one-match' in news_l or '1-match' in news_l:
+        ban_matches = 1
+    elif 'three-match' in news_l or '3-match' in news_l or 'violent conduct' in news_l or 'straight red' in news_l:
+        ban_matches = 3
+
+    out_days = None
+    m_dur = re.search(r'\b(\d+(?:\.\d+)?)\s*(?:[-–to]+\s*(\d+(?:\.\d+)?)\s*)?(week|day|month)s?\b', news_l)
+    if m_dur and ('out' in news_l or 'miss' in news_l or 'sidelined' in news_l or 'until' in news_l or 'approx' in news_l or 'back' in news_l):
+        lo = float(m_dur.group(1))
+        hi = float(m_dur.group(2)) if m_dur.group(2) else lo
+        span = (lo + hi) * 0.5
+        unit = m_dur.group(3)
+        mult = 7.0 if unit == 'week' else (30.0 if unit == 'month' else 1.0)
+        out_days = max(1.0, span * mult)
+
+    news_chance = None
+    m_pct = re.search(r'\b(\d{1,3})\s*%\s*(?:chance)?', news_l)
+    if m_pct:
+        pct = float(m_pct.group(1))
+        if 0.0 <= pct <= 100.0:
+            news_chance = pct
+
+    unknown_signal = ('unknown return' in news_l or 'no return date' in news_l or 'to be assessed' in news_l)
+    return {
+        'status': status,
+        'chance': chance,
+        'news': news,
+        'ref_date': ref_date,
+        'is_suspension': is_suspension,
+        'season_out': season_out,
+        'return_date': return_date,
+        'ban_matches': ban_matches,
+        'out_days': out_days,
+        'news_chance': news_chance,
+        'unknown_signal': unknown_signal,
+    }
+
+
+def _doubtful_recovery_curve(q0, horizon):
+    q0 = max(0.0, min(1.0, float(q0)))
+    factors = [q0]
+    for offset in range(1, horizon):
+        if q0 >= 0.70:
+            val = 0.90 if offset == 1 else 1.0
+        elif q0 >= 0.40:
+            val = 0.75 if offset == 1 else (0.90 if offset == 2 else 1.0)
+        else:
+            val = 0.50 if offset == 1 else (0.75 if offset == 2 else (0.90 if offset == 3 else 1.0))
+        factors.append(val)
+    return factors
+
+
+def horizon_availability_schedule(player, start_gw, horizon, *, event_deadlines=None, now=None):
+    """Build per-GW availability factors and explanation across GW+1..GW+horizon."""
+    horizon = max(1, int(horizon))
+    if player is None:
+        return {
+            'is_affected': False, 'status': 'a', 'chance': 100,
+            'source': 'clean', 'return_gw': None, 'return_date': None, 'note': '',
+            'weeks': [{'gw': start_gw + k, 'factor': None, 'source': 'clean', 'note': ''} for k in range(horizon)],
+        }
+    parsed = parse_availability_news(player, now=now)
+    status = parsed['status']
+    chance = parsed['chance']
+    news = parsed['news']
+    is_flagged = status != 'a' or (chance is not None and chance < 100.0)
+    if not is_flagged:
+        return {
+            'is_affected': False, 'status': status, 'chance': chance if chance is not None else 100,
+            'source': 'clean', 'return_gw': None, 'return_date': None, 'note': news,
+            'weeks': [{'gw': start_gw + k, 'factor': None, 'source': 'clean', 'note': ''} for k in range(horizon)],
+        }
+
+    # Resolve reference deadline dates per GW for accurate return-date mapping.
+    base_dt = _safe_parse_dt(now) or _safe_parse_dt((event_deadlines or {}).get(start_gw)) or datetime.combine(parsed['ref_date'], datetime.min.time(), tzinfo=timezone.utc)
+    gw_dates = []
+    for k in range(horizon):
+        gw = start_gw + k
+        dt = _safe_parse_dt((event_deadlines or {}).get(gw))
+        if dt is None:
+            dt = base_dt + timedelta(days=7 * k)
+        gw_dates.append(dt.date())
+
+    factors = [None] * horizon
+    source = 'recovery_curve'
+    return_gw = None
+    return_date_iso = None
+    eff_chance = chance if chance is not None else parsed['news_chance']
+    is_susp_non_inj = (status == 's') or (status == 'n') or (parsed['is_suspension'] and status != 'i')
+
+    if parsed['season_out']:
+        factors = [0.0] * horizon
+        source = 'season_out'
+    elif parsed['return_date'] is not None:
+        rdate = parsed['return_date']
+        return_date_iso = rdate.isoformat()
+        source = 'suspension' if is_susp_non_inj else 'return_date'
+        ret_idx = next((idx for idx, gdate in enumerate(gw_dates) if gdate >= rdate), None)
+        if ret_idx is not None:
+            return_gw = start_gw + ret_idx
+        for k in range(horizon):
+            if ret_idx is None or k < ret_idx:
+                if k == 0 and status == 'd' and eff_chance is not None and 0 < eff_chance < 100:
+                    factors[k] = round(eff_chance / 100.0, 3)
+                else:
+                    factors[k] = 0.0
+            else:
+                if is_susp_non_inj:
+                    factors[k] = None
+                else:
+                    dist = k - ret_idx
+                    if ret_idx == 0:
+                        q0 = (eff_chance / 100.0) if (eff_chance is not None and 0 < eff_chance < 100) else 0.75
+                        factors[k] = _doubtful_recovery_curve(q0, horizon)[k]
+                    elif ret_idx == 1:
+                        factors[k] = 0.75 if dist == 0 else (0.92 if dist == 1 else None)
+                    else:
+                        factors[k] = 0.60 if dist == 0 else (0.85 if dist == 1 else None)
+        if ret_idx == 0 and live_ruled_out(player):
+            factors[0] = 0.0
+    elif is_susp_non_inj and not parsed['season_out']:
+        source = 'suspension'
+        ban_n = parsed['ban_matches']
+        if ban_n is None:
+            ban_n = 1
+        for k in range(horizon):
+            factors[k] = 0.0 if k < ban_n else None
+        if ban_n < horizon:
+            return_gw = start_gw + ban_n
+    elif parsed['out_days'] is not None:
+        source = 'duration'
+        rdate = parsed['ref_date'] + timedelta(days=int(round(parsed['out_days'])))
+        return_date_iso = rdate.isoformat()
+        ret_idx = next((idx for idx, gdate in enumerate(gw_dates) if gdate >= rdate), None)
+        if ret_idx is None and event_deadlines is None:
+            miss_gws = max(1, math.ceil(parsed['out_days'] / 7.0))
+            ret_idx = miss_gws if miss_gws < horizon else None
+        elif ret_idx == 0 and live_ruled_out(player):
+            miss_gws = max(1, math.ceil(parsed['out_days'] / 7.0))
+            ret_idx = miss_gws if miss_gws < horizon else None
+        if ret_idx is not None:
+            return_gw = start_gw + ret_idx
+        for k in range(horizon):
+            if ret_idx is None or k < ret_idx:
+                if k == 0 and status == 'd' and eff_chance is not None and 0 < eff_chance < 100:
+                    factors[k] = round(eff_chance / 100.0, 3)
+                else:
+                    factors[k] = 0.0
+            else:
+                dist = k - ret_idx
+                factors[k] = 0.65 if dist == 0 else (0.88 if dist == 1 else None)
+    elif status in ('i', 'u') or eff_chance == 0.0:
+        source = 'recovery_curve'
+        for k in range(horizon):
+            val = _UNKNOWN_INJURY_CURVE[k] if k < len(_UNKNOWN_INJURY_CURVE) else 1.0
+            factors[k] = None if val >= 0.999 else val
+        if 1 < horizon:
+            return_gw = start_gw + 2
+    else:
+        source = 'recovery_curve'
+        q0 = (eff_chance / 100.0) if (eff_chance is not None and eff_chance < 100.0) else 0.50
+        curve = _doubtful_recovery_curve(q0, horizon)
+        for k in range(horizon):
+            factors[k] = None if curve[k] >= 0.999 else curve[k]
+        first_full = next((k for k, f in enumerate(factors) if f is None), None)
+        if first_full is not None:
+            return_gw = start_gw + first_full
+
+    # Guarantee week 0 stays <= live official chance if chance is specified.
+    if eff_chance is not None and eff_chance < 100.0:
+        cap0 = max(0.0, min(1.0, eff_chance / 100.0))
+        if factors[0] is None or factors[0] > cap0:
+            factors[0] = cap0
+    elif live_ruled_out(player):
+        factors[0] = 0.0
+
+    note = news or (
+        f'Season-ending / unavailable' if source == 'season_out'
+        else (f'Suspended' if source == 'suspension'
+              else (f'Expected back GW{return_gw}' if return_gw else 'Recovery curve'))
+    )
+    weeks = []
+    for k in range(horizon):
+        fval = factors[k]
+        weeks.append({
+            'gw': start_gw + k,
+            'factor': None if fval is None else round(float(fval), 3),
+            'source': source if fval is not None else 'clean',
+            'note': note if fval is not None else '',
+        })
+    return {
+        'is_affected': True,
+        'status': status,
+        'chance': chance,
+        'source': source,
+        'return_gw': return_gw,
+        'return_date': return_date_iso,
+        'note': note,
+        'weeks': weeks,
+    }
 
 
 def _note(code, reason, *, gameweek, player_id=None, source_ref=None):
