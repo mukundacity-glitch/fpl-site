@@ -2,9 +2,9 @@
   "name": "fpl-site",
   "version": "1.0.0",
   "description": "",
-  "main": "index.js",
+  "main": "server.js",
   "scripts": {
-    "dev": "python3 scripts/preview_runtime.py serve",
+    "dev": "PORT=3000 python3 scripts/preview_runtime.py serve",
     "start": "python3 scripts/preview_runtime.py serve",
     "build": "python3 scripts/preview_runtime.py check",
     "lint": "python3 scripts/preview_runtime.py check",
