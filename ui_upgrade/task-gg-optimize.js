@@ -16,6 +16,16 @@
   const PROJ_CACHE_KEY = 'vortex_gg_proj_cache_v1';
   const HORIZON_KEY = 'vortex_gg_horizon_v1';
   const FT_OVERRIDE_KEY = 'vortex_gg_ft_override_v1';
+  const XMINS_OVR_KEY = 'vortex_gg_xmins_overrides_v1';
+
+  const MONTH_MAP = {
+    jan: 0, january: 0, feb: 1, february: 1, mar: 2, march: 2,
+    apr: 3, april: 3, may: 4, jun: 5, june: 5, jul: 6, july: 6,
+    aug: 7, august: 7, sep: 8, sept: 8, september: 8, oct: 9, october: 9,
+    nov: 10, november: 10, dec: 11, december: 11,
+  };
+  const UNKNOWN_INJURY_CURVE = [0.0, 0.20, 0.45, 0.65, 0.80, 0.90, 0.95, 1.0, 1.0, 1.0];
+  const UNKNOWN_SUSPENSION_CURVE = [0.0, 0.35, 0.70, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0];
 
   const CHIP_META = {
     WC: { key: 'wildcard', name: 'Wildcard', desc: 'Unlimited free transfers and full squad rebuild for that GW.' },
@@ -126,6 +136,11 @@
     projectionsById: new Map(),// id -> player with weeks[] (length up to 10)
     projCacheKey: '',
     projLoading: false,
+    gwDeadlines: {},
+    xminsOverrides: readJson(XMINS_OVR_KEY, {}),
+    availOpen: false,
+    availShowAll: false,
+    availFilterQ: '',
     horizonGws: savedHorizon,  // 1..10, default 5
     selectedGwIdx: 0,
     activeTab: 'planner',      // 'planner' | 'solver' (ONLY 2 main tabs)
@@ -238,6 +253,9 @@
     if (disk && disk.key === cacheKey && Array.isArray(disk.players) && disk.players.length > 200) {
       // Compact cache only stores up to 10 GWs of minimal fields
       store.projCacheKey = cacheKey;
+      if (disk.gwDeadlines && typeof disk.gwDeadlines === 'object') {
+        store.gwDeadlines = disk.gwDeadlines;
+      }
       hydrateProjectionsFromArray(disk.players);
       return true;
     }
@@ -249,12 +267,15 @@
       gw: safeNum(w?.gw, 0),
       xpts: Number(safeNum(w?.xpts, 0).toFixed(2)),
       xmins: Math.round(safeNum(w?.xmins, 0)),
+      coverage: w?.coverage || 'complete',
+      live_availability_overlay: w?.live_availability_overlay || null,
       fixtures: (w?.fixtures || []).map(f => ({
         opp_short: f?.opp_short || '',
         home: !!f?.home,
         fdr: Number(safeNum(f?.fdr, 3).toFixed(1)),
       })),
     }));
+    const rawChance = p.chance ?? p.chance_of_playing_next_round;
     return {
       id: safeNum(p.id, 0),
       code: safeNum(p.code, 0),
@@ -268,9 +289,11 @@
       price_tenths: safeNum(p.price_tenths, Math.round(safeNum(p.price, 0) * 10)),
       selected_by_percent: safeNum(p.selected_by_percent, 0),
       status: p.status || 'a',
+      chance: rawChance != null ? safeNum(rawChance, 100) : null,
       news: p.news || '',
       xmins: Math.round(safeNum(p.xmins, 0)),
       next_xpts: Number(safeNum(p.next_xpts, 0).toFixed(2)),
+      ep_next: Number(safeNum(p.ep_next, 0).toFixed(2)),
       weeks,
     };
   }
@@ -287,6 +310,7 @@
       const sampleLen = window.state.playerDb.players[0]?.weeks?.length || 0;
       if (sampleLen >= wantH) {
         store.projCacheKey = cacheKey;
+        if (window.state.playerDb.gw_deadlines) store.gwDeadlines = window.state.playerDb.gw_deadlines;
         hydrateProjectionsFromArray(window.state.playerDb.players);
         return true;
       }
@@ -303,11 +327,14 @@
         const realGw = safeNum(data.gw, gw);
         store.startGw = realGw;
         store.deadline = dl;
+        if (data.gw_deadlines && typeof data.gw_deadlines === 'object') {
+          store.gwDeadlines = data.gw_deadlines;
+        }
         store.projCacheKey = `gw${realGw}_${dl}_h${wantH}`;
         hydrateProjectionsFromArray(list);
         // Save compact copy to localStorage
         const compact = list.map(compactPlayerForCache);
-        writeJson(PROJ_CACHE_KEY, { key: store.projCacheKey, savedAt: Date.now(), players: compact });
+        writeJson(PROJ_CACHE_KEY, { key: store.projCacheKey, savedAt: Date.now(), gwDeadlines: store.gwDeadlines, players: compact });
       }
       return true;
     } catch (e) {
@@ -383,6 +410,16 @@
       store.ftEstimateReason = 'default';
     }
 
+    // Merge any existing window.state.overrides (e.g. from Settings) if local store is unset
+    if (st.overrides && typeof st.overrides === 'object') {
+      const mergedOvr = Object.assign({}, store.xminsOverrides);
+      for (const [k, v] of Object.entries(st.overrides)) {
+        if (mergedOvr[k] == null && v != null && Number.isFinite(Number(v))) {
+          mergedOvr[String(k)] = Math.max(0, Math.min(90, Math.round(Number(v))));
+        }
+      }
+      store.xminsOverrides = mergedOvr;
+    }
     store.chipsUsedThisHalf = extractUsedChipsThisHalf(startGw);
 
     // Normalize 15 squad players with merged projection weeks (WITHOUT changing player images!)
@@ -401,6 +438,9 @@
         position: raw.position || proj?.position || posCode(raw.element_type || proj?.element_type),
         element_type: safeNum(raw.element_type || proj?.element_type, 3),
         team_short: String(raw.team_short || proj?.team_short || '').toUpperCase(),
+        status: raw.status || proj?.status || 'a',
+        chance: raw.chance ?? raw.chance_of_playing_next_round ?? proj?.chance ?? null,
+        news: raw.news || proj?.news || '',
         buyPrice,
         sellPrice,
         price_tenths: liveTenths || Math.round(buyPrice * 10),
@@ -431,6 +471,230 @@
     return true;
   }
 
+  function getGwDeadlinesMap() {
+    const out = Object.assign({}, store.gwDeadlines || {});
+    const events = window.state?.catalog?.events || window.state?.events || window.state?.bootstrap?.events || [];
+    if (Array.isArray(events)) {
+      for (const e of events) {
+        if (e?.id && e?.deadline_time && !out[String(e.id)]) {
+          out[String(e.id)] = e.deadline_time;
+        }
+      }
+    }
+    return out;
+  }
+
+  function parseIsoUtcDate(raw) {
+    const s = String(raw || '').trim();
+    if (!s) return null;
+    const d = new Date(s);
+    if (Number.isNaN(d.getTime())) return null;
+    return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+  }
+
+  function parseReturnSignal(news, refUtcMs) {
+    const text = String(news || '').trim();
+    if (!text) return { permanent: false, returnUtc: null, weeksOut: null };
+    if (/\b(permanently|on loan|rest of (?:the )?season|out for (?:the )?season|departed|free agent|transferred out|left the club)\b/i.test(text)) {
+      return { permanent: true, returnUtc: null, weeksOut: null };
+    }
+    const mDate = text.match(/(?:expected back|back|until|return(?:ing)?(?: on)?|from)\s+(\d{1,2})\s+([A-Za-z]{3,9})\b|\b(\d{1,2})\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\b/i);
+    if (mDate) {
+      const day = parseInt(mDate[1] || mDate[3], 10);
+      const monKey = String(mDate[2] || mDate[4] || '').toLowerCase().slice(0, 3);
+      const month = MONTH_MAP[monKey];
+      if (day >= 1 && day <= 31 && month !== undefined) {
+        const anchor = refUtcMs != null ? new Date(refUtcMs) : new Date();
+        const aMonth = anchor.getUTCMonth();
+        let year = anchor.getUTCFullYear();
+        if (aMonth >= 7 && month <= 5) year += 1;
+        else if (aMonth <= 5 && month >= 7) year -= 1;
+        const dt = Date.UTC(year, month, day);
+        if (Number.isFinite(dt)) return { permanent: false, returnUtc: dt, weeksOut: null };
+      }
+    }
+    const mWks = text.match(/\b(?:out|sidelined|miss(?:ing)?)\s+(?:for\s+)?(?:(\d+)\s*[-–]\s*)?(\d+)\s*(week|wk|month|game|match)s?\b/i);
+    if (mWks) {
+      const lo = parseInt(mWks[1] || mWks[2], 10);
+      const hi = parseInt(mWks[2], 10);
+      const avg = (lo + hi) / 2;
+      const unit = String(mWks[3] || '').toLowerCase();
+      const weeksOut = unit.startsWith('month') ? Math.max(1, Math.round(avg * 4)) : Math.max(1, Math.round(avg));
+      return { permanent: false, returnUtc: null, weeksOut };
+    }
+    return { permanent: false, returnUtc: null, weeksOut: null };
+  }
+
+  function computeHorizonAvailability(player, startGw, horizon, gwDeadlines, xminsOverride) {
+    const status = String(player?.status || 'a').trim().toLowerCase();
+    const rawChance = player?.chance ?? player?.chance_of_playing_next_round;
+    const chance = rawChance == null ? null : Math.max(0, Math.min(100, Math.round(safeNum(rawChance, 100))));
+    const news = String(player?.news || '').trim();
+    const dlMap = gwDeadlines || {};
+    const parsedDls = [];
+    for (const [k, v] of Object.entries(dlMap)) {
+      const gi = parseInt(k, 10);
+      const utc = parseIsoUtcDate(v);
+      if (gi > 0 && utc != null) parsedDls.push([gi, utc]);
+    }
+    parsedDls.sort((a, b) => a[0] - b[0]);
+    const dlByGw = Object.fromEntries(parsedDls);
+    let baseUtc = dlByGw[startGw];
+    if (baseUtc == null) {
+      baseUtc = parsedDls.length ? (parsedDls[0][1] + (startGw - parsedDls[0][0]) * 7 * 86400000) : Date.UTC(2026, 11, 29);
+    }
+    const dlDates = Array.from({ length: horizon }, (_, i) => dlByGw[startGw + i] ?? (baseUtc + i * 7 * 86400000));
+
+    let factors = new Array(horizon).fill(1.0);
+    let flag = null;
+    const isHealthy = status === 'a' && (chance == null || chance >= 100) && !news;
+
+    if (!isHealthy) {
+      const sig = parseReturnSignal(news, dlDates[0]);
+      const isSusp = status === 's' || news.toLowerCase().includes('suspend');
+      let returnGw = null;
+      let returnText = '';
+      let code = 'DOUBT';
+      let label = 'DOUBT';
+
+      if (status === 'u' || sig.permanent) {
+        factors = new Array(horizon).fill(0.0);
+        code = 'OUT';
+        label = 'OUT';
+        returnText = 'Unavailable across horizon';
+        flag = { code, label, returnGw: null, returnText, news, chance };
+      } else if (sig.returnUtc != null) {
+        factors = [];
+        let firstBack = false;
+        for (let i = 0; i < horizon; i++) {
+          const dUtc = dlDates[i];
+          if (dUtc < sig.returnUtc) {
+            factors.push(0.0);
+          } else if (!firstBack) {
+            firstBack = true;
+            returnGw = startGw + i;
+            if (isSusp) factors.push(1.0);
+            else factors.push((dUtc - sig.returnUtc) / 86400000 <= 2 ? 0.75 : 0.85);
+          } else {
+            factors.push(1.0);
+          }
+        }
+        code = isSusp ? 'SUSP' : ((chance === 0 || status === 'i') ? 'INJ' : 'DOUBT');
+        label = returnGw ? `${code} · Back GW${returnGw}` : code;
+        returnText = returnGw ? `Expected back GW${returnGw}` : 'Beyond current horizon';
+        flag = { code, label, returnGw, returnText, news, chance };
+      } else if (sig.weeksOut != null) {
+        const wks = sig.weeksOut;
+        factors = [];
+        for (let i = 0; i < horizon; i++) {
+          if (i < wks) factors.push(0.0);
+          else if (i === wks) { returnGw = startGw + i; factors.push(isSusp ? 1.0 : 0.80); }
+          else factors.push(1.0);
+        }
+        code = isSusp ? 'SUSP' : 'INJ';
+        label = returnGw ? `${code} · Back GW${returnGw}` : `${code} · ${wks}w`;
+        returnText = `~${wks}w out`;
+        flag = { code, label, returnGw, returnText, news, chance };
+      } else if (isSusp) {
+        factors = Array.from({ length: horizon }, (_, i) => UNKNOWN_SUSPENSION_CURVE[i] ?? 1.0);
+        flag = { code: 'SUSP', label: 'SUSP', returnGw: null, returnText: 'Suspension curve', news, chance };
+      } else if (status === 'i' || chance === 0) {
+        factors = Array.from({ length: horizon }, (_, i) => UNKNOWN_INJURY_CURVE[i] ?? 1.0);
+        flag = { code: 'INJ', label: 'INJ 0%', returnGw: null, returnText: 'Recovery curve (unknown return)', news, chance };
+      } else if (status === 'd' || (chance != null && chance < 100)) {
+        const p0 = chance != null ? chance / 100.0 : 0.75;
+        factors = Array.from({ length: horizon }, (_, i) => i === 0 ? Number(p0.toFixed(3)) : Number(Math.min(1.0, 1.0 - (1.0 - p0) * Math.pow(0.45, i)).toFixed(3)));
+        const pct = Math.round(p0 * 100);
+        flag = { code: 'DOUBT', label: `DOUBT ${pct}%`, returnGw: null, returnText: `${pct}% next GW · recovery curve`, news, chance };
+      }
+    }
+
+    const weeksRaw = Array.isArray(player?.weeks) ? player.weeks : [];
+    const byGw = {};
+    weeksRaw.forEach((w, idx) => {
+      if (w && typeof w === 'object') byGw[safeNum(w.gw, startGw + idx)] = w;
+    });
+    const ovValid = xminsOverride != null && xminsOverride !== '' && Number.isFinite(Number(xminsOverride));
+    const overrideVal = ovValid ? Math.max(0, Math.min(90, Number(xminsOverride))) : null;
+
+    const healthyRates = [];
+    for (let i = 0; i < horizon; i++) {
+      const w = byGw[startGw + i] || weeksRaw[i];
+      if (!w) continue;
+      const wxm = safeNum(w.xmins, 0);
+      const wxp = safeNum(w.xpts, 0);
+      if (wxm > 10 && wxp > 0) healthyRates.push(wxp / wxm);
+    }
+    const fallbackRate = healthyRates.length
+      ? (healthyRates.reduce((a, b) => a + b, 0) / healthyRates.length)
+      : (safeNum(player?.ep_next, 2.0) / 90.0);
+
+    const weeks = [];
+    for (let i = 0; i < horizon; i++) {
+      const gw = startGw + i;
+      const w = byGw[gw] || weeksRaw[i];
+      const isBlank = Boolean(w && w.coverage === 'blank');
+      const rawXp = Math.max(0, safeNum(w?.xpts, i === 0 ? safeNum(player?.next_xpts ?? player?.ep_next, 0) : safeNum(player?.ep_next, 0)));
+      const rawXm = Math.max(0, safeNum(w?.xmins, safeNum(player?.xmins, 0)));
+
+      if (isBlank) {
+        weeks.push(Object.assign({}, w || {}, { gw, xpts: 0, xmins: 0, avail: 0 }));
+        continue;
+      }
+      if (overrideVal !== null) {
+        let newXp = 0;
+        let newXm = 0;
+        if (overrideVal > 0) {
+          if (rawXm > 1e-6) {
+            const sc = overrideVal / rawXm;
+            newXp = Number((rawXp * sc).toFixed(2));
+            newXm = Math.round(overrideVal);
+          } else {
+            const fxCnt = Math.max(1, (w?.fixtures || []).length);
+            newXp = Number((fallbackRate * overrideVal * fxCnt).toFixed(2));
+            newXm = Math.round(overrideVal * fxCnt);
+          }
+        }
+        weeks.push(Object.assign({}, w || {}, { gw, xpts: newXp, xmins: newXm, avail: Number((overrideVal / 90).toFixed(3)) }));
+        continue;
+      }
+
+      const alreadyW0 = i === 0 && w && (
+        Boolean(w.live_availability_overlay)
+        || (flag && factors[0] === 0 && rawXp === 0 && rawXm === 0)
+        || (flag && flag.code === 'DOUBT' && rawXm <= 90 * factors[0] + 2 && rawXm < 80)
+      );
+      const fac = alreadyW0 ? 1.0 : factors[i];
+      weeks.push(Object.assign({}, w || {}, {
+        gw,
+        xpts: Number(Math.max(0, rawXp * fac).toFixed(2)),
+        xmins: Math.round(Math.max(0, rawXm * fac)),
+        avail: factors[i],
+      }));
+    }
+
+    if (overrideVal !== null) {
+      const ovInt = Math.round(overrideVal);
+      flag = {
+        code: 'OVR',
+        label: `xMins ${ovInt}m`,
+        returnGw: null,
+        returnText: `Manual override: ${ovInt} min/GW`,
+        news: flag?.news || news,
+        chance: flag?.chance ?? chance,
+      };
+    }
+
+    return { factors, flag, weeks, overrideVal };
+  }
+
+  function playerAvailabilityInfo(p) {
+    if (!p) return { factors: [], flag: null, weeks: [], overrideVal: null };
+    const pid = safeNum(p.id || p.playerId, 0);
+    const ov = store.xminsOverrides?.[String(pid)];
+    return computeHorizonAvailability(p, store.startGw, Math.max(store.horizonGws, 10), getGwDeadlinesMap(), ov);
+  }
+
   function playerById(pid) {
     const id = safeNum(pid, 0);
     return store.projectionsById.get(id)
@@ -440,9 +704,9 @@
 
   function playerGwObj(p, gwIdx) {
     if (!p) return null;
+    const info = playerAvailabilityInfo(p);
     const gw = store.startGw + gwIdx;
-    const ws = p.weeks || [];
-    return ws.find(w => safeNum(w?.gw, -1) === gw) || ws[gwIdx] || null;
+    return info.weeks.find(w => safeNum(w?.gw, -1) === gw) || info.weeks[gwIdx] || null;
   }
 
   function playerGwXpts(p, gwIdx) {
@@ -450,6 +714,16 @@
     const w = playerGwObj(p, gwIdx);
     if (w && w.xpts != null) return safeNum(w.xpts, 0);
     return gwIdx === 0 ? safeNum(p.next_xpts ?? p.ep_next, 0) : 0;
+  }
+
+  function renderFlagTag(p) {
+    const info = playerAvailabilityInfo(p);
+    if (!info.flag) return '';
+    const f = info.flag;
+    const cls = f.code === 'OUT' || f.code === 'INJ'
+      ? 'is-neg'
+      : (f.code === 'OVR' ? 'is-ovr' : 'is-warn');
+    return `<span class="gg-flag ${cls}" title="${escHtml(f.news || f.returnText || f.label)}">${escHtml(f.label)}</span>`;
   }
 
   function pickOptimalXi(players, gwIdx, chip) {
@@ -663,6 +937,7 @@
       store.freeTransfers,
       store.squad.map(p => p.id).join(','),
       JSON.stringify(store.savedDrafts),
+      JSON.stringify(store.xminsOverrides || {}),
       store.previewPlan?.planId || '',
       store.solverConfig.chips.mode,
     ].join('|');
@@ -764,9 +1039,12 @@
       const p = playerById(id);
       if (!p) return null;
       const copy = Object.assign({}, p);
-      if (!Array.isArray(copy.weeks) || copy.weeks.length < store.horizonGws) {
-        const w = playerGwObj(p, wi);
-        copy.weeks = Array.from({ length: store.horizonGws }, (_, idx) => (idx === wi && w ? w : (p.weeks?.[idx] || { gw: store.startGw + idx, xpts: 0, xmins: 0, fixtures: [] })));
+      const info = playerAvailabilityInfo(p);
+      copy.weeks = info.weeks;
+      const w = info.weeks[wi] || playerGwObj(p, wi);
+      if (w) {
+        copy.xmins = Math.round(safeNum(w.xmins, copy.xmins));
+        copy.next_xpts = safeNum(w.xpts, copy.next_xpts);
       }
       return copy;
     };
@@ -938,7 +1216,7 @@
       + `<div class="gg-horizon-slider-wrap">`
       + `<input id="ggHorizonSlider" class="gg-slider" type="range" min="1" max="10" step="1" value="${store.horizonGws}" oninput="ggSetHorizon(this.value)">`
       + `</div>`
-      + `<div class="gg-horizon-readout">GW${startGw} → GW${endGw} (${store.horizonGws} GW${store.horizonGws > 1 ? 's' : ''})</div>`
+      + `<div class="gg-horizon-readout">GW${startGw} → GW${endGw} · ${store.horizonGws} GW${store.horizonGws > 1 ? 's' : ''}</div>`
       + `</div>`
       + `<div class="gg-gw-strip" role="tablist" aria-label="Active gameweek strip">${pills}</div>`
       + `<div class="gg-kpi-strip">`
@@ -999,10 +1277,12 @@
       }
       return `<div class="gg-rec-row">`
         + `<div class="gg-rec-gw"><strong class="gg-num">GW${g.gw}</strong>${chipBadge}</div>`
-        + `<div class="gg-rec-body">${mvs.map((m, mi) =>
-            `<div class="gg-rec-move"><span><span class="gg-out">${escHtml(m.outName)}</span> → <span class="gg-in">${escHtml(m.inName)}</span>${m.xptsGain != null ? ` <small class="gg-gain">${m.xptsGain >= 0 ? '+' : ''}${safeNum(m.xptsGain, 0).toFixed(1)}</small>` : ''}</span>`
-            + `<button type="button" class="gg-arrow-btn" onclick="ggPromptApplyMove('${escHtml(p.planId)}',${g.gw},${mi})" title="Apply this move (${escHtml(m.outName)} → ${escHtml(m.inName)})" aria-label="Apply move">→</button></div>`
-          ).join('')}</div>`
+        + `<div class="gg-rec-body">${mvs.map((m, mi) => {
+            const outFlg = renderFlagTag(playerById(m.outPlayerId));
+            const inFlg = renderFlagTag(playerById(m.inPlayerId));
+            return `<div class="gg-rec-move"><span><span class="gg-out">${escHtml(m.outName)}</span>${outFlg ? ' ' + outFlg : ''} → <span class="gg-in">${escHtml(m.inName)}</span>${inFlg ? ' ' + inFlg : ''}${m.xptsGain != null ? ` <small class="gg-gain">${m.xptsGain >= 0 ? '+' : ''}${safeNum(m.xptsGain, 0).toFixed(1)}</small>` : ''}</span>`
+              + `<button type="button" class="gg-arrow-btn" onclick="ggPromptApplyMove('${escHtml(p.planId)}',${g.gw},${mi})" title="Apply this move (${escHtml(m.outName)} → ${escHtml(m.inName)})" aria-label="Apply move">→</button></div>`;
+          }).join('')}</div>`
         + `<div class="gg-rec-meta"><span class="gg-num">${safeNum(g.gwNetXpts, 0).toFixed(1)}</span></div>`
         + `</div>`;
     }).join('');
@@ -1045,9 +1325,10 @@
       return `<section class="gg-card gg-swap-card">`
         + `<div class="gg-card-head"><div><h3 class="gg-card-title">Manual Transfer · GW${wk.gw}</h3><div class="gg-card-sub">Step 1: Pick the player to transfer OUT (Bank: ${fmtBank(wk.bankAfter)})</div></div>`
         + `<button type="button" class="gg-btn is-sm is-link" onclick="ggCloseSwapPicker()">Close</button></div>`
-        + `<div class="gg-swap-grid">${sqPlayers.map(p =>
-            `<button type="button" class="gg-search-row" onclick="ggPickSwapOut(${p.id})"><span><strong>${escHtml(p.name)}</strong> · ${escHtml(p.team_short)} · ${p.position}</span><span class="gg-num">${fmtBank(p.sellPrice ?? p.price)}</span></button>`
-          ).join('')}</div></section>`;
+        + `<div class="gg-swap-grid">${sqPlayers.map(p => {
+            const flg = renderFlagTag(p);
+            return `<button type="button" class="gg-search-row" onclick="ggPickSwapOut(${p.id})"><span class="gg-row-name-wrap"><strong>${escHtml(p.name)}</strong> · ${escHtml(p.team_short)} · ${p.position}${flg ? ' ' + flg : ''}</span><span class="gg-num">${fmtBank(p.sellPrice ?? p.price)}</span></button>`;
+          }).join('')}</div></section>`;
     }
 
     const sqSet = new Set(wk.squadIds || []);
@@ -1066,9 +1347,90 @@
       + `<div class="gg-card-head"><div><h3 class="gg-card-title">Replace ${escHtml(outP.name)} · GW${wk.gw}</h3><div class="gg-card-sub">Step 2: Choose ${outP.position} within ${fmtBank(budget)} budget</div></div>`
       + `<div style="display:flex;gap:6px"><button type="button" class="gg-btn is-sm is-link" onclick="ggBackSwapOut()">← Back</button><button type="button" class="gg-btn is-sm is-link" onclick="ggCloseSwapPicker()">Close</button></div></div>`
       + `<input id="ggSwapSearchInput" class="gg-input" placeholder="Search ${outP.position} replacements…" value="${escHtml(store.swapQ)}" oninput="ggSetSwapSearch(this.value)">`
-      + `<div class="gg-search-results">${candidates.map(p =>
-          `<button type="button" class="gg-search-row" onclick="ggPromptManualSwap(${wk.gw},${outP.id},${p.id})"><span><strong>${escHtml(p.name)}</strong> · ${escHtml(p.team_short)} · <span class="gg-gain">${playerGwXpts(p, st.gwIdx).toFixed(1)} xPts</span></span><span class="gg-num">${fmtBank(p.price)} →</span></button>`
-        ).join('') || '<div class="gg-card-sub">No affordable legal replacements found.</div>'}</div></section>`;
+      + `<div class="gg-search-results">${candidates.map(p => {
+          const flg = renderFlagTag(p);
+          return `<button type="button" class="gg-search-row" onclick="ggPromptManualSwap(${wk.gw},${outP.id},${p.id})"><span class="gg-row-name-wrap"><strong>${escHtml(p.name)}</strong> · ${escHtml(p.team_short)}${flg ? ' ' + flg : ''} · <span class="gg-gain">${playerGwXpts(p, st.gwIdx).toFixed(1)} xPts</span></span><span class="gg-num">${fmtBank(p.price)} →</span></button>`;
+        }).join('') || '<div class="gg-card-sub">No affordable legal replacements found.</div>'}</div></section>`;
+  }
+
+  function renderAvailabilitySection() {
+    const squadMeta = store.squad.map(p => {
+      const info = playerAvailabilityInfo(p);
+      return {
+        p,
+        info,
+        isFlagged: Boolean(info.flag),
+        isOverride: info.overrideVal !== null,
+      };
+    });
+    const flagged = squadMeta.filter(x => x.isFlagged);
+    const overrideCount = squadMeta.filter(x => x.isOverride).length;
+    const activeGwIdx = Math.max(0, Math.min(store.horizonGws - 1, store.selectedGwIdx));
+    const activeGw = store.startGw + activeGwIdx;
+
+    const headSub = flagged.length
+      ? `${flagged.length} flagged across GW${store.startGw}–${store.startGw + store.horizonGws - 1}${overrideCount ? ` · ${overrideCount} manual xMins` : ''}`
+      : (overrideCount ? `${overrideCount} manual xMins override${overrideCount > 1 ? 's' : ''}` : 'All 15 squad players fit across horizon');
+
+    const renderRow = ({ p, info }) => {
+      const w = info.weeks[activeGwIdx] || playerGwObj(p, activeGwIdx);
+      const gwXp = safeNum(w?.xpts, 0).toFixed(1);
+      const gwXm = Math.round(safeNum(w?.xmins, 0));
+      const ovVal = info.overrideVal;
+      const flgHtml = renderFlagTag(p);
+      const note = info.flag?.news || info.flag?.returnText || '';
+      const presets = [
+        ['auto', 'Auto', ovVal === null],
+        [0, '0', ovVal === 0],
+        [60, '60', ovVal === 60],
+        [90, '90', ovVal === 90],
+      ];
+      return `<div class="gg-avail-row ${info.overrideVal !== null ? 'is-ovr' : ''}">`
+        + `<div class="gg-avail-main">`
+        + `<div class="gg-avail-title"><strong>${escHtml(p.name)}</strong> <span class="gg-avail-meta">${escHtml(p.position)} · ${escHtml(p.team_short)}</span> ${flgHtml}</div>`
+        + `<div class="gg-avail-sub">${note ? `${escHtml(note)} · ` : ''}GW${activeGw}: <span class="gg-num">${gwXp} xPts</span> · <span class="gg-num">${gwXm}m</span></div>`
+        + `</div>`
+        + `<div class="gg-avail-ctrls">`
+        + `<div class="gg-avail-presets">${presets.map(([v, lbl, act]) =>
+            `<button type="button" class="gg-mini-btn ${act ? 'active' : ''}" onclick="ggSetXminsOverride(${p.id},'${v}')">${lbl}</button>`
+          ).join('')}</div>`
+        + `<input type="number" class="gg-xmins-num" min="0" max="90" step="5" placeholder="${gwXm}m" value="${ovVal !== null ? Math.round(ovVal) : ''}" aria-label="Custom expected minutes for ${escHtml(p.name)}" onchange="ggSetXminsOverride(${p.id}, this.value === '' ? 'auto' : this.value)">`
+        + `</div></div>`;
+    };
+
+    if (!store.availOpen && flagged.length === 0 && overrideCount === 0) {
+      return `<section class="gg-card gg-avail-card is-compact" id="ggAvailabilityCard">`
+        + `<div class="gg-card-head">`
+        + `<div><h3 class="gg-card-title">Squad Availability &amp; xMins</h3><div class="gg-card-sub">${escHtml(headSub)}</div></div>`
+        + `<button type="button" class="gg-btn is-sm" onclick="ggToggleAvailOpen()">Edit xMins (15) ▾</button>`
+        + `</div></section>`;
+    }
+
+    const q = String(store.availFilterQ || '').trim().toLowerCase();
+    const visibleList = store.availOpen
+      ? squadMeta.filter(x => (store.availShowAll || x.isFlagged || x.isOverride)
+          && (!q || x.p.name.toLowerCase().includes(q) || String(x.p.team_short || '').toLowerCase().includes(q)))
+      : flagged;
+
+    const toolbar = store.availOpen
+      ? `<div class="gg-avail-toolbar">`
+        + `<input id="ggAvailSearchInput" class="gg-input" placeholder="Filter squad by player or club…" value="${escHtml(store.availFilterQ)}" oninput="ggSetAvailFilter(this.value)">`
+        + `<div class="gg-seg">`
+        + `<button type="button" class="${!store.availShowAll ? 'active' : ''}" onclick="ggSetAvailShowAll(false)">Flagged (${flagged.length})</button>`
+        + `<button type="button" class="${store.availShowAll ? 'active' : ''}" onclick="ggSetAvailShowAll(true)">All 15</button>`
+        + `</div></div>`
+      : '';
+
+    return `<section class="gg-card gg-avail-card" id="ggAvailabilityCard">`
+      + `<div class="gg-card-head">`
+      + `<div><h3 class="gg-card-title">Squad Availability &amp; xMins</h3><div class="gg-card-sub">${escHtml(headSub)}</div></div>`
+      + `<div style="display:flex;gap:6px;flex-wrap:wrap">`
+      + (overrideCount ? `<button type="button" class="gg-btn is-sm is-link" onclick="ggResetAllXminsOverrides()">Reset xMins</button>` : '')
+      + `<button type="button" class="gg-btn is-sm" onclick="ggToggleAvailOpen()">${store.availOpen ? 'Collapse ▴' : `Manage All 15 ▾`}</button>`
+      + `</div></div>`
+      + toolbar
+      + `<div class="gg-avail-list">${visibleList.map(renderRow).join('') || '<div class="gg-card-sub">No matching squad players.</div>'}</div>`
+      + `</section>`;
   }
 
   function renderPlannerTab(summaries, activeSummary) {
@@ -1133,12 +1495,16 @@
       const dots = (w.fdrSample || []).map(f => `<span class="gg-fdr-dot" style="background:${fdrDotColor(f)}" title="FDR ${f}"></span>`).join('');
       const ftRow = computeWeekFt(w.ftBefore, (w.transfers || []).length, w.chip);
       const movesHtml = (w.transfers || []).length
-        ? w.transfers.map((m, mi) => `<div class="gg-move-line">`
-            + `<span class="gg-out">${escHtml(m.outName)}</span>`
-            + `<span aria-hidden="true">→</span>`
-            + `<span class="gg-in">${escHtml(m.inName)}</span>`
-            + `<button type="button" class="gg-btn is-sm is-link" style="padding:0 5px;min-height:22px" onclick="event.stopPropagation();ggUndoMove(${w.gw},${mi})" title="Undo transfer" aria-label="Undo transfer">✕</button>`
-            + `</div>`).join('')
+        ? w.transfers.map((m, mi) => {
+            const outFlg = renderFlagTag(playerById(m.outPlayerId));
+            const inFlg = renderFlagTag(playerById(m.inPlayerId));
+            return `<div class="gg-move-line">`
+              + `<span class="gg-out">${escHtml(m.outName)}</span>${outFlg ? ' ' + outFlg : ''}`
+              + `<span aria-hidden="true">→</span>`
+              + `<span class="gg-in">${escHtml(m.inName)}</span>${inFlg ? ' ' + inFlg : ''}`
+              + `<button type="button" class="gg-btn is-sm is-link" style="padding:0 5px;min-height:22px" onclick="event.stopPropagation();ggUndoMove(${w.gw},${mi})" title="Undo transfer" aria-label="Undo transfer">✕</button>`
+              + `</div>`;
+          }).join('')
         : `<span class="gg-roll-lbl">ROLL FT (${ftRow.ftBefore} → ${ftRow.ftAfter})</span>`;
 
       // Hint arrow from latest real Solver plan if available and not yet applied
@@ -1180,7 +1546,7 @@
       + `<button type="button" class="gg-btn" onclick="ggUndoResetDraft()">Undo / Reset Draft</button>`
       + `</div>`;
 
-    return renderPendingApplyBanner() + renderSwapPickerCard(activeSummary) + renderSideRecommendationsCard() + draftsCard + timelineCard + actionsCard;
+    return renderPendingApplyBanner() + renderSwapPickerCard(activeSummary) + renderAvailabilitySection() + renderSideRecommendationsCard() + draftsCard + timelineCard + actionsCard;
   }
 
   function renderSolverTab() {
@@ -1195,7 +1561,7 @@
 
     // CARD 1: Core Strategy (3-column grid)
     const card1 = `<section class="gg-card">`
-      + `<div class="gg-card-head"><h3 class="gg-card-title">1. Core Strategy</h3><span class="gg-card-sub">Sensible defaults ready to solve immediately</span></div>`
+      + `<div class="gg-card-head"><h3 class="gg-card-title"><span class="gg-step-idx">01</span> Core Strategy</h3><span class="gg-card-sub">Sensible defaults ready to solve immediately</span></div>`
       + `<div class="gg-core-grid">`
       + `<div class="gg-field"><span class="gg-field-lbl">Planning Style</span>`
       + `<div class="gg-seg">${[['safe', 'Safe'], ['balanced', 'Balanced'], ['aggressive', 'Aggressive']].map(([k, l]) => `<button type="button" class="${st.riskMode === k ? 'active' : ''}" onclick="ggSetStrategy('riskMode','${k}')">${l}</button>`).join('')}</div>`
@@ -1255,7 +1621,7 @@
     }).join('');
 
     const card2 = `<section class="gg-card" id="ggSolverChipsCard">`
-      + `<div class="gg-card-head"><h3 class="gg-card-title">2. Chips Strategy</h3>`
+      + `<div class="gg-card-head"><h3 class="gg-card-title"><span class="gg-step-idx">02</span> Chips Strategy</h3>`
       + `<div class="gg-seg">${[['none', 'None'], ['manual', 'Manual'], ['auto', 'Auto Best']].map(([k, l]) => `<button type="button" class="${ch.mode === k ? 'active' : ''}" onclick="ggSetChipsMode('${k}')">${l}</button>`).join('')}</div></div>`
       + (chipConflict ? `<div class="gg-conflict-msg">${escHtml(chipConflict)}</div>` : '')
       + `<div class="gg-chips-grid">${chipCards}</div>`
@@ -1280,7 +1646,10 @@
       const matches = store.squad.filter(p => !rl.holdPlayerIds.includes(p.id) && (!q || p.name.toLowerCase().includes(q) || p.team_short.toLowerCase().includes(q))).slice(0, 8);
       ruleSub = `<input id="ggRuleSearchInput" class="gg-input" placeholder="Search squad players to lock (must NOT sell)…" value="${escHtml(store.solverSearchQ)}" oninput="ggSetRuleSearch(this.value)">`
         + (tags ? `<div class="gg-tags">${tags}</div>` : '')
-        + `<div class="gg-search-results">${matches.map(p => `<button type="button" class="gg-search-row" onclick="ggAddHold(${p.id})"><span><strong>${escHtml(p.name)}</strong> · ${escHtml(p.team_short)} · ${p.position}</span><span class="gg-num">${fmtBank(p.sellPrice ?? p.price)}</span></button>`).join('')}</div>`;
+        + `<div class="gg-search-results">${matches.map(p => {
+            const flg = renderFlagTag(p);
+            return `<button type="button" class="gg-search-row" onclick="ggAddHold(${p.id})"><span class="gg-row-name-wrap"><strong>${escHtml(p.name)}</strong> · ${escHtml(p.team_short)} · ${p.position}${flg ? ' ' + flg : ''}</span><span class="gg-num">${fmtBank(p.sellPrice ?? p.price)}</span></button>`;
+          }).join('')}</div>`;
     } else if (store.solverRulePill === 'sell') {
       const tags = rl.forceSell.map(fs => `<span class="gg-tag">${escHtml(playerById(fs.playerId)?.name || `#${fs.playerId}`)}${fs.byGw ? ` (by GW${fs.byGw})` : ''} <button type="button" onclick="ggRemoveForceSell(${fs.playerId})">✕</button></span>`).join('');
       const existingIds = new Set(rl.forceSell.map(x => safeNum(x.playerId, 0)));
@@ -1291,7 +1660,10 @@
         + `<option value="">Any GW</option>${gws.map(g => `<option value="${g}" ${String(store.solverSellByGw) === String(g) ? 'selected' : ''}>By GW${g}</option>`).join('')}`
         + `</select></div>`
         + (tags ? `<div class="gg-tags">${tags}</div>` : '')
-        + `<div class="gg-search-results">${matches.map(p => `<button type="button" class="gg-search-row" onclick="ggAddForceSell(${p.id})"><span><strong>${escHtml(p.name)}</strong> · ${escHtml(p.team_short)} · ${p.position}</span><span class="gg-num">${fmtBank(p.sellPrice ?? p.price)}</span></button>`).join('')}</div>`;
+        + `<div class="gg-search-results">${matches.map(p => {
+            const flg = renderFlagTag(p);
+            return `<button type="button" class="gg-search-row" onclick="ggAddForceSell(${p.id})"><span class="gg-row-name-wrap"><strong>${escHtml(p.name)}</strong> · ${escHtml(p.team_short)} · ${p.position}${flg ? ' ' + flg : ''}</span><span class="gg-num">${fmtBank(p.sellPrice ?? p.price)}</span></button>`;
+          }).join('')}</div>`;
     } else if (store.solverRulePill === 'buy') {
       const tags = rl.forceBuy.map(fb => `<span class="gg-tag">${escHtml(playerById(fb.playerId)?.name || `#${fb.playerId}`)}${fb.inGw ? ` (GW${fb.inGw})` : ''} <button type="button" onclick="ggRemoveForceBuy(${fb.playerId})">✕</button></span>`).join('');
       const sqSet = new Set(store.squad.map(p => p.id));
@@ -1306,7 +1678,10 @@
         + `<option value="">Whenever optimal</option>${gws.map(g => `<option value="${g}" ${String(store.solverBuyInGw) === String(g) ? 'selected' : ''}>Force in GW${g}</option>`).join('')}`
         + `</select></div>`
         + (tags ? `<div class="gg-tags">${tags}</div>` : '')
-        + `<div class="gg-search-results">${matches.map(p => `<button type="button" class="gg-search-row" onclick="ggAddForceBuy(${p.id})"><span><strong>${escHtml(p.name)}</strong> · ${escHtml(p.team_short)} · ${p.position || ''}</span><span class="gg-num">${fmtBank(p.price)}</span></button>`).join('')}</div>`;
+        + `<div class="gg-search-results">${matches.map(p => {
+            const flg = renderFlagTag(p);
+            return `<button type="button" class="gg-search-row" onclick="ggAddForceBuy(${p.id})"><span class="gg-row-name-wrap"><strong>${escHtml(p.name)}</strong> · ${escHtml(p.team_short)} · ${p.position || ''}${flg ? ' ' + flg : ''}</span><span class="gg-num">${fmtBank(p.price)}</span></button>`;
+          }).join('')}</div>`;
     } else if (store.solverRulePill === 'club') {
       const clubs = [...new Set([...store.projectionsById.values()].map(p => String(p.team_short || '').toUpperCase()).filter(Boolean))].sort();
       ruleSub = `<div class="gg-card-sub">Click clubs to exclude from new buys</div>`
@@ -1317,7 +1692,7 @@
     }
 
     const card3 = `<section class="gg-card">`
-      + `<div class="gg-card-head"><h3 class="gg-card-title">3. Player &amp; Team Rules</h3><span class="gg-card-sub">${countActiveRules()} active</span></div>`
+      + `<div class="gg-card-head"><h3 class="gg-card-title"><span class="gg-step-idx">03</span> Player &amp; Team Rules</h3><span class="gg-card-sub">${countActiveRules()} active</span></div>`
       + (ruleConflict ? `<div class="gg-conflict-msg">${escHtml(ruleConflict)}</div>` : '')
       + `<div class="gg-rules-pills">${pillsHtml}</div>`
       + `<div class="gg-rule-body">${ruleSub}</div>`
@@ -1326,7 +1701,7 @@
     // CARD 4: Advanced Rules (collapsed by default)
     const card4 = `<section class="gg-card">`
       + `<button type="button" class="gg-card-head" style="background:none;border:none;padding:0;cursor:pointer;width:100%;text-align:left" onclick="ggToggleAdvanced()">`
-      + `<span class="gg-card-title">4. Advanced Rules ${store.advancedOpen ? '▴' : '▾'}</span>`
+      + `<span class="gg-card-title"><span class="gg-step-idx">04</span> Advanced Rules ${store.advancedOpen ? '▴' : '▾'}</span>`
       + `<span class="gg-card-sub">${store.advancedOpen ? 'Hide' : 'Optional filters'}</span></button>`
       + (store.advancedOpen
           ? `<div class="gg-adv-grid">`
@@ -1493,6 +1868,7 @@
 
     const activeId = document.activeElement?.id || '';
     const caretPos = document.activeElement?.selectionStart;
+    const flaggedCnt = store.squad.filter(p => Boolean(playerAvailabilityInfo(p).flag)).length;
 
     host.innerHTML = `<div class="gg-shell">`
       + renderTopBar(displayWeek, activeSummary)
@@ -1512,6 +1888,7 @@
       + `<button type="button" role="tab" aria-selected="${store.activeTab === 'planner'}" class="gg-tab-btn ${store.activeTab === 'planner' ? 'active' : ''}" onclick="ggSetMainTab('planner')">Planner</button>`
       + `<button type="button" role="tab" aria-selected="${store.activeTab === 'solver'}" class="gg-tab-btn ${store.activeTab === 'solver' ? 'active' : ''}" onclick="ggSetMainTab('solver')">Solver</button>`
       + `</div>`
+      + `<button type="button" class="gg-avail-toggle ${flaggedCnt ? 'has-flags' : ''} ${store.availOpen ? 'active' : ''}" onclick="ggToggleAvailOpen()" title="Manage squad availability & manual xMins">xMins${flaggedCnt ? ` · ${flaggedCnt}` : ''}</button>`
       + `<button type="button" class="gg-refresh-btn" onclick="ggRefreshData()" title="Refresh squad & projections" aria-label="Refresh data">↻</button>`
       + `</div>`
       + rightBody
@@ -1520,7 +1897,7 @@
       + renderModals()
       + `</div>`;
 
-    if (activeId === 'ggRuleSearchInput' || activeId === 'ggSwapSearchInput') {
+    if (activeId === 'ggRuleSearchInput' || activeId === 'ggSwapSearchInput' || activeId === 'ggAvailSearchInput') {
       const inp = document.getElementById(activeId);
       if (inp) {
         inp.focus();
@@ -1597,6 +1974,62 @@
     store.ftEstimated = false;
     store._memoKey = '';
     showToast(`Opening Free Transfers set to ${n}/5`);
+    renderGG();
+  };
+  window.ggToggleAvailOpen = () => {
+    store.availOpen = !store.availOpen;
+    if (store.availOpen && store.activeTab !== 'planner') {
+      store.activeTab = 'planner';
+    }
+    renderGG();
+    if (store.availOpen && typeof document?.getElementById === 'function') {
+      setTimeout(() => document.getElementById('ggAvailabilityCard')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 30);
+    }
+  };
+  window.ggSetAvailShowAll = (flag) => {
+    store.availShowAll = Boolean(flag);
+    renderGG();
+  };
+  window.ggSetAvailFilter = (q) => {
+    store.availFilterQ = String(q || '');
+    renderGG();
+  };
+  window.ggSetXminsOverride = (pid, val) => {
+    const id = String(safeNum(pid, 0));
+    if (id === '0') return;
+    const next = Object.assign({}, store.xminsOverrides || {});
+    if (val === null || val === undefined || String(val).trim().toLowerCase() === 'auto' || String(val).trim() === '') {
+      delete next[id];
+      if (window.state?.overrides) delete window.state.overrides[id];
+      showToast('xMins set to Auto');
+    } else {
+      const m = Math.max(0, Math.min(90, Math.round(safeNum(val, 90))));
+      next[id] = m;
+      if (window.state) {
+        window.state.overrides = Object.assign({}, window.state.overrides || {}, { [id]: m });
+      }
+      showToast(`xMins override set to ${m} min`);
+    }
+    store.xminsOverrides = next;
+    writeJson(XMINS_OVR_KEY, next);
+    try {
+      const legacy = readJson('vortex_v4_xmins', {});
+      if (next[id] == null) delete legacy[id];
+      else legacy[id] = next[id];
+      writeJson('vortex_v4_xmins', legacy);
+    } catch (_) {}
+    store._memoKey = '';
+    renderGG();
+  };
+  window.ggResetAllXminsOverrides = () => {
+    store.xminsOverrides = {};
+    writeJson(XMINS_OVR_KEY, {});
+    try {
+      if (window.state?.overrides) window.state.overrides = {};
+      localStorage.removeItem('vortex_v4_xmins');
+    } catch (_) {}
+    store._memoKey = '';
+    showToast('All xMins overrides cleared');
     renderGG();
   };
   window.ggSetHorizon = (val) => {
@@ -2318,6 +2751,8 @@
         chips: store.solverConfig.chips,
         rules: store.solverConfig.rules,
         advanced: store.solverConfig.advanced,
+        xminsOverrides: store.xminsOverrides || {},
+        gwDeadlines: getGwDeadlinesMap(),
       };
       const resp = await fetch('/api/solver/run', {
         method: 'POST',
@@ -2429,17 +2864,17 @@
     c.width = 920;
     c.height = 140 + (p.gameweeks?.length || 5) * 44;
     const ctx = c.getContext('2d');
-    ctx.fillStyle = '#091723';
+    ctx.fillStyle = '#0b101d';
     ctx.fillRect(0, 0, c.width, c.height);
-    ctx.fillStyle = '#5ddce7';
+    ctx.fillStyle = '#f5c451';
     ctx.font = 'bold 24px system-ui, sans-serif';
     ctx.fillText(`FPL VORTEX — ${p.label} (${safeNum(p.netXpts, 0).toFixed(1)} net pts)`, 32, 48);
-    ctx.fillStyle = '#a7bacb';
+    ctx.fillStyle = '#94a3b8';
     ctx.font = '14px system-ui, sans-serif';
     ctx.fillText(`Transfers: ${p.totalTransfers} · Hits: ${p.totalHits} · End ITB: ${fmtBank(p.endingBank)}`, 32, 74);
     (p.gameweeks || []).forEach((g, i) => {
       const y = 116 + i * 44;
-      ctx.fillStyle = '#102333';
+      ctx.fillStyle = '#141d30';
       ctx.fillRect(32, y - 24, c.width - 64, 34);
       ctx.fillStyle = '#f8fafc';
       ctx.font = 'bold 14px system-ui, sans-serif';
@@ -2447,7 +2882,7 @@
       ctx.font = '13px system-ui, sans-serif';
       const mv = (g.transfers || []).length ? g.transfers.map(m => `${m.outName} → ${m.inName}`).join(', ') : 'ROLL FT';
       ctx.fillText(mv, 150, y - 2);
-      ctx.fillStyle = '#5ddce7';
+      ctx.fillStyle = '#f5c451';
       ctx.fillText(`${safeNum(g.gwNetXpts, 0).toFixed(1)} pts`, c.width - 120, y - 2);
     });
     const a = document.createElement('a');
@@ -2466,6 +2901,14 @@
     syncStoreFromAppState,
     renderTopBar,
     renderPlannerTab,
+    renderSolverTab,
+    renderSwapPickerCard,
+    renderAvailabilitySection,
+    parseReturnSignal,
+    computeHorizonAvailability,
+    playerAvailabilityInfo,
+    ggSetXminsOverride: (...args) => window.ggSetXminsOverride(...args),
+    ggResetAllXminsOverrides: () => window.ggResetAllXminsOverrides(),
     store,
   };
 

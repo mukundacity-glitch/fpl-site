@@ -1350,6 +1350,8 @@ def app(environ, start_response):
                 start_req = int(raw_sgw) if raw_sgw else None
                 pool_data = asyncio.run(vortex.player_database(horizon_req, start_req))
                 raw_players = pool_data.get("players", []) if isinstance(pool_data, dict) else (pool_data or [])
+                if isinstance(pool_data, dict) and pool_data.get("gw_deadlines") and not req_payload.get("gwDeadlines"):
+                    req_payload = dict(req_payload, gwDeadlines=pool_data["gw_deadlines"])
                 result = solver_gg.solve_plans(req_payload, raw_players)
                 return _response(environ, start_response, 200, json.dumps(result, ensure_ascii=False, separators=(",", ":")).encode())
             except (solver_gg.SolverValidationError, TypeError, ValueError) as exc:

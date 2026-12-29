@@ -1750,9 +1750,14 @@ async def catalog():
 
 async def player_database(horizon:int=3,start_gw:int|None=None):
     horizon=max(1,min(int(horizon),10))
-    pool,_,_,gw=await build_pool(horizon,start_gw=start_gw)
+    (pool,_,_,gw), boot = await asyncio.gather(build_pool(horizon,start_gw=start_gw), bootstrap())
+    gw_deadlines = {
+        str(e["id"]): e.get("deadline_time")
+        for e in (boot.get("events") or [])
+        if e.get("id") and e.get("deadline_time")
+    }
     diagnostic=next((note for p in pool for note in (p.get("diagnostics") or []) if note.get("code")=="STALE_EDITION"), None)
-    return {"gw":gw,"count":len(pool),"horizon":horizon,"players":pool,"model":XPTS_MODEL,
+    return {"gw":gw,"count":len(pool),"horizon":horizon,"players":pool,"gw_deadlines":gw_deadlines,"model":XPTS_MODEL,
             "stale":bool(diagnostic),"stale_diagnostic":diagnostic,
             "status":"stale" if diagnostic else "ok"}
 

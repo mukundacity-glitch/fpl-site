@@ -14,6 +14,8 @@ import time
 from datetime import datetime, timezone
 from typing import Any
 
+import availability_horizon
+
 POS_ID_TO_CODE = {1: "GKP", 2: "DEF", 3: "MID", 4: "FWD"}
 POS_CODE_TO_ID = {"GKP": 1, "GK": 1, "DEF": 2, "MID": 3, "FWD": 4}
 REQUIRED_COUNTS = {1: 2, 2: 5, 3: 5, 4: 3}
@@ -140,10 +142,13 @@ def _normalize_player_pool(
     start_gw: int,
     horizon: int,
     risk_mode: str,
+    gw_deadlines: dict[Any, Any] | None = None,
+    xmins_overrides: dict[int, float] | None = None,
 ) -> tuple[dict[int, dict[str, Any]], list[int]]:
     """Build compact player index aligned to [start_gw .. start_gw + horizon - 1]."""
     gws = [start_gw + i for i in range(horizon)]
     p_by_id: dict[int, dict[str, Any]] = {}
+    overrides = xmins_overrides or {}
 
     for raw in raw_players:
         pid = _safe_int(raw.get("id"), 0)
@@ -163,15 +168,8 @@ def _normalize_player_pool(
             wgw = _safe_int(w.get("gw"), start_gw + idx)
             by_gw[wgw] = w
 
-        base_xpts: list[float] = []
-        adj_xpts: list[float] = []
-        fixtures_meta: list[list[dict[str, Any]]] = []
         own = _safe_float(raw.get("selected_by_percent"), 5.0)
         own = max(0.0, min(100.0, own))
-        # Risk adjustment:
-        # - safe: modest preference for established higher-owned template players
-        # - balanced: pure canonical xPts
-        # - aggressive: modest low-ownership leverage boost
         if risk_mode == "safe":
             own_mult = 1.0 + min(0.06, (own - 15.0) * 0.0012)
         elif risk_mode == "aggressive":
@@ -180,25 +178,32 @@ def _normalize_player_pool(
             own_mult = 1.0
 
         status = str(raw.get("status") or "a").lower()
-        chance = raw.get("chance")
-        avail = 1.0
-        if status in ("i", "s", "u"):
-            avail = 0.0
-        elif chance is not None:
-            avail = max(0.0, min(1.0, _safe_float(chance, 100.0) / 100.0))
+        ov_mins = overrides.get(pid)
+        avail_res = availability_horizon.apply_horizon_availability_to_player(
+            raw, start_gw, horizon, gw_deadlines=gw_deadlines, xmins_override=ov_mins
+        )
+        adj_weeks = avail_res["weeks"]
+        avail_factors = (
+            [_safe_float(aw.get("avail"), 0.0) for aw in adj_weeks]
+            if ov_mins is not None
+            else avail_res["factors"]
+        )
+        avail_flag = avail_res["flag"]
+
+        base_xpts: list[float] = []
+        adj_xpts: list[float] = []
+        xmins_by_gw: list[float] = []
+        fixtures_meta: list[list[dict[str, Any]]] = []
 
         for i, gw in enumerate(gws):
             w = by_gw.get(gw)
             if w is None and i < len(weeks_raw) and isinstance(weeks_raw[i], dict):
                 w = weeks_raw[i]
-            xp = _safe_float((w or {}).get("xpts"), 0.0)
-            if w is None:
-                xp = _safe_float(raw.get("next_xpts") if i == 0 else raw.get("ep_next"), 0.0)
-            if status in ("i", "s", "u") and i == 0:
-                xp = 0.0
-            xp = max(0.0, xp)
+            aw = adj_weeks[i] if i < len(adj_weeks) else {"xpts": 0.0, "xmins": 0.0, "avail": 0.0}
+            xp = max(0.0, _safe_float(aw.get("xpts"), 0.0))
             base_xpts.append(xp)
             adj_xpts.append(xp * own_mult)
+            xmins_by_gw.append(_safe_float(aw.get("xmins"), 0.0))
 
             fxs = []
             for fx in ((w or {}).get("fixtures") or []):
@@ -211,9 +216,8 @@ def _normalize_player_pool(
             fixtures_meta.append(fxs)
 
         price = _player_buy_price(raw)
-        xmins = _safe_float(raw.get("xmins"), 0.0)
-        if status in ("i", "s", "u"):
-            xmins = 0.0
+        xmins = xmins_by_gw[0] if xmins_by_gw else _safe_float(raw.get("xmins"), 0.0)
+        avail = avail_factors[0] if avail_factors else 1.0
 
         p_by_id[pid] = {
             "id": pid,
@@ -226,7 +230,10 @@ def _normalize_player_pool(
             "own": own,
             "status": status,
             "avail": avail,
+            "avail_factors": avail_factors,
+            "availability_flag": avail_flag,
             "xmins": xmins,
+            "xmins_by_gw": xmins_by_gw,
             "base_xpts": base_xpts,
             "adj_xpts": adj_xpts,
             "fixtures": fixtures_meta,
@@ -390,6 +397,14 @@ def _validate_and_parse(payload: dict[str, Any]) -> dict[str, Any]:
     if depth_mode not in ("quick", "standard", "deep"):
         depth_mode = "deep"
 
+    raw_ovr = payload.get("xminsOverrides") if isinstance(payload.get("xminsOverrides"), dict) else {}
+    xmins_overrides: dict[int, float] = {}
+    for k, v in raw_ovr.items():
+        pid_k = _safe_int(k, 0)
+        if pid_k > 0 and v is not None and v != "":
+            xmins_overrides[pid_k] = max(0.0, min(90.0, _safe_float(v, 90.0)))
+    gw_deadlines = payload.get("gwDeadlines") if isinstance(payload.get("gwDeadlines"), dict) else {}
+
     return {
         "teamId": _safe_int(payload.get("teamId"), 0),
         "baseDraftId": str(payload.get("baseDraftId") or "current_team"),
@@ -420,6 +435,8 @@ def _validate_and_parse(payload: dict[str, Any]) -> dict[str, Any]:
         "maxOwnPct": max_own_pct,
         "numPlans": num_plans,
         "depthMode": depth_mode,
+        "xminsOverrides": xmins_overrides,
+        "gwDeadlines": gw_deadlines,
     }
 
 
@@ -629,7 +646,8 @@ def _make_move_candidates(
             after_count = club_counts.get(in_p["club"], 0) + (0 if in_p["club"] == out_club else 1)
             if after_count > cfg["maxPerClub"]:
                 continue
-            if in_p["status"] in ("i", "s", "u") and in_id not in forced_in:
+            avail_gw = in_p.get("avail_factors", [1.0])[gw_idx] if gw_idx < len(in_p.get("avail_factors", [])) else 1.0
+            if (in_p["status"] == "u" or avail_gw <= 0.0) and in_id not in forced_in:
                 continue
 
             gain = _val(in_id) - out_val
@@ -1091,7 +1109,14 @@ def solve_plans(payload: dict[str, Any], raw_players: list[dict[str, Any]]) -> d
     deadline_ts = t0 + 4.8
 
     cfg = _validate_and_parse(payload)
-    p_by_id, gws = _normalize_player_pool(raw_players, cfg["startGw"], cfg["horizonGws"], cfg["riskMode"])
+    p_by_id, gws = _normalize_player_pool(
+        raw_players,
+        cfg["startGw"],
+        cfg["horizonGws"],
+        cfg["riskMode"],
+        gw_deadlines=cfg.get("gwDeadlines"),
+        xmins_overrides=cfg.get("xminsOverrides"),
+    )
 
     base_squad_ids: list[int] = []
     base_sell_prices: dict[int, float] = {}
@@ -1110,7 +1135,10 @@ def solve_plans(payload: dict[str, Any], raw_players: list[dict[str, Any]]) -> d
                 "own": 0.0,
                 "status": "a",
                 "avail": 1.0,
+                "avail_factors": [1.0] * len(gws),
+                "availability_flag": None,
                 "xmins": 0.0,
+                "xmins_by_gw": [0.0] * len(gws),
                 "base_xpts": [0.0] * len(gws),
                 "adj_xpts": [0.0] * len(gws),
                 "fixtures": [[] for _ in gws],
@@ -1130,8 +1158,10 @@ def solve_plans(payload: dict[str, Any], raw_players: list[dict[str, Any]]) -> d
 
     buy_pool_by_pos: dict[int, list[int]] = {1: [], 2: [], 3: [], 4: []}
     for pid, p in p_by_id.items():
-        if p["status"] in ("i", "s", "u"):
-            continue
+        max_av = max(p.get("avail_factors") or [p.get("avail", 1.0)])
+        if p["status"] == "u" or max_av <= 0.0:
+            if pid not in cfg["forceBuyIds"]:
+                continue
         if p["horizon_xpts"] <= 0 and pid not in cfg["forceBuyIds"]:
             continue
         buy_pool_by_pos[p["pos_id"]].append(pid)
