@@ -565,8 +565,15 @@ function eliteCaptionsOf(node,title){
     enforceSocialCaption('FPL VORTEX | '+name+'\nWhere do you disagree with the numbers this week? Drop your pick below!',gw)
   ];
 }
-function fileFor(blob,title){const jpeg=blob.type==='image/jpeg';return new File([blob],'FPL-VORTEX-'+title.replace(/[^a-z0-9]+/gi,'-').slice(0,55)+'-'+new Date().toISOString().slice(0,10)+(jpeg?'.jpg':'.png'),{type:jpeg?'image/jpeg':'image/png'})}
-function compatibleFor(result,title){return result.jpeg?fileFor(result.jpeg,title):null}
+function fileFor(blob,title,gwNum){
+  const jpeg=blob.type==='image/jpeg';
+  if(isFix100()&&shareScope==='planShare'){
+    const gw=Number(gwNum)||activeGwNum()||'next';
+    return new File([blob],'fplvortex-GW'+gw+(jpeg?'.jpg':'.png'),{type:jpeg?'image/jpeg':'image/png'});
+  }
+  return new File([blob],'FPL-VORTEX-'+title.replace(/[^a-z0-9]+/gi,'-').slice(0,55)+'-'+new Date().toISOString().slice(0,10)+(jpeg?'.jpg':'.png'),{type:jpeg?'image/jpeg':'image/png'});
+}
+function compatibleFor(result,title,gwNum){return result.jpeg?fileFor(result.jpeg,title,gwNum):null}
 function preferredFile(png,jpg){return (android||png?.size>5*1024*1024)&&nativeSupported(jpg)?jpg:nativeSupported(png)?png:nativeSupported(jpg)?jpg:null}
 function titleOf(node){
   if(!node)return 'FPL VORTEX';
@@ -795,16 +802,39 @@ function lightClone(node,light){
   return copy;
 }
 function blobData(blob){return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(blob)})}
+async function waitImgReady(img){
+  if(typeof img.decode==='function'){
+    try{await img.decode();return true;}catch(_){}
+  }
+  if(img.complete&&img.naturalWidth>0)return true;
+  return new Promise(resolve=>{
+    let done=false;
+    const finish=ok=>{if(!done){done=true;resolve(ok);}};
+    const t=setTimeout(()=>finish(img.complete&&img.naturalWidth>0),2500);
+    img.addEventListener('load',()=>{clearTimeout(t);finish(true);},{once:true});
+    img.addEventListener('error',()=>{clearTimeout(t);finish(false);},{once:true});
+  });
+}
 async function embedImage(img,cache){
+  img.loading='eager';
+  img.decoding='sync';
   const src=img.dataset.vxSrc||img.src;
-  if(!src||src.startsWith('data:'))return true;
+  if(!src)return true;
+  if(src.startsWith('data:'))return waitImgReady(img);
   if(!cache.has(src))cache.set(src,(async()=>{
     let u=new URL(src,location.href),r;
     if(u.origin===location.origin)r=await fetch(u,{credentials:'same-origin',signal:AbortSignal.timeout(8000)});
     else{try{r=await fetch(u,{mode:'cors',credentials:'omit',signal:AbortSignal.timeout(4500)});if(!r.ok)throw Error()}catch(_){r=await fetch('/api/share-image?url='+encodeURIComponent(u.href),{credentials:'same-origin',signal:AbortSignal.timeout(8000)})}}
     if(!r.ok)throw Error('Image unavailable');return blobData(await r.blob());
   })());
-  try{img.src=await cache.get(src);await img.decode();return true}catch(_){img.removeAttribute('src');img.style.visibility='hidden';return false}
+  try{
+    img.src=await cache.get(src);
+    return await waitImgReady(img);
+  }catch(_){
+    img.removeAttribute('src');
+    img.style.visibility='hidden';
+    return false;
+  }
 }
 function copyRootTokens(stage){
   try{
@@ -901,24 +931,211 @@ function cloneFix100Home(node){
   pageWrap.append(grid);
   return pageWrap;
 }
+function buildPlanShareCard(srcSlot){
+  const srcPerson=srcSlot?.matches?.('.mp-person')?srcSlot:srcSlot?.querySelector?.('.mp-person');
+  const card=document.createElement('div');
+  if(!srcPerson){
+    card.className='vxps-card is-vacant';
+    card.textContent='—';
+    return card;
+  }
+  if(srcPerson.classList.contains('mp-vacant')){
+    card.className='vxps-card is-vacant';
+    const smallEl=document.createElement('small');
+    smallEl.textContent=srcPerson.querySelector('small')?.textContent||'';
+    const plusEl=document.createElement('strong');
+    plusEl.textContent='＋';
+    const spanEl=document.createElement('span');
+    spanEl.textContent=srcPerson.querySelector('span')?.textContent||'Empty Slot';
+    card.append(smallEl,plusEl,spanEl);
+    return card;
+  }
+  card.className='vxps-card';
+  const srcPortrait=srcPerson.querySelector('.mp-portrait');
+  const portrait=document.createElement('div');
+  portrait.className='vxps-portrait';
+  if(srcPortrait){
+    const bg=srcPortrait.style?.background||srcPortrait.style?.backgroundImage||getComputedStyle(srcPortrait).background;
+    if(bg&&bg!=='none')portrait.style.setProperty('background',bg,'important');
+    const srcWm=srcPortrait.querySelector('.vx-pitch-wm');
+    const srcBadge=srcPortrait.querySelector('.badge');
+    const wmSrc=srcWm?(srcWm.currentSrc||srcWm.src):(srcBadge?(srcBadge.currentSrc||srcBadge.src):'');
+    if(wmSrc){
+      const wm=document.createElement('img');
+      wm.className='vx-pitch-wm';
+      wm.alt='';
+      wm.setAttribute('aria-hidden','true');
+      wm.loading='eager';
+      wm.decoding='sync';
+      wm.crossOrigin='anonymous';
+      wm.dataset.vxSrc=wmSrc;
+      wm.src=wmSrc;
+      portrait.append(wm);
+    }
+    const srcSt=srcPortrait.querySelector('.vx-st-wrap');
+    if(srcSt){
+      const st=srcSt.cloneNode(true);
+      st.querySelectorAll('[id]').forEach(x=>x.removeAttribute('id'));
+      portrait.append(st);
+    }
+    const srcArm=srcPortrait.querySelector('.mp-arm');
+    if(srcArm){
+      const arm=document.createElement('span');
+      arm.className=srcArm.className;
+      arm.textContent=srcArm.textContent.trim();
+      portrait.append(arm);
+    }
+    const srcPhoto=srcPortrait.querySelector('.mp-photo');
+    if(srcPhoto){
+      const ph=document.createElement('img');
+      ph.className='vxps-photo';
+      ph.alt=srcPhoto.alt||'';
+      ph.loading='eager';
+      ph.decoding='sync';
+      ph.crossOrigin='anonymous';
+      const pSrc=srcPhoto.currentSrc||srcPhoto.src;
+      if(pSrc){ph.dataset.vxSrc=pSrc;ph.src=pSrc;}
+      portrait.append(ph);
+    }
+  }
+  card.append(portrait);
+  const srcName=srcPerson.querySelector('.mp-name');
+  if(srcName){
+    const nm=document.createElement('div');
+    nm.className='vxps-name';
+    nm.textContent=(srcName.textContent||'').trim();
+    card.append(nm);
+  }
+  const srcFc=srcPerson.querySelector('.mp-cardforecasts');
+  if(srcFc){
+    const fc=srcFc.cloneNode(true);
+    fc.querySelectorAll('[id]').forEach(x=>x.removeAttribute('id'));
+    card.append(fc);
+  }
+  return card;
+}
 function cloneFix100Plan(node){
   const planRoot=node.closest('#manualplan')||document.getElementById('manualplan');
-  const pageWrap=document.createElement('section');
-  pageWrap.className='page active';
-  pageWrap.setAttribute('data-vx-orig-id','manualplan');
-  pageWrap.style.cssText='display:block;width:100%;padding:0;margin:0;background:transparent';
-  const body=document.createElement('div');
-  body.className='vxFix100PlanBody';
-  const kpis=planRoot?.querySelector('.mp-kpis');
-  if(kpis){
-    body.append(unwrapLightClone(lightClone(kpis,true),'manualplan'));
+  const c=getPlanShareCtx();
+  const gw=c?.gw||activeGwNum()||'';
+  const wrap=document.createElement('div');
+  wrap.className='vxps-root';
+
+  // 1. Logo centered at top
+  const logoRow=document.createElement('div');
+  logoRow.className='vxps-logo-row';
+  const logoPill=document.createElement('div');
+  logoPill.className='vxps-logo-pill';
+  const logo=document.createElement('img');
+  logo.className='vxps-logo';
+  logo.src='/logo.png';
+  logo.dataset.vxSrc='/logo.png';
+  logo.alt='FPL VORTEX';
+  logo.loading='eager';
+  logo.decoding='sync';
+  logoPill.append(logo);
+  logoRow.append(logoPill);
+  wrap.append(logoRow);
+
+  // 2. Heading: FPL VORTEX - TEAM PLANNER + GW badge
+  const headRow=document.createElement('div');
+  headRow.className='vxps-heading-row';
+  const h1=document.createElement('h1');
+  h1.className='vxps-title';
+  h1.textContent='FPL VORTEX - TEAM PLANNER';
+  headRow.append(h1);
+  if(gw){
+    const pill=document.createElement('span');
+    pill.className='vxps-gw-badge';
+    pill.textContent='GW '+gw;
+    headRow.append(pill);
   }
-  const pitch=node.matches?.('.mp-pitch')?node:planRoot?.querySelector('.mp-pitch');
-  if(pitch){
-    body.append(unwrapLightClone(lightClone(pitch,true),'manualplan'));
+  wrap.append(headRow);
+
+  // 3. Stats row: Transfers, Costs, Bank, GW xP
+  const statsRow=document.createElement('div');
+  statsRow.className='vxps-stats';
+  const liveKpis=[...(planRoot?.querySelectorAll('.mp-kpis > div')||[])];
+  const labelNorm=['TRANSFERS','COSTS','BANK','GW XP'];
+  if(liveKpis.length>=4){
+    liveKpis.slice(0,4).forEach((box,idx)=>{
+      const stat=document.createElement('div');
+      stat.className='vxps-stat';
+      const valEl=document.createElement('b');
+      const liveB=box.querySelector('b');
+      valEl.textContent=(liveB?.textContent||'—').trim();
+      if(liveB?.classList?.contains('mp-danger'))valEl.classList.add('is-danger');
+      const lblEl=document.createElement('small');
+      lblEl.textContent=labelNorm[idx]||(box.querySelector('small')?.textContent||'').trim().toUpperCase();
+      stat.append(valEl,lblEl);
+      statsRow.append(stat);
+    });
+  }else{
+    const fallbackVals=[
+      c?((c.transfers??0)+'/'+(c.ft??1)):'0/1',
+      c&&c.hits?String(-4*c.hits):'0',
+      c?.bank||'£0.0m',
+      c?.xp||'—'
+    ];
+    fallbackVals.forEach((v,idx)=>{
+      const stat=document.createElement('div');
+      stat.className='vxps-stat';
+      const valEl=document.createElement('b');
+      valEl.textContent=v;
+      const lblEl=document.createElement('small');
+      lblEl.textContent=labelNorm[idx];
+      stat.append(valEl,lblEl);
+      statsRow.append(stat);
+    });
   }
-  pageWrap.append(body);
-  return pageWrap;
+  wrap.append(statsRow);
+
+  // 4. Locked-ratio football pitch with complete internal markings & position rows
+  const livePitch=node.matches?.('.mp-pitch')?node:planRoot?.querySelector('.mp-pitch');
+  const pitch=document.createElement('div');
+  pitch.className='vxps-pitch';
+  const markings=document.createElement('div');
+  markings.className='vxps-markings';
+  markings.setAttribute('aria-hidden','true');
+  markings.innerHTML='<div class="vxps-pen-top"></div><div class="vxps-goal-top"></div><div class="vxps-halfway"></div><div class="vxps-circle"></div><div class="vxps-spot"></div><div class="vxps-pen-bot"></div><div class="vxps-goal-bot"></div>';
+  pitch.append(markings);
+
+  const lines=document.createElement('div');
+  lines.className='vxps-lines';
+  const liveLines=[...(livePitch?.querySelectorAll('.mp-field .mp-line')||[])];
+  liveLines.forEach(srcLine=>{
+    const row=document.createElement('div');
+    row.className='vxps-line';
+    const slots=[...srcLine.children];
+    slots.forEach(slot=>row.append(buildPlanShareCard(slot)));
+    lines.append(row);
+  });
+  pitch.append(lines);
+  wrap.append(pitch);
+
+  // 5. Bench container directly below pitch (separate card, GKP / 1 / 2 / 3)
+  const benchWrap=document.createElement('div');
+  benchWrap.className='vxps-bench-wrap';
+  const benchTitle=document.createElement('div');
+  benchTitle.className='vxps-bench-title';
+  benchTitle.textContent='BENCH';
+  benchWrap.append(benchTitle);
+  const benchRow=document.createElement('div');
+  benchRow.className='vxps-bench-row';
+  const liveBenchSlots=[...(livePitch?.querySelectorAll('.mp-bench .mp-benchrow > *, .mp-bench > .mp-pitchslot, .mp-bench > .mp-person')||[])];
+  liveBenchSlots.slice(0,4).forEach((slot,idx)=>{
+    const item=document.createElement('div');
+    item.className='vxps-bench-slot';
+    const lbl=document.createElement('div');
+    lbl.className='vxps-bench-lbl';
+    const liveLbl=slot.querySelector?.('.mp-slot')?.textContent?.trim();
+    lbl.textContent=liveLbl||(idx===0?'GKP':String(idx));
+    item.append(lbl,buildPlanShareCard(slot));
+    benchRow.append(item);
+  });
+  benchWrap.append(benchRow);
+  wrap.append(benchWrap);
+  return wrap;
 }
 function makeStage(node,title,mode){
   const stage=document.createElement('div');stage.id='vxShareStage';stage.setAttribute('aria-hidden','true');
@@ -930,7 +1147,7 @@ function makeStage(node,title,mode){
   const pitchOnly=homePitchMode||fix100Plan||node.matches('#pitch .homeSquad,#manualplan .mp-pitch,#planner .tpPitch');
   const rectW=Math.ceil(node.getBoundingClientRect().width||innerWidth||1200);
   const compact=!homePitchMode&&!fix100Plan&&pitchOnly&&rectW<560;
-  const pad=(fix100Home||fix100Plan)?20:homePitchMode?14:compact?10:18;
+  const pad=fix100Plan?40:fix100Home?20:homePitchMode?14:compact?10:18;
   const stageBg=(fix100Home||fix100Plan)?'#F4F6FC':(light?'#EEF1FA':'#0B101D');
   const stageFg=light?'#0F1B3D':'#F8FAFC';
   const ruleCol=light?'rgba(15,27,61,0.14)':'rgba(255,255,255,0.12)';
@@ -944,18 +1161,15 @@ function makeStage(node,title,mode){
     stage.style.cssText='position:absolute;left:-100000px;top:0;width:1080px;box-sizing:border-box;background:#F4F6FC;color:#0F1B3D;padding:20px;overflow:visible;pointer-events:none;border-radius:18px';
     stage.append(buildFix100Header('SQUAD & MATCHDAY'),cloneFix100Home(node));
     document.body.append(stage);
-    return {stage,light:true,pitchOnly:false,fullPage:false,pad:20,stageBg:'#F4F6FC',homePitchMode:true,fixedW:1080,forceLight:true};
+    return {stage,light:true,pitchOnly:false,fullPage:false,pad:20,stageBg:'#F4F6FC',homePitchMode:true,fixedW:1080,forceLight:true,planExact:false};
   }
   if(fix100Plan){
     stage.className='vxFix100Plan';
     stage.setAttribute('data-theme','light');
-    const c=getPlanShareCtx();
-    const gw=c?.gw||activeGwNum()||'';
-    const heading=gw?('PLAN · GW'+gw):'PLAN';
-    stage.style.cssText='position:absolute;left:-100000px;top:0;width:700px;box-sizing:border-box;background:#F4F6FC;color:#0F1B3D;padding:20px;overflow:visible;pointer-events:none;border-radius:18px';
-    stage.append(buildFix100Header(heading),cloneFix100Plan(node));
+    stage.style.cssText='position:absolute;left:-100000px;top:0;width:1080px;box-sizing:border-box;background:#F4F6FC;color:#0F1B3D;padding:36px 40px 40px;overflow:visible;pointer-events:none;border-radius:20px';
+    stage.append(cloneFix100Plan(node));
     document.body.append(stage);
-    return {stage,light:true,pitchOnly:false,fullPage:false,pad:20,stageBg:'#F4F6FC',homePitchMode:false,fixedW:700,forceLight:true};
+    return {stage,light:true,pitchOnly:false,fullPage:false,pad:40,stageBg:'#F4F6FC',homePitchMode:false,fixedW:1080,forceLight:true,planExact:true};
   }
   if(homePitchMode){
     stage.className='vxHomePitchOnly';
@@ -1026,12 +1240,14 @@ function enqueuePNG(node,title,mode){
 }
 async function createPNG(node,title,mode){
   const rectW=Math.ceil(node.getBoundingClientRect().width||innerWidth||1200);
-  const {stage,light,pitchOnly,pad,stageBg,homePitchMode,fixedW,forceLight}=makeStage(node,title,mode);
+  const {stage,light,pitchOnly,pad,stageBg,homePitchMode,fixedW,forceLight,planExact}=makeStage(node,title,mode);
   try{
     const render=await loadRenderer();
     const images=[...stage.querySelectorAll('img')],cache=new Map();
     const results=new Array(images.length);let next=0;await Promise.all(Array.from({length:Math.min(8,images.length)},async()=>{while(next<images.length){let i=next++;results[i]=await embedImage(images[i],cache)}}));
     if(!results[0])throw Error('VORTEX logo could not load; retry export.');
+    if(document.fonts?.ready){try{await document.fonts.ready;}catch(_){}}
+    await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
     let width,height,hasWideTable=false;
     if(fixedW>0){
       stageToggleIds(stage,true);
@@ -1045,7 +1261,7 @@ async function createPNG(node,title,mode){
       ({width,height,hasWideTable}=measureStageLayout(stage,pad,pitchOnly,rectW));
     }
     const maxDim=Math.max(1,width,height);
-    const scale=Math.max(0.55,Math.min(forceLight?2:1.6,Math.sqrt(7500000/(Math.max(1,width)*Math.max(1,height))),3800/maxDim));
+    const scale=planExact?2:Math.max(0.55,Math.min(forceLight?2:1.6,Math.sqrt(7500000/(Math.max(1,width)*Math.max(1,height))),3800/maxDim));
     const options={
       scale,
       backgroundColor:stageBg,
@@ -1059,7 +1275,7 @@ async function createPNG(node,title,mode){
       useCORS:true,
       allowTaint:false,
       removeContainer:true,
-      windowWidth:Math.max(innerWidth,width,hasWideTable?1240:0),
+      windowWidth:planExact?1080:Math.max(innerWidth,width,hasWideTable?1240:0),
       windowHeight:Math.max(innerHeight,height),
       onclone:(doc)=>{
         if(forceLight)doc.documentElement.setAttribute('data-theme','light');
@@ -1267,11 +1483,12 @@ async function renderCurrentScope(){
   dialog.querySelectorAll('[data-action]').forEach(b=>{if(b.dataset.action!=='nextq'&&b.dataset.action!=='copy'&&b.dataset.action!=='close')b.disabled=true});
   dialog.querySelectorAll('[data-social]').forEach(a=>a.setAttribute('aria-disabled','true'));
   try{
+    const gwNum=isPs?(getPlanShareCtx()?.gw||activeGwNum()||''):0;
     const result=await enqueuePNG(node,title,isHp?'homePitch':isPs?'planShare':'page');
     if(id!==token||!dialog.open)return;
     const {blob,missing,width,height}=result;
     pngBlob=blob;
-    file=fileFor(blob,title);compatibleFile=compatibleFor(result,title);url=URL.createObjectURL(blob);preview.src=url;preview.hidden=false;
+    file=fileFor(blob,title,gwNum);compatibleFile=compatibleFor(result,title,gwNum);url=URL.createObjectURL(blob);preview.src=url;preview.hidden=false;
     const target=preferredFile(file,compatibleFile),supported=!!target;
     status.textContent=(isStrict?'Share PNG ready':'Full-page PNG ready')+' ('+width+' × '+height+' px). '+(missing?missing+' image asset(s) unavailable. ':'')+'Pick X, Messenger or any platform below to post.';
     dialog.querySelectorAll('[data-action]').forEach(b=>b.disabled=b.dataset.action==='native'?!supported&&!pngBlob:b.dataset.action==='compatible'?!nativeSupported(compatibleFile):false);

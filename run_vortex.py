@@ -150,7 +150,7 @@ _HEAD_INJECT = (
     + ('<link rel="stylesheet" href="/fix-bb-optimize.css?v=3">' if getattr(vortex_web, "UI_FIX_BB_ENABLED", False) else '')
     + f'<script>window.VX_UI_FIX_BB={"true" if getattr(vortex_web, "UI_FIX_BB_ENABLED", False) else "false"};</script>'
     + f'<script>window.VX_UI_GG2={"true" if getattr(vortex_web, "UI_GG2_ENABLED", True) else "false"};</script>'
-    + ('<link rel="stylesheet" href="/fix-100-share.css?v=2">' if getattr(vortex_web, "UI_FIX_100_ENABLED", False) else '')
+    + ('<link rel="stylesheet" href="/fix-100-share.css?v=3">' if getattr(vortex_web, "UI_FIX_100_ENABLED", False) else '')
     + f'<script>window.VX_UI_FIX_100={"true" if getattr(vortex_web, "UI_FIX_100_ENABLED", False) else "false"};</script>'
     + '<script src="/enhancements.js?v=41" defer></script>'
     '<script src="/optimize_tab.js?v=13" defer></script>'
