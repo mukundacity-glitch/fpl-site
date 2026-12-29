@@ -862,7 +862,7 @@ function insXp(p,n){return horizonXP(p,n)}
         '<link rel="preconnect" href="https://fonts.googleapis.com">'
         '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
         '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap">'
-        '<link rel="stylesheet" href="/design-system.css?v=62">'
+        '<link rel="stylesheet" href="/design-system.css?v=63">'
         + ('<link rel="stylesheet" href="/home-redesign.css?v=7">' if HOME_REDESIGN_ENABLED else '')
         + f'<script>window.VX_HOME_REDESIGN={"true" if HOME_REDESIGN_ENABLED else "false"};</script>'
         + ('<link rel="stylesheet" href="/home-fix-1.css?v=4">' if HOME_FIX_1_ENABLED else '')
@@ -897,7 +897,7 @@ function insXp(p,n){return horizonXP(p,n)}
         + f'<script>window.VX_UI_A1={"true" if UI_A1_ENABLED else "false"};</script>'
         + ('<link rel="stylesheet" href="/a2-light-fixes.css?v=1">' if UI_A2_ENABLED else '')
         + f'<script>window.VX_UI_A2={"true" if UI_A2_ENABLED else "false"};</script>'
-        + ('<link rel="stylesheet" href="/test-100-light.css?v=2">' if UI_TEST_100_ENABLED else '')
+        + ('<link rel="stylesheet" href="/test-100-light.css?v=3">' if UI_TEST_100_ENABLED else '')
         + f'<script>window.VX_UI_TEST_100={"true" if UI_TEST_100_ENABLED else "false"};</script>'
         + ('<link rel="stylesheet" href="/test-bb-rank.css?v=3">' if UI_TEST_BB_ENABLED else '')
         + f'<script>window.VX_UI_TEST_BB={"true" if UI_TEST_BB_ENABLED else "false"};</script>'
@@ -908,7 +908,7 @@ function insXp(p,n){return horizonXP(p,n)}
         + f'<script>window.VX_UI_GG2={"true" if UI_GG2_ENABLED else "false"};</script>'
         + ('<link rel="stylesheet" href="/fix-100-share.css?v=4">' if UI_FIX_100_ENABLED else '')
         + f'<script>window.VX_UI_FIX_100={"true" if UI_FIX_100_ENABLED else "false"};</script>'
-        + '<script src="/enhancements.js?v=41" defer></script>'
+        + '<script src="/enhancements.js?v=42" defer></script>'
         '<script src="/optimize_tab.js?v=13" defer></script>'
         + ('<script src="/test-bb-rank.js?v=3" defer></script>' if UI_TEST_BB_ENABLED else '')
         + ('<script src="/fix-c-prices.js?v=1" defer></script>' if UI_FIX_C_ENABLED else '')

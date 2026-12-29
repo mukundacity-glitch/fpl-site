@@ -4626,6 +4626,53 @@ svg.vx-chart rect {
     z-index: var(--z-bottom-nav);
   }
 
+  .footer .moreMenu {
+    pointer-events: auto !important;
+    max-width: 720px !important;
+    margin: 0 auto 8px !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+  }
+
+  .footer .moreMenu .moreItem {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    gap: 10px !important;
+    padding: 10px 12px !important;
+    min-height: 44px !important;
+    border-radius: 12px !important;
+    font-size: 13px !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.01em !important;
+    text-transform: none !important;
+    text-align: left !important;
+    cursor: pointer !important;
+    min-width: 0 !important;
+  }
+
+  .footer .moreMenu .moreItem .vx-more-icon {
+    width: 20px;
+    height: 20px;
+    flex: 0 0 20px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .footer .moreMenu .moreItem .vx-more-icon svg {
+    width: 19px;
+    height: 19px;
+    display: block;
+  }
+
+  .footer .moreMenu .moreItem .vx-more-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .footer #tabsBottom {
     pointer-events: auto;
     display: grid !important;

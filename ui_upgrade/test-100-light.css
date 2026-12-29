@@ -1305,6 +1305,42 @@ html[data-theme="light"] dialog.ml-dialog .ml-gh-chart-wrap {
   border-radius: 10px !important;
 }
 
+/* Mini-Leagues light-mode contrast fixes (Page 1, Team name, Pitch View toggle, GW labels) */
+html[data-theme="light"] #minileague#minileague#minileague#minileague#minileague#minileague#minileague :is(.ml-cardhead, .ml-cardhead-title, .ml-cardhead-badge, .ml-cardhead .ml-mlb-card-sub, .ml-mlb-extras-badge, .ml-standings .ml-st-tname, .ml-standings .ml-st-tname *, .ml-brief-gw, .ml-brief-gw b, .ml-brief-gw small),
+html[data-theme="light"] #minileague#minileague#minileague#minileague#minileague#minileague#minileague#minileague .ml-brief-tbl thead th {
+  color: #000000 !important;
+  -webkit-text-fill-color: #000000 !important;
+  opacity: 1 !important;
+}
+
+html[data-theme="light"] #minileague#minileague#minileague#minileague#minileague#minileague#minileague .ml-toggle,
+html[data-theme="light"] #minileague#minileague#minileague#minileague#minileague#minileague#minileague .ml-toggle > span:first-child {
+  color: #000000 !important;
+  -webkit-text-fill-color: #000000 !important;
+  opacity: 1 !important;
+}
+
+html[data-theme="light"] #minileague#minileague#minileague#minileague#minileague#minileague#minileague .ml-switch {
+  background: #CBD5E1 !important;
+  border: 1px solid #94A3B8 !important;
+  box-sizing: border-box !important;
+}
+
+html[data-theme="light"] #minileague#minileague#minileague#minileague#minileague#minileague#minileague .ml-switch::after {
+  top: 1px !important;
+  left: 1px !important;
+  background: #2563EB !important;
+}
+
+html[data-theme="light"] #minileague#minileague#minileague#minileague#minileague#minileague#minileague .ml-toggle[aria-pressed="true"] .ml-switch {
+  background: #94A3B8 !important;
+  border-color: #64748B !important;
+}
+
+html[data-theme="light"] #minileague#minileague#minileague#minileague#minileague#minileague#minileague .ml-toggle[aria-pressed="true"] .ml-switch::after {
+  background: #1D4ED8 !important;
+}
+
 /* --------------------------------------------------------------------------
    9. INSIGHTS (#players & #vxForecastPanel)
    -------------------------------------------------------------------------- */
@@ -1707,5 +1743,40 @@ html[data-theme="light"] #mpResetDialog#mpResetDialog .mp-reset-ok {
   html:not([data-theme="dark"]) .footer #tabsBottom {
     background: rgba(255, 255, 255, 0.96) !important;
     border-color: #D9DCE8 !important;
+  }
+
+  html:not([data-theme="dark"]) #minileague#minileague#minileague#minileague#minileague#minileague#minileague :is(.ml-cardhead, .ml-cardhead-title, .ml-cardhead-badge, .ml-cardhead .ml-mlb-card-sub, .ml-mlb-extras-badge, .ml-standings .ml-st-tname, .ml-standings .ml-st-tname *, .ml-brief-gw, .ml-brief-gw b, .ml-brief-gw small),
+  html:not([data-theme="dark"]) #minileague#minileague#minileague#minileague#minileague#minileague#minileague#minileague .ml-brief-tbl thead th {
+    color: #000000 !important;
+    -webkit-text-fill-color: #000000 !important;
+    opacity: 1 !important;
+  }
+
+  html:not([data-theme="dark"]) #minileague#minileague#minileague#minileague#minileague#minileague#minileague .ml-toggle,
+  html:not([data-theme="dark"]) #minileague#minileague#minileague#minileague#minileague#minileague#minileague .ml-toggle > span:first-child {
+    color: #000000 !important;
+    -webkit-text-fill-color: #000000 !important;
+    opacity: 1 !important;
+  }
+
+  html:not([data-theme="dark"]) #minileague#minileague#minileague#minileague#minileague#minileague#minileague .ml-switch {
+    background: #CBD5E1 !important;
+    border: 1px solid #94A3B8 !important;
+    box-sizing: border-box !important;
+  }
+
+  html:not([data-theme="dark"]) #minileague#minileague#minileague#minileague#minileague#minileague#minileague .ml-switch::after {
+    top: 1px !important;
+    left: 1px !important;
+    background: #2563EB !important;
+  }
+
+  html:not([data-theme="dark"]) #minileague#minileague#minileague#minileague#minileague#minileague#minileague .ml-toggle[aria-pressed="true"] .ml-switch {
+    background: #94A3B8 !important;
+    border-color: #64748B !important;
+  }
+
+  html:not([data-theme="dark"]) #minileague#minileague#minileague#minileague#minileague#minileague#minileague .ml-toggle[aria-pressed="true"] .ml-switch::after {
+    background: #1D4ED8 !important;
   }
 }

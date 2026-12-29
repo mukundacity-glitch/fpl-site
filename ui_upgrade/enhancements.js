@@ -6867,41 +6867,77 @@
       panel.querySelectorAll('[data-tab]').forEach((el) => {
         if (ZZ_REMOVED_TABS.has(el.dataset.tab)) el.remove();
       });
-      return;
-    }
-    if (!panel.querySelector('[data-vx-more-feat]')) {
-      const feat = document.createElement('button');
-      feat.type = 'button';
-      feat.className = 'vx-more-video-feat';
-      feat.dataset.vxMoreFeat = '1';
-      feat.innerHTML = `<div class="vx-more-video-feat-left">
-          <span class="vx-more-video-play" aria-hidden="true">▶</span>
-          <div class="vx-more-video-copy">
-            <strong>VORTEX Videos &amp; Breakdowns</strong>
-            <small>Buy/Sell/Hold guides &amp; GW previews</small>
+    } else {
+      if (!panel.querySelector('[data-vx-more-feat]')) {
+        const feat = document.createElement('button');
+        feat.type = 'button';
+        feat.className = 'vx-more-video-feat';
+        feat.dataset.vxMoreFeat = '1';
+        feat.innerHTML = `<div class="vx-more-video-feat-left">
+            <span class="vx-more-video-play" aria-hidden="true">▶</span>
+            <div class="vx-more-video-copy">
+              <strong>VORTEX Videos &amp; Breakdowns</strong>
+              <small>Buy/Sell/Hold guides &amp; GW previews</small>
+            </div>
           </div>
-        </div>
-        <span class="vx-more-video-arrow">Watch ›</span>`;
-      feat.addEventListener('click', () => activateTab('videos'));
-      panel.prepend(feat);
+          <span class="vx-more-video-arrow">Watch ›</span>`;
+        feat.addEventListener('click', () => activateTab('videos'));
+        panel.prepend(feat);
+      }
+      const latest = videoHubState.items[0];
+      const titleEl = panel.querySelector('.vx-more-video-copy strong');
+      if (latest?.title && titleEl && titleEl.textContent !== latest.title) {
+        titleEl.textContent = latest.title;
+      }
+      if (!panel.querySelector('[data-tab="videos"]')) {
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.className = 'moreItem';
+        item.dataset.tab = 'videos';
+        item.setAttribute('aria-controls', 'videos');
+        item.textContent = 'Videos';
+        const firstMore = panel.querySelector('.moreItem');
+        if (firstMore) firstMore.before(item);
+        else panel.appendChild(item);
+      }
     }
-    const latest = videoHubState.items[0];
-    const titleEl = panel.querySelector('.vx-more-video-copy strong');
-    if (latest?.title && titleEl && titleEl.textContent !== latest.title) {
-      titleEl.textContent = latest.title;
-    }
-    if (!panel.querySelector('[data-tab="videos"]')) {
-      const item = document.createElement('button');
-      item.type = 'button';
-      item.className = 'moreItem';
-      item.dataset.tab = 'videos';
-      item.setAttribute('aria-controls', 'videos');
-      item.textContent = 'Videos';
-      item.addEventListener('click', () => activateTab('videos'));
-      const firstMore = panel.querySelector('.moreItem');
-      if (firstMore) firstMore.before(item);
-      else panel.appendChild(item);
-    }
+
+    const moreOrder = UI_ZZ
+      ? ['minileague', 'ownership', 'prices', 'injuries', 'press']
+      : ['videos', 'minileague', 'ownership', 'prices', 'injuries', 'press', 'solver', 'chips', 'insights', 'settings'];
+
+    moreOrder.forEach((id) => {
+      if (!document.getElementById(id)) return;
+      let item = panel.querySelector(`.moreItem[data-tab="${id}"]`);
+      if (!item) {
+        item = document.createElement('button');
+        item.type = 'button';
+        item.className = 'moreItem';
+        item.dataset.tab = id;
+        item.setAttribute('aria-controls', id);
+        panel.appendChild(item);
+      }
+      if (item.dataset.vxMoreIcon !== id) {
+        item.dataset.vxMoreIcon = id;
+        const labelText = NAV_LABELS[id] || item.textContent.trim() || id;
+        item.innerHTML = `<span class="vx-more-icon" aria-hidden="true">${ICONS[id] || ICONS.insights}</span><span class="vx-more-label">${vxEsc(labelText)}</span>`;
+      }
+      item.setAttribute('type', 'button');
+      item.onclick = () => {
+        panel.classList.remove('open');
+        document.getElementById('moreBtn')?.setAttribute('aria-expanded', 'false');
+        activateTab(id);
+      };
+      panel.appendChild(item);
+    });
+
+    const activeId = getActiveTabId();
+    panel.querySelectorAll('.moreItem[data-tab]').forEach((btn) => {
+      const current = btn.dataset.tab === activeId;
+      btn.classList.toggle('active', current);
+      if (current) btn.setAttribute('aria-current', 'page');
+      else btn.removeAttribute('aria-current');
+    });
   }
 
   function installVideosHub() {
