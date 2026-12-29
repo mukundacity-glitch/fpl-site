@@ -172,20 +172,57 @@ html[data-theme="light"] body:has(#pitch.active) header.top .vx-workspace-title:
   -webkit-text-fill-color: #0F172A !important;
 }
 
+html:has(#pitch.active),
+body:has(#pitch.active) {
+  height: auto !important;
+  min-height: 100dvh !important;
+  overflow-x: clip !important;
+  overflow-y: auto !important;
+  transition: background-color var(--hf1-ease) !important;
+}
+
 @media (min-width: 1280px) {
-  html:has(#pitch.active),
-  body:has(#pitch.active) {
-    height: auto !important;
-    min-height: 100dvh !important;
-    overflow-x: hidden !important;
-    overflow-y: auto !important;
+  body:has(#pitch.active) .shell {
+    max-width: 1520px !important;
+    padding-inline: 16px !important;
   }
 
+  #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioShell {
+    gap: var(--hf1-sp-4) !important;
+    align-items: stretch !important;
+  }
+
+  #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft {
+    grid-column: auto !important;
+    grid-row: auto !important;
+    display: flex !important;
+    flex-direction: column !important;
+    min-height: 0 !important;
+    min-width: 0 !important;
+    scrollbar-width: thin !important;
+    gap: var(--hf1-sp-3) !important;
+    padding-right: 2px !important;
+  }
+
+  #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad,
+  #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioRight {
+    grid-column: auto !important;
+    grid-row: auto !important;
+  }
+}
+
+@media (min-width: 1440px) {
+  body:has(#pitch.active) .shell {
+    padding-inline: 24px !important;
+  }
+}
+
+@media (min-width: 1280px) and (min-height: 760px) {
   body:has(#pitch.active) .shell,
   body:has(#pitch.active) main {
     height: auto !important;
     overflow: visible !important;
-    padding-bottom: var(--hf1-sp-6) !important;
+    padding-bottom: var(--hf1-sp-4) !important;
   }
 
   #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch.active {
@@ -201,19 +238,51 @@ html[data-theme="light"] body:has(#pitch.active) header.top .vx-workspace-title:
     height: 100% !important;
     min-height: 0 !important;
     max-height: 100% !important;
-    gap: var(--hf1-sp-4) !important;
-    align-items: stretch !important;
     overflow: hidden !important;
   }
 
   #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft {
-    min-height: 0 !important;
-    min-width: 0 !important;
     overflow-y: auto !important;
     overflow-x: hidden !important;
-    scrollbar-width: thin !important;
-    gap: var(--hf1-sp-3) !important;
-    padding-right: 2px !important;
+  }
+
+  #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad {
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+  }
+
+  #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioRight {
+    overflow: hidden !important;
+  }
+}
+
+@media (max-width: 1279px), (max-height: 759px) {
+  body:has(#pitch.active) .shell,
+  body:has(#pitch.active) main {
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch.active {
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+
+  #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioShell {
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+
+  #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft,
+  #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad,
+  #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioRight {
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
   }
 }
 
@@ -742,3 +811,123 @@ html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#
     font-size: 10.5px !important;
   }
 }
+
+/* --------------------------------------------------------------------------
+   7. PITCH GEOMETRY LOCK & SYMBOL-ONLY HOVER REFRESH BUTTON
+   -------------------------------------------------------------------------- */
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad:not([data-home-view="list"]) .pitchWrap,
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad:not([data-home-view="list"]) .pitchWrap {
+  display: block !important;
+  flex: 0 0 auto !important;
+  width: 100% !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  box-sizing: border-box !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad:not([data-home-view="list"]) .pitchRows,
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad:not([data-home-view="list"]) #vxDashOther .pitchRows {
+  position: relative !important;
+  inset: auto !important;
+  display: flex !important;
+  flex-direction: column !important;
+  width: 100% !important;
+  height: auto !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad:not([data-home-view="list"]) .pitchRow {
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  justify-content: space-evenly !important;
+  align-items: stretch !important;
+  width: 100% !important;
+  min-width: 0 !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad:not([data-home-view="list"]) .pitchRows .pCard,
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad:not([data-home-view="list"]) .benchRow .pCard,
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad:not([data-home-view="list"]) .pitchRows .pCard,
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad:not([data-home-view="list"]) .benchRow .pCard {
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad .pitchHead {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad .vxHomeIdentity {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  gap: 6px !important;
+  min-width: 0 !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxHomeRefreshBtn,
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxHomeRefreshBtn {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 0 !important;
+  min-width: 32px !important;
+  width: auto !important;
+  min-height: 32px !important;
+  height: 32px !important;
+  padding: 0 8px !important;
+  border-radius: var(--hf1-r-ctl) !important;
+  background: var(--hf1-surface-raised) !important;
+  border: 1px solid var(--hf1-border-strong) !important;
+  color: var(--hf1-text) !important;
+  font-family: 'Inter', system-ui, sans-serif !important;
+  font-size: var(--hf1-fs-label) !important;
+  font-weight: 600 !important;
+  line-height: 1 !important;
+  cursor: pointer !important;
+  overflow: hidden !important;
+  flex: 0 0 auto !important;
+  transition: border-color var(--hf1-ease), background-color var(--hf1-ease), color var(--hf1-ease), padding var(--hf1-ease) !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxHomeRefreshBtn svg {
+  width: 15px !important;
+  height: 15px !important;
+  flex: 0 0 auto !important;
+  display: block !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxHomeRefreshBtn .vxHomeRefreshLabel {
+  display: inline-block !important;
+  max-width: 0 !important;
+  opacity: 0 !important;
+  margin-left: 0 !important;
+  overflow: hidden !important;
+  white-space: nowrap !important;
+  pointer-events: none !important;
+  transition: max-width 0.18s ease, opacity 0.14s ease, margin-left 0.18s ease !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxHomeRefreshBtn:is(:hover, :focus-visible) {
+  border-color: var(--hf1-accent-secondary) !important;
+  color: var(--hf1-accent-secondary) !important;
+  background: var(--hf1-tint-info) !important;
+  padding: 0 10px !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxHomeRefreshBtn:is(:hover, :focus-visible) .vxHomeRefreshLabel,
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxHomeRefreshBtn.is-refreshing .vxHomeRefreshLabel {
+  max-width: 64px !important;
+  opacity: 1 !important;
+  margin-left: 5px !important;
+}
+
+#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxHomeRefreshBtn.is-refreshing svg {
+  animation: vxSpin 0.7s linear infinite !important;
+}
+

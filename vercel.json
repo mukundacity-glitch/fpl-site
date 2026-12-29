@@ -5,7 +5,7 @@
     "vortex_web.py": {
       "maxDuration": 300,
       "excludeFiles": "{fpl_fdr/tests/**,wc_fh/**,tests/**,scripts/**,.github/**,.codex/**,.cursor/**}",
-      "includeFiles": "{assets/chips/*.png,ui_upgrade/*,data/fdr/*.json,data/2026-2027/player_advanced_stats.json}"
+      "includeFiles": "{assets/chips/*.png,ui_upgrade/*,data/fdr/*.json,data/2026-2027/player_advanced_stats.json,public/assets/aistudio/logo_988005b6.png,public/assets/aistudio/1_f8d802d1.png,1.png}"
     }
   },
   "fluid": true

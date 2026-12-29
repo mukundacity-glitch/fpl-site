@@ -15,7 +15,9 @@ import threading
 import time
 from base64 import b64encode
 from http import HTTPStatus
+from urllib.error import HTTPError, URLError
 from urllib.parse import quote, parse_qs, urlsplit
+import urllib.request
 
 import FPL_VORTEX_9_1_0 as vortex
 import home_pitch_matrix
@@ -181,6 +183,10 @@ def bust_live_caches(clear_history=True, min_age=0.0):
                 vortex._FPL_RETRY_AFTER.pop(k, None)
     vmb.clear_published_cache()
     clear_api_cache()
+    try:
+        _web_html_bytes.cache_clear()
+    except Exception:
+        pass
     if clear_history:
         with _history_lock:
             _history_cache = None
@@ -850,9 +856,9 @@ function insXp(p,n){return horizonXP(p,n)}
         '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
         '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap">'
         '<link rel="stylesheet" href="/design-system.css?v=62">'
-        + ('<link rel="stylesheet" href="/home-redesign.css?v=6">' if HOME_REDESIGN_ENABLED else '')
+        + ('<link rel="stylesheet" href="/home-redesign.css?v=7">' if HOME_REDESIGN_ENABLED else '')
         + f'<script>window.VX_HOME_REDESIGN={"true" if HOME_REDESIGN_ENABLED else "false"};</script>'
-        + ('<link rel="stylesheet" href="/home-fix-1.css?v=3">' if HOME_FIX_1_ENABLED else '')
+        + ('<link rel="stylesheet" href="/home-fix-1.css?v=4">' if HOME_FIX_1_ENABLED else '')
         + f'<script>window.VX_HOME_FIX_1={"true" if HOME_FIX_1_ENABLED else "false"};</script>'
         + ('<link rel="stylesheet" href="/home-fix-2.css?v=2">' if HOME_FIX_2_ENABLED else '')
         + ('<link rel="stylesheet" href="/home-fix-3.css?v=1">' if HOME_FIX_3_ENABLED else '')
@@ -884,7 +890,7 @@ function insXp(p,n){return horizonXP(p,n)}
         + f'<script>window.VX_UI_A1={"true" if UI_A1_ENABLED else "false"};</script>'
         + ('<link rel="stylesheet" href="/a2-light-fixes.css?v=1">' if UI_A2_ENABLED else '')
         + f'<script>window.VX_UI_A2={"true" if UI_A2_ENABLED else "false"};</script>'
-        + ('<link rel="stylesheet" href="/test-100-light.css?v=1">' if UI_TEST_100_ENABLED else '')
+        + ('<link rel="stylesheet" href="/test-100-light.css?v=2">' if UI_TEST_100_ENABLED else '')
         + f'<script>window.VX_UI_TEST_100={"true" if UI_TEST_100_ENABLED else "false"};</script>'
         + ('<link rel="stylesheet" href="/test-bb-rank.css?v=1">' if UI_TEST_BB_ENABLED else '')
         + f'<script>window.VX_UI_TEST_BB={"true" if UI_TEST_BB_ENABLED else "false"};</script>'
@@ -892,7 +898,7 @@ function insXp(p,n){return horizonXP(p,n)}
         + f'<script>window.VX_UI_FIX_C={"true" if UI_FIX_C_ENABLED else "false"};</script>'
         + ('<link rel="stylesheet" href="/fix-bb-optimize.css?v=1">' if UI_FIX_BB_ENABLED else '')
         + f'<script>window.VX_UI_FIX_BB={"true" if UI_FIX_BB_ENABLED else "false"};</script>'
-        + '<script src="/enhancements.js?v=40" defer></script>'
+        + '<script src="/enhancements.js?v=41" defer></script>'
         '<script src="/optimize_tab.js?v=11" defer></script>'
         + ('<script src="/test-bb-rank.js?v=1" defer></script>' if UI_TEST_BB_ENABLED else '')
         + ('<script src="/fix-c-prices.js?v=1" defer></script>' if UI_FIX_C_ENABLED else '')
@@ -1187,10 +1193,36 @@ def app(environ, start_response):
             return _response(environ, start_response, 200, _logo_path.read_bytes(), "image/png", cache_control="public, max-age=3600")
         _chip_paths = set(home_premium.home_chip_images().values()) | {f"/assets/chips/{c}.png" for c in ("WC", "BB", "TC", "FH")}
         if path in _chip_paths and method in ("GET", "HEAD"):
-            image = Path(__file__).resolve().parent / "assets" / "chips" / path.rsplit("/", 1)[-1]
+            _chip_name = path.rsplit("/", 1)[-1]
+            _chips_dir = Path(__file__).resolve().parent / "assets" / "chips"
+            image = _chips_dir / _chip_name
+            if not image.is_file() and _chip_name.endswith("-144.png"):
+                image = _chips_dir / _chip_name.replace("-144.png", ".png")
             if not image.is_file():
                 return err(404, "Chip artwork unavailable.")
             return _response(environ, start_response, 200, image.read_bytes(), "image/png", cache_control="private, max-age=86400")
+        _crest_m = re.fullmatch(r"/crest/(\d{1,5})\.png", path)
+        if _crest_m:
+            _crest_code = int(_crest_m.group(1))
+            if _crest_code > 0:
+                _crest_body = None
+                _crest_ctype = "image/png"
+                for _csize in ("100", "70", "50", "20"):
+                    _curl = f"https://resources.premierleague.com/premierleague/badges/{_csize}/t{_crest_code}.png"
+                    try:
+                        _creq = urllib.request.Request(_curl, headers={"User-Agent": "FPL-Vortex-Site/1.0"})
+                        with urllib.request.urlopen(_creq, timeout=5) as _cresp:
+                            if _cresp.status == 200:
+                                _cdata = _cresp.read(256 * 1024)
+                                if _cdata:
+                                    _crest_body = _cdata
+                                    _crest_ctype = _cresp.headers.get("Content-Type", "image/png")
+                                    break
+                    except (HTTPError, URLError, OSError, TimeoutError):
+                        continue
+                if _crest_body is not None:
+                    return _response(environ, start_response, 200, _crest_body, _crest_ctype, cache_control="public, max-age=86400")
+                return err(404, "Crest unavailable.")
     _cache_ttl = _CACHEABLE_TTL.get(path) if method in ("GET", "HEAD") else None
     if _cache_ttl is None and method == "GET":
         if re.fullmatch(r"/api/manager/[1-9][0-9]{0,7}", path):

@@ -5,7 +5,7 @@
    - Never caches POST requests or non-200 responses
    ========================================================================== */
 
-const CACHE_NAME = 'fpl-vortex-static-v16';
+const CACHE_NAME = 'fpl-vortex-static-v17';
 const STATIC_ASSETS = [
   '/manifest.webmanifest',
   '/assets/aistudio/logo_988005b6.png',
@@ -54,8 +54,8 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Always go straight to network on explicit refresh=1 calls
-  if (url.searchParams.get('refresh') === '1') {
+  // Always go straight to network on explicit refresh=1, _vxr reloads, or /api/refresh
+  if (url.pathname === '/api/refresh' || url.searchParams.get('refresh') === '1' || url.searchParams.has('_vxr')) {
     event.respondWith(fetch(request, { cache: 'no-store' }));
     return;
   }

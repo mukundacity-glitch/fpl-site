@@ -190,12 +190,16 @@ html[data-theme="light"] body:has(#pitch.active) header.top .vx-workspace-title:
   -webkit-text-fill-color: #0F172A !important;
 }
 
-@media (min-width: 1280px) {
-  html:has(#pitch.active),
-  body:has(#pitch.active) {
-    height: 100dvh !important;
-    overflow: hidden !important;
-  }
+html:has(#pitch.active),
+body:has(#pitch.active) {
+  height: auto !important;
+  min-height: 100dvh !important;
+  overflow-x: clip !important;
+  overflow-y: auto !important;
+  transition: background-color var(--hm-t) !important;
+}
+
+@media (min-width: 1280px) and (min-height: 760px) {
   #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch.active {
     padding-top: 8px !important;
     padding-bottom: 8px !important;
@@ -203,7 +207,7 @@ html[data-theme="light"] body:has(#pitch.active) header.top .vx-workspace-title:
 }
 
 /* --------------------------------------------------------------------------
-   3. WORKSPACE SHELL GRID — Fits 1440×900 & 1920×1080 cleanly on 1 screen
+   3. WORKSPACE SHELL GRID — Overflow-safe across 850px -> 1920px & Fullscreen
    -------------------------------------------------------------------------- */
 #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioShell {
   gap: var(--hm-sp-4) !important;
@@ -214,19 +218,75 @@ html[data-theme="light"] body:has(#pitch.active) header.top .vx-workspace-title:
   min-height: 0 !important;
 }
 
-@media (min-width: 1200px) {
+@media (min-width: 850px) and (max-width: 1279px) {
   #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioShell {
     display: grid !important;
-    grid-template-columns: 288px minmax(420px, 1fr) 392px !important;
-    height: calc(100dvh - 72px) !important;
+    grid-template-columns: minmax(0, 1fr) minmax(308px, 372px) !important;
+    height: auto !important;
     min-height: 0 !important;
     max-height: none !important;
+    align-items: start !important;
+  }
+  #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft {
+    grid-column: 1 / -1 !important;
+    grid-row: auto !important;
+    display: grid !important;
+    grid-template-columns: minmax(0, 1.2fr) minmax(260px, 0.92fr) !important;
+    gap: var(--hm-sp-4) !important;
+    align-items: stretch !important;
+  }
+  #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad,
+  #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioRight {
+    grid-column: auto !important;
+    grid-row: auto !important;
+    min-width: 0 !important;
+  }
+}
+
+@media (min-width: 1280px) {
+  #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioShell {
+    display: grid !important;
+    grid-template-columns: clamp(244px, 20vw, 280px) minmax(360px, 1fr) clamp(324px, 26.5vw, 380px) !important;
+    min-height: 0 !important;
+  }
+  #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft {
+    grid-column: auto !important;
+    grid-row: auto !important;
+    display: flex !important;
+    flex-direction: column !important;
+    gap: var(--hm-sp-4) !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+  }
+  #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad,
+  #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioRight {
+    grid-column: auto !important;
+    grid-row: auto !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+  }
+}
+
+@media (min-width: 1280px) and (min-height: 760px) {
+  #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioShell {
+    height: calc(100dvh - 72px) !important;
+    max-height: calc(100dvh - 72px) !important;
+  }
+}
+
+@media (max-width: 1279px), (max-height: 759px) {
+  #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch.active,
+  #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioShell {
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
   }
 }
 
 @media (min-width: 1440px) {
   #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioShell {
-    grid-template-columns: 304px minmax(460px, 1fr) 420px !important;
+    grid-template-columns: 296px minmax(420px, 1fr) 408px !important;
   }
 }
 
@@ -831,8 +891,12 @@ html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch 
 html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad:not([data-home-view="list"]) .pitchWrap {
   border-radius: var(--hm-r-card) var(--hm-r-card) 0 0 !important;
   border: 1px solid rgba(255, 255, 255, 0.14) !important;
-  flex: 1 1 auto !important;
+  display: block !important;
+  flex: 0 0 auto !important;
+  width: 100% !important;
+  height: auto !important;
   min-height: 0 !important;
+  max-height: none !important;
 }
 
 #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad:not([data-home-view="list"]) .benchBox,
@@ -842,6 +906,7 @@ html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch 
   border: 1px solid rgba(255, 255, 255, 0.14) !important;
   border-top: 0 !important;
   padding: 6px 10px 8px !important;
+  flex: 0 0 auto !important;
 }
 
 /* Ensure Substitutes label is crisp & legible on emerald bench background */

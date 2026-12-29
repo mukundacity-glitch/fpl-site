@@ -727,7 +727,8 @@ html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#
   .vxDashNav button,
   .vxDashNav .vx-sym-btn,
   .vxHomeActions .vxHomeModes button:not([aria-pressed="true"]),
-  .vxHomeActions .vxPitchShare
+  .vxHomeActions .vxPitchShare,
+  .vxHomeRefreshBtn
 ) {
   background: #F0EEF8 !important;
   border-color: #BFC5D9 !important;
@@ -744,7 +745,8 @@ html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#
   .vxDashNav button:hover:not(:disabled),
   .vxDashNav .vx-sym-btn:hover:not(:disabled),
   .vxHomeActions .vxHomeModes button:not([aria-pressed="true"]):hover,
-  .vxHomeActions .vxPitchShare:hover
+  .vxHomeActions .vxPitchShare:hover,
+  .vxHomeRefreshBtn:is(:hover, :focus-visible)
 ) {
   background: #E9E7FA !important;
   border-color: #3949AB !important;

@@ -57,6 +57,7 @@ CARD_PAIRS = [
 ]
 JS = r"""
 let vxHomeMode='pitch';
+try{const _u=new URL(location.href);if(_u.searchParams.has('_vxr')){_u.searchParams.delete('_vxr');history.replaceState(null,'',_u.pathname+_u.search+_u.hash)}}catch(_){}
 
 // Count down to official fantasy deadlines, independent of fixture kickoffs.
 let vxDeadlineEvents=[],vxDeadlineFetched=0,vxDeadlineBusy=false;
@@ -204,6 +205,8 @@ function vxHomeMountManager(account,squad,view,other,focused){
  if(target&&account.parentElement!==target){target.append(account);if(focused){const input=account.querySelector('input');input.focus({preventScroll:true})}}
  const modes=squad.querySelector('.vxHomeModes');
  if(target&&modes&&modes.parentElement!==target){target.append(modes)}
+ const refBtn=squad.querySelector('.vxHomeRefreshBtn');
+ if(target&&modes&&refBtn&&modes.nextElementSibling!==refBtn){modes.after(refBtn)}
 }
 // Current squad controls stay in the Starting XI heading; future previews
 // retain separate Optimize/Reset actions so current picks are not edited.
@@ -212,10 +215,44 @@ function vxHomeLineupTools(hasUndo){
  return tool('manualBtn','','openManualLineup()','✎','Edit XI','Manual GW'+state.gw+' XI / bench / captain — edit 11 starters and 4 bench')+tool('swapBtn','','showTab(&quot;players&quot;)','⇄','INSIGHTS','INSIGHTS')+(hasUndo?tool('vxHomeUndo','','undoLastTransfer()','↺','Undo','Undo last transfer'):'')
 }
 
+let vxHardRefreshing=false;
+function vxHomeRefreshButton(){
+ return '<button type="button" class="iconBtn vxHomeRefreshBtn" onclick="vxHomeHardRefresh(this)" aria-label="Refresh" title="Refresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg><span class="vxHomeRefreshLabel">Refresh</span></button>'
+}
+async function vxHomeHardRefresh(btn){
+ if(vxHardRefreshing)return;
+ vxHardRefreshing=true;
+ const b=btn||document.querySelector('#pitch .vxHomeRefreshBtn');
+ if(b){b.classList.add('is-refreshing');b.setAttribute('aria-busy','true');b.disabled=true}
+ try{if(typeof window.rvAbortBackground==='function')window.rvAbortBackground()}catch(_){}
+ try{
+  if(typeof localStorage!=='undefined'){
+   const drop=[];
+   for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&(k==='vortex_v8_catalog'||k.startsWith('vortex_cache_')||k.startsWith('vx_cache_')))drop.push(k)}
+   drop.forEach(k=>{try{localStorage.removeItem(k)}catch(_){}});
+  }
+ }catch(_){}
+ try{if(typeof sessionStorage!=='undefined')sessionStorage.removeItem('vortex_v8_catalog')}catch(_){}
+ const clearCaches=(async()=>{
+  try{if('caches' in window){const ks=await caches.keys();await Promise.all(ks.map(k=>caches.delete(k).catch(()=>false)))}}catch(_){}
+  try{if('serviceWorker' in navigator){const regs=await navigator.serviceWorker.getRegistrations();await Promise.all(regs.map(r=>r.update().catch(()=>{})))}}catch(_){}
+ })();
+ const bustServer=(async()=>{
+  const ctrl='AbortController' in window?new AbortController():null;
+  const t=ctrl?setTimeout(()=>{try{ctrl.abort()}catch(_){}},3200):0;
+  try{await fetch('/api/refresh?refresh=1&t='+Date.now(),{method:'GET',cache:'no-store',credentials:'same-origin',signal:ctrl?ctrl.signal:undefined})}
+  catch(_){}finally{if(t)clearTimeout(t)}
+ })();
+ await Promise.allSettled([clearCaches,bustServer]);
+ try{const u=new URL(location.href);u.searchParams.set('_vxr',String(Date.now()));location.replace(u.toString())}
+ catch(_){location.reload()}
+}
+window.vxHomeHardRefresh=vxHomeHardRefresh;
+
 function vxHomeToolbar(){
  const disabled=state.squad.length?'':' disabled';
  const control=(mode,label)=>'<button type="button" data-home-mode="'+mode+'" aria-label="'+label+'" title="'+label+' view" aria-pressed="'+String(vxHomeMode===mode)+'" onclick="vxHomeSetMode(&quot;'+mode+'&quot;)"'+disabled+'><span class="vx-mode-icon vx-mode-'+mode+'" aria-hidden="true"></span></button>';
- return '<div class="vxHomeModes" role="group" aria-label="Squad display">'+control('pitch','Pitch')+'<span class="vxModeDivider" aria-hidden="true"></span>'+control('list','List')+'</div>'
+ return '<div class="vxHomeModes" role="group" aria-label="Squad display">'+control('pitch','Pitch')+'<span class="vxModeDivider" aria-hidden="true"></span>'+control('list','List')+'</div>'+vxHomeRefreshButton()
 }
 function vxHomeChipCode(name){
  const n=String(name||'').toLowerCase();
@@ -1470,6 +1507,11 @@ CSS = r"""
 #pitch .vxHomeModes{display:flex;gap:2px;border:1px solid var(--line);background:var(--panel2);border-radius:8px;padding:2px}
 #pitch .vxHomeModes button{border:0;background:transparent;color:var(--text);font:inherit;font-size:11px;font-weight:750;min-height:30px;min-width:44px;padding:3px 6px;border-radius:6px;cursor:pointer}
 #pitch .vxHomeModes button[aria-pressed=true]{background:#087d60;color:#fff}
+#pitch .vxHomeRefreshBtn{display:inline-flex;align-items:center;justify-content:center;gap:0;min-width:32px;min-height:32px;height:32px;padding:0 8px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--text);font:600 11px/1 inherit;cursor:pointer;overflow:hidden;flex:none}
+#pitch .vxHomeRefreshBtn svg{width:15px;height:15px;flex:none;display:block}
+#pitch .vxHomeRefreshBtn .vxHomeRefreshLabel{display:inline-block;max-width:0;opacity:0;margin-left:0;overflow:hidden;white-space:nowrap;transition:max-width .18s ease,opacity .14s ease,margin-left .18s ease}
+#pitch .vxHomeRefreshBtn:is(:hover,:focus-visible) .vxHomeRefreshLabel,#pitch .vxHomeRefreshBtn.is-refreshing .vxHomeRefreshLabel{max-width:64px;opacity:1;margin-left:5px}
+#pitch .vxHomeRefreshBtn.is-refreshing svg{animation:vxSpin .7s linear infinite}
 #pitch .homeSquad{--vx-home-card-width:clamp(48px,12vw,104px);--vx-home-card-height:clamp(78px,17vw,114px)}
 #pitch .homeSquad .pitchWrap{height:calc(4 * var(--vx-home-card-height) + 34px)!important;min-height:0!important;max-height:none!important;border:2px solid #4d9d8c!important;border-radius:12px!important;background:repeating-linear-gradient(180deg,#207951 0 12.5%,#186748 12.5% 25%)!important;box-shadow:inset 0 0 18px #0c392844!important;overflow:hidden}
 #pitch .homeSquad .pitchRows{position:absolute;inset:8px 4px!important;display:grid!important;grid-template-rows:repeat(4,minmax(0,1fr))!important;gap:3px!important;align-items:center}

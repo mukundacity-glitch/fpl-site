@@ -460,6 +460,7 @@
   /* 9d. Exact height parity between soccer pitch card and GW schedule / Market Odds on desktop */
   let pitchResizeObs = null;
   let pitchObservedNode = null;
+  let pitchHeroNode = null;
   let lastPitchHeight = 0;
   function syncPitchScheduleHeight() {
     const pitchPage = document.getElementById('pitch');
@@ -467,7 +468,12 @@
     const hero = pitchPage.querySelector('.homeHero');
     const squad = hero?.querySelector('.homeSquad');
     if (!hero || !squad) return;
-    if (window.innerWidth >= 850) {
+    if (pitchHeroNode !== hero) {
+      pitchHeroNode = hero;
+      lastPitchHeight = 0;
+    }
+    const useHeightSync = window.innerWidth >= 850 && !(window.innerWidth >= 1280 && window.innerHeight >= 760);
+    if (useHeightSync) {
       const h = Math.round(squad.getBoundingClientRect().height);
       if (h > 100 && Math.abs(h - lastPitchHeight) > 1) {
         lastPitchHeight = h;
@@ -479,24 +485,80 @@
         pitchResizeObs = new ResizeObserver(() => requestAnimationFrame(syncPitchScheduleHeight));
         pitchObservedNode && pitchResizeObs.observe(squad);
       }
-    } else if (lastPitchHeight !== 0) {
+    } else {
       lastPitchHeight = 0;
       hero.style.removeProperty('--vx-pitch-card-h');
     }
+  }
+
+  let viewportResyncTimer1 = 0;
+  let viewportResyncTimer2 = 0;
+  let viewportResyncRaf = 0;
+  function resyncHomeViewportLayout(resetScroll) {
+    lastPitchHeight = 0;
+    const pitchPage = document.getElementById('pitch');
+    if (resetScroll && pitchPage) {
+      pitchPage.scrollLeft = 0;
+      const shell = pitchPage.querySelector('.vxStudioShell');
+      if (shell) {
+        shell.scrollLeft = 0;
+        if (window.innerWidth < 1280 || window.innerHeight < 760) {
+          shell.scrollTop = 0;
+          pitchPage.scrollTop = 0;
+        }
+      }
+      const squad = pitchPage.querySelector('.homeSquad');
+      if (squad) squad.scrollLeft = 0;
+      document.documentElement.scrollLeft = 0;
+      document.body.scrollLeft = 0;
+    }
+    syncWorkspaceState();
+    syncPitchScheduleHeight();
+    upgradeBottomDock();
+    syncPitchClubBackdrops();
+    if (typeof window.vxFitNames === 'function') {
+      try { window.vxFitNames(); } catch (_e) {}
+    }
+    if (typeof window.vxFitMatrix === 'function') {
+      try { window.vxFitMatrix(); } catch (_e) {}
+    }
+  }
+
+  function scheduleViewportResync(resetScroll = false) {
+    if (viewportResyncRaf) cancelAnimationFrame(viewportResyncRaf);
+    clearTimeout(viewportResyncTimer1);
+    clearTimeout(viewportResyncTimer2);
+    viewportResyncRaf = requestAnimationFrame(() => {
+      viewportResyncRaf = 0;
+      resyncHomeViewportLayout(resetScroll);
+    });
+    viewportResyncTimer1 = setTimeout(() => resyncHomeViewportLayout(resetScroll), 140);
+    viewportResyncTimer2 = setTimeout(() => resyncHomeViewportLayout(resetScroll), 380);
   }
 
   /* 10. Keep enhancements alive across SPA re-renders (debounced & non-blocking) */
   function observeUI() {
     let resizeRaf = false;
     window.addEventListener('resize', () => {
-      if (resizeRaf) return;
-      resizeRaf = true;
-      requestAnimationFrame(() => {
-        resizeRaf = false;
-        syncPitchScheduleHeight();
-        upgradeBottomDock();
-      });
+      if (!resizeRaf) {
+        resizeRaf = true;
+        requestAnimationFrame(() => {
+          resizeRaf = false;
+          resyncHomeViewportLayout(false);
+        });
+      }
+      clearTimeout(viewportResyncTimer1);
+      clearTimeout(viewportResyncTimer2);
+      viewportResyncTimer1 = setTimeout(() => resyncHomeViewportLayout(false), 160);
+      viewportResyncTimer2 = setTimeout(() => resyncHomeViewportLayout(false), 400);
     }, { passive: true });
+    window.addEventListener('orientationchange', () => scheduleViewportResync(true), { passive: true });
+    window.addEventListener('pageshow', () => scheduleViewportResync(true), { passive: true });
+    document.addEventListener('fullscreenchange', () => scheduleViewportResync(true));
+    document.addEventListener('webkitfullscreenchange', () => scheduleViewportResync(true));
+    if (window.visualViewport && typeof window.visualViewport.addEventListener === 'function') {
+      window.visualViewport.addEventListener('resize', () => scheduleViewportResync(false), { passive: true });
+    }
     if (!('MutationObserver' in window)) return;
     let obsTimer = null;
     let rafPending = false;
