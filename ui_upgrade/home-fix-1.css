@@ -931,3 +931,107 @@ html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#
   animation: vxSpin 0.7s linear infinite !important;
 }
 
+/* --------------------------------------------------------------------------
+   DARK VIEW ONLY: Home scorebar Live Net (+ arrow) & Total KPI contrast
+   Fixes invisible -webkit-text-fill-color inherited from design-system.css.
+   Strictly scoped to dark mode; light mode and all other tabs untouched.
+   -------------------------------------------------------------------------- */
+html[data-theme="dark"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .scorebar .miniK:nth-child(1)[data-rank-trend="up"] {
+  background: #15803D !important;
+  border-color: #22C55E !important;
+  color: #FFFFFF !important;
+  -webkit-text-fill-color: #FFFFFF !important;
+}
+
+html[data-theme="dark"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .scorebar .miniK:nth-child(1)[data-rank-trend="up"] :is(b, span, small),
+html[data-theme="dark"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .scorebar .miniK:nth-child(1)[data-rank-trend="up"] span::after {
+  color: #FFFFFF !important;
+  -webkit-text-fill-color: #FFFFFF !important;
+}
+
+html[data-theme="dark"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .scorebar .miniK:nth-child(1)[data-rank-trend="down"] {
+  background: #D00032 !important;
+  border-color: #F43F5E !important;
+  color: #FFFFFF !important;
+  -webkit-text-fill-color: #FFFFFF !important;
+}
+
+html[data-theme="dark"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .scorebar .miniK:nth-child(1)[data-rank-trend="down"] :is(b, span, small),
+html[data-theme="dark"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .scorebar .miniK:nth-child(1)[data-rank-trend="down"] span::after {
+  color: #FFFFFF !important;
+  -webkit-text-fill-color: #FFFFFF !important;
+}
+
+html[data-theme="dark"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .scorebar .miniK:nth-child(1):not([data-rank-trend="up"]):not([data-rank-trend="down"]) :is(b, span, small) {
+  color: #FFFFFF !important;
+  -webkit-text-fill-color: #FFFFFF !important;
+}
+
+html[data-theme="dark"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .scorebar .miniK:nth-child(2) {
+  background: #15803D !important;
+  border-color: #22C55E !important;
+  color: #FFFFFF !important;
+  -webkit-text-fill-color: #FFFFFF !important;
+}
+
+html[data-theme="dark"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .scorebar .miniK:nth-child(2) :is(b, span, small) {
+  color: #FFFFFF !important;
+  -webkit-text-fill-color: #FFFFFF !important;
+}
+
+html[data-theme="dark"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .scorebar .miniK:nth-child(2)[data-rank-trend="down"] {
+  background: #D00032 !important;
+  border-color: #F43F5E !important;
+}
+
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme="light"]) #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .scorebar .miniK:nth-child(1)[data-rank-trend="up"] {
+    background: #15803D !important;
+    border-color: #22C55E !important;
+    color: #FFFFFF !important;
+    -webkit-text-fill-color: #FFFFFF !important;
+  }
+
+  html:not([data-theme="light"]) #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .scorebar .miniK:nth-child(1)[data-rank-trend="up"] :is(b, span, small),
+  html:not([data-theme="light"]) #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .scorebar .miniK:nth-child(1)[data-rank-trend="up"] span::after {
+    color: #FFFFFF !important;
+    -webkit-text-fill-color: #FFFFFF !important;
+  }
+
+  html:not([data-theme="light"]) #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .scorebar .miniK:nth-child(1)[data-rank-trend="down"] {
+    background: #D00032 !important;
+    border-color: #F43F5E !important;
+    color: #FFFFFF !important;
+    -webkit-text-fill-color: #FFFFFF !important;
+  }
+
+  html:not([data-theme="light"]) #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .scorebar .miniK:nth-child(1)[data-rank-trend="down"] :is(b, span, small),
+  html:not([data-theme="light"]) #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .scorebar .miniK:nth-child(1)[data-rank-trend="down"] span::after {
+    color: #FFFFFF !important;
+    -webkit-text-fill-color: #FFFFFF !important;
+  }
+
+  html:not([data-theme="light"]) #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .scorebar .miniK:nth-child(1):not([data-rank-trend="up"]):not([data-rank-trend="down"]) :is(b, span, small) {
+    color: #FFFFFF !important;
+    -webkit-text-fill-color: #FFFFFF !important;
+  }
+
+  html:not([data-theme="light"]) #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .scorebar .miniK:nth-child(2) {
+    background: #15803D !important;
+    border-color: #22C55E !important;
+    color: #FFFFFF !important;
+    -webkit-text-fill-color: #FFFFFF !important;
+  }
+
+  html:not([data-theme="light"]) #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .scorebar .miniK:nth-child(2) :is(b, span, small) {
+    color: #FFFFFF !important;
+    -webkit-text-fill-color: #FFFFFF !important;
+  }
+
+  html:not([data-theme="light"]) #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .scorebar .miniK:nth-child(2)[data-rank-trend="down"] {
+    background: #D00032 !important;
+    border-color: #F43F5E !important;
+  }
+}
+
+
