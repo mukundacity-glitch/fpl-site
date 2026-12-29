@@ -55,6 +55,57 @@ class MiniLeagueWorkspaceTests(unittest.TestCase):
         self.assertIn("#minileague h2:not(.ml-ws-title)", css)
         self.assertIn(".ml-ws-select.ml-ws-league-select.is-selected", css)
 
+    def test_mobile_workspace_hooks_and_two_box_popup(self):
+        html = web_html()
+        for token in (
+            "ml-col-mo ml-mob-col",
+            "ml-st-cap-btn",
+            "ml-mob-c-pill",
+            "ml-mob-tmeta",
+            "is-mob-2box",
+            "Starts league:",
+            "Starts effective:",
+            "Owned league:",
+            "Owned overall:",
+            "Price:",
+        ):
+            self.assertIn(token, html)
+        xy_css = Path("ui_upgrade/minileague-fix-xy.css").read_text(encoding="utf-8")
+        self.assertIn("@media (max-width: 780px)", xy_css)
+        self.assertIn(".ml-ws.is-mlxy .ml-h2h-banner.is-mlb {\n    display: none !important;", xy_css)
+
+    def test_player_live_breakdown_detail_rows_and_full_title(self):
+        tmap = {1: {"id": 1, "name": "Leeds", "short_name": "LEE"}, 2: {"id": 2, "name": "Hull City", "short_name": "HUL"}}
+        fx = {"id": 99, "team_h": 2, "team_a": 1, "started": True, "finished": True, "team_h_score": 0, "team_a_score": 1}
+        live_by_id = {
+            10: {
+                "stats": {"bps": 27, "total_points": 6},
+                "explain": [{
+                    "fixture": 99,
+                    "stats": [
+                        {"identifier": "defensive_contribution", "value": 4, "points": 0},
+                        {"identifier": "clean_sheets", "value": 1, "points": 4},
+                        {"identifier": "minutes", "value": 61, "points": 2},
+                        {"identifier": "bonus", "value": 0, "points": 0},
+                    ],
+                }],
+            }
+        }
+        finfo = {99: {"state": "FT", "api_bonus_added": True, "bps": {10: 27}, "prov": {}}}
+        blocks = mini_league._player_live_breakdown(10, 2, 1, live_by_id, finfo, {99: fx}, tmap, 18)
+        self.assertEqual(len(blocks), 1)
+        self.assertEqual(blocks[0]["full_title"], "Hull City (A)")
+        self.assertEqual(
+            blocks[0]["detail_rows"],
+            [
+                {"label": "4 def. contributions", "pts": 0},
+                {"label": "Clean sheet", "pts": 4},
+                {"label": "Played 61 min", "pts": 2},
+                {"label": "Bonus (27 bps)", "pts": 0},
+            ],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
+

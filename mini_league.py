@@ -768,12 +768,14 @@ def _fixture_info_by_team(fx, tmap, gw):
         else:
             matches_upcoming.append(m_item)
         by_team.setdefault(int(th), []).append({
-            "opp": at.get("short_name", "TBD"), "home": True, "started": started,
+            "opp": at.get("short_name", "TBD"), "opp_full": at.get("name") or at.get("short_name", "TBD"),
+            "home": True, "started": started,
             "finished": finished, "status": status, "kickoff": ko_short,
             "opp_code": at.get("code"), "opp_badge_urls": vx.badge_candidates(at),
         })
         by_team.setdefault(int(ta), []).append({
-            "opp": ht.get("short_name", "TBD"), "home": False, "started": started,
+            "opp": ht.get("short_name", "TBD"), "opp_full": ht.get("name") or ht.get("short_name", "TBD"),
+            "home": False, "started": started,
             "finished": finished, "status": status, "kickoff": ko_short,
             "opp_code": ht.get("code"), "opp_badge_urls": vx.badge_candidates(ht),
         })
@@ -853,12 +855,15 @@ def _player_live_breakdown(pid, element_type, team_id, live_by_id, finfo, fx_by_
         if fx:
             is_home = int(fx.get("team_h") or 0) == tid
             opp_id = int(fx.get("team_a") or 0) if is_home else int(fx.get("team_h") or 0)
-            opp_short = (tmap.get(opp_id) or {}).get("short_name") or "?"
+            opp_tm = tmap.get(opp_id) or {}
+            opp_short = opp_tm.get("short_name") or "?"
+            opp_full = opp_tm.get("name") or opp_short
             my_sc = fx.get("team_h_score") if is_home else fx.get("team_a_score")
             op_sc = fx.get("team_a_score") if is_home else fx.get("team_h_score")
             started = bool(fx.get("started") or fx.get("finished") or fx.get("finished_provisional"))
             sc_txt = f" {my_sc}-{op_sc}" if (started and my_sc is not None and op_sc is not None) else ""
             title = f"{opp_short}[{'H' if is_home else 'A'}]{sc_txt}"
+            full_title = f"{opp_full} ({'H' if is_home else 'A'})"
             if fx.get("finished") or fx.get("finished_provisional"):
                 st_lbl = "FT"
             elif fx.get("started"):
@@ -868,6 +873,7 @@ def _player_live_breakdown(pid, element_type, team_id, live_by_id, finfo, fx_by_
                 st_lbl = ""
         else:
             title = f"GW {gw}"
+            full_title = title
             st_lbl = ""
             started = False
         st_map = {}
@@ -894,18 +900,46 @@ def _player_live_breakdown(pid, element_type, team_id, live_by_id, finfo, fx_by_
         else:
             eff_bonus = 0
             is_prov = False
+        bps_val = int((fi.get("bps") or {}).get(int(pid), el_bps))
         if eff_bonus != 0:
-            bps_val = int((fi.get("bps") or {}).get(int(pid), el_bps))
             rows.append({
                 "label": "Bonus",
                 "detail": f"- {bps_val}(bps){' prov' if is_prov else ''}",
                 "pts": eff_bonus,
             })
             tot += eff_bonus
+        detail_rows = []
+        if int(element_type or 3) in (2, 3, 4):
+            dc_item = st_map.get("defensive_contribution") or {}
+            dc_val = int(dc_item.get("value") or 0)
+            dc_pts = int(dc_item.get("points") or 0)
+            if dc_val > 0 or dc_pts != 0:
+                detail_rows.append({"label": f"{dc_val} def. contribution{'' if dc_val == 1 else 's'}", "pts": dc_pts})
+        for ident, label, _fmt in spec:
+            if ident in ("defensive_contribution", "minutes"):
+                continue
+            item = st_map.get(ident)
+            pts = int((item or {}).get("points") or 0)
+            val = int((item or {}).get("value") or 0)
+            if pts != 0:
+                lbl_txt = f"{label} ({val})" if (val > 1 or (ident in ("saves", "goals_conceded", "goals_scored", "assists") and val > 0)) else f"{label}"
+                detail_rows.append({"label": lbl_txt, "pts": pts})
+        min_item = st_map.get("minutes") or {}
+        min_val = int(min_item.get("value") or 0)
+        min_pts = int(min_item.get("points") or 0)
+        if min_val > 0 or min_pts != 0:
+            detail_rows.append({"label": f"Played {min_val} min", "pts": min_pts})
+        if eff_bonus != 0 or started or bps_val > 0:
+            detail_rows.append({
+                "label": f"Bonus ({bps_val} bps{' prov' if is_prov else ''})",
+                "pts": eff_bonus,
+            })
         blocks.append({
             "title": title,
+            "full_title": full_title,
             "state": st_lbl,
             "rows": rows,
+            "detail_rows": detail_rows,
             "total": tot,
             "started": bool(started or rows),
         })
@@ -916,6 +950,7 @@ def _enrich_manager_workspace(
     mid_target, entry, picks, hist, base_row, pmap, tmap, scores, tfx, gw, event,
     fx_by_team, fdr_map, xpts_map, eo_pct_map, safety_val, month_total_map=None,
     live_by_id=None, finfo=None, fx_by_fid=None,
+    owned_league_pct_map=None, starts_league_pct_map=None,
 ):
     """Build complete per-manager card + 15-player table + Pitch View roster + impact bars."""
     h = sorted((x for x in (hist or {}).get("current", []) if type(x.get("event")) is int and x["event"] <= gw), key=lambda x: x["event"])
@@ -968,6 +1003,8 @@ def _enrich_manager_workspace(
 
     players = []
     cap_name = "—"
+    cap_id = None
+    cap_live_state = None
     in_play_n = 0
     to_start_n = 0
     players_left_eff = 0.0
@@ -987,11 +1024,13 @@ def _enrich_manager_workspace(
         is_vc = bool(pk.get("is_vice_captain"))
         if is_cap:
             cap_name = vis["name"]
+            cap_id = pid
 
         fx_list = fx_by_team.get(tid, [])
         fdr_list = fdr_map.get(tid, [])
         if fx_list:
             opp_str = " + ".join(f"{x['opp']} ({'H' if x['home'] else 'A'})" for x in fx_list[:2])
+            opp_full_str = " + ".join(f"{x.get('opp_full') or x['opp']} ({'H' if x['home'] else 'A'})" for x in fx_list[:2])
             fdr_vals = [x.get("fdr") for x in fdr_list if isinstance(x.get("fdr"), (int, float))]
             fdr_val = round(sum(fdr_vals) / len(fdr_vals), 1) if fdr_vals else 3.0
             st_text = fx_list[0]["status"]
@@ -999,6 +1038,7 @@ def _enrich_manager_workspace(
             finished = fx_list[0]["finished"]
         else:
             opp_str = "BGW"
+            opp_full_str = "Blank Gameweek"
             fdr_val = None
             st_text = "Blank"
             started = False
@@ -1014,6 +1054,9 @@ def _enrich_manager_workspace(
             live_state = "pending"
         else:
             live_state = "dnp"
+
+        if is_cap:
+            cap_live_state = live_state
 
         if mult > 0:
             if live_state == "playing":
@@ -1035,6 +1078,12 @@ def _enrich_manager_workspace(
 
         eo_pct = eo_pct_map.get(pid, 0.0)
         imp_pct = round(mult * 100.0 - eo_pct)
+        try:
+            owned_overall = round(float(raw.get("selected_by_percent") or 0), 1)
+        except Exception:
+            owned_overall = 0.0
+        owned_league = round((owned_league_pct_map or {}).get(pid, 0.0), 1)
+        starts_league = round((starts_league_pct_map or {}).get(pid, 0.0), 1)
 
         players.append({
             **vis,
@@ -1047,6 +1096,7 @@ def _enrich_manager_workspace(
             "armband": "C" if is_cap else ("V" if is_vc else ""),
             "mult": mult,
             "opp": opp_str,
+            "opp_full": opp_full_str,
             "opp_short": fx_list[0]["opp"] if fx_list else "BGW",
             "opp_home": fx_list[0]["home"] if fx_list else None,
             "opp_badge_urls": fx_list[0].get("opp_badge_urls", []) if fx_list else [],
@@ -1054,6 +1104,7 @@ def _enrich_manager_workspace(
             "fixtures_detail": [
                 {
                     "opp": x["opp"],
+                    "opp_full": x.get("opp_full") or x["opp"],
                     "home": x["home"],
                     "opp_badge_urls": x.get("opp_badge_urls", []),
                     "status": x["status"],
@@ -1069,6 +1120,10 @@ def _enrich_manager_workspace(
             "xpts": round(float(gw_xp), 1) if isinstance(gw_xp, (int, float)) else None,
             "minutes": mins,
             "eo_pct": round(eo_pct, 1),
+            "starts_effective_pct": round(eo_pct, 1),
+            "starts_league_pct": starts_league,
+            "owned_league_pct": owned_league,
+            "owned_overall_pct": owned_overall,
             "imp_pct": imp_pct,
             "price_tenths": raw.get("now_cost"),
             "breakdown": _player_live_breakdown(pid, raw.get("element_type"), tid, live_by_id, finfo, fx_by_fid, tmap, gw),
@@ -1112,16 +1167,28 @@ def _enrich_manager_workspace(
         fx_list = fx_by_team.get(tid, [])
         fdr_list = fdr_map.get(tid, [])
         opp_str = " + ".join(f"{x['opp']} ({'H' if x['home'] else 'A'})" for x in fx_list[:2]) if fx_list else "BGW"
+        opp_full_str = " + ".join(f"{x.get('opp_full') or x['opp']} ({'H' if x['home'] else 'A'})" for x in fx_list[:2]) if fx_list else "Blank Gameweek"
         fdr_vals = [x.get("fdr") for x in fdr_list if isinstance(x.get("fdr"), (int, float))]
         fdr_val = round(sum(fdr_vals) / len(fdr_vals), 1) if fdr_vals else None
         pts_raw = scores.get(pid, {}).get("points", 0) if scores else 0
+        try:
+            owned_overall = round(float(raw.get("selected_by_percent") or 0), 1)
+        except Exception:
+            owned_overall = 0.0
         other_important.append({
             **vis,
-            "opp": opp_str, "fdr": fdr_val,
+            "team_code": (tmap.get(tid) or {}).get("code"),
+            "element_type": raw.get("element_type"),
+            "price_tenths": raw.get("now_cost"),
+            "opp": opp_str, "opp_full": opp_full_str, "fdr": fdr_val,
             "status": fx_list[0]["status"] if fx_list else "Blank",
             "pts": pts_raw if isinstance(pts_raw, int) else 0,
             "imp_pct": -round(eo),
             "eo_pct": round(eo, 1),
+            "starts_effective_pct": round(eo, 1),
+            "starts_league_pct": round((starts_league_pct_map or {}).get(pid, 0.0), 1),
+            "owned_league_pct": round((owned_league_pct_map or {}).get(pid, 0.0), 1),
+            "owned_overall_pct": owned_overall,
             "breakdown": _player_live_breakdown(pid, raw.get("element_type"), tid, live_by_id, finfo, fx_by_fid, tmap, gw),
         })
         if len(other_important) >= 13:
@@ -1219,6 +1286,8 @@ def _enrich_manager_workspace(
         "safety_score": safe_ref,
         "safety_margin": safe_diff,
         "captain_name": cap_name,
+        "captain_id": cap_id,
+        "captain_live_state": cap_live_state,
         "in_play": in_play_n,
         "to_start": to_start_n,
         "players_left": round(players_left_eff, 1),
@@ -1432,7 +1501,11 @@ def _compute_stats_and_feed(my_id, teams_by_id, pmap, tmap, scores, live, fx, gw
     }
 
 
-def _transfer_suggestions(my_team, pmap, tmap, fx_by_team, fdr_map, xpts_map, boot):
+def _transfer_suggestions(
+    my_team, pmap, tmap, fx_by_team, fdr_map, xpts_map, boot,
+    eo_pct_map=None, owned_league_pct_map=None, starts_league_pct_map=None,
+    scores=None, live_by_id=None, finfo=None, fx_by_fid=None, gw=None,
+):
     """Build concise transfer suggestions sorted by VORTEX projected points."""
     if not my_team:
         return []
@@ -1454,15 +1527,32 @@ def _transfer_suggestions(my_team, pmap, tmap, fx_by_team, fdr_map, xpts_map, bo
         fx_list = fx_by_team.get(tid, [])
         fdr_list = fdr_map.get(tid, [])
         opp_str = " + ".join(f"{x['opp']} ({'H' if x['home'] else 'A'})" for x in fx_list[:2]) if fx_list else "BGW"
+        opp_full_str = " + ".join(f"{x.get('opp_full') or x['opp']} ({'H' if x['home'] else 'A'})" for x in fx_list[:2]) if fx_list else "Blank Gameweek"
         fdr_vals = [x.get("fdr") for x in fdr_list if isinstance(x.get("fdr"), (int, float))]
         fdr_val = round(sum(fdr_vals) / len(fdr_vals), 1) if fdr_vals else None
         vis = player_visual(pid, pmap, tmap) or {"id": pid, "name": raw.get("web_name") or ""}
+        try:
+            owned_overall = round(float(raw.get("selected_by_percent") or 0), 1)
+        except Exception:
+            owned_overall = 0.0
+        eo_v = round((eo_pct_map or {}).get(pid, 0.0), 1)
+        pts_raw = scores.get(pid, {}).get("points", 0) if scores else 0
         cands.append({
             **vis,
-            "opp": opp_str, "fdr": fdr_val,
+            "team_code": (tmap.get(tid) or {}).get("code"),
+            "element_type": raw.get("element_type"),
+            "price_tenths": cost,
+            "opp": opp_str, "opp_full": opp_full_str, "fdr": fdr_val,
             "status": f"£{cost / 10:.1f}m",
+            "pts": pts_raw if isinstance(pts_raw, int) else 0,
             "xpts": round(float(xp), 1),
             "form": raw.get("form"),
+            "eo_pct": eo_v,
+            "starts_effective_pct": eo_v,
+            "starts_league_pct": round((starts_league_pct_map or {}).get(pid, 0.0), 1),
+            "owned_league_pct": round((owned_league_pct_map or {}).get(pid, 0.0), 1),
+            "owned_overall_pct": owned_overall,
+            "breakdown": _player_live_breakdown(pid, raw.get("element_type"), tid, live_by_id, finfo, fx_by_fid, tmap, gw) if live_by_id else [],
         })
     cands.sort(key=lambda c: (-c["xpts"], c["id"]))
     return cands[:13]
@@ -1596,18 +1686,29 @@ async def workspace(mid, category, kind, lid_or_key, page=1, gw=None):
 
     await asyncio.gather(*(load_one(eid) for eid in enrich_ids))
 
-    # First pass: compute league-wide effective ownership % across loaded managers
+    # First pass: compute league-wide effective ownership %, starts %, and owned % across loaded managers
     eo_sum = Counter()
+    owned_sum = Counter()
+    starts_sum = Counter()
     valid_league_teams = [eid for eid in enrich_ids if len((fetched.get(eid, ({}, {}, {}))[1]).get("picks") or []) == 15]
     denom = max(1, len(valid_league_teams))
     for eid in valid_league_teams:
         picks_d = fetched[eid][1]
+        seen_pid = set()
         for pk in picks_d.get("picks") or []:
             pid = pk.get("element")
             mult = pk.get("multiplier")
-            if isinstance(pid, int) and isinstance(mult, int):
-                eo_sum[pid] += mult
+            if isinstance(pid, int):
+                if pid not in seen_pid:
+                    owned_sum[pid] += 1
+                    seen_pid.add(pid)
+                if isinstance(mult, int):
+                    eo_sum[pid] += mult
+                    if mult > 0:
+                        starts_sum[pid] += 1
     eo_pct_map = {pid: 100.0 * total / denom for pid, total in eo_sum.items()}
+    owned_league_pct_map = {pid: 100.0 * total / denom for pid, total in owned_sum.items()}
+    starts_league_pct_map = {pid: 100.0 * total / denom for pid, total in starts_sum.items()}
 
     phases_payload = _build_phases(boot, target_gw)
     active_phase = phases_payload.get("active")
@@ -1622,6 +1723,8 @@ async def workspace(mid, category, kind, lid_or_key, page=1, gw=None):
             eid, ent, picks_d, hist_d, base_rows[eid], pmap, tmap, scores, tfx,
             target_gw, event, fx_by_team, fdr_map, xpts_map, eo_pct_map, safety_val,
             live_by_id=live_by_id, finfo=finfo, fx_by_fid=fx_by_fid,
+            owned_league_pct_map=owned_league_pct_map,
+            starts_league_pct_map=starts_league_pct_map,
         )
         if active_phase and prof.get("history"):
             exact_mo = _phase_points(prof["history"], active_phase["start_event"], active_phase["stop_event"])
@@ -1637,6 +1740,8 @@ async def workspace(mid, category, kind, lid_or_key, page=1, gw=None):
         if tm:
             row.update({
                 "captain_name": tm["captain_name"],
+                "captain_id": tm.get("captain_id"),
+                "captain_live_state": tm.get("captain_live_state"),
                 "chip": tm["chip"],
                 "in_play": tm["in_play"],
                 "to_start": tm["to_start"],
@@ -1650,7 +1755,8 @@ async def workspace(mid, category, kind, lid_or_key, page=1, gw=None):
         else:
             ev_tot = row.get("event_total")
             row.update({
-                "captain_name": "—", "chip": None, "in_play": None, "to_start": None,
+                "captain_name": "—", "captain_id": None, "captain_live_state": None,
+                "chip": None, "in_play": None, "to_start": None,
                 "gw_net": ev_tot, "safety_score": safety_val,
                 "safety_margin": (ev_tot - safety_val) if (isinstance(ev_tot, int) and isinstance(safety_val, int)) else None,
                 "month_total": None, "enriched": False,
@@ -1659,7 +1765,13 @@ async def workspace(mid, category, kind, lid_or_key, page=1, gw=None):
 
     stats_feed = _compute_stats_and_feed(mid, teams_by_id, pmap, tmap, scores, live, fx_gw, target_gw, eo_pct_map)
     my_team = teams_by_id.get(mid)
-    suggestions = _transfer_suggestions(my_team, pmap, tmap, fx_by_team, fdr_map, xpts_map, boot)
+    suggestions = _transfer_suggestions(
+        my_team, pmap, tmap, fx_by_team, fdr_map, xpts_map, boot,
+        eo_pct_map=eo_pct_map,
+        owned_league_pct_map=owned_league_pct_map,
+        starts_league_pct_map=starts_league_pct_map,
+        scores=scores, live_by_id=live_by_id, finfo=finfo, fx_by_fid=fx_by_fid, gw=target_gw,
+    )
     ml_advice = _build_mini_league_advice(my_team, standings_rows, pmap, tmap, fx, boot, eo_pct_map, target_gw)
 
     return {
@@ -2261,6 +2373,48 @@ html[data-theme=light] .ml-ppts-empty{color:#64748b}
 html[data-theme=light] .ml-ppts-total{color:#0f172a;border-top-color:#cbd5e1}
 .ml-ppts-mult{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:4px;font-size:11.5px;font-weight:750;color:#34d399}
 html[data-theme=light] .ml-ppts-mult{color:#047857}
+
+/* Mobile-only visibility & Two-Rectangle Player Breakdown Popup */
+#minileague#minileague .ml-mob-only{display:none!important}
+#minileague#minileague col.ml-mob-col,#minileague#minileague th.ml-mob-col,#minileague#minileague td.ml-mob-col{display:none!important}
+#minileague#minileague .ml-st-cap-btn{appearance:none;background:none;border:0;padding:0;margin:0;font:inherit;color:inherit;cursor:pointer;display:inline-flex;align-items:center;gap:4px;max-width:100%;min-width:0;text-align:left}
+#minileague#minileague .ml-st-cap-btn:hover .ml-st-cap-nm,#minileague#minileague .ml-st-cap-btn:focus-visible .ml-st-cap-nm{text-decoration:underline;text-underline-offset:2px}
+#minileague#minileague .ml-st-cap-nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+dialog.ml-dialog.ml-ppts-dlg.is-mob-2box{width:min(430px,calc(100vw - 16px))!important;max-width:calc(100vw - 16px)!important;border-radius:12px!important;border:1px solid rgba(56,189,248,.42)!important;background:var(--vx-surface,#0f172a)!important;color:var(--vx-text,#f1f5f9)!important;box-shadow:0 20px 50px rgba(0,0,0,.55)!important;padding:0!important;overflow:hidden!important}
+html[data-theme=light] dialog.ml-dialog.ml-ppts-dlg.is-mob-2box{background:#ffffff!important;color:#0f172a!important;border-color:#cbd5e1!important;box-shadow:0 18px 42px rgba(15,23,42,.24)!important}
+.ml-p2-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 11px;background:linear-gradient(135deg,#16243D 0%,#0F4C81 100%);color:#ffffff;-webkit-text-fill-color:#ffffff;border-bottom:1px solid rgba(255,255,255,.16)}
+.ml-p2-ident{display:flex;align-items:center;gap:8px;min-width:0;flex:1}
+.ml-p2-kit{width:24px;height:29px;flex:none;display:inline-flex;align-items:center;justify-content:center}
+.ml-p2-kit img{width:24px;height:28px;object-fit:contain;display:block}
+.ml-p2-title{font-size:13.5px;font-weight:800;line-height:1.2;color:#ffffff!important;-webkit-text-fill-color:#ffffff!important;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.ml-p2-close{appearance:none;flex:none;width:26px;height:26px;min-width:26px;min-height:26px;border-radius:50%;border:0;background:#ffffff;color:#16243D;-webkit-text-fill-color:#16243D;font-size:16px;font-weight:900;line-height:1;display:grid;place-items:center;cursor:pointer;padding:0}
+.ml-p2-close:hover{background:#e2e8f0}
+.ml-p2-grid{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,.92fr);gap:8px;padding:10px;background:transparent;font-variant-numeric:tabular-nums;align-items:stretch}
+.ml-p2-box{border:1px solid rgba(148,163,184,.32);border-radius:8px;padding:8px 9px;background:rgba(15,23,42,.48);display:flex;flex-direction:column;gap:4px;min-width:0;box-sizing:border-box}
+html[data-theme=light] .ml-p2-box{background:#f8fafc;border-color:#cbd5e1}
+.ml-p2-fx{display:flex;align-items:center;justify-content:space-between;gap:5px;font-size:12px;font-weight:800;line-height:1.2;color:#f8fafc}
+html[data-theme=light] .ml-p2-fx{color:#0f172a}
+.ml-p2-fx small{font-size:9.5px;font-weight:750;color:#38bdf8;flex:none}
+html[data-theme=light] .ml-p2-fx small{color:#0369a1}
+.ml-p2-sep{height:1px;background:rgba(148,163,184,.28);margin:2px 0;width:100%}
+html[data-theme=light] .ml-p2-sep{background:#cbd5e1}
+.ml-p2-row{display:flex;align-items:baseline;justify-content:space-between;gap:6px;font-size:11.5px;line-height:1.32;color:#e2e8f0}
+html[data-theme=light] .ml-p2-row{color:#1e293b}
+.ml-p2-k{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ml-p2-v{flex:none;font-weight:600;text-align:right;color:#f8fafc}
+html[data-theme=light] .ml-p2-v{color:#0f172a}
+.ml-p2-v.is-pos{color:#34d399}
+html[data-theme=light] .ml-p2-v.is-pos{color:#047857}
+.ml-p2-v.is-neg{color:#fb7185}
+html[data-theme=light] .ml-p2-v.is-neg{color:#be123c}
+.ml-p2-empty{font-size:11px;color:#94a3b8;padding:4px 0}
+html[data-theme=light] .ml-p2-empty{color:#64748b}
+.ml-p2-total{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:12.5px;font-weight:850;color:#f8fafc;margin-top:auto;padding-top:2px}
+html[data-theme=light] .ml-p2-total{color:#0f172a}
+.ml-p2-mult{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11px;font-weight:750;color:#34d399}
+html[data-theme=light] .ml-p2-mult{color:#047857}
+.ml-p2-block+.ml-p2-block{margin-top:5px;padding-top:5px;border-top:1px dashed rgba(148,163,184,.3)}
+@media(max-width:359px){.ml-p2-grid{grid-template-columns:minmax(0,1fr)}}
 '''
 
 
@@ -2978,6 +3132,7 @@ function mlSortedStandings(rows){
    const g=r.gw_net??r.event_total;
    return g!=null?Number(g):null;
   }
+  if(key==='month')return r.month_total!=null?Number(r.month_total):null;
   if(key==='total')return r.total!=null?Number(r.total):null;
   return null;
  };
@@ -3066,16 +3221,20 @@ function mlClientBreakdown(pid,p){
  for(const ex of liveEl.explain){
   const fid=String(ex?.fixture||'');
   const fx=fxById[fid]||null;
-  let title='GW '+(ML.ws?.gw||st.gw||''),stLbl='',started=false;
+  let title='GW '+(ML.ws?.gw||st.gw||''),fullTitle=title,stLbl='',started=false;
   if(fx){
    const isH=tid?Number(fx.team_h)===tid:false;
    const opp=isH?(fx.team_a_short||'?'):(fx.team_h_short||'?');
+   const oppFull=isH?(fx.team_a_name||fx.team_a_short||'?'):(fx.team_h_name||fx.team_h_short||'?');
    const mSc=isH?fx.team_h_score:fx.team_a_score;
    const oSc=isH?fx.team_a_score:fx.team_h_score;
    started=Boolean(fx.started||fx.finished||fx.finished_provisional);
    const scTxt=(started&&mSc!=null&&oSc!=null)?(' '+mSc+'-'+oSc):'';
    title=tid?(opp+'['+(isH?'H':'A')+']'+scTxt):(fx.team_h_short+' vs '+fx.team_a_short+scTxt);
+   fullTitle=tid?(oppFull+' ('+(isH?'H':'A')+')'):((fx.team_h_name||fx.team_h_short||'?')+' vs '+(fx.team_a_name||fx.team_a_short||'?'));
    stLbl=(fx.finished||fx.finished_provisional)?'FT':(fx.started?(fx.minutes!=null?'LIVE '+fx.minutes+"'":'LIVE'):'');
+  }else if(p?.opp_full&&p.opp_full!=='—'){
+   fullTitle=p.opp_full;
   }
   const map=new Map();
   for(const r of (ex?.stats||[])){if(r?.identifier)map.set(r.identifier,r)}
@@ -3084,30 +3243,108 @@ function mlClientBreakdown(pid,p){
    const it=map.get(id),pts=Number(it?.points||0);
    if(pts!==0){rows.push({label:lbl,detail:fmt(Number(it?.value||0)),pts});tot+=pts}
   }
+  const detailRows=[];
+  const dcIt=map.get('defensive_contribution');
+  const dcVal=Number(dcIt?.value||0),dcPts=Number(dcIt?.points||0);
+  if(et>=2&&(dcPts!==0||dcVal>0||started)){
+   detailRows.push({label:dcVal+' def. contribution'+(dcVal===1?'':'s'),pts:dcPts});
+  }
+  const csIt=map.get('clean_sheets');
+  if(Number(csIt?.points||0)!==0)detailRows.push({label:'Clean sheet',pts:Number(csIt?.points||0)});
+  const glIt=map.get('goals_scored');
+  if(Number(glIt?.points||0)!==0)detailRows.push({label:'Goals ('+Number(glIt?.value||0)+')',pts:Number(glIt?.points||0)});
+  const asIt=map.get('assists');
+  if(Number(asIt?.points||0)!==0)detailRows.push({label:'Assists ('+Number(asIt?.value||0)+')',pts:Number(asIt?.points||0)});
+  const svIt=map.get('saves');
+  if(Number(svIt?.points||0)!==0)detailRows.push({label:'Saves ('+Number(svIt?.value||0)+')',pts:Number(svIt?.points||0)});
+  const psIt=map.get('penalties_saved');
+  if(Number(psIt?.points||0)!==0)detailRows.push({label:'Penalties saved ('+Number(psIt?.value||0)+')',pts:Number(psIt?.points||0)});
+  const pmIt=map.get('penalties_missed');
+  if(Number(pmIt?.points||0)!==0)detailRows.push({label:'Penalties missed ('+Number(pmIt?.value||0)+')',pts:Number(pmIt?.points||0)});
+  const gcIt=map.get('goals_conceded');
+  if(Number(gcIt?.points||0)!==0)detailRows.push({label:'Goals conceded ('+Number(gcIt?.value||0)+')',pts:Number(gcIt?.points||0)});
+  const ogIt=map.get('own_goals');
+  if(Number(ogIt?.points||0)!==0)detailRows.push({label:'Own goals ('+Number(ogIt?.value||0)+')',pts:Number(ogIt?.points||0)});
+  const ycIt=map.get('yellow_cards');
+  if(Number(ycIt?.points||0)!==0)detailRows.push({label:'Yellow cards ('+Number(ycIt?.value||0)+')',pts:Number(ycIt?.points||0)});
+  const rcIt=map.get('red_cards');
+  if(Number(rcIt?.points||0)!==0)detailRows.push({label:'Red cards ('+Number(rcIt?.value||0)+')',pts:Number(rcIt?.points||0)});
+  const minIt=map.get('minutes');
+  const minVal=Number(minIt?.value||0),minPts=Number(minIt?.points||0);
+  if(minPts!==0||minVal>0)detailRows.push({label:'Played '+minVal+' min',pts:minPts});
   const apiB=Number(map.get('bonus')?.points||0);
   const provB=Number(fx?.prov_bonus?.[String(pid)]||0);
   const added=Boolean(fx?.bonus_added||st.liveDataChecked);
   const effB=added?apiB:(apiB||provB);
+  const bps=Number(fx?.bps?.[String(pid)]??liveEl?.stats?.bps??0);
   if(effB!==0){
-   const bps=Number(fx?.bps?.[String(pid)]??liveEl?.stats?.bps??0);
    rows.push({label:'Bonus',detail:'- '+bps+'(bps)'+(added?'':' prov'),pts:effB});
    tot+=effB;
   }
-  blocks.push({title,state:stLbl,rows,total:tot,started:started||rows.length>0});
+  if(effB!==0||bps>0||started){
+   detailRows.push({label:'Bonus ('+bps+' bps)',pts:effB});
+  }
+  blocks.push({title,full_title:fullTitle,state:stLbl,rows,detail_rows:detailRows,total:tot,started:started||rows.length>0});
  }
  return blocks;
 }
-function mlOpenPlayerBreakdown(pid,teamMid=null){
+async function mlOpenPlayerBreakdown(pid,teamMid=null){
  const numId=Number(pid);if(!numId)return;
- const p=mlFindPlayerRecord(numId,teamMid)||{id:numId,name:'Player'};
+ let p=mlFindPlayerRecord(numId,teamMid);
+ if(!p&&teamMid!=null){
+  try{
+   await mlEnsureTeam(teamMid);
+   p=mlFindPlayerRecord(numId,teamMid);
+  }catch(_){}
+ }
+ p=p||{id:numId,name:'Player'};
  const mult=teamMid!=null?Number(p.mult||0):0;
+ const blocks=(Array.isArray(p.breakdown)&&p.breakdown.length)?p.breakdown:mlClientBreakdown(numId,p);
+ const sumTotal=blocks.length?blocks.reduce((a,b)=>a+(Number(b.total)||0),0):(Number(p.pts)||0);
+ const isMob=typeof window!=='undefined'&&window.matchMedia&&window.matchMedia('(max-width: 780px)').matches;
+ const dlg=mlEnsureDlg('mlPlayerPtsDlg');
+ if(isMob){
+  const POS_FULL={1:'Goalkeeper',2:'Defender',3:'Midfielder',4:'Forward'};
+  const posLbl=POS_FULL[Number(p.element_type||p.type||0)]||'';
+  const clubShort=p.team_short||'';
+  const armSuffix=(p.armband==='C'||p.armband==='V')?(' ('+p.armband+')'):'';
+  const headTitle=(p.name||'Player')+(clubShort?(' ('+clubShort+')'):'')+(posLbl?(' ('+posLbl+')'):'')+armSuffix;
+  const leftHtml=blocks.length?blocks.map(b=>{
+   const fxTitle=b.full_title||p.opp_full||b.title||(p.opp&&p.opp!=='—'?p.opp:'Fixture');
+   const stTag=b.state?'<small>'+esc(b.state)+'</small>':'';
+   const dRows=(Array.isArray(b.detail_rows)&&b.detail_rows.length)?b.detail_rows:(b.rows||[]).map(r=>({label:(r.label+(r.detail?' '+r.detail:'')),pts:r.pts}));
+   const rHtml=dRows.length?dRows.map(r=>{
+    const pv=Number(r.pts)||0;
+    const vc=pv>0?' is-pos':pv<0?' is-neg':'';
+    const lbl=String(r.label||'').replace(/:+$/,'');
+    return '<div class="ml-p2-row"><span class="ml-p2-k">'+esc(lbl)+':</span><span class="ml-p2-v'+vc+'">'+pv+'</span></div>';
+   }).join(''):'<div class="ml-p2-empty">'+(b.started?'No points scored yet.':'Fixture has not started.')+'</div>';
+   return '<div class="ml-p2-block"><div class="ml-p2-fx"><span>'+esc(fxTitle)+'</span>'+stTag+'</div><div class="ml-p2-sep"></div>'+rHtml+'</div>';
+  }).join(''):'<div class="ml-p2-block"><div class="ml-p2-fx"><span>'+esc((p.opp_full&&p.opp_full!=='—'?p.opp_full:null)||(p.opp&&p.opp!=='—'?p.opp:null)||'Fixture')+'</span></div><div class="ml-p2-sep"></div><div class="ml-p2-empty">No live points breakdown yet.</div></div>';
+  const pctStr=v=>(v!=null&&Number.isFinite(Number(v)))?(Number(v).toFixed(1)+'%'):'—';
+  const priceStr=(p.price_tenths!=null&&Number(p.price_tenths)>0)?((Number(p.price_tenths)/10).toFixed(1)+'M'):(p.price_m!=null?(Number(p.price_m).toFixed(1)+'M'):'—');
+  const rightHtml=[
+   ['Starts league:',pctStr(p.starts_league_pct)],
+   ['Starts effective:',pctStr(p.starts_effective_pct)],
+   ['Owned league:',pctStr(p.owned_league_pct)],
+   ['Owned overall:',pctStr(p.owned_overall_pct)],
+   ['Price:',priceStr]
+  ].map(([k,v])=>'<div class="ml-p2-row"><span class="ml-p2-k">'+k+'</span><span class="ml-p2-v">'+esc(v)+'</span></div>').join('');
+  const multRow=(mult>1)?'<div class="ml-p2-mult"><span>'+(mult===3?'Triple Captain (×3):':'Captain (×2):')+'</span><b>'+mlFmtNum(sumTotal*mult)+'</b></div>':'';
+  dlg.className='ml-dialog ml-ppts-dlg is-mob-2box';
+  dlg.innerHTML='<div class="ml-p2-head"><div class="ml-p2-ident"><span class="ml-p2-kit">'+mlKitHtml(p)+'</span><span class="ml-p2-title">'+esc(headTitle)+'</span></div><button type="button" class="ml-p2-close" aria-label="Close" onclick="this.closest(\'dialog\').close()">×</button></div>'+
+   '<div class="ml-p2-grid">'+
+    '<div class="ml-p2-box is-left">'+leftHtml+'<div class="ml-p2-sep"></div><div class="ml-p2-total"><span>Total Points:</span><b>'+mlFmtNum(sumTotal)+'</b></div>'+multRow+'</div>'+
+    '<div class="ml-p2-box is-right">'+rightHtml+'</div>'+
+   '</div>';
+  if(!dlg.open)dlg.showModal();
+  return;
+ }
  const armLbl=p.armband==='C'?' · C':p.armband==='V'?' · V':'';
  const subParts=[];
  if(p.team_short)subParts.push(p.team_short);
  if(ML.ws?.gw)subParts.push('GW '+ML.ws.gw);
  if(p.opp&&p.opp!=='—')subParts.push(p.opp);
- const blocks=(Array.isArray(p.breakdown)&&p.breakdown.length)?p.breakdown:mlClientBreakdown(numId,p);
- const sumTotal=blocks.length?blocks.reduce((a,b)=>a+(Number(b.total)||0),0):(Number(p.pts)||0);
  const rowsHtml=blocks.length?blocks.map(b=>{
   const head='<div class="ml-ppts-fx"><span>'+esc(b.title||'Match')+'</span>'+(b.state?'<small>'+esc(b.state)+'</small>':'')+'</div>';
   const body=(b.rows&&b.rows.length)?b.rows.map(r=>{
@@ -3118,7 +3355,6 @@ function mlOpenPlayerBreakdown(pid,teamMid=null){
   return '<div class="ml-ppts-block">'+head+body+'</div>';
  }).join(''):'<div class="ml-ppts-empty">No live points breakdown yet.</div>';
  const multHtml=(mult>1)?'<div class="ml-ppts-mult"><span>'+(mult===3?'Triple Captain (×3)':'Captain (×2)')+'</span><span>'+mlFmtNum(sumTotal*mult)+'</span></div>':'';
- const dlg=mlEnsureDlg('mlPlayerPtsDlg');
  dlg.className='ml-dialog ml-ppts-dlg';
  dlg.innerHTML='<div class="ml-ppts-head"><div class="ml-ppts-hinfo"><div class="ml-ppts-title">'+esc((p.name||'Player')+armLbl)+'</div>'+(subParts.length?'<div class="ml-ppts-sub">'+esc(subParts.join(' · '))+'</div>':'')+'</div><button type="button" class="ml-ppts-close" aria-label="Close" onclick="this.closest(\'dialog\').close()">×</button></div>'+
   '<div class="ml-ppts-body">'+rowsHtml+'<div class="ml-ppts-total"><span>Total</span><span>'+mlFmtNum(sumTotal)+'</span></div>'+multHtml+'</div>';
@@ -3489,7 +3725,7 @@ function mlWorkspaceHtml(){
  const navTabsHtml=mlb
   ?('<div class="ml-ws-nav-tabs" role="tablist" aria-label="Workspace views">'+
    [
-    ['opponent','Head-to-Head',''],
+    ['opponent','<span class="ml-desk-only">Head-to-Head</span><span class="ml-mob-only">League</span>',''],
     ['stats','Stats',''],
     ['inplay','<span class="ml-rtab-live-dot" aria-hidden="true"></span>Live',''],
     ['race','Title Race','ml-rtab-race']
@@ -3567,18 +3803,21 @@ function mlWorkspaceHtml(){
  const q=ML.wsFilter.trim().toLowerCase();
  const stFiltered=(ws?.standings||[]).filter(r=>!q||String(r.team||'').toLowerCase().includes(q)||String(r.manager||'').toLowerCase().includes(q));
  const stRows=mlac?mlSortedStandings(stFiltered):stFiltered;
- const stSortTh=(key,label,isNum=false)=>{
+ const stSortTh=(key,label,isNum=false,extraCls='')=>{
   const on=ML.stSortKey===key;
   const ind=on?(ML.stSortDir==='desc'?'▼':'▲'):'⇅';
-  return '<th'+(isNum?' class="num"':'')+'><button type="button" class="ml-st-sort-btn'+(on?' is-on':'')+'" onclick="mlSortStandings(\''+key+'\')" title="Sort by '+esc(label)+'"><span>'+label+'</span><span class="ml-st-sort-ind" aria-hidden="true">'+ind+'</span></button></th>';
+  const plainLbl=String(label||'').replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim();
+  const clsStr=[isNum?'num':'',extraCls].filter(Boolean).join(' ');
+  return '<th'+(clsStr?' class="'+clsStr+'"':'')+'><button type="button" class="ml-st-sort-btn'+(on?' is-on':'')+'" onclick="mlSortStandings(\''+key+'\')" title="Sort by '+esc(plainLbl)+'"><span>'+label+'</span><span class="ml-st-sort-ind" aria-hidden="true">'+ind+'</span></button></th>';
  };
  const stCols=mlac
-  ?('<colgroup>'+(mlxy?'<col style="width:7%"><col style="width:34%"><col style="width:15%"><col style="width:16%"><col style="width:14%"><col style="width:14%">':'<col style="width:8%"><col style="width:37%"><col style="width:13%"><col style="width:14%"><col style="width:14%"><col style="width:14%">')+'</colgroup><thead><tr>'+
+  ?('<colgroup>'+(mlxy?'<col class="ml-col-rk"><col class="ml-col-tm"><col class="ml-col-ip"><col class="ml-col-ts"><col class="ml-col-gw"><col class="ml-col-mo ml-mob-col"><col class="ml-col-tot">':'<col style="width:8%"><col style="width:37%"><col style="width:13%"><col style="width:14%"><col style="width:14%"><col style="width:14%">')+'</colgroup><thead><tr>'+
     stSortTh('rank','#',false)+
     stSortTh('team','Team',false)+
-    stSortTh('in_play','In Play',true)+
-    stSortTh('to_start','To Start',true)+
-    stSortTh('gw','GW'+esc(activeGw),true)+
+    stSortTh('in_play',mlxy?'In<span class="ml-desk-only"> </span><br class="ml-mob-only">Play':'In Play',true)+
+    stSortTh('to_start',mlxy?'To<span class="ml-desk-only"> </span><br class="ml-mob-only">Start':'To Start',true)+
+    stSortTh('gw',mlxy?'GW<span class="ml-desk-only">'+esc(activeGw)+'</span><span class="ml-mob-only"><br>Net</span>':('GW'+esc(activeGw)),true)+
+    (mlxy?stSortTh('month','Month<br>Total',true,'ml-mob-col'):'')+
     stSortTh('total','Total',true)+
    '</tr></thead>')
   :mlb
@@ -3592,21 +3831,33 @@ function mlWorkspaceHtml(){
   const cls=(isSelf?'is-self ':'')+(isAct?'is-active':'');
   const denom=mlPlayersLeftDenom(r.chip);
   if(mlac){
+   const rTm=ws?.teams?.[String(r.id)]||null;
+   const capId=r.captain_id??rTm?.captain_id??null;
+   const capState=r.captain_live_state??rTm?.captain_live_state??null;
    const chipBadge=r.chip?mlChipBadgeHtml(r.chip,r.id,ws?.gw||ML.wsGw,true):'';
    const openIc=mlxy?ML_OPEN_ICON:'';
-   const inPlayCell=r.in_play!=null?'<button type="button" class="ml-st-num-btn is-live" onclick="event.stopPropagation();mlOpenPlayersInPlayModal('+r.id+')" title="View players in play"><span>'+r.in_play+'</span>'+openIc+'</button>':'—';
-   const toStartCell=r.to_start!=null?'<button type="button" class="ml-st-num-btn" onclick="event.stopPropagation();mlOpenPlayersLeftModal('+r.id+')" title="View players to start"><span>'+r.to_start+'</span>'+openIc+'</button>':'—';
+   const capInPlayPill=(mlxy&&(capState==='playing'||capState==='played'))?'<span class="ml-mob-only ml-mob-c-pill" title="Captain in play or played">C</span>':'';
+   const capPendingPill=(mlxy&&capState==='pending')?'<span class="ml-mob-only ml-mob-c-pill" title="Captain yet to start">C</span>':'';
+   const inPlayCell=r.in_play!=null?'<button type="button" class="ml-st-num-btn is-live" onclick="event.stopPropagation();mlOpenPlayersInPlayModal('+r.id+')" title="View players in play">'+capInPlayPill+'<span>'+r.in_play+'</span>'+openIc+'</button>':'—';
+   const toStartCell=r.to_start!=null?'<button type="button" class="ml-st-num-btn" onclick="event.stopPropagation();mlOpenPlayersLeftModal('+r.id+')" title="View players to start">'+capPendingPill+'<span>'+r.to_start+'</span>'+openIc+'</button>':'—';
    const gwPts=r.gw_net??r.event_total;
    const wsSafe=ws?.safety_score??ws?.my_team?.safety_score??null;
    const safeMargin=r.safety_margin!=null?Number(r.safety_margin):((gwPts!=null&&wsSafe!=null)?(Number(gwPts)-Number(wsSafe)):null);
    const safeCls=safeMargin==null?'':(safeMargin>=0?'is-pos':'is-neg');
    const safeHtml=safeMargin!=null?('<span class="ml-st-safe '+safeCls+'">('+mlSigned(safeMargin)+')</span>'):'';
+   const curRk=r.rank!=null?Number(r.rank):null,prevRk=r.last_rank!=null?Number(r.last_rank):null;
+   const mvHtml=mlxy?((curRk!=null&&prevRk!=null&&prevRk>0&&curRk<prevRk)?'<span class="ml-mob-only ml-mob-mv is-up" aria-label="Up">▲</span>':(curRk!=null&&prevRk!=null&&prevRk>0&&curRk>prevRk)?'<span class="ml-mob-only ml-mob-mv is-down" aria-label="Down">▼</span>':'<span class="ml-mob-only ml-mob-mv is-flat" aria-label="Same">—</span>'):'';
+   const capCell=(r.captain_name&&r.captain_name!=='—')
+    ?(capId?'<button type="button" class="ml-st-cap ml-st-cap-btn" onclick="event.stopPropagation();mlOpenPlayerBreakdown('+Number(capId)+','+Number(r.id)+')" title="'+esc(r.captain_name)+' — click for point breakdown"><span class="ml-cap-dot ml-desk-only">C</span><span class="ml-st-cap-nm">'+esc(r.captain_name)+'</span></button>':'<span class="ml-st-cap"><span class="ml-cap-dot ml-desk-only">C</span><span class="ml-st-cap-nm">'+esc(r.captain_name)+'</span></span>')
+    :'';
+   const moVal=r.month_total??rTm?.month_total??null;
    return '<tr class="'+cls.trim()+'" onclick="mlSelectOpponent('+r.id+')">'+
-    '<td class="ml-st-rank"><b>'+mlFmtNum(r.rank)+'.</b></td>'+
-    '<td class="ml-st-team"><div class="ml-st-line1"><span class="ml-st-tname" title="'+esc(r.team)+'">'+esc(r.team)+'</span>'+chipBadge+'</div><div class="ml-st-subline"><button type="button" class="ml-st-mgr-btn" onclick="event.stopPropagation();mlOpenManagerPopup('+r.id+')" title="'+esc(r.manager)+'">'+esc(r.manager)+'</button>'+(r.captain_name&&r.captain_name!=='—'?'<span class="ml-st-cap"><span class="ml-cap-dot">C</span>'+esc(r.captain_name)+'</span>':'')+'</div></td>'+
+    '<td class="ml-st-rank"><b>'+mlFmtNum(r.rank)+(mlxy?'<span class="ml-desk-only">.</span>':'.')+'</b>'+mvHtml+'</td>'+
+    '<td class="ml-st-team"><div class="ml-st-line1"><span class="ml-st-tname" title="'+esc(r.team)+'">'+esc(r.team)+'</span>'+(mlxy?'<button type="button" class="ml-st-mgr-btn ml-mob-only ml-mob-mgr-inl" onclick="event.stopPropagation();mlOpenManagerPopup('+r.id+')" title="'+esc(r.manager)+'">('+esc(r.manager)+')</button><span class="ml-desk-only">'+chipBadge+'</span>':chipBadge)+'</div><div class="ml-st-subline"><button type="button" class="ml-st-mgr-btn'+(mlxy?' ml-desk-only':'')+'" onclick="event.stopPropagation();mlOpenManagerPopup('+r.id+')" title="'+esc(r.manager)+'">'+esc(r.manager)+'</button>'+capCell+(mlxy&&chipBadge?('<span class="ml-mob-only ml-mob-chip-inl">'+chipBadge+'</span>'):'')+'</div></td>'+
     '<td class="num">'+inPlayCell+'</td>'+
     '<td class="num">'+toStartCell+'</td>'+
-    '<td class="num ml-st-gwcell"><span class="ml-st-gwval">'+mlFmtNum(gwPts)+'</span>'+safeHtml+'</td>'+
+    '<td class="num ml-st-gwcell"><span class="ml-st-gwval">'+mlFmtNum(gwPts)+'</span>'+(mlxy?'<span class="ml-desk-only">'+safeHtml+'</span>':safeHtml)+'</td>'+
+    (mlxy?'<td class="num ml-mob-col ml-st-mocell">'+(moVal!=null?mlFmtNum(moVal):'—')+'</td>':'')+
     '<td class="num ml-st-totcell"><b>'+mlFmtNum(r.total)+'</b></td>'+
    '</tr>';
   }
@@ -3722,18 +3973,34 @@ function mlWorkspaceHtml(){
 
  const railCol='<div class="ml-col-rail">'+feedHtml+'</div>';
  if(mlxy){
-  const myTeamCard='<div class="ml-mlb-col"><div class="ml-card"><div class="ml-cardhead"><span class="ml-cardhead-title">'+esc(my?.team||'My Team')+(my?.manager?'<span class="ml-mlb-card-sub">· '+esc(my.manager)+'</span>':'')+'</span><button type="button" class="ml-toggle" aria-pressed="'+(ML.pitchSelf?'true':'false')+'" onclick="ML.pitchSelf=!ML.pitchSelf;mlDraw()"><span>Pitch View</span><span class="ml-switch" aria-hidden="true"></span></button></div>'+
+  const mobTeamMeta=tm=>{
+   if(!tm)return '';
+   const denom=mlPlayersLeftDenom(tm.chip);
+   const toStartN=Number(tm.to_start??0);
+   const chipHtml=tm.chip?mlChipBadgeHtml(tm.chip,tm.id,activeGw,true):'';
+   const trTxt=tm.chip&&(tm.chip.startsWith('WC')||tm.chip.startsWith('FH'))?tm.chip.slice(0,2):(tm.transfers_count>0?(tm.transfers_count+(tm.hits?(' (-'+tm.hits+')'):'')):'0');
+   return '<div class="ml-mob-only ml-mob-tmeta">'+
+    '<button type="button" class="ml-mob-tm-btn is-mgr" onclick="mlOpenManagerPopup('+tm.id+')">'+esc(tm.manager||'Manager')+'</button>'+
+    '<span class="ml-mob-tm-pill">GW <b>'+mlFmtNum(tm.gw_net)+'</b></span>'+
+    '<span class="ml-mob-tm-pill">Tot <b>'+mlFmtNum(tm.total_points)+'</b></span>'+
+    '<button type="button" class="ml-mob-tm-btn" onclick="mlOpenRankHistoryModal('+tm.id+')">OR <b>'+mlFmtCompact(tm.live_rank)+'</b></button>'+
+    '<button type="button" class="ml-mob-tm-btn" onclick="mlOpenTransfersModal('+tm.id+')">TR <b>'+esc(trTxt)+'</b></button>'+
+    '<button type="button" class="ml-mob-tm-btn" onclick="mlOpenPlayersLeftModal('+tm.id+')">Left <b>'+toStartN+'/'+denom+'</b></button>'+
+    chipHtml+
+   '</div>';
+  };
+  const myTeamCard='<div class="ml-mlb-col"><div class="ml-card"><div class="ml-cardhead"><span class="ml-cardhead-title">'+esc(my?.team||'My Team')+(my?.manager?'<span class="ml-mlb-card-sub">· '+esc(my.manager)+'</span>':'')+'</span><button type="button" class="ml-toggle" aria-pressed="'+(ML.pitchSelf?'true':'false')+'" onclick="ML.pitchSelf=!ML.pitchSelf;mlDraw()"><span>Pitch View</span><span class="ml-switch" aria-hidden="true"></span></button></div>'+mobTeamMeta(my)+
    '<div class="'+(ML.pitchSelf?'ml-pitch-scroll':'ml-roster-scroll')+'">'+myBodyRaw+'</div>'+
   '</div></div>';
   let oppTeamCard='';
   if(ML.rightTab==='opponent'){
    if(!ML.opponentId){
-    oppTeamCard='<div class="ml-mlb-col"><div class="ml-card"><div class="ml-cardhead"><span class="ml-cardhead-title">Select Rival</span><button type="button" class="ml-toggle" aria-pressed="'+(ML.pitchOpp?'true':'false')+'" onclick="ML.pitchOpp=!ML.pitchOpp;mlDraw()"><span>Pitch View</span><span class="ml-switch" aria-hidden="true"></span></button></div><div class="ml-empty-opp">Click on a team from the League Table or choose from the Team selector above to compare head-to-head.</div></div></div>';
+    oppTeamCard='<div class="ml-mlb-col"><div class="ml-card"><div class="ml-cardhead"><span class="ml-cardhead-title">Select Rival</span><button type="button" class="ml-toggle" aria-pressed="'+(ML.pitchOpp?'true':'false')+'" onclick="ML.pitchOpp=!ML.pitchOpp;mlDraw()"><span>Pitch View</span><span class="ml-switch" aria-hidden="true"></span></button></div><div class="ml-empty-opp">Click on a team from the League Table or choose from the Team selector above to inspect their squad.</div></div></div>';
    }else if(ML.opponentLoading&&!opp){
     oppTeamCard='<div class="ml-mlb-col"><div class="ml-card"><div class="ml-cardhead"><span class="ml-cardhead-title">Loading team…</span></div><div class="ml-empty-opp">Fetching selected manager squad and stats…</div></div></div>';
    }else{
     const oppBodyXy=ML.pitchOpp?mlPitchViewHtml(opp):mlRosterTableHtml(opp?.players,mlac,mlat,opp);
-    oppTeamCard='<div class="ml-mlb-col"><div class="ml-card"><div class="ml-cardhead"><span class="ml-cardhead-title">'+esc(opp?.team||'Selected Team')+(opp?.manager?'<span class="ml-mlb-card-sub">· '+esc(opp.manager)+'</span>':'')+'</span><button type="button" class="ml-toggle" aria-pressed="'+(ML.pitchOpp?'true':'false')+'" onclick="ML.pitchOpp=!ML.pitchOpp;mlDraw()"><span>Pitch View</span><span class="ml-switch" aria-hidden="true"></span></button></div>'+
+    oppTeamCard='<div class="ml-mlb-col"><div class="ml-card"><div class="ml-cardhead"><span class="ml-cardhead-title">'+esc(opp?.team||'Selected Team')+(opp?.manager?'<span class="ml-mlb-card-sub">· '+esc(opp.manager)+'</span>':'')+'</span><button type="button" class="ml-toggle" aria-pressed="'+(ML.pitchOpp?'true':'false')+'" onclick="ML.pitchOpp=!ML.pitchOpp;mlDraw()"><span>Pitch View</span><span class="ml-switch" aria-hidden="true"></span></button></div>'+mobTeamMeta(opp)+
      '<div class="'+(ML.pitchOpp?'ml-pitch-scroll':'ml-roster-scroll')+'">'+oppBodyXy+'</div>'+
     '</div></div>';
    }
