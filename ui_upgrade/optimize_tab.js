@@ -437,6 +437,9 @@
         + `<progress id="tpProgress" class="tpRunProgress" max="100" value="0" aria-label="Analysis progress"></progress>`
         + `<b id="tpPercent">0%</b></div>`;
     }
+    if (window.VX_UI_FIX_BB && typeof window.vxBbLoadingShell === 'function') {
+      return window.vxBbLoadingShell(mid);
+    }
     return `<div class="card tpRun">`
       + `<div class="tpOrb" aria-hidden="true"><img src="/assets/aistudio/logo_988005b6.png" alt="FPL VORTEX"></div>`
       + `<h2>Loading Optimize Workspace</h2>`
@@ -453,6 +456,9 @@
 
   window.tp90Landing = function () {
     const mid = optHomeManagerId();
+    if (window.VX_UI_FIX_BB && typeof window.vxBbLoadingShell === 'function') {
+      return window.vxBbLoadingShell(mid);
+    }
     return `<div class="tp-init-shell"><div class="card tpRun"><div class="tpOrb" aria-hidden="true"><img src="/assets/aistudio/logo_988005b6.png" alt="FPL VORTEX"></div><h2>Loading Optimize Workspace</h2><p class="tiny">${mid ? `USING HOME MANAGER ID #${optEsc(mid)} · ` : ''}LOADING SOCCER PITCH &amp; 10-GW DATA…</p></div></div>`;
   };
 
@@ -564,6 +570,7 @@
 
   function tpListView(s) {
     const wi = state.teamPlanner?.wi || 0;
+    const isBb = !!window.VX_UI_FIX_BB;
     const renderRow = (p, isBench, idx) => {
       const w = (p.weeks || [])[wi] || {};
       const xp = mpNum(w.xpts);
@@ -572,16 +579,25 @@
       const fv = f ? vortexMetricRound(f.fdr, 1) : null;
       const fx = fs.length ? `${f.opp_short} (${f.home ? 'H' : 'A'})` : 'BGW';
       const arm = +p.id === +s.captain_id ? 'C' : (+p.id === +s.vice_id ? 'V' : '');
+      const xmNum = p.xmins != null && Number.isFinite(Number(p.xmins))
+        ? Math.min(99, Math.max(0, Math.round(Number(p.xmins))))
+        : null;
+      const xmCell = isBb
+        ? `<td class="num tp-sq-xm">${xmNum === null ? '—' : xmNum}</td>`
+        : `<td class="num">${p.xmins ?? '—'}'</td>`;
       return `<tr class="${isBench ? 'is-bench' : ''}">`
         + `<td><span class="tp-pos-tag">${isBench ? (idx === 0 ? 'GKP' : 'B' + idx) : optEsc(p.position)}</span></td>`
         + `<td><button type="button" class="tp-proj-player" onclick="mpProfile(${p.id},'optimization')">${imgTag(p, 'tp-mini-pic')}<span class="tp-proj-meta"><b>${optStatusIcon(p)}${optEsc(p.name)}${arm ? ` <span class="tp-arm-inline">${arm}</span>` : ''}</b><small>${badgeTag(p)}${optEsc(p.team_short)} · ${money(p.price_tenths)}</small></span></button></td>`
         + `<td><span class="tp-fdrchip vortex-fdr ${fv === null ? 'vfdrUnknown' : fdrClassVal(fv)}">${optEsc(fx)}</span></td>`
-        + `<td class="num">${p.xmins ?? '—'}'</td>`
+        + xmCell
         + `<td class="num"><b>${xp === null ? '—' : xp.toFixed(1)}</b></td>`
         + `<td class="num"><button type="button" class="tp-btn-xs" onclick="tpChooseOut(${p.id})">Swap</button></td>`
         + `</tr>`;
     };
-    return `<div class="tp-list-view tpTableWrap"><table class="tpTable tp-squad-tbl"><thead><tr><th>Slot</th><th>Player</th><th>Fixture</th><th class="num">xM</th><th class="num">xPts</th><th class="num">Act</th></tr></thead><tbody>`
+    const colGroup = isBb
+      ? `<colgroup><col class="tp-sq-col-slot"><col class="tp-sq-col-player"><col class="tp-sq-col-fix"><col class="tp-sq-col-xm"><col class="tp-sq-col-xp"><col class="tp-sq-col-act"></colgroup>`
+      : '';
+    return `<div class="tp-list-view tpTableWrap${isBb ? ' tp-bb-list' : ''}"><table class="tpTable tp-squad-tbl">${colGroup}<thead><tr><th>Slot</th><th>Player</th><th>Fixture</th><th class="num">xM</th><th class="num">xPts</th><th class="num">Act</th></tr></thead><tbody>`
       + (s.starters || []).map(p => renderRow(p, false, -1)).join('')
       + `<tr class="tp-bench-divider"><td colspan="6">SUBSTITUTES</td></tr>`
       + (s.bench || []).map((p, i) => renderRow(p, true, i)).join('')
@@ -2033,7 +2049,9 @@
   function renderPlannerTab() {
     const t = state.teamPlanner;
     const o = optState();
-    const sub = state.tpSubTab === 'prices' || state.tpSubTab === 'risk' ? state.tpSubTab : 'transfers';
+    const isBb = !!(window.VX_UI_FIX_BB && typeof window.vxBbRenderAdvisor === 'function');
+    const validSubs = isBb ? ['advisor', 'transfers', 'prices', 'risk'] : ['transfers', 'prices', 'risk'];
+    const sub = validSubs.includes(state.tpSubTab) ? state.tpSubTab : (isBb ? 'advisor' : 'transfers');
     state.tpSubTab = sub;
     const busy = !!state.tpRun;
     const entries = buildDraftMatrixEntries();
@@ -2096,18 +2114,23 @@
       + (busy ? `<div class="tp-inline-prog"><progress id="tpProgress" class="tpRunProgress" max="100" value="0"></progress><div class="tp-inline-prog-meta"><span id="tpStage">OPTIMIZING 10-GW ROUTES…</span><b id="tpPercent">0%</b></div></div>` : '')
       + `</div>`;
 
+    const subTabList = isBb
+      ? [['advisor', 'ADVISOR'], ['transfers', 'TRANSFERS'], ['prices', 'PRICES'], ['risk', 'RISK']]
+      : [['transfers', 'TRANSFERS'], ['prices', 'PRICES'], ['risk', 'RISK']];
     const subTabs = `<div class="tp-lower-head">`
       + `<div class="tp-lower-tabs" role="tablist">`
-      + [['transfers', 'TRANSFERS'], ['prices', 'PRICES'], ['risk', 'RISK']].map(([k, l]) =>
+      + subTabList.map(([k, l]) =>
           `<button type="button" role="tab" aria-selected="${sub === k}" class="${sub === k ? 'active' : ''}" onclick="tpSetSubTab('${k}')">${l}</button>`
         ).join('')
       + `</div>`
       + `<button type="button" class="tp-expand-btn" onclick="state.tpOpt.expandLower=!state.tpOpt.expandLower;renderPlanner()" title="${o.expandLower ? 'RESTORE SPLIT HEIGHT' : 'EXPAND DETAILS'}" aria-label="Toggle expand panel">⤢</button>`
       + `</div>`;
 
-    const subBody = sub === 'transfers'
-      ? renderTransfersSubtab(activeEntry)
-      : (sub === 'prices' ? renderPricesSubtab(activeEntry) : renderRiskSubtab(activeEntry));
+    const subBody = sub === 'advisor' && isBb
+      ? window.vxBbRenderAdvisor(activeEntry)
+      : (sub === 'transfers'
+        ? renderTransfersSubtab(activeEntry)
+        : (sub === 'prices' ? renderPricesSubtab(activeEntry) : renderRiskSubtab(activeEntry)));
 
     const lowerCard = `<div class="tp-card tp-lower-card ${o.expandLower ? 'is-expanded' : ''}">`
       + subTabs
@@ -2431,6 +2454,8 @@
       ensureTeamMatrix().then(() => renderPlanner()).catch(() => {});
     }
 
+    const isBb = !!(window.VX_UI_FIX_BB && typeof window.vxBbRenderSolverChips === 'function');
+    const chipCount = activeChipCount();
     let constraintBody = '';
     if (sub === 'exclusions') {
       constraintBody = `<div class="tp-solver-subbody"><input id="tpBanSearch" class="input" placeholder="Search player to exclude from solve…" value="${optEsc(cfg.banQ || '')}" oninput="state.tpSolverCfg.banQ=this.value;clearTimeout(window._tpBanTimer);window._tpBanTimer=setTimeout(()=>renderPlanner(),90)">`
@@ -2442,6 +2467,8 @@
       constraintBody = `<div class="tp-solver-subbody"><p class="tiny">Flag squad players the solver must transfer out (${sells.size} flagged).</p><div class="tp-lock-grid">${sq.map(p => `<button type="button" class="tp-lock-pill is-sell ${sells.has(+p.id) ? 'active' : ''}" onclick="tpOptToggleForceSell(${p.id})">${imgTag(p, 'tp-micro-pic')}<span>${optStatusIcon(p)}${optEsc(p.name)}</span></button>`).join('')}</div></div>`;
     } else if (sub === 'avoid_team') {
       constraintBody = `<div class="tp-solver-subbody"><p class="tiny">Block incoming targets from selected clubs (${avoidTeams.size} avoided).</p><div class="tp-team-pill-grid">${matrixTeams.map(tm => `<button type="button" class="tp-team-pill ${avoidTeams.has(+tm.id) ? 'active' : ''}" onclick="tpOptToggleAvoidTeam(${tm.id})">${teamBadge(tm)}<span>${optEsc(tm.short_name)}</span></button>`).join('') || '<span class="tiny">Loading clubs…</span>'}</div></div>`;
+    } else if (isBb && sub === 'chips') {
+      constraintBody = window.vxBbRenderSolverChips(gws, sq);
     } else {
       const fmRows = (cfg.forced_moves || []).map((fm, idx) => {
         const op = tpPlayerById(fm.out_id) || { id: fm.out_id, name: fm.out_name };
@@ -2459,11 +2486,14 @@
 
     const totalConstraints = locks.size + bans.size + sells.size + avoidTeams.size + (cfg.forced_moves || []).length;
     const compareHtml = renderComparePlansGraphic();
+    const solverTabsArr = isBb
+      ? [['exclusions', `Exclusions (${bans.size})`], ['hold', `Hold (${locks.size})`], ['sell', `Sell (${sells.size})`], ['avoid_team', `Avoid Team (${avoidTeams.size})`], ['chips', `Chips${chipCount ? ` (${chipCount})` : (o.autoChips ? ' (Auto)' : '')}`], ['more', `More (${(cfg.forced_moves || []).length})`]]
+      : [['exclusions', `Exclusions (${bans.size})`], ['hold', `Hold (${locks.size})`], ['sell', `Sell (${sells.size})`], ['avoid_team', `Avoid Team (${avoidTeams.size})`], ['more', `More (${(cfg.forced_moves || []).length})`]];
 
     return `<div class="tp-card tp-panel-full"><div class="tp-solver-pane">`
       + `<div class="tp-solver-head">`
       + `<div class="tp-solver-status"><span class="tp-status-dot ${busy ? 'is-busy' : ''}"></span><div><small>Transfer status</small><strong>${busy ? 'Solving 10-GW tree…' : 'Ready · Legal 15-man squad'}</strong></div></div>`
-      + `<div class="tp-solver-head-right"><span class="tp-power-pill">${cfg.solver_mode === 'vortex' ? 'Strict Roll' : 'Stochastic EV'} · 10-GW</span><button type="button" class="btn ${o.solverSettingsOpen ? 'primary' : ''}" onclick="state.tpOpt.solverSettingsOpen=!state.tpOpt.solverSettingsOpen;renderPlanner()">${o.solverSettingsOpen ? 'Hide settings' : 'Show settings'}</button></div>`
+      + `<div class="tp-solver-head-right">${isBb ? `<button type="button" class="tp-solver-chips-btn" onclick="state.tpOpt.solverTab='chips';renderPlanner()">Chips${chipCount ? ` (${chipCount})` : (o.autoChips ? ' · Auto' : '')}</button>` : ''}<span class="tp-power-pill">${cfg.solver_mode === 'vortex' ? 'Strict Roll' : 'Stochastic EV'} · 10-GW</span><button type="button" class="btn ${o.solverSettingsOpen ? 'primary' : ''}" onclick="state.tpOpt.solverSettingsOpen=!state.tpOpt.solverSettingsOpen;renderPlanner()">${o.solverSettingsOpen ? 'Hide settings' : 'Show settings'}</button></div>`
       + `</div>`
       + `<div class="tp-solver-grid">`
       + `<label class="tp-field"><span>Transfer depth</span><select class="input" onchange="state.tpSolverCfg.transfer_depth=+this.value;state.tpSolverCfg.horizon=Math.max(+this.value,+(state.tpSolverCfg.horizon||10));renderPlanner()">${[3, 5, 6, 8, 10].map(d => `<option value="${d}" ${+cfg.transfer_depth === d ? 'selected' : ''}>${d} Gameweeks</option>`).join('')}</select></label>`
@@ -2474,7 +2504,7 @@
       + `<label class="tp-field"><span>Chip</span><select class="input" onchange="const val=this.value;if(val==='none'){state.tpOpt.autoChips=false;tpOptClearChips()}else if(val==='auto'){state.tpOpt.autoChips=true;state.tpOpt.chipPlan={};saveChipPlan();renderPlanner()}else{state.tpOpt.autoChips=false;const [c,g]=val.split(':');tpOptSetChip(c,g)}"><option value="none" ${chipSelVal === 'none' ? 'selected' : ''}>No Chip</option><option value="auto" ${chipSelVal === 'auto' ? 'selected' : ''}>Compare chip schedules</option>${['WC', 'FH', 'BB', 'TC'].map(c => gws.slice(0, 10).map(w => `<option value="${c}:${w.gw}" ${chipSelVal === `${c}:${w.gw}` ? 'selected' : ''}>${c} · GW${w.gw}</option>`).join('')).join('')}</select></label>`
       + `</div>`
       + (o.solverSettingsOpen ? `<div class="tp-solver-adv"><label class="tp-field"><span>Optimizer Engine</span><select class="input" onchange="state.tpSolverCfg.solver_mode=this.value;renderPlanner()"><option value="ev" ${cfg.solver_mode !== 'vortex' ? 'selected' : ''}>Stochastic EV (Plan 1–3)</option><option value="vortex" ${cfg.solver_mode === 'vortex' ? 'selected' : ''}>VORTEX Strict Roll Sensitivity</option></select></label><label class="tp-field"><span>Legacy Adjustments</span><select class="input" onchange="state.tpSolverCfg.use_calibration=(this.value==='1')"><option value="1" ${cfg.use_calibration === true ? 'selected' : ''}>Legacy inputs only</option><option value="0" ${cfg.use_calibration === false ? 'selected' : ''}>Published xPts</option></select></label><label class="tp-field"><span>Disruption Prob</span><select class="input" onchange="state.tpSolverCfg.disruption_prob=+this.value">${[[0.0, '0% Deterministic'], [0.08, '8% Low'], [0.15, '15% Standard'], [0.25, '25% High'], [0.35, '35% Volatile']].map(([v, l]) => `<option value="${v}" ${Math.abs((+(cfg.disruption_prob ?? 0.15)) - v) < 0.01 ? 'selected' : ''}>${l}</option>`).join('')}</select></label><label class="tp-field"><span>FT Value</span><select class="input" onchange="state.tpSolverCfg.ft_value=+this.value">${[[1.0, '1.0x Aggressive'], [1.4, '1.4x Active'], [1.75, '1.75x Balanced'], [2.2, '2.2x Patient'], [2.6, '2.6x Hold']].map(([v, l]) => `<option value="${v}" ${Math.abs((+(cfg.ft_value ?? 1.75)) - v) < 0.05 ? 'selected' : ''}>${l}</option>`).join('')}</select></label><label class="tp-field"><span>ITB Value (£1m)</span><select class="input" onchange="state.tpSolverCfg.bank_value=+this.value">${[[0.0, '0.00 (None)'], [0.10, '0.10 (Std)'], [0.20, '0.20 (Flex)'], [0.35, '0.35 (Dry Powder)']].map(([v, l]) => `<option value="${v}" ${Math.abs((+(cfg.bank_value ?? 0.10)) - v) < 0.01 ? 'selected' : ''}>${l}</option>`).join('')}</select></label><label class="tp-field"><span>Horizon</span><select class="input" onchange="state.tpSolverCfg.horizon=+this.value">${[6, 8, 10].map(h => `<option value="${h}" ${+cfg.horizon === h ? 'selected' : ''}>${h} GWs</option>`).join('')}</select></label><label class="tp-field"><span>Decay (γ)</span><select class="input" onchange="state.tpSolverCfg.gamma=+this.value">${[0.85, 0.90, 0.95, 1.00].map(g => `<option value="${g}" ${Math.abs(+cfg.gamma - g) < 0.01 ? 'selected' : ''}>${g.toFixed(2)}</option>`).join('')}</select></label><label class="tp-field"><span>Min xMins</span><select class="input" onchange="state.tpSolverCfg.min_xmins=+this.value">${[0, 30, 45, 55, 65, 75].map(m => `<option value="${m}" ${+cfg.min_xmins === m ? 'selected' : ''}>${m}m+</option>`).join('')}</select></label></div>` : '')
-      + `<div class="tp-subtabs-inline tp-solver-tabs">${[['exclusions', `Exclusions (${bans.size})`], ['hold', `Hold (${locks.size})`], ['sell', `Sell (${sells.size})`], ['avoid_team', `Avoid Team (${avoidTeams.size})`], ['more', `More (${(cfg.forced_moves || []).length})`]].map(([k, l]) => `<button type="button" class="${sub === k ? 'active' : ''}" onclick="state.tpOpt.solverTab='${k}';renderPlanner()">${l}</button>`).join('')}</div>`
+      + `<div class="tp-subtabs-inline tp-solver-tabs">${solverTabsArr.map(([k, l]) => `<button type="button" class="${sub === k ? 'active' : ''}" onclick="state.tpOpt.solverTab='${k}';renderPlanner()">${l}</button>`).join('')}</div>`
       + `<div class="tp-pane-scroll">${constraintBody}</div>`
       + `<div class="tp-solver-footer"><div class="tp-solver-summary">${totalConstraints} constraint${totalConstraints === 1 ? '' : 's'} active${curChipEntries.length ? ` · Chip: ${curChipEntries.map(([c, g]) => `${c} GW${g}`).join(', ')}` : (o.autoChips ? ' · Chip: Auto-Optimal' : '')}</div><button type="button" class="tp90Optimize tp-run-btn" onclick="tpRunCustomSolver()" ${busy ? 'disabled' : ''}>${busy ? 'SOLVING…' : 'RUN SOLVE'}</button></div>`
       + compareHtml
@@ -2651,9 +2681,21 @@
       state.teamPlanner = null;
     }
 
+    const isBb = !!window.VX_UI_FIX_BB;
+    if (isBb && !state.teamPlanner && typeof window.vxBbEnsureInstantPlanner === 'function') {
+      window.vxBbEnsureInstantPlanner();
+    }
+    if (isBb && state.teamPlanner?._bbInstantPreview && !state.tpRun && !state._optAutoBooting && !state.tpWorkspaceLoading && !state.tpError) {
+      optEnsureSquadAndStart();
+    }
     if (!state.teamPlanner) {
       if (!state.tpRun && !state._optAutoBooting && !state.tpError) {
         optEnsureSquadAndStart();
+      }
+      if (isBb && !state.tpRun && typeof window.vxBbLoadingShell === 'function') {
+        host.innerHTML = window.vxBbLoadingShell(homeMid)
+          + (state.tpError ? `<div class="plannerError" role="alert">${optEsc(state.tpError)}</div><button type="button" class="btn primary" onclick="state.tpError='';state._optSyncAttemptedMid='';tp90Start(false)">RETRY</button>` : '');
+        return;
       }
       host.innerHTML = `<div class="tp-init-shell">`
         + (state.tpRun
@@ -2700,7 +2742,7 @@
 
     // Left panel combined top control card (windowed 4-GW selector with arrows, zero horizontal scrollbar)
     const leftTopBox = `<div class="tp-left-topbox">`
-      + `<div class="tp-gw-topbar">`
+      + `<div class="tp-gw-topbar${isBb ? ' is-bb-no-chips' : ''}">`
       + `<div class="tp-gw-navwrap">`
       + prevBtn
       + `<div class="tp-gw-strip" role="tablist" aria-label="10-GW Selector">`
@@ -2717,8 +2759,7 @@
       + `</div>`
       + nextBtn
       + `</div>`
-      + `<div class="tp-gw-sep" aria-hidden="true"></div>`
-      + renderChipsDropdown(rawWeeks)
+      + (isBb ? '' : `<div class="tp-gw-sep" aria-hidden="true"></div>` + renderChipsDropdown(rawWeeks))
       + `</div>`
       + `<div class="tp-metrics-bar">`
       + `<div class="tp-kpis">`

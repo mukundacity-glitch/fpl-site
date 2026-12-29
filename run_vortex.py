@@ -71,10 +71,12 @@ _STATIC_FILES = {
     "/test-100-light.css": (UI_DIR / "test-100-light.css", "text/css; charset=utf-8", "no-cache"),
     "/test-bb-rank.css": (UI_DIR / "test-bb-rank.css", "text/css; charset=utf-8", "no-cache"),
     "/fix-c-prices.css": (UI_DIR / "fix-c-prices.css", "text/css; charset=utf-8", "no-cache"),
+    "/fix-bb-optimize.css": (UI_DIR / "fix-bb-optimize.css", "text/css; charset=utf-8", "no-cache"),
     "/enhancements.js": (UI_DIR / "enhancements.js", "application/javascript; charset=utf-8", "no-cache"),
     "/optimize_tab.js": (UI_DIR / "optimize_tab.js", "application/javascript; charset=utf-8", "no-cache"),
     "/test-bb-rank.js": (UI_DIR / "test-bb-rank.js", "application/javascript; charset=utf-8", "no-cache"),
     "/fix-c-prices.js": (UI_DIR / "fix-c-prices.js", "application/javascript; charset=utf-8", "no-cache"),
+    "/fix-bb-optimize.js": (UI_DIR / "fix-bb-optimize.js", "application/javascript; charset=utf-8", "no-cache"),
     "/manifest.webmanifest": (UI_DIR / "manifest.webmanifest", "application/manifest+json; charset=utf-8", "public, max-age=3600"),
     "/manifest.json": (UI_DIR / "manifest.webmanifest", "application/manifest+json; charset=utf-8", "public, max-age=3600"),
     "/sw.js": (UI_DIR / "sw.js", "application/javascript; charset=utf-8", "no-cache"),
@@ -144,10 +146,13 @@ _HEAD_INJECT = (
     + f'<script>window.VX_UI_TEST_BB={"true" if getattr(vortex_web, "UI_TEST_BB_ENABLED", False) else "false"};</script>'
     + ('<link rel="stylesheet" href="/fix-c-prices.css?v=1">' if getattr(vortex_web, "UI_FIX_C_ENABLED", False) else '')
     + f'<script>window.VX_UI_FIX_C={"true" if getattr(vortex_web, "UI_FIX_C_ENABLED", False) else "false"};</script>'
+    + ('<link rel="stylesheet" href="/fix-bb-optimize.css?v=1">' if getattr(vortex_web, "UI_FIX_BB_ENABLED", False) else '')
+    + f'<script>window.VX_UI_FIX_BB={"true" if getattr(vortex_web, "UI_FIX_BB_ENABLED", False) else "false"};</script>'
     + '<script src="/enhancements.js?v=40" defer></script>'
     '<script src="/optimize_tab.js?v=11" defer></script>'
     + ('<script src="/test-bb-rank.js?v=1" defer></script>' if getattr(vortex_web, "UI_TEST_BB_ENABLED", False) else '')
     + ('<script src="/fix-c-prices.js?v=1" defer></script>' if getattr(vortex_web, "UI_FIX_C_ENABLED", False) else '')
+    + ('<script src="/fix-bb-optimize.js?v=1" defer></script>' if getattr(vortex_web, "UI_FIX_BB_ENABLED", False) else '')
 )
 
 

@@ -99,6 +99,9 @@ UI_TEST_BB_ENABLED = True
 # Fast-revert toggle for "Fix C" (ui_upgrade/fix-c-prices.css + fix-c-prices.js — Prices page only).
 # Set to False ("revert C") to revert Fix C instantly without affecting anything else.
 UI_FIX_C_ENABLED = True
+# Fast-revert toggle for "Fix BB" (ui_upgrade/fix-bb-optimize.css + fix-bb-optimize.js — Optimize tab #planner only).
+# Set to False ("Revert BB") to revert Fix BB instantly without touching any other tab or file behavior.
+UI_FIX_BB_ENABLED = True
 
 def _yt_feed_five(xml, cid):
     """Keep the five newest unique uploads from the configured channel."""
@@ -887,10 +890,13 @@ function insXp(p,n){return horizonXP(p,n)}
         + f'<script>window.VX_UI_TEST_BB={"true" if UI_TEST_BB_ENABLED else "false"};</script>'
         + ('<link rel="stylesheet" href="/fix-c-prices.css?v=1">' if UI_FIX_C_ENABLED else '')
         + f'<script>window.VX_UI_FIX_C={"true" if UI_FIX_C_ENABLED else "false"};</script>'
+        + ('<link rel="stylesheet" href="/fix-bb-optimize.css?v=1">' if UI_FIX_BB_ENABLED else '')
+        + f'<script>window.VX_UI_FIX_BB={"true" if UI_FIX_BB_ENABLED else "false"};</script>'
         + '<script src="/enhancements.js?v=40" defer></script>'
         '<script src="/optimize_tab.js?v=11" defer></script>'
         + ('<script src="/test-bb-rank.js?v=1" defer></script>' if UI_TEST_BB_ENABLED else '')
         + ('<script src="/fix-c-prices.js?v=1" defer></script>' if UI_FIX_C_ENABLED else '')
+        + ('<script src="/fix-bb-optimize.js?v=1" defer></script>' if UI_FIX_BB_ENABLED else '')
     )
     if '</head>' in page and '/design-system.css' not in page:
         page = page.replace('</head>', ui_head + '</head>', 1)
@@ -1147,10 +1153,12 @@ def app(environ, start_response):
             "/test-100-light.css": ("test-100-light.css", "text/css; charset=utf-8", "no-cache"),
             "/test-bb-rank.css": ("test-bb-rank.css", "text/css; charset=utf-8", "no-cache"),
             "/fix-c-prices.css": ("fix-c-prices.css", "text/css; charset=utf-8", "no-cache"),
+            "/fix-bb-optimize.css": ("fix-bb-optimize.css", "text/css; charset=utf-8", "no-cache"),
             "/enhancements.js": ("enhancements.js", "application/javascript; charset=utf-8", "no-cache"),
             "/optimize_tab.js": ("optimize_tab.js", "application/javascript; charset=utf-8", "no-cache"),
             "/test-bb-rank.js": ("test-bb-rank.js", "application/javascript; charset=utf-8", "no-cache"),
             "/fix-c-prices.js": ("fix-c-prices.js", "application/javascript; charset=utf-8", "no-cache"),
+            "/fix-bb-optimize.js": ("fix-bb-optimize.js", "application/javascript; charset=utf-8", "no-cache"),
             "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json; charset=utf-8", "private, max-age=3600"),
             "/manifest.json": ("manifest.webmanifest", "application/manifest+json; charset=utf-8", "private, max-age=3600"),
             "/sw.js": ("sw.js", "application/javascript; charset=utf-8", "no-cache"),
@@ -1274,6 +1282,42 @@ def app(environ, start_response):
                                diagnostics=[diagnostic],
                                data_note=diagnostic["reason"]+" No legacy forecast substituted.")
                 return _response(environ, start_response, 503, json.dumps(payload, allow_nan=False).encode())
+        if UI_FIX_BB_ENABLED and path == "/api/optimize-repo-intel" and method in ("GET", "HEAD"):
+            _root = Path(__file__).resolve().parent
+            _acc_rows = []
+            _acc_file = _root / "data" / "history" / "accuracy.json"
+            if _acc_file.is_file():
+                try:
+                    _acc_rows = json.loads(_acc_file.read_text(encoding="utf-8"))
+                except Exception:
+                    _acc_rows = []
+            _upd_ts = ""
+            _upd_file = _root / "data" / "2026-2027" / "UPDATE_LOG.txt"
+            if _upd_file.is_file():
+                try:
+                    _upd_lines = [ln.strip() for ln in _upd_file.read_text(encoding="utf-8").splitlines() if ln.strip()]
+                    _upd_ts = _upd_lines[0] if _upd_lines else ""
+                except Exception:
+                    _upd_ts = ""
+            _fdr_meta = {}
+            _fdr_file = _root / "data" / "fdr" / "forecasts.json"
+            if _fdr_file.is_file():
+                try:
+                    _fdr_raw = json.loads(_fdr_file.read_text(encoding="utf-8"))
+                    _fdr_meta = {
+                        "as_of_utc": _fdr_raw.get("as_of_utc"),
+                        "execution_mode": _fdr_raw.get("execution_mode"),
+                        "rows_count": len(_fdr_raw.get("rows") or []),
+                        "stale": bool(_fdr_raw.get("stale")),
+                    }
+                except Exception:
+                    _fdr_meta = {}
+            _intel_out = {
+                "accuracy": _acc_rows if isinstance(_acc_rows, list) else [],
+                "repo_updated_utc": _upd_ts,
+                "fdr": _fdr_meta,
+            }
+            return _cached_ok(json.dumps(_intel_out, ensure_ascii=False, separators=(",", ":")).encode())
         # Plan-only season fixture range; reuse the canonical Home matrix builder.
         # The default ten-GW route and every projection/replay path stay unchanged.
         if path == "/api/home-rotation-fdr" and method in ("GET", "HEAD"):
