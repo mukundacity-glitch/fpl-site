@@ -906,7 +906,7 @@ function insXp(p,n){return horizonXP(p,n)}
         + ('<link rel="stylesheet" href="/fix-bb-optimize.css?v=3">' if UI_FIX_BB_ENABLED else '')
         + f'<script>window.VX_UI_FIX_BB={"true" if UI_FIX_BB_ENABLED else "false"};</script>'
         + f'<script>window.VX_UI_GG2={"true" if UI_GG2_ENABLED else "false"};</script>'
-        + ('<link rel="stylesheet" href="/fix-100-share.css?v=1">' if UI_FIX_100_ENABLED else '')
+        + ('<link rel="stylesheet" href="/fix-100-share.css?v=2">' if UI_FIX_100_ENABLED else '')
         + f'<script>window.VX_UI_FIX_100={"true" if UI_FIX_100_ENABLED else "false"};</script>'
         + '<script src="/enhancements.js?v=41" defer></script>'
         '<script src="/optimize_tab.js?v=13" defer></script>'

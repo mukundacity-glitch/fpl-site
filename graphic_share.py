@@ -626,6 +626,7 @@ function attach(){
   for(const node of document.querySelectorAll(selector)){
     if(node.closest('#vxShareDialog,#vxShareStage'))continue;
     if(isFix100()&&node.closest('#pitch'))continue;
+    if(isFix100()&&node.closest('#manualplan')&&!node.matches('#manualplan .mp-pitch'))continue;
     if(node.matches('.vx-scroll,.mp-tablewrap')&&node.parentElement?.closest('.card,.mp-fixturepanel'))continue;
     if(!node.querySelector('table,canvas,svg,.pitchWrap,.mp-field,.pCard,.mp-chart,.vxProfileKpis,.mp-transferbar,.dbRow,.homeVideoGrid,.vxForecastChart,.mp-statrow,.mp-pointsummary,.vxProfileFixtureTable,.mp-proftabs,.vxHomeTable,.lvRow')&&!node.matches('.homeSquad,.homeMatrix,.tpPitch,.mp-pitch'))continue;
     const home=node.matches('#pitch .homeSquad');
@@ -873,6 +874,10 @@ function cloneFix100Home(node){
   const squad=node.matches?.('.homeSquad')?node:pitchRoot?.querySelector('.homeSquad');
   const other=squad?.dataset?.vxDashWeek==='other';
   const liveContainer=other?squad?.querySelector('#vxDashOther'):squad;
+  const pageWrap=document.createElement('section');
+  pageWrap.className='page active';
+  pageWrap.setAttribute('data-vx-orig-id','pitch');
+  pageWrap.style.cssText='display:block;width:100%;padding:0;margin:0;background:transparent';
   const grid=document.createElement('div');
   grid.className='vxFix100HomeGrid';
   const leftCol=document.createElement('div');
@@ -893,21 +898,27 @@ function cloneFix100Home(node){
   if(liveBench)sqWrap.append(unwrapLightClone(lightClone(liveBench,true),'pitch'));
   rightCol.append(sqWrap);
   grid.append(leftCol,rightCol);
-  return grid;
+  pageWrap.append(grid);
+  return pageWrap;
 }
 function cloneFix100Plan(node){
   const planRoot=node.closest('#manualplan')||document.getElementById('manualplan');
-  const wrap=document.createElement('div');
-  wrap.className='vxFix100PlanBody';
+  const pageWrap=document.createElement('section');
+  pageWrap.className='page active';
+  pageWrap.setAttribute('data-vx-orig-id','manualplan');
+  pageWrap.style.cssText='display:block;width:100%;padding:0;margin:0;background:transparent';
+  const body=document.createElement('div');
+  body.className='vxFix100PlanBody';
   const kpis=planRoot?.querySelector('.mp-kpis');
   if(kpis){
-    wrap.append(unwrapLightClone(lightClone(kpis,true),'manualplan'));
+    body.append(unwrapLightClone(lightClone(kpis,true),'manualplan'));
   }
   const pitch=node.matches?.('.mp-pitch')?node:planRoot?.querySelector('.mp-pitch');
   if(pitch){
-    wrap.append(unwrapLightClone(lightClone(pitch,true),'manualplan'));
+    body.append(unwrapLightClone(lightClone(pitch,true),'manualplan'));
   }
-  return wrap;
+  pageWrap.append(body);
+  return pageWrap;
 }
 function makeStage(node,title,mode){
   const stage=document.createElement('div');stage.id='vxShareStage';stage.setAttribute('aria-hidden','true');
@@ -919,7 +930,7 @@ function makeStage(node,title,mode){
   const pitchOnly=homePitchMode||fix100Plan||node.matches('#pitch .homeSquad,#manualplan .mp-pitch,#planner .tpPitch');
   const rectW=Math.ceil(node.getBoundingClientRect().width||innerWidth||1200);
   const compact=!homePitchMode&&!fix100Plan&&pitchOnly&&rectW<560;
-  const pad=(fix100Home||fix100Plan)?22:homePitchMode?14:compact?10:18;
+  const pad=(fix100Home||fix100Plan)?20:homePitchMode?14:compact?10:18;
   const stageBg=(fix100Home||fix100Plan)?'#F4F6FC':(light?'#EEF1FA':'#0B101D');
   const stageFg=light?'#0F1B3D':'#F8FAFC';
   const ruleCol=light?'rgba(15,27,61,0.14)':'rgba(255,255,255,0.12)';
@@ -930,10 +941,10 @@ function makeStage(node,title,mode){
   if(fix100Home){
     stage.className='vxFix100Home';
     stage.setAttribute('data-theme','light');
-    stage.style.cssText='position:absolute;left:-100000px;top:0;width:1180px;box-sizing:border-box;background:#F4F6FC;color:#0F1B3D;padding:20px 22px;overflow:visible;pointer-events:none;border-radius:18px';
+    stage.style.cssText='position:absolute;left:-100000px;top:0;width:1080px;box-sizing:border-box;background:#F4F6FC;color:#0F1B3D;padding:20px;overflow:visible;pointer-events:none;border-radius:18px';
     stage.append(buildFix100Header('SQUAD & MATCHDAY'),cloneFix100Home(node));
     document.body.append(stage);
-    return {stage,light:true,pitchOnly:false,fullPage:false,pad:22,stageBg:'#F4F6FC',homePitchMode:true,fixedW:1180,forceLight:true};
+    return {stage,light:true,pitchOnly:false,fullPage:false,pad:20,stageBg:'#F4F6FC',homePitchMode:true,fixedW:1080,forceLight:true};
   }
   if(fix100Plan){
     stage.className='vxFix100Plan';
@@ -941,10 +952,10 @@ function makeStage(node,title,mode){
     const c=getPlanShareCtx();
     const gw=c?.gw||activeGwNum()||'';
     const heading=gw?('PLAN · GW'+gw):'PLAN';
-    stage.style.cssText='position:absolute;left:-100000px;top:0;width:960px;box-sizing:border-box;background:#F4F6FC;color:#0F1B3D;padding:20px 22px;overflow:visible;pointer-events:none;border-radius:18px';
+    stage.style.cssText='position:absolute;left:-100000px;top:0;width:700px;box-sizing:border-box;background:#F4F6FC;color:#0F1B3D;padding:20px;overflow:visible;pointer-events:none;border-radius:18px';
     stage.append(buildFix100Header(heading),cloneFix100Plan(node));
     document.body.append(stage);
-    return {stage,light:true,pitchOnly:false,fullPage:false,pad:22,stageBg:'#F4F6FC',homePitchMode:false,fixedW:960,forceLight:true};
+    return {stage,light:true,pitchOnly:false,fullPage:false,pad:20,stageBg:'#F4F6FC',homePitchMode:false,fixedW:700,forceLight:true};
   }
   if(homePitchMode){
     stage.className='vxHomePitchOnly';
