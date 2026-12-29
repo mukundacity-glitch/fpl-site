@@ -966,8 +966,8 @@
       const bits = [];
       if (dec.net_points_vs_roll != null) bits.push(`${dec.net_points_vs_roll >= 0 ? '+' : ''}${Number(dec.net_points_vs_roll).toFixed(2)} NET XPTS VS ROLL`);
       if (hmc?.p_beats_roll != null) bits.push(`${Math.round(hmc.p_beats_roll * 100)}% MC WIN RATE`);
-      if (hmc?.p10 != null && hmc?.p90 != null) bits.push(`10-GW RANGE ${Math.round(hmc.p10)}–${Math.round(hmc.p90)}`);
-      heroSub = bits.join(' · ') || 'FULL 10-GW STOCHASTIC EV SOLVE VERIFIED';
+      if (hmc?.p10 != null && hmc?.p90 != null) bits.push(`10-GW RANGE ${Math.round(hmc.p10)}–${Math.round(hmc.p90)}${recPath.horizon_std != null ? ` (±${Number(recPath.horizon_std).toFixed(1)})` : ''}`);
+      heroSub = bits.join(' · ') || '10-GW BOUNDED STOCHASTIC EV SEARCH';
     } else if (bestImmediate) {
       const rollBetter = ft < 5 && ((ft === 0 && bestImmediate.gainXp < 5.0) || (ft >= 1 && bestImmediate.gainXp < 1.3 && (!bestImmediate.outP.status || bestImmediate.outP.status === 'a')));
       if (rollBetter) {
@@ -990,9 +990,18 @@
       heroSub = `Run full 10-GW EV Solver to explore multi-transfer routes and chip windows.`;
     }
 
+    const decPaths = dec?.paths_evaluated ?? recPath?.paths_evaluated;
+    const decTime = dec?.wall_time_s ?? recPath?.wall_time_s;
+    const searchStatusTxt = dec
+      ? `${dec.bounded_search === false ? 'Exact' : 'Bounded search'}${decPaths ? ` · ${Number(decPaths).toLocaleString()} paths` : ''}${decTime != null ? ` · ${Number(decTime).toFixed(2)}s` : ''}`
+      : '';
+    const timeoutTagHtml = dec?.timed_out
+      ? `<span class="tp-avail-flag is-doubt" title="Solver hit wall-clock budget and returned the best incumbent">TIME CAP · BEST INCUMBENT</span>`
+      : '';
+
     const heroHtml = `<div class="tp-bb-hero">`
       + `<div class="tp-bb-hero-main">`
-      + `<div class="tp-bb-verdict-row"><span class="tp-bb-verdict-tag ${verdictCls}">${escHtml(verdictTag)}</span>${t._bbInstantPreview ? `<span class="tp-bb-sync-pill">HYDRATING 10-GW SERVER TREE…</span>` : ''}</div>`
+      + `<div class="tp-bb-verdict-row"><span class="tp-bb-verdict-tag ${verdictCls}">${escHtml(verdictTag)}</span>${t._bbInstantPreview ? `<span class="tp-bb-sync-pill">HYDRATING 10-GW SERVER TREE…</span>` : ''}${timeoutTagHtml}${searchStatusTxt ? `<span class="tp-search-honesty">${escHtml(searchStatusTxt)}</span>` : ''}</div>`
       + `<h4>${escHtml(heroTitle)}</h4>`
       + `<div class="tp-bb-hero-sub">${escHtml(heroSub)}</div>`
       + `</div>`
@@ -1106,16 +1115,16 @@
 
     const acc = INTEL.repo?.accuracy || [];
     const latestAcc = acc[acc.length - 1];
-    const maeTxt = latestAcc?.vortex_mae != null ? `GW${latestAcc.gw} MAE ${Number(latestAcc.vortex_mae).toFixed(2)}` : 'VERIFIED MODEL';
-    const updTxt = INTEL.repo?.repo_updated_utc ? ` · REPO ${INTEL.repo.repo_updated_utc}` : '';
+    const maeTxt = latestAcc?.vortex_mae != null ? `GW${latestAcc.gw} MAE ${Number(latestAcc.vortex_mae).toFixed(2)}` : 'VORTEX Canonical xP';
+    const updTxt = INTEL.repo?.repo_updated_utc ? `Repo updated ${INTEL.repo.repo_updated_utc}` : 'Live repo projections';
 
     return `<div class="tp-bb-advisor">`
       + heroHtml
       + `<div class="tp-bb-grid">${capHtml}${targetsHtml}${alertsHtml}${chipsHtml}</div>`
-      + `<div class="tp-bb-sources-bar">`
-      + `<span>ENGINE FUSION: VORTEX CANONICAL FDR + STOCHASTIC EV · REPO STATS (GW1–${INTEL.advStats?.max_gw || 16}) · LIVE FPL API + TOP 10K EO</span>`
-      + `<span>${escHtml(maeTxt + updTxt)}</span>`
-      + `</div>`
+      + `<details class="tp-details-fold">`
+      + `<summary><span>Projection &amp; Solver Assumptions</span><span>${escHtml(maeTxt)} · ${escHtml(updTxt)}</span></summary>`
+      + `<div class="tiny">Multi-GW transfer optimization runs a bounded beam search in stdlib Python (no SciPy/PuLP MILP installed). Single-GW Wildcard/Free Hit uses bounded branch-and-bound. Player minutes follow GW+1..GW+10 return curves weighted by FPL status flags and manual xMins overrides.</div>`
+      + `</details>`
       + `</div>`;
   };
 

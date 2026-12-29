@@ -1243,6 +1243,13 @@ async def planner_paths(data: dict, report=None, cancel_check=None) -> dict:
         path["decayed_objective"] = raw_p["decayed_objective"]
         path["is_roll"] = vortex_agent.is_opening_roll(raw_p)
         path["chip_plan"] = dict(eff_cp or {})
+        path["paths_evaluated"] = raw_p.get("paths_evaluated")
+        path["wall_time_s"] = raw_p.get("wall_time_s")
+        path["timed_out"] = bool(raw_p.get("timed_out", False))
+        path["bounded_search"] = bool(raw_p.get("bounded_search", True))
+        path["search_label"] = raw_p.get("search_label") or "bounded search"
+        path["optimality_status"] = raw_p.get("optimality_status") or "TIME_BOUNDED"
+        path["chip_optimality_status"] = raw_p.get("chip_optimality_status")
         for row, b in zip(path["weeks"], base["weeks"]):
             delta = round(row["score_net"] - b["score_net"], 2)
             row["cum_vs_hold"] = delta
@@ -1333,6 +1340,11 @@ async def planner_paths(data: dict, report=None, cancel_check=None) -> dict:
         "roll_status": "optimized" if roll else "unavailable_under_constraints",
         "objective_vs_roll": top_rec["objective_vs_roll"],
         "net_points_vs_roll": top_rec["net_points_vs_roll"],
+        "bounded_search": bool(ev_res.get("bounded_search", True)),
+        "search_label": ev_res.get("search_label") or "bounded search",
+        "paths_evaluated": ev_res.get("paths_evaluated"),
+        "wall_time_s": ev_res.get("wall_time_s"),
+        "timed_out": bool(ev_res.get("timed_out", False)),
         "explanation": objective_desc,
     }
     return {
@@ -1357,6 +1369,10 @@ async def planner_paths(data: dict, report=None, cancel_check=None) -> dict:
             "rank_goal": f"Net EV gain across {c_sh}-GW active search horizon (EO source: {_eo_info['source']}).",
             "limits": "Bounded search. Simulations compare fixed plans and do not predict rank.",
             "calibrated": legacy_adjusted,
+            "bounded_search": bool(ev_res.get("bounded_search", True)),
+            "search_label": ev_res.get("search_label") or "bounded search",
+            "paths_evaluated": ev_res.get("paths_evaluated"),
+            "wall_time_s": ev_res.get("wall_time_s"),
             "source": source_info,
         },
         "paths": paths,

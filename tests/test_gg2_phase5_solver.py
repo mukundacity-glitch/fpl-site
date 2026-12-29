@@ -1,9 +1,11 @@
 """Phase 5 tests: cross-position pairs, auto-sub bench weighting, bounded B&B WC/FH, GW19/GW20 chips, and cancel."""
 import json
+import os
 from io import BytesIO
 import time
 import unittest
 from collections import Counter
+from unittest import mock
 
 import FPL_VORTEX_9_1_0 as vortex
 import vortex_agent
@@ -75,11 +77,17 @@ class Phase5SolverTests(unittest.TestCase):
         res_single = vortex_agent.plan_multi_gw_transfers(
             pool, cur_ids, bank=0, horizon=3, ft_start=1, max_hits=0, min_xmins=0,
         )
+        hold_total = sum(vortex_agent.counted_xi_eval([p for p in pool if p["id"] in cur_ids], w)["score"] for w in range(3))
         self.assertFalse(res_pair.get("error"))
-        self.assertGreater(res_pair["score"], res_single["score"] + 5.0)
+        # Rolling GW0 allows ft_start=1 to execute the pair in GW1 under horizon=3; GW0 lead is ~+3.8 net xPts over ft_start=1 and >+10 over holding all 3 GWs
+        self.assertGreater(res_pair["score"], res_single["score"] + 3.5)
+        self.assertGreater(res_pair["score"], hold_total + 10.0)
         wk0_moves = {(m["out_id"], m["in_id"]) for m in res_pair["moves"][0]["moves"]}
         self.assertIn((18, 22), wk0_moves)
         self.assertIn((8, 23), wk0_moves)
+        self.assertTrue(res_pair.get("bounded_search"))
+        self.assertGreater(int(res_pair.get("paths_evaluated") or 0), 0)
+        self.assertIsNotNone(res_pair.get("wall_time_s"))
 
     def test_autosub_bench_weighting_prefers_active_b1_and_formation_cover(self):
         # 14 locked players forming a 3-5-2 XI where 1 starting DEF (id=6) has app=0.65 (35% miss).
@@ -273,7 +281,7 @@ class Phase5SolverTests(unittest.TestCase):
                 "PATH_INFO": f"/api/planner-jobs/{jid}/cancel",
                 "QUERY_STRING": "",
                 "HTTP_HOST": "localhost:3000",
-                "HTTP_ORIGIN": "http://localhost:3000",
+                "HTTP_ORIGIN": "https://localhost:3000",
                 "CONTENT_TYPE": "application/json",
                 "CONTENT_LENGTH": str(len(payload)),
                 "wsgi.input": BytesIO(payload),
@@ -286,9 +294,17 @@ class Phase5SolverTests(unittest.TestCase):
             def start_resp(status, headers):
                 captured["status"] = status
                 captured["headers"] = headers
-            body_chunks = vortex_web.app(environ, start_resp)
+            with mock.patch.dict(
+                os.environ,
+                {
+                    "VERCEL": "1",
+                    "VERCEL_ENV": "preview",
+                    "VERCEL_PROJECT_ID": "prj_TnVh4fWpTcoLHSsa3JdVspTMscbU",
+                },
+            ):
+                body_chunks = vortex_web.app(environ, start_resp)
             resp_data = json.loads(b"".join(body_chunks).decode("utf-8"))
-            self.assertTrue(captured["status"].startswith("200"))
+            self.assertTrue(captured["status"].startswith("200"), msg=f"{captured['status']} -> {resp_data}")
             self.assertTrue(resp_data.get("ok"))
             self.assertTrue(resp_data.get("cancelled"))
             with vortex._planner_jobs_lock:
@@ -297,6 +313,61 @@ class Phase5SolverTests(unittest.TestCase):
         finally:
             with vortex._planner_jobs_lock:
                 vortex._planner_jobs.pop(jid, None)
+
+    def test_max_bench_value_cap_and_max_time_timeout_and_autochips_telemetry(self):
+        pool = []
+        pid = 1
+        cur_ids = []
+        for pos, cnt in ((1, 3), (2, 8), (3, 8), (4, 5)):
+            for i in range(cnt):
+                team = ((pid - 1) % 16) + 1
+                price = 40 + i * 7 + pos * 3
+                xp = 2.0 + i * 0.65 + pos * 0.25
+                p = _mk(pid, pos, team, price, [xp, xp * 1.02, xp * 0.98, xp * 1.01])
+                pool.append(p)
+                if ((pos == 1 and i < 2) or (pos in (2, 3) and i < 5) or (pos == 4 and i < 3)):
+                    cur_ids.append(pid)
+                pid += 1
+
+        sol_infeasible = vortex_agent.solve_milp_squad(
+            pool, [0, 1], budget=1000, min_xmins=0, quick=False, time_limit_s=0.35,
+            max_bench_value=175,
+        )
+        self.assertEqual(sol_infeasible["status"], "INFEASIBLE_BENCH_VALUE")
+
+        cap = 210
+        sol_cap = vortex_agent.solve_milp_squad(
+            pool, [0, 1], budget=1000, min_xmins=0, quick=False, time_limit_s=0.35,
+            max_bench_value=cap,
+        )
+        self.assertIn(sol_cap["status"], ("OPTIMAL", "TIME_BOUNDED"))
+        _check_squad_constraints(sol_cap["players"], 1000)
+        ev0 = vortex_agent.counted_xi_eval(sol_cap["players"], 0)
+        bench_val = sum(int(p.get("price_tenths") or 0) for p in ev0["bench"])
+        self.assertLessEqual(bench_val, cap)
+
+        # Tiny max_time_s forces graceful TIME_BOUNDED completion over full horizon=4
+        res_to = vortex_agent.plan_multi_gw_transfers(
+            pool, cur_ids, bank=60, horizon=4, ft_start=2, max_hits=1,
+            min_xmins=0, max_time_s=0.0001,
+        )
+        self.assertFalse(res_to.get("error"))
+        self.assertTrue(res_to.get("timed_out"))
+        self.assertEqual(res_to.get("optimality_status"), "TIME_BOUNDED")
+        self.assertEqual(res_to.get("search_label"), "bounded search")
+        self.assertTrue(res_to.get("bounded_search"))
+        self.assertEqual(len(res_to.get("moves") or []), 4)
+
+        # Auto-chips aggregates paths_evaluated, wall_time_s, and bounded_search cleanly
+        auto_res = vortex_agent.plan_with_auto_chips(
+            pool, cur_ids, bank=50, horizon=3, used={"WC": [], "BB": [], "TC": [], "FH": []},
+            ft_start=1, min_xmins=0,
+        )
+        self.assertFalse(auto_res.get("error"))
+        self.assertTrue(auto_res.get("bounded_search"))
+        self.assertEqual(auto_res.get("search_label"), "bounded search")
+        self.assertGreater(int(auto_res.get("paths_evaluated") or 0), 0)
+        self.assertIsNotNone(auto_res.get("wall_time_s"))
 
 
 if __name__ == "__main__":

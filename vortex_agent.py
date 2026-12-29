@@ -935,14 +935,16 @@ def solve_milp_squad(
                     seen_drafts.add(sig)
                     candidates_repaired.append((fast_squad_obj(chosen), chosen))
 
-    candidates_repaired.sort(key=lambda x: x[0], reverse=True)
-    best_squad: list[dict[str, Any]] | None = candidates_repaired[0][1] if candidates_repaired else None
-    best_obj: float = candidates_repaired[0][0] if candidates_repaired else -1e18
+    feasible_repaired = [item for item in candidates_repaired if _squad_meets_bench_cap(item[1])]
+    seed_pool = feasible_repaired if feasible_repaired else candidates_repaired
+    seed_pool.sort(key=lambda x: x[0], reverse=True)
+    best_squad: list[dict[str, Any]] | None = seed_pool[0][1] if seed_pool else None
+    best_obj: float = seed_pool[0][0] if (seed_pool and feasible_repaired) else -1e18
 
-    # Hill-climb only top-2 distinct repaired drafts (reduces Phase A evaluations by ~10x).
-    for init_o, draft in candidates_repaired[: (1 if quick else 3)]:
+    # Hill-climb only top distinct repaired drafts (reduces Phase A evaluations by ~10x).
+    for init_o, draft in seed_pool[: (1 if quick else 3)]:
         chosen = list(draft)
-        cur_o = init_o
+        cur_o = init_o if _squad_meets_bench_cap(chosen) else -1e18
         for _ in range(2 if quick else 3):
             owned_ids = {int(p["id"]) for p in chosen}
             cur_cost = sum(int(p["price_tenths"]) for p in chosen)
@@ -959,13 +961,15 @@ def solve_milp_squad(
                     trial[idx] = ip
                     if any(v > 3 for v in Counter(int(x["team_id"]) for x in trial).values()):
                         continue
+                    if max_bench_cap is not None and not _squad_meets_bench_cap(trial):
+                        continue
                     o = fast_squad_obj(trial)
                     if o > cur_o + 1e-7 and (best_step is None or o > best_step[0]):
                         best_step = (o, trial)
             if best_step is None:
                 break
             cur_o, chosen = best_step
-        if cur_o > best_obj:
+        if _squad_meets_bench_cap(chosen) and cur_o > best_obj:
             best_obj = cur_o
             best_squad = chosen
 
@@ -1081,6 +1085,8 @@ def solve_milp_squad(
                 timed_out = True
                 return
         if depth == len(pos_seq):
+            if max_bench_cap is not None and not _squad_meets_bench_cap(chosen_work):
+                return
             val = fast_squad_obj(chosen_work)
             if val > best_obj:
                 best_obj = val
@@ -2605,6 +2611,8 @@ def plan_multi_gw_transfers(
     burn_ft_cost: float = 0.10,
     max_bench_value: int | None = None,
     cancel_check=None,
+    max_time_s: float = 4.8,
+    chip_time_limit_s: float = 0.45,
 ) -> dict[str, Any]:
     """Multi-period rolling-horizon transfer optimizer implementing Layer A + Layer B:
 
@@ -2894,6 +2902,12 @@ def plan_multi_gw_transfers(
                     best_xi_cost = gk0[3] + dc + sum(x[3] for x in ms) + sum(x[3] for x in fs)
         return sq_cost - best_xi_cost
 
+    t_start = time.monotonic()
+    search_deadline = t_start + max(0.05, float(max_time_s or 4.8))
+    paths_evaluated = 0
+    timed_out = False
+    chip_opt_statuses: list[str] = []
+
     init_sale_t = tuple(sorted(sale_init.items()))
     # State tuple: (nd_obj, r_cum, heur, skey, bank, ft, sale_t, sold_hist, moves, gw0_sig)
     states: list[tuple[Any, ...]] = [
@@ -2903,19 +2917,45 @@ def plan_multi_gw_transfers(
     for wi in range(horizon):
         if cancel_check and cancel_check():
             raise PlannerCancelledError("Analysis cancelled")
-        chip_cache = {}
-        nxt = []
-        lu_cache: dict[tuple[tuple[int, ...], str], tuple[float, float]] = {}
-        disc = float(gamma) ** wi
         gw_num = int(pool[0]["weeks"][wi]["gw"]) if pool and wi < len(pool[0].get("weeks") or []) else wi + 1
         active_chip = chip_by_gw.get(gw_num, "")
         chip_free_transfers = active_chip in ("WC", "FH")
         req_moves = forced_by_gw.get(gw_num, [])
+        if time.monotonic() >= search_deadline and wi > 0 and not req_moves:
+            timed_out = True
+            disc = float(gamma) ** wi
+            rolled_states: list[tuple[Any, ...]] = []
+            for d_obj, r_cum, _, ids_t, bnk, ft, sale_t, sold_hist, moves, gw0_sig in states:
+                sc_r, sc_u = _fast_counted_scores(ids_t, wi, active_chip)
+                nft = ft if chip_free_transfers else min(5, ft + 1)
+                nd_obj = d_obj + disc * sc_u
+                nr_cum = r_cum + sc_r
+                cur_gw0 = gw0_sig if gw0_sig is not None else ()
+                rolled_states.append((
+                    nd_obj, nr_cum, nd_obj, ids_t, bnk, nft, sale_t, sold_hist,
+                    moves + [{
+                        "gw_offset": wi, "gw": gw_num, "active_chip": active_chip,
+                        "moves": [], "hits": 0, "score": round(sc_r, 2),
+                        "ft_before": ft, "ft_after": nft, "ft_option_cost": 0.0,
+                        "continuation_value": 0.0, "objective_adjustment": 0.0,
+                        "squad_ids": ids_t, "reversal_penalty": 0.0, "bank": bnk,
+                    }],
+                    cur_gw0,
+                ))
+            states = rolled_states
+            continue
+        chip_cache = {}
+        nxt = []
+        lu_cache: dict[tuple[tuple[int, ...], str], tuple[float, float]] = {}
+        disc = float(gamma) ** wi
         active_transfers_allowed = (wi < search_horizon) or chip_free_transfers or bool(req_moves)
 
         for state_idx, (d_obj, r_cum, _, ids_t, bnk, ft, sale_t, sold_hist, moves, gw0_sig) in enumerate(states):
             if cancel_check and (state_idx & 15) == 0 and cancel_check():
                 raise PlannerCancelledError("Analysis cancelled")
+            if state_idx > 0 and time.monotonic() >= search_deadline and nxt:
+                timed_out = True
+                break
             ids = list(ids_t)
             sale_map = dict(sale_t)
             pre_ids = ids[:]
@@ -3190,11 +3230,14 @@ def plan_multi_gw_transfers(
                             min_xmins=max(35, min_xmins),
                             bench_weight=0.02 if active_chip == "FH" else 0.08,
                             rank_mode=rank_mode, eo_map=eo_map,
-                            targets=(milp_req or None), quick=False, time_limit_s=0.22,
+                            targets=(milp_req or None), quick=False,
+                            time_limit_s=max(0.10, min(4.8, float(chip_time_limit_s or 0.45))),
                             max_bench_value=(max_bench_cap if active_chip != "BB" else None),
                             cancel_check=cancel_check,
                         )
                     milp_sol = chip_cache[draft_key]
+                    if milp_sol.get("optimality_status"):
+                        chip_opt_statuses.append(str(milp_sol["optimality_status"]))
                     m_ids = [int(p["id"]) for p in (milp_sol.get("players") or [])]
                     if len(m_ids) == 15 and squad_ok(m_ids):
                         # Pair outgoing & incoming players by position so replay & UI stay 100% legal
@@ -3235,6 +3278,7 @@ def plan_multi_gw_transfers(
                 if opt_k in seen_opt:
                     continue
                 seen_opt.add(opt_k)
+                paths_evaluated += 1
                 ntr = len(mv)
                 if chip_free_transfers:
                     hits = 0
@@ -3406,6 +3450,13 @@ def plan_multi_gw_transfers(
     ranked_states = sorted(map(finalize, states), key=lambda s: (s[0], s[1]), reverse=True)
     best = ranked_states[0]
 
+    wall_time_s = round(time.monotonic() - t_start, 4)
+    chip_opt_status = (
+        "TIME_BOUNDED" if any(s == "TIME_BOUNDED" for s in chip_opt_statuses)
+        else (chip_opt_statuses[0] if chip_opt_statuses else None)
+    )
+    optimality_status = "TIME_BOUNDED" if (timed_out or chip_opt_status == "TIME_BOUNDED" or horizon > 1) else (chip_opt_status or "BOUNDED")
+
     def _pack_state(st: tuple[Any, ...], with_mc: bool = True) -> dict[str, Any]:
         opening_sq = [pby[i] for i in st[8][0]["squad_ids"]]
         mc = None
@@ -3424,6 +3475,13 @@ def plan_multi_gw_transfers(
             "final_squad_ids": list(st[3]),
             "rank_mode": rank_mode,
             "mc_gw1": mc,
+            "paths_evaluated": paths_evaluated,
+            "wall_time_s": wall_time_s,
+            "timed_out": timed_out,
+            "bounded_search": True,
+            "search_label": "bounded search",
+            "optimality_status": optimality_status,
+            "chip_optimality_status": chip_opt_status,
             "engine": "multi-period stochastic-aware counted-XI transfer optimizer (EV Multi-Plan)" if ev_mode else "multi-period stochastic-aware counted-XI transfer optimizer (Layer A+B)",
         }
 
@@ -3662,6 +3720,9 @@ def plan_with_auto_chips(
     all_plans: list[dict[str, Any]] = []
     free_openings = []
     no_chip = None
+    total_paths_evaluated = 0
+    total_wall_time_s = 0.0
+    any_timed_out = False
     for idx_c, cmap in enumerate(candidate_maps):
         if cancel_check and cancel_check():
             raise PlannerCancelledError("Analysis cancelled")
@@ -3677,6 +3738,10 @@ def plan_with_auto_chips(
             disruption_prob=disruption_prob, ft_value=ft_value, bank_value=bank_value,
             max_bench_value=max_bench_value, cancel_check=cancel_check,
         )
+        total_paths_evaluated += int(res.get("paths_evaluated") or 0)
+        total_wall_time_s += float(res.get("wall_time_s") or 0.0)
+        if res.get("timed_out"):
+            any_timed_out = True
         if not cmap and not res.get("error"):
             no_chip = {k: res[k] for k in ("decayed_objective", "score", "moves")}
         if res.get("best_no_hit"):
@@ -3703,11 +3768,29 @@ def plan_with_auto_chips(
         seen_sigs.add(sig)
         picked.append(p_item)
     picked = include_roll(picked, top_k)
+    opt_status = "TIME_BOUNDED" if any_timed_out else (picked[0].get("optimality_status") or "BEAM_BOUNDED")
+    wall_rounded = round(total_wall_time_s, 3)
+    for item in picked:
+        item.setdefault("bounded_search", True)
+        item.setdefault("search_label", "bounded search")
+        if item.get("paths_evaluated") is None:
+            item["paths_evaluated"] = total_paths_evaluated
+        if item.get("wall_time_s") is None:
+            item["wall_time_s"] = wall_rounded
+        item.setdefault("timed_out", any_timed_out)
+        item.setdefault("optimality_status", opt_status)
     best_p = dict(picked[0])
     best_p["top_plans"] = picked
     best_p["auto_chip_candidates"] = candidate_maps
     best_p["best_no_hit"] = rank_transfer_plans(free_openings)[0] if free_openings else None
     best_p["best_no_chip"] = no_chip
+    best_p["paths_evaluated"] = total_paths_evaluated
+    best_p["wall_time_s"] = wall_rounded
+    best_p["timed_out"] = any_timed_out
+    best_p["bounded_search"] = True
+    best_p["search_label"] = "bounded search"
+    best_p["optimality_status"] = opt_status
+    best_p["chip_optimality_status"] = picked[0].get("chip_optimality_status")
     return best_p
 
 
