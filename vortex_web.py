@@ -104,9 +104,6 @@ UI_FIX_C_ENABLED = True
 # Fast-revert toggle for "Fix BB" (ui_upgrade/fix-bb-optimize.css + fix-bb-optimize.js — Optimize tab #planner only).
 # Set to False ("Revert BB") to revert Fix BB instantly without touching any other tab or file behavior.
 UI_FIX_BB_ENABLED = True
-# Fast-revert toggle for "Task GG" (ui_upgrade/task-gg-optimize.css + task-gg-optimize.js + POST /api/solver/run).
-# Set to False ("revert gg") to revert Task GG instantly without touching any other tab or player images.
-UI_TASK_GG_ENABLED = True
 
 def _yt_feed_five(xml, cid):
     """Keep the five newest unique uploads from the configured channel."""
@@ -263,7 +260,7 @@ def _send_precompressed(environ, start_response, code, raw_body, gz_body, conten
     return [b"" if environ.get("REQUEST_METHOD") == "HEAD" else body]
 
 _MAX_BODY = 128 * 1024
-_POST = {"/api/squad", "/api/optimize", "/api/transfers", "/api/planner-paths", "/api/solver/run",
+_POST = {"/api/squad", "/api/optimize", "/api/transfers", "/api/planner-paths",
          "/api/chips", "/api/chip-strategy", "/api/chip-strategy-recalc", "/api/chip-candidates", "/api/backtest"}
 _INSIGHT_PLAYER_FIELDS = frozenset("""
 id code photo first_name second_name web_name team element_type status removed
@@ -901,15 +898,11 @@ function insXp(p,n){return horizonXP(p,n)}
         + f'<script>window.VX_UI_FIX_C={"true" if UI_FIX_C_ENABLED else "false"};</script>'
         + ('<link rel="stylesheet" href="/fix-bb-optimize.css?v=1">' if UI_FIX_BB_ENABLED else '')
         + f'<script>window.VX_UI_FIX_BB={"true" if UI_FIX_BB_ENABLED else "false"};</script>'
-        + ('<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap">' if UI_TASK_GG_ENABLED else '')
-        + ('<link rel="stylesheet" href="/task-gg-optimize.css?v=1">' if UI_TASK_GG_ENABLED else '')
-        + f'<script>window.VX_UI_TASK_GG={"true" if UI_TASK_GG_ENABLED else "false"};</script>'
         + '<script src="/enhancements.js?v=41" defer></script>'
         '<script src="/optimize_tab.js?v=11" defer></script>'
         + ('<script src="/test-bb-rank.js?v=3" defer></script>' if UI_TEST_BB_ENABLED else '')
         + ('<script src="/fix-c-prices.js?v=1" defer></script>' if UI_FIX_C_ENABLED else '')
         + ('<script src="/fix-bb-optimize.js?v=1" defer></script>' if UI_FIX_BB_ENABLED else '')
-        + ('<script src="/task-gg-optimize.js?v=1" defer></script>' if UI_TASK_GG_ENABLED else '')
     )
     if '</head>' in page and '/design-system.css' not in page:
         page = page.replace('</head>', ui_head + '</head>', 1)
@@ -985,7 +978,7 @@ class _Request(vortex.VortexHandler):
         self.code, self.content_type = code, ctype
 
 
-def _validate_payload(data, allow_float_bank=False):
+def _validate_payload(data):
     if not isinstance(data, dict) or len(data) > 32:
         raise ValueError("Expected a bounded JSON object")
     for key, value in data.items():
@@ -997,13 +990,8 @@ def _validate_payload(data, allow_float_bank=False):
               "budget": (0,2000), "bank": (0,2000), "free_transfers": (0,5),
               "max_hits": (0,2), "min_xmins": (0,90)}
     for key, (lo,hi) in bounds.items():
-        if key in data:
-            val = data[key]
-            if allow_float_bank and key == "bank":
-                if isinstance(val, bool) or not isinstance(val, (int, float)) or not lo <= float(val) <= hi:
-                    raise ValueError("Invalid " + key)
-            elif type(val) is not int or not lo <= val <= hi:
-                raise ValueError("Invalid " + key)
+        if key in data and (type(data[key]) is not int or not lo <= data[key] <= hi):
+            raise ValueError("Invalid " + key)
     if "rank_mode" in data and str(data["rank_mode"]).lower() not in ("protect", "balanced", "chase", "safe", "aggressive", "shield", "upside"):
         raise ValueError("Invalid rank_mode")
     return data
@@ -1120,10 +1108,7 @@ def app(environ, start_response):
             if not 0 < length <= _MAX_BODY:
                 return err(413, "Invalid request size.")
             body = environ["wsgi.input"].read(length)
-            _validate_payload(
-                json.loads(body, parse_constant=lambda x: (_ for _ in ()).throw(ValueError(x))),
-                allow_float_bank=(path == "/api/solver/run"),
-            )
+            _validate_payload(json.loads(body, parse_constant=lambda x: (_ for _ in ()).throw(ValueError(x))))
         except (ValueError, TypeError, KeyError, UnicodeError, RecursionError):
             return err(400, "Invalid JSON request.")
     # Local persistent workers return a fast acknowledgement and short status
@@ -1175,13 +1160,11 @@ def app(environ, start_response):
             "/test-bb-rank.css": ("test-bb-rank.css", "text/css; charset=utf-8", "no-cache"),
             "/fix-c-prices.css": ("fix-c-prices.css", "text/css; charset=utf-8", "no-cache"),
             "/fix-bb-optimize.css": ("fix-bb-optimize.css", "text/css; charset=utf-8", "no-cache"),
-            "/task-gg-optimize.css": ("task-gg-optimize.css", "text/css; charset=utf-8", "no-cache"),
             "/enhancements.js": ("enhancements.js", "application/javascript; charset=utf-8", "no-cache"),
             "/optimize_tab.js": ("optimize_tab.js", "application/javascript; charset=utf-8", "no-cache"),
             "/test-bb-rank.js": ("test-bb-rank.js", "application/javascript; charset=utf-8", "no-cache"),
             "/fix-c-prices.js": ("fix-c-prices.js", "application/javascript; charset=utf-8", "no-cache"),
             "/fix-bb-optimize.js": ("fix-bb-optimize.js", "application/javascript; charset=utf-8", "no-cache"),
-            "/task-gg-optimize.js": ("task-gg-optimize.js", "application/javascript; charset=utf-8", "no-cache"),
             "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json; charset=utf-8", "private, max-age=3600"),
             "/manifest.json": ("manifest.webmanifest", "application/manifest+json; charset=utf-8", "private, max-age=3600"),
             "/sw.js": ("sw.js", "application/javascript; charset=utf-8", "no-cache"),
@@ -1331,33 +1314,6 @@ def app(environ, start_response):
                                diagnostics=[diagnostic],
                                data_note=diagnostic["reason"]+" No legacy forecast substituted.")
                 return _response(environ, start_response, 503, json.dumps(payload, allow_nan=False).encode())
-        if UI_TASK_GG_ENABLED and path == "/api/solver/run" and method == "POST":
-            import solver_gg
-            try:
-                req_payload = json.loads(body.decode("utf-8")) if body else {}
-            except (UnicodeDecodeError, json.JSONDecodeError):
-                return err(400, "Invalid JSON request body.")
-            if not isinstance(req_payload, dict):
-                return err(400, "Solver request body must be a JSON object.")
-            try:
-                raw_h = req_payload.get("horizonGws")
-                if raw_h is not None and isinstance(raw_h, bool):
-                    raise solver_gg.SolverValidationError("horizonGws must be an integer between 1 and 10.")
-                horizon_req = max(1, min(10, int(raw_h if raw_h is not None else 5)))
-                raw_sgw = req_payload.get("startGw")
-                if raw_sgw is not None and isinstance(raw_sgw, bool):
-                    raise solver_gg.SolverValidationError("startGw must be an integer between 1 and 38.")
-                start_req = int(raw_sgw) if raw_sgw else None
-                pool_data = asyncio.run(vortex.player_database(horizon_req, start_req))
-                raw_players = pool_data.get("players", []) if isinstance(pool_data, dict) else (pool_data or [])
-                if isinstance(pool_data, dict) and pool_data.get("gw_deadlines") and not req_payload.get("gwDeadlines"):
-                    req_payload = dict(req_payload, gwDeadlines=pool_data["gw_deadlines"])
-                result = solver_gg.solve_plans(req_payload, raw_players)
-                return _response(environ, start_response, 200, json.dumps(result, ensure_ascii=False, separators=(",", ":")).encode())
-            except (solver_gg.SolverValidationError, TypeError, ValueError) as exc:
-                return _response(environ, start_response, 400, json.dumps({"error": str(exc)}).encode())
-            except Exception as exc:
-                return _response(environ, start_response, 502, json.dumps({"error": f"Solver failed: {type(exc).__name__}"}).encode())
         if UI_FIX_BB_ENABLED and path == "/api/optimize-repo-intel" and method in ("GET", "HEAD"):
             _root = Path(__file__).resolve().parent
             _acc_rows = []

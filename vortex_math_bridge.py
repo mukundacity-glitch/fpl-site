@@ -66,14 +66,7 @@ _CANDIDATE_MEM_CACHE = None
 _TEAM_MEM_CACHE = None
 _TEAM_ROWS_MEM_CACHE = None
 RULED_OUT_STATUS = frozenset({'i', 's', 'u'})
-def _resolve_cache_dir():
-    raw = (os.environ.get('VORTEX_FPL_DATA_CACHE') or '').strip()
-    if not raw or '://' in raw:
-        return Path('/tmp/vortex-fpl-data-cache')
-    return Path(raw)
-
-
-CACHE_DIR = _resolve_cache_dir()
+CACHE_DIR = Path(os.environ.get('VORTEX_FPL_DATA_CACHE', '/tmp/vortex-fpl-data-cache'))
 ARCHIVE = 'independent_data/archive/latest.json.gz'
 ARCHIVE_RECEIPT = 'independent_data/archive/status.json'
 FORECAST = 'exports/metrics_current/current-predictions.json.gz'

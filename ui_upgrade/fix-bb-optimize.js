@@ -179,14 +179,14 @@
     const capId = Number(lu.captain_id || sortedCaps[0]?.id || starters[0]?.id || 0);
     const viceId = Number(lu.vice_id || sortedCaps.find(p => p.id !== capId)?.id || starters[1]?.id || 0);
     const bank = Number(st.bank || 0);
-    // Match the wallet used by the server request while the preview hydrates.
-  let ftStart = 1;
-  try {
-    const wallet = typeof plannerWallet === 'function' ? plannerWallet() : null;
-    if (wallet?.ft != null && Number.isFinite(Number(wallet.ft))) ftStart = Math.max(0, Math.min(5, Math.round(Number(wallet.ft))));
-  } catch (_) {}
+    let ftStart = 1;
+    try {
+      const savedFt = Number(localStorage.getItem('vortex_planner_ft_v1'));
+      if (Number.isFinite(savedFt) && savedFt >= 0 && savedFt <= 5) ftStart = savedFt;
+      else if (Number.isFinite(Number(st.home_next_ft))) ftStart = Math.max(0, Math.min(5, Number(st.home_next_ft)));
+    } catch (_) {}
 
-  const weeks = [];
+    const weeks = [];
     for (let wi = 0; wi < horizon; wi++) {
       const gw = Number(normPlayers[0]?.weeks?.[wi]?.gw || (startGw + wi));
       const baseXi = starters.reduce((a, p) => a + (Number(p.weeks[wi]?.xpts) || 0), 0);
@@ -928,8 +928,25 @@
       window.showTab = wrapped;
     }
 
-  // Load the planner on entry instead of pre-warming it on Home.
-    }
+    // Quietly pre-warm 10-GW server planner + intelligence once Home finishes loading its 15 players
+    let checks = 0;
+    const warmTimer = setInterval(() => {
+      checks++;
+      if (checks > 24) {
+        clearInterval(warmTimer);
+        return;
+      }
+      const st = window.state;
+      if (!st) return;
+      if ((st.squad || []).length === 15) {
+        clearInterval(warmTimer);
+        if (!st.teamPlanner && !st.tpWorkspaceLoading && !st.tpRun && typeof window.tpLoad === 'function') {
+          window.vxBbFetchIntelligence(false);
+          window.tpLoad(true).catch(() => {});
+        }
+      }
+    }, 500);
+  }
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', hookShowTabAndWarmup);
