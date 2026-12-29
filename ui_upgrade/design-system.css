@@ -26355,3 +26355,6 @@ dialog.rv-dialog .rv-pcard-photo {
   background: transparent !important;
 }
 
+/* Light mode: keep the sticky projection player column readable. */
+html[data-theme="light"] #planner .tp-proj-table tbody td:first-child { background: #fff; }
+@media (prefers-color-scheme: light) { html:not([data-theme="dark"]) #planner .tp-proj-table tbody td:first-child { background: #fff; } }
