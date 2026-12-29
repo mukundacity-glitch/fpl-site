@@ -899,37 +899,328 @@ function unwrapLightClone(el,origId){
   if(el&&el.getAttribute&&el.getAttribute('data-vx-orig-id')===origId&&el.firstElementChild)return el.firstElementChild;
   return el;
 }
+function toShareUpper(s){
+  return String(s||'').trim().replace(/\u00df/g,'\uE000').toUpperCase().replace(/\uE000/g,'\u00df');
+}
+function buildHomeShareCard(srcCard,benchLabelText){
+  const card=document.createElement('div');
+  card.className='vxhs-card'+(benchLabelText?' is-bench':'');
+  if(!srcCard){
+    card.classList.add('is-empty');
+    card.textContent='\u2014';
+    return card;
+  }
+  if(srcCard.classList.contains('risk'))card.classList.add('is-risk');
+  if(srcCard.classList.contains('out'))card.classList.add('is-out');
+  if(benchLabelText){
+    const lbl=document.createElement('div');
+    lbl.className='vxhs-bench-slot';
+    lbl.textContent=toShareUpper(benchLabelText);
+    card.append(lbl);
+  }
+  const srcPortrait=srcCard.querySelector('.vxHomePortrait')||srcCard;
+  const portrait=document.createElement('div');
+  portrait.className='vxhs-portrait';
+  const rawBg=srcPortrait.style?.background||srcPortrait.style?.backgroundImage||getComputedStyle(srcPortrait).background||'';
+  if(rawBg&&rawBg!=='none'&&!/^rgba?\(\s*0,\s*0,\s*0,\s*0\s*\)/i.test(rawBg.trim())){
+    portrait.style.setProperty('background',rawBg,'important');
+  }else{
+    portrait.style.setProperty('background','linear-gradient(180deg, #1E293B 0%, #243146 100%)','important');
+  }
+  const srcWm=srcPortrait.querySelector('.vx-pitch-wm');
+  const srcBadge=srcCard.querySelector('.badge');
+  const wmSrc=srcWm&&srcWm.style.display!=='none'?(srcWm.currentSrc||srcWm.src):(srcBadge?(srcBadge.currentSrc||srcBadge.src):'');
+  if(wmSrc){
+    const wm=document.createElement('img');
+    wm.className='vx-pitch-wm';
+    wm.alt='';
+    wm.setAttribute('aria-hidden','true');
+    wm.loading='eager';
+    wm.decoding='sync';
+    wm.crossOrigin='anonymous';
+    wm.dataset.vxSrc=wmSrc;
+    wm.src=wmSrc;
+    portrait.append(wm);
+  }
+  if(srcBadge&&(srcBadge.currentSrc||srcBadge.src)){
+    const bSrc=srcBadge.currentSrc||srcBadge.src;
+    const badge=document.createElement('img');
+    badge.className='vxhs-badge';
+    badge.alt='';
+    badge.setAttribute('aria-hidden','true');
+    badge.loading='eager';
+    badge.decoding='sync';
+    badge.crossOrigin='anonymous';
+    badge.dataset.vxSrc=bSrc;
+    badge.src=bSrc;
+    portrait.append(badge);
+  }
+  const srcSt=srcCard.querySelector('.vx-st-wrap');
+  if(srcSt){
+    const st=srcSt.cloneNode(true);
+    st.querySelectorAll('[id]').forEach(x=>x.removeAttribute('id'));
+    if(!srcBadge)st.classList.add('is-top-left');
+    portrait.append(st);
+  }
+  const srcArm=srcCard.querySelector('.arm');
+  if(srcArm){
+    const role=toShareUpper(srcArm.textContent||'');
+    if(role){
+      const arm=document.createElement('span');
+      arm.className='vxhs-arm '+(role==='C'?'is-cap':'is-vice');
+      arm.textContent=role;
+      portrait.append(arm);
+    }
+  }
+  const srcPhoto=srcCard.querySelector('img.photo');
+  if(srcPhoto&&(srcPhoto.currentSrc||srcPhoto.src)){
+    const ph=document.createElement('img');
+    ph.className='vxhs-photo';
+    ph.alt=srcPhoto.alt||'';
+    ph.loading='eager';
+    ph.decoding='sync';
+    ph.crossOrigin='anonymous';
+    const pSrc=srcPhoto.currentSrc||srcPhoto.src;
+    ph.dataset.vxSrc=pSrc;
+    ph.src=pSrc;
+    portrait.append(ph);
+  }
+  const srcStat=srcCard.querySelector('.stat');
+  if(srcStat){
+    const stEl=document.createElement('span');
+    stEl.className='vxhs-stat'+(srcStat.classList.contains('liveStat')?' is-live':'');
+    stEl.textContent=(srcStat.textContent||'').trim();
+    portrait.append(stEl);
+  }
+  card.append(portrait);
+  const srcNm=srcCard.querySelector('.nm');
+  if(srcNm){
+    const nm=document.createElement('div');
+    const txt=toShareUpper(srcNm.textContent||'');
+    nm.className='vxhs-name'+(txt.length>=13?' is-long':'');
+    nm.textContent=txt;
+    card.append(nm);
+  }
+  const srcFix=srcCard.querySelector('.fix');
+  if(srcFix){
+    const fixWrap=document.createElement('div');
+    fixWrap.className='vxhs-fix';
+    const fxChips=[...srcFix.querySelectorAll('.vxHomeFixture')];
+    if(fxChips.length){
+      fxChips.forEach(fc=>{
+        const pill=document.createElement('span');
+        const cls=[...fc.classList].filter(c=>c!=='vxHomeFixture').join(' ');
+        pill.className='vxhs-fx '+cls;
+        pill.textContent=toShareUpper(fc.textContent||'').replace(/\s+\(([HA])\)/g,'($1)');
+        fixWrap.append(pill);
+      });
+    }else{
+      const pill=document.createElement('span');
+      pill.className='vxhs-fx is-plain';
+      pill.textContent=toShareUpper(srcFix.textContent||'');
+      fixWrap.append(pill);
+    }
+    card.append(fixWrap);
+  }
+  return card;
+}
 function cloneFix100Home(node){
   const pitchRoot=node.closest('#pitch')||document.getElementById('pitch');
   const squad=node.matches?.('.homeSquad')?node:pitchRoot?.querySelector('.homeSquad');
   const other=squad?.dataset?.vxDashWeek==='other';
   const liveContainer=other?squad?.querySelector('#vxDashOther'):squad;
-  const pageWrap=document.createElement('section');
-  pageWrap.className='page active';
-  pageWrap.setAttribute('data-vx-orig-id','pitch');
-  pageWrap.style.cssText='display:block;width:100%;padding:0;margin:0;background:transparent';
-  const grid=document.createElement('div');
-  grid.className='vxFix100HomeGrid';
-  const leftCol=document.createElement('div');
-  leftCol.className='vxFix100LeftCol';
-  const liveTop=pitchRoot?.querySelector('.vxStudioLeft > .vxHomeTop')||pitchRoot?.querySelector('.vxHomeTop');
-  if(liveTop){
-    const clonedTop=unwrapLightClone(lightClone(liveTop,true),'pitch');
-    leftCol.append(clonedTop);
-  }
-  const rightCol=document.createElement('div');
-  rightCol.className='vxFix100RightCol';
-  const sqWrap=document.createElement('section');
-  sqWrap.className='homeSquad';
-  sqWrap.setAttribute('data-home-view','pitch');
   const livePitch=liveContainer?.querySelector(':scope > .pitchWrap')||liveContainer?.querySelector('.pitchWrap');
   const liveBench=liveContainer?.querySelector(':scope > .benchBox')||liveContainer?.querySelector('.benchBox');
-  if(livePitch)sqWrap.append(unwrapLightClone(lightClone(livePitch,true),'pitch'));
-  if(liveBench)sqWrap.append(unwrapLightClone(lightClone(liveBench,true),'pitch'));
-  rightCol.append(sqWrap);
-  grid.append(leftCol,rightCol);
-  pageWrap.append(grid);
-  return pageWrap;
+  const ctx=getHomeShareCtx(node);
+  const gwText=normalizeText(pitchRoot?.querySelector('#vxDashGw')?.textContent)||(ctx?.gw?'GW '+ctx.gw:(activeGwNum()?'GW '+activeGwNum():'GW'));
+
+  const wrap=document.createElement('div');
+  wrap.className='vxhs-root';
+
+  // 1. Header: Top-left dark navy logo pill (/logo.png exact aspect) + SQUAD & MATCHDAY + thin full-width divider
+  const header=document.createElement('div');
+  header.className='vxhs-header';
+  const logoPill=document.createElement('div');
+  logoPill.className='vxhs-logo-pill';
+  const logo=document.createElement('img');
+  logo.className='vxhs-logo';
+  logo.src='/logo.png';
+  logo.dataset.vxSrc='/logo.png';
+  logo.alt='FPL VORTEX';
+  logo.loading='eager';
+  logo.decoding='sync';
+  logoPill.append(logo);
+  const h1=document.createElement('h1');
+  h1.className='vxhs-title';
+  h1.textContent='SQUAD & MATCHDAY';
+  header.append(logoPill,h1);
+  wrap.append(header);
+
+  // 2. Main 2-column body (Left Stats Panel + Right Pitch & Substitutes)
+  const grid=document.createElement('div');
+  grid.className='vxhs-grid';
+
+  // Left Stats Panel
+  const left=document.createElement('aside');
+  left.className='vxhs-left';
+
+  const gwPill=document.createElement('div');
+  gwPill.className='vxhs-gw-pill';
+  const teamLbl=document.createElement('span');
+  teamLbl.className='vxhs-team-lbl';
+  teamLbl.textContent='MY TEAM';
+  const gwVal=document.createElement('strong');
+  gwVal.className='vxhs-gw-val';
+  gwVal.textContent=gwText.toUpperCase();
+  gwPill.append(teamLbl,gwVal);
+  left.append(gwPill);
+
+  const statsGrid=document.createElement('div');
+  statsGrid.className='vxhs-stats';
+  const liveKpis=[...(pitchRoot?.querySelectorAll('.vxHomeTop .scorebar .miniK')||[])].map(el=>({
+    val:(el.querySelector('b')?.textContent||'\u2014').trim(),
+    lbl:(el.querySelector('span')?.textContent||'').trim().toUpperCase(),
+    trend:el.getAttribute('data-rank-trend')||''
+  })).filter(x=>x.lbl&&x.lbl!=='GW');
+
+  const pickKpi=(re,defVal,defLbl)=>{
+    const found=liveKpis.find(x=>re.test(x.lbl));
+    return found||{val:defVal,lbl:defLbl,trend:''};
+  };
+  const primaryKpi=liveKpis.find(x=>/(XPTS|LIVE|NET|PTS|PROJECTED)/i.test(x.lbl)&&x.lbl!=='TOTAL')||{val:ctx?.ptsVal||'\u2014',lbl:ctx?.ptsLabel||'XPTS',trend:''};
+  const totalKpi=pickKpi(/^TOTAL$/,'\u2014','TOTAL');
+  const bankKpi=pickKpi(/^BANK$/,ctx?.bank||'\u2014','BANK');
+  const rankKpi=pickKpi(/^(RANK|SQUAD)$/,ctx?.rank||'\u2014','RANK');
+  const ftKpi=pickKpi(/^FT$/,ctx?.ft||'\u2014','FT');
+
+  [primaryKpi,totalKpi,bankKpi,rankKpi,{...ftKpi,full:true}].forEach(k=>{
+    const card=document.createElement('div');
+    card.className='vxhs-stat-card'+(k.full?' is-full':'');
+    if(k.trend)card.setAttribute('data-rank-trend',k.trend);
+    const b=document.createElement('b');
+    b.textContent=k.val||'\u2014';
+    const small=document.createElement('small');
+    small.textContent=k.lbl;
+    card.append(b,small);
+    statsGrid.append(card);
+  });
+  left.append(statsGrid);
+
+  const chipsGrid=document.createElement('div');
+  chipsGrid.className='vxhs-chips';
+  const liveChips=[...(pitchRoot?.querySelectorAll('.vxHomeTop .vxHomeChipStrip .homeChip')||[])];
+  liveChips.slice(0,4).forEach(ch=>{
+    const card=document.createElement('div');
+    const st=ch.classList.contains('used')?'used':ch.classList.contains('unused')?'unused':'unknown';
+    card.className='vxhs-chip '+st;
+    const srcImg=ch.querySelector('img.vxHomeChipImage');
+    if(srcImg&&(srcImg.currentSrc||srcImg.src)){
+      const img=document.createElement('img');
+      img.className='vxhs-chip-img';
+      img.alt='';
+      img.setAttribute('aria-hidden','true');
+      img.loading='eager';
+      img.decoding='sync';
+      img.crossOrigin='anonymous';
+      const cSrc=srcImg.currentSrc||srcImg.src;
+      img.dataset.vxSrc=cSrc;
+      img.src=cSrc;
+      card.append(img);
+    }
+    const code=document.createElement('b');
+    code.className='vxhs-chip-code';
+    code.textContent=(ch.querySelector('.vxHomeChipCode')?.textContent||ch.dataset.chip||'').trim().toUpperCase();
+    const small=document.createElement('small');
+    small.className='vxhs-chip-stat';
+    const rawSub=(ch.querySelector('small')?.textContent||'').trim();
+    small.textContent=rawSub==='\u2713'?'Avail':(rawSub||'\u2014');
+    card.append(code,small);
+    chipsGrid.append(card);
+  });
+  if(chipsGrid.children.length)left.append(chipsGrid);
+
+  // Right Column: Emerald Pitch + Substitutes
+  const right=document.createElement('div');
+  right.className='vxhs-right';
+
+  const pitch=document.createElement('div');
+  pitch.className='vxhs-pitch';
+  const markings=document.createElement('div');
+  markings.className='vxhs-markings';
+  markings.setAttribute('aria-hidden','true');
+  markings.innerHTML='<div class="vxhs-pen-top"></div><div class="vxhs-goal-top"></div><div class="vxhs-halfway"></div><div class="vxhs-circle"></div><div class="vxhs-spot"></div><div class="vxhs-pen-bot"></div><div class="vxhs-goal-bot"></div>';
+  pitch.append(markings);
+
+  const liveTracker=livePitch?.querySelector(':scope > .vxLiveTracker');
+  const futurePts=livePitch?.querySelector(':scope > .vxFuturePoints');
+  if(liveTracker){
+    const tr=document.createElement('div');
+    tr.className='vxhs-tracker';
+    tr.dataset.tone=liveTracker.dataset.tone||'unknown';
+    const netVal=document.createElement('b');
+    netVal.textContent=(liveTracker.querySelector('[data-net]')?.textContent||'\u2014').trim();
+    const netLbl=document.createElement('small');
+    netLbl.textContent=(liveTracker.querySelector('.vxTrackNet small')?.textContent||'GW NET').trim().toUpperCase();
+    const pill=document.createElement('span');
+    pill.className='vxhs-tracker-pill';
+    pill.textContent=(liveTracker.querySelector('[data-safety]')?.textContent||'\u2014').trim();
+    tr.append(netVal,netLbl,pill);
+    pitch.append(tr);
+  }else if(futurePts){
+    const tr=document.createElement('div');
+    tr.className='vxhs-tracker';
+    tr.dataset.tone='unknown';
+    const netVal=document.createElement('b');
+    netVal.textContent=(futurePts.querySelector('b')?.textContent||'\u2014').trim();
+    const netLbl=document.createElement('small');
+    netLbl.textContent=(futurePts.querySelector('small')?.textContent||'TOTAL XPTS').trim().toUpperCase();
+    const pill=document.createElement('span');
+    pill.className='vxhs-tracker-pill';
+    pill.textContent=gwText.toUpperCase();
+    tr.append(netVal,netLbl,pill);
+    pitch.append(tr);
+  }
+
+  const lines=document.createElement('div');
+  lines.className='vxhs-lines';
+  const liveRows=[...(livePitch?.querySelectorAll('.pitchRows .pitchRow')||[])];
+  if(liveRows.length){
+    liveRows.forEach(srcRow=>{
+      const row=document.createElement('div');
+      row.className='vxhs-line';
+      const cards=[...srcRow.querySelectorAll(':scope > .pCard')];
+      cards.forEach(c=>row.append(buildHomeShareCard(c,'')));
+      lines.append(row);
+    });
+  }else{
+    const empty=document.createElement('div');
+    empty.className='vxhs-empty';
+    empty.textContent='Squad lineup not loaded yet';
+    lines.append(empty);
+  }
+  pitch.append(lines);
+  right.append(pitch);
+
+  const benchWrap=document.createElement('div');
+  benchWrap.className='vxhs-bench';
+  const benchTitle=document.createElement('h2');
+  benchTitle.className='vxhs-bench-title';
+  benchTitle.textContent='SUBSTITUTES';
+  benchWrap.append(benchTitle);
+  const benchRow=document.createElement('div');
+  benchRow.className='vxhs-bench-row';
+  const liveBenchCards=[...(liveBench?.querySelectorAll('.benchRow .pCard')||[])].slice(0,4);
+  liveBenchCards.forEach((c,idx)=>{
+    const rawLbl=(c.querySelector('.benchLabel')?.textContent||'').trim();
+    const slotLbl=(rawLbl==='GK'||rawLbl==='GKP'||/^B[123]$/i.test(rawLbl))?rawLbl:(idx===0?'GK':'B'+idx);
+    benchRow.append(buildHomeShareCard(c,slotLbl));
+  });
+  benchWrap.append(benchRow);
+  right.append(benchWrap);
+
+  grid.append(left,right);
+  wrap.append(grid);
+  return wrap;
 }
 function buildPlanShareCard(srcSlot){
   const srcPerson=srcSlot?.matches?.('.mp-person')?srcSlot:srcSlot?.querySelector?.('.mp-person');
@@ -1158,10 +1449,10 @@ function makeStage(node,title,mode){
   if(fix100Home){
     stage.className='vxFix100Home';
     stage.setAttribute('data-theme','light');
-    stage.style.cssText='position:absolute;left:-100000px;top:0;width:1080px;box-sizing:border-box;background:#F4F6FC;color:#0F1B3D;padding:20px;overflow:visible;pointer-events:none;border-radius:18px';
-    stage.append(buildFix100Header('SQUAD & MATCHDAY'),cloneFix100Home(node));
+    stage.style.cssText='position:absolute;left:-100000px;top:0;width:1200px;height:1600px;box-sizing:border-box;background:#F4F6FC;color:#0F1B3D;padding:28px;overflow:visible;pointer-events:none;border-radius:20px';
+    stage.append(cloneFix100Home(node));
     document.body.append(stage);
-    return {stage,light:true,pitchOnly:false,fullPage:false,pad:20,stageBg:'#F4F6FC',homePitchMode:true,fixedW:1080,forceLight:true,planExact:false};
+    return {stage,light:true,pitchOnly:false,fullPage:false,pad:28,stageBg:'#F4F6FC',homePitchMode:true,fixedW:1200,fixedH:1600,forceLight:true,planExact:false,homeExact:true};
   }
   if(fix100Plan){
     stage.className='vxFix100Plan';
@@ -1240,7 +1531,7 @@ function enqueuePNG(node,title,mode){
 }
 async function createPNG(node,title,mode){
   const rectW=Math.ceil(node.getBoundingClientRect().width||innerWidth||1200);
-  const {stage,light,pitchOnly,pad,stageBg,homePitchMode,fixedW,forceLight,planExact}=makeStage(node,title,mode);
+  const {stage,light,pitchOnly,pad,stageBg,homePitchMode,fixedW,fixedH,forceLight,planExact,homeExact}=makeStage(node,title,mode);
   try{
     const render=await loadRenderer();
     const images=[...stage.querySelectorAll('img')],cache=new Map();
@@ -1253,15 +1544,16 @@ async function createPNG(node,title,mode){
       stageToggleIds(stage,true);
       try{
         stage.style.width=fixedW+'px';
+        if(fixedH>0)stage.style.height=fixedH+'px';
         void stage.offsetHeight;
         width=fixedW;
-        height=Math.ceil(Math.max(stage.scrollHeight,stage.getBoundingClientRect().height));
+        height=fixedH>0?fixedH:Math.ceil(Math.max(stage.scrollHeight,stage.getBoundingClientRect().height));
       }finally{stageToggleIds(stage,false);}
     }else{
       ({width,height,hasWideTable}=measureStageLayout(stage,pad,pitchOnly,rectW));
     }
     const maxDim=Math.max(1,width,height);
-    const scale=planExact?2:Math.max(0.55,Math.min(forceLight?2:1.6,Math.sqrt(7500000/(Math.max(1,width)*Math.max(1,height))),3800/maxDim));
+    const scale=planExact?2:homeExact?1.5:Math.max(0.55,Math.min(forceLight?2:1.6,Math.sqrt(7500000/(Math.max(1,width)*Math.max(1,height))),3800/maxDim));
     const options={
       scale,
       backgroundColor:stageBg,
@@ -1275,7 +1567,7 @@ async function createPNG(node,title,mode){
       useCORS:true,
       allowTaint:false,
       removeContainer:true,
-      windowWidth:planExact?1080:Math.max(innerWidth,width,hasWideTable?1240:0),
+      windowWidth:planExact?1080:homeExact?1200:Math.max(innerWidth,width,hasWideTable?1240:0),
       windowHeight:Math.max(innerHeight,height),
       onclone:(doc)=>{
         if(forceLight)doc.documentElement.setAttribute('data-theme','light');
