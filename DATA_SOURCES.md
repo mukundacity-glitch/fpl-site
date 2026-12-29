@@ -40,7 +40,7 @@ The model fits attack and defensive strengths with recency/season weights and sh
 - attack (MID/FWD planning);
 - defence (GKP/DEF planning).
 
-Model constants live in `scripts/vortex_model.py` and are intentionally explicit so they can be backtested and tuned.
+Model constants live in `fpl_fdr/config.json` (with team-strength modelling in `fpl_fdr/strength.py`) and are intentionally explicit so they can be backtested and tuned.
 
 ## Player projections
 
