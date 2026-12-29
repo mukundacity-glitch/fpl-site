@@ -62,6 +62,9 @@ class MiniLeagueWorkspaceTests(unittest.TestCase):
             "ml-st-cap-btn",
             "ml-mob-c-pill",
             "ml-mob-tmeta",
+            "mlStandingsRowClick",
+            "mlStandingsCapClick",
+            "ml-refresh-ic",
             "is-mob-2box",
             "Starts league:",
             "Starts effective:",
@@ -73,6 +76,10 @@ class MiniLeagueWorkspaceTests(unittest.TestCase):
         xy_css = Path("ui_upgrade/minileague-fix-xy.css").read_text(encoding="utf-8")
         self.assertIn("@media (max-width: 780px)", xy_css)
         self.assertIn(".ml-ws.is-mlxy .ml-h2h-banner.is-mlb {\n    display: none !important;", xy_css)
+        self.assertIn(".ml-ws.is-mlxy .ml-xy-board > .ml-mlb-standings > .ml-cardhead {\n    display: none !important;", xy_css)
+        self.assertIn(".ml-ws.is-mlxy .ml-ws-bar.is-mlb .ml-ws-search {\n    display: none !important;", xy_css)
+        self.assertIn("#38BDF8 !important", xy_css)
+        self.assertIn("#0284C7 !important", xy_css)
 
     def test_player_live_breakdown_detail_rows_and_full_title(self):
         tmap = {1: {"id": 1, "name": "Leeds", "short_name": "LEE"}, 2: {"id": 2, "name": "Hull City", "short_name": "HUL"}}

@@ -2569,6 +2569,20 @@ async function mlEnsureTeam(eid){
  if(ML.ws){ML.ws.teams=ML.ws.teams||{};ML.ws.teams[String(id)]=tm}
  return tm;
 }
+function mlIsMobileView(){
+ return typeof window!=='undefined'&&window.matchMedia&&window.matchMedia('(max-width: 780px)').matches;
+}
+function mlStandingsRowClick(mid){
+ mlSelectOpponent(mid);
+ if(mlIsMobileView())mlOpenManagerPopup(mid);
+}
+function mlStandingsCapClick(pid,mid){
+ if(mlIsMobileView()){
+  if(mid!=null){mlSelectOpponent(mid);mlOpenManagerPopup(mid);}
+  return;
+ }
+ mlOpenPlayerBreakdown(pid,mid);
+}
 async function mlSelectOpponent(eid){
  const id=Number(eid);if(!id||!ML.ws)return;
  ML.opponentId=id;ML.rightTab='opponent';
@@ -3753,7 +3767,7 @@ function mlWorkspaceHtml(){
      '<input id="mlWsSearch" class="ml-ws-search" type="search" placeholder="Filter teams..." value="'+esc(ML.wsFilter)+'" oninput="ML.wsFilter=this.value;mlDraw()">'+
      '<select id="mlTeamSelect" class="ml-ws-select ml-ws-team-select" aria-label="Team" onchange="if(this.value)mlSelectOpponent(+this.value);else{ML.opponentId=null;mlDraw();}">'+teamOpts+'</select>'+
      '<select class="ml-ws-select ml-ws-gw-select" aria-label="Gameweek" onchange="ML.wsGw=+this.value;mlLoadWorkspace(true)">'+gwOpts+'</select>'+
-     '<button type="button" class="ml-ws-refresh" onclick="mlLoadWorkspace(false,true)">↻ Refresh</button>'+
+     '<button type="button" class="ml-ws-refresh" aria-label="Refresh" title="Refresh" onclick="mlLoadWorkspace(false,true)"><span class="ml-refresh-ic" aria-hidden="true">↻</span><span class="ml-desk-only"> Refresh</span></button>'+
      navTabsHtml+
     '</div>'+
    '</div>')
@@ -3848,10 +3862,10 @@ function mlWorkspaceHtml(){
    const curRk=r.rank!=null?Number(r.rank):null,prevRk=r.last_rank!=null?Number(r.last_rank):null;
    const mvHtml=mlxy?((curRk!=null&&prevRk!=null&&prevRk>0&&curRk<prevRk)?'<span class="ml-mob-only ml-mob-mv is-up" aria-label="Up">▲</span>':(curRk!=null&&prevRk!=null&&prevRk>0&&curRk>prevRk)?'<span class="ml-mob-only ml-mob-mv is-down" aria-label="Down">▼</span>':'<span class="ml-mob-only ml-mob-mv is-flat" aria-label="Same">—</span>'):'';
    const capCell=(r.captain_name&&r.captain_name!=='—')
-    ?(capId?'<button type="button" class="ml-st-cap ml-st-cap-btn" onclick="event.stopPropagation();mlOpenPlayerBreakdown('+Number(capId)+','+Number(r.id)+')" title="'+esc(r.captain_name)+' — click for point breakdown"><span class="ml-cap-dot ml-desk-only">C</span><span class="ml-st-cap-nm">'+esc(r.captain_name)+'</span></button>':'<span class="ml-st-cap"><span class="ml-cap-dot ml-desk-only">C</span><span class="ml-st-cap-nm">'+esc(r.captain_name)+'</span></span>')
+    ?(capId?'<button type="button" class="ml-st-cap ml-st-cap-btn" onclick="event.stopPropagation();mlStandingsCapClick('+Number(capId)+','+Number(r.id)+')" title="'+esc(r.captain_name)+' — click for point breakdown"><span class="ml-cap-dot ml-desk-only">C</span><span class="ml-st-cap-nm">'+esc(r.captain_name)+'</span></button>':'<span class="ml-st-cap"><span class="ml-cap-dot ml-desk-only">C</span><span class="ml-st-cap-nm">'+esc(r.captain_name)+'</span></span>')
     :'';
    const moVal=r.month_total??rTm?.month_total??null;
-   return '<tr class="'+cls.trim()+'" onclick="mlSelectOpponent('+r.id+')">'+
+   return '<tr class="'+cls.trim()+'" onclick="mlStandingsRowClick('+r.id+')">'+
     '<td class="ml-st-rank"><b>'+mlFmtNum(r.rank)+(mlxy?'<span class="ml-desk-only">.</span>':'.')+'</b>'+mvHtml+'</td>'+
     '<td class="ml-st-team"><div class="ml-st-line1"><span class="ml-st-tname" title="'+esc(r.team)+'">'+esc(r.team)+'</span>'+(mlxy?'<button type="button" class="ml-st-mgr-btn ml-mob-only ml-mob-mgr-inl" onclick="event.stopPropagation();mlOpenManagerPopup('+r.id+')" title="'+esc(r.manager)+'">('+esc(r.manager)+')</button><span class="ml-desk-only">'+chipBadge+'</span>':chipBadge)+'</div><div class="ml-st-subline"><button type="button" class="ml-st-mgr-btn'+(mlxy?' ml-desk-only':'')+'" onclick="event.stopPropagation();mlOpenManagerPopup('+r.id+')" title="'+esc(r.manager)+'">'+esc(r.manager)+'</button>'+capCell+(mlxy&&chipBadge?('<span class="ml-mob-only ml-mob-chip-inl">'+chipBadge+'</span>'):'')+'</div></td>'+
     '<td class="num">'+inPlayCell+'</td>'+
