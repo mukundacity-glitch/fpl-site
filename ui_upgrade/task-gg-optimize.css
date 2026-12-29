@@ -259,6 +259,62 @@ html[data-theme="light"] #planner .gg-shell {
   font-variant-numeric: tabular-nums;
 }
 
+#planner .gg-kpi-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+#planner .gg-kpi-val-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+#planner .gg-ft-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  line-height: 1.35;
+}
+
+#planner .gg-ft-tag.is-est {
+  background: var(--gg-warn-soft);
+  color: var(--gg-warn);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+}
+
+#planner .gg-ft-tag.is-ovr {
+  background: var(--gg-accent-soft);
+  color: var(--gg-accent);
+  border: 1px solid rgba(93, 220, 231, 0.35);
+}
+
+#planner .gg-ft-override-sel {
+  background: var(--gg-surface);
+  color: var(--gg-text);
+  border: 1px solid var(--gg-border);
+  border-radius: 7px;
+  font-family: var(--gg-sans);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 6px;
+  min-height: 26px;
+  cursor: pointer;
+}
+
+#planner .gg-ft-override-sel:focus-visible {
+  outline: 2px solid var(--gg-accent);
+  outline-offset: 1px;
+}
+
 /* Preview Banner (when previewing a Solver plan without saving) */
 #planner .gg-preview-banner {
   display: flex;

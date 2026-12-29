@@ -15,6 +15,7 @@
   const SOLVER_CFG_KEY = 'vortex_gg_solver_cfg_v1';
   const PROJ_CACHE_KEY = 'vortex_gg_proj_cache_v1';
   const HORIZON_KEY = 'vortex_gg_horizon_v1';
+  const FT_OVERRIDE_KEY = 'vortex_gg_ft_override_v1';
 
   const CHIP_META = {
     WC: { key: 'wildcard', name: 'Wildcard', desc: 'Unlimited free transfers and full squad rebuild for that GW.' },
@@ -113,6 +114,10 @@
     squad: [],                 // 15 normalized player objects
     bank: 0,                   // £m (e.g. 0.9)
     freeTransfers: 1,          // 0..5
+    ftEstimated: false,
+    ftEstimateReason: '',
+    ftPendingCount: 0,
+    ftManualActive: false,
     startGw: 1,
     deadline: '',
     teamId: 0,
@@ -333,17 +338,49 @@
     // Bank in window.state is in tenths (e.g. 9 = £0.9m)
     const bankTenths = safeNum(st.bank, 0);
     store.bank = Number((bankTenths / 10).toFixed(1));
+    const ftCtxKey = `${store.teamId || 'draft'}:${startGw}`;
+    const manualOvr = readJson(FT_OVERRIDE_KEY, null);
+    let legacyOverrideCtx = null;
+    try { legacyOverrideCtx = localStorage.getItem('vortex_ft_override_context'); } catch (_) {}
+    let walletFt = null;
     try {
       const w = typeof window.plannerWallet === 'function' ? window.plannerWallet() : null;
       if (w?.bank != null && Number.isFinite(Number(w.bank))) {
         store.bank = Number((Number(w.bank) / 10).toFixed(1));
       }
       if (w?.ft != null && Number.isFinite(Number(w.ft))) {
-        store.freeTransfers = Math.max(0, Math.min(5, Math.round(Number(w.ft))));
+        walletFt = Math.max(0, Math.min(5, Math.round(Number(w.ft))));
       }
     } catch (_) {}
-    if (st.home_next_ft != null && Number.isFinite(Number(st.home_next_ft))) {
-      store.freeTransfers = Math.max(0, Math.min(5, Math.round(Number(st.home_next_ft))));
+
+    const pendingCnt = Math.max(0, Math.round(safeNum(st.pendingTransfersCount, 0)));
+    store.ftPendingCount = pendingCnt;
+    store.ftManualActive = false;
+    store.ftEstimated = false;
+    store.ftEstimateReason = '';
+
+    if (manualOvr && manualOvr.key === ftCtxKey && Number.isFinite(Number(manualOvr.ft))) {
+      store.freeTransfers = Math.max(0, Math.min(5, Math.round(Number(manualOvr.ft))));
+      store.ftManualActive = true;
+    } else if (legacyOverrideCtx === ftCtxKey && walletFt != null) {
+      store.freeTransfers = walletFt;
+      store.ftManualActive = true;
+    } else if (st.freeTransfersRemaining != null && Number.isFinite(Number(st.freeTransfersRemaining))) {
+      store.freeTransfers = Math.max(0, Math.min(5, Math.round(Number(st.freeTransfersRemaining))));
+      store.ftEstimated = Boolean(st.freeTransfersEstimated);
+      store.ftEstimateReason = String(st.freeTransfersEstimated ? 'incomplete_history' : '');
+    } else if (st.home_next_ft != null && Number.isFinite(Number(st.home_next_ft))) {
+      store.freeTransfers = Math.max(0, Math.min(5, Math.round(Number(st.home_next_ft)) - pendingCnt));
+      store.ftEstimated = Boolean(st.freeTransfersEstimated);
+      store.ftEstimateReason = String(st.freeTransfersEstimated ? 'incomplete_history' : '');
+    } else if (walletFt != null) {
+      store.freeTransfers = walletFt;
+      store.ftEstimated = true;
+      store.ftEstimateReason = 'wallet_fallback';
+    } else {
+      store.freeTransfers = 1;
+      store.ftEstimated = true;
+      store.ftEstimateReason = 'default';
     }
 
     store.chipsUsedThisHalf = extractUsedChipsThisHalf(startGw);
@@ -462,6 +499,16 @@
     return null;
   }
 
+  function computeWeekFt(ftBefore, transfersCount, chip) {
+    const before = Math.max(0, Math.min(5, Math.round(safeNum(ftBefore, 1))));
+    const moves = Math.max(0, Math.round(safeNum(transfersCount, 0)));
+    const isFreeChip = chip === 'FH' || chip === 'WC';
+    const remaining = isFreeChip ? before : Math.max(0, before - moves);
+    const hits = isFreeChip ? 0 : Math.max(0, moves - before);
+    const after = isFreeChip ? before : Math.min(5, remaining + 1);
+    return { ftBefore: before, ftRemaining: remaining, ftAfter: after, hits, hitCost: hits * 4 };
+  }
+
   function replayDraftWeeks(draft, horizon) {
     const startGw = store.startGw;
     const baseSqIds = store.squad.map(p => p.id);
@@ -519,8 +566,9 @@
         });
       }
 
-      const hits = (chip === 'WC' || chip === 'FH') ? 0 : Math.max(0, appliedMoves.length - curFt);
-      const hitCost = hits * 4;
+      const ftInfo = computeWeekFt(curFt, appliedMoves.length, chip);
+      const hits = ftInfo.hits;
+      const hitCost = ftInfo.hitCost;
       const sqPlayers = curSq.map(id => playerById(id)).filter(Boolean);
       const ovr = draft?.lineupByGw?.[gw];
       let xiIds, benchIds, capId, vcId, gwGross;
@@ -544,10 +592,9 @@
         gwGross = opt.grossXpts;
       }
       const gwNet = Number((gwGross - hitCost).toFixed(2));
-      const ftBefore = curFt;
-      const ftAfter = (chip === 'FH' || chip === 'WC')
-        ? Math.min(5, curFt)
-        : Math.min(5, Math.max(0, curFt - appliedMoves.length) + 1);
+      const ftBefore = ftInfo.ftBefore;
+      const ftRemaining = ftInfo.ftRemaining;
+      const ftAfter = ftInfo.ftAfter;
 
       const fdrAvg = (() => {
         const vals = [];
@@ -568,6 +615,7 @@
         hits,
         hitCost,
         ftBefore,
+        ftRemaining,
         ftAfter,
         bankAfter: curBank,
         gwGrossXpts: gwGross,
@@ -758,6 +806,13 @@
   function getActiveDisplayWeek() {
     if (store.previewPlan && Array.isArray(store.previewPlan.gameweeks) && store.previewPlan.gameweeks.length) {
       const idx = Math.max(0, Math.min(store.previewPlan.gameweeks.length - 1, store.selectedGwIdx));
+      let runningFt = store.freeTransfers;
+      let ftState = computeWeekFt(runningFt, 0, null);
+      for (let i = 0; i <= idx; i++) {
+        const gwi = store.previewPlan.gameweeks[i];
+        ftState = computeWeekFt(runningFt, (gwi?.transfers || []).length, gwi?.chip || null);
+        runningFt = ftState.ftAfter;
+      }
       const gr = store.previewPlan.gameweeks[idx];
       const baseSum = getActiveSummary();
       const fallback = baseSum.weeks[idx] || baseSum.weeks[0];
@@ -766,10 +821,11 @@
         gw: gr.gw,
         chip: gr.chip || null,
         transfers: gr.transfers || [],
-        hits: safeNum(gr.hits, 0),
-        hitCost: safeNum(gr.hitCost, 0),
-        ftBefore: idx === 0 ? store.freeTransfers : safeNum(store.previewPlan.gameweeks[idx - 1]?.ftAfterGw, 1),
-        ftAfter: safeNum(gr.ftAfterGw, 1),
+        hits: ftState.hits,
+        hitCost: ftState.hitCost,
+        ftBefore: ftState.ftBefore,
+        ftRemaining: ftState.ftRemaining,
+        ftAfter: ftState.ftAfter,
         bankAfter: safeNum(gr.bankAfterGw, store.bank),
         gwGrossXpts: safeNum(gr.gwGrossXpts, 0),
         gwNetXpts: safeNum(gr.gwNetXpts, 0),
@@ -842,9 +898,18 @@
       ? safeNum(store.previewPlan.netXpts, 0)
       : activeSummary.netTotal;
     const ftMax = 5;
-    const remFt = isPreview
-      ? safeNum(displayWeek.ftAfter, 0)
-      : Math.max(0, safeNum(displayWeek.ftBefore, 0) - (displayWeek.transfers?.length || 0));
+    const ftState = computeWeekFt(displayWeek.ftBefore, (displayWeek.transfers || []).length, displayWeek.chip);
+    const ftBadge = store.ftManualActive
+      ? `<span class="gg-ft-tag is-ovr" title="Manual FT override active">manual</span>`
+      : (store.ftEstimated
+          ? `<span class="gg-ft-tag is-est" title="Estimated from incomplete FPL history">estimated</span>`
+          : '');
+    const ftPendingSub = (displayWeek.wi === 0 && store.ftPendingCount > 0)
+      ? ` · -${store.ftPendingCount} made`
+      : '';
+    const ftOverrideOpts = [`<option value="auto" ${!store.ftManualActive ? 'selected' : ''}>Auto</option>`]
+      .concat([0, 1, 2, 3, 4, 5].map(n => `<option value="${n}" ${store.ftManualActive && store.freeTransfers === n ? 'selected' : ''}>${n} FT</option>`))
+      .join('');
 
     const pills = weeksList.map((w, idx) => {
       const gw = safeNum(w.gw, startGw + idx);
@@ -880,7 +945,7 @@
       + `<div class="gg-kpi"><span class="gg-kpi-lbl">GW${displayWeek.gw} xPts</span><span class="gg-kpi-val">${safeNum(displayWeek.gwNetXpts, 0).toFixed(1)}</span><span class="gg-kpi-sub">${displayWeek.chip ? `${displayWeek.chip} active` : (displayWeek.hits ? `Includes -${displayWeek.hitCost} hit` : `C: ${escHtml(displayWeek.captainName || '—')}`)}</span></div>`
       + `<div class="gg-kpi"><span class="gg-kpi-lbl">Horizon Total</span><span class="gg-kpi-val">${horizonNet.toFixed(1)}</span><span class="gg-kpi-sub">Net · GW${startGw}–${endGw}</span></div>`
       + `<div class="gg-kpi"><span class="gg-kpi-lbl">In the Bank</span><span class="gg-kpi-val">${fmtBank(displayWeek.bankAfter)}</span><span class="gg-kpi-sub">Remaining ITB</span></div>`
-      + `<div class="gg-kpi"><span class="gg-kpi-lbl">Free Transfers</span><span class="gg-kpi-val">${remFt}/${ftMax}</span><span class="gg-kpi-sub">Max 5 rolled</span></div>`
+      + `<div class="gg-kpi"><div class="gg-kpi-head-row"><span class="gg-kpi-lbl">Free Transfers</span>${ftBadge}</div><div class="gg-kpi-val-row"><span class="gg-kpi-val">${ftState.ftRemaining}/${ftMax}</span><select class="gg-ft-override-sel" aria-label="Override opening free transfers" title="Override opening free transfers" onchange="ggSetManualFt(this.value)">${ftOverrideOpts}</select></div><span class="gg-kpi-sub">Start ${ftState.ftBefore} → Next ${ftState.ftAfter}/${ftMax}${ftPendingSub}</span></div>`
       + `</div>`
       + previewBanner
       + `</div>`;
@@ -1066,6 +1131,7 @@
     const timelineRows = activeSummary.weeks.map((w, idx) => {
       const selCls = idx === store.selectedGwIdx ? 'is-selected' : '';
       const dots = (w.fdrSample || []).map(f => `<span class="gg-fdr-dot" style="background:${fdrDotColor(f)}" title="FDR ${f}"></span>`).join('');
+      const ftRow = computeWeekFt(w.ftBefore, (w.transfers || []).length, w.chip);
       const movesHtml = (w.transfers || []).length
         ? w.transfers.map((m, mi) => `<div class="gg-move-line">`
             + `<span class="gg-out">${escHtml(m.outName)}</span>`
@@ -1073,7 +1139,7 @@
             + `<span class="gg-in">${escHtml(m.inName)}</span>`
             + `<button type="button" class="gg-btn is-sm is-link" style="padding:0 5px;min-height:22px" onclick="event.stopPropagation();ggUndoMove(${w.gw},${mi})" title="Undo transfer" aria-label="Undo transfer">✕</button>`
             + `</div>`).join('')
-        : `<span class="gg-roll-lbl">ROLL FT (${w.ftBefore} → ${w.ftAfter})</span>`;
+        : `<span class="gg-roll-lbl">ROLL FT (${ftRow.ftBefore} → ${ftRow.ftAfter})</span>`;
 
       // Hint arrow from latest real Solver plan if available and not yet applied
       const recGw = bestPlan?.gameweeks?.find(g => g.gw === w.gw);
@@ -1094,7 +1160,7 @@
         + `<div class="gg-fdr-dots">${dots}</div>`
         + `<select class="gg-chip-mini" onclick="event.stopPropagation()" onchange="ggSetDraftChip(${w.gw},this.value)" aria-label="Plan chip for GW${w.gw}">${chipOpts}</select>`
         + `</div>`
-        + `<div class="gg-moves-list">${movesHtml}${recHint}<div class="gg-card-sub">C: ${escHtml(w.captainName || '—')} · ${w.hits ? `<span style="color:var(--gg-neg)">-${w.hitCost} hit</span> · ` : ''}FT ${w.ftAfter}/5 · ${fmtBank(w.bankAfter)}</div></div>`
+        + `<div class="gg-moves-list">${movesHtml}${recHint}<div class="gg-card-sub">C: ${escHtml(w.captainName || '—')} · ${ftRow.hits ? `<span style="color:var(--gg-neg)">-${ftRow.hitCost} hit</span> · ` : ''}Left ${ftRow.ftRemaining}/5 → Next ${ftRow.ftAfter}/5 · ${fmtBank(w.bankAfter)}</div></div>`
         + `<div class="gg-gw-row-meta"><span class="gg-gw-row-pts">${w.gwNetXpts.toFixed(1)}</span><span class="gg-gw-row-sub">xPts</span>`
         + `<button type="button" class="gg-btn is-sm is-link" style="padding:2px 4px;min-height:22px;font-size:11px" onclick="event.stopPropagation();ggOpenSwapPicker(${idx})" title="Manual transfer in GW${w.gw}">+ Swap</button></div>`
         + `</div>`;
@@ -1504,6 +1570,33 @@
     await ensureProjections(true);
     syncStoreFromAppState();
     showToast('Projections refreshed');
+    renderGG();
+  };
+  window.ggSetManualFt = (val) => {
+    const ctxKey = `${store.teamId || 'draft'}:${store.startGw}`;
+    if (String(val || '').toLowerCase() === 'auto') {
+      try {
+        localStorage.removeItem(FT_OVERRIDE_KEY);
+        localStorage.removeItem('vortex_ft_override_context');
+      } catch (_) {}
+      syncStoreFromAppState();
+      showToast('Free transfers synced to automatic calculation');
+      renderGG();
+      return;
+    }
+    const n = Math.max(0, Math.min(5, Math.round(safeNum(val, 1))));
+    writeJson(FT_OVERRIDE_KEY, { key: ctxKey, ft: n });
+    try {
+      localStorage.setItem('vortex_ft_override_context', ctxKey);
+      if (typeof window.PLANNER_FT_KEY === 'string') localStorage.setItem(window.PLANNER_FT_KEY, String(n));
+      else localStorage.setItem('vortex_v9_planner_ft', String(n));
+    } catch (_) {}
+    if (window.state) window.state.plannerFreeTransfers = n;
+    store.freeTransfers = n;
+    store.ftManualActive = true;
+    store.ftEstimated = false;
+    store._memoKey = '';
+    showToast(`Opening Free Transfers set to ${n}/5`);
     renderGG();
   };
   window.ggSetHorizon = (val) => {
@@ -2366,6 +2459,15 @@
 
   // Override window.renderPlanner so Optimize (#planner) always uses Task GG when enabled
   window.renderPlanner = renderGG;
+  window.__vxTaskGgTest = {
+    computeWeekFt,
+    replayDraftWeeks,
+    getActiveDisplayWeek,
+    syncStoreFromAppState,
+    renderTopBar,
+    renderPlannerTab,
+    store,
+  };
 
   // Close menus on outside click
   document.addEventListener('click', () => {
