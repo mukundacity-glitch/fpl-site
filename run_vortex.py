@@ -142,7 +142,7 @@ _HEAD_INJECT = (
     + f'<script>window.VX_UI_A2={"true" if getattr(vortex_web, "UI_A2_ENABLED", False) else "false"};</script>'
     + ('<link rel="stylesheet" href="/test-100-light.css?v=2">' if getattr(vortex_web, "UI_TEST_100_ENABLED", False) else '')
     + f'<script>window.VX_UI_TEST_100={"true" if getattr(vortex_web, "UI_TEST_100_ENABLED", False) else "false"};</script>'
-    + ('<link rel="stylesheet" href="/test-bb-rank.css?v=1">' if getattr(vortex_web, "UI_TEST_BB_ENABLED", False) else '')
+    + ('<link rel="stylesheet" href="/test-bb-rank.css?v=2">' if getattr(vortex_web, "UI_TEST_BB_ENABLED", False) else '')
     + f'<script>window.VX_UI_TEST_BB={"true" if getattr(vortex_web, "UI_TEST_BB_ENABLED", False) else "false"};</script>'
     + ('<link rel="stylesheet" href="/fix-c-prices.css?v=1">' if getattr(vortex_web, "UI_FIX_C_ENABLED", False) else '')
     + f'<script>window.VX_UI_FIX_C={"true" if getattr(vortex_web, "UI_FIX_C_ENABLED", False) else "false"};</script>'
@@ -150,7 +150,7 @@ _HEAD_INJECT = (
     + f'<script>window.VX_UI_FIX_BB={"true" if getattr(vortex_web, "UI_FIX_BB_ENABLED", False) else "false"};</script>'
     + '<script src="/enhancements.js?v=41" defer></script>'
     '<script src="/optimize_tab.js?v=11" defer></script>'
-    + ('<script src="/test-bb-rank.js?v=1" defer></script>' if getattr(vortex_web, "UI_TEST_BB_ENABLED", False) else '')
+    + ('<script src="/test-bb-rank.js?v=2" defer></script>' if getattr(vortex_web, "UI_TEST_BB_ENABLED", False) else '')
     + ('<script src="/fix-c-prices.js?v=1" defer></script>' if getattr(vortex_web, "UI_FIX_C_ENABLED", False) else '')
     + ('<script src="/fix-bb-optimize.js?v=1" defer></script>' if getattr(vortex_web, "UI_FIX_BB_ENABLED", False) else '')
 )

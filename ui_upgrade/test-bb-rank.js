@@ -281,7 +281,7 @@
       return {
         svg: `<svg class="vxBbChartSvg" viewBox="0 0 ${W} ${H}" aria-hidden="true">
           <line x1="${padX}" y1="${H / 2}" x2="${W - padX}" y2="${H / 2}" stroke="#10B981" stroke-width="2" stroke-dasharray="5 4" opacity="0.8"/>
-          <text x="${W / 2}" y="${H / 2 - 10}" text-anchor="middle" fill="#CBD5E1" font-size="12.5" font-weight="700">Awaiting live rank data</text>
+          <text class="vxBbChartWaitText" x="${W / 2}" y="${H / 2 - 10}" text-anchor="middle" fill="#CBD5E1" font-size="12.5" font-weight="700">Awaiting live rank data</text>
         </svg>`,
         coords: [],
       };
@@ -344,7 +344,7 @@
       ${gridLines}
       <path d="${areaD}" fill="${fillCol}" />
       <line x1="${padX}" y1="${safeY}" x2="${W - padX}" y2="${safeY}" stroke="#10B981" stroke-width="2" stroke-dasharray="5 3" vector-effect="non-scaling-stroke" />
-      <text x="${padX + 2}" y="${safeLabelY}" fill="#10B981" font-size="10" font-weight="800" opacity="0.95">Safe ${safeEsc(fmtCompactRank(startRank))}</text>
+      <text class="vxBbChartSafeText" x="${padX + 2}" y="${safeLabelY}" fill="#10B981" font-size="10" font-weight="800" opacity="0.95">Safe ${safeEsc(fmtCompactRank(startRank))}</text>
       <path d="${lineD}" fill="none" stroke="${strokeCol}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
       <circle cx="${first.x}" cy="${first.y}" r="3.4" fill="#94A3B8" stroke="#FFFFFF" stroke-width="1.3" />
       <line class="vxBbCross" x1="${last.x}" y1="3" x2="${last.x}" y2="${H - 3}" stroke="#CBD5E1" stroke-width="1.4" stroke-dasharray="3 2" opacity="0" vector-effect="non-scaling-stroke" />
@@ -448,7 +448,7 @@
 
   function computeTemplateRating(tpl) {
     if (!tpl || !Array.isArray(tpl.players) || !Array.isArray(state?.squad) || state.squad.length !== 15) {
-      return { pct: null, label: 'Pending Top 10k' };
+      return { pct: null, label: 'Top 10K' };
     }
     const tplMap = new Map(tpl.players.map((p) => [Number(p.id), p]));
     let matchWeight = 0;
@@ -468,9 +468,205 @@
       const overlap = state.squad.filter((p) => tplMap.has(Number(p.id))).length;
       pct = Math.round((overlap / 15) * 100);
     }
-    const tag =
-      pct >= 75 ? 'Very Template' : pct >= 55 ? 'Balanced Template' : pct >= 35 ? 'Part-Differential' : 'Differential';
-    return { pct, label: `match with Top 10k · ${tag}` };
+    return { pct, label: 'Top 10K' };
+  }
+
+  function ensureTop10kDialog() {
+    let dlg = document.getElementById('vxBbTop10kDialog');
+    if (dlg) return dlg;
+    dlg = document.createElement('dialog');
+    dlg.id = 'vxBbTop10kDialog';
+    dlg.className = 'vxBbTplDlg';
+    dlg.setAttribute('aria-labelledby', 'vxBbTplDlgTitle');
+    dlg.addEventListener('click', (e) => {
+      if (e.target === dlg) dlg.close();
+    });
+    document.body.appendChild(dlg);
+    return dlg;
+  }
+
+  function renderTop10kModalContent(dlg, gw, stateView) {
+    const posNames = { 1: 'GK', 2: 'DEF', 3: 'MID', 4: 'FWD' };
+    const closeIcon = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>';
+    const headerHtml = (title, sub) => `
+      <div class="vxBbTplHead">
+        <div class="vxBbTplHeadTxt">
+          <h3 id="vxBbTplDlgTitle">${safeEsc(title)}</h3>
+          <p>${safeEsc(sub)}</p>
+        </div>
+        <button type="button" class="vxBbTplClose" data-bb-tpl-close aria-label="Close Top 10K template">${closeIcon}</button>
+      </div>`;
+
+    if (stateView.loading) {
+      dlg.innerHTML = `${headerHtml(`Top 10K 100% Template · GW ${gw}`, 'Sampling official Top 10K managers…')}
+        <div class="vxBbTplState">Loading consensus Starting XI &amp; Bench…</div>`;
+      dlg.querySelector('[data-bb-tpl-close]')?.addEventListener('click', () => dlg.close());
+      return;
+    }
+
+    const d = stateView.data;
+    if (!d || !Array.isArray(d.players) || !d.players.length) {
+      dlg.innerHTML = `${headerHtml(`Top 10K 100% Template · GW ${gw}`, 'Official Top 10K cohort')}
+        <div class="vxBbTplState">
+          <p>${safeEsc(stateView.error || 'Top 10K template data is temporarily unavailable.')}</p>
+          <button type="button" class="vxBbTplRetry" data-bb-tpl-retry>Retry</button>
+        </div>`;
+      dlg.querySelector('[data-bb-tpl-close]')?.addEventListener('click', () => dlg.close());
+      dlg.querySelector('[data-bb-tpl-retry]')?.addEventListener('click', () => openTop10kModal(gw, true));
+      return;
+    }
+
+    const eff = typeof currentLineup === 'function' ? currentLineup() : { starters: [], bench: [] };
+    const starterIds = new Set((eff.starters || []).map((p) => Number(p.id)));
+    const benchIds = new Set((eff.bench || []).map((p) => Number(p.id)));
+    const squadIds = new Set((Array.isArray(state?.squad) ? state.squad : []).map((p) => Number(p.id)));
+    const hasSquad = squadIds.size === 15;
+
+    const sortedPlayers = [...d.players].sort((a, b) => (Number(a.position) || 99) - (Number(b.position) || 99));
+    const starters = sortedPlayers.filter((p, idx) => (Number(p.position) || idx + 1) <= 11);
+    const bench = sortedPlayers.filter((p, idx) => (Number(p.position) || idx + 1) > 11);
+    const overlapCount = hasSquad ? sortedPlayers.filter((p) => squadIds.has(Number(p.id))).length : null;
+    const tplRating = computeTemplateRating(d);
+
+    const rowHtml = (p, idx, isBench) => {
+      const pid = Number(p.id);
+      const posLbl = posNames[Number(p.type)] || '—';
+      const slotLbl = isBench ? `B${(Number(p.position) || idx + 1) - 11}` : `${posLbl}`;
+      const avatar =
+        typeof imgTag === 'function'
+          ? imgTag(p, 'vxBbTplAva')
+          : '<span class="vxBbTplAva" aria-hidden="true"></span>';
+      const roleBadge = p.is_captain
+        ? '<span class="vxBbTplRole is-cap">C</span>'
+        : p.is_vice
+        ? '<span class="vxBbTplRole is-vice">V</span>'
+        : '';
+      let ownStatusHtml = '';
+      if (hasSquad) {
+        if (starterIds.has(pid)) ownStatusHtml = '<span class="vxBbTplOwnBadge is-xi">In XI</span>';
+        else if (benchIds.has(pid) || squadIds.has(pid)) ownStatusHtml = '<span class="vxBbTplOwnBadge is-bench">Bench</span>';
+        else ownStatusHtml = '<span class="vxBbTplOwnBadge is-miss">Missing</span>';
+      }
+      const ownPct = Number.isFinite(Number(p.template_own_pct)) ? Number(p.template_own_pct).toFixed(1) + '%' : '—';
+      const eoPct = Number.isFinite(Number(p.template_eo_pct)) ? Number(p.template_eo_pct).toFixed(1) + '%' : '—';
+      const capPct =
+        Number.isFinite(Number(p.template_cap_pct)) && Number(p.template_cap_pct) >= 0.5
+          ? Number(p.template_cap_pct).toFixed(1) + '%'
+          : '—';
+      const priceStr =
+        Number.isFinite(Number(p.price_tenths)) ? '£' + (Number(p.price_tenths) / 10).toFixed(1) + 'm' : '—';
+      const ptsVal = p.contribution != null ? p.contribution : p.points;
+      const ptsStr = ptsVal != null && Number.isFinite(Number(ptsVal)) ? String(ptsVal) : '—';
+
+      return `<tr class="${isBench ? 'is-bench' : ''}">
+        <td class="vxBbTplSlot">${safeEsc(slotLbl)}</td>
+        <td class="vxBbTplPlayerCell">
+          <div class="vxBbTplPlayer">
+            ${avatar}
+            <div class="vxBbTplPlayerMeta">
+              <div class="vxBbTplPlayerTop">
+                <b>${safeEsc(p.name || 'Player')}</b>
+                ${roleBadge}
+              </div>
+              <small>${safeEsc(p.team || '')} · ${safeEsc(priceStr)}</small>
+            </div>
+          </div>
+        </td>
+        ${hasSquad ? `<td class="vxBbTplCenter">${ownStatusHtml}</td>` : ''}
+        <td class="vxBbTplNum"><b>${safeEsc(ownPct)}</b></td>
+        <td class="vxBbTplNum">${safeEsc(eoPct)}</td>
+        <td class="vxBbTplNum">${safeEsc(capPct)}</td>
+        <td class="vxBbTplNum is-pts"><b>${safeEsc(ptsStr)}</b></td>
+      </tr>`;
+    };
+
+    const tableCols = hasSquad ? 7 : 6;
+    const moves = Array.isArray(d.top_transfers) ? d.top_transfers.slice(0, 3) : [];
+    const movesHtml = moves.length
+      ? `<div class="vxBbTplMoves">
+          <span class="vxBbTplMovesTitle">TOP GW${safeEsc(d.gw || gw)} COHORT MOVES</span>
+          <div class="vxBbTplMovesList">
+            ${moves
+              .map(
+                (m) => `<div class="vxBbTplMoveItem">
+                  <span class="vxBbTplMoveOut">${safeEsc(m.out)}</span>
+                  <span aria-hidden="true">→</span>
+                  <span class="vxBbTplMoveIn">${safeEsc(m.in)}</span>
+                  <small>${Number(m.percent || 0).toFixed(1)}%</small>
+                </div>`
+              )
+              .join('')}
+          </div>
+        </div>`
+      : '';
+
+    dlg.innerHTML = `${headerHtml(
+      `Top 10K 100% Template · GW ${d.gw || gw}`,
+      `Consensus XI & Bench built from ${fmtInt(d.sample)} sampled Top 10K managers`
+    )}
+      <div class="vxBbTplStats">
+        <div class="vxBbTplStat"><small>Cohort Avg GW</small><b>${d.avg_gw_points != null ? safeEsc(d.avg_gw_points) + ' pts' : '—'}</b></div>
+        <div class="vxBbTplStat"><small>Template XI Pts</small><b>${d.template_xi_points != null ? safeEsc(d.template_xi_points) + ' pts' : '—'}</b></div>
+        <div class="vxBbTplStat"><small>Avg Top 10K Cap</small><b>${d.avg_captain_points != null ? safeEsc(d.avg_captain_points) + ' pts' : '—'}</b></div>
+        <div class="vxBbTplStat"><small>Your Overlap</small><b>${overlapCount !== null ? `${overlapCount}/15 (${tplRating.pct ?? '—'}%)` : '—'}</b></div>
+      </div>
+      <div class="vxBbTplBody">
+        <table class="vxBbTplTbl">
+          <thead>
+            <tr>
+              <th>Pos</th>
+              <th>Player</th>
+              ${hasSquad ? '<th class="vxBbTplCenter">You</th>' : ''}
+              <th class="vxBbTplNum">Own%</th>
+              <th class="vxBbTplNum">EO%</th>
+              <th class="vxBbTplNum">Cap%</th>
+              <th class="vxBbTplNum">Pts</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="vxBbTplGroup"><td colspan="${tableCols}">Consensus Starting XI (Top 11)</td></tr>
+            ${starters.map((p, idx) => rowHtml(p, idx, false)).join('')}
+            <tr class="vxBbTplGroup"><td colspan="${tableCols}">Consensus Bench (12–15)</td></tr>
+            ${bench.map((p, idx) => rowHtml(p, idx + 11, true)).join('')}
+          </tbody>
+        </table>
+      </div>
+      ${movesHtml}`;
+
+    dlg.querySelector('[data-bb-tpl-close]')?.addEventListener('click', () => dlg.close());
+  }
+
+  function openTop10kModal(gw, forceRefresh = false) {
+    const targetGw = Number(gw || state?.gw || 1);
+    const dlg = ensureTop10kDialog();
+    const cached = !forceRefresh ? tplCache.get(targetGw)?.data : null;
+    if (cached && Array.isArray(cached.players) && cached.players.length) {
+      renderTop10kModalContent(dlg, targetGw, { loading: false, data: cached });
+      if (!dlg.open) dlg.showModal();
+      return;
+    }
+
+    renderTop10kModalContent(dlg, targetGw, { loading: true });
+    if (!dlg.open) dlg.showModal();
+
+    const url = '/api/rivals/template-team/10000' + (forceRefresh ? '?refresh=1' : '');
+    api(url, { timeout: 25000, retries: 0 })
+      .then((d) => {
+        if (d && Array.isArray(d.players)) {
+          tplCache.set(targetGw, { data: d, at: Date.now() });
+          renderTop10kModalContent(dlg, targetGw, { loading: false, data: d });
+          scheduleRender();
+        } else {
+          renderTop10kModalContent(dlg, targetGw, { loading: false, data: null });
+        }
+      })
+      .catch(() => {
+        renderTop10kModalContent(dlg, targetGw, {
+          loading: false,
+          data: null,
+          error: 'Could not load Top 10K consensus template right now.',
+        });
+      });
   }
 
   function buildRankMovementModel(ladder, curRank, prevRank, curTotal) {
@@ -862,7 +1058,10 @@
         <div class="vxBbKpiCell">
           <span class="vxBbKpiLabel">${targetVectorSvg()}<span>TEMPLATE RATING</span></span>
           <b class="vxBbKpiVal">${tplInfo.pct !== null ? tplInfo.pct + '%' : '—'}</b>
-          <span class="vxBbKpiSub">${safeEsc(tplInfo.label)}</span>
+          <button type="button" class="vxBbKpiSub vxBbTop10kBtn" data-bb-top10k aria-label="View Top 10K 100% template squad">
+            <span>${safeEsc(tplInfo.label)}</span>
+            <svg class="vxBbTop10kChev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg>
+          </button>
         </div>
       </div>
 
@@ -914,6 +1113,11 @@
           vxSafetyDetails(liveBox);
         }
       });
+    }
+
+    const top10kBtn = card.querySelector('[data-bb-top10k]');
+    if (top10kBtn) {
+      top10kBtn.addEventListener('click', () => openTop10kModal(gw));
     }
 
     bindChartInteractions(card, chart);
