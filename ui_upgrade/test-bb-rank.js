@@ -896,9 +896,9 @@
         ? `≤${hiBound}`
         : '—';
 
-    const safetySub =
+    const safetySubHtml =
       exactSafety !== null
-        ? `Verified GW${gw} cutoff`
+        ? `<span class="vxBbSafetyCut">GW${gw}<br>CUTOFF</span>`
         : loBound !== null || hiBound !== null
         ? 'Guaranteed rank bound · tap'
         : 'Awaiting live standings';
@@ -937,19 +937,43 @@
       mostCapPts = ((+st.total_points || 0) + pb) * 2;
     }
 
+    let mostCapName = '';
+    if (mostCapId) {
+      const sources = [
+        typeof HOME !== 'undefined' ? HOME.data?.elements : null,
+        typeof window !== 'undefined' ? window.HOME?.data?.elements : null,
+        tpl?.players,
+        typeof state !== 'undefined' ? state?.players : null,
+        typeof state !== 'undefined' ? state?.playerDb : null,
+        typeof state !== 'undefined' ? state?.squad : null,
+      ];
+      for (const arr of sources) {
+        if (Array.isArray(arr)) {
+          const hit = arr.find((x) => Number(x?.id) === mostCapId);
+          if (hit) {
+            mostCapName = hit.web_name || hit.name || '';
+            if (mostCapName) break;
+          }
+        }
+      }
+    }
+
     const barMax = Math.max(
       1,
       lineScores.capPts || 0,
       top10kCap || 0,
       mostCapPts || 0
     );
-    const barRow = (lbl, val, cls) => {
+    const barRow = (lbl, val, cls, subName = '') => {
+      const lblHtml = subName
+        ? `<span class="vxBbBarLbl is-stacked" title="${safeEsc(subName)}"><span>${lbl}</span><small>${safeEsc(subName)}</small></span>`
+        : `<span class="vxBbBarLbl">${lbl}</span>`;
       if (val === null || !Number.isFinite(val)) {
-        return `<div class="vxBbBarRow is-empty"><span class="vxBbBarLbl">${lbl}</span><span class="vxBbBarTrack"><span class="vxBbBarFill ${cls}" style="width:0%"></span></span><span class="vxBbBarNum">—</span></div>`;
+        return `<div class="vxBbBarRow is-empty">${lblHtml}<span class="vxBbBarTrack"><span class="vxBbBarFill ${cls}" style="width:0%"></span></span><span class="vxBbBarNum">—</span></div>`;
       }
       const w = Math.max(6, Math.min(100, (val / barMax) * 100));
       const numStr = Number.isInteger(val) ? String(val) : val.toFixed(1);
-      return `<div class="vxBbBarRow"><span class="vxBbBarLbl">${lbl}</span><span class="vxBbBarTrack"><span class="vxBbBarFill ${cls}" style="width:${w.toFixed(1)}%"></span></span><span class="vxBbBarNum">${numStr}</span></div>`;
+      return `<div class="vxBbBarRow">${lblHtml}<span class="vxBbBarTrack"><span class="vxBbBarFill ${cls}" style="width:${w.toFixed(1)}%"></span></span><span class="vxBbBarNum">${numStr}</span></div>`;
     };
 
     const curTotal = Number.isInteger(state?.entry?.summary_overall_points)
@@ -963,19 +987,34 @@
 
     const railHtml = moveModel.valid
       ? `<div class="vxBbRailWrap">
-          <div class="vxBbHiTag"><small>${safeEsc(moveModel.hiSub)}</small><b>${safeEsc(moveModel.hiLabel)}</b></div>
+          <div class="vxBbRailTop">
+            <div class="vxBbNowTag">
+              <i class="vxBbDotMini ${isDrop ? 'is-red' : 'is-green'}" aria-hidden="true"></i>
+              <small>Now</small>
+              <span>${fmtCompactRank(moveModel.curRank)}</span>
+              <span class="${isDrop ? 'arr-red' : 'arr-green'}">${nowArrowSvg}</span>
+            </div>
+            <div class="vxBbHiTag">
+              <small>${safeEsc(moveModel.hiSub)}</small>
+              <b>${safeEsc(moveModel.hiLabel)}</b>
+            </div>
+          </div>
           <div class="vxBbRailTrack">
             <span class="vxBbRailFill is-${tone === 'green' ? 'green' : 'red'}" style="left:${moveModel.fillLeft.toFixed(1)}%;width:${moveModel.fillWidth.toFixed(1)}%"></span>
             <span class="vxBbDot is-lo" style="left:8%"></span>
             <span class="vxBbDot is-start" style="left:${moveModel.startPos.toFixed(1)}%"></span>
             <span class="vxBbDot is-now" style="left:${moveModel.nowPos.toFixed(1)}%"></span>
             <span class="vxBbDot is-hi" style="left:92%"></span>
-            <div class="vxBbNowTag" style="left:${moveModel.nowTagLeft.toFixed(1)}%">
-              <small>Now</small> <span>${fmtCompactRank(moveModel.curRank)}</span>
-              <span class="${isDrop ? 'arr-red' : 'arr-green'}">${nowArrowSvg}</span>
+          </div>
+          <div class="vxBbRailBot">
+            <div class="vxBbLoTag">
+              <b>${safeEsc(moveModel.loLabel)}</b>
+              <small>${safeEsc(moveModel.loSub)}</small>
             </div>
-            <div class="vxBbLoTag"><b>${safeEsc(moveModel.loLabel)}</b><small>${safeEsc(moveModel.loSub)}</small></div>
-            <div class="vxBbStartTag" style="left:${moveModel.startTagLeft.toFixed(1)}%"><b>${fmtCompactRank(moveModel.prevRank)}</b><small>GW Start</small></div>
+            <div class="vxBbStartTag">
+              <b><i class="vxBbDotMini is-start" aria-hidden="true"></i>${fmtCompactRank(moveModel.prevRank)}</b>
+              <small>GW Start</small>
+            </div>
           </div>
         </div>`
       : `<div class="vxBbRailWrap"><div class="vxBbKpiSub" style="padding-top:20px">Rank ladder tiers loading…</div></div>`;
@@ -998,6 +1037,7 @@
       lineScores.capStatus,
       top10kCap,
       mostCapPts,
+      mostCapName,
       series.pts.length,
       moveModel.valid ? `${moveModel.loLabel}:${moveModel.hiLabel}:${moveModel.curRank}` : 'wait',
     ]);
@@ -1044,23 +1084,25 @@
 
       <div class="vxBbKpiRow">
         <div class="vxBbKpiCell">
-          <span class="vxBbKpiLabel">GAMEWEEK POINTS</span>
+          <span class="vxBbKpiLabel">GW PTS</span>
           <b class="vxBbKpiVal">${activePoints !== null ? activePoints : '—'}</b>
           <span class="vxBbKpiSub">${subMode === 'post' ? 'Post autosubs' : 'Pre autosubs'}${lineScores.hitCost ? ` · −${lineScores.hitCost} hit` : ''}</span>
         </div>
         <div class="vxBbKpiCell">
-          <span class="vxBbKpiLabel">SAFETY SCORE</span>
+          <span class="vxBbKpiLabel">SAFETY PTS</span>
           <button type="button" class="vxBbSafetyBtn" data-bb-safety aria-label="Inspect official safety calculation">
             <b class="vxBbKpiVal">${safeEsc(safetyDisplay)}</b>
           </button>
-          <span class="vxBbKpiSub">${safeEsc(safetySub)}</span>
+          <span class="vxBbKpiSub">${safetySubHtml}</span>
         </div>
         <div class="vxBbKpiCell">
           <span class="vxBbKpiLabel">${targetVectorSvg()}<span>TEMPLATE RATING</span></span>
           <b class="vxBbKpiVal">${tplInfo.pct !== null ? tplInfo.pct + '%' : '—'}</b>
           <button type="button" class="vxBbKpiSub vxBbTop10kBtn" data-bb-top10k aria-label="View Top 10K 100% template squad">
             <span>${safeEsc(tplInfo.label)}</span>
-            <svg class="vxBbTop10kChev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg>
+            <span class="vxBbEnterKey" aria-hidden="true">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3v5.5a2 2 0 0 1-2 2H3.5"/><polyline points="6.5 7.5 3.5 10.5 6.5 13.5"/></svg>
+            </span>
           </button>
         </div>
       </div>
@@ -1081,7 +1123,7 @@
           <div class="vxBbBars">
             ${barRow('You', lineScores.capPts, 'is-you')}
             ${barRow('Top 10K', top10kCap, 'is-top10k')}
-            ${barRow('Most Cap', mostCapPts, 'is-most')}
+            ${barRow('Most Cap', mostCapPts, 'is-most', mostCapName)}
           </div>
         </div>
         <div class="vxBbMoveCell">

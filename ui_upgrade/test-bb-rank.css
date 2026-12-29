@@ -650,6 +650,15 @@ html[data-theme="light"] #vxTestBbCard .vxBbKpiSub {
   color: #334155;
 }
 
+#vxTestBbCard .vxBbSafetyCut {
+  display: inline-block;
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
 #vxTestBbCard .vxBbTop10kBtn {
   appearance: none;
   border: 0;
@@ -666,12 +675,12 @@ html[data-theme="light"] #vxTestBbCard .vxBbKpiSub {
   display: inline-flex;
   align-items: center;
   align-self: flex-start;
-  gap: 3px;
+  gap: 5px;
   white-space: nowrap;
   text-decoration: underline;
   text-decoration-thickness: 1.5px;
   text-underline-offset: 2px;
-  transition: color 0.15s ease;
+  transition: color 0.15s ease, border-color 0.15s ease;
 }
 
 #vxTestBbCard .vxBbTop10kBtn:hover {
@@ -684,10 +693,20 @@ html[data-theme="light"] #vxTestBbCard .vxBbKpiSub {
   border-radius: 3px;
 }
 
-#vxTestBbCard .vxBbTop10kChev {
-  width: 13px;
-  height: 13px;
+#vxTestBbCard .vxBbEnterKey {
+  display: inline-grid;
+  place-items: center;
+  width: 17px;
+  height: 14px;
+  border-radius: 4px;
+  border: 1.3px solid currentColor;
+  background: rgba(255, 255, 255, 0.12);
   flex: none;
+}
+
+#vxTestBbCard .vxBbEnterKey svg {
+  width: 11px;
+  height: 11px;
   display: block;
 }
 
@@ -833,15 +852,36 @@ html[data-theme="light"] #vxTestBbCard .vxBbCapStatus {
 
 #vxTestBbCard .vxBbBarRow {
   display: grid;
-  grid-template-columns: 66px minmax(0, 1fr) 40px;
+  grid-template-columns: 72px minmax(0, 1fr) 36px;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   font-size: 13px;
 }
 
 #vxTestBbCard .vxBbBarLbl {
   color: #F1F5F9;
   font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#vxTestBbCard .vxBbBarLbl.is-stacked {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  font-size: 11px;
+  line-height: 1.02;
+  max-height: 21px;
+  overflow: hidden;
+}
+
+#vxTestBbCard .vxBbBarLbl.is-stacked small {
+  display: block;
+  font-size: 9.5px;
+  font-weight: 700;
+  opacity: 0.86;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -902,10 +942,29 @@ html[data-theme="light"] #vxTestBbCard .vxBbMoveCell {
 }
 
 #vxTestBbCard .vxBbRailWrap {
-  position: relative;
-  padding: 34px 8px 34px;
-  min-height: 98px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+  padding: 4px 2px;
+  min-height: 0;
   margin: auto 0;
+}
+
+#vxTestBbCard .vxBbRailTop,
+#vxTestBbCard .vxBbRailBot {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+#vxTestBbCard .vxBbRailTop {
+  align-items: flex-end;
+}
+
+#vxTestBbCard .vxBbRailBot {
+  align-items: flex-start;
 }
 
 #vxTestBbCard .vxBbRailTrack {
@@ -972,10 +1031,19 @@ html[data-theme="light"] #vxTestBbCard .vxBbRailTrack {
   background: #E11D48;
 }
 
+#vxTestBbCard .vxBbDotMini {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  flex: none;
+  display: inline-block;
+}
+
+#vxTestBbCard .vxBbDotMini.is-red { background: #E11D48; }
+#vxTestBbCard .vxBbDotMini.is-green { background: #10B981; }
+#vxTestBbCard .vxBbDotMini.is-start { background: #94A3B8; }
+
 #vxTestBbCard .vxBbNowTag {
-  position: absolute;
-  top: -31px;
-  transform: translateX(-50%);
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -987,7 +1055,7 @@ html[data-theme="light"] #vxTestBbCard .vxBbRailTrack {
   font-size: 12px;
   font-weight: 800;
   white-space: nowrap;
-  z-index: 3;
+  flex: 0 1 auto;
 }
 
 html[data-theme="light"] #vxTestBbCard .vxBbNowTag {
@@ -1015,12 +1083,10 @@ html[data-theme="light"] #vxTestBbCard .vxBbNowTag .arr-green { color: #059669; 
 }
 
 #vxTestBbCard .vxBbHiTag {
-  position: absolute;
-  top: 2px;
-  right: 8px;
   text-align: right;
   line-height: 1.15;
   white-space: nowrap;
+  flex: 0 0 auto;
 }
 
 #vxTestBbCard .vxBbHiTag small {
@@ -1046,12 +1112,10 @@ html[data-theme="light"] #vxTestBbCard .vxBbHiTag b {
 }
 
 #vxTestBbCard .vxBbLoTag {
-  position: absolute;
-  bottom: -33px;
-  left: 0;
   text-align: left;
   line-height: 1.15;
   white-space: nowrap;
+  flex: 0 0 auto;
 }
 
 #vxTestBbCard .vxBbLoTag b {
@@ -1077,16 +1141,17 @@ html[data-theme="light"] #vxTestBbCard .vxBbLoTag small {
 }
 
 #vxTestBbCard .vxBbStartTag {
-  position: absolute;
-  bottom: -33px;
-  transform: translateX(-50%);
-  text-align: center;
+  text-align: right;
   line-height: 1.15;
   white-space: nowrap;
+  flex: 0 0 auto;
 }
 
 #vxTestBbCard .vxBbStartTag b {
-  display: block;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
   font-size: 13px;
   font-weight: 800;
   color: #FFFFFF;
