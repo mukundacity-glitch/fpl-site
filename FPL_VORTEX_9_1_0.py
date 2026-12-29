@@ -828,7 +828,7 @@ def resolve_squad_sale_prices(pool_by_id, ids, supplied=None, purchases=None, ve
     return sale_prices, status, unknown
 
 
-def transfer_plan(pool: list[dict], current_ids: list[int], bank: int, horizon: int = 6, ft_start: int = 1, max_hits: int = 1, beam_width: int = 45, sale_prices: dict[int, int] | None = None, banned_ids: set[int] | None = None, min_xmins: int = 55, on_week=None, rank_mode: str = "balanced", eo_map: dict[int, float] | None = None, gamma: float = 0.90, search_horizon: int | None = None, locked_ids: set[int] | None = None, hit_cost: float = 4.0, avoid_team_ids: set[int] | None = None, force_sell_ids: set[int] | None = None, forced_moves: list[dict] | None = None, chip_plan: dict[str, int] | None = None, ev_mode: bool = False, top_k: int = 1, disruption_prob: float = 0.15, ft_value: float = 1.75, bank_value: float = 0.10) -> dict:
+def transfer_plan(pool: list[dict], current_ids: list[int], bank: int, horizon: int = 6, ft_start: int = 1, max_hits: int = 1, beam_width: int = 45, sale_prices: dict[int, int] | None = None, banned_ids: set[int] | None = None, min_xmins: int = 55, on_week=None, rank_mode: str = "balanced", eo_map: dict[int, float] | None = None, gamma: float = 0.90, search_horizon: int | None = None, locked_ids: set[int] | None = None, hit_cost: float = 4.0, avoid_team_ids: set[int] | None = None, force_sell_ids: set[int] | None = None, forced_moves: list[dict] | None = None, chip_plan: dict[str, int] | None = None, ev_mode: bool = False, top_k: int = 1, disruption_prob: float = 0.15, ft_value: float = 1.75, bank_value: float = 0.10, max_bench_value: int | None = None, cancel_check=None) -> dict:
     """Multi-period stochastic-aware transfer optimizer consuming canonical MY-FPL-DATA forecasts."""
     pool=decision_pool(pool,range(horizon),required=current_ids)
     if eo_map is None:
@@ -843,6 +843,7 @@ def transfer_plan(pool: list[dict], current_ids: list[int], bank: int, horizon: 
         hit_cost=hit_cost, avoid_team_ids=avoid_team_ids, force_sell_ids=force_sell_ids,
         forced_moves=forced_moves, chip_plan=chip_plan, ev_mode=ev_mode, top_k=top_k,
         disruption_prob=disruption_prob, ft_value=ft_value, bank_value=bank_value,
+        max_bench_value=max_bench_value, cancel_check=cancel_check,
     )
 
 
@@ -857,9 +858,10 @@ def _planner_player_view(p: dict) -> dict:
             "xmins": None if w.get("xmins") is None else round(float(w["xmins"]), 1),
             "availability_factor": w.get("availability_factor"),
             "availability_source": w.get("availability_source"),
+            "availability_note": w.get("availability_note"),
             "fixtures": fixtures,
         })
-    return {k:p.get(k) for k in ("id","name","first_name","second_name","team_id","team","team_short","position","element_type","price_tenths","price","xmins","xmins_confidence","next_xpts","horizon_xpts","status","chance","news","news_added","availability","manual_xmins","selected_by_percent","form","total_points","points_per_game","yellow_cards","red_cards","price_pressure","code","photo","has_temporary_code","photo_urls","badge_urls","forecast_source","transfers_in_event","transfers_out_event","original_haul","original_confidence") } | {"weeks":weeks}
+    return {k:p.get(k) for k in ("id","name","first_name","second_name","team_id","team","team_short","position","element_type","price_tenths","price","purchase_price_tenths","selling_price_tenths","xmins","xmins_confidence","next_xpts","horizon_xpts","status","chance","news","news_added","availability","manual_xmins","selected_by_percent","form","total_points","points_per_game","yellow_cards","red_cards","price_pressure","code","photo","has_temporary_code","photo_urls","badge_urls","forecast_source","transfers_in_event","transfers_out_event","original_haul","original_confidence") } | {"weeks":weeks}
 
 
 def _planner_valid_xi(players: list[dict]) -> bool:
@@ -878,8 +880,9 @@ def _planner_path(pool: list[dict], initial_ids: list[int], bank: int, ft_start:
     by_week={int(x.get("gw_offset",0)):x for x in plan.get("moves",[])}
     chip_by_gw={}
     for code,cgw in (chip_plan or {}).items():
-        if str(code).upper() in ("WC","FH","BB","TC") and str(cgw).isdigit():
-            chip_by_gw[int(cgw)]=str(code).upper()
+        ncode=str(code or "").upper().removesuffix("_2")
+        if ncode in ("WC","FH","BB","TC") and str(cgw).isdigit() and int(cgw)>0:
+            chip_by_gw[int(cgw)]=ncode
     current_sale={i:int(sale_prices.get(i,pby[i]["price_tenths"])) for i in ids}
     bank=max(0,int(bank)); ft=max(0,min(5,int(ft_start))); weeks=[]; all_moves=[]; net=0.0
     for wi in range(horizon):
@@ -969,12 +972,14 @@ async def planner_source_pool(horizon, overrides, ids, start_gw=None, *, include
         'release_flags':{},'future_note':'Manual minutes are labelled scenarios.'}
 
 
-async def planner_paths(data: dict, report=None) -> dict:
+async def planner_paths(data: dict, report=None, cancel_check=None) -> dict:
     """Build baseline plus distinct, constraint-aware ten-GW paths.
 
     This is an independent transparent VORTEX search, not an import or a claim
     to reproduce any third-party optimiser's proprietary predictions.
     """
+    if cancel_check and cancel_check():
+        raise vortex_agent.PlannerCancelledError("Analysis cancelled")
     ids=[int(x) for x in (data.get("ids") or []) if str(x).isdigit()]
     horizon=max(1,min(15 if data.get("baseline_only") else 11,int(data.get("horizon") or 10)))
     bank=max(0,int(data.get("bank") or 0)); ft=max(0,min(5,int(data.get("free_transfers",1))))
@@ -990,6 +995,8 @@ async def planner_paths(data: dict, report=None) -> dict:
     spec=custom_spec or {}
     include_history=bool((not data.get("baseline_only")) and (spec.get("solver_mode")=="ev" or spec.get("auto_chips") or spec.get("forced_moves") or spec.get("force_sell_ids") or spec.get("chip_plan") or float(spec.get("hit_value") or 4)!=4))
     pool,gw,horizon,source_info=await planner_source_pool(horizon,overrides,ids,start_gw,include_history=include_history)
+    if cancel_check and cancel_check():
+        raise vortex_agent.PlannerCancelledError("Analysis cancelled")
     pby={p["id"]:p for p in pool}; ids=[i for i in ids if i in pby]
     if len(ids)!=15 or not valid_squad([pby[i] for i in ids]):
         raise ValueError("Team Planner needs a legal 15-player squad (2 GK, 5 DEF, 5 MID, 3 FWD; maximum 3 per club).")
@@ -1037,7 +1044,16 @@ async def planner_paths(data: dict, report=None) -> dict:
         c_force_sell = {int(x) for x in (custom_spec.get("force_sell_ids") or []) if str(x).isdigit()}
         c_forced_moves = [m for m in (custom_spec.get("forced_moves") or []) if isinstance(m, dict)]
         raw_cp = custom_spec.get("chip_plan") if isinstance(custom_spec.get("chip_plan"), dict) else {}
-        c_chip_plan = {str(k).upper(): int(v) for k, v in raw_cp.items() if str(k).upper() in ("WC","FH","BB","TC") and str(v).isdigit() and int(v) > 0}
+        c_chip_plan = {}
+        for k, v in raw_cp.items():
+            ku = str(k or "").upper()
+            base_c = ku.removesuffix("_2")
+            if base_c in ("WC", "FH", "BB", "TC") and str(v).isdigit() and int(v) > 0:
+                gv = int(v)
+                norm_k = f"{base_c}_2" if gv >= 20 and base_c in c_chip_plan and c_chip_plan[base_c] <= 19 else ku
+                c_chip_plan[norm_k] = gv
+        raw_mbv = custom_spec.get("max_bench_value")
+        c_max_bench = int(raw_mbv) if str(raw_mbv).isdigit() and int(raw_mbv) > 0 else None
         c_kwargs = {
             "gamma": c_gamma,
             "hit_cost": c_hit_cost,
@@ -1045,6 +1061,7 @@ async def planner_paths(data: dict, report=None) -> dict:
             "force_sell_ids": c_force_sell or None,
             "forced_moves": c_forced_moves or None,
             "chip_plan": c_chip_plan or None,
+            "max_bench_value": c_max_bench,
         }
     if data.get("baseline_only"):
         base["mc_gw1"]=None;base["horizon_std"]=None
@@ -1052,7 +1069,7 @@ async def planner_paths(data: dict, report=None) -> dict:
                 "eo_source":"not_verified","eo_map":{},"premium_comparison":{},
                 "model":{"name":XPTS_MODEL,"method":"Canonical counted XI; no unverified risk estimates.","source":source_info},
                 "paths":[base],"candidates":[_planner_player_view(p) for p in pool]}
-    explicit_scenario=bool(c_kwargs.get("forced_moves") or c_kwargs.get("force_sell_ids") or c_kwargs.get("chip_plan") or c_kwargs.get("hit_cost",4)!=4)
+    explicit_scenario=bool(c_kwargs.get("forced_moves") or c_kwargs.get("force_sell_ids") or c_kwargs.get("chip_plan") or c_kwargs.get("max_bench_value") or c_kwargs.get("hit_cost",4)!=4)
     use_ev_multiplan = (c_solver_mode == "ev") or explicit_scenario
     if not data.get("baseline_only") and not use_ev_multiplan:
         cfg=custom_spec or {}
@@ -1065,8 +1082,13 @@ async def planner_paths(data: dict, report=None) -> dict:
                       locked=locked_ids,banned=banned_user_ids,
                       avoid_teams={int(x) for x in (cfg.get("avoid_team_ids") or [])},
                       min_xmins=max(0,min(90,int(cfg.get("min_xmins",55)))))
+        def _sens_progress(n, total):
+            if cancel_check and cancel_check():
+                raise vortex_agent.PlannerCancelledError("Analysis cancelled")
+            if report:
+                report(15 + int(65 * n / total), "Comparing transfer and roll sensitivity")
         result=sensitivity_search(engine,ids,bank,ft,sale_prices,
-             progress=(lambda n,total:report(15+int(65*n/total),"Comparing transfer and roll sensitivity")) if report else None,
+             progress=_sens_progress if (report or cancel_check) else None,
              previous_plan=data.get("previous_plan"),
              rank_posture=data.get("rank_posture") or cfg.get("rank_mode") or "balanced",
              rivals=data.get("rivals"), user_points=data.get("user_points"))
@@ -1123,10 +1145,22 @@ async def planner_paths(data: dict, report=None) -> dict:
         marks, last = chip_history(history) if history is not None else (set(), 0)
         events = list(c_chip_plan.values())
         valid_weeks = {w["gw"] for w in pool[0]["weeks"][:horizon]}
-        if (len(events) != len(set(events)) or any(
-                g not in valid_weeks or (1 if g <= 19 else 2, c) in marks
-                or (c in ("WC", "FH") and g == 1)
-                or (c == "FH" and g == last + 1) for c, g in c_chip_plan.items())):
+        planned_marks = set()
+        planned_fh = set()
+        bad_chip = len(events) != len(set(events))
+        if not bad_chip:
+            for c_raw, g in c_chip_plan.items():
+                c = str(c_raw).upper().removesuffix("_2")
+                h = 1 if g <= 19 else 2
+                if (g not in valid_weeks or (h, c) in marks or (h, c) in planned_marks
+                        or (c in ("WC", "FH") and g == 1)
+                        or (c == "FH" and (g == last + 1 or (g - 1) in planned_fh))):
+                    bad_chip = True
+                    break
+                planned_marks.add((h, c))
+                if c == "FH":
+                    planned_fh.add(g)
+        if bad_chip:
             raise ValueError("Selected chip is not available in that gameweek.")
 
     c_disruption = max(0.0, min(0.50, float(spec.get("disruption_prob", 0.15))))
@@ -1148,6 +1182,8 @@ async def planner_paths(data: dict, report=None) -> dict:
     base = _planner_path(eval_pool, ids, bank, ft, sale_prices, empty, "Baseline",
                          "No transfers throughout the horizon.", "baseline", horizon, util_fn=util_fn)
     def report_ev_week(completed):
+        if cancel_check and cancel_check():
+            raise vortex_agent.PlannerCancelledError("Analysis cancelled")
         if report:
             report(15 + int(75 * completed / max(1, horizon)), f"Evaluating multi-GW stochastic EV routes · {completed}/{horizon} GWs")
     report_ev_week(0)
@@ -1158,14 +1194,15 @@ async def planner_paths(data: dict, report=None) -> dict:
             ids, bank, horizon=horizon, ft_start=ft, max_hits=c_hits,
             used=data.get("used"), sale_prices=sale_prices,
             banned_ids=(banned_user_ids or None), locked_ids=(locked_ids or None),
-            min_xmins=c_xm, on_week=report_ev_week if report else None,
+            min_xmins=c_xm, on_week=report_ev_week if (report or cancel_check) else None,
             rank_mode=c_rmode, eo_map=_eo_info["eo"], gamma=c_gamma,
             search_horizon=c_sh, hit_cost=c_hit_cost,
             avoid_team_ids=c_kwargs.get("avoid_team_ids"),
             force_sell_ids=c_kwargs.get("force_sell_ids"),
             forced_moves=c_kwargs.get("forced_moves"),
             disruption_prob=c_disruption, ft_value=c_ft_val, bank_value=c_bank_val,
-            top_k=3,
+            top_k=3, max_bench_value=c_kwargs.get("max_bench_value"),
+            cancel_check=cancel_check,
         )
     else:
         ev_res = transfer_plan(
@@ -1174,7 +1211,7 @@ async def planner_paths(data: dict, report=None) -> dict:
             banned_ids=(banned_user_ids or None),
             locked_ids=(locked_ids or None),
             min_xmins=c_xm,
-            on_week=report_ev_week if report else None,
+            on_week=report_ev_week if (report or cancel_check) else None,
             rank_mode=c_rmode,
             eo_map=_eo_info["eo"],
             search_horizon=c_sh,
@@ -1183,6 +1220,7 @@ async def planner_paths(data: dict, report=None) -> dict:
             disruption_prob=c_disruption,
             ft_value=c_ft_val,
             bank_value=c_bank_val,
+            cancel_check=cancel_check,
             **c_kwargs,
         )
     if ev_res.get("error"):
@@ -1384,14 +1422,14 @@ def chip_lab(pool: list[dict], current_ids: list[int], bank: int, horizon: int =
         cap_pts=(cap["weeks"][wi]["xpts"] if cap else 0)
         bb.append({"gw":base[-1]["gw"],"gain":round(bb_gain,2),"total":round(lu["score"]+bb_gain,2)})
         tc.append({"gw":base[-1]["gw"],"gain":round(cap_pts,2),"captain":cap["name"] if cap else None,"total":round(lu["score"]+cap_pts,2)})
-        fh_team=vortex_agent.solve_milp_squad(pool,[wi],budget=budget,min_xmins=45,bench_weight=0.02,rank_mode=rank_mode,eo_map=eo_info["eo"],quick=True,lineup_fn=lineup_for_week)
+        fh_team=vortex_agent.solve_milp_squad(pool,[wi],budget=budget,min_xmins=45,bench_weight=0.02,rank_mode=rank_mode,eo_map=eo_info["eo"],quick=False,time_limit_s=0.16,lineup_fn=lineup_for_week)
         fh_score=fh_team.get("lineups",[{}])[0].get("score",0) if fh_team.get("lineups") else 0
         fh_players=[p["name"] for p in fh_team.get("players",[])]
         fh.append({"gw":base[-1]["gw"],"gain":round(fh_score-lu["score"],2),"score":round(fh_score,2),"team":fh_players})
         pre_fh[wi]={"gw":base[-1]["gw"],"score":round(fh_score,2),"gain":round(fh_score-lu["score"],2),"players":fh_players,"player_ids":[int(p["id"]) for p in fh_team.get("players",[])]}
         # WC = best team from this week through horizon, compared with holding current squad over same window.
         idx=list(range(wi,horizon))
-        wc_team=vortex_agent.solve_milp_squad(pool,idx,budget=budget,min_xmins=45,bench_weight=0.06,rank_mode=rank_mode,eo_map=eo_info["eo"],quick=True,lineup_fn=lineup_for_week)
+        wc_team=vortex_agent.solve_milp_squad(pool,idx,budget=budget,min_xmins=45,bench_weight=0.06,rank_mode=rank_mode,eo_map=eo_info["eo"],quick=False,time_limit_s=0.20,lineup_fn=lineup_for_week)
         hold_score=sum(lineup_for_week(squad,w)["score"] for w in idx)
         wc_gain=wc_team.get("score",0)-hold_score
         wc.append({"gw":base[-1]["gw"],"gain":round(wc_gain,2),"score":round(wc_team.get("score",0),2),"team":[p["name"] for p in wc_team.get("players",[])]})
@@ -2165,7 +2203,7 @@ async def manager_sync(manager_id:int,horizon:int=10):
     ft_res=resolve_free_transfers(hist,target_gw,entry.get("started_event",1),transfers=trans,entry_history=entry_hist,pick_gw=pick_gw,active_chip=picks.get("active_chip"))
     ft=ft_res["ft"]
     return {"entry":entry,"gw":gw,"pick_gw":pick_gw,"current_picks_live":(pick_gw==gw),"public_picks_available":True,"players":players,"bank":bank,"bank_m":round(bank/10,1),"entry_history":entry_hist,"history":hist,"transfers":trans,
-            "planning_gw":target_gw,"free_transfers_at_deadline":ft,"opening_free_transfers":ft_res["opening_ft"],"pending_transfers_count":ft_res["pending_transfers"],"free_transfers_estimated":ft_res["estimated"],"free_transfers_reason":ft_res["reason"],"home_next_ft":ft,"pending_transfers_visible":pending_transfers(trans,target_gw),
+            "planning_gw":target_gw,"free_transfers_at_deadline":ft,"free_transfers_remaining":ft,"opening_free_transfers":ft_res["opening_ft"],"pending_transfers_count":ft_res["pending_transfers"],"free_transfers_estimated":ft_res["estimated"],"free_transfers_reason":ft_res["reason"],"home_next_ft":ft,"pending_transfers_visible":pending_transfers(trans,target_gw),
             "team_state_status":"last_public_deadline" if pick_gw!=gw else "current_public_picks","active_chip":picks.get("active_chip"),
             "automatic_subs":picks.get("automatic_subs") or [],"lineup":official_lineup_from_picks(players,picks.get("active_chip"),picks),"cost":sum(p["price_tenths"] for p in players)}
 
@@ -2199,7 +2237,7 @@ async def manager_planner(manager_id:int,horizon:int=10):
     ft_res=resolve_free_transfers(hist,target_gw,entry.get("started_event",1),transfers=trans,entry_history=curr_eh,pick_gw=pick_gw,active_chip=current_picks.get("active_chip"))
     return {"entry":entry,"current_gw":current_gw,"target_gw":target_gw,"baseline_gw":baseline_gw,"baseline_reason":reason,
             "current_chip":current_picks.get("active_chip"),"public_picks_available":True,"players":players,"bank":bank,"bank_m":round(bank/10,1),
-            "entry_history":entry_hist,"history":hist,"free_transfers_at_deadline":ft_res["ft"],"opening_free_transfers":ft_res["opening_ft"],"pending_transfers_count":ft_res["pending_transfers"],"free_transfers_estimated":ft_res["estimated"],"free_transfers_reason":ft_res["reason"],"home_next_ft":ft_res["ft"],"planning_gw":target_gw,
+            "entry_history":entry_hist,"history":hist,"free_transfers_at_deadline":ft_res["ft"],"free_transfers_remaining":ft_res["ft"],"opening_free_transfers":ft_res["opening_ft"],"pending_transfers_count":ft_res["pending_transfers"],"free_transfers_estimated":ft_res["estimated"],"free_transfers_reason":ft_res["reason"],"home_next_ft":ft_res["ft"],"planning_gw":target_gw,
             "pending_transfers_visible":pending_transfers(trans,target_gw),"team_state_status":"last_public_deadline","lineup":lineup_for_week(players,0),"cost":sum(p["price_tenths"] for p in players)}
 
 async def entry_overview(mid:int):
@@ -3573,7 +3611,7 @@ const PLANNER_HISTORY_KEY='vortex_v9_plan_history';
 const PLANNER_LAST_APPLIED_KEY='vortex_v9_last_applied_plan';
 const PLANNER_FT_KEY='vortex_v9_planner_ft';
 const PLANNER_BANK_KEY='vortex_v9_planner_bank_tenths';
-let state={catalog:null,playerDb:null,plannerPlayerDb:null,teamMatrix:null,matrixMode:localStorage.getItem('vortex_v4_matrix_mode')||'FDR',matrixSortGw:null,matrixSortDir:'easy',squad:[],lineup:null,planner:null,plannerBase:null,plannerChip:localStorage.getItem('vortex_v9_planner_chip')||'',plannerFreeTransfers:Math.max(0,Math.min(5,+localStorage.getItem(PLANNER_FT_KEY)||1)),plannerTransfers:[],plannerReplaceOutId:null,lastPlanApplied:null,home_next_ft:null,ftEstimated:false,syncedFreeTransfers:null,pendingTransfersCount:0,gw:1,bank:0,managerId:localStorage.getItem('vortex_manager')||'',draft:JSON.parse(localStorage.getItem('vortex_v4_draft')||'null'),draftIds:JSON.parse(localStorage.getItem('vortex_v4_draft_ids')||'null'),manualStarterIds:JSON.parse(localStorage.getItem('vortex_v4_starters')||'[]'),manualBenchIds:JSON.parse(localStorage.getItem('vortex_v4_bench')||'[]'),manualBank:localStorage.getItem('vortex_v4_manual_bank'),overrides:JSON.parse(localStorage.getItem('vortex_v4_xmins')||'{}'),source:'manual',replaceOutId:null,dbQ:'',dbPos:'ALL',dbTeam:'ALL',dbSort:'xpts',dbPage:0,dbPageSize:50,liveMap:{},liveFixtures:{},liveEventStatus:[],liveDataChecked:false,liveGw:0,automaticSubs:[],pBonus:{},liveAt:0,entry:null,history:null,activeChip:'',captainId:+localStorage.getItem('vortex_v4_captain')||0,viceId:+localStorage.getItem('vortex_v4_vice')||0,online:true,syncNote:'MANUAL GW1'};
+let state={catalog:null,playerDb:null,plannerPlayerDb:null,teamMatrix:null,matrixMode:localStorage.getItem('vortex_v4_matrix_mode')||'FDR',matrixSortGw:null,matrixSortDir:'easy',squad:[],lineup:null,planner:null,plannerBase:null,plannerChip:localStorage.getItem('vortex_v9_planner_chip')||'',plannerFreeTransfers:Math.max(0,Math.min(5,+localStorage.getItem(PLANNER_FT_KEY)||1)),plannerTransfers:[],plannerReplaceOutId:null,lastPlanApplied:null,home_next_ft:null,freeTransfersRemaining:null,freeTransfersEstimated:false,ftEstimated:false,syncedFreeTransfers:null,pendingTransfersCount:0,gw:1,bank:0,managerId:localStorage.getItem('vortex_manager')||'',draft:JSON.parse(localStorage.getItem('vortex_v4_draft')||'null'),draftIds:JSON.parse(localStorage.getItem('vortex_v4_draft_ids')||'null'),manualStarterIds:JSON.parse(localStorage.getItem('vortex_v4_starters')||'[]'),manualBenchIds:JSON.parse(localStorage.getItem('vortex_v4_bench')||'[]'),manualBank:localStorage.getItem('vortex_v4_manual_bank'),overrides:JSON.parse(localStorage.getItem('vortex_v4_xmins')||'{}'),source:'manual',replaceOutId:null,dbQ:'',dbPos:'ALL',dbTeam:'ALL',dbSort:'xpts',dbPage:0,dbPageSize:50,liveMap:{},liveFixtures:{},liveEventStatus:[],liveDataChecked:false,liveGw:0,automaticSubs:[],pBonus:{},liveAt:0,entry:null,history:null,activeChip:'',captainId:+localStorage.getItem('vortex_v4_captain')||0,viceId:+localStorage.getItem('vortex_v4_vice')||0,online:true,syncNote:'MANUAL GW1'};if(typeof window==='object'&&window)window.state=state;
 function storageJson(key,fallback=null){try{let v=JSON.parse(localStorage.getItem(key)||'null');return v??fallback}catch(e){return fallback}}
 function tpStepFT(ftBefore,transfersCount=0,chip=''){let ftB=Math.max(0,Math.min(5,Number.isFinite(+ftBefore)?Math.round(+ftBefore):1)),n=Math.max(0,Math.round(+transfersCount||0)),c=String(chip||'').trim().toLowerCase(),isFree=(c==='wc'||c==='wildcard'||c==='fh'||c==='freehit');if(isFree)return {ftBefore:ftB,transfersUsed:n,hits:0,remainingFree:ftB,ftAfter:ftB,isFreeChip:true};let hits=Math.max(0,n-ftB),rem=Math.max(0,ftB-n),ftAfter=Math.min(5,rem+1);return {ftBefore:ftB,transfersUsed:n,hits,remainingFree:rem,ftAfter,isFreeChip:false}}
 window.tpStepFT=tpStepFT;
@@ -3591,7 +3629,7 @@ function archivePlan(plan){let h=plannerHistory(),i=h.findIndex(x=>+x.gw===+plan
 function homePlanBanner(){let p=state.lastPlanApplied||storageJson(PLANNER_LAST_APPLIED_KEY,null);if(!p||+p.gw!==+state.gw)return '';let chip=p.chip?CHIP_NAMES[p.chip]:'';let n=p.chip?+(p.move_count||0):+(p.transfer_count||0),move=p.chip?(n===1?'1 chip move':`${n} chip moves`):(n===1?'1 transfer':`${n} transfers`);return `<div class="homePlanBanner"><b>GW${p.gw} PLAN</b><span>${chip?esc(chip)+' · ':''}${esc(move)} · ${money(p.bank_end)} bank · next planner ${p.ft_next} FT</span></div>`}
 async function applyDuePlannerPlan(){let plan=currentStoredPlan();if(!plan)return false;let now=+state.gw||1,target=+plan.target_gw||0;if(!target||now<target)return false;if(now>target||(now===target&&state.source==='manager'&&state.picksUpdating===false)){archivePlan(plan);localStorage.setItem(PLANNER_FT_KEY,Math.max(1,Math.min(5,+plan.ft_next||1)));localStorage.setItem(PLANNER_BANK_KEY,Math.max(0,Math.round(+plan.next_bank_tenths||0)));localStorage.removeItem(PLANNER_PLAN_KEY);return false}if((plan.final_ids||[]).length!==15)return false;let r=await api('/api/squad',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({ids:plan.final_ids,horizon:10,start_gw:target,xmins_overrides:state.overrides})});if((r.players||[]).length!==15)return false;state.squad=r.players;state.lineup=r.lineup;state.bank=Math.max(0,Math.round(+plan.bank_end||0));state.activeChip=plan.chip||'';state.manualStarterIds=(plan.starter_ids||[]).filter(id=>r.players.some(p=>p.id===id));state.manualBenchIds=(plan.bench_ids||[]).filter(id=>r.players.some(p=>p.id===id));if(state.manualStarterIds.length!==11||state.manualBenchIds.length!==4){state.manualStarterIds=(r.lineup?.starters||[]).map(p=>p.id);state.manualBenchIds=(r.lineup?.bench||[]).map(p=>p.id)}state.captainId=+plan.captain_id||r.lineup?.captain?.id||0;state.viceId=+plan.vice_id||r.lineup?.vice?.id||0;state.source='planner';state.syncNote=`GW${target} SAVED PLAN`;state.lastPlanApplied={gw:target,chip:plan.chip||'',move_count:+plan.move_count||0,transfer_count:+plan.ft_used||0,transfers:plan.transfers||[],bank_end:state.bank,next_bank_tenths:+plan.next_bank_tenths||0,next_ids:plan.next_ids||[],ft_next:+plan.ft_next||1};localStorage.setItem(PLANNER_LAST_APPLIED_KEY,JSON.stringify(state.lastPlanApplied));archivePlan(plan);localStorage.setItem(PLANNER_FT_KEY,Math.max(1,Math.min(5,+plan.ft_next||1)));localStorage.setItem(PLANNER_BANK_KEY,Math.max(0,Math.round(+plan.next_bank_tenths||0)));localStorage.removeItem(PLANNER_PLAN_KEY);localStorage.removeItem('vortex_v9_planner_chip');state.plannerChip='';state.planner=null;state.plannerBase=null;state.plannerPlayerDb=null;state.plannerTransfers=[];saveSnapshot();return true}
 function toast(s){let t=$('#toast');t.textContent=s;t.style.display='block';clearTimeout(t._x);t._x=setTimeout(()=>t.style.display='none',2200)}
-async function api(url,opt={}){let {timeout=22000,retries=0,...fetchOpt}=opt;let err;for(let attempt=0;attempt<=retries;attempt++){let c=new AbortController(),tm=setTimeout(()=>c.abort(),timeout);try{let r=await fetch(url,{...fetchOpt,cache:'no-store',signal:c.signal});if(!r.ok){let t=await r.text(),msg=t;try{msg=JSON.parse(t).error||t}catch(_){}let e=Error('HTTP '+r.status+': '+msg);e.httpStatus=r.status;throw e}return await r.json()}catch(e){err=e;if(e.httpStatus&&e.httpStatus<500)throw e;if(attempt<retries)await new Promise(r=>setTimeout(r,Math.min(5000,700*2**attempt)))}finally{clearTimeout(tm)}}if(err?.name==='AbortError')throw Error('Request timed out. Check the VORTEX server in Terminal.');if(err instanceof TypeError)throw Error('Connection interrupted. Check that VORTEX is still running in Terminal.');throw err||Error('Unable to load VORTEX data.')}
+async function api(url,opt={}){let {timeout=22000,retries=0,...fetchOpt}=opt;let extSignal=fetchOpt.signal;delete fetchOpt.signal;let err;for(let attempt=0;attempt<=retries;attempt++){let c=new AbortController(),tm=setTimeout(()=>c.abort(),timeout),onExt=()=>{try{c.abort('cancelled')}catch(_){c.abort()}};if(extSignal){if(extSignal.aborted)onExt();else extSignal.addEventListener('abort',onExt,{once:true})}try{let r=await fetch(url,{...fetchOpt,cache:'no-store',signal:c.signal});if(!r.ok){let t=await r.text(),msg=t;try{msg=JSON.parse(t).error||t}catch(_){}let e=Error('HTTP '+r.status+': '+msg);e.httpStatus=r.status;throw e}return await r.json()}catch(e){err=e;if(extSignal?.aborted)throw e;if(e.httpStatus&&e.httpStatus<500)throw e;if(attempt<retries)await new Promise(r=>setTimeout(r,Math.min(5000,700*2**attempt)))}finally{clearTimeout(tm);if(extSignal)extSignal.removeEventListener('abort',onExt)}}if(extSignal?.aborted){let ce=Error('Analysis cancelled');ce.name='AbortError';ce.cancelled=true;throw ce}if(err?.name==='AbortError')throw Error('Request timed out. Check the VORTEX server in Terminal.');if(err instanceof TypeError)throw Error('Connection interrupted. Check that VORTEX is still running in Terminal.');throw err||Error('Unable to load VORTEX data.')}
 function money(t){return '£'+((+t||0)/10).toFixed(1)+'m'}
 function saveSnapshot(){try{localStorage.setItem('vortex_snapshot_v4',JSON.stringify({managerId:state.managerId,squad:state.squad,lineup:state.lineup,gw:state.gw,bank:Math.max(0,Math.round(Number(state.bank)||0)),entry:state.entry,history:state.history,homeFt:state.homeFt||null,home_next_ft:state.home_next_ft??null,ftEstimated:!!state.ftEstimated,syncedFreeTransfers:state.syncedFreeTransfers??null,pendingTransfersCount:Number(state.pendingTransfersCount||0),teamStateGW:state.teamStateGW??null,homeChipHistory:state.homeChipHistory||null,homeHit:state.homeHit||null,source:state.source,liveMap:state.liveMap,liveFixtures:state.liveFixtures||{},liveEventStatus:state.liveEventStatus||[],liveDataChecked:!!state.liveDataChecked,liveGw:+state.liveGw||0,automaticSubs:state.automaticSubs||[],activeChip:state.activeChip||'',picksUpdating:!!state.picksUpdating,liveAt:state.liveAt,manualStarterIds:state.manualStarterIds,manualBenchIds:state.manualBenchIds,captainId:state.captainId,viceId:state.viceId,syncNote:state.syncNote}))}catch(e){}}
 function loadSnapshot(){try{let s=JSON.parse(localStorage.getItem('vortex_snapshot_v4')||'null');if(s?.squad?.length){let snapId=String(s.managerId||s.entry?.id||'');if(snapId&&state.managerId&&snapId!==String(state.managerId))return false;if(!state.managerId&&/^[1-9]\d*$/.test(snapId)){state.managerId=snapId;try{localStorage.setItem('vortex_manager',snapId)}catch(_){}}Object.assign(state,s);state.bank=Math.max(0,Math.round(Number(state.bank)||0));return true}}catch(e){}return false}
@@ -3919,7 +3957,8 @@ function tpOptimizationPanel() {
     + '<p class="tiny">Evaluating multi-GW transfer paths across the 10-GW horizon.</p>'
     + '<p id="tpStage" role="status"></p>'
     + '<progress id="tpProgress" class="tpRunProgress" max="100" value="0" aria-label="Analysis progress"></progress>'
-    + '<b id="tpPercent">0%</b></div>';
+    + '<b id="tpPercent">0%</b>'
+    + '<div class="tpRunActions"><button type="button" class="btn tp-run-cancel" onclick="tpCancelRun()">Cancel Solve</button></div></div>';
   const ready = (state.squad || []).length === 15;
   const description = ready
     ? 'Optimize 10-GW transfer routes with your current squad and official forecasts.'
@@ -3949,6 +3988,32 @@ function _tpApplyResult(body, data, notice='Team Planner paths ready', fromSelec
   tpSave();
   if ($('#planner').classList.contains('active') && !body.baseline_only) toast(notice);
 }
+function tpCancelRun() {
+  const run = state.tpRun;
+  if (run) {
+    run.cancelled = true;
+    try { run.abortCtrl?.abort('cancelled'); } catch (_) {}
+    if (run.jobId) {
+      try {
+        fetch('/api/planner-jobs/' + run.jobId + '/cancel', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ cancel: true }),
+          keepalive: true,
+        }).catch(() => {});
+      } catch (_) {}
+    }
+  }
+  try { sessionStorage.removeItem('vortex_planner_job'); } catch (_) {}
+  state.tpRun = null;
+  state.tpError = '';
+  if (typeof window !== 'undefined' && window.vxSolverOverlay && typeof window.vxSolverOverlay.abort === 'function') {
+    window.vxSolverOverlay.abort();
+  }
+  if (typeof renderPlanner === 'function') renderPlanner();
+  if ($('#planner')?.classList.contains('active') && typeof toast === 'function') toast('Analysis cancelled');
+}
+window.tpCancelRun = tpCancelRun;
 async function tpFetch(body, notice='Team Planner paths ready', fromSelectedWeek=false) {
   if (state.tpRun) return;
   if (body && body.baseline_only) {
@@ -3967,7 +4032,8 @@ async function tpFetch(body, notice='Team Planner paths ready', fromSelectedWeek
     }
     return;
   }
-  const run = {percent:0, message:'Starting analysis'};
+  const abortCtrl = typeof AbortController === 'function' ? new AbortController() : null;
+  const run = {percent:0, message:'Starting analysis', abortCtrl, jobId:null, cancelled:false};
   state.tpRun = run;
   state.tpError = '';
   renderPlanner();
@@ -3977,36 +4043,48 @@ async function tpFetch(body, notice='Team Planner paths ready', fromSelectedWeek
     let job, savedJob=null; const signature=JSON.stringify(body);
     try{savedJob=JSON.parse(sessionStorage.getItem('vortex_planner_job')||'null')}catch(_){}
     if(savedJob?.signature===signature){
-      try{let prev=await api('/api/planner-jobs/'+savedJob.id,{timeout:12000,retries:1});if(prev.status==='running'||prev.status==='complete')job={job_id:savedJob.id}}catch(e){if(e.httpStatus!==404)throw e}
+      try{let prev=await api('/api/planner-jobs/'+savedJob.id,{timeout:12000,retries:1,signal:abortCtrl?.signal});if(prev.status==='running'||prev.status==='complete')job={job_id:savedJob.id}}catch(e){if(run.cancelled||e.cancelled)return;if(e.httpStatus!==404)throw e}
     }
-    if(!job)job=await api('/api/planner-jobs',{method:'POST',headers:{'content-type':'application/json'},body:signature,timeout:30000});
+    if(run.cancelled)return;
+    if(!job)job=await api('/api/planner-jobs',{method:'POST',headers:{'content-type':'application/json'},body:signature,timeout:30000,signal:abortCtrl?.signal});
+    run.jobId=job.job_id;
     try{sessionStorage.setItem('vortex_planner_job',JSON.stringify({id:job.job_id,signature}))}catch(_){}
     let status, failures=0;
     do {
       await new Promise(resolve => setTimeout(resolve, 1400));
-      try{status=await api('/api/planner-jobs/'+job.job_id,{timeout:18000,retries:2});failures=0}catch(e){
+      if(run.cancelled)return;
+      try{status=await api('/api/planner-jobs/'+job.job_id,{timeout:18000,retries:2,signal:abortCtrl?.signal});failures=0}catch(e){
+        if(run.cancelled||e.cancelled)return;
         if(e.httpStatus===404||++failures>=12)throw e;
         run.message='Reconnecting to analysis · your job is preserved';tpUpdateProgress(run);continue;
       }
+      if(run.cancelled||status.status==='cancelled'){try{sessionStorage.removeItem('vortex_planner_job')}catch(_){}run.cancelled=true;return}
       if(status.status==='failed'){try{sessionStorage.removeItem('vortex_planner_job')}catch(_){}throw Error(status.message)}
       run.percent=status.percent;run.message=status.message;tpUpdateProgress(run);
       if(status.status==='complete')break;
     }while(true);
-    status=await api('/api/planner-jobs/'+job.job_id+'?result=1',{timeout:90000,retries:3});
+    if(run.cancelled)return;
+    status=await api('/api/planner-jobs/'+job.job_id+'?result=1',{timeout:90000,retries:3,signal:abortCtrl?.signal});
+    if(run.cancelled||status.status==='cancelled'){run.cancelled=true;return}
     if (status.status !== 'complete' || !status.result) throw Error('No results were returned.');
     try{sessionStorage.removeItem('vortex_planner_job')}catch(_){}
     await new Promise(resolve => setTimeout(resolve, 450));
+    if(run.cancelled)return;
 
     const data = status.result;
     _tpApplyResult(body, data, notice, fromSelectedWeek);
   } catch (error) {
-    state.tpError = 'Analysis could not finish; any previous plan is unchanged, not a new recommendation. ' + error.message;
+    if (run.cancelled || error?.cancelled || error?.name === 'AbortError' && run.cancelled) {
+      state.tpError = '';
+    } else {
+      state.tpError = 'Analysis could not finish; any previous plan is unchanged, not a new recommendation. ' + error.message;
+    }
   } finally {
-    state.tpRun = null;
+    if (state.tpRun === run) state.tpRun = null;
     renderPlanner();
   }
 }
-async function tpLoad(baselineOnly=false){if((state.squad||[]).length!==15)return $('#planner').innerHTML='<div class="plannerError">Load or enter a legal 15-player team on Home first.</div><button class="btn" onclick="showTab(\'pitch\')">GO TO HOME</button>';let sales={};state.squad.forEach(p=>sales[p.id]=Math.max(1,Math.round(Number(p.selling_price_tenths??p.price_tenths)||0)));let wallet=plannerWallet();return tpFetch({ids:state.squad.map(p=>Math.round(Number(p.id))).filter(n=>Number.isInteger(n)&&n>0),bank:Math.max(0,Math.min(2000,Math.round(Number(state.bank)||0))),free_transfers:Math.max(0,Math.min(5,Math.round(Number(wallet.ft??1)))),horizon:10,baseline_only:baselineOnly,sale_prices:sales,unverified_sell_ids:state.squad.filter(p=>p.sale_price_status==='unknown').map(p=>p.id),xmins_overrides:state.overrides},baselineOnly?'Current squad loaded':'10-GW optimization paths ready')}
+async function tpLoad(baselineOnly=false){if((state.squad||[]).length!==15)return $('#planner').innerHTML='<div class="plannerError">Load or enter a legal 15-player team on Home first.</div><button class="btn" onclick="showTab(\'pitch\')">GO TO HOME</button>';let sales={},purchases={};state.squad.forEach(p=>{let sv=window.optSellingPrice?window.optSellingPrice(p):(p.selling_price_tenths??p.price_tenths);sales[p.id]=Math.max(1,Math.round(Number(sv)||0));let bp=Math.round(Number(p.purchase_price_tenths)||0);if(bp>0)purchases[p.id]=bp;});let wallet=plannerWallet();return tpFetch({ids:state.squad.map(p=>Math.round(Number(p.id))).filter(n=>Number.isInteger(n)&&n>0),bank:Math.max(0,Math.min(2000,Math.round(Number(state.bank)||0))),free_transfers:Math.max(0,Math.min(5,Math.round(Number(wallet.ft??1)))),horizon:10,baseline_only:baselineOnly,sale_prices:sales,purchase_prices:purchases,unverified_sell_ids:state.squad.filter(p=>p.sale_price_status==='unknown').map(p=>p.id),xmins_overrides:state.overrides},baselineOnly?'Current squad loaded':'10-GW optimization paths ready')}
 function tpSelectPath(id){if(state.tpRun)return;let t=state.teamPlanner;t.selected=id;t.wi=0;t.replaceOutId=0;tpSave();renderPlanner()}
 function tpGoWeek(i){if(state.tpRun)return;state.teamPlanner.wi=i;state.teamPlanner.replaceOutId=0;tpSave();renderPlanner()}
 function tpAddPath(){state.teamPlanner.visible=(state.teamPlanner.data.paths||[]).length;tpSave();renderPlanner()}
@@ -4016,8 +4094,8 @@ function tpSwitchMenu(id){let s=tpEffective(),p=(s.all_players||[]).find(x=>x.id
 function tpSwap(a,b){let s=tpEffective(),star=(s.starters||[]).map(x=>x.id),bench=(s.bench||[]).map(x=>x.id),aStar=star.includes(a),next=aStar?star.map(x=>x===a?b:x):star.map(x=>x===b?a:x);if(!tpLegalXi(next,s.all_players))return toast('That creates an illegal starting XI');tpCommit(m=>{m.starters=next;m.bench=aStar?bench.map(x=>x===b?a:x):bench.map(x=>x===a?b:x);if(!m.starters.includes(m.captain_id))m.captain_id=0;if(!m.starters.includes(m.vice_id))m.vice_id=0});closeModal();toast('XI and bench updated')}
 function tpCaptain(id){let s=tpEffective();if(!(s.starters||[]).some(p=>p.id===id))return toast('Captain must start');tpCommit(m=>{m.captain_id=id;if(+m.vice_id===+id)m.vice_id=0});closeModal()}
 function tpVice(id){let s=tpEffective();if(!(s.starters||[]).some(p=>p.id===id))return toast('Vice must start');tpCommit(m=>{m.vice_id=id;if(+m.captain_id===+id)m.captain_id=0});closeModal()}
-function tpTransferIn(inId){if(state.tpRun)return;let s=tpEffective(),out=(s.all_players||[]).find(p=>p.id===state.teamPlanner.replaceOutId),inp=(state.teamPlanner.data.candidates||[]).find(p=>p.id===inId);if(!out||!inp)return;let sale=+out.selling_price_tenths||+out.price_tenths,newBank=+s.bank+sale-(+inp.price_tenths||0),team=(s.all_players||[]).filter(x=>x.id!==out.id&&+x.team_id===+inp.team_id).length;if(out.element_type!==inp.element_type)return toast('Same position required');if(newBank<0)return toast('Not enough bank');if(team>=3)return toast('Maximum three players from one club');let transfer={out_id:out.id,out:out.name,in_id:inp.id,in:inp.name};tpCommit(m=>{m.players=m.players.map(p=>p.id===out.id?{...inp,selling_price_tenths:inp.price_tenths}:p);m.starters=m.starters.map(id=>id===out.id?inp.id:id);m.bench=m.bench.map(id=>id===out.id?inp.id:id);if(+m.captain_id===+out.id)m.captain_id=inp.id;if(+m.vice_id===+out.id)m.vice_id=inp.id;m.bank=newBank;m.transfers=[...(m.transfers||[]).filter(x=>x.out_id!==out.id),transfer];let ftSt=tpStepFT(m.ft_before??s.ft_before,m.transfers.length,m.active_chip||s.active_chip);m.hits=ftSt.hits;m.ft_after=ftSt.ftAfter;m.score_net=(+s.score||0)-4*m.hits});state.teamPlanner.replaceOutId=0;toast(`${out.name} → ${inp.name} saved locally`) }
-async function tpOptimizeHere(){let s=tpEffective();if(!s)return;let sales={};(s.all_players||[]).forEach(p=>sales[p.id]=Math.max(1,Math.round(Number(p.selling_price_tenths??p.price_tenths)||0)));let now=state.teamPlanner;let body={ids:(s.all_players||[]).map(p=>Math.round(Number(p.id))).filter(n=>Number.isInteger(n)&&n>0),bank:Math.max(0,Math.min(2000,Math.round(Number(s.bank)||0))),free_transfers:Math.max(0,Math.min(5,Math.round(Number(s.ft_before??1)))),horizon:Math.min(10,10-now.wi),start_gw:s.gw,sale_prices:sales,unverified_sell_ids:state.squad.filter(p=>p.sale_price_status==='unknown').map(p=>p.id),xmins_overrides:state.overrides};await tpFetch(body,'Re-optimised from selected GW',true)}
+function tpTransferIn(inId){if(state.tpRun)return;let s=tpEffective(),out=(s.all_players||[]).find(p=>p.id===state.teamPlanner.replaceOutId),inp=(state.teamPlanner.data.candidates||[]).find(p=>p.id===inId);if(!out||!inp)return;let sale=window.optSellingPrice?window.optSellingPrice(out):Number(out.selling_price_tenths??out.price_tenths),newBank=+s.bank+sale-(+inp.price_tenths||0),team=(s.all_players||[]).filter(x=>x.id!==out.id&&+x.team_id===+inp.team_id).length;if(out.element_type!==inp.element_type)return toast('Same position required');if(newBank<0)return toast('Not enough bank');if(team>=3)return toast('Maximum three players from one club');let transfer={out_id:out.id,out:out.name,in_id:inp.id,in:inp.name};tpCommit(m=>{m.players=m.players.map(p=>p.id===out.id?{...inp,purchase_price_tenths:inp.price_tenths,selling_price_tenths:inp.price_tenths}:p);m.starters=m.starters.map(id=>id===out.id?inp.id:id);m.bench=m.bench.map(id=>id===out.id?inp.id:id);if(+m.captain_id===+out.id)m.captain_id=inp.id;if(+m.vice_id===+out.id)m.vice_id=inp.id;m.bank=newBank;m.transfers=[...(m.transfers||[]).filter(x=>x.out_id!==out.id),transfer];let ftSt=tpStepFT(m.ft_before??s.ft_before,m.transfers.length,m.active_chip||s.active_chip);m.hits=ftSt.hits;m.ft_after=ftSt.ftAfter;m.score_net=(+s.score||0)-4*m.hits});state.teamPlanner.replaceOutId=0;toast(`${out.name} → ${inp.name} saved locally`) }
+async function tpOptimizeHere(){let s=tpEffective();if(!s)return;let sales={},purchases={};(s.all_players||[]).forEach(p=>{let sv=window.optSellingPrice?window.optSellingPrice(p):(p.selling_price_tenths??p.price_tenths);sales[p.id]=Math.max(1,Math.round(Number(sv)||0));let bp=Math.round(Number(p.purchase_price_tenths)||0);if(bp>0)purchases[p.id]=bp;});let now=state.teamPlanner;let body={ids:(s.all_players||[]).map(p=>Math.round(Number(p.id))).filter(n=>Number.isInteger(n)&&n>0),bank:Math.max(0,Math.min(2000,Math.round(Number(s.bank)||0))),free_transfers:Math.max(0,Math.min(5,Math.round(Number(s.ft_before??1)))),horizon:Math.min(10,10-now.wi),start_gw:s.gw,sale_prices:sales,purchase_prices:purchases,unverified_sell_ids:state.squad.filter(p=>p.sale_price_status==='unknown').map(p=>p.id),xmins_overrides:state.overrides};await tpFetch(body,'Re-optimised from selected GW',true)}
 function tp90Start(fresh=false){if(fresh){localStorage.removeItem(tpDraftKey());sessionStorage.removeItem('vortex_planner_job');state.teamPlanner=null}state.tpLandingManual=false;state.tp90Entered=true;if(state.teamPlanner?.draftKey===tpDraftKey()){renderPlanner();return}state.teamPlanner=null;let saved=tpSaved();tpLoad(!saved.optimized)}
 function tp90SetFT(v){localStorage.setItem(PLANNER_FT_KEY,String(Math.max(0,Math.min(5,+v||0))));localStorage.setItem('vortex_ft_override_context',String(state.managerId||'draft')+':'+String(state.teamStateGW||state.gw));tpLoad(true)}
 function tp90Back(){state.tpLandingManual=true;state.tp90Entered=false;renderPlanner()}
@@ -4325,7 +4403,7 @@ async function runChipRoadmap(){let o=$('#chipLegacyOut');if(!state.squad.length
 function renderSettings(){let draft=(state.draft||state.catalog?.default_draft||[]).join('\n');$('#settings').innerHTML=`<div class="card"><div class="sectionHead"><h2>My FPL</h2><span class="tiny">sync + bank + live total</span></div><label class="tiny">FPL Manager ID<input id="manager" class="input" inputmode="numeric" value="${esc(state.managerId)}" placeholder="Manager ID"></label><div class="row" style="margin-top:7px"><button class="btn primary" onclick="syncManager()">Sync public team + bank</button><button class="btn" onclick="loadDraft()">Use draft</button></div><p class="tiny">Manager ID is saved on this browser and automatically reconnects on reopening. Before the GW deadline, private picks are not public, so use HOME → MANUAL XI + BENCH.</p><label class="tiny">Draft bank / ITB £m<input id="manualBank" class="input" type="number" step="0.1" min="0" value="${esc(state.manualBank??(state.bank/10).toFixed(1))}"></label><button class="btn" style="margin-top:6px" onclick="saveManualBank()">Save bank</button></div><div class="card"><h3>Draft Fallback</h3><textarea id="draft" class="input" rows="15">${esc(draft)}</textarea><button class="btn primary" style="margin-top:6px" onclick="saveDraft()">Save & analyze</button></div><div class="card"><h3>xMins Overrides</h3><p class="tiny">One line: player ID = minutes. Use only when you have stronger team-news information than the automatic estimate.</p><textarea id="xmin" class="input" rows="6">${Object.entries(state.overrides).map(([k,v])=>k+'='+v).join('\n')}</textarea><button class="btn" onclick="saveXmins()">Save overrides</button></div><div class="card"><h3>PWA &amp; Phone Install</h3><p class="tiny">Install from Chrome/Brave while this local server is running. The shell and last squad snapshot can reopen offline; LIVE FPL refresh still needs this Python server or future hosted deployment.</p><button class="btn gold" onclick="installApp()">Install / Add to Home Screen</button></div><div class="card"><h3>Diagnostics</h3><button class="btn" onclick="diag()">Refresh</button><div id="diag" class="solverOut">FPL VORTEX V8 ${APPV}</div></div>`}
 function saveManualBank(){let v=Math.max(0,+$('#manualBank').value||0);state.manualBank=v.toFixed(1);state.bank=Math.round(v*10);localStorage.setItem('vortex_v4_manual_bank',state.manualBank);renderPitch();toast('Bank saved')}
 let managerSyncSeq=0,managerSyncPending=false,managerRestoreNeeded=!!state.managerId,vxInitSettled=false;
-async function syncManager(silent=false,idOverride){let el=$('#manager'),raw=idOverride||(silent?state.managerId:((el&&el.value)||state.managerId)),mid=+String(raw||'').trim();if(!Number.isSafeInteger(mid)||mid<=0){if(!silent)toast('Enter a valid Manager ID');return false}if(silent&&managerSyncPending)return false;let prevMid=String(state.managerId||'');let ticket=++managerSyncSeq;managerSyncPending=true;managerRestoreNeeded=true;try{localStorage.setItem('vortex_manager',String(mid))}catch(_){}state.managerId=String(mid);if(prevMid!==String(mid)){state.squad=[];state.lineup=null;state.entry=null;state.history=null;state.homeFt=null;state.home_next_ft=null;state.ftEstimated=false;state.syncedFreeTransfers=null;state.pendingTransfersCount=0;state.homeChipHistory=null;state.homeHit=null;state.activeChip='';state.picksUpdating=false;state.apiDowntime=false}{let e2=$('#manager');if(e2)e2.value=state.managerId;let e3=$('#pitchManager');if(e3)e3.value=state.managerId}state.syncNote='ID '+mid+' · SYNCING';if(!silent)toast('Syncing FPL ID…');renderPitch();try{let d=await api('/api/manager/'+mid+'?horizon=10',{timeout:45000,retries:1});if(ticket!==managerSyncSeq||state.managerId!==String(mid))return false;state.entry=d.entry||state.entry;state.history=d.history||state.history;let m={bboost:'BB','3xc':'TC',freehit:'FH',wildcard:'WC'};state.activeChip=m[d.active_chip]||'';state.home_next_ft=d.home_next_ft??null;state.ftEstimated=!!(d.free_transfers_estimated??d.home_next_ft_estimated);state.pendingTransfersCount=Number(d.pending_transfers_count||0);state.planner=null;state.plannerBase=null;state.plannerPlayerDb=null;state.plannerTransfers=[];if(!d.public_picks_available){state.picksUpdating=true;state.apiUpdating=true;state.syncNote='ID '+mid+' · MANUAL PICKS';managerRestoreNeeded=false;saveSnapshot();renderPitch();if(!silent)toast('Manager connected for total/rank/live data. Current GW picks are not public yet.');return true}state.picksUpdating=(d.current_picks_live===false);state.apiUpdating=false;state.apiDowntime=false;state.squad=d.players;state.lineup=d.lineup;state.gw=Number(d.gw)||state.catalog?.gw||state.gw;state.bank=d.bank||0;state.teamStateGW=d.planning_gw;let syncedFt=Number.isInteger(d.free_transfers_at_deadline)?d.free_transfers_at_deadline:(Number.isInteger(d.home_next_ft)?Math.max(0,Math.min(5,d.home_next_ft)):null);state.syncedFreeTransfers=syncedFt;let ftOverride=localStorage.getItem('vortex_ft_override_context');if(Number.isInteger(syncedFt)&&ftOverride!==String(mid)+':'+d.planning_gw){localStorage.setItem(PLANNER_FT_KEY,String(syncedFt));state.plannerFreeTransfers=syncedFt}state.teamStateStatus=d.team_state_status;state.manualBank=(state.bank/10).toFixed(1);let sortedPicks=[...(d.players||[])].sort((a,b)=>(+a.pick_position||99)-(+b.pick_position||99));let starByPos=sortedPicks.filter(p=>(+p.pick_position||0)>=1&&(+p.pick_position||0)<=11);let benchByPos=sortedPicks.filter(p=>(+p.pick_position||0)>=12&&(+p.pick_position||0)<=15);if(starByPos.length===11&&benchByPos.length===4){state.manualStarterIds=starByPos.map(p=>p.id);state.manualBenchIds=benchByPos.map(p=>p.id)}else{state.manualStarterIds=sortedPicks.filter(p=>(+p.multiplier||0)>0).map(p=>p.id).slice(0,11);state.manualBenchIds=sortedPicks.filter(p=>(+p.multiplier||0)===0).map(p=>p.id)}state.automaticSubs=Array.isArray(d.automatic_subs)?d.automatic_subs:[];state.captainId=(d.players||[]).find(p=>p.is_captain)?.id||d.lineup?.captain?.id||0;state.viceId=(d.players||[]).find(p=>p.is_vice)?.id||d.lineup?.vice?.id||0;state.draftIds=d.players.map(p=>p.id);state.draft=d.players.map(p=>p.name);localStorage.setItem('vortex_v4_manual_bank',state.manualBank);localStorage.setItem('vortex_v4_draft_ids',JSON.stringify(state.draftIds));localStorage.setItem('vortex_v4_draft',JSON.stringify(state.draft));localStorage.setItem('vortex_v4_starters',JSON.stringify(state.manualStarterIds));localStorage.setItem('vortex_v4_bench',JSON.stringify(state.manualBenchIds));state.source='manager';state.syncNote='ID '+mid+' · PUBLIC PICKS';managerRestoreNeeded=false;saveSnapshot();renderPitch();await applyDuePlannerPlan().catch(()=>{});if(ticket!==managerSyncSeq)return false;saveSnapshot();renderPitch();if(!state.teamMatrix)ensureTeamMatrix(false).then(()=>{if(typeof vxRenderNextFive==='function')vxRenderNextFive()}).catch(()=>{});if(typeof vxDashLoadMatches==='function')vxDashLoadMatches(false);if(!silent)showTab('pitch');refreshLive(false).catch(()=>{});if(!silent)toast(state.source==='planner'?'Saved GW'+state.gw+' plan loaded into Home':'Official public squad + bank synced');return true}catch(e){if(ticket===managerSyncSeq){managerRestoreNeeded=true;state.apiDowntime=!state.squad.length;state.syncNote='ID '+mid+' · SAVED · RETRYING';if(!silent)toast('ID saved. Sync failed; retrying automatically.');renderPitch()}return false}finally{if(ticket===managerSyncSeq)managerSyncPending=false}}
+async function syncManager(silent=false,idOverride){let el=$('#manager'),raw=idOverride||(silent?state.managerId:((el&&el.value)||state.managerId)),mid=+String(raw||'').trim();if(!Number.isSafeInteger(mid)||mid<=0){if(!silent)toast('Enter a valid Manager ID');return false}if(silent&&managerSyncPending)return false;let prevMid=String(state.managerId||'');let ticket=++managerSyncSeq;managerSyncPending=true;managerRestoreNeeded=true;try{localStorage.setItem('vortex_manager',String(mid))}catch(_){}state.managerId=String(mid);if(prevMid!==String(mid)){state.squad=[];state.lineup=null;state.entry=null;state.history=null;state.homeFt=null;state.home_next_ft=null;state.freeTransfersRemaining=null;state.freeTransfersEstimated=false;state.ftEstimated=false;state.syncedFreeTransfers=null;state.pendingTransfersCount=0;state.homeChipHistory=null;state.homeHit=null;state.activeChip='';state.picksUpdating=false;state.apiDowntime=false}{let e2=$('#manager');if(e2)e2.value=state.managerId;let e3=$('#pitchManager');if(e3)e3.value=state.managerId}state.syncNote='ID '+mid+' · SYNCING';if(!silent)toast('Syncing FPL ID…');renderPitch();try{let d=await api('/api/manager/'+mid+'?horizon=10',{timeout:45000,retries:1});if(ticket!==managerSyncSeq||state.managerId!==String(mid))return false;state.entry=d.entry||state.entry;state.history=d.history||state.history;let m={bboost:'BB','3xc':'TC',freehit:'FH',wildcard:'WC'};state.activeChip=m[d.active_chip]||'';state.home_next_ft=d.home_next_ft??null;let remFtRaw=Number.isInteger(d.free_transfers_remaining)?d.free_transfers_remaining:(Number.isInteger(d.free_transfers_at_deadline)?d.free_transfers_at_deadline:(Number.isInteger(d.home_next_ft)?d.home_next_ft:null));let remFt=remFtRaw===null?null:Math.max(0,Math.min(5,remFtRaw));state.freeTransfersRemaining=remFt;state.freeTransfersEstimated=!!(d.free_transfers_estimated??d.home_next_ft_estimated);state.ftEstimated=state.freeTransfersEstimated;state.pendingTransfersCount=Number(d.pending_transfers_count||0);state.planner=null;state.plannerBase=null;state.plannerPlayerDb=null;state.plannerTransfers=[];if(!d.public_picks_available){state.picksUpdating=true;state.apiUpdating=true;state.syncNote='ID '+mid+' · MANUAL PICKS';managerRestoreNeeded=false;saveSnapshot();renderPitch();if(!silent)toast('Manager connected for total/rank/live data. Current GW picks are not public yet.');return true}state.picksUpdating=(d.current_picks_live===false);state.apiUpdating=false;state.apiDowntime=false;state.squad=d.players;state.lineup=d.lineup;state.gw=Number(d.gw)||state.catalog?.gw||state.gw;state.bank=d.bank||0;state.teamStateGW=d.planning_gw;let syncedFt=remFt;state.syncedFreeTransfers=syncedFt;let ftOverride=localStorage.getItem('vortex_ft_override_context');if(Number.isInteger(syncedFt)&&ftOverride!==String(mid)+':'+d.planning_gw){localStorage.setItem(PLANNER_FT_KEY,String(syncedFt));state.plannerFreeTransfers=syncedFt}state.teamStateStatus=d.team_state_status;state.manualBank=(state.bank/10).toFixed(1);let sortedPicks=[...(d.players||[])].sort((a,b)=>(+a.pick_position||99)-(+b.pick_position||99));let starByPos=sortedPicks.filter(p=>(+p.pick_position||0)>=1&&(+p.pick_position||0)<=11);let benchByPos=sortedPicks.filter(p=>(+p.pick_position||0)>=12&&(+p.pick_position||0)<=15);if(starByPos.length===11&&benchByPos.length===4){state.manualStarterIds=starByPos.map(p=>p.id);state.manualBenchIds=benchByPos.map(p=>p.id)}else{state.manualStarterIds=sortedPicks.filter(p=>(+p.multiplier||0)>0).map(p=>p.id).slice(0,11);state.manualBenchIds=sortedPicks.filter(p=>(+p.multiplier||0)===0).map(p=>p.id)}state.automaticSubs=Array.isArray(d.automatic_subs)?d.automatic_subs:[];state.captainId=(d.players||[]).find(p=>p.is_captain)?.id||d.lineup?.captain?.id||0;state.viceId=(d.players||[]).find(p=>p.is_vice)?.id||d.lineup?.vice?.id||0;state.draftIds=d.players.map(p=>p.id);state.draft=d.players.map(p=>p.name);localStorage.setItem('vortex_v4_manual_bank',state.manualBank);localStorage.setItem('vortex_v4_draft_ids',JSON.stringify(state.draftIds));localStorage.setItem('vortex_v4_draft',JSON.stringify(state.draft));localStorage.setItem('vortex_v4_starters',JSON.stringify(state.manualStarterIds));localStorage.setItem('vortex_v4_bench',JSON.stringify(state.manualBenchIds));state.source='manager';state.syncNote='ID '+mid+' · PUBLIC PICKS';managerRestoreNeeded=false;saveSnapshot();renderPitch();await applyDuePlannerPlan().catch(()=>{});if(ticket!==managerSyncSeq)return false;saveSnapshot();renderPitch();if(!state.teamMatrix)ensureTeamMatrix(false).then(()=>{if(typeof vxRenderNextFive==='function')vxRenderNextFive()}).catch(()=>{});if(typeof vxDashLoadMatches==='function')vxDashLoadMatches(false);if(!silent)showTab('pitch');refreshLive(false).catch(()=>{});if(!silent)toast(state.source==='planner'?'Saved GW'+state.gw+' plan loaded into Home':'Official public squad + bank synced');return true}catch(e){if(ticket===managerSyncSeq){managerRestoreNeeded=true;state.apiDowntime=!state.squad.length;state.syncNote='ID '+mid+' · SAVED · RETRYING';if(!silent)toast('ID saved. Sync failed; retrying automatically.');renderPitch()}return false}finally{if(ticket===managerSyncSeq)managerSyncPending=false}}
 async function retrySavedManager(){if(!managerRestoreNeeded||managerSyncPending||!state.managerId||document.visibilityState==='hidden')return false;return syncManager(true)}
 async function syncManagerFromPitch(){let x=$('#pitchManager'),v=x&&x.value?x.value.trim():'';await syncManager(false,v||state.managerId)}
 async function saveDraft(){state.draft=$('#draft').value.split('\n').map(x=>x.trim()).filter(Boolean);state.draftIds=null;localStorage.removeItem('vortex_v4_draft_ids');localStorage.setItem('vortex_v4_draft',JSON.stringify(state.draft));await loadDraft()}
@@ -4747,21 +4825,35 @@ def _start_planner_job(data):
         # Retain a few recent results for browsers that reconnect after analysis.
         while len(_planner_jobs) >= 4:
             del _planner_jobs[next(iter(_planner_jobs))]
-        job = {"status":"running", "percent":0, "message":"Starting analysis", "request":data}
+        job = {"status":"running", "percent":0, "message":"Starting analysis", "cancelled":False, "request":data}
         _planner_jobs[job_id] = job
+
+    def cancel_check():
+        with _planner_jobs_lock:
+            return bool(job.get("cancelled"))
 
     def report(percent, message):
         with _planner_jobs_lock:
+            if job.get("cancelled"):
+                raise vortex_agent.PlannerCancelledError("Analysis cancelled")
             job.update(percent=percent, message=message)
 
     def worker():
         try:
-            result = _run(planner_paths(data, report))
+            result = _run(planner_paths(data, report, cancel_check=cancel_check))
             with _planner_jobs_lock:
-                job.update(status="complete", percent=100, message="Analysis complete", result=result)
+                if job.get("cancelled"):
+                    job.update(status="cancelled", message="Analysis cancelled")
+                else:
+                    job.update(status="complete", percent=100, message="Analysis complete", result=result)
+        except vortex_agent.PlannerCancelledError:
+            with _planner_jobs_lock:
+                job.update(status="cancelled", message="Analysis cancelled")
         except Exception as exc:
             with _planner_jobs_lock:
-                if isinstance(exc, EditionUnavailable):
+                if job.get("cancelled"):
+                    job.update(status="cancelled", message="Analysis cancelled")
+                elif isinstance(exc, EditionUnavailable):
                     job.update(status="failed",message=exc.diagnostic["reason"],diagnostics=[exc.diagnostic])
                 elif isinstance(exc,ValueError):
                     job.update(status="failed",message=str(exc))
@@ -4776,6 +4868,18 @@ def _start_planner_job(data):
             del _planner_jobs[job_id]
         raise
     return job_id
+
+
+def cancel_planner_job(job_id):
+    with _planner_jobs_lock:
+        job = _planner_jobs.get(job_id)
+        if not job:
+            return None
+        job["cancelled"] = True
+        if job.get("status") == "running":
+            job["status"] = "cancelled"
+            job["message"] = "Analysis cancelled"
+        return dict(job)
 
 
 class VortexHandler(BaseHTTPRequestHandler):
@@ -4901,6 +5005,12 @@ class VortexHandler(BaseHTTPRequestHandler):
                 if job_id is None:
                     return self._send_json({"error":"An analysis is already running. Try again when it finishes."},409)
                 return self._send_json({"job_id":job_id},202)
+            if re.fullmatch(r"/api/planner-jobs/[0-9a-f]{32}/cancel", path):
+                jid = path.split("/")[-2]
+                job = cancel_planner_job(jid)
+                if job is None:
+                    return self._send_json({"error":"This analysis expired."},404)
+                return self._send_json({"ok":True,"cancelled":True,"status":job.get("status","cancelled")})
             if path=="/api/chips":
                 r=_req(d,{"current_ids":[],"bank":0,"horizon":10,"xmins_overrides":{},"used":{},"rank_mode":"balanced","free_transfers":1}); return self._send_json(_run(chips(r)))
             if path=="/api/backtest":

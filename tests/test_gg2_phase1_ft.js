@@ -249,9 +249,134 @@ async function testOptimizeFtBridgeAndUi() {
   console.log('Case 13 (Manual FT override set=5 -> manual tag, reset=auto -> restored 3 + estimated tag): PASS');
 }
 
+// ---------------------------------------------------------------------------
+// Case 14: Live stack (FPL_VORTEX_9_1_0 state + optimize_tab.js + fix-bb-optimize.js)
+// FT bridge, single tpStepFT parity, manual override + reset, GW19 expiry & GW20+ fresh chips
+// ---------------------------------------------------------------------------
+async function testLiveStackFtAndChips() {
+  const ls = makeStorage();
+  const pool = makePlayers(18);
+  const host = { innerHTML: '', classList: { contains: () => true, add: () => {}, remove: () => {} }, querySelector: () => null };
+  const plannerRoot = {
+    innerHTML: '',
+    classList: { contains: () => true, add: () => {}, remove: () => {} },
+    querySelector: sel => (sel === ':scope > .tp-workspace-host' ? host : null),
+    insertBefore: () => {},
+  };
+  const ctx = vm.createContext({
+    VX_UI_FIX_BB: true,
+    VX_UI_GG2: true,
+    localStorage: ls,
+    sessionStorage: makeStorage(),
+    PLANNER_FT_KEY: 'vortex_v9_planner_ft',
+    PLANNER_BANK_KEY: 'vortex_v9_planner_bank',
+    document: {
+      readyState: 'loading',
+      activeElement: null,
+      addEventListener: () => {},
+      getElementById: id => (id === 'planner' ? plannerRoot : null),
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      createElement: () => ({ className: '', style: {}, setAttribute: () => {}, querySelector: () => null }),
+    },
+    esc: s => String(s ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m])),
+    money: t => `£${(Number(t || 0) / 10).toFixed(1)}m`,
+    imgTag: () => '',
+    badgeTag: () => '',
+    teamBadge: () => '',
+    mpNum: v => (Number.isFinite(+v) ? +v : null),
+    tpProjNum: v => (Number.isFinite(+v) ? +v : null),
+    tpHeatStyle: () => '',
+    vortexMetricRound: v => (Number.isFinite(+v) ? +v : null),
+    fdrClassVal: () => 'vfdr3',
+    tpClone: v => JSON.parse(JSON.stringify(v)),
+    tpDraftKey: () => 'tp:123:18',
+    tpSave: () => {},
+    tpSaveHistory: () => {},
+    tpUpdateProgress: () => {},
+    saveSnapshot: () => {},
+    toast: () => {},
+    ensureTeamMatrix: async () => {},
+    ensurePlayerDb: async () => {},
+    tpPlayerById: id => pool.find(p => +p.id === +id) || null,
+    fetch: async () => { throw new Error('no network in unit test'); },
+    setTimeout,
+    clearTimeout,
+    setInterval,
+    clearInterval,
+    AbortController,
+  });
+  ctx.window = ctx;
+
+  // Execute live state definition line from FPL_VORTEX_9_1_0.py
+  vm.runInContext(vortexLines.slice(stateLineIdx, stateLineIdx + 2).join('\n'), ctx);
+  assert.equal(ctx.state === ctx.window.state, true, 'live window.state bridge must hold');
+
+  // Seed synced manager state at GW17 planning GW18 (3 FT before deadline - 1 pending = 2 remaining, estimated)
+  ctx.state.managerId = '123';
+  ctx.state.gw = 18;
+  ctx.state.teamStateGW = 17;
+  ctx.state.bank = 12;
+  ctx.state.home_next_ft = 3;
+  ctx.state.freeTransfersRemaining = 2;
+  ctx.state.syncedFreeTransfers = 2;
+  ctx.state.pendingTransfersCount = 1;
+  ctx.state.freeTransfersEstimated = true;
+  ctx.state.squad = pool.slice(0, 15);
+  ctx.state.lineup = { starters: pool.slice(0, 11).map(p => p.id), bench: pool.slice(11, 15).map(p => p.id), captain_id: 1, vice_id: 2 };
+  ctx.state.catalog = { events: [{ id: 19, deadline_time: '2027-01-01T11:00:00Z' }] };
+  ctx.state.history = { chips: [{ name: 'wildcard', event: 6 }, { name: 'freehit', event: 19 }] };
+  ls.setItem('vortex_v9_planner_ft', '2');
+
+  // Load live optimize_tab.js and fix-bb-optimize.js
+  vm.runInContext(fs.readFileSync(path.join(root, 'ui_upgrade/optimize_tab.js'), 'utf8'), ctx);
+  vm.runInContext(fs.readFileSync(path.join(root, 'ui_upgrade/fix-bb-optimize.js'), 'utf8'), ctx);
+
+  // Instant planner starts with freeTransfersRemaining = 2 (no double subtraction)
+  assert.equal(ctx.window.vxBbEnsureInstantPlanner(), true);
+  assert.equal(ctx.state.teamPlanner.data.paths[0].weeks[0].ft_before, 2);
+  ctx.state.teamPlanner._bbInstantPreview = false;
+
+  // Render planner -> topbar & timeline both show 2/2 and estimated tag
+  ctx.window.renderPlanner();
+  assert.match(host.innerHTML, /class="tp-ft-tag is-est"[^>]*>estimated</);
+  assert.match(host.innerHTML, /2\/2/);
+
+  // Single tpStepFT consistency: Roll, Hit, WC, FH, Cap 5
+  assert.deepEqual(JSON.parse(JSON.stringify(ctx.window.tpStepFT(5, 0, ''))), { ftBefore: 5, transfersUsed: 0, hits: 0, remainingFree: 5, ftAfter: 5, isFreeChip: false });
+  assert.deepEqual(JSON.parse(JSON.stringify(ctx.window.tpStepFT(2, 3, ''))), { ftBefore: 2, transfersUsed: 3, hits: 1, remainingFree: 0, ftAfter: 1, isFreeChip: false });
+  assert.deepEqual(JSON.parse(JSON.stringify(ctx.window.tpStepFT(2, 4, 'WC'))), { ftBefore: 2, transfersUsed: 4, hits: 0, remainingFree: 2, ftAfter: 2, isFreeChip: true });
+  assert.deepEqual(JSON.parse(JSON.stringify(ctx.window.tpStepFT(3, 5, 'FH'))), { ftBefore: 3, transfersUsed: 5, hits: 0, remainingFree: 3, ftAfter: 3, isFreeChip: true });
+
+  // Manual FT override -> manual badge, reset -> back to synced 2 + estimated
+  ctx.window.tp90SetFT(4);
+  assert.match(host.innerHTML, /class="tp-ft-tag is-manual"[^>]*>manual</);
+  assert.match(host.innerHTML, /4\/4/);
+  ctx.window.tpOptClearFTOverride();
+  assert.match(host.innerHTML, /class="tp-ft-tag is-est"[^>]*>estimated</);
+  assert.match(host.innerHTML, /2\/2/);
+
+  // Chips UI: WC used in GW6 does NOT disable WC in GW20+; FH used GW19 blocks GW20 FH (consecutive FH)
+  const gws = ctx.state.teamPlanner.data.paths[0].weeks; // GW18..GW27
+  const chipsHtml = ctx.window.vxBbRenderSolverChips(gws, ctx.state.squad);
+  assert.match(chipsHtml, /1st used GW6/);
+  assert.match(chipsHtml, /GW20\+ fresh/);
+  assert.match(chipsHtml, /1st avail · expires GW19/);
+  assert.match(chipsHtml, /No consecutive FH \(used GW19\)/);
+  // Schedule 2nd half WC in GW22 -> allowed despite WC used GW6!
+  ctx.window.tpOptSetChip('WC', 22, 2);
+  assert.equal(ctx.state.tpOpt.chipPlan.WC, 22);
+  // Attempt FH in GW20 when FH used GW19 -> blocked!
+  ctx.window.tpOptSetChip('FH', 20, 2);
+  assert.equal(ctx.state.tpOpt.chipPlan.FH, undefined);
+
+  console.log('Case 14 (Live stack bridge, single tpStepFT, FT manual override/reset, GW19/GW20 chips): PASS');
+}
+
 (async () => {
   await testSyncManagerSetsHomeNextFt();
   await testOptimizeFtBridgeAndUi();
+  await testLiveStackFtAndChips();
   console.log('ALL PHASE 1 JS TESTS PASSED');
 })().catch(err => {
   console.error(err);

@@ -8,7 +8,7 @@
    ========================================================================== */
 (() => {
   'use strict';
-  if (!window.VX_UI_FIX_BB) return;
+  if (!window.VX_UI_FIX_BB || window.VX_UI_TASK_GG) return;
 
   const CHIP_LABELS = {
     WC: 'Wildcard',
@@ -61,9 +61,48 @@
     return '';
   }
 
+  function chipBaseCode(code) {
+    return String(code || '').toUpperCase().replace(/_2$/, '');
+  }
+
   function getHalfForGw(gw) {
     const g = Number(gw) || 0;
     return g > 0 && g <= 19 ? 1 : 2;
+  }
+
+  function getGw19DeadlineLabel() {
+    const ev = (window.state?.catalog?.events || []).find(e => +e.id === 19);
+    const raw = ev?.deadline_time;
+    if (raw) {
+      const d = new Date(raw);
+      if (!Number.isNaN(d.getTime())) {
+        const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+        return `${d.getUTCDate()} ${months[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+      }
+    }
+    return '1 Jan 2027';
+  }
+
+  function getChipBlockedReason(code, gw, usedMap, chipPlan) {
+    const base = chipBaseCode(code);
+    const g = Number(gw) || 0;
+    if (!g || !CHIP_LABELS[base]) return 'Invalid GW';
+    if (g === 1 && (base === 'WC' || base === 'FH')) return 'Unavailable GW1';
+    const half = getHalfForGw(g);
+    const usedHalfGw = (usedMap[base] || []).find(ug => getHalfForGw(ug) === half);
+    if (usedHalfGw) return `Used GW${usedHalfGw}`;
+    if (base === 'FH') {
+      if ((usedMap.FH || []).some(ug => ug === g - 1)) {
+        return `No consecutive FH (used GW${g - 1})`;
+      }
+      const adj = Object.entries(chipPlan || {}).find(([k, v]) => {
+        const kb = chipBaseCode(k);
+        const vg = Number(v) || 0;
+        return kb === 'FH' && vg > 0 && vg !== g && Math.abs(vg - g) === 1;
+      });
+      if (adj) return `No consecutive FH (GW${adj[1]} scheduled)`;
+    }
+    return '';
   }
 
   window.vxBbUsedChipMap = function () {
@@ -181,9 +220,18 @@
     const bank = Number(st.bank || 0);
     let ftStart = 1;
     try {
+      const ctxKey = `${String(st.managerId || 'draft')}:${String(st.teamStateGW || st.gw || '')}`;
+      let hasOvr = false;
+      try { hasOvr = localStorage.getItem('vortex_ft_override_context') === ctxKey; } catch (_) {}
+      const rem = Number(st.freeTransfersRemaining);
+      const wFt = typeof plannerWallet === 'function' ? Number(plannerWallet()?.ft) : NaN;
       const savedFt = localStorage.getItem('vortex_v9_planner_ft');
       const parsedFt = savedFt !== null && savedFt !== '' ? Number(savedFt) : NaN;
-      if (Number.isFinite(parsedFt) && parsedFt >= 0 && parsedFt <= 5) {
+      if (!hasOvr && Number.isInteger(rem) && rem >= 0 && rem <= 5) {
+        ftStart = rem;
+      } else if (Number.isFinite(wFt) && wFt >= 0 && wFt <= 5) {
+        ftStart = Math.round(wFt);
+      } else if (Number.isFinite(parsedFt) && parsedFt >= 0 && parsedFt <= 5) {
         ftStart = Math.round(parsedFt);
       } else if (Number.isFinite(Number(st.home_next_ft))) {
         ftStart = Math.max(0, Math.min(5, Math.round(Number(st.home_next_ft))));
@@ -272,6 +320,13 @@
     };
     if (!st.tpTab) st.tpTab = 'planner';
     if (!st.tpSubTab) st.tpSubTab = 'advisor';
+    if (st.overrides && typeof window.optSyncLocalPlayerXmins === 'function') {
+      Object.entries(st.overrides).forEach(([pid, xm]) => {
+        if (xm != null && xm !== '' && Number.isFinite(Number(xm))) {
+          window.optSyncLocalPlayerXmins(Number(pid), Number(xm));
+        }
+      });
+    }
     return true;
   };
 
@@ -326,10 +381,30 @@
     }
   }
 
+  function sellingPriceTenths(p) {
+    if (!p) return 0;
+    if (typeof window.optSellingPrice === 'function') return window.optSellingPrice(p);
+    const sp = p.selling_price_tenths;
+    if (sp != null && sp !== '' && Number.isFinite(Number(sp)) && Number(sp) > 0) {
+      return Math.max(1, Math.round(Number(sp)));
+    }
+    const cur = Number(p.price_tenths ?? p.now_cost ?? 0);
+    const buy = p.purchase_price_tenths;
+    if (buy != null && buy !== '' && Number.isFinite(Number(buy)) && Number(buy) > 0 && cur > 0) {
+      const cI = Math.round(cur);
+      const bI = Math.round(Number(buy));
+      return cI <= bI ? cI : bI + Math.floor((cI - bI) / 2);
+    }
+    return Math.max(0, Math.round(cur || 0));
+  }
+
   function rebuildIntelMaps() {
-    if (INTEL.boot?.elements) {
+    const bootEls = INTEL.boot?.elements
+      || window.state?.raw?.boot?.elements
+      || (Array.isArray(window.state?.playerDb?.players) ? window.state.playerDb.players : (Array.isArray(window.state?.playerDb) ? window.state.playerDb : null));
+    if (Array.isArray(bootEls) && bootEls.length) {
       const m = new Map();
-      for (const e of INTEL.boot.elements) m.set(Number(e.id), e);
+      for (const e of bootEls) m.set(Number(e.id), e);
       INTEL.bootById = m;
     }
     if (INTEL.prices?.elements) {
@@ -363,7 +438,7 @@
     INTEL.chipsSig = sig;
     const sales = {};
     (st.squad || []).forEach(p => {
-      sales[p.id] = Math.max(1, Math.round(Number(p.selling_price_tenths ?? p.price_tenths) || 0));
+      sales[p.id] = Math.max(1, sellingPriceTenths(p));
     });
     try {
       const res = await fetchJsonSafe('/api/chips', {
@@ -395,31 +470,56 @@
     const now = Date.now();
     if (INTEL.loading) return INTEL;
     if (!force && INTEL.loadedAt && now - INTEL.loadedAt < 90000) {
-      window.vxBbRunChipsLab(false);
+      rebuildIntelMaps();
       return INTEL;
     }
     INTEL.loading = true;
     try {
-      const [repo, advStats, prices, boot, tpl] = await Promise.all([
+      const hasBoot = Boolean(
+        INTEL.boot?.elements?.length
+        || window.state?.raw?.boot?.elements?.length
+        || (Array.isArray(window.state?.playerDb?.players) ? window.state.playerDb.players.length : (Array.isArray(window.state?.playerDb) ? window.state.playerDb.length : 0))
+      );
+      const wantPrices = force || window.state?.tpSubTab === 'prices';
+      const [repo, advStats, prices, boot] = await Promise.all([
         INTEL.repo && !force ? Promise.resolve(INTEL.repo) : fetchJsonSafe('/api/optimize-repo-intel'),
         INTEL.advStats && !force ? Promise.resolve(INTEL.advStats) : fetchJsonSafe('/api/player-advanced-stats'),
-        (!INTEL.prices || force) ? fetchJsonSafe('/api/live-prices') : Promise.resolve(INTEL.prices),
-        (!INTEL.boot || force) ? fetchJsonSafe('/api/home-bootstrap?compact=1') : Promise.resolve(INTEL.boot),
-        (!INTEL.template10k || force) ? fetchJsonSafe('/api/rivals/template-team/10000') : Promise.resolve(INTEL.template10k),
+        (wantPrices && (!INTEL.prices || force)) ? fetchJsonSafe('/api/live-prices') : Promise.resolve(INTEL.prices),
+        (!hasBoot && !INTEL.boot) ? fetchJsonSafe('/api/home-bootstrap?compact=1') : Promise.resolve(INTEL.boot),
       ]);
       if (repo) INTEL.repo = repo;
       if (advStats) INTEL.advStats = advStats;
       if (prices) INTEL.prices = prices;
       if (boot) INTEL.boot = boot;
-      if (tpl) INTEL.template10k = tpl;
       INTEL.loadedAt = Date.now();
       rebuildIntelMaps();
       safeRenderPlanner();
-      window.vxBbRunChipsLab(force);
     } finally {
       INTEL.loading = false;
     }
     return INTEL;
+  };
+
+  window.vxBbEnsureTabIntel = function (tab, subTab) {
+    if (tab === 'planner' && subTab === 'prices' && !INTEL.prices && !INTEL._pricesFetching) {
+      INTEL._pricesFetching = true;
+      fetchJsonSafe('/api/live-prices').then((pr) => {
+        if (pr) {
+          INTEL.prices = pr;
+          rebuildIntelMaps();
+          safeRenderPlanner();
+        }
+      }).finally(() => { INTEL._pricesFetching = false; });
+    } else if (tab === 'planner' && subTab === 'risk' && !INTEL.template10k && !window.state?.teamPlanner?.data?.eo_map && !INTEL._tplFetching) {
+      INTEL._tplFetching = true;
+      fetchJsonSafe('/api/rivals/template-team/10000').then((tpl) => {
+        if (tpl) {
+          INTEL.template10k = tpl;
+          rebuildIntelMaps();
+          safeRenderPlanner();
+        }
+      }).finally(() => { INTEL._tplFetching = false; });
+    }
   };
 
   function getAdvPlayer(pid) {
@@ -427,7 +527,7 @@
   }
 
   function getBootPlayer(pid) {
-    if (!INTEL.bootById && INTEL.boot?.elements) rebuildIntelMaps();
+    if (!INTEL.bootById) rebuildIntelMaps();
     return INTEL.bootById?.get(Number(pid)) || null;
   }
 
@@ -482,8 +582,12 @@
 
     let availSum = 0;
     let availN = 0;
-    for (let k = wi; k < Math.min(wks.length, wi + horizon); k++) {
+    let hasBackendAvail = false;
+    for (let k = wiStart; k < Math.min(wks.length, wiStart + horizon); k++) {
       const wk = wks[k] || {};
+      if (wk.availability_factor != null && Number.isFinite(Number(wk.availability_factor))) {
+        hasBackendAvail = true;
+      }
       const wkAf = wk.availability_factor != null
         ? Number(wk.availability_factor)
         : (wk.xmins != null ? Math.min(1.0, Math.max(0.0, Number(wk.xmins) / 75.0)) : null);
@@ -492,11 +596,13 @@
         availN++;
       }
     }
-    const xm = Number((wks[wi] && wks[wi].xmins != null) ? wks[wi].xmins : (p.xmins ?? 80));
+    const xm = Number((wks[wiStart] && wks[wiStart].xmins != null) ? wks[wiStart].xmins : (p.xmins ?? 80));
     const availFactor = availN > 0
       ? Math.max(0.05, availSum / availN)
       : (p.status && p.status !== 'a' ? (xm >= 50 ? 0.65 : 0.15) : (xm >= 75 ? 1.0 : Math.max(0.45, xm / 80)));
-    const score = xpSum * availFactor + xgDueBonus + defBonus + gkBonus + penBonus + priceEdge;
+    // Backend project_window already scales w.xpts by per-GW availability_factor; do not double-scale xpSum.
+    const xpAvailAdj = hasBackendAvail ? 1.0 : availFactor;
+    const score = xpSum * xpAvailAdj + xgDueBonus + defBonus + gkBonus + penBonus + priceEdge;
 
     return {
       xpSum,
@@ -543,7 +649,7 @@
     for (const outIt of outScored) {
       const outP = outIt.p;
       const outTid = Number(outP.team_id || outP.team || 0);
-      const sellVal = Number(outP.selling_price_tenths ?? outP.price_tenths ?? 0);
+      const sellVal = sellingPriceTenths(outP);
       const maxSpend = bank + sellVal;
       for (const inIt of candScored) {
         const inP = inIt.p;
@@ -683,10 +789,12 @@
   };
 
   window.vxBbQuickAssignChip = function (code, gw) {
+    const g = Number(gw) || 0;
+    const half = getHalfForGw(g);
     if (typeof window.tpOptSetChip === 'function') {
-      window.tpOptSetChip(code, gw);
+      window.tpOptSetChip(code, g, half);
     }
-    if (typeof toast === 'function') toast(`${code} SCHEDULED FOR GW${gw}`);
+    if (typeof toast === 'function') toast(`${chipBaseCode(code)} SCHEDULED FOR GW${g}`);
   };
 
   window.vxBbToggleAutoChips = function (enabled) {
@@ -699,16 +807,28 @@
   };
 
   window.vxBbRenderSolverChips = function (gws, _sq) {
+    if (!INTEL.chips && !INTEL.chipsLoading && (window.state?.squad || []).length === 15) {
+      window.vxBbRunChipsLab(false);
+    }
     const o = window.state?.tpOpt || {};
     const chipPlan = o.chipPlan || {};
     const usedMap = window.vxBbUsedChipMap();
-    const currentGw = Number(gws?.[0]?.gw || window.state?.gw || 1);
-    const curHalf = getHalfForGw(currentGw);
+    const horizonWks = (gws || []).slice(0, 10);
+    const h1Wks = horizonWks.filter(w => getHalfForGw(w.gw) === 1);
+    const h2Wks = horizonWks.filter(w => getHalfForGw(w.gw) === 2);
+    const dl19 = getGw19DeadlineLabel();
     const chipsData = INTEL.chips;
+
+    const assignedForHalf = (code, half) => {
+      for (const [k, v] of Object.entries(chipPlan)) {
+        if (chipBaseCode(k) === code && Number(v) > 0 && getHalfForGw(v) === half) return Number(v);
+      }
+      return 0;
+    };
 
     const getBestRec = (code) => {
       if (!chipsData) return null;
-      const joint = (chipsData.joint_sequence?.chip_events || []).find(e => e.chip === code);
+      const joint = (chipsData.joint_sequence?.chip_events || []).find(e => chipBaseCode(e.chip) === code);
       if (joint) return { gw: Number(joint.gw), gain: Number(joint.gain || 0), source: 'JOINT DP+MILP' };
       const arr = chipsData[code.toLowerCase()];
       if (Array.isArray(arr) && arr.length && Number(arr[0].gain) > 0) {
@@ -717,25 +837,68 @@
       return null;
     };
 
+    const renderOpts = (code, wks, selectedGw) => wks.map(w => {
+      const blk = getChipBlockedReason(code, w.gw, usedMap, chipPlan);
+      return `<option value="${w.gw}" ${blk ? 'disabled' : ''} ${selectedGw === +w.gw ? 'selected' : ''}>GW ${w.gw}${blk ? ` · ${escHtml(blk)}` : ''}</option>`;
+    }).join('');
+
     const cards = ['WC', 'FH', 'BB', 'TC'].map((code) => {
-      const assigned = Number(chipPlan[code] || 0);
-      const usedHalfGw = (usedMap[code] || []).find(g => getHalfForGw(g) === curHalf);
+      const a1 = assignedForHalf(code, 1);
+      const a2 = assignedForHalf(code, 2);
+      const u1 = (usedMap[code] || []).find(g => g <= 19);
+      const u2 = (usedMap[code] || []).find(g => g >= 20);
       const rec = getBestRec(code);
-      const statusTxt = usedHalfGw ? `Used GW${usedHalfGw}` : (assigned ? `Active GW${assigned}` : 'Available');
-      return `<div class="tp-sc-card ${assigned ? 'is-active' : ''} ${usedHalfGw ? 'is-used' : ''}">`
+      const allUsedInHorizon = (h1Wks.length ? !!u1 : true) && (h2Wks.length ? !!u2 : true);
+      const anyActive = Boolean(a1 || a2);
+
+      const statusBits = [];
+      if (h1Wks.length) {
+        if (u1) statusBits.push(`1st used GW${u1}`);
+        else if (a1) statusBits.push(`1st GW${a1} (expires GW19)`);
+        else statusBits.push('1st avail · expires GW19');
+      }
+      if (h2Wks.length) {
+        if (u2) statusBits.push(`2nd used GW${u2}`);
+        else if (a2) statusBits.push(`2nd GW${a2} (GW20+ set)`);
+        else statusBits.push('GW20+ fresh');
+      }
+      const statusTxt = statusBits.join(' · ') || 'Available';
+
+      let selectHtml = '';
+      if (h1Wks.length && h2Wks.length) {
+        selectHtml = `<div class="tp-sc-sels">`
+          + `<select class="input tp-chip-sel" aria-label="${CHIP_LABELS[code]} first half (expires GW19)" ${u1 ? 'disabled' : ''} onchange="tpOptSetChip('${code}',this.value,1)">`
+          + `<option value="0" ${a1 === 0 ? 'selected' : ''}>${u1 ? `1st: Used GW${u1}` : '1st (≤GW19): Off'}</option>`
+          + renderOpts(code, h1Wks, a1)
+          + `</select>`
+          + `<select class="input tp-chip-sel" aria-label="${CHIP_LABELS[code]} second half (GW20+ fresh set)" ${u2 ? 'disabled' : ''} onchange="tpOptSetChip('${code}',this.value,2)">`
+          + `<option value="0" ${a2 === 0 ? 'selected' : ''}>${u2 ? `2nd: Used GW${u2}` : '2nd (GW20+): Off'}</option>`
+          + renderOpts(code, h2Wks, a2)
+          + `</select>`
+          + `</div>`;
+      } else {
+        const onlyWks = h1Wks.length ? h1Wks : h2Wks;
+        const half = h1Wks.length ? 1 : 2;
+        const u = half === 1 ? u1 : u2;
+        const a = half === 1 ? a1 : a2;
+        selectHtml = `<select class="input tp-chip-sel" aria-label="${CHIP_LABELS[code]} gameweek" ${u ? 'disabled' : ''} onchange="tpOptSetChip('${code}',this.value,${half})">`
+          + `<option value="0" ${a === 0 ? 'selected' : ''}>${u ? `Used GW${u}` : 'Off'}</option>`
+          + renderOpts(code, onlyWks, a)
+          + `</select>`;
+      }
+
+      const recBlocked = rec ? getChipBlockedReason(code, rec.gw, usedMap, chipPlan) : '';
+      return `<div class="tp-sc-card ${anyActive ? 'is-active' : ''} ${allUsedInHorizon ? 'is-used' : ''}">`
         + `<div class="tp-sc-top">`
         + `<div class="tp-sc-id"><span class="tp-sc-badge">${code}</span><div class="tp-sc-title"><b>${CHIP_LABELS[code]}</b><small>${escHtml(statusTxt)}</small></div></div>`
-        + `<select class="input tp-chip-sel" aria-label="${CHIP_LABELS[code]} gameweek" ${usedHalfGw ? 'disabled' : ''} onchange="tpOptSetChip('${code}',this.value)">`
-        + `<option value="0" ${assigned === 0 ? 'selected' : ''}>Off</option>`
-        + gws.slice(0, 10).map(w => `<option value="${w.gw}" ${assigned === +w.gw ? 'selected' : ''}>GW ${w.gw}</option>`).join('')
-        + `</select>`
+        + selectHtml
         + `</div>`
         + `<div class="tp-sc-rec">`
-        + (usedHalfGw
-          ? `<span>Unavailable this half</span><span>Used GW${usedHalfGw}</span>`
-          : (rec
+        + (allUsedInHorizon
+          ? `<span>Unavailable in visible GWs</span><span>${u1 ? `GW${u1}` : ''}${u2 ? ` GW${u2}` : ''}</span>`
+          : (rec && !recBlocked
             ? `<span>${rec.source}: <b>GW${rec.gw} (+${rec.gain.toFixed(1)} xP)</b></span><button type="button" class="tp-btn-xs" onclick="vxBbQuickAssignChip('${code}',${rec.gw})">Assign</button>`
-            : `<span>${INTEL.chipsLoading ? 'Calculating optimal GW…' : 'Tap Analyze Timing below'}</span><span>—</span>`))
+            : `<span>${INTEL.chipsLoading ? 'Calculating optimal GW…' : (h2Wks.length ? `GW20+ fresh set active (1st expires GW19 · ${escHtml(dl19)})` : `Expires GW19 (${escHtml(dl19)})`)}</span><span>—</span>`))
         + `</div>`
         + `</div>`;
     }).join('');
@@ -743,7 +906,7 @@
     const js = chipsData?.joint_sequence;
     const summaryLine = js && !js.error && js.chip_events?.length
       ? `Optimal Chip Sequence: ${js.chip_events.map(e => `${e.chip} GW${e.gw} (+${Number(e.gain || 0).toFixed(1)})`).join(' · ')} (${Number(js.total_score || 0).toFixed(1)} xPts)`
-      : 'Schedule WC, FH, BB, or TC across your 10-GW Solver solve or enable Auto-Optimal Chips.';
+      : `First chip set expires GW19 (${dl19}); fresh set of 4 unlocks from GW20.`;
 
     return `<div class="tp-solver-subbody tp-solver-chips-box">`
       + `<div class="tp-solver-chips-head">`
@@ -760,8 +923,6 @@
   window.vxBbRenderAdvisor = function (_activeEntry) {
     if (!INTEL.loadedAt && !INTEL.loading) {
       window.vxBbFetchIntelligence(false);
-    } else if (!INTEL.chips && !INTEL.chipsLoading && (window.state?.squad || []).length === 15) {
-      window.vxBbRunChipsLab(false);
     }
 
     const st = window.state;
@@ -958,7 +1119,7 @@
       + `</div>`;
   };
 
-  // Wrap showTab cleanly so opening #planner fires live+repo intelligence immediately
+  // Wrap showTab cleanly so opening #planner fires live+repo intelligence only when needed
   function hookShowTabAndWarmup() {
     if (typeof window.showTab === 'function' && !window.showTab._vxBbWrapped) {
       const origShowTab = window.showTab;
@@ -974,25 +1135,9 @@
       wrapped._vxBbWrapped = true;
       window.showTab = wrapped;
     }
-
-    // Quietly pre-warm 10-GW server planner + intelligence once Home finishes loading its 15 players
-    let checks = 0;
-    const warmTimer = setInterval(() => {
-      checks++;
-      if (checks > 24) {
-        clearInterval(warmTimer);
-        return;
-      }
-      const st = window.state;
-      if (!st) return;
-      if ((st.squad || []).length === 15) {
-        clearInterval(warmTimer);
-        if (!st.teamPlanner && !st.tpWorkspaceLoading && !st.tpRun && typeof window.tpLoad === 'function') {
-          window.vxBbFetchIntelligence(false);
-          window.tpLoad(true).catch(() => {});
-        }
-      }
-    }, 500);
+    if (isPlannerActive() && (window.state?.squad || []).length === 15) {
+      window.vxBbFetchIntelligence(false);
+    }
   }
 
   if (document.readyState === 'loading') {

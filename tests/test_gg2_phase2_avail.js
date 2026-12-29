@@ -211,6 +211,118 @@ function makePlayers() {
   testApi.ggResetAllXminsOverrides();
   assert.deepEqual(JSON.parse(ls.getItem('vortex_gg_xmins_overrides_v1')), {});
   console.log('Case 4 (Solver payload sends xminsOverrides+gwDeadlines & Reset clears cleanly): PASS');
+
+  // 5. Live Optimize stack (optimize_tab.js + fix-bb-optimize.js):
+  // Flagged badges across Pitch/List/Advisor/Projections + manual xMins override revives injured player locally
+  const liveLs = makeStorage();
+  const livePool = makePlayers().map((p, idx) => {
+    const clone = JSON.parse(JSON.stringify(p));
+    if (clone.id === 10) {
+      clone.weeks = clone.weeks.map((w, wi) => ({
+        ...w,
+        xpts: wi < 2 ? 0.0 : (wi === 2 ? 4.25 : 5.0),
+        xmins: wi < 2 ? 0.0 : (wi === 2 ? 68.0 : 90.0),
+        availability_factor: wi < 2 ? 0.0 : (wi === 2 ? 0.85 : 1.0),
+        availability_source: wi < 2 ? 'return_date' : (wi === 2 ? 'return_date' : 'clean'),
+      }));
+      clone.availability = { is_affected: true, source: 'return_date', status: 'i', chance: 0, return_gw: 20, note: 'Thigh injury - Expected back 2 Jan' };
+      clone.xmins = 0;
+      clone.next_xpts = 0;
+    } else if (clone.id === 11) {
+      clone.weeks = clone.weeks.map((w, wi) => ({
+        ...w,
+        xpts: wi === 0 ? 3.75 : 4.5,
+        xmins: wi === 0 ? 67.5 : 81.0,
+        availability_factor: wi === 0 ? 0.75 : 0.9,
+        availability_source: 'recovery_curve',
+      }));
+      clone.availability = { is_affected: true, source: 'recovery_curve', status: 'd', chance: 75, return_gw: 20, note: '75% chance' };
+    }
+    return clone;
+  });
+  const liveHost = { innerHTML: '', classList: { contains: () => true, add: () => {}, remove: () => {} }, querySelector: () => null };
+  const liveRoot = {
+    innerHTML: '',
+    classList: { contains: () => true, add: () => {}, remove: () => {} },
+    querySelector: sel => (sel === ':scope > .tp-workspace-host' ? liveHost : null),
+    insertBefore: () => {},
+  };
+  const liveCtx = vm.createContext({
+    VX_UI_FIX_BB: true,
+    VX_UI_GG2: true,
+    localStorage: liveLs,
+    sessionStorage: makeStorage(),
+    PLANNER_FT_KEY: 'vortex_v9_planner_ft',
+    document: {
+      readyState: 'loading',
+      activeElement: null,
+      addEventListener: () => {},
+      getElementById: id => (id === 'planner' ? liveRoot : null),
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      createElement: () => ({ className: '', style: {}, setAttribute: () => {}, querySelector: () => null }),
+    },
+    esc: s => String(s ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m])),
+    money: t => `£${(Number(t || 0) / 10).toFixed(1)}m`,
+    imgTag: () => '',
+    badgeTag: () => '',
+    teamBadge: () => '',
+    mpNum: v => (Number.isFinite(+v) ? +v : null),
+    tpProjNum: v => (Number.isFinite(+v) ? +v : null),
+    tpHeatStyle: () => '',
+    vortexMetricRound: v => (Number.isFinite(+v) ? +v : null),
+    fdrClassVal: () => 'vfdr3',
+    tpClone: v => JSON.parse(JSON.stringify(v)),
+    tpDraftKey: () => 'tp:123:18',
+    tpSave: () => {},
+    tpSaveHistory: () => {},
+    tpUpdateProgress: () => {},
+    saveSnapshot: () => {},
+    toast: () => {},
+    ensureTeamMatrix: async () => {},
+    ensurePlayerDb: async () => {},
+    tpPlayerById: id => livePool.find(p => +p.id === +id) || null,
+    fetch: async () => { throw new Error('no network in unit test'); },
+    setTimeout,
+    clearTimeout,
+    setInterval,
+    clearInterval,
+    AbortController,
+  });
+  liveCtx.window = liveCtx;
+  const vortexLines = fs.readFileSync(path.join(root, 'FPL_VORTEX_9_1_0.py'), 'utf8').split('\n');
+  const sIdx = vortexLines.findIndex(l => l.startsWith('let state='));
+  vm.runInContext(vortexLines.slice(sIdx, sIdx + 2).join('\n'), liveCtx);
+  liveCtx.state.managerId = '123';
+  liveCtx.state.gw = 18;
+  liveCtx.state.bank = 20;
+  liveCtx.state.home_next_ft = 2;
+  liveCtx.state.freeTransfersRemaining = 2;
+  liveCtx.state.squad = livePool.slice(0, 15);
+  liveCtx.state.lineup = { starters: livePool.slice(0, 11).map(p => p.id), bench: livePool.slice(11, 15).map(p => p.id), captain_id: 8, vice_id: 9 };
+  vm.runInContext(fs.readFileSync(path.join(root, 'ui_upgrade/optimize_tab.js'), 'utf8'), liveCtx);
+  vm.runInContext(fs.readFileSync(path.join(root, 'ui_upgrade/fix-bb-optimize.js'), 'utf8'), liveCtx);
+  liveCtx.window.vxBbEnsureInstantPlanner();
+  liveCtx.state.teamPlanner._bbInstantPreview = false;
+  liveCtx.state.teamPlanner.data.candidates = livePool;
+
+  liveCtx.window.renderPlanner();
+  assert.match(liveHost.innerHTML, /OUT · GW20/);
+  assert.match(liveHost.innerHTML, /75%/);
+  assert.match(liveHost.innerHTML, /InjuredStar/);
+
+  // Open xMins modal on injured player (id=10, GW18 xPts=0.0) and save 75' preview -> revives GW18 xPts > 0!
+  liveCtx.window.tpOptOpenXmins(10);
+  liveCtx.window.tpOptSetModalXm(75);
+  assert.match(liveHost.innerHTML, /GW18:0'|GW18: 0/);
+  await liveCtx.window.tpOptSaveModalXm('preview');
+  const p10Revived = liveCtx.window.tpEffective().all_players.find(p => +p.id === 10);
+  assert.equal(p10Revived.weeks[0].xmins, 75);
+  assert.ok(p10Revived.weeks[0].xpts > 3.5, `Expected revived GW18 xPts > 3.5, got ${p10Revived.weeks[0].xpts}`);
+  assert.equal(JSON.parse(liveLs.getItem('vortex_v4_xmins'))['10'], 75);
+  assert.match(liveHost.innerHTML, /OVR 75(&#39;|')/);
+
+  console.log('Case 5 (Live Optimize stack availability flags + injured player xMins revival): PASS');
   console.log('ALL PHASE 2 JS TESTS PASSED');
 })().catch(err => {
   console.error(err);

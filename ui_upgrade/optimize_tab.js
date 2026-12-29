@@ -27,6 +27,32 @@
   const optStatusIcon = p => (typeof window.vxStatusIcon === 'function' ? window.vxStatusIcon(p) : '');
   const optStatusCard = p => (typeof window.vxStatusIcon === 'function' ? window.vxStatusIcon(p, 'is-card') : '');
 
+  function optCalcSellingPrice(purchaseTenths, currentTenths) {
+    const cur = Number(currentTenths);
+    const buy = Number(purchaseTenths);
+    if (!Number.isFinite(cur) || cur <= 0) return 0;
+    const curI = Math.round(cur);
+    if (!Number.isFinite(buy) || buy <= 0) return curI;
+    const buyI = Math.round(buy);
+    if (curI <= buyI) return curI;
+    return buyI + Math.floor((curI - buyI) / 2);
+  }
+  function optSellingPrice(p) {
+    if (!p) return 0;
+    const sp = p.selling_price_tenths;
+    if (sp != null && sp !== '' && Number.isFinite(Number(sp)) && Number(sp) > 0) {
+      return Math.max(1, Math.round(Number(sp)));
+    }
+    const cur = Number(p.price_tenths ?? p.now_cost ?? 0);
+    const buy = p.purchase_price_tenths;
+    if (buy != null && buy !== '' && Number.isFinite(Number(buy)) && Number(buy) > 0 && cur > 0) {
+      return Math.max(1, optCalcSellingPrice(buy, cur));
+    }
+    return Math.max(0, Math.round(cur || 0));
+  }
+  window.optCalcSellingPrice = optCalcSellingPrice;
+  window.optSellingPrice = optSellingPrice;
+
   function vxStepFT(ftBefore, transfersCount = 0, chip = '') {
     if (typeof window.tpStepFT === 'function' && window.tpStepFT !== vxStepFT) {
       return window.tpStepFT(ftBefore, transfersCount, chip);
@@ -58,6 +84,10 @@
   }
 
   function activeStartingFT() {
+    if (!isManualFtOverride()) {
+      const rem = Number(window.state?.freeTransfersRemaining);
+      if (Number.isInteger(rem) && rem >= 0 && rem <= 5) return rem;
+    }
     if (typeof plannerWallet === 'function') {
       const w = plannerWallet();
       if (w && Number.isFinite(+w.ft)) return Math.max(0, Math.min(5, Math.round(+w.ft)));
@@ -76,7 +106,7 @@
 
   function isFtEstimated() {
     if (isManualFtOverride()) return false;
-    if (window.state?.ftEstimated === true) return true;
+    if (window.state?.freeTransfersEstimated === true || window.state?.ftEstimated === true) return true;
     return window.state?.teamPlanner?.data?.ft_estimated === true;
   }
 
@@ -179,6 +209,35 @@
     return `<span class="tp-avail-flag is-${info.kind}" title="${optEsc(info.title)}">${optEsc(txt)}</span>`;
   }
 
+  function optEstimateWeekXptsForXm(pl, w, nextXm) {
+    const hasFix = (w?.fixtures || []).length > 0;
+    if (!hasFix || nextXm <= 0) return 0;
+    const baseXm = Number(w.xmins ?? pl?._orig_xmins ?? pl?.xmins ?? 0);
+    const baseXp = Number(w.xpts || 0);
+    const af = (w.availability_factor != null && Number.isFinite(Number(w.availability_factor)))
+      ? Number(w.availability_factor)
+      : null;
+    if (baseXp > 0 && baseXm > 0) {
+      let ratePerMin = baseXp / baseXm;
+      if (af !== null && af > 0.05 && af < 0.99 && baseXm < 70) {
+        ratePerMin = (baseXp / af) / Math.max(60, Math.min(90, baseXm / af));
+      }
+      return Number(Math.min(18, nextXm * ratePerMin).toFixed(2));
+    }
+    const origWeeks = pl?._orig_weeks || pl?.weeks || [];
+    const healthyWk = origWeeks.find(ow => Number(ow?.xpts || 0) > 0 && Number(ow?.xmins || 0) >= 45);
+    if (healthyWk) {
+      const rate = Number(healthyWk.xpts) / Math.max(45, Number(healthyWk.xmins));
+      const fMult = Math.max(1, (w.fixtures || []).length);
+      return Number(Math.min(18, nextXm * rate * fMult).toFixed(2));
+    }
+    const fallbackXp = Number(pl?.original_xpts || pl?.ep_next || pl?.form || 0);
+    if (fallbackXp > 0) {
+      return Number(Math.min(15, (nextXm / 80.0) * fallbackXp).toFixed(2));
+    }
+    return 0;
+  }
+
   function optSyncLocalPlayerXmins(pid, targetXm) {
     const t = state.teamPlanner;
     if (!t?.data) return;
@@ -203,12 +262,15 @@
       pl.xmins = nextXm;
       pl.weeks = pl._orig_weeks.map((w) => {
         const hasFix = (w.fixtures || []).length > 0;
-        if (!hasFix) return { ...w, xmins: 0, xpts: 0 };
-        const baseXm = Number(w.xmins ?? pl._orig_xmins ?? 80);
-        const factor = baseXm > 0 ? (nextXm / baseXm) : (nextXm / 80.0);
-        const baseXp = Number(w.xpts || 0);
-        const nextXp = nextXm === 0 ? 0 : Number((baseXp * Math.max(0, Math.min(2.5, factor))).toFixed(2));
-        return { ...w, xmins: nextXm, xpts: nextXp, availability_source: 'manual_override' };
+        if (!hasFix) return { ...w, xmins: 0, xpts: 0, availability_factor: 0 };
+        const nextXp = optEstimateWeekXptsForXm(pl, w, nextXm);
+        return {
+          ...w,
+          xmins: nextXm,
+          xpts: nextXp,
+          availability_factor: Number((nextXm / 90.0).toFixed(3)),
+          availability_source: 'manual_override',
+        };
       });
       pl.next_xpts = pl.weeks[0]?.xpts ?? 0;
       pl.horizon_xpts = Number(pl.weeks.reduce((a, w) => a + (+w.xpts || 0), 0).toFixed(2));
@@ -228,8 +290,10 @@
       });
     });
   }
+  window.optSyncLocalPlayerXmins = optSyncLocalPlayerXmins;
 
   function optState() {
+    if (typeof state === 'object' && state && !window.state) window.state = state;
     if (!window.state) window.state = {};
     if (!state.tpOpt) {
       let savedChips = {};
@@ -293,6 +357,7 @@
           disruption_prob: 0.15,
           ft_value: 1.75,
           bank_value: 0.10,
+          max_bench_value: 0,
           use_calibration: false,
           locks: [],
           bans: [],
@@ -312,7 +377,7 @@
       state.tpSolverCfg = {
         solver_mode: 'ev', max_hits: 1, rank_mode: 'balanced', min_xmins: 55, horizon: 10,
         transfer_depth: 10, hit_value: 4, gamma: 0.90,
-        disruption_prob: 0.15, ft_value: 1.75, bank_value: 0.10, use_calibration: false,
+        disruption_prob: 0.15, ft_value: 1.75, bank_value: 0.10, max_bench_value: 0, use_calibration: false,
         locks: [], bans: [], force_sells: [], avoid_teams: [], forced_moves: [], banQ: '',
       };
     }
@@ -329,6 +394,7 @@
     if (cfg.disruption_prob == null) cfg.disruption_prob = 0.15;
     if (cfg.ft_value == null) cfg.ft_value = 1.75;
     if (cfg.bank_value == null) cfg.bank_value = 0.10;
+    if (cfg.max_bench_value == null) cfg.max_bench_value = 0;
     if (cfg.use_calibration == null) cfg.use_calibration = false;
     return cfg;
   }
@@ -364,7 +430,7 @@
           id: pid, name: p.name, first_name: p.first_name, second_name: p.second_name,
           team_id: p.team_id, team: p.team, team_short: p.team_short,
           position: p.position, element_type: p.element_type,
-          price_tenths: p.price_tenths, selling_price_tenths: p.selling_price_tenths,
+          price_tenths: p.price_tenths, purchase_price_tenths: p.purchase_price_tenths, selling_price_tenths: optSellingPrice(p) || p.selling_price_tenths,
           xmins: p.xmins, status: p.status, chance: p.chance,
           code: p.code, photo: p.photo, photo_urls: p.photo_urls, badge_urls: p.badge_urls,
           selected_by_percent: p.selected_by_percent, price_pressure: p.price_pressure,
@@ -459,17 +525,82 @@
     putSavedDrafts(drafts);
   }
 
+  function chipBaseCode(code) {
+    return String(code || '').toUpperCase().replace(/_2$/, '');
+  }
+
+  function getHalfForGw(gw) {
+    const g = Number(gw) || 0;
+    return g > 0 && g <= 19 ? 1 : 2;
+  }
+
+  function getGw19DeadlineLabel() {
+    const ev = (window.state?.catalog?.events || []).find(e => +e.id === 19);
+    const raw = ev?.deadline_time;
+    if (raw) {
+      const d = new Date(raw);
+      if (!Number.isNaN(d.getTime())) {
+        const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+        return `${d.getUTCDate()} ${months[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+      }
+    }
+    return '1 Jan 2027';
+  }
+
+  function getUsedChipMap() {
+    if (typeof usedChipEvents === 'function') return usedChipEvents();
+    const arr = Array.isArray(window.state?.history?.chips) ? window.state.history.chips : [];
+    const map = { BB: [], TC: [], FH: [], WC: [] };
+    for (const c of arr) {
+      const n = String(c?.name || c?.chip || '').toLowerCase();
+      const gw = Number(c?.event || c?.gw || 0);
+      if (!gw) continue;
+      if (n.includes('bboost') || n.includes('bench')) map.BB.push(gw);
+      else if (n.includes('3xc') || n.includes('triple')) map.TC.push(gw);
+      else if (n.includes('freehit') || n.includes('free')) map.FH.push(gw);
+      else if (n.includes('wild')) map.WC.push(gw);
+    }
+    return map;
+  }
+
+  function getChipBlockedReason(code, gw, customPlan = null) {
+    const base = chipBaseCode(code);
+    const g = Number(gw) || 0;
+    if (!g || !CHIP_LABELS[base]) return 'Invalid GW';
+    if (g === 1 && (base === 'WC' || base === 'FH')) return 'Unavailable GW1';
+    const usedMap = getUsedChipMap();
+    const half = getHalfForGw(g);
+    const usedHalfGw = (usedMap[base] || []).find(ug => getHalfForGw(ug) === half);
+    if (usedHalfGw) return `Used GW${usedHalfGw}`;
+    if (base === 'FH') {
+      if ((usedMap.FH || []).some(ug => ug === g - 1)) {
+        return `No consecutive FH (used GW${g - 1})`;
+      }
+      const plan = customPlan || optState().chipPlan || {};
+      const adjScheduled = Object.entries(plan).find(([k, v]) => {
+        const kb = chipBaseCode(k);
+        const vg = Number(v) || 0;
+        return kb === 'FH' && vg > 0 && vg !== g && Math.abs(vg - g) === 1;
+      });
+      if (adjScheduled) {
+        return `No consecutive FH (GW${adjScheduled[1]} scheduled)`;
+      }
+    }
+    return '';
+  }
+
   function chipForGw(gw, customPlan = null) {
     const plan = customPlan || optState().chipPlan || {};
-    for (const code of ['WC', 'FH', 'BB', 'TC']) {
-      if (+plan[code] === +gw) return code;
+    for (const [rawCode, cgw] of Object.entries(plan)) {
+      const code = chipBaseCode(rawCode);
+      if (CHIP_LABELS[code] && +cgw === +gw) return code;
     }
     return '';
   }
 
   function activeChipCount() {
     const plan = optState().chipPlan || {};
-    return ['WC', 'FH', 'BB', 'TC'].filter(c => +plan[c] > 0).length;
+    return Object.entries(plan).filter(([k, v]) => CHIP_LABELS[chipBaseCode(k)] && +v > 0).length;
   }
 
   function effectiveWeekWithChip(w, wi, customPlan = null) {
@@ -859,20 +990,53 @@
       + (s.bench || []).map((p, i) => renderRow(p, true, i)).join('')
       + `</tbody></table></div>`;
   }
+  window.tpListView = tpListView;
 
   // Interactive actions exposed to window
-  window.tpOptSetChip = function (code, gwVal) {
+  window.tpOptSetChip = function (code, gwVal, halfScope = null) {
     const o = optState();
     o.autoChips = false;
+    const base = chipBaseCode(code);
+    if (!CHIP_LABELS[base]) return;
     const gw = Number(gwVal) || 0;
+    const nextPlan = { ...(o.chipPlan || {}) };
     if (gw <= 0) {
-      delete o.chipPlan[code];
-    } else {
-      for (const k of Object.keys(o.chipPlan)) {
-        if (+o.chipPlan[k] === gw) delete o.chipPlan[k];
+      if (halfScope === 1 || halfScope === 2) {
+        for (const k of Object.keys(nextPlan)) {
+          if (chipBaseCode(k) === base && getHalfForGw(nextPlan[k]) === halfScope) {
+            delete nextPlan[k];
+          }
+        }
+      } else {
+        delete nextPlan[base];
+        delete nextPlan[`${base}_2`];
       }
-      o.chipPlan[code] = gw;
+    } else {
+      const targetHalf = getHalfForGw(gw);
+      // Enforce GW19/GW20 half rules and consecutive FH rule (including GW19 -> GW20)
+      const tempPlan = { ...nextPlan };
+      for (const k of Object.keys(tempPlan)) {
+        if (+tempPlan[k] === gw || (chipBaseCode(k) === base && getHalfForGw(tempPlan[k]) === targetHalf)) {
+          delete tempPlan[k];
+        }
+      }
+      const blocked = getChipBlockedReason(base, gw, tempPlan);
+      if (blocked) {
+        if (typeof toast === 'function') toast(`${CHIP_LABELS[base]} GW${gw}: ${blocked}`);
+        renderPlanner();
+        return;
+      }
+      for (const k of Object.keys(nextPlan)) {
+        if (+nextPlan[k] === gw || (chipBaseCode(k) === base && getHalfForGw(nextPlan[k]) === targetHalf)) {
+          delete nextPlan[k];
+        }
+      }
+      const storeKey = (targetHalf === 2 && nextPlan[base] && getHalfForGw(nextPlan[base]) === 1)
+        ? `${base}_2`
+        : (!nextPlan[base] ? base : `${base}_2`);
+      nextPlan[storeKey] = gw;
     }
+    o.chipPlan = nextPlan;
     saveChipPlan();
     renderPlanner();
   };
@@ -964,10 +1128,7 @@
     if (pv && p) {
       const wi = state.teamPlanner?.wi || 0;
       const baseW = (p._orig_weeks || p.weeks || [])[wi] || {};
-      const baseXm = Number(baseW.xmins ?? p._orig_xmins ?? p.xmins ?? 80);
-      const baseXp = Number(baseW.xpts || 0);
-      const factor = baseXm > 0 ? (n / baseXm) : (n / 80.0);
-      const estXp = n === 0 ? 0 : baseXp * Math.max(0, Math.min(2.5, factor));
+      const estXp = optEstimateWeekXptsForXm(p, baseW, n);
       pv.textContent = `${estXp.toFixed(1)} xPts (GW${baseW.gw || ''})`;
     }
     document.querySelectorAll('#planner .tp-xm-modal-presets button').forEach(btn => {
@@ -1108,7 +1269,11 @@
     });
     const nextChips = {};
     (planPath.weeks || []).forEach((w, wi) => {
-      if (w.active_chip) nextChips[w.active_chip] = w.gw;
+      if (w.active_chip) {
+        const base = chipBaseCode(w.active_chip);
+        const cKey = (getHalfForGw(w.gw) === 2 && nextChips[base] && getHalfForGw(nextChips[base]) === 1) ? `${base}_2` : base;
+        nextChips[cKey] = w.gw;
+      }
       nextManual[`${baselinePath.id}:${wi}`] = {
         players: tpClone(w.all_players || []),
         starters: (w.starters || []).map(p => p.id),
@@ -1150,7 +1315,11 @@
     const snap = optCompactPathSnapshot(planPath);
     const planChips = {};
     (planPath.weeks || []).forEach(w => {
-      if (w.active_chip) planChips[w.active_chip] = w.gw;
+      if (w.active_chip) {
+        const base = chipBaseCode(w.active_chip);
+        const cKey = (getHalfForGw(w.gw) === 2 && planChips[base] && getHalfForGw(planChips[base]) === 1) ? `${base}_2` : base;
+        planChips[cKey] = w.gw;
+      }
     });
     let targetDraft = drafts.find(d => d.id === slotTarget);
     if (!targetDraft && slotTarget && slotTarget !== 'new') {
@@ -1691,6 +1860,7 @@
         + `<div class="vx-solver-progress-box">`
         + `<div class="vx-solver-pct" aria-live="polite">1%</div>`
         + `<div class="vx-solver-bar-track"><div class="vx-solver-bar-fill"></div></div>`
+        + `<button type="button" class="vx-solver-cancel btn">Cancel Solve</button>`
         + `</div>`
         + `</div>`
         + `</div>`;
@@ -1701,6 +1871,15 @@
         vxSolverAudio.toggleMute();
         syncMuteBtn();
       });
+      const cancelBtn = node.querySelector('.vx-solver-cancel');
+      if (cancelBtn) {
+        cancelBtn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          if (typeof window.tpCancelRun === 'function') window.tpCancelRun();
+          else abort();
+        });
+      }
       root.appendChild(node);
       el = node;
       return el;
@@ -1827,6 +2006,7 @@
       isActive: () => active,
     };
   })();
+  window.vxSolverOverlay = vxSolverOverlay;
 
   const origTpFetch = window.tpFetch;
   if (typeof origTpFetch === 'function') {
@@ -1834,13 +2014,15 @@
       if (state.tpRun) return;
       const isUserSolve = !(body && body.baseline_only);
       const startTab = state.tpTab || 'planner';
+      let cancelledByUser = false;
       if (isUserSolve && !vxSolverOverlay.isActive()) {
         vxSolverOverlay.begin();
       }
       try {
         const res = await origTpFetch(body, notice, fromSelectedWeek);
+        cancelledByUser = !vxSolverOverlay.isActive() && isUserSolve;
         if (isUserSolve) {
-          if (state.tpError) {
+          if (state.tpError || cancelledByUser) {
             vxSolverOverlay.abort();
           } else {
             if (body?.custom_solver && state.teamPlanner) {
@@ -1877,9 +2059,12 @@
   if (typeof origTpSetOverride === 'function') {
     window.tpSetOverride = function (id, val) {
       const n = Math.max(0, Math.min(90, Math.round(Number(val))));
-      const res = origTpSetOverride.apply(this, arguments);
-      if (Number.isFinite(n)) optSyncLocalPlayerXmins(id, n);
-      return res;
+      if (!Number.isFinite(n)) return;
+      state.overrides = state.overrides || {};
+      state.overrides[String(id)] = n;
+      try { localStorage.setItem('vortex_v4_xmins', JSON.stringify(state.overrides)); } catch (_) {}
+      optSyncLocalPlayerXmins(id, n);
+      if (typeof renderPlanner === 'function') renderPlanner();
     };
   }
 
@@ -1975,23 +2160,30 @@
     const startTab = state.tpTab || 'planner';
     if(state.source==='manager' && !state.teamStateStatus && typeof syncManager==='function' && state.managerId){await syncManager(true,state.managerId);}
     const sales = {};
+    const purchases = {};
     state.squad.forEach(p => {
-      sales[p.id] = Math.max(1, Math.round(Number(p.selling_price_tenths ?? p.price_tenths) || 0));
+      sales[p.id] = Math.max(1, optSellingPrice(p));
+      const bp = Math.round(Number(p.purchase_price_tenths) || 0);
+      if (bp > 0) purchases[p.id] = bp;
     });
-    const wallet = plannerWallet();
-    const depth = Math.max(1, Math.min(10, Number(cfg.transfer_depth || cfg.horizon) || 10));
-    const horizon = Math.max(depth, Math.min(10, Number(cfg.horizon) || 10));
     const chipPlanClean = {};
-    for (const c of ['WC', 'FH', 'BB', 'TC']) {
-      if (+o.chipPlan?.[c] > 0) chipPlanClean[c] = +o.chipPlan[c];
+    for (const [rawCode, rawGw] of Object.entries(o.chipPlan || {})) {
+      const base = chipBaseCode(rawCode);
+      const gv = +rawGw || 0;
+      if (CHIP_LABELS[base] && gv > 0) {
+        const key = (getHalfForGw(gv) === 2 && chipPlanClean[base] && getHalfForGw(chipPlanClean[base]) === 1) ? `${base}_2` : base;
+        chipPlanClean[key] = gv;
+      }
     }
+    const maxBenchCap = Math.round(Number(cfg.max_bench_value) || 0);
     await tpFetch({
       ids: state.squad.map(p => Math.round(Number(p.id))).filter(n => Number.isInteger(n) && n > 0),
       bank: Math.max(0, Math.min(2000, Math.round(Number(state.bank) || 0))),
-      free_transfers: Math.max(0, Math.min(5, Math.round(Number(wallet.ft) ?? 1))),
+      free_transfers: Math.max(0, Math.min(5, Math.round(Number(activeStartingFT()) ?? 1))),
       horizon,
       baseline_only: false,
       sale_prices: sales,
+      purchase_prices: purchases,
       unverified_sell_ids: state.squad.filter(p => p.sale_price_status === "unknown").map(p => p.id),
       used: Array.isArray(state.history?.chips) ? state.history.chips : null,
       xmins_overrides: state.overrides,
@@ -2008,6 +2200,7 @@
         disruption_prob: Math.max(0, Math.min(0.5, cfg.disruption_prob == null ? 0.15 : +cfg.disruption_prob)),
         ft_value: Math.max(0.5, Math.min(3.5, cfg.ft_value == null ? 1.75 : +cfg.ft_value)),
         bank_value: Math.max(0, Math.min(0.5, cfg.bank_value == null ? 0.10 : +cfg.bank_value)),
+        max_bench_value: maxBenchCap > 0 ? maxBenchCap : null,
         use_calibration: cfg.use_calibration === true,
         auto_chips: !Object.keys(chipPlanClean).length && !!o.autoChips,
         avoid_team_ids: (cfg.avoid_teams || []).map(Number).filter(n => n > 0),
@@ -2533,6 +2726,7 @@
     const validSubs = isBb ? ['advisor', 'transfers', 'prices', 'risk'] : ['transfers', 'prices', 'risk'];
     const sub = validSubs.includes(state.tpSubTab) ? state.tpSubTab : (isBb ? 'advisor' : 'transfers');
     state.tpSubTab = sub;
+    if (typeof window.vxBbEnsureTabIntel === 'function') window.vxBbEnsureTabIntel('planner', sub);
     const busy = !!state.tpRun;
     const entries = buildDraftMatrixEntries();
     const activeEntry = entries.find(e => e.isSelected) || entries[0];
@@ -2628,7 +2822,7 @@
     const allCands = t.data?.candidates || [];
     const owned = new Set((s?.all_players || []).map(p => p.id));
     const out = (s?.all_players || []).find(p => p.id === outId);
-    const afford = out ? (+(s.bank || 0) + +(out.selling_price_tenths || out.price_tenths || 0)) : 9999;
+    const afford = out ? (+(s.bank || 0) + optSellingPrice(out)) : 9999;
 
     const q = (t.q || '').toLowerCase().trim();
     const pos = out ? out.position : (o.projPos || 'ALL');
@@ -2991,9 +3185,19 @@
       + `<label class="tp-field"><span>Risk</span><select class="input" onchange="state.tpSolverCfg.rank_mode=this.value">${[['protect', 'Safe'], ['balanced', 'Neutral'], ['chase', 'Aggressive']].map(([k, l]) => `<option value="${k}" ${cfg.rank_mode === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`
       + `<label class="tp-field"><span>Max Hits</span><select class="input" onchange="state.tpSolverCfg.max_hits=+this.value">${[[0, '0 Hits'], [1, '1 Hit (-4)'], [2, '2 Hits (-8)'], [3, '3 Hits (-12)']].map(([k, l]) => `<option value="${k}" ${+cfg.max_hits === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`
       + `<label class="tp-field"><span>FT${isFtEstimated() ? ' <em class="tp-ft-tag is-est">estimated</em>' : (isManualFtOverride() ? ' <em class="tp-ft-tag is-manual">manual</em>' : '')}</span><select class="input" ${busy ? 'disabled' : ''} onchange="tp90SetFT(this.value)">${[0, 1, 2, 3, 4, 5].map(n => `<option value="${n}" ${activeStartingFT() === n ? 'selected' : ''}>${n} FT</option>`).join('')}</select></label>`
-      + `<label class="tp-field"><span>Chip</span><select class="input" onchange="const val=this.value;if(val==='none'){state.tpOpt.autoChips=false;tpOptClearChips()}else if(val==='auto'){state.tpOpt.autoChips=true;state.tpOpt.chipPlan={};saveChipPlan();renderPlanner()}else{state.tpOpt.autoChips=false;const [c,g]=val.split(':');tpOptSetChip(c,g)}"><option value="none" ${chipSelVal === 'none' ? 'selected' : ''}>No Chip</option><option value="auto" ${chipSelVal === 'auto' ? 'selected' : ''}>Compare chip schedules</option>${['WC', 'FH', 'BB', 'TC'].map(c => gws.slice(0, 10).map(w => `<option value="${c}:${w.gw}" ${chipSelVal === `${c}:${w.gw}` ? 'selected' : ''}>${c} · GW${w.gw}</option>`).join('')).join('')}</select></label>`
+      + `<label class="tp-field"><span>Chip</span><select class="input" onchange="const val=this.value;if(val==='none'){state.tpOpt.autoChips=false;tpOptClearChips()}else if(val==='auto'){state.tpOpt.autoChips=true;state.tpOpt.chipPlan={};saveChipPlan();renderPlanner()}else{state.tpOpt.autoChips=false;const [c,g]=val.split(':');tpOptSetChip(c,g)}"><option value="none" ${chipSelVal === 'none' ? 'selected' : ''}>No Chip</option><option value="auto" ${chipSelVal === 'auto' ? 'selected' : ''}>Compare chip schedules</option>${(() => {
+          const h1W = gws.slice(0, 10).filter(w => getHalfForGw(w.gw) === 1);
+          const h2W = gws.slice(0, 10).filter(w => getHalfForGw(w.gw) === 2);
+          const dl19 = getGw19DeadlineLabel();
+          const renderGrp = (label, wks) => wks.length ? `<optgroup label="${optEsc(label)}">${['WC', 'FH', 'BB', 'TC'].map(c => wks.map(w => {
+            const blk = getChipBlockedReason(c, w.gw);
+            const val = `${c}:${w.gw}`;
+            return `<option value="${val}" ${blk ? 'disabled' : ''} ${chipSelVal === val ? 'selected' : ''}>${c} · GW${w.gw}${blk ? ` (${optEsc(blk)})` : ''}</option>`;
+          }).join('')).join('')}</optgroup>` : '';
+          return renderGrp(`First Set · Expires GW19 (${dl19})`, h1W) + renderGrp('Second Set · GW20+ Fresh Set', h2W);
+        })()}</select></label>`
       + `</div>`
-      + (o.solverSettingsOpen ? `<div class="tp-solver-adv"><label class="tp-field"><span>Optimizer Engine</span><select class="input" onchange="state.tpSolverCfg.solver_mode=this.value;renderPlanner()"><option value="ev" ${cfg.solver_mode !== 'vortex' ? 'selected' : ''}>Stochastic EV (Plan 1–3)</option><option value="vortex" ${cfg.solver_mode === 'vortex' ? 'selected' : ''}>VORTEX Strict Roll Sensitivity</option></select></label><label class="tp-field"><span>Legacy Adjustments</span><select class="input" onchange="state.tpSolverCfg.use_calibration=(this.value==='1')"><option value="1" ${cfg.use_calibration === true ? 'selected' : ''}>Legacy inputs only</option><option value="0" ${cfg.use_calibration === false ? 'selected' : ''}>Published xPts</option></select></label><label class="tp-field"><span>Disruption Prob</span><select class="input" onchange="state.tpSolverCfg.disruption_prob=+this.value">${[[0.0, '0% Deterministic'], [0.08, '8% Low'], [0.15, '15% Standard'], [0.25, '25% High'], [0.35, '35% Volatile']].map(([v, l]) => `<option value="${v}" ${Math.abs((+(cfg.disruption_prob ?? 0.15)) - v) < 0.01 ? 'selected' : ''}>${l}</option>`).join('')}</select></label><label class="tp-field"><span>FT Value</span><select class="input" onchange="state.tpSolverCfg.ft_value=+this.value">${[[1.0, '1.0x Aggressive'], [1.4, '1.4x Active'], [1.75, '1.75x Balanced'], [2.2, '2.2x Patient'], [2.6, '2.6x Hold']].map(([v, l]) => `<option value="${v}" ${Math.abs((+(cfg.ft_value ?? 1.75)) - v) < 0.05 ? 'selected' : ''}>${l}</option>`).join('')}</select></label><label class="tp-field"><span>ITB Value (£1m)</span><select class="input" onchange="state.tpSolverCfg.bank_value=+this.value">${[[0.0, '0.00 (None)'], [0.10, '0.10 (Std)'], [0.20, '0.20 (Flex)'], [0.35, '0.35 (Dry Powder)']].map(([v, l]) => `<option value="${v}" ${Math.abs((+(cfg.bank_value ?? 0.10)) - v) < 0.01 ? 'selected' : ''}>${l}</option>`).join('')}</select></label><label class="tp-field"><span>Horizon</span><select class="input" onchange="state.tpSolverCfg.horizon=+this.value">${[6, 8, 10].map(h => `<option value="${h}" ${+cfg.horizon === h ? 'selected' : ''}>${h} GWs</option>`).join('')}</select></label><label class="tp-field"><span>Decay (γ)</span><select class="input" onchange="state.tpSolverCfg.gamma=+this.value">${[0.85, 0.90, 0.95, 1.00].map(g => `<option value="${g}" ${Math.abs(+cfg.gamma - g) < 0.01 ? 'selected' : ''}>${g.toFixed(2)}</option>`).join('')}</select></label><label class="tp-field"><span>Min xMins</span><select class="input" onchange="state.tpSolverCfg.min_xmins=+this.value">${[0, 30, 45, 55, 65, 75].map(m => `<option value="${m}" ${+cfg.min_xmins === m ? 'selected' : ''}>${m}m+</option>`).join('')}</select></label></div>` : '')
+      + (o.solverSettingsOpen ? `<div class="tp-solver-adv"><label class="tp-field"><span>Optimizer Engine</span><select class="input" onchange="state.tpSolverCfg.solver_mode=this.value;renderPlanner()"><option value="ev" ${cfg.solver_mode !== 'vortex' ? 'selected' : ''}>Stochastic EV (Plan 1–3)</option><option value="vortex" ${cfg.solver_mode === 'vortex' ? 'selected' : ''}>VORTEX Strict Roll Sensitivity</option></select></label><label class="tp-field"><span>Legacy Adjustments</span><select class="input" onchange="state.tpSolverCfg.use_calibration=(this.value==='1')"><option value="1" ${cfg.use_calibration === true ? 'selected' : ''}>Legacy inputs only</option><option value="0" ${cfg.use_calibration === false ? 'selected' : ''}>Published xPts</option></select></label><label class="tp-field"><span>Disruption Prob</span><select class="input" onchange="state.tpSolverCfg.disruption_prob=+this.value">${[[0.0, '0% Deterministic'], [0.08, '8% Low'], [0.15, '15% Standard'], [0.25, '25% High'], [0.35, '35% Volatile']].map(([v, l]) => `<option value="${v}" ${Math.abs((+(cfg.disruption_prob ?? 0.15)) - v) < 0.01 ? 'selected' : ''}>${l}</option>`).join('')}</select></label><label class="tp-field"><span>FT Value</span><select class="input" onchange="state.tpSolverCfg.ft_value=+this.value">${[[1.0, '1.0x Aggressive'], [1.4, '1.4x Active'], [1.75, '1.75x Balanced'], [2.2, '2.2x Patient'], [2.6, '2.6x Hold']].map(([v, l]) => `<option value="${v}" ${Math.abs((+(cfg.ft_value ?? 1.75)) - v) < 0.05 ? 'selected' : ''}>${l}</option>`).join('')}</select></label><label class="tp-field"><span>ITB Value (£1m)</span><select class="input" onchange="state.tpSolverCfg.bank_value=+this.value">${[[0.0, '0.00 (None)'], [0.10, '0.10 (Std)'], [0.20, '0.20 (Flex)'], [0.35, '0.35 (Dry Powder)']].map(([v, l]) => `<option value="${v}" ${Math.abs((+(cfg.bank_value ?? 0.10)) - v) < 0.01 ? 'selected' : ''}>${l}</option>`).join('')}</select></label><label class="tp-field"><span>Horizon</span><select class="input" onchange="state.tpSolverCfg.horizon=+this.value">${[6, 8, 10].map(h => `<option value="${h}" ${+cfg.horizon === h ? 'selected' : ''}>${h} GWs</option>`).join('')}</select></label><label class="tp-field"><span>Decay (γ)</span><select class="input" onchange="state.tpSolverCfg.gamma=+this.value">${[0.85, 0.90, 0.95, 1.00].map(g => `<option value="${g}" ${Math.abs(+cfg.gamma - g) < 0.01 ? 'selected' : ''}>${g.toFixed(2)}</option>`).join('')}</select></label><label class="tp-field"><span>Min xMins</span><select class="input" onchange="state.tpSolverCfg.min_xmins=+this.value">${[0, 30, 45, 55, 65, 75].map(m => `<option value="${m}" ${+cfg.min_xmins === m ? 'selected' : ''}>${m}m+</option>`).join('')}</select></label><label class="tp-field"><span>Max Bench Value</span><select class="input" aria-label="Max bench value" onchange="state.tpSolverCfg.max_bench_value=+this.value">${[[0, 'No cap'], [165, '≤ £16.5m'], [175, '≤ £17.5m'], [185, '≤ £18.5m'], [200, '≤ £20.0m'], [220, '≤ £22.0m']].map(([v, l]) => `<option value="${v}" ${Math.round(+(cfg.max_bench_value || 0)) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>` : '')
       + `<div class="tp-subtabs-inline tp-solver-tabs">${solverTabsArr.map(([k, l]) => `<button type="button" class="${sub === k ? 'active' : ''}" onclick="state.tpOpt.solverTab='${k}';renderPlanner()">${l}</button>`).join('')}</div>`
       + `<div class="tp-pane-scroll">${constraintBody}</div>`
       + `<div class="tp-solver-footer"><div class="tp-solver-summary">${totalConstraints} constraint${totalConstraints === 1 ? '' : 's'} active${curChipEntries.length ? ` · Chip: ${curChipEntries.map(([c, g]) => `${c} GW${g}`).join(', ')}` : (o.autoChips ? ' · Chip: Auto-Optimal' : '')}</div><button type="button" class="tp90Optimize tp-run-btn" onclick="tpRunCustomSolver()" ${busy ? 'disabled' : ''}>${busy ? 'SOLVING…' : 'RUN SOLVE'}</button></div>`
@@ -3122,17 +3326,50 @@
   function renderChipsDropdown(weeks) {
     const o = optState();
     const chipCount = activeChipCount();
+    const h1Weeks = (weeks || []).filter(w => getHalfForGw(w.gw) === 1);
+    const h2Weeks = (weeks || []).filter(w => getHalfForGw(w.gw) === 2);
+    const dl19 = getGw19DeadlineLabel();
+    const usedMap = getUsedChipMap();
+    const assignedForHalf = (code, h) => {
+      for (const [k, v] of Object.entries(o.chipPlan || {})) {
+        if (chipBaseCode(k) === code && +v > 0 && getHalfForGw(v) === h) return +v;
+      }
+      return 0;
+    };
+    const renderOptList = (code, wks) => wks.map(w => {
+      const blk = getChipBlockedReason(code, w.gw);
+      const sel = assignedForHalf(code, getHalfForGw(w.gw)) === +w.gw;
+      return `<option value="${w.gw}" ${blk ? 'disabled' : ''} ${sel ? 'selected' : ''}>GW ${w.gw}${blk ? ` · ${optEsc(blk)}` : ''}</option>`;
+    }).join('');
     return `<div class="tp-chips-wrap">`
       + `<button type="button" class="tp-chips-btn ${chipCount > 0 ? 'has-chips' : ''}" onclick="tpOptToggleChipsPopover()" aria-expanded="${!!o.chipsOpen}">`
       + `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 9h6v6H9zM9 1v3M15 1v3M9 20v3M15 20v3M1 9h3M1 15h3M20 9h3M20 15h3"/></svg>`
       + `<span>Chips${chipCount ? ` (${chipCount})` : ''}</span><span class="tp-caret" aria-hidden="true">⌄</span></button>`
       + (o.chipsOpen ? `<div class="tp-chips-popover" role="dialog" aria-label="Chip Strategy">`
           + `<div class="tp-chips-pop-head"><strong>Chip Strategy</strong><button type="button" class="tp-btn-xs" onclick="tpOptClearChips()">Clear</button></div>`
+          + `<div class="tp-chips-half-note">${h1Weeks.length ? `<span>1st Set expires GW19 (${optEsc(dl19)})</span>` : ''}${h2Weeks.length ? `<span>${h1Weeks.length ? ' · ' : ''}GW20+ fresh set of 4</span>` : ''}</div>`
           + ['WC', 'FH', 'BB', 'TC'].map(code => {
-              const assigned = +o.chipPlan?.[code] || 0;
-              return `<div class="tp-chip-row ${assigned ? 'is-active' : ''}">`
-                + `<div class="tp-chip-info"><b>${CHIP_LABELS[code]}</b><small>${assigned ? `Active GW ${assigned}` : 'Unassigned'}</small></div>`
-                + `<select class="input tp-chip-sel" aria-label="${CHIP_LABELS[code]} gameweek" onchange="tpOptSetChip('${code}', this.value)"><option value="0" ${assigned === 0 ? 'selected' : ''}>Off</option>${weeks.map(w => `<option value="${w.gw}" ${assigned === +w.gw ? 'selected' : ''}>GW ${w.gw}</option>`).join('')}</select>`
+              const a1 = assignedForHalf(code, 1);
+              const a2 = assignedForHalf(code, 2);
+              const u1 = (usedMap[code] || []).find(g => g <= 19);
+              const u2 = (usedMap[code] || []).find(g => g >= 20);
+              const activeTxt = [a1 ? `GW${a1} (expires GW19)` : '', a2 ? `GW${a2} (GW20+ set)` : ''].filter(Boolean).join(' · ');
+              const subTxt = activeTxt || [u1 ? `1st used GW${u1}` : (h1Weeks.length ? '1st avail · expires GW19' : ''), u2 ? `2nd used GW${u2}` : (h2Weeks.length ? 'GW20+ fresh' : '')].filter(Boolean).join(' · ');
+              if (h1Weeks.length && h2Weeks.length) {
+                return `<div class="tp-chip-row ${(a1 || a2) ? 'is-active' : ''}">`
+                  + `<div class="tp-chip-info"><b>${CHIP_LABELS[code]}</b><small>${optEsc(subTxt)}</small></div>`
+                  + `<div class="tp-chip-sels">`
+                  + `<select class="input tp-chip-sel" aria-label="${CHIP_LABELS[code]} first half (expires GW19)" ${u1 ? 'disabled' : ''} onchange="tpOptSetChip('${code}', this.value, 1)"><option value="0" ${a1 === 0 ? 'selected' : ''}>${u1 ? `Used GW${u1}` : '1st: Off'}</option>${renderOptList(code, h1Weeks)}</select>`
+                  + `<select class="input tp-chip-sel" aria-label="${CHIP_LABELS[code]} second half (GW20+)" ${u2 ? 'disabled' : ''} onchange="tpOptSetChip('${code}', this.value, 2)"><option value="0" ${a2 === 0 ? 'selected' : ''}>${u2 ? `Used GW${u2}` : '2nd: Off'}</option>${renderOptList(code, h2Weeks)}</select>`
+                  + `</div></div>`;
+              }
+              const onlyWks = h1Weeks.length ? h1Weeks : h2Weeks;
+              const half = h1Weeks.length ? 1 : 2;
+              const a = half === 1 ? a1 : a2;
+              const u = half === 1 ? u1 : u2;
+              return `<div class="tp-chip-row ${a ? 'is-active' : ''}">`
+                + `<div class="tp-chip-info"><b>${CHIP_LABELS[code]}</b><small>${optEsc(subTxt)}</small></div>`
+                + `<select class="input tp-chip-sel" aria-label="${CHIP_LABELS[code]} gameweek" ${u ? 'disabled' : ''} onchange="tpOptSetChip('${code}', this.value, ${half})"><option value="0" ${a === 0 ? 'selected' : ''}>${u ? `Used GW${u}` : 'Off'}</option>${renderOptList(code, onlyWks)}</select>`
                 + `</div>`;
             }).join('')
           + `<div class="tp-chips-pop-foot"><button type="button" class="btn primary" onclick="state.tpOpt.chipsOpen=false;tpRunCustomSolver()">Apply & Solve</button><button type="button" class="btn" onclick="state.tpOpt.chipsOpen=false;renderPlanner()">Done</button></div>`
@@ -3163,10 +3400,7 @@
     const hasOvr = optManualXm(pid) !== null;
     const val = Math.max(0, Math.min(90, Math.round(Number(o.xminsModalVal ?? optPlayerXm(p, wi) ?? 80))));
     const baseW = (p._orig_weeks || p.weeks || [])[wi] || {};
-    const baseXm = Number(baseW.xmins ?? p._orig_xmins ?? p.xmins ?? 80);
-    const baseXp = Number(baseW.xpts || 0);
-    const factor = baseXm > 0 ? (val / baseXm) : (val / 80.0);
-    const estXp = val === 0 ? 0 : baseXp * Math.max(0, Math.min(2.5, factor));
+    const estXp = optEstimateWeekXptsForXm(p, baseW, val);
     const flagHtml = optAvailBadgeHtml(p, wi);
     const newsTxt = p.news || p.availability?.note || '';
     const wks = (p._orig_weeks || p.weeks || []).slice(0, 10);

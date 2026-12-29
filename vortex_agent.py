@@ -29,6 +29,10 @@ POS_NEEDS = {1: 2, 2: 5, 3: 5, 4: 3}
 POS_ORDER = (1, 4, 2, 3)  # Branch tightest / fewest-slot positions first for fast pruning.
 
 
+class PlannerCancelledError(Exception):
+    """Raised cleanly when a user cancels an active solver run."""
+
+
 # ---------------------------------------------------------------------------
 # 1. Effective Ownership (EO) & Rank Risk Layer
 # ---------------------------------------------------------------------------
@@ -146,14 +150,15 @@ def _fixture_components(fx: dict[str, Any]) -> dict[str, float]:
         "xg": float(fx.get("expected_goals") or 0.0),
         "xa": float(fx.get("expected_assists") or 0.0),
         "app": float(fx.get("appearance_points") if "appearance_points" in fx else comp.get("appearance") or 0.0),
-        "goal_pts": float(fx.get("goal_points") if "goal_points" in fx else comp.get("goals") or 0.0),
-        "assist_pts": float(fx.get("assist_points") if "assist_points" in fx else comp.get("assists") or 0.0),
-        "cs_pts": float(fx.get("clean_sheet_points") if "clean_sheet_points" in fx else comp.get("clean_sheet") or 0.0),
+        "goal_pts": float(fx.get("goal_points") if "goal_points" in fx else (comp.get("goals") if "goals" in comp else comp.get("goal_points")) or 0.0),
+        "assist_pts": float(fx.get("assist_points") if "assist_points" in fx else (comp.get("assists") if "assists" in comp else comp.get("assist_points")) or 0.0),
+        "cs_pts": float(fx.get("clean_sheet_points") if "clean_sheet_points" in fx else (comp.get("clean_sheet") if "clean_sheet" in comp else comp.get("cs_points")) or 0.0),
         "cs_prob": float(fx.get("clean_sheet_probability") if "clean_sheet_probability" in fx else comp.get("cs_prob") or fx.get("cs_probability") or 0.0),
-        "save_pts": float(fx.get("save_points") if "save_points" in fx else comp.get("saves") or 0.0),
-        "bonus_pts": float(fx.get("bonus_points") if "bonus_points" in fx else comp.get("bonus") or 0.0),
+        "save_pts": float(fx.get("save_points") if "save_points" in fx else (comp.get("saves") if "saves" in comp else comp.get("save_points")) or 0.0),
+        "bonus_pts": float(fx.get("bonus_points") if "bonus_points" in fx else (comp.get("bonus") if "bonus" in comp else comp.get("bonus_points")) or 0.0),
         "defcon_pts": float(fx.get("defcon_points") if "defcon_points" in fx else comp.get("def_contrib") or 0.0),
         "disc_pts": float(fx.get("discipline_points") if "discipline_points" in fx else comp.get("discipline") or 0.0),
+        "gc_ded": float(fx.get("goals_conceded_deduction") if "goals_conceded_deduction" in fx else comp.get("goals_conceded_deduction") or 0.0),
         "p_play": float(fx.get("appearance_probability") if "appearance_probability" in fx else comp.get("p_play") or 0.0),
         "team_xg": float(fx.get("xg") or 1.35),
     }
@@ -541,23 +546,28 @@ def solve_milp_squad(
     time_limit_s: float = 0.9,
     lineup_fn=None,
     quick: bool = False,
+    max_bench_value: int | None = None,
+    cancel_check=None,
 ) -> dict[str, Any]:
     """Exact constrained MILP solver using Lagrangian dual bounds + Branch-and-Bound.
 
     Enforces exact FPL rules: 2 GK / 5 DEF / 5 MID / 3 FWD, <= 3 per club,
-    budget <= ``budget``, ``targets`` locked, ``avoid`` excluded, ``xmins >= min_xmins``.
+    budget <= ``budget``, ``targets`` locked, ``avoid`` excluded, ``xmins >= min_xmins``,
+    auto-sub bench probability weighting, and optional ``max_bench_value`` cap.
     Returns ``optimality_status`` ('OPTIMAL' or 'TIME_BOUNDED') and ``optimality_gap``.
     """
     t0 = time.monotonic()
     targets = set(targets or ())
     avoid = set(avoid or ())
     week_indices = list(week_indices)
+    max_bench_cap = int(max_bench_value) if max_bench_value is not None and int(max_bench_value) > 0 else None
     if not week_indices:
         return {"status": "INFEASIBLE", "players": [], "score": 0, "cost": 0, "itb": budget}
 
     eo_map = eo_map or {}
-    # Precompute per-player, per-week utility (adjusted for rank_mode if requested).
+    # Precompute per-player, per-week utility and appearance probability.
     p_week_util: dict[int, dict[int, float]] = {}
+    p_week_app: dict[int, dict[int, float]] = {}
     p_total_util: dict[int, float] = {}
     p_cap_mult: dict[int, float] = {}
     for p in pool:
@@ -565,6 +575,7 @@ def solve_milp_squad(
         eo = eo_map.get(pid, min(1.0, float(p.get("selected_by_percent") or 0.0) / 100.0))
         weeks = p.get("weeks") or []
         wdict: dict[int, float] = {}
+        adict: dict[int, float] = {}
         tot = 0.0
         for w in week_indices:
             if w < len(weeks) and weeks[w].get("xpts") is not None:
@@ -575,18 +586,24 @@ def solve_milp_squad(
             else:
                 u = 0.0
             wdict[w] = u
+            adict[w] = _player_app_prob(p, w)
             tot += u
         p_week_util[pid] = wdict
+        p_week_app[pid] = adict
         p_total_util[pid] = tot
         p_cap_mult[pid] = max(50.0, float(p.get("xmins") or 0)) / 90.0
 
     def util_fn(p, wi):
         return p_week_util[int(p["id"])].get(wi, 0.0)
 
-    # Fast exact objective using precomputed weekly utilities (avoids repeated dict/list lookups).
+    # Fast exact objective using precomputed weekly utilities + auto-sub bench probability weighting.
     W_COUNT = len(week_indices)
     pid_w_tuple: dict[int, tuple[float, ...]] = {
         pid: tuple(p_week_util[pid][w] for w in week_indices)
+        for pid in p_total_util
+    }
+    pid_app_tuple: dict[int, tuple[float, ...]] = {
+        pid: tuple(p_week_app[pid][w] for w in week_indices)
         for pid in p_total_util
     }
 
@@ -595,11 +612,12 @@ def solve_milp_squad(
         d_rows = []
         m_rows = []
         f_rows = []
-        all_rows = []
+        squad_cost = 0
         for p in squad:
             pid = int(p["id"])
-            row = (pid_w_tuple[pid], p_cap_mult[pid])
-            all_rows.append(pid_w_tuple[pid])
+            pr = int(p["price_tenths"])
+            squad_cost += pr
+            row = (pid_w_tuple[pid], p_cap_mult[pid], pr, pid_app_tuple[pid])
             pos = int(p["element_type"])
             if pos == 1:
                 gk_rows.append(row)
@@ -613,14 +631,21 @@ def solve_milp_squad(
             return -1e18
         tot = 0.0
         for wi_i in range(W_COUNT):
-            gk_u = max(r[0][wi_i] for r in gk_rows)
-            gk_c = max(gk_rows, key=lambda r: (r[0][wi_i] * r[1], r[0][wi_i]))[0][wi_i]
-            ds = sorted(((r[0][wi_i], r[0][wi_i] * r[1]) for r in d_rows), reverse=True)
-            ms = sorted(((r[0][wi_i], r[0][wi_i] * r[1]) for r in m_rows), reverse=True)
-            fs = sorted(((r[0][wi_i], r[0][wi_i] * r[1]) for r in f_rows), reverse=True)
+            gk_sorted = sorted(((r[0][wi_i], r[0][wi_i] * r[1], r[2], r[3][wi_i], 1) for r in gk_rows), key=lambda x: (x[0], -x[2]), reverse=True)
+            gk_best = gk_sorted[0]
+            gk_u = gk_best[0]
+            gk_pr = gk_best[2]
+            gk_app = gk_best[3]
+            gk_backup_u = gk_sorted[1][0] if len(gk_sorted) > 1 else 0.0
+            ds = sorted(((r[0][wi_i], r[0][wi_i] * r[1], r[2], r[3][wi_i], 2) for r in d_rows), key=lambda x: (x[0], x[1], x[2]), reverse=True)
+            ms = sorted(((r[0][wi_i], r[0][wi_i] * r[1], r[2], r[3][wi_i], 3) for r in m_rows), key=lambda x: (x[0], x[1], x[2]), reverse=True)
+            fs = sorted(((r[0][wi_i], r[0][wi_i] * r[1], r[2], r[3][wi_i], 4) for r in f_rows), key=lambda x: (x[0], x[1], x[2]), reverse=True)
             best_w = -1e18
+            best_xi_cost = 0
+            best_fmt = (3, 4, 3)
             for nd in range(3, min(5, len(ds)) + 1):
                 d_sum = sum(x[0] for x in ds[:nd])
+                d_cost = sum(x[2] for x in ds[:nd])
                 d_cap = ds[0][0] if nd else 0.0
                 d_ck = ds[0][1] if nd else -1.0
                 for nm in range(2, min(5, len(ms)) + 1):
@@ -628,9 +653,9 @@ def solve_milp_squad(
                     if not (1 <= nf <= 3) or nf > len(fs):
                         continue
                     base = gk_u + d_sum + sum(x[0] for x in ms[:nm]) + sum(x[0] for x in fs[:nf])
-                    # Captain is max weighted score among selected XI.
+                    xi_cost = gk_pr + d_cost + sum(x[2] for x in ms[:nm]) + sum(x[2] for x in fs[:nf])
                     c_u = gk_u
-                    c_k = gk_c * (gk_rows[0][1] if len(gk_rows) == 1 else max(r[1] for r in gk_rows if r[0][wi_i] == gk_u))
+                    c_k = gk_best[1]
                     if d_ck > c_k:
                         c_k, c_u = d_ck, d_cap
                     if nm and ms[0][1] > c_k:
@@ -640,9 +665,55 @@ def solve_milp_squad(
                     val = base + c_u
                     if val > best_w:
                         best_w = val
+                        best_xi_cost = xi_cost
+                        best_fmt = (nd, nm, nf)
             tot += best_w
-            if bench_weight:
-                tot += bench_weight * sum(r[wi_i] for r in all_rows)
+            if max_bench_cap is not None:
+                bench_cost = squad_cost - best_xi_cost
+                if bench_cost > max_bench_cap:
+                    tot -= 5000.0 + 50.0 * (bench_cost - max_bench_cap)
+
+            # Auto-sub bench probability weighting respecting 3/2/1 formation floors.
+            nd_b, nm_b, nf_b = best_fmt
+            gk_sub_u = (1.0 - gk_app) * gk_backup_u
+            miss_flex = 0.0
+            miss_same = {2: 0.0, 3: 0.0, 4: 0.0}
+            if nd_b > 3:
+                miss_flex += sum(1.0 - x[3] for x in ds[:nd_b])
+            else:
+                miss_same[2] = sum(1.0 - x[3] for x in ds[:nd_b])
+            if nm_b > 2:
+                miss_flex += sum(1.0 - x[3] for x in ms[:nm_b])
+            else:
+                miss_same[3] = sum(1.0 - x[3] for x in ms[:nm_b])
+            if nf_b > 1:
+                miss_flex += sum(1.0 - x[3] for x in fs[:nf_b])
+            else:
+                miss_same[4] = sum(1.0 - x[3] for x in fs[:nf_b])
+
+            bench_out = sorted(ds[nd_b:] + ms[nm_b:] + fs[nf_b:], key=lambda x: (x[0], x[3]), reverse=True)
+            out_sub_u = 0.0
+            for b in bench_out[:3]:
+                bp_prob = b[3]
+                if bp_prob <= 0.0:
+                    continue
+                avail = min(1.0, miss_same[b[4]] + miss_flex)
+                if avail <= 1e-6:
+                    continue
+                take = avail * bp_prob
+                out_sub_u += avail * b[0]
+                used_same = min(miss_same[b[4]], take)
+                miss_same[b[4]] -= used_same
+                miss_flex = max(0.0, miss_flex - (take - used_same))
+            tot += gk_sub_u + out_sub_u
+
+            # Decaying B1 > B2 > B3 emergency-cover tiebreak when starters are nailed.
+            if bench_weight > 0.0:
+                b_slot_weights = (0.35, 0.14, 0.04)
+                emerg = 0.12 * gk_backup_u
+                for bi_idx, b in enumerate(bench_out[:3]):
+                    emerg += b_slot_weights[bi_idx] * b[0]
+                tot += bench_weight * emerg
         return tot
 
     # Build Pareto + top/value/cheap candidate list per position.
@@ -684,7 +755,7 @@ def solve_milp_squad(
         return {"status": "INFEASIBLE_BUDGET", "players": [], "score": 0, "cost": 0, "itb": budget}
 
     player_ub: dict[int, float] = {
-        pid: (1.0 + bench_weight) * p_total_util[pid]
+        pid: (1.0 + 0.35 * max(0.0, float(bench_weight))) * p_total_util[pid]
         for pid in byid
     }
 
@@ -704,11 +775,59 @@ def solve_milp_squad(
             c += sum(arr[:k])
         return c
 
+    def _bench_cost_for_week(squad: list[dict[str, Any]], wi_rel: int) -> int:
+        squad_cost = sum(int(p["price_tenths"]) for p in squad)
+        gks = [p for p in squad if int(p["element_type"]) == 1]
+        ds = sorted([p for p in squad if int(p["element_type"]) == 2], key=lambda p: pid_w_tuple[int(p["id"])][wi_rel], reverse=True)
+        ms = sorted([p for p in squad if int(p["element_type"]) == 3], key=lambda p: pid_w_tuple[int(p["id"])][wi_rel], reverse=True)
+        fs = sorted([p for p in squad if int(p["element_type"]) == 4], key=lambda p: pid_w_tuple[int(p["id"])][wi_rel], reverse=True)
+        gk0 = max(gks, key=lambda p: (pid_w_tuple[int(p["id"])][wi_rel], -int(p["price_tenths"])))
+        gk_u = pid_w_tuple[int(gk0["id"])][wi_rel]
+        gk_pr = int(gk0["price_tenths"])
+        best_v = -1e18
+        best_xi_cost = 0
+        for nd in range(3, min(5, len(ds)) + 1):
+            for nm in range(2, min(5, len(ms)) + 1):
+                nf = 10 - nd - nm
+                if not (1 <= nf <= 3) or nf > len(fs):
+                    continue
+                xi = [gk0] + ds[:nd] + ms[:nm] + fs[:nf]
+                base = gk_u + sum(pid_w_tuple[int(x["id"])][wi_rel] for x in xi[1:])
+                cap_u = max((pid_w_tuple[int(x["id"])][wi_rel] * p_cap_mult[int(x["id"])], pid_w_tuple[int(x["id"])][wi_rel]) for x in xi)[1]
+                val = base + cap_u
+                if val > best_v:
+                    best_v = val
+                    best_xi_cost = gk_pr + sum(int(x["price_tenths"]) for x in ds[:nd] + ms[:nm] + fs[:nf])
+        return squad_cost - best_xi_cost
+
+    def _squad_meets_bench_cap(squad: list[dict[str, Any]]) -> bool:
+        if max_bench_cap is None:
+            return True
+        return all(_bench_cost_for_week(squad, wi_i) <= max_bench_cap for wi_i in range(W_COUNT))
+
+    if max_bench_cap is not None:
+        rem_bench_need = {pos: POS_NEEDS[pos] - tpos[pos] for pos in POS_ORDER}
+        min_gk_pool = [int(p["price_tenths"]) for p in tplayers if int(p["element_type"]) == 1] + min_prices[1][: max(0, rem_bench_need[1])]
+        min_gk_b = min(min_gk_pool) if min_gk_pool else 10**9
+        min_out_prices = sorted(
+            [int(p["price_tenths"]) for p in tplayers if int(p["element_type"]) != 1]
+            + [c for pos in (2, 3, 4) for c in min_prices[pos][: max(0, rem_bench_need[pos])]]
+        )
+        min_possible_bench = min_gk_b + (sum(min_out_prices[:3]) if len(min_out_prices) >= 3 else 10**9)
+        if min_possible_bench > max_bench_cap:
+            return {
+                "status": "INFEASIBLE_BENCH_VALUE",
+                "error": f"Max bench value £{max_bench_cap/10:.1f}m is below the minimum possible 4-player bench cost (£{min_possible_bench/10:.1f}m).",
+                "players": [], "score": 0, "cost": 0, "itb": budget,
+            }
+
     # Phase A: Fast Lagrangian pricing + repair -> keep unique drafts, then 1-opt hill climb on top drafts only.
     candidates_repaired: list[tuple[float, list[dict[str, Any]]]] = []
     seen_drafts: set[tuple[int, ...]] = set()
     lam_grid = (0.0, 0.02, 0.05, 0.09, 0.14, 0.22) if quick else (0.0, 0.015, 0.03, 0.05, 0.075, 0.10, 0.13, 0.17, 0.22, 0.30)
     for lam in lam_grid:
+        if cancel_check and cancel_check():
+            raise PlannerCancelledError("Analysis cancelled")
         chosen = list(tplayers)
         owned = {int(p["id"]) for p in chosen}
         tcnt = Counter(int(p["team_id"]) for p in chosen)
@@ -756,11 +875,65 @@ def solve_milp_squad(
             chosen = best_rep[1]
         if len(chosen) != 15:
             continue
+        if max_bench_cap is not None and not _squad_meets_bench_cap(chosen):
+            # Greedily downgrade expensive non-starter/bench slots until weekly bench cap is met
+            for _ in range(12):
+                if _squad_meets_bench_cap(chosen):
+                    break
+                owned_ids = {int(p["id"]) for p in chosen}
+                best_rep = None
+                cur_obj = fast_squad_obj(chosen)
+                for idx, op in enumerate(chosen):
+                    if int(op["id"]) in targets:
+                        continue
+                    for ip in perpos[int(op["element_type"])]:
+                        if int(ip["id"]) in owned_ids or int(ip["price_tenths"]) >= int(op["price_tenths"]):
+                            continue
+                        trial = chosen[:]
+                        trial[idx] = ip
+                        if any(v > 3 for v in Counter(int(x["team_id"]) for x in trial).values()):
+                            continue
+                        tobj = fast_squad_obj(trial)
+                        if tobj > cur_obj and (best_rep is None or tobj > best_rep[0]):
+                            best_rep = (tobj, trial)
+                if best_rep is None:
+                    break
+                chosen = best_rep[1]
         sig = tuple(sorted(int(p["id"]) for p in chosen))
         if sig in seen_drafts:
             continue
         seen_drafts.add(sig)
         candidates_repaired.append((fast_squad_obj(chosen), chosen))
+
+    # Dedicated low-bench seed if max_bench_cap is active and not yet satisfied
+    if max_bench_cap is not None and not any(_squad_meets_bench_cap(sq) for _, sq in candidates_repaired):
+        for b_combo in ((2, 3, 4), (2, 2, 3), (2, 3, 3), (3, 3, 4)):
+            chosen = list(tplayers)
+            owned = {int(p["id"]) for p in chosen}
+            tcnt = Counter(int(p["team_id"]) for p in chosen)
+            # Pick cheapest non-target GK + cheapest 3 bench slots matching b_combo
+            slots_cheap = [1] + list(b_combo)
+            for bpos in slots_cheap:
+                if sum(1 for p in chosen if int(p["element_type"]) == bpos) >= POS_NEEDS[bpos]:
+                    continue
+                cheap_c = sorted((p for p in perpos[bpos] if int(p["id"]) not in owned and tcnt[int(p["team_id"])] < 3), key=lambda p: (int(p["price_tenths"]), -p_total_util[int(p["id"])]))
+                if cheap_c:
+                    chosen.append(cheap_c[0]); owned.add(int(cheap_c[0]["id"])); tcnt[int(cheap_c[0]["team_id"])] += 1
+            for pos in POS_ORDER:
+                need = POS_NEEDS[pos] - sum(1 for p in chosen if int(p["element_type"]) == pos)
+                for _ in range(need):
+                    rem_slots_n = 15 - len(chosen) - 1
+                    rem_budget = budget - sum(int(p["price_tenths"]) for p in chosen) - 40 * rem_slots_n
+                    pick = next((p for p in sorted((p for p in perpos[pos] if int(p["id"]) not in owned and tcnt[int(p["team_id"])] < 3), key=lambda p: p_total_util[int(p["id"])], reverse=True) if int(p["price_tenths"]) <= rem_budget), None)
+                    if pick is None:
+                        pick = next((p for p in sorted((p for p in perpos[pos] if int(p["id"]) not in owned and tcnt[int(p["team_id"])] < 3), key=lambda p: int(p["price_tenths"]))), None)
+                    if pick:
+                        chosen.append(pick); owned.add(int(pick["id"])); tcnt[int(pick["team_id"])] += 1
+            if len(chosen) == 15 and sum(int(p["price_tenths"]) for p in chosen) <= budget:
+                sig = tuple(sorted(int(p["id"]) for p in chosen))
+                if sig not in seen_drafts:
+                    seen_drafts.add(sig)
+                    candidates_repaired.append((fast_squad_obj(chosen), chosen))
 
     candidates_repaired.sort(key=lambda x: x[0], reverse=True)
     best_squad: list[dict[str, Any]] | None = candidates_repaired[0][1] if candidates_repaired else None
@@ -822,14 +995,27 @@ def solve_milp_squad(
         bnb_pool[pos] = picked
 
     all_bnb_cands = list(init_chosen) + [p for pos in POS_ORDER for p in bnb_pool[pos]]
-    # Valid per-week bench deduction: in EVERY week w, 1 GK and 3 outfielders must sit on the bench.
+    # Valid per-week bench deduction + admissible autosub upper bound.
     weekly_bench_deduction = 0.0
     weekly_max_cap = 0.0
+    weekly_autosub_ub = 0.0
     for wi_idx in range(W_COUNT):
         gks_w = [pid_w_tuple[int(p["id"])][wi_idx] for p in all_bnb_cands if int(p["element_type"]) == 1]
         outs_w = sorted(pid_w_tuple[int(p["id"])][wi_idx] for p in all_bnb_cands if int(p["element_type"]) != 1)
         weekly_bench_deduction += (min(gks_w) if gks_w else 0.0) + sum(outs_w[:3])
         weekly_max_cap += max((pid_w_tuple[int(p["id"])][wi_idx] for p in all_bnb_cands), default=0.0)
+        max_gk_miss = max((1.0 - pid_app_tuple[int(p["id"])][wi_idx] for p in all_bnb_cands if int(p["element_type"]) == 1), default=0.0)
+        out_misses = sorted((1.0 - pid_app_tuple[int(p["id"])][wi_idx] for p in all_bnb_cands if int(p["element_type"]) != 1), reverse=True)
+        rem_out_miss = min(3.0, sum(out_misses[:10]))
+        outs_desc = outs_w[::-1]
+        out_sub_cap = 0.0
+        for b_idx in range(min(3, len(outs_desc))):
+            take_w = min(1.0, max(0.0, rem_out_miss))
+            if take_w <= 0.0:
+                break
+            out_sub_cap += take_w * outs_desc[b_idx]
+            rem_out_miss -= take_w
+        weekly_autosub_ub += max_gk_miss * (max(gks_w) if gks_w else 0.0) + out_sub_cap
 
     # Precompute Lagrangian-sorted tables for O(k) admissible dual upper-bound checks.
     DUAL_LAMS = (0.0, 0.04, 0.08, 0.13, 0.20)
@@ -876,7 +1062,7 @@ def solve_milp_squad(
                     return -1e18
             if dual_val < best_dual:
                 best_dual = dual_val
-        return best_dual - weekly_bench_deduction + weekly_max_cap
+        return best_dual - weekly_bench_deduction + weekly_max_cap + weekly_autosub_ub
 
     chosen_work = list(init_chosen)
     tcnt_work = dict(init_tcnt)
@@ -888,9 +1074,12 @@ def solve_milp_squad(
         if timed_out:
             return
         nodes += 1
-        if (nodes & 127) == 0 and time.monotonic() >= deadline:
-            timed_out = True
-            return
+        if (nodes & 127) == 0:
+            if cancel_check and cancel_check():
+                raise PlannerCancelledError("Analysis cancelled")
+            if time.monotonic() >= deadline:
+                timed_out = True
+                return
         if depth == len(pos_seq):
             val = fast_squad_obj(chosen_work)
             if val > best_obj:
@@ -935,6 +1124,12 @@ def solve_milp_squad(
 
     if not best_squad:
         return {"status": "INFEASIBLE", "players": [], "score": 0, "cost": 0, "itb": budget}
+    if max_bench_cap is not None and not _squad_meets_bench_cap(best_squad):
+        return {
+            "status": "INFEASIBLE_BENCH_VALUE",
+            "error": f"No legal 15-man squad satisfies max bench value £{max_bench_cap/10:.1f}m.",
+            "players": [], "score": 0, "cost": 0, "itb": budget,
+        }
 
     selected = best_squad
     lineups = [lineup_fn(selected, w) for w in week_indices] if lineup_fn else []
@@ -1042,6 +1237,7 @@ def solve_joint_chip_sequence(
     rank_mode: str = "balanced",
     precomputed_fh: dict[int, dict[str, Any]] | None = None,
     precomputed_wc: dict[int, list[dict[str, Any]]] | None = None,
+    cancel_check=None,
 ) -> dict[str, Any]:
     """Jointly optimize (WC, FH, BB, TC) + rolling FTs across the horizon.
 
@@ -1095,17 +1291,20 @@ def solve_joint_chip_sequence(
             no_chip_total = tp_score
             no_chip_moves = tp.get("moves") or []
 
-    # Precompute Free Hit 1-GW MILP solutions per week (reuse if already computed by chip_lab).
+    # Precompute Free Hit 1-GW bounded B&B MILP solutions per week (reuse if already computed by chip_lab).
     fh_by_wi: dict[int, dict[str, Any]] = {}
     pre_fh = precomputed_fh or {}
     for wi in range(horizon):
+        if cancel_check and cancel_check():
+            raise PlannerCancelledError("Analysis cancelled")
         if _available_in_half("FH", gws[wi]):
             if wi in pre_fh:
                 fh_by_wi[wi] = pre_fh[wi]
                 continue
             fh_sol = solve_milp_squad(
                 pool, [wi], budget=budget, min_xmins=40, bench_weight=0.02,
-                eo_map=eo_map, rank_mode=rank_mode, quick=True, lineup_fn=lineup_fn,
+                eo_map=eo_map, rank_mode=rank_mode, quick=False, time_limit_s=0.16,
+                lineup_fn=lineup_fn, cancel_check=cancel_check,
             )
             fh_score = float(fh_sol.get("score") or hold_lu[wi]["score"])
             fh_by_wi[wi] = {
@@ -1114,6 +1313,7 @@ def solve_joint_chip_sequence(
                 "gain": round(fh_score - float(hold_lu[wi]["score"]), 2),
                 "players": [p["name"] for p in fh_sol.get("players", [])],
                 "player_ids": [int(p["id"]) for p in fh_sol.get("players", [])],
+                "optimality_status": fh_sol.get("optimality_status"),
             }
 
     # Evaluate Wildcard placements (None = no WC used, or wi in 0..horizon-2 for multi-week leverage).
@@ -1122,6 +1322,8 @@ def solve_joint_chip_sequence(
     pre_wc = precomputed_wc or {}
 
     for wc_wi in wc_options:
+        if cancel_check and cancel_check():
+            raise PlannerCancelledError("Analysis cancelled")
         # Build squad trajectory across horizon for this WC choice.
         wc_squad = squad
         wc_player_names: list[str] = []
@@ -1133,7 +1335,8 @@ def solve_joint_chip_sequence(
                 wc_indices = list(range(wc_wi, horizon))
                 wc_sol = solve_milp_squad(
                     pool, wc_indices, budget=budget, min_xmins=45, bench_weight=0.08,
-                    eo_map=eo_map, rank_mode=rank_mode, quick=True, lineup_fn=lineup_fn,
+                    eo_map=eo_map, rank_mode=rank_mode, quick=False, time_limit_s=0.22,
+                    lineup_fn=lineup_fn, cancel_check=cancel_check,
                 )
                 if wc_sol.get("players") and len(wc_sol["players"]) == 15:
                     wc_squad = wc_sol["players"]
@@ -1301,49 +1504,212 @@ def _available_backtest_gws() -> list[int]:
     return sorted(gws)
 
 
-def _historical_signal_for_gw(gw: int, ep_map: dict[int, float], boot_by_id: dict[int, dict[str, Any]]) -> dict[int, float]:
+def _positional_eb_priors(pos: int, price: float) -> tuple[float, float, float]:
+    """Positional & price-tier Empirical Bayes priors per 90 mins (xG90, xA90, Bonus90)."""
+    if pos == 1:
+        return 0.0, 0.005, 0.22
+    if pos == 2:
+        p_scale = max(0.6, min(1.8, (price - 3.5) / 1.8))
+        return 0.055 * p_scale, 0.08 * p_scale, 0.24 * p_scale
+    if pos == 3:
+        p_scale = max(0.5, min(2.2, (price - 4.2) / 3.5))
+        return 0.22 * p_scale, 0.18 * p_scale, 0.26 * p_scale
+    p_scale = max(0.55, min(2.3, (price - 4.8) / 4.0))
+    return 0.36 * p_scale, 0.12 * p_scale, 0.30 * p_scale
+
+
+def _historical_signal_for_gw(
+    gw: int,
+    ep_map: dict[int, float],
+    boot_by_id: dict[int, dict[str, Any]],
+    *,
+    prior_gws_cache: dict[int, dict[int, dict[str, Any]]] | None = None,
+) -> dict[int, float]:
     """Strictly point-in-time VORTEX historical decision signal (zero future leakage).
 
-    Reads only prior settled gameweeks (``GW{gw-3 .. gw-1}``) from ``data/fpl_api/live/``
-    plus the pre-GW ``ep_next`` snapshot, blending trailing xGI, minutes stability,
-    clean-sheet/DEFCON role value, and bonus BPS.
+    Reads only settled gameweeks strictly before ``gw`` (``pgw < gw``) from
+    ``data/fpl_api/live/`` plus the pre-GW ``ep_next`` snapshot. Combines:
+    - Empirical Bayes shrinkage on trailing ``xG/90`` and ``xA/90`` toward
+      positional + price-tier priors (540-min prior weight).
+    - Poisson goals-conceded penalty (-1 per 2 GC) for GK/DEF.
+    - 2026/27 DefCon (+2 threshold at >=10 DEF, >=12 MID/FWD) probability.
+    - Discipline deduction (-1 yellow, -3 red per 90).
     """
-    prior_stats: dict[int, list[dict[str, Any]]] = defaultdict(list)
-    for pgw in range(max(1, gw - 3), gw):
-        p = DATA_DIR / "fpl_api" / "live" / f"GW{pgw}.json"
-        if not p.is_file():
-            continue
-        try:
-            doc = json.loads(p.read_text(encoding="utf-8"))
-            for el in doc.get("elements") or []:
-                pid = el.get("id")
-                if pid is not None and isinstance(el.get("stats"), dict):
-                    prior_stats[int(pid)].append(el["stats"])
-        except (OSError, ValueError):
-            pass
+    live_dir = DATA_DIR / "fpl_api" / "live"
+    prior_sums: dict[int, dict[str, float]] = defaultdict(lambda: defaultdict(float))
+    recent_mins: dict[int, list[float]] = defaultdict(list)
 
+    gw_docs: dict[int, dict[int, dict[str, Any]]] = {}
+    if prior_gws_cache is not None:
+        for pgw, stats_by_id in prior_gws_cache.items():
+            if pgw < gw:
+                gw_docs[pgw] = stats_by_id
+    elif live_dir.is_dir():
+        for p in sorted(live_dir.glob("GW*.json")):
+            stem = p.stem.removeprefix("GW")
+            if not stem.isdigit():
+                continue
+            pgw = int(stem)
+            if pgw >= gw:
+                continue
+            try:
+                doc = json.loads(p.read_text(encoding="utf-8"))
+                gw_docs[pgw] = {
+                    int(el["id"]): (el.get("stats") or {})
+                    for el in (doc.get("elements") or [])
+                    if el.get("id") is not None and isinstance(el.get("stats"), dict)
+                }
+            except (OSError, ValueError):
+                pass
+
+    for pgw in sorted(gw_docs):
+        for pid, st in gw_docs[pgw].items():
+            m = float(st.get("minutes") or 0.0)
+            prior_sums[pid]["gws"] += 1.0
+            if pgw >= gw - 3:
+                recent_mins[pid].append(m)
+            for k in (
+                "minutes", "starts", "expected_goals", "expected_assists",
+                "goals_conceded", "expected_goals_conceded", "defensive_contribution",
+                "yellow_cards", "red_cards", "bonus", "bps", "saves", "clean_sheets",
+            ):
+                prior_sums[pid][k] += float(st.get(k) or 0.0)
+
+    PRIOR_MINS = 540.0
     out: dict[int, float] = {}
-    for pid, el in boot_by_id.items():
+    candidate_ids = set(ep_map.keys()) if ep_map else set(boot_by_id.keys())
+    for pid in candidate_ids:
         ep = float(ep_map.get(pid, 0.0))
-        hist = prior_stats.get(pid, [])
-        if not hist:
+        el = boot_by_id.get(pid) or {}
+        st = prior_sums.get(pid)
+        if not st or st["gws"] <= 0:
             out[pid] = round(max(0.0, ep), 3)
             continue
+
         pos = int(el.get("element_type") or 3)
-        n = len(hist)
-        avg_mins = sum(float(s.get("minutes") or 0.0) for s in hist) / n
-        avg_xg = sum(float(s.get("expected_goals") or 0.0) for s in hist) / n
-        avg_xa = sum(float(s.get("expected_assists") or 0.0) for s in hist) / n
-        avg_bps = sum(float(s.get("bps") or 0.0) for s in hist) / n
-        avg_dc = sum(float(s.get("defensive_contribution") or 0.0) for s in hist) / n
+        price = float(el.get("now_cost") or 50) / 10.0
+        s_mins = float(st["minutes"])
+        rm = recent_mins.get(pid, [])
+        avg_m = (sum(rm) / len(rm)) if rm else (s_mins / max(1.0, st["gws"]))
+        if s_mins < 45.0 or avg_m < 45.0:
+            out[pid] = round(max(0.0, ep * 0.85), 3)
+            continue
+
+        m_fac = min(1.0, avg_m / 90.0)
+        p_xg90, p_xa90, p_bon90 = _positional_eb_priors(pos, price)
+        w_eb = s_mins / (s_mins + PRIOR_MINS)
+        xg90 = w_eb * (st["expected_goals"] * 90.0 / s_mins) + (1.0 - w_eb) * p_xg90
+        xa90 = w_eb * (st["expected_assists"] * 90.0 / s_mins) + (1.0 - w_eb) * p_xa90
+        bon90 = w_eb * (st["bonus"] * 90.0 / s_mins) + (1.0 - w_eb) * p_bon90
+
         g_val = {1: 10.0, 2: 6.0, 3: 5.0, 4: 4.0}.get(pos, 4.0)
-        app_ev = min(2.0, avg_mins / 45.0)
-        x_ev = avg_xg * g_val + avg_xa * 3.0 + min(0.8, avg_bps / 35.0) + (0.6 if pos in (2, 3) and avg_dc >= 8 else 0.0)
-        pit_model = app_ev + x_ev
-        # Stabilized blend of official pre-GW ep_next and point-in-time trailing underlying xEV.
-        sig = 0.72 * ep + 0.28 * pit_model if avg_mins >= 45.0 else ep * 0.85
+        p_play = min(0.98, avg_m / 65.0)
+        p60 = min(p_play, max(0.0, (avg_m - 20.0) / 55.0))
+        app_ev = p_play + p60
+        cs_rate = st["clean_sheets"] * 90.0 / s_mins if pos in (1, 2, 3) else 0.0
+        cs_ev = (4.0 if pos in (1, 2) else (1.0 if pos == 3 else 0.0)) * min(0.55, cs_rate) * p60
+        save_ev = (st["saves"] * 90.0 / s_mins) / 3.0 * m_fac if pos == 1 else 0.0
+
+        gc90 = (st["expected_goals_conceded"] or st["goals_conceded"]) * 90.0 / s_mins
+        gc_ev = -0.5 * (gc90 - 0.5 * (1.0 - math.exp(-2.0 * gc90))) * m_fac if pos in (1, 2) else 0.0
+
+        dc90 = st["defensive_contribution"] * 90.0 / s_mins
+        dc_ev = 0.0
+        if pos in (2, 3, 4) and dc90 > 0.0:
+            thresh = 10.0 if pos == 2 else 12.0
+            dc_exp = dc90 * m_fac
+            z = (dc_exp - (thresh - 0.5)) / math.sqrt(max(1.0, dc_exp))
+            p_hit = 0.5 * (1.0 + math.erf(z / math.sqrt(2.0)))
+            dc_ev = 2.0 * max(0.0, min(0.92, p_hit)) * (p60 / max(0.05, p_play))
+
+        disc_ev = -((st["yellow_cards"] + 3.0 * st["red_cards"]) * 90.0 / s_mins) * m_fac
+        pit_model = max(
+            0.0,
+            app_ev + cs_ev + save_ev + (xg90 * g_val + xa90 * 3.0 + bon90) * m_fac + gc_ev + dc_ev + disc_ev,
+        )
+        sig = 0.72 * ep + 0.28 * pit_model
         out[pid] = round(max(0.0, sig), 3)
     return out
+
+
+def evaluate_historical_xp_models(gws: tuple[int, ...] | list[int] = (15, 16, 17)) -> dict[str, Any]:
+    """Evaluate leak-free before/after MAE and positional bias on historical repository GWs."""
+    boot = _load_bootstrap_snapshot() or {}
+    boot_by_id = {int(el["id"]): el for el in (boot.get("elements") or []) if el.get("id") is not None}
+    live_dir = DATA_DIR / "fpl_api" / "live"
+    pred_dir = DATA_DIR / "history" / "predictions"
+
+    live_cache: dict[int, dict[int, dict[str, Any]]] = {}
+    if live_dir.is_dir():
+        for p in sorted(live_dir.glob("GW*.json")):
+            stem = p.stem.removeprefix("GW")
+            if stem.isdigit():
+                doc = json.loads(p.read_text(encoding="utf-8"))
+                live_cache[int(stem)] = {
+                    int(el["id"]): (el.get("stats") or {})
+                    for el in (doc.get("elements") or [])
+                    if el.get("id") is not None
+                }
+
+    rows = []
+    tot_ep_err, tot_vx_err, tot_ep_bias, tot_vx_bias, tot_n = 0.0, 0.0, 0.0, 0.0, 0
+    pos_err_ep: dict[int, list[float]] = defaultdict(list)
+    pos_err_vx: dict[int, list[float]] = defaultdict(list)
+
+    for gw in gws:
+        pred_file = pred_dir / f"GW{gw}.json"
+        if not pred_file.is_file() or gw not in live_cache:
+            continue
+        pred_doc = json.loads(pred_file.read_text(encoding="utf-8"))
+        ep_map = {int(k): float(v) for k, v in (pred_doc.get("players") or {}).items() if str(k).isdigit()}
+        act_stats = live_cache[gw]
+        actual_map = {pid: float(st.get("total_points") or 0.0) for pid, st in act_stats.items()}
+        vx_map = _historical_signal_for_gw(gw, ep_map, boot_by_id, prior_gws_cache=live_cache)
+        keys = [pid for pid in ep_map if pid in actual_map]
+        if not keys:
+            continue
+        ep_e = [abs(ep_map[k] - actual_map[k]) for k in keys]
+        vx_e = [abs(vx_map[k] - actual_map[k]) for k in keys]
+        ep_b = [ep_map[k] - actual_map[k] for k in keys]
+        vx_b = [vx_map[k] - actual_map[k] for k in keys]
+        n = len(keys)
+        tot_n += n
+        tot_ep_err += sum(ep_e)
+        tot_vx_err += sum(vx_e)
+        tot_ep_bias += sum(ep_b)
+        tot_vx_bias += sum(vx_b)
+        for k in keys:
+            pos = int((boot_by_id.get(k) or {}).get("element_type") or 3)
+            pos_err_ep[pos].append(abs(ep_map[k] - actual_map[k]))
+            pos_err_vx[pos].append(abs(vx_map[k] - actual_map[k]))
+        rows.append({
+            "gw": gw,
+            "n": n,
+            "baseline_mae": round(sum(ep_e) / n, 4),
+            "vortex_mae": round(sum(vx_e) / n, 4),
+            "baseline_bias": round(sum(ep_b) / n, 4),
+            "vortex_bias": round(sum(vx_b) / n, 4),
+        })
+
+    pos_names = {1: "GK", 2: "DEF", 3: "MID", 4: "FWD"}
+    by_pos = {
+        pos_names[pos]: {
+            "n": len(pos_err_ep[pos]),
+            "baseline_mae": round(sum(pos_err_ep[pos]) / len(pos_err_ep[pos]), 4),
+            "vortex_mae": round(sum(pos_err_vx[pos]) / len(pos_err_vx[pos]), 4),
+        }
+        for pos in sorted(pos_err_ep) if pos_err_ep[pos]
+    }
+    return {
+        "gws": [r["gw"] for r in rows],
+        "n_total": tot_n,
+        "baseline_mae": round(tot_ep_err / tot_n, 4) if tot_n else None,
+        "vortex_mae": round(tot_vx_err / tot_n, 4) if tot_n else None,
+        "baseline_bias": round(tot_ep_bias / tot_n, 4) if tot_n else None,
+        "vortex_bias": round(tot_vx_bias / tot_n, 4) if tot_n else None,
+        "by_position": by_pos,
+        "per_gw": rows,
+    }
 
 
 def run_decision_backtest(
@@ -1670,8 +2036,18 @@ def calibrate_player_week_ev(player: dict[str, Any], wi: int) -> dict[str, Any]:
         g_pts = c["goal_pts"]
         a_pts = c["assist_pts"]
         if m_fac > 0.05 and s_mins > 0:
-            samp_xg90 = (g_pts / max(1.0, g_val)) / max(0.05, m_fac * att_mult)
-            samp_xa90 = (a_pts / 3.0) / max(0.05, m_fac * att_mult)
+            fx_xg90 = (g_pts / max(1.0, g_val)) / max(0.05, m_fac * att_mult)
+            fx_xa90 = (a_pts / 3.0) / max(0.05, m_fac * att_mult)
+            if player.get("expected_goals") is not None:
+                s_xg90 = float(player.get("expected_goals") or 0.0) * 90.0 / s_mins
+                samp_xg90 = 0.5 * fx_xg90 + 0.5 * s_xg90
+            else:
+                samp_xg90 = fx_xg90
+            if player.get("expected_assists") is not None:
+                s_xa90 = float(player.get("expected_assists") or 0.0) * 90.0 / s_mins
+                samp_xa90 = 0.5 * fx_xa90 + 0.5 * s_xa90
+            else:
+                samp_xa90 = fx_xa90
             shrunk_xg90 = eb_weight * samp_xg90 + (1.0 - eb_weight) * prior_xg90
             shrunk_xa90 = eb_weight * samp_xa90 + (1.0 - eb_weight) * prior_xa90
             g_pts_adj = shrunk_xg90 * m_fac * g_val * att_mult
@@ -1685,25 +2061,29 @@ def calibrate_player_week_ev(player: dict[str, Any], wi: int) -> dict[str, Any]:
             dc_total_s = float(player.get("defensive_contribution") or player.get("defensive_contributions") or 0.0)
             if dc_total_s > 0.0:
                 dc90 = dc_total_s * 90.0 / s_mins
-                # Tougher fixtures (higher opp xG / lower CS) increase defensive actions slightly
                 cs_p = max(0.05, min(0.75, c["cs_prob"]))
                 opp_pressure = max(0.88, min(1.16, 1.0 + 0.28 * (0.30 - cs_p)))
                 dc_expected = dc90 * m_fac * opp_pressure
                 thresh = 10.0 if pos == 2 else 12.0
-                # Normal-continuity approximation to Poisson(dc_expected) hitting threshold
                 sd_dc = math.sqrt(max(1.0, dc_expected))
                 z_dc = (dc_expected - (thresh - 0.5)) / sd_dc
                 p_dc_hit = 0.5 * (1.0 + math.erf(z_dc / math.sqrt(2.0)))
                 dc_pts = 2.0 * max(0.0, min(0.92, p_dc_hit)) * (p60 / max(0.05, p_play) if p_play > 0.05 else 1.0)
 
         # 3. Poisson Goals-Conceded Deduction (-1 per 2 GC) for GK/DEF
-        # Note: canonical vortex_math does not include GC deduction in `xpts`
-        gc_ded = 0.0
-        if pos in (1, 2) and c["cs_prob"] > 0.0:
-            opp_lam = max(0.15, min(3.8, -math.log(max(0.02, min(0.85, c["cs_prob"])))))
-            # Exact Poisson E[floor(K / 2)] = 0.5 * (lam - 0.5 * (1 - exp(-2 * lam)))
-            e_floor_half = 0.5 * (opp_lam - 0.5 * (1.0 - math.exp(-2.0 * opp_lam)))
-            gc_ded = -e_floor_half * m_fac
+        gc_ded = c["gc_ded"]
+        if gc_ded == 0.0 and pos in (1, 2):
+            if c["cs_prob"] > 0.0:
+                opp_lam = max(0.15, min(3.8, -math.log(max(0.02, min(0.85, c["cs_prob"])))))
+            elif s_mins >= 90.0:
+                gc_src = float(player.get("expected_goals_conceded") or player.get("goals_conceded") or 0.0)
+                opp_lam = max(0.35, min(3.2, gc_src * 90.0 / s_mins)) if gc_src > 0.0 else 0.0
+            else:
+                opp_lam = 0.0
+            if opp_lam > 0.0:
+                # Exact Poisson E[floor(K / 2)] = 0.5 * (lam - 0.5 * (1 - exp(-2 * lam)))
+                e_floor_half = 0.5 * (opp_lam - 0.5 * (1.0 - math.exp(-2.0 * opp_lam)))
+                gc_ded = -e_floor_half * m_fac
 
         # 4. Contextual Bonus EV (couples attack returns + team CS + shrunk season BPS tendency)
         raw_bon = c["bonus_pts"]
@@ -1724,8 +2104,15 @@ def calibrate_player_week_ev(player: dict[str, Any], wi: int) -> dict[str, Any]:
             r90 = float(player.get("red_cards") or 0.0) * 90.0 / s_mins
             disc_pts = -(y90 + 3.0 * r90) * m_fac
 
-        # Canonical xpts already excludes DefCon & Discipline (`adjustments_in_xpts=False`)
-        adj_delta = (g_pts_adj - g_pts) + (a_pts_adj - a_pts) + dc_pts + gc_ded + bonus_delta + disc_pts
+        # Guard against double-counting if fixture already carried partial DefCon/GC/Discipline
+        adj_delta = (
+            (g_pts_adj - g_pts)
+            + (a_pts_adj - a_pts)
+            + (dc_pts - c["defcon_pts"])
+            + (gc_ded - c["gc_ded"])
+            + bonus_delta
+            + (disc_pts - c["disc_pts"])
+        )
         cal_fx = max(0.0, fx_xp + adj_delta)
         total_cal += cal_fx
         defcon_total += dc_pts
@@ -2216,6 +2603,8 @@ def plan_multi_gw_transfers(
     ft_value: float = 1.75,
     bank_value: float = 0.10,
     burn_ft_cost: float = 0.10,
+    max_bench_value: int | None = None,
+    cancel_check=None,
 ) -> dict[str, Any]:
     """Multi-period rolling-horizon transfer optimizer implementing Layer A + Layer B:
 
@@ -2232,6 +2621,14 @@ def plan_multi_gw_transfers(
         return {"error": "Transfer planner needs exactly 15 valid current players."}
 
     horizon = max(1, min(int(horizon), max((len(p.get("weeks") or []) for p in pby.values()), default=1)))
+    max_bench_cap = int(max_bench_value) if max_bench_value is not None and int(max_bench_value) > 0 else None
+    if max_bench_cap is not None:
+        _b_ids = set(banned_ids or ())
+        _avail_gks = sorted(int(p["price_tenths"]) for p in pool if int(p["element_type"]) == 1 and int(p["id"]) not in _b_ids)
+        _avail_outs = sorted(int(p["price_tenths"]) for p in pool if int(p["element_type"]) != 1 and int(p["id"]) not in _b_ids)
+        _min_b = (_avail_gks[0] if _avail_gks else 10**9) + (sum(_avail_outs[:3]) if len(_avail_outs) >= 3 else 10**9)
+        if _min_b > max_bench_cap:
+            return {"error": f"Max bench value £{max_bench_cap/10:.1f}m is below the minimum possible 4-player bench cost (£{_min_b/10:.1f}m)."}
     if search_horizon is None:
         search_horizon = min(horizon, 8)
     else:
@@ -2453,6 +2850,50 @@ def plan_multi_gw_transfers(
         rem = sorted((decayed_rem_vals[i][wi] for i in ids), reverse=True)
         return sum(rem[:11]) + 0.12 * sum(rem[11:15])
 
+    def _squad_bench_cost(skey: tuple[int, ...], wi: int) -> int:
+        gks = []; defs = []; mids = []; fwds = []; sq_cost = 0
+        for pid in skey:
+            u = adj_week_vals[pid][wi]
+            ap = app_week_probs[pid][wi]
+            cm = p_cap_mult_map[pid]
+            pr = int(pby[pid]["price_tenths"])
+            sq_cost += pr
+            row = (u, ap, u * cm, pr)
+            pos = p_pos_map[pid]
+            if pos == 1:
+                gks.append(row)
+            elif pos == 2:
+                defs.append(row)
+            elif pos == 3:
+                mids.append(row)
+            else:
+                fwds.append(row)
+        if not gks:
+            return sq_cost
+        gks.sort(reverse=True); defs.sort(reverse=True); mids.sort(reverse=True); fwds.sort(reverse=True)
+        gk0 = gks[0]
+        best_u = -1e18
+        best_xi_cost = 0
+        for nd in range(3, min(5, len(defs)) + 1):
+            ds = defs[:nd]
+            du = sum(x[0] for x in ds); dc = sum(x[3] for x in ds)
+            miss_d = sum(1.0 - x[1] for x in ds)
+            for nm in range(2, min(5, len(mids)) + 1):
+                nf = 10 - nd - nm
+                if not (1 <= nf <= 3) or nf > len(fwds):
+                    continue
+                ms = mids[:nm]; fs = fwds[:nf]
+                base_u = gk0[0] + du + sum(x[0] for x in ms) + sum(x[0] for x in fs)
+                cands = [gk0] + ds + ms + fs
+                cands.sort(key=lambda x: (x[2], x[0]), reverse=True)
+                cap_ev = cands[0][0] + (1.0 - cands[0][1]) * cands[1][0]
+                sub_proxy = miss_d + sum(1.0 - x[1] for x in ms) + sum(1.0 - x[1] for x in fs)
+                val = base_u + cap_ev + 0.15 * min(1.5, sub_proxy)
+                if val > best_u:
+                    best_u = val
+                    best_xi_cost = gk0[3] + dc + sum(x[3] for x in ms) + sum(x[3] for x in fs)
+        return sq_cost - best_xi_cost
+
     init_sale_t = tuple(sorted(sale_init.items()))
     # State tuple: (nd_obj, r_cum, heur, skey, bank, ft, sale_t, sold_hist, moves, gw0_sig)
     states: list[tuple[Any, ...]] = [
@@ -2460,6 +2901,8 @@ def plan_multi_gw_transfers(
     ]
 
     for wi in range(horizon):
+        if cancel_check and cancel_check():
+            raise PlannerCancelledError("Analysis cancelled")
         chip_cache = {}
         nxt = []
         lu_cache: dict[tuple[tuple[int, ...], str], tuple[float, float]] = {}
@@ -2470,7 +2913,9 @@ def plan_multi_gw_transfers(
         req_moves = forced_by_gw.get(gw_num, [])
         active_transfers_allowed = (wi < search_horizon) or chip_free_transfers or bool(req_moves)
 
-        for d_obj, r_cum, _, ids_t, bnk, ft, sale_t, sold_hist, moves, gw0_sig in states:
+        for state_idx, (d_obj, r_cum, _, ids_t, bnk, ft, sale_t, sold_hist, moves, gw0_sig) in enumerate(states):
+            if cancel_check and (state_idx & 15) == 0 and cancel_check():
+                raise PlannerCancelledError("Analysis cancelled")
             ids = list(ids_t)
             sale_map = dict(sale_t)
             pre_ids = ids[:]
@@ -2527,7 +2972,11 @@ def plan_multi_gw_transfers(
             if active_transfers_allowed and not forced_applied:
                 singles: list[tuple[float, int, list[int], int, list[dict[str, int]]]] = []
                 downgrades: list[tuple[int, int, int, list[int], int, dict[str, int]]] = []
+                funders: list[tuple[float, int, int, int, list[int], int, dict[str, int]]] = []
+                over_budget_upgrades: list[tuple[float, int, int, int, int]] = []
+                by_pos_over_budget: dict[int, list[tuple[float, int, int, int, int]]] = {1: [], 2: [], 3: [], 4: []}
                 by_pos_singles: dict[int, list[tuple[float, int, list[int], int, list[dict[str, int]]]]] = {1: [], 2: [], 3: [], 4: []}
+                allow_multi = bool(ft >= 2 or max_hits >= 1 or chip_free_transfers)
                 for out_id in ids:
                     if out_id in locked_ids:
                         continue
@@ -2540,15 +2989,6 @@ def plan_multi_gw_transfers(
                         if in_id in owned:
                             continue
                         nb = bnk + out_sale - int(inp["price_tenths"])
-                        if nb < 0:
-                            continue
-                        if legal_start and int(inp["team_id"]) != int(outp["team_id"]) and club_counts[int(inp["team_id"])] >= 3:
-                            continue
-                        new_ids = [in_id if x == out_id else x for x in ids]
-                        if not legal_start and not squad_ok(new_ids):
-                            continue
-                        if not backup_gk_transfer_allowed(ids, out_id, in_id, pby, wi, active_chip, bb_horizon):
-                            continue
                         gain = decayed_rem_vals[in_id][wi] - decayed_rem_vals[out_id][wi] + sell_bonus
                         if p_pos_map[out_id] == 1:
                             backup_id = identify_backup_gk_id(ids, pby, wi)
@@ -2557,10 +2997,26 @@ def plan_multi_gw_transfers(
                                 gain = bench_weighted_gk_horizon_gain(
                                     out_id, in_id, pby[starter_id], pby, wi, horizon, gamma, adj_week_vals,
                                 ) + sell_bonus
+                        if nb < 0:
+                            if allow_multi and gain > 0.0 and -nb <= 75:
+                                ob_row = (gain, -nb, out_id, in_id, pos_out)
+                                over_budget_upgrades.append(ob_row)
+                                by_pos_over_budget[pos_out].append(ob_row)
+                            continue
+                        if legal_start and int(inp["team_id"]) != int(outp["team_id"]) and club_counts[int(inp["team_id"])] >= 3:
+                            continue
+                        new_ids = [in_id if x == out_id else x for x in ids]
+                        if not legal_start and not squad_ok(new_ids):
+                            continue
+                        if not backup_gk_transfer_allowed(ids, out_id, in_id, pby, wi, active_chip, bb_horizon):
+                            continue
                         freed = out_sale - int(inp["price_tenths"])
                         row_s = (gain, freed, new_ids, nb, [{"out": out_id, "in": in_id}])
                         singles.append(row_s)
                         by_pos_singles[pos_out].append(row_s)
+                        if freed >= 4:
+                            fund_score = gain + 0.16 * freed
+                            funders.append((fund_score, gain, freed, out_id, in_id, new_ids, nb, {"out": out_id, "in": in_id}))
                         if freed >= 15:
                             downgrades.append((freed, out_id, in_id, new_ids, nb, {"out": out_id, "in": in_id}))
 
@@ -2583,8 +3039,8 @@ def plan_multi_gw_transfers(
                     for _, _, _, ni, nb, mv1 in downgrades[:3]:
                         options.append((ni, nb, [mv1]))
 
-                # Two-transfer structural pairs when FT >= 2, hit allowed, or WC/FH active.
-                if ft >= 2 or max_hits >= 1 or chip_free_transfers:
+                # Two-transfer cross-position & 2-for-2 structural pairs when FT >= 2, hit allowed, or WC/FH active.
+                if allow_multi:
                     tops = list(singles[:12])
                     seen_pair_mv = {(m[4][0]["out"], m[4][0]["in"]) for m in tops}
                     for pos_s in (1, 2, 3, 4):
@@ -2593,6 +3049,8 @@ def plan_multi_gw_transfers(
                             if key_s not in seen_pair_mv:
                                 seen_pair_mv.add(key_s)
                                 tops.append(row_s)
+                    pair_candidates: list[tuple[float, list[int], int, list[dict[str, int]]]] = []
+                    seen_pair_sigs: set[tuple[tuple[int, ...], int]] = set()
                     for a in range(len(tops)):
                         for b in range(a + 1, len(tops)):
                             mv1, mv2 = tops[a][4][0], tops[b][4][0]
@@ -2609,11 +3067,53 @@ def plan_multi_gw_transfers(
                                 bank2 += sale_map.get(mv["out"], int(op["price_tenths"])) - int(ip["price_tenths"])
                                 ids2[ids2.index(mv["out"])] = mv["in"]
                             if valid and bank2 >= 0 and squad_ok(ids2):
-                                options.append((ids2, bank2, [mv1, mv2]))
+                                p_sig = (tuple(sorted(ids2)), bank2)
+                                if p_sig not in seen_pair_sigs:
+                                    seen_pair_sigs.add(p_sig)
+                                    pair_candidates.append((tops[a][0] + tops[b][0], ids2, bank2, [mv1, mv2]))
 
-                    # Explicit Premium Downgrade + Budget Reinvestment pairs (any positive upgrade >= £0.1m).
-                    downgrades.sort(key=lambda x: x[0], reverse=True)
-                    for freed, out1, in1, ids1, nb1, mv1 in downgrades[:4]:
+                    # Cross-position & budget-unlocking pairs: pair modest/large cash funders (freed >= 4)
+                    # with over-budget upgrades whose upgrade leg alone couldn't pass nb >= 0.
+                    funders.sort(key=lambda x: x[0], reverse=True)
+                    top_funders = funders[:8]
+                    # Also include the largest-cash funders in case a heavy sacrifice unlocks a massive upgrade.
+                    by_cash_funders = sorted(funders, key=lambda x: (x[2], x[1]), reverse=True)[:4]
+                    seen_f = {(f[3], f[4]) for f in top_funders}
+                    for f_row in by_cash_funders:
+                        if (f_row[3], f_row[4]) not in seen_f:
+                            seen_f.add((f_row[3], f_row[4]))
+                            top_funders.append(f_row)
+
+                    over_budget_upgrades.sort(key=lambda x: x[0], reverse=True)
+                    top_ob: list[tuple[float, int, int, int, int]] = list(over_budget_upgrades[:14])
+                    seen_ob = {(o[2], o[3]) for o in top_ob}
+                    for pos_o in (1, 2, 3, 4):
+                        by_pos_over_budget[pos_o].sort(key=lambda x: x[0], reverse=True)
+                        for ob in by_pos_over_budget[pos_o][:4]:
+                            if (ob[2], ob[3]) not in seen_ob:
+                                seen_ob.add((ob[2], ob[3]))
+                                top_ob.append(ob)
+
+                    for _, gain1, freed1, out1, in1, ids1, nb1, mv1 in top_funders:
+                        for gain2, deficit2, out2, in2, _ in top_ob:
+                            if out2 == out1 or out2 == in1 or in2 == in1 or in2 == out1 or in2 in owned:
+                                continue
+                            # Combined bank = bnk + freed1 - (bnk + deficit2_above_bnk) = nb1 - (in2_price - out2_sale)
+                            out2_sale = sale_map.get(out2, int(pby[out2]["price_tenths"]))
+                            bank2 = nb1 + out2_sale - int(pby[in2]["price_tenths"])
+                            if bank2 < 0:
+                                continue
+                            if gain1 + gain2 <= 0.0 and not force_sell_ids:
+                                continue
+                            ids2 = [in2 if x == out2 else x for x in ids1]
+                            if squad_ok(ids2):
+                                p_sig = (tuple(sorted(ids2)), bank2)
+                                if p_sig not in seen_pair_sigs:
+                                    seen_pair_sigs.add(p_sig)
+                                    pair_candidates.append((gain1 + gain2, ids2, bank2, [mv1, {"out": out2, "in": in2}]))
+
+                    # Also pair top funders with any positive within-budget reinvestment in another position.
+                    for _, gain1, freed1, out1, in1, ids1, nb1, mv1 in top_funders[:5]:
                         club1 = Counter(int(pby[i]["team_id"]) for i in ids1)
                         owned1 = set(ids1)
                         reinvest_cands = []
@@ -2635,17 +3135,19 @@ def plan_multi_gw_transfers(
                                     continue
                                 g2 = decayed_rem_vals[in2][wi] - decayed_rem_vals[out2][wi]
                                 if g2 > 0:
-                                    reinvest_cands.append((g2, out2, in2, nb2))
+                                    reinvest_cands.append((gain1 + g2, out2, in2, nb2))
                         reinvest_cands.sort(key=lambda x: x[0], reverse=True)
-                        # Only materialize the strongest legal pairs.
-                        kept = 0
-                        for _, out2, in2, nb2 in reinvest_cands:
+                        for comb_g, out2, in2, nb2 in reinvest_cands[:4]:
                             ids2 = [in2 if x == out2 else x for x in ids1]
                             if squad_ok(ids2):
-                                options.append((ids2, nb2, [mv1, {"out": out2, "in": in2}]))
-                                kept += 1
-                                if kept == 6:
-                                    break
+                                p_sig = (tuple(sorted(ids2)), nb2)
+                                if p_sig not in seen_pair_sigs:
+                                    seen_pair_sigs.add(p_sig)
+                                    pair_candidates.append((comb_g, ids2, nb2, [mv1, {"out": out2, "in": in2}]))
+
+                    pair_candidates.sort(key=lambda x: x[0], reverse=True)
+                    for _, ids2, bank2, mvs2 in pair_candidates[:32]:
+                        options.append((ids2, bank2, mvs2))
 
                 # Triple-transfer option on Wildcard / Free Hit weeks for deeper restructuring.
                 if chip_free_transfers and len(singles) >= 3:
@@ -2669,7 +3171,7 @@ def plan_multi_gw_transfers(
                                 if valid3 and bank3 >= 0 and squad_ok(ids3):
                                     options.append((ids3, bank3, [mv1, mv2, mv3]))
 
-                # Full-squad MILP restructuring option when Wildcard or Free Hit is active.
+                # Full-squad bounded B&B MILP restructuring option when Wildcard or Free Hit is active.
                 if chip_free_transfers:
                     milp_weeks = [wi] if active_chip == "FH" else list(range(wi, horizon))
                     milp_budget = sum(sale_map.get(i, int(pby[i]["price_tenths"])) for i in ids) + bnk
@@ -2688,7 +3190,9 @@ def plan_multi_gw_transfers(
                             min_xmins=max(35, min_xmins),
                             bench_weight=0.02 if active_chip == "FH" else 0.08,
                             rank_mode=rank_mode, eo_map=eo_map,
-                            targets=(milp_req or None), quick=True,
+                            targets=(milp_req or None), quick=False, time_limit_s=0.22,
+                            max_bench_value=(max_bench_cap if active_chip != "BB" else None),
+                            cancel_check=cancel_check,
                         )
                     milp_sol = chip_cache[draft_key]
                     m_ids = [int(p["id"]) for p in (milp_sol.get("players") or [])]
@@ -2815,8 +3319,17 @@ def plan_multi_gw_transfers(
                 gk_spend_pen = 0.0
                 if not chip_free_transfers and active_chip != "BB":
                     gk_spend_pen = disc * bench_gk_spend_penalty(list(skey), pby, wi, active_chip)
+                bench_cap_pen = 0.0
+                if max_bench_cap is not None and active_chip != "BB":
+                    new_bc = _squad_bench_cost(skey, wi)
+                    if ntr > 0:
+                        pre_bc = _squad_bench_cost(tuple(sorted(pre_ids)), wi)
+                        if (pre_bc <= max_bench_cap and new_bc > max_bench_cap) or (pre_bc > max_bench_cap and new_bc > pre_bc):
+                            continue
+                    if new_bc > max_bench_cap:
+                        bench_cap_pen = disc * 0.85 * (new_bc - max_bench_cap)
 
-                nd_obj = d_obj + disc * pts_u + recourse_flex - opt_pen - rev_pen - sell_pen - gk_spend_pen
+                nd_obj = d_obj + disc * pts_u + recourse_flex - opt_pen - rev_pen - sell_pen - gk_spend_pen - bench_cap_pen
                 nr_cum = r_cum + pts_raw
 
                 if wi == horizon - 1 and not ev_mode:
@@ -3107,6 +3620,8 @@ def plan_with_auto_chips(
     ft_value: float = 1.75,
     bank_value: float = 0.10,
     top_k: int = 3,
+    max_bench_value: int | None = None,
+    cancel_check=None,
 ) -> dict[str, Any]:
     """Outer-loop solver jointly evaluating No-Chip vs legal optimal half-season chips.
 
@@ -3117,9 +3632,12 @@ def plan_with_auto_chips(
     if eo_map is None:
         eo_map = build_eo_map(pool)["eo"]
 
+    if cancel_check and cancel_check():
+        raise PlannerCancelledError("Analysis cancelled")
     joint = solve_joint_chip_sequence(
         pool, current_ids, bank, horizon=horizon, used=used, ft_start=ft_start,
         sale_prices=sale_prices, eo_map=eo_map, rank_mode=rank_mode, lineup_fn=counted_xi_eval,
+        cancel_check=cancel_check,
     )
     events = joint.get("chip_events") or []
     candidate_maps: list[dict[str, int]] = [{}]
@@ -3145,6 +3663,8 @@ def plan_with_auto_chips(
     free_openings = []
     no_chip = None
     for idx_c, cmap in enumerate(candidate_maps):
+        if cancel_check and cancel_check():
+            raise PlannerCancelledError("Analysis cancelled")
         res = plan_multi_gw_transfers(
             pool, current_ids, bank, horizon=horizon, ft_start=ft_start, max_hits=max_hits,
             beam_width=32, sale_prices=sale_prices, banned_ids=banned_ids,
@@ -3155,6 +3675,7 @@ def plan_with_auto_chips(
             forced_moves=forced_moves, chip_plan=(cmap or None),
             ev_mode=True, top_k=max(3, top_k),
             disruption_prob=disruption_prob, ft_value=ft_value, bank_value=bank_value,
+            max_bench_value=max_bench_value, cancel_check=cancel_check,
         )
         if not cmap and not res.get("error"):
             no_chip = {k: res[k] for k in ("decayed_objective", "score", "moves")}

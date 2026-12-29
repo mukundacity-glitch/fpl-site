@@ -543,7 +543,8 @@ def web_html(local_jobs=False):
         page = _replace_between(page, "    let job, savedJob=null; const signature=JSON.stringify(body);",
             "    const data = status.result;",
             """    run.message='Computing VORTEX paths · keep this tab open';tpUpdateProgress(run);
-        const result=await api('/api/planner-paths',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body),timeout:295000,retries:2});
+        const result=await api('/api/planner-paths',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body),timeout:295000,retries:2,signal:run.abortCtrl?.signal});
+        if(run.cancelled)return;
         const status={result};run.percent=100;run.message='Analysis complete';tpUpdateProgress(run);
     """)
     page = _replace_between(page, "let job=await api('/api/planner-jobs',", "if(!final.result?.paths?.length)",
@@ -1112,7 +1113,7 @@ def app(environ, start_response):
             return err(502, f"Live FPL refresh failed: {type(exc).__name__}")
     body = b""
     if method == "POST":
-        if path not in _POST and not (local_jobs and path=="/api/planner-jobs"):
+        if path not in _POST and not (local_jobs and (path == "/api/planner-jobs" or re.fullmatch(r"/api/planner-jobs/[0-9a-f]{32}/cancel", path))):
             return err(404, "Unknown route.")
         if not _is_same_origin_post(environ):
             return err(403, "Cross-origin request rejected.")
@@ -1134,6 +1135,12 @@ def app(environ, start_response):
             job_id=vortex._start_planner_job(json.loads(body))
             if job_id is None:return err(409,"A Solver analysis is already running.")
             return _response(environ,start_response,202,json.dumps({"job_id":job_id}).encode())
+        if method == "POST" and re.fullmatch(r"/api/planner-jobs/[0-9a-f]{32}/cancel", path):
+            jid = path.split("/")[-2]
+            job = vortex.cancel_planner_job(jid)
+            if not job:
+                return err(404, "This analysis expired.")
+            return _response(environ, start_response, 200, json.dumps({"ok": True, "cancelled": True, "status": job.get("status", "cancelled")}).encode())
         if method in ("GET","HEAD") and re.fullmatch(r"/api/planner-jobs/[0-9a-f]{32}",path):
             jid=path.rsplit("/",1)[-1]
             with vortex._planner_jobs_lock:
@@ -1757,6 +1764,7 @@ def app(environ, start_response):
             data["home_next_ft_estimated"] = bool(ft_meta.get("estimated"))
             if data.get("public_picks_available"):
                 data["free_transfers_at_deadline"] = ft_meta.get("ft")
+                data["free_transfers_remaining"] = ft_meta.get("ft")
                 data["opening_free_transfers"] = ft_meta.get("opening_ft")
                 data["pending_transfers_count"] = ft_meta.get("pending_transfers", 0)
                 data["free_transfers_estimated"] = bool(ft_meta.get("estimated"))
