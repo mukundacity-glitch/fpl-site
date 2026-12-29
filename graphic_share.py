@@ -151,10 +151,11 @@ const targets=new WeakMap();
 let attachTimer=null, rafPending=false, dialog=null, file=null, compatibleFile=null, pngBlob=null, url=null, token=0, renderer=null, caption='', sharing=false, lastShareError='';
 const android=/Android/i.test(navigator.userAgent);
 let renderQueue=Promise.resolve();
-let retrySectionNode=null, retryPageNode=null, retryTrigger=null, shareScope='page';
+let retrySectionNode=null, retryPageNode=null, retryTrigger=null, shareScope='page', lastHomeScope='page';
 let captionOptions=[], captionIdx=0;
 function isFix100(){return Boolean(window.VX_UI_FIX_100);}
-function isStrict277(){return shareScope==='homePitch'||(isFix100()&&shareScope==='planShare');}
+function isHomeTarget(node){return Boolean(node&&(node.matches?.('#pitch,#pitch .homeSquad')||node.closest?.('#pitch')));}
+function isStrict277(){return shareScope==='homePitch'||shareScope==='homeSection'||shareScope==='homeFull'||isHomeTarget(retryPageNode)||(isFix100()&&shareScope==='planShare');}
 
 function normalizeText(s){return String(s||'').replace(/\s+/g,' ').trim()}
 function activeGwNum(){
@@ -571,7 +572,8 @@ function fileFor(blob,title,gwNum){
     const gw=Number(gwNum)||activeGwNum()||'next';
     return new File([blob],'fplvortex-GW'+gw+(jpeg?'.jpg':'.png'),{type:jpeg?'image/jpeg':'image/png'});
   }
-  return new File([blob],'FPL-VORTEX-'+title.replace(/[^a-z0-9]+/gi,'-').slice(0,55)+'-'+new Date().toISOString().slice(0,10)+(jpeg?'.jpg':'.png'),{type:jpeg?'image/jpeg':'image/png'});
+  const cleanTitle=String(title||'VORTEX').replace(/[^a-z0-9]+/gi,'-').replace(/^-+|-+$/g,'').slice(0,55);
+  return new File([blob],'FPL-VORTEX-'+cleanTitle+'-'+new Date().toISOString().slice(0,10)+(jpeg?'.jpg':'.png'),{type:jpeg?'image/jpeg':'image/png'});
 }
 function compatibleFor(result,title,gwNum){return result.jpeg?fileFor(result.jpeg,title,gwNum):null}
 function preferredFile(png,jpg){return (android||png?.size>5*1024*1024)&&nativeSupported(jpg)?jpg:nativeSupported(png)?png:nativeSupported(jpg)?jpg:null}
@@ -605,7 +607,7 @@ function ensureTopShareBtn(){
       if(!pg)return;
       if(pg.id==='pitch'){
         const sq=pg.querySelector('.homeSquad')||pg;
-        openShare(sq,b,false,'homePitch');
+        openShare(sq,b,false,lastHomeScope||'page');
         return;
       }
       if(isFix100()&&pg.id==='manualplan'){
@@ -921,10 +923,19 @@ function buildHomeShareCard(srcCard,benchLabelText){
   const srcPortrait=srcCard.querySelector('.vxHomePortrait')||srcCard;
   const portrait=document.createElement('div');
   portrait.className='vxhs-portrait';
-  const rawBg=srcPortrait.style?.background||srcPortrait.style?.backgroundImage||getComputedStyle(srcPortrait).background||'';
-  if(rawBg&&rawBg!=='none'&&!/^rgba?\(\s*0,\s*0,\s*0,\s*0\s*\)/i.test(rawBg.trim())){
-    portrait.style.setProperty('background',rawBg,'important');
-  }else{
+  try{
+    const cs=getComputedStyle(srcPortrait);
+    const bgImg=cs.backgroundImage;
+    const bgCol=cs.backgroundColor;
+    if(bgImg&&bgImg!=='none'){
+      portrait.style.setProperty('background-image',bgImg,'important');
+      if(bgCol&&!/^rgba?\(\s*0,\s*0,\s*0,\s*0\s*\)/i.test(bgCol))portrait.style.setProperty('background-color',bgCol,'important');
+    }else if(bgCol&&!/^rgba?\(\s*0,\s*0,\s*0,\s*0\s*\)/i.test(bgCol)){
+      portrait.style.setProperty('background',bgCol,'important');
+    }else{
+      portrait.style.setProperty('background','linear-gradient(180deg, #1E293B 0%, #243146 100%)','important');
+    }
+  }catch(_){
     portrait.style.setProperty('background','linear-gradient(180deg, #1E293B 0%, #243146 100%)','important');
   }
   const srcWm=srcPortrait.querySelector('.vx-pitch-wm');
@@ -1024,7 +1035,7 @@ function buildHomeShareCard(srcCard,benchLabelText){
   }
   return card;
 }
-function cloneFix100Home(node){
+function cloneFix100Home(node,includeLeftTable=true){
   const pitchRoot=node.closest('#pitch')||document.getElementById('pitch');
   const squad=node.matches?.('.homeSquad')?node:pitchRoot?.querySelector('.homeSquad');
   const other=squad?.dataset?.vxDashWeek==='other';
@@ -1035,11 +1046,13 @@ function cloneFix100Home(node){
   const gwText=normalizeText(pitchRoot?.querySelector('#vxDashGw')?.textContent)||(ctx?.gw?'GW '+ctx.gw:(activeGwNum()?'GW '+activeGwNum():'GW'));
 
   const wrap=document.createElement('div');
-  wrap.className='vxhs-root';
+  wrap.className='vxhs-root'+(includeLeftTable?' is-full':' is-section');
 
-  // 1. Header: Top-left dark navy logo pill (/logo.png exact aspect) + SQUAD & MATCHDAY + thin full-width divider
+  // 1. Header: Top-left navy logo pill + Title + GW badge on right
   const header=document.createElement('div');
   header.className='vxhs-header';
+  const headLeft=document.createElement('div');
+  headLeft.className='vxhs-header-left';
   const logoPill=document.createElement('div');
   logoPill.className='vxhs-logo-pill';
   const logo=document.createElement('img');
@@ -1052,96 +1065,25 @@ function cloneFix100Home(node){
   logoPill.append(logo);
   const h1=document.createElement('h1');
   h1.className='vxhs-title';
-  h1.textContent='SQUAD & MATCHDAY';
-  header.append(logoPill,h1);
+  h1.textContent=includeLeftTable?'SQUAD & MATCHDAY':'MY PITCH';
+  headLeft.append(logoPill,h1);
+  const headRight=document.createElement('div');
+  headRight.className='vxhs-header-meta';
+  const liveTracker=livePitch?.querySelector(':scope > .vxLiveTracker');
+  const futurePts=livePitch?.querySelector(':scope > .vxFuturePoints');
+  const modeTag=document.createElement('span');
+  modeTag.className='vxhs-mode-tag'+(liveTracker?' is-live':'');
+  modeTag.textContent=liveTracker?'MATCHDAY':(futurePts?'PROJECTED':'SQUAD');
+  const gwBadge=document.createElement('span');
+  gwBadge.className='vxhs-gw-badge';
+  gwBadge.textContent=gwText.toUpperCase();
+  headRight.append(modeTag,gwBadge);
+  header.append(headLeft,headRight);
   wrap.append(header);
 
-  // 2. Main 2-column body (Left Stats Panel + Right Pitch & Substitutes)
-  const grid=document.createElement('div');
-  grid.className='vxhs-grid';
-
-  // Left Stats Panel
-  const left=document.createElement('aside');
-  left.className='vxhs-left';
-
-  const gwPill=document.createElement('div');
-  gwPill.className='vxhs-gw-pill';
-  const teamLbl=document.createElement('span');
-  teamLbl.className='vxhs-team-lbl';
-  teamLbl.textContent='MY TEAM';
-  const gwVal=document.createElement('strong');
-  gwVal.className='vxhs-gw-val';
-  gwVal.textContent=gwText.toUpperCase();
-  gwPill.append(teamLbl,gwVal);
-  left.append(gwPill);
-
-  const statsGrid=document.createElement('div');
-  statsGrid.className='vxhs-stats';
-  const liveKpis=[...(pitchRoot?.querySelectorAll('.vxHomeTop .scorebar .miniK')||[])].map(el=>({
-    val:(el.querySelector('b')?.textContent||'\u2014').trim(),
-    lbl:(el.querySelector('span')?.textContent||'').trim().toUpperCase(),
-    trend:el.getAttribute('data-rank-trend')||''
-  })).filter(x=>x.lbl&&x.lbl!=='GW');
-
-  const pickKpi=(re,defVal,defLbl)=>{
-    const found=liveKpis.find(x=>re.test(x.lbl));
-    return found||{val:defVal,lbl:defLbl,trend:''};
-  };
-  const primaryKpi=liveKpis.find(x=>/(XPTS|LIVE|NET|PTS|PROJECTED)/i.test(x.lbl)&&x.lbl!=='TOTAL')||{val:ctx?.ptsVal||'\u2014',lbl:ctx?.ptsLabel||'XPTS',trend:''};
-  const totalKpi=pickKpi(/^TOTAL$/,'\u2014','TOTAL');
-  const bankKpi=pickKpi(/^BANK$/,ctx?.bank||'\u2014','BANK');
-  const rankKpi=pickKpi(/^(RANK|SQUAD)$/,ctx?.rank||'\u2014','RANK');
-  const ftKpi=pickKpi(/^FT$/,ctx?.ft||'\u2014','FT');
-
-  [primaryKpi,totalKpi,bankKpi,rankKpi,{...ftKpi,full:true}].forEach(k=>{
-    const card=document.createElement('div');
-    card.className='vxhs-stat-card'+(k.full?' is-full':'');
-    if(k.trend)card.setAttribute('data-rank-trend',k.trend);
-    const b=document.createElement('b');
-    b.textContent=k.val||'\u2014';
-    const small=document.createElement('small');
-    small.textContent=k.lbl;
-    card.append(b,small);
-    statsGrid.append(card);
-  });
-  left.append(statsGrid);
-
-  const chipsGrid=document.createElement('div');
-  chipsGrid.className='vxhs-chips';
-  const liveChips=[...(pitchRoot?.querySelectorAll('.vxHomeTop .vxHomeChipStrip .homeChip')||[])];
-  liveChips.slice(0,4).forEach(ch=>{
-    const card=document.createElement('div');
-    const st=ch.classList.contains('used')?'used':ch.classList.contains('unused')?'unused':'unknown';
-    card.className='vxhs-chip '+st;
-    const srcImg=ch.querySelector('img.vxHomeChipImage');
-    if(srcImg&&(srcImg.currentSrc||srcImg.src)){
-      const img=document.createElement('img');
-      img.className='vxhs-chip-img';
-      img.alt='';
-      img.setAttribute('aria-hidden','true');
-      img.loading='eager';
-      img.decoding='sync';
-      img.crossOrigin='anonymous';
-      const cSrc=srcImg.currentSrc||srcImg.src;
-      img.dataset.vxSrc=cSrc;
-      img.src=cSrc;
-      card.append(img);
-    }
-    const code=document.createElement('b');
-    code.className='vxhs-chip-code';
-    code.textContent=(ch.querySelector('.vxHomeChipCode')?.textContent||ch.dataset.chip||'').trim().toUpperCase();
-    const small=document.createElement('small');
-    small.className='vxhs-chip-stat';
-    const rawSub=(ch.querySelector('small')?.textContent||'').trim();
-    small.textContent=rawSub==='\u2713'?'Avail':(rawSub||'\u2014');
-    card.append(code,small);
-    chipsGrid.append(card);
-  });
-  if(chipsGrid.children.length)left.append(chipsGrid);
-
-  // Right Column: Emerald Pitch + Substitutes
+  // Right Column (shared identically by both Section View and Full View): Emerald Pitch + Substitutes
   const right=document.createElement('div');
-  right.className='vxhs-right';
+  right.className='vxhs-right'+(includeLeftTable?'':' is-section');
 
   const pitch=document.createElement('div');
   pitch.className='vxhs-pitch';
@@ -1151,8 +1093,6 @@ function cloneFix100Home(node){
   markings.innerHTML='<div class="vxhs-pen-top"></div><div class="vxhs-goal-top"></div><div class="vxhs-halfway"></div><div class="vxhs-circle"></div><div class="vxhs-spot"></div><div class="vxhs-pen-bot"></div><div class="vxhs-goal-bot"></div>';
   pitch.append(markings);
 
-  const liveTracker=livePitch?.querySelector(':scope > .vxLiveTracker');
-  const futurePts=livePitch?.querySelector(':scope > .vxFuturePoints');
   if(liveTracker){
     const tr=document.createElement('div');
     tr.className='vxhs-tracker';
@@ -1218,8 +1158,106 @@ function cloneFix100Home(node){
   benchWrap.append(benchRow);
   right.append(benchWrap);
 
-  grid.append(left,right);
-  wrap.append(grid);
+  if(includeLeftTable){
+    const grid=document.createElement('div');
+    grid.className='vxhs-grid';
+
+    // Left Stats Table Panel
+    const left=document.createElement('aside');
+    left.className='vxhs-left';
+
+    const gwPill=document.createElement('div');
+    gwPill.className='vxhs-gw-pill';
+    const teamLbl=document.createElement('span');
+    teamLbl.className='vxhs-team-lbl';
+    teamLbl.textContent='MY TEAM';
+    const gwVal=document.createElement('strong');
+    gwVal.className='vxhs-gw-val';
+    gwVal.textContent=gwText.toUpperCase();
+    gwPill.append(teamLbl,gwVal);
+    left.append(gwPill);
+
+    const statsGrid=document.createElement('div');
+    statsGrid.className='vxhs-stats';
+    const liveKpis=[...(pitchRoot?.querySelectorAll('.vxHomeTop .scorebar .miniK')||[])].map(el=>({
+      val:(el.querySelector('b')?.textContent||'\u2014').trim(),
+      lbl:(el.querySelector('span')?.textContent||'').trim().toUpperCase(),
+      trend:el.getAttribute('data-rank-trend')||''
+    })).filter(x=>x.lbl&&x.lbl!=='GW');
+
+    const pickKpi=(re,defVal,defLbl)=>{
+      const found=liveKpis.find(x=>re.test(x.lbl));
+      return found||{val:defVal,lbl:defLbl,trend:''};
+    };
+    const primaryKpi=liveKpis.find(x=>/(XPTS|LIVE|NET|PTS|PROJECTED)/i.test(x.lbl)&&x.lbl!=='TOTAL')||{val:ctx?.ptsVal||'\u2014',lbl:ctx?.ptsLabel||'XPTS',trend:''};
+    const totalKpi=pickKpi(/^TOTAL$/,'\u2014','TOTAL');
+    const bankKpi=pickKpi(/^BANK$/,ctx?.bank||'\u2014','BANK');
+    const rankKpi=pickKpi(/^(RANK|SQUAD)$/,ctx?.rank||'\u2014','RANK');
+    const ftKpi=pickKpi(/^FT$/,ctx?.ft||'\u2014','FT');
+
+    [primaryKpi,totalKpi,bankKpi,rankKpi,{...ftKpi,full:true}].forEach(k=>{
+      const card=document.createElement('div');
+      card.className='vxhs-stat-card'+(k.full?' is-full':'');
+      if(k.trend)card.setAttribute('data-rank-trend',k.trend);
+      const b=document.createElement('b');
+      b.textContent=k.val||'\u2014';
+      const small=document.createElement('small');
+      small.textContent=k.lbl;
+      card.append(b,small);
+      statsGrid.append(card);
+    });
+    left.append(statsGrid);
+
+    const chipsGrid=document.createElement('div');
+    chipsGrid.className='vxhs-chips';
+    const liveChips=[...(pitchRoot?.querySelectorAll('.vxHomeTop .vxHomeChipStrip .homeChip')||[])];
+    liveChips.slice(0,4).forEach(ch=>{
+      const card=document.createElement('div');
+      const st=ch.classList.contains('used')?'used':ch.classList.contains('unused')?'unused':'unknown';
+      card.className='vxhs-chip '+st;
+      const srcImg=ch.querySelector('img.vxHomeChipImage');
+      if(srcImg&&(srcImg.currentSrc||srcImg.src)){
+        const img=document.createElement('img');
+        img.className='vxhs-chip-img';
+        img.alt='';
+        img.setAttribute('aria-hidden','true');
+        img.loading='eager';
+        img.decoding='sync';
+        img.crossOrigin='anonymous';
+        const cSrc=srcImg.currentSrc||srcImg.src;
+        img.dataset.vxSrc=cSrc;
+        img.src=cSrc;
+        card.append(img);
+      }
+      const code=document.createElement('b');
+      code.className='vxhs-chip-code';
+      code.textContent=(ch.querySelector('.vxHomeChipCode')?.textContent||ch.dataset.chip||'').trim().toUpperCase();
+      const small=document.createElement('small');
+      small.className='vxhs-chip-stat';
+      const rawSub=(ch.querySelector('small')?.textContent||'').trim();
+      small.textContent=rawSub==='\u2713'?'Avail':(rawSub||'\u2014');
+      card.append(code,small);
+      chipsGrid.append(card);
+    });
+    if(chipsGrid.children.length)left.append(chipsGrid);
+
+    grid.append(left,right);
+    wrap.append(grid);
+  }else{
+    wrap.append(right);
+  }
+
+  // Footer strip
+  const foot=document.createElement('div');
+  foot.className='vxhs-footer';
+  const footCols=['#B51445','#1E2FD6','#0369A1','#0F1B3D'];
+  handles.forEach((h,i)=>{
+    const el=document.createElement('span');
+    el.textContent=h;
+    el.style.color=footCols[i];
+    foot.append(el);
+  });
+  wrap.append(foot);
   return wrap;
 }
 function buildPlanShareCard(srcSlot){
@@ -1430,15 +1468,17 @@ function cloneFix100Plan(node){
 }
 function makeStage(node,title,mode){
   const stage=document.createElement('div');stage.id='vxShareStage';stage.setAttribute('aria-hidden','true');
-  const fix100Home=isFix100()&&mode==='homePitch';
+  const homeSection=mode==='homeSection';
+  const homeFull=mode==='homeFull'||(isFix100()&&mode==='homePitch');
+  const fix100Home=homeSection||homeFull;
   const fix100Plan=isFix100()&&mode==='planShare';
   const light=(fix100Home||fix100Plan)?true:(document.documentElement.dataset.theme==='light'||(!document.documentElement.dataset.theme&&window.matchMedia?.('(prefers-color-scheme: light)').matches));
   const homePitchMode=mode==='homePitch';
-  const fullPage=!homePitchMode&&!fix100Plan&&node.matches('.page');
+  const fullPage=!homePitchMode&&!fix100Home&&!fix100Plan&&node.matches('.page');
   const pitchOnly=homePitchMode||fix100Plan||node.matches('#pitch .homeSquad,#manualplan .mp-pitch,#planner .tpPitch');
   const rectW=Math.ceil(node.getBoundingClientRect().width||innerWidth||1200);
-  const compact=!homePitchMode&&!fix100Plan&&pitchOnly&&rectW<560;
-  const pad=fix100Plan?40:fix100Home?20:homePitchMode?14:compact?10:18;
+  const compact=!homePitchMode&&!fix100Home&&!fix100Plan&&pitchOnly&&rectW<560;
+  const pad=fix100Plan?40:fix100Home?18:homePitchMode?14:compact?10:18;
   const stageBg=(fix100Home||fix100Plan)?'#F4F6FC':(light?'#EEF1FA':'#0B101D');
   const stageFg=light?'#0F1B3D':'#F8FAFC';
   const ruleCol=light?'rgba(15,27,61,0.14)':'rgba(255,255,255,0.12)';
@@ -1447,12 +1487,14 @@ function makeStage(node,title,mode){
   const footCols=light?['#B51445','#1E2FD6','#0369A1','#0F1B3D']:['#ff7b85','#a6adff','#61d9f1','#d8dee9'];
   if(!(fix100Home||fix100Plan))copyRootTokens(stage);
   if(fix100Home){
-    stage.className='vxFix100Home';
+    const w=homeSection?960:1280;
+    const h=864;
+    stage.className='vxFix100Home '+(homeSection?'is-section':'is-full');
     stage.setAttribute('data-theme','light');
-    stage.style.cssText='position:absolute;left:-100000px;top:0;width:1200px;height:1600px;box-sizing:border-box;background:#F4F6FC;color:#0F1B3D;padding:28px;overflow:visible;pointer-events:none;border-radius:20px';
-    stage.append(cloneFix100Home(node));
+    stage.style.cssText='position:absolute;left:-100000px;top:0;width:'+w+'px;height:'+h+'px;box-sizing:border-box;background:#F4F6FC;color:#0F1B3D;padding:16px 20px 14px;overflow:hidden;pointer-events:none;border-radius:20px';
+    stage.append(cloneFix100Home(node,!homeSection));
     document.body.append(stage);
-    return {stage,light:true,pitchOnly:false,fullPage:false,pad:28,stageBg:'#F4F6FC',homePitchMode:true,fixedW:1200,fixedH:1600,forceLight:true,planExact:false,homeExact:true};
+    return {stage,light:true,pitchOnly:false,fullPage:false,pad:20,stageBg:'#F4F6FC',homePitchMode:true,fixedW:w,fixedH:h,forceLight:true,planExact:false,homeExact:true};
   }
   if(fix100Plan){
     stage.className='vxFix100Plan';
@@ -1526,6 +1568,30 @@ function measureStageLayout(stage,pad,pitchOnly,rectW){
     stageToggleIds(stage,false);
   }
 }
+function fitImgBox(img,maxW,maxH){
+  if(!img||!(img.naturalWidth>0&&img.naturalHeight>0))return;
+  const s=Math.min(maxW/img.naturalWidth,maxH/img.naturalHeight);
+  const w=Math.max(1,Math.round(img.naturalWidth*s));
+  const h=Math.max(1,Math.round(img.naturalHeight*s));
+  img.style.setProperty('width',w+'px','important');
+  img.style.setProperty('height',h+'px','important');
+  img.style.setProperty('max-width','none','important');
+  img.style.setProperty('max-height','none','important');
+  img.style.setProperty('object-fit','fill','important');
+}
+function fitHomeShareImages(stage){
+  fitImgBox(stage.querySelector('.vxhs-logo'),144,34);
+  stage.querySelectorAll('.vxhs-chip-img').forEach(img=>fitImgBox(img,36,36));
+  stage.querySelectorAll('.vxhs-badge').forEach(img=>fitImgBox(img,18,18));
+  stage.querySelectorAll('.vxhs-portrait').forEach(box=>{
+    const bw=box.clientWidth||138;
+    const bh=box.clientHeight||82;
+    const wm=box.querySelector('.vx-pitch-wm');
+    if(wm)fitImgBox(wm,Math.round(bw*0.56),Math.round(bh*0.84));
+    const ph=box.querySelector('.vxhs-photo');
+    if(ph)fitImgBox(ph,Math.max(24,bw-6),Math.max(24,bh-4));
+  });
+}
 function enqueuePNG(node,title,mode){
   const work=renderQueue.then(()=>createPNG(node,title,mode));renderQueue=work.catch(()=>{});return work;
 }
@@ -1537,6 +1603,7 @@ async function createPNG(node,title,mode){
     const images=[...stage.querySelectorAll('img')],cache=new Map();
     const results=new Array(images.length);let next=0;await Promise.all(Array.from({length:Math.min(8,images.length)},async()=>{while(next<images.length){let i=next++;results[i]=await embedImage(images[i],cache)}}));
     if(!results[0])throw Error('VORTEX logo could not load; retry export.');
+    if(homeExact)fitHomeShareImages(stage);
     if(document.fonts?.ready){try{await document.fonts.ready;}catch(_){}}
     await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
     let width,height,hasWideTable=false;
@@ -1553,7 +1620,7 @@ async function createPNG(node,title,mode){
       ({width,height,hasWideTable}=measureStageLayout(stage,pad,pitchOnly,rectW));
     }
     const maxDim=Math.max(1,width,height);
-    const scale=planExact?2:homeExact?1.5:Math.max(0.55,Math.min(forceLight?2:1.6,Math.sqrt(7500000/(Math.max(1,width)*Math.max(1,height))),3800/maxDim));
+    const scale=planExact?2:homeExact?2:Math.max(0.55,Math.min(forceLight?2:1.6,Math.sqrt(7500000/(Math.max(1,width)*Math.max(1,height))),3800/maxDim));
     const options={
       scale,
       backgroundColor:stageBg,
@@ -1567,7 +1634,7 @@ async function createPNG(node,title,mode){
       useCORS:true,
       allowTaint:false,
       removeContainer:true,
-      windowWidth:planExact?1080:homeExact?1200:Math.max(innerWidth,width,hasWideTable?1240:0),
+      windowWidth:planExact?1080:homeExact?fixedW:Math.max(innerWidth,width,hasWideTable?1240:0),
       windowHeight:Math.max(innerHeight,height),
       onclone:(doc)=>{
         if(forceLight)doc.documentElement.setAttribute('data-theme','light');
@@ -1748,17 +1815,22 @@ async function shareAction(action){
 async function renderCurrentScope(){
   if(!dialog)return;
   const node=activeCaptureNode();if(!node)return;
-  const isHp=shareScope==='homePitch';
+  const isHp=shareScope==='homePitch'||isHomeTarget(retryPageNode)||isHomeTarget(node);
+  const isHomeSection=isHp&&shareScope==='section';
+  const isHomeFull=isHp&&!isHomeSection;
+  if(isHp)lastHomeScope=isHomeSection?'section':'page';
   const isPs=isFix100()&&shareScope==='planShare';
   const isStrict=isHp||isPs;
-  const title=isHp?(isFix100()?'SQUAD & MATCHDAY':'MY PITCH'):isPs?('PLAN · GW'+(getPlanShareCtx()?.gw||activeGwNum()||'')):titleOf(node);
+  const gwTag=getHomeShareCtx(node)?.gw||activeGwNum()||'';
+  const title=isHomeSection?('MY PITCH'+(gwTag?' GW'+gwTag:'')):isHomeFull?('SQUAD & MATCHDAY'+(gwTag?' GW'+gwTag:'')):isPs?('PLAN · GW'+(getPlanShareCtx()?.gw||activeGwNum()||'')):titleOf(node);
   dialog.dataset.vxHomePitch=isStrict?'1':'0';
-  dialog.classList.toggle('vxFix100Dialog',isFix100()&&isStrict);
+  dialog.classList.toggle('vxFix100Dialog',(isHp||isFix100())&&isStrict);
   const seg=dialog.querySelector('#vxShareScopeSeg');
   if(seg){
-    const canToggle=!isStrict&&Boolean(retrySectionNode&&retryPageNode&&retrySectionNode!==retryPageNode);
+    const canToggle=isHp?true:(!isStrict&&Boolean(retrySectionNode&&retryPageNode&&retrySectionNode!==retryPageNode));
     seg.hidden=!canToggle;
-    seg.querySelectorAll('[data-scope]').forEach(b=>b.classList.toggle('is-on',b.dataset.scope===shareScope));
+    const activeSeg=isHp?(isHomeSection?'section':'page'):shareScope;
+    seg.querySelectorAll('[data-scope]').forEach(b=>b.classList.toggle('is-on',b.dataset.scope===activeSeg));
   }
   captionOptions=isHp?homePitchCaptionsOf(node):isPs?planShareCaptionsOf():eliteCaptionsOf(node,title);captionIdx=0;
   release();
@@ -1769,14 +1841,15 @@ async function renderCurrentScope(){
   const nextBtn=dialog.querySelector('[data-action=nextq]');if(nextBtn)nextBtn.hidden=captionOptions.length<2;
   const capLabel=dialog.querySelector('label[for="vxShareCaption"]');
   if(capLabel)capLabel.textContent=isStrict?'Post caption (277–280 chars · 3 hashtags)':'Post caption (max 280 chars · 3 hashtags)';
-  dialog.querySelector('#vxShareTitle').textContent=isHp?(isFix100()?'Share Squad & Matchday':'Share My Pitch'):isPs?('Share '+title):(shareScope==='page'?'Share Full Page · '+title:title);
+  dialog.querySelector('#vxShareTitle').textContent=isHomeSection?'Share My Pitch · Section':isHomeFull?'Share Squad & Matchday · Full View':isPs?('Share '+title):(shareScope==='page'?'Share Full Page · '+title:title);
   const status=dialog.querySelector('#vxShareStatus'),preview=dialog.querySelector('#vxSharePreview');
   status.textContent=isStrict?'Capturing light-mode PNG…':'Capturing full-page PNG…';preview.hidden=true;preview.removeAttribute('src');
   dialog.querySelectorAll('[data-action]').forEach(b=>{if(b.dataset.action!=='nextq'&&b.dataset.action!=='copy'&&b.dataset.action!=='close')b.disabled=true});
   dialog.querySelectorAll('[data-social]').forEach(a=>a.setAttribute('aria-disabled','true'));
   try{
     const gwNum=isPs?(getPlanShareCtx()?.gw||activeGwNum()||''):0;
-    const result=await enqueuePNG(node,title,isHp?'homePitch':isPs?'planShare':'page');
+    const mode=isHomeSection?'homeSection':isHomeFull?'homeFull':isPs?'planShare':'page';
+    const result=await enqueuePNG(node,title,mode);
     if(id!==token||!dialog.open)return;
     const {blob,missing,width,height}=result;
     pngBlob=blob;

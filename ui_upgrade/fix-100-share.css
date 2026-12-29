@@ -233,6 +233,23 @@ header.top .topActions #themeSw {
   grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
 }
 
+#vxShareDialog.vxFix100Dialog .vxShareScopeSeg {
+  background: #EEF2FA !important;
+  border: 1px solid #C7D2EC !important;
+  border-radius: 9px !important;
+  padding: 2px !important;
+}
+
+#vxShareDialog.vxFix100Dialog .vxShareScopeSeg button {
+  color: #475569 !important;
+  font-weight: 800 !important;
+}
+
+#vxShareDialog.vxFix100Dialog .vxShareScopeSeg button.is-on {
+  background: #1E2FD6 !important;
+  color: #FFFFFF !important;
+}
+
 @media (min-width: 560px) {
   #vxShareDialog.vxFix100Dialog .vxShareSocial {
     grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
@@ -240,29 +257,32 @@ header.top .topActions #themeSw {
 }
 
 /* --------------------------------------------------------------------------
-   4. LIGHT-MODE PNG EXPORT STAGE — HOME ("SQUAD & MATCHDAY")
-   Isolated 1200 x 1600 (exact 3:4 portrait) share view (.vxhs-*):
-     1) Top-left official /logo.png navy pill (exact 3:1 ratio) + SQUAD & MATCHDAY
-     2) Full-width thin divider line
-     3) Left Stats Panel: MY TEAM GW XX capsule + XPTS/TOTAL + BANK/RANK + FT + Chips
-     4) Right Pitch (emerald striped turf + full white markings + GW NET card) +
-        Substitutes strip (GK, B1, B2, B3) directly beneath
+   4. LIGHT-MODE PNG EXPORT STAGE — HOME ("MY PITCH" SECTION & "SQUAD & MATCHDAY" FULL)
+   Compact phone-friendly landscape/square export (.vxhs-*):
+     - Section view (.is-section): 960 x 864 (Header + Color Pitch + Substitutes + Footer)
+     - Full view (.is-full): 1280 x 864 (Adds Left Table panel; Right Pitch + Bench identical)
    -------------------------------------------------------------------------- */
 #vxShareStage.vxFix100Home {
-  width: 1200px !important;
-  min-width: 1200px !important;
-  max-width: 1200px !important;
-  height: 1600px !important;
-  min-height: 1600px !important;
-  max-height: 1600px !important;
+  width: 1280px !important;
+  min-width: 1280px !important;
+  max-width: 1280px !important;
+  height: 864px !important;
+  min-height: 864px !important;
+  max-height: 864px !important;
   background: #F4F6FC !important;
   color: #0F1B3D !important;
   font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif !important;
-  border: 1px solid #D5DCF0 !important;
+  border: 1px solid #CFD8EE !important;
   border-radius: 20px !important;
-  padding: 28px !important;
+  padding: 16px 20px 14px !important;
   box-sizing: border-box !important;
   overflow: hidden !important;
+}
+
+#vxShareStage.vxFix100Home.is-section {
+  width: 960px !important;
+  min-width: 960px !important;
+  max-width: 960px !important;
 }
 
 #vxShareStage.vxFix100Home .vxhs-root {
@@ -270,18 +290,28 @@ header.top .topActions #themeSw {
   flex-direction: column !important;
   width: 100% !important;
   height: 100% !important;
+  gap: 10px !important;
 }
 
 /* Header */
 #vxShareStage.vxFix100Home .vxhs-header {
   display: flex !important;
   align-items: center !important;
-  justify-content: flex-start !important;
-  gap: 22px !important;
-  padding: 0 0 18px !important;
-  margin: 0 0 22px !important;
-  border-bottom: 2px solid #D5DCF0 !important;
+  justify-content: space-between !important;
+  gap: 16px !important;
+  height: 48px !important;
+  padding: 0 0 8px !important;
+  margin: 0 !important;
+  border-bottom: 1.5px solid #D5DCF0 !important;
+  box-sizing: border-box !important;
   flex: 0 0 auto !important;
+}
+
+#vxShareStage.vxFix100Home .vxhs-header-left {
+  display: flex !important;
+  align-items: center !important;
+  gap: 14px !important;
+  min-width: 0 !important;
 }
 
 #vxShareStage.vxFix100Home .vxhs-logo-pill {
@@ -289,23 +319,22 @@ header.top .topActions #themeSw {
   align-items: center !important;
   justify-content: center !important;
   background: #0F1B3D !important;
-  border-radius: 14px !important;
-  padding: 8px 20px !important;
-  box-shadow: 0 4px 14px rgba(15, 27, 61, 0.14) !important;
+  border-radius: 10px !important;
+  padding: 4px 12px !important;
+  box-shadow: 0 3px 10px rgba(15, 27, 61, 0.14) !important;
   flex: 0 0 auto !important;
 }
 
 #vxShareStage.vxFix100Home .vxhs-logo {
   display: block !important;
-  height: 66px !important;
-  width: 198px !important;
-  object-fit: contain !important;
+  height: 32px !important;
+  width: auto !important;
   filter: none !important;
 }
 
 #vxShareStage.vxFix100Home .vxhs-title {
   margin: 0 !important;
-  font-size: 31px !important;
+  font-size: 22px !important;
   font-weight: 900 !important;
   letter-spacing: 0.025em !important;
   line-height: 1.1 !important;
@@ -313,26 +342,70 @@ header.top .topActions #themeSw {
   white-space: nowrap !important;
 }
 
-/* Body 2-Column Grid */
+#vxShareStage.vxFix100Home .vxhs-header-meta {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  flex: 0 0 auto !important;
+}
+
+#vxShareStage.vxFix100Home .vxhs-mode-tag {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 5px 11px !important;
+  border-radius: 8px !important;
+  background: #E2E8F0 !important;
+  color: #1E293B !important;
+  font-size: 11px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.08em !important;
+  line-height: 1 !important;
+}
+
+#vxShareStage.vxFix100Home .vxhs-mode-tag.is-live {
+  background: #DCFCE7 !important;
+  color: #047857 !important;
+  border: 1px solid #6EE7B7 !important;
+}
+
+#vxShareStage.vxFix100Home .vxhs-gw-badge {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 6px 14px !important;
+  border-radius: 8px !important;
+  background: #13264D !important;
+  color: #FFFFFF !important;
+  font-size: 14px !important;
+  font-weight: 900 !important;
+  letter-spacing: 0.04em !important;
+  line-height: 1 !important;
+  font-variant-numeric: tabular-nums !important;
+}
+
+/* Body 2-Column Grid (Full View only) */
 #vxShareStage.vxFix100Home .vxhs-grid {
   display: grid !important;
-  grid-template-columns: 324px minmax(0, 1fr) !important;
-  gap: 22px !important;
-  align-items: start !important;
-  flex: 1 1 auto !important;
-  min-height: 0 !important;
+  grid-template-columns: 302px 920px !important;
+  gap: 18px !important;
+  align-items: stretch !important;
+  height: 744px !important;
+  flex: 0 0 744px !important;
 }
 
 /* Left Stats Panel */
 #vxShareStage.vxFix100Home .vxhs-left {
   background: #FFFFFF !important;
   border: 1px solid #D5DCF0 !important;
-  border-radius: 18px !important;
-  padding: 20px 18px !important;
+  border-radius: 16px !important;
+  padding: 14px 14px !important;
   box-shadow: 0 4px 16px rgba(15, 27, 61, 0.06) !important;
   display: flex !important;
   flex-direction: column !important;
-  gap: 14px !important;
+  justify-content: space-between !important;
+  gap: 10px !important;
+  height: 744px !important;
   box-sizing: border-box !important;
 }
 
@@ -340,16 +413,16 @@ header.top .topActions #themeSw {
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
-  gap: 22px !important;
+  gap: 18px !important;
   background: #13264D !important;
-  border-radius: 14px !important;
-  padding: 14px 16px !important;
-  box-shadow: 0 4px 12px rgba(19, 38, 77, 0.18) !important;
+  border-radius: 12px !important;
+  padding: 12px 14px !important;
+  box-shadow: 0 4px 12px rgba(19, 38, 77, 0.16) !important;
 }
 
 #vxShareStage.vxFix100Home .vxhs-team-lbl {
-  color: #E2E8F0 !important;
-  font-size: 13px !important;
+  color: #CBD5E1 !important;
+  font-size: 12px !important;
   font-weight: 800 !important;
   letter-spacing: 0.08em !important;
   white-space: nowrap !important;
@@ -357,7 +430,7 @@ header.top .topActions #themeSw {
 
 #vxShareStage.vxFix100Home .vxhs-gw-val {
   color: #FFFFFF !important;
-  font-size: 24px !important;
+  font-size: 22px !important;
   font-weight: 900 !important;
   letter-spacing: 0.02em !important;
   line-height: 1 !important;
@@ -368,32 +441,32 @@ header.top .topActions #themeSw {
 #vxShareStage.vxFix100Home .vxhs-stats {
   display: grid !important;
   grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-  gap: 10px !important;
+  gap: 8px !important;
 }
 
 #vxShareStage.vxFix100Home .vxhs-stat-card {
   background: #F4F6FC !important;
   border: 1px solid #D5DCF0 !important;
-  border-radius: 12px !important;
-  padding: 14px 8px !important;
+  border-radius: 11px !important;
+  padding: 11px 6px !important;
   text-align: center !important;
   display: flex !important;
   flex-direction: column !important;
   align-items: center !important;
   justify-content: center !important;
-  gap: 4px !important;
-  box-shadow: 0 2px 6px rgba(15, 27, 61, 0.03) !important;
+  gap: 3px !important;
+  box-shadow: 0 2px 5px rgba(15, 27, 61, 0.03) !important;
   box-sizing: border-box !important;
 }
 
 #vxShareStage.vxFix100Home .vxhs-stat-card.is-full {
   grid-column: 1 / -1 !important;
-  padding: 12px 10px !important;
+  padding: 10px 8px !important;
 }
 
 #vxShareStage.vxFix100Home .vxhs-stat-card b {
   color: #0F1B3D !important;
-  font-size: 25px !important;
+  font-size: 22px !important;
   font-weight: 900 !important;
   line-height: 1.1 !important;
   font-variant-numeric: tabular-nums !important;
@@ -401,7 +474,7 @@ header.top .topActions #themeSw {
 
 #vxShareStage.vxFix100Home .vxhs-stat-card small {
   color: #64748B !important;
-  font-size: 11.5px !important;
+  font-size: 10.5px !important;
   font-weight: 800 !important;
   letter-spacing: 0.06em !important;
   text-transform: uppercase !important;
@@ -428,44 +501,41 @@ header.top .topActions #themeSw {
 #vxShareStage.vxFix100Home .vxhs-chips {
   display: grid !important;
   grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-  gap: 10px !important;
+  gap: 8px !important;
 }
 
 #vxShareStage.vxFix100Home .vxhs-chip {
-  background: #FFFFFF !important;
+  background: #F8FAFF !important;
   border: 1px solid #D5DCF0 !important;
-  border-radius: 12px !important;
-  padding: 12px 8px !important;
+  border-radius: 11px !important;
+  padding: 10px 6px !important;
   display: flex !important;
   flex-direction: column !important;
   align-items: center !important;
   justify-content: center !important;
-  gap: 5px !important;
-  box-shadow: 0 2px 6px rgba(15, 27, 61, 0.04) !important;
+  gap: 4px !important;
+  box-shadow: 0 2px 5px rgba(15, 27, 61, 0.03) !important;
   box-sizing: border-box !important;
 }
 
 #vxShareStage.vxFix100Home .vxhs-chip-img {
-  width: 44px !important;
-  height: 44px !important;
-  object-fit: contain !important;
   display: block !important;
 }
 
 #vxShareStage.vxFix100Home .vxhs-chip-code {
   color: #0F1B3D !important;
-  font-size: 14px !important;
+  font-size: 13px !important;
   font-weight: 900 !important;
   letter-spacing: 0.04em !important;
   line-height: 1 !important;
 }
 
 #vxShareStage.vxFix100Home .vxhs-chip-stat {
-  width: 82% !important;
+  width: 80% !important;
   text-align: center !important;
   border-top: 1px solid #E2E8F0 !important;
-  padding-top: 5px !important;
-  font-size: 12px !important;
+  padding-top: 4px !important;
+  font-size: 11px !important;
   font-weight: 800 !important;
   line-height: 1.1 !important;
   color: #475569 !important;
@@ -479,25 +549,28 @@ header.top .topActions #themeSw {
   color: #047857 !important;
 }
 
-/* Right Column: Pitch + Substitutes */
+/* Right Column: Pitch + Substitutes (Identical in Section & Full views) */
 #vxShareStage.vxFix100Home .vxhs-right {
   display: flex !important;
   flex-direction: column !important;
-  gap: 20px !important;
-  width: 100% !important;
-  min-width: 0 !important;
+  gap: 10px !important;
+  width: 920px !important;
+  height: 744px !important;
+  min-width: 920px !important;
+  max-width: 920px !important;
+  flex: 0 0 auto !important;
 }
 
 #vxShareStage.vxFix100Home .vxhs-pitch {
   position: relative !important;
-  width: 100% !important;
-  height: 1140px !important;
-  min-height: 1140px !important;
-  max-height: 1140px !important;
-  padding: 44px 18px !important;
+  width: 920px !important;
+  height: 576px !important;
+  min-height: 576px !important;
+  max-height: 576px !important;
+  padding: 14px 16px !important;
   border: 0 !important;
-  border-radius: 18px !important;
-  background: repeating-linear-gradient(180deg, #0AA055 0 95px, #078E4A 95px 190px) !important;
+  border-radius: 16px !important;
+  background: repeating-linear-gradient(180deg, #0AA055 0 72px, #078E4A 72px 144px) !important;
   box-shadow: 0 8px 24px rgba(15, 27, 61, 0.14) !important;
   box-sizing: border-box !important;
   overflow: hidden !important;
@@ -505,8 +578,8 @@ header.top .topActions #themeSw {
 
 #vxShareStage.vxFix100Home .vxhs-markings {
   position: absolute !important;
-  inset: 14px !important;
-  border: 2px solid rgba(255, 255, 255, 0.36) !important;
+  inset: 12px !important;
+  border: 2px solid rgba(255, 255, 255, 0.38) !important;
   border-radius: 8px !important;
   pointer-events: none !important;
   z-index: 1 !important;
@@ -518,9 +591,9 @@ header.top .topActions #themeSw {
   top: 0 !important;
   left: 50% !important;
   transform: translateX(-50%) !important;
-  width: 340px !important;
-  height: 152px !important;
-  border: 2px solid rgba(255, 255, 255, 0.36) !important;
+  width: 320px !important;
+  height: 92px !important;
+  border: 2px solid rgba(255, 255, 255, 0.38) !important;
   border-top: 0 !important;
   box-sizing: border-box !important;
 }
@@ -530,9 +603,9 @@ header.top .topActions #themeSw {
   top: 0 !important;
   left: 50% !important;
   transform: translateX(-50%) !important;
-  width: 168px !important;
-  height: 64px !important;
-  border: 2px solid rgba(255, 255, 255, 0.36) !important;
+  width: 156px !important;
+  height: 38px !important;
+  border: 2px solid rgba(255, 255, 255, 0.38) !important;
   border-top: 0 !important;
   box-sizing: border-box !important;
 }
@@ -543,7 +616,7 @@ header.top .topActions #themeSw {
   left: 0 !important;
   right: 0 !important;
   height: 2px !important;
-  background: rgba(255, 255, 255, 0.36) !important;
+  background: rgba(255, 255, 255, 0.38) !important;
   transform: translateY(-1px) !important;
 }
 
@@ -551,10 +624,10 @@ header.top .topActions #themeSw {
   position: absolute !important;
   top: 50% !important;
   left: 50% !important;
-  width: 160px !important;
-  height: 160px !important;
+  width: 124px !important;
+  height: 124px !important;
   border-radius: 50% !important;
-  border: 2px solid rgba(255, 255, 255, 0.36) !important;
+  border: 2px solid rgba(255, 255, 255, 0.38) !important;
   transform: translate(-50%, -50%) !important;
   box-sizing: border-box !important;
 }
@@ -563,10 +636,10 @@ header.top .topActions #themeSw {
   position: absolute !important;
   top: 50% !important;
   left: 50% !important;
-  width: 8px !important;
-  height: 8px !important;
+  width: 7px !important;
+  height: 7px !important;
   border-radius: 50% !important;
-  background: rgba(255, 255, 255, 0.55) !important;
+  background: rgba(255, 255, 255, 0.58) !important;
   transform: translate(-50%, -50%) !important;
 }
 
@@ -575,9 +648,9 @@ header.top .topActions #themeSw {
   bottom: 0 !important;
   left: 50% !important;
   transform: translateX(-50%) !important;
-  width: 340px !important;
-  height: 152px !important;
-  border: 2px solid rgba(255, 255, 255, 0.36) !important;
+  width: 320px !important;
+  height: 92px !important;
+  border: 2px solid rgba(255, 255, 255, 0.38) !important;
   border-bottom: 0 !important;
   box-sizing: border-box !important;
 }
@@ -587,9 +660,9 @@ header.top .topActions #themeSw {
   bottom: 0 !important;
   left: 50% !important;
   transform: translateX(-50%) !important;
-  width: 168px !important;
-  height: 64px !important;
-  border: 2px solid rgba(255, 255, 255, 0.36) !important;
+  width: 156px !important;
+  height: 38px !important;
+  border: 2px solid rgba(255, 255, 255, 0.38) !important;
   border-bottom: 0 !important;
   box-sizing: border-box !important;
 }
@@ -597,16 +670,16 @@ header.top .topActions #themeSw {
 /* Top-Left GW NET / Safety Tracker Card */
 #vxShareStage.vxFix100Home .vxhs-tracker {
   position: absolute !important;
-  top: 26px !important;
-  left: 26px !important;
-  width: 132px !important;
+  top: 16px !important;
+  left: 16px !important;
+  width: 122px !important;
   z-index: 6 !important;
   background: #FFFFFF !important;
   color: #0F1B3D !important;
   border: 1px solid #E2E8F0 !important;
-  border-radius: 14px !important;
-  padding: 12px 10px 10px !important;
-  box-shadow: 0 6px 18px rgba(2, 6, 23, 0.22) !important;
+  border-radius: 12px !important;
+  padding: 9px 8px 8px !important;
+  box-shadow: 0 6px 16px rgba(2, 6, 23, 0.22) !important;
   text-align: center !important;
   box-sizing: border-box !important;
   font-variant-numeric: tabular-nums !important;
@@ -614,7 +687,7 @@ header.top .topActions #themeSw {
 
 #vxShareStage.vxFix100Home .vxhs-tracker b {
   display: block !important;
-  font-size: 28px !important;
+  font-size: 24px !important;
   font-weight: 900 !important;
   line-height: 1.05 !important;
   color: #0F1B3D !important;
@@ -622,19 +695,19 @@ header.top .topActions #themeSw {
 
 #vxShareStage.vxFix100Home .vxhs-tracker small {
   display: block !important;
-  font-size: 11px !important;
+  font-size: 10px !important;
   font-weight: 800 !important;
   letter-spacing: 0.05em !important;
   color: #475569 !important;
-  margin: 3px 0 8px !important;
+  margin: 2px 0 6px !important;
 }
 
 #vxShareStage.vxFix100Home .vxhs-tracker-pill {
   display: block !important;
   width: 100% !important;
-  border-radius: 8px !important;
-  padding: 6px 6px !important;
-  font-size: 13px !important;
+  border-radius: 7px !important;
+  padding: 5px 5px !important;
+  font-size: 12px !important;
   font-weight: 800 !important;
   line-height: 1.1 !important;
   background: #E2E8F0 !important;
@@ -671,7 +744,7 @@ header.top .topActions #themeSw {
   display: flex !important;
   justify-content: space-evenly !important;
   align-items: center !important;
-  gap: 8px !important;
+  gap: 10px !important;
   width: 100% !important;
 }
 
@@ -688,10 +761,10 @@ header.top .topActions #themeSw {
 /* Player Cards (Pitch & Bench) */
 #vxShareStage.vxFix100Home .vxhs-card {
   position: relative !important;
-  width: 144px !important;
-  min-width: 144px !important;
-  max-width: 144px !important;
-  flex: 0 0 144px !important;
+  width: 146px !important;
+  min-width: 146px !important;
+  max-width: 146px !important;
+  flex: 0 0 146px !important;
   display: flex !important;
   flex-direction: column !important;
   align-items: stretch !important;
@@ -699,8 +772,8 @@ header.top .topActions #themeSw {
   color: #0F172A !important;
   border: 1.5px solid #E2E8F0 !important;
   border-radius: 11px !important;
-  padding: 4px 4px 5px !important;
-  box-shadow: 0 6px 16px rgba(2, 6, 23, 0.22) !important;
+  padding: 3px 3px 4px !important;
+  box-shadow: 0 5px 14px rgba(2, 6, 23, 0.22) !important;
   box-sizing: border-box !important;
   overflow: hidden !important;
   text-align: center !important;
@@ -715,31 +788,31 @@ header.top .topActions #themeSw {
 }
 
 #vxShareStage.vxFix100Home .vxhs-card.is-bench {
-  width: 148px !important;
-  min-width: 148px !important;
-  max-width: 148px !important;
-  flex: 0 0 148px !important;
+  width: 150px !important;
+  min-width: 150px !important;
+  max-width: 150px !important;
+  flex: 0 0 150px !important;
 }
 
 #vxShareStage.vxFix100Home .vxhs-bench-slot {
-  font-size: 12px !important;
+  font-size: 10.5px !important;
   font-weight: 800 !important;
   line-height: 1.15 !important;
   color: #0F172A !important;
   background: #FFFFFF !important;
-  padding: 2px 0 4px !important;
+  padding: 1px 0 2px !important;
   border-bottom: 1px solid #E2E8F0 !important;
-  margin-bottom: 3px !important;
-  letter-spacing: 0.04em !important;
+  margin-bottom: 2px !important;
+  letter-spacing: 0.05em !important;
 }
 
 #vxShareStage.vxFix100Home .vxhs-portrait {
   position: relative !important;
   width: 100% !important;
-  height: 122px !important;
+  height: 82px !important;
   border-radius: 8px 8px 3px 3px !important;
   background: #263349;
-  padding: 6px 4px 0 !important;
+  padding: 4px 3px 0 !important;
   overflow: hidden !important;
   display: flex !important;
   align-items: flex-end !important;
@@ -748,22 +821,17 @@ header.top .topActions #themeSw {
 }
 
 #vxShareStage.vxFix100Home .vxhs-card.is-bench .vxhs-portrait {
-  height: 100px !important;
+  height: 62px !important;
 }
 
 #vxShareStage.vxFix100Home .vxhs-portrait .vx-pitch-wm {
   position: absolute !important;
   top: 50% !important;
-  right: -4px !important;
+  right: 2px !important;
   left: auto !important;
   bottom: auto !important;
   transform: translateY(-50%) !important;
-  width: 58% !important;
-  height: 84% !important;
-  max-width: 72px !important;
-  object-fit: contain !important;
-  object-position: right center !important;
-  opacity: 0.36 !important;
+  opacity: 0.34 !important;
   pointer-events: none !important;
   z-index: 0 !important;
   filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.25)) !important;
@@ -771,19 +839,16 @@ header.top .topActions #themeSw {
 
 #vxShareStage.vxFix100Home .vxhs-badge {
   position: absolute !important;
-  top: 5px !important;
-  left: 5px !important;
-  width: 20px !important;
-  height: 20px !important;
-  object-fit: contain !important;
+  top: 4px !important;
+  left: 4px !important;
   z-index: 3 !important;
   pointer-events: none !important;
 }
 
 #vxShareStage.vxFix100Home .vxhs-portrait .vx-st-wrap.is-card {
   position: absolute !important;
-  top: 28px !important;
-  left: 5px !important;
+  top: 24px !important;
+  left: 4px !important;
   z-index: 4 !important;
   display: inline-flex !important;
   align-items: center !important;
@@ -791,13 +856,13 @@ header.top .topActions #themeSw {
 }
 
 #vxShareStage.vxFix100Home .vxhs-portrait .vx-st-wrap.is-card.is-top-left {
-  top: 5px !important;
+  top: 4px !important;
 }
 
 #vxShareStage.vxFix100Home .vxhs-portrait .vx-st-icon.is-yel-card {
   display: inline-block !important;
-  width: 9px !important;
-  height: 13px !important;
+  width: 8px !important;
+  height: 12px !important;
   border-radius: 2px !important;
   background: #FACC15 !important;
   border: 1px solid #CA8A04 !important;
@@ -805,8 +870,8 @@ header.top .topActions #themeSw {
 
 #vxShareStage.vxFix100Home .vxhs-portrait .vx-st-icon.is-red-card {
   display: inline-block !important;
-  width: 9px !important;
-  height: 13px !important;
+  width: 8px !important;
+  height: 12px !important;
   border-radius: 2px !important;
   background: #E11D48 !important;
   border: 1px solid #9F1239 !important;
@@ -816,29 +881,29 @@ header.top .topActions #themeSw {
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
-  width: 13px !important;
-  height: 13px !important;
+  width: 12px !important;
+  height: 12px !important;
   border-radius: 3px !important;
   background: #FFFFFF !important;
   border: 1px solid #DC2626 !important;
 }
 
 #vxShareStage.vxFix100Home .vxhs-portrait .vx-st-icon.is-inj svg {
-  width: 10px !important;
-  height: 10px !important;
+  width: 9px !important;
+  height: 9px !important;
   fill: #DC2626 !important;
 }
 
 #vxShareStage.vxFix100Home .vxhs-arm {
   position: absolute !important;
-  top: 5px !important;
-  right: 5px !important;
-  width: 22px !important;
-  height: 22px !important;
+  top: 4px !important;
+  right: 4px !important;
+  width: 20px !important;
+  height: 20px !important;
   border-radius: 50% !important;
   display: grid !important;
   place-items: center !important;
-  font-size: 12px !important;
+  font-size: 11px !important;
   font-weight: 900 !important;
   line-height: 1 !important;
   z-index: 4 !important;
@@ -861,19 +926,9 @@ header.top .topActions #themeSw {
   position: relative !important;
   z-index: 1 !important;
   display: block !important;
-  height: 114px !important;
-  max-height: 114px !important;
-  width: auto !important;
-  max-width: 94% !important;
+  flex: 0 0 auto !important;
   margin: 0 auto !important;
-  object-fit: contain !important;
-  object-position: bottom center !important;
   background: transparent !important;
-}
-
-#vxShareStage.vxFix100Home .vxhs-card.is-bench .vxhs-photo {
-  height: 94px !important;
-  max-height: 94px !important;
 }
 
 #vxShareStage.vxFix100Home .vxhs-stat {
@@ -882,14 +937,14 @@ header.top .topActions #themeSw {
   bottom: 4px !important;
   z-index: 4 !important;
   padding: 2px 6px !important;
-  border-radius: 6px !important;
+  border-radius: 5px !important;
   background: #0B1020 !important;
   color: #FFFFFF !important;
-  font-size: 12px !important;
+  font-size: 11px !important;
   font-weight: 800 !important;
   line-height: 1.15 !important;
   font-variant-numeric: tabular-nums !important;
-  box-shadow: 0 2px 6px rgba(2, 6, 23, 0.42) !important;
+  box-shadow: 0 2px 5px rgba(2, 6, 23, 0.42) !important;
 }
 
 #vxShareStage.vxFix100Home .vxhs-stat.is-live {
@@ -899,9 +954,9 @@ header.top .topActions #themeSw {
 #vxShareStage.vxFix100Home .vxhs-name {
   display: block !important;
   width: 100% !important;
-  padding: 5px 3px 4px !important;
+  padding: 3px 3px 2px !important;
   margin: 0 !important;
-  font-size: 12px !important;
+  font-size: 11.5px !important;
   font-weight: 800 !important;
   line-height: 1.15 !important;
   letter-spacing: -0.02em !important;
@@ -914,7 +969,7 @@ header.top .topActions #themeSw {
 }
 
 #vxShareStage.vxFix100Home .vxhs-name.is-long {
-  font-size: 11px !important;
+  font-size: 10.5px !important;
   letter-spacing: -0.03em !important;
 }
 
@@ -922,7 +977,7 @@ header.top .topActions #themeSw {
   display: flex !important;
   align-items: stretch !important;
   gap: 3px !important;
-  padding: 2px 2px 0 !important;
+  padding: 1px 2px 0 !important;
   width: 100% !important;
   box-sizing: border-box !important;
 }
@@ -930,11 +985,11 @@ header.top .topActions #themeSw {
 #vxShareStage.vxFix100Home .vxhs-fx {
   flex: 1 1 0 !important;
   min-width: 0 !important;
-  border-radius: 6px !important;
-  padding: 4px 3px !important;
-  font-size: 11px !important;
+  border-radius: 5px !important;
+  padding: 3px 3px !important;
+  font-size: 10.5px !important;
   font-weight: 800 !important;
-  line-height: 1.15 !important;
+  line-height: 1.1 !important;
   white-space: nowrap !important;
   overflow: hidden !important;
   text-overflow: ellipsis !important;
@@ -942,6 +997,11 @@ header.top .topActions #themeSw {
   font-variant-numeric: tabular-nums !important;
   background: #E2E8F0 !important;
   color: #0F172A !important;
+}
+
+#vxShareStage.vxFix100Home .vxhs-fx.is-plain {
+  background: #EEF2F8 !important;
+  color: #0F1B3D !important;
 }
 
 /* Canonical 5-Step FDR Colors on Home Share */
@@ -983,14 +1043,14 @@ header.top .topActions #themeSw {
 
 /* Substitutes Container */
 #vxShareStage.vxFix100Home .vxhs-bench {
-  width: 100% !important;
-  height: 260px !important;
-  min-height: 260px !important;
-  max-height: 260px !important;
+  width: 920px !important;
+  height: 158px !important;
+  min-height: 158px !important;
+  max-height: 158px !important;
   background: #075E37 !important;
-  border-radius: 18px !important;
-  padding: 14px 18px 18px !important;
-  box-shadow: 0 6px 18px rgba(15, 27, 61, 0.12) !important;
+  border-radius: 14px !important;
+  padding: 8px 20px 10px !important;
+  box-shadow: 0 5px 16px rgba(15, 27, 61, 0.12) !important;
   box-sizing: border-box !important;
   display: flex !important;
   flex-direction: column !important;
@@ -999,22 +1059,39 @@ header.top .topActions #themeSw {
 
 #vxShareStage.vxFix100Home .vxhs-bench-title {
   text-align: center !important;
-  font-size: 16px !important;
+  font-size: 12px !important;
   font-weight: 800 !important;
-  letter-spacing: 0.08em !important;
+  letter-spacing: 0.1em !important;
   color: #FFFFFF !important;
   text-transform: uppercase !important;
-  margin: 0 0 10px !important;
+  margin: 0 !important;
   line-height: 1 !important;
 }
 
 #vxShareStage.vxFix100Home .vxhs-bench-row {
   display: grid !important;
   grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
-  gap: 16px !important;
+  gap: 14px !important;
   justify-items: center !important;
-  align-items: stretch !important;
+  align-items: end !important;
   width: 100% !important;
+}
+
+/* Footer */
+#vxShareStage.vxFix100Home .vxhs-footer {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 10px !important;
+  align-items: center !important;
+  text-align: center !important;
+  height: 22px !important;
+  padding-top: 6px !important;
+  border-top: 1px solid #D5DCF0 !important;
+  font-size: 11px !important;
+  font-weight: 800 !important;
+  line-height: 1 !important;
+  flex: 0 0 auto !important;
+  box-sizing: border-box !important;
 }
 
 /* --------------------------------------------------------------------------
