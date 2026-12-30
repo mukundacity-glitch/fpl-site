@@ -51,6 +51,8 @@ HOME_PL_LIGHT_ENABLED = True
 FIXTURES_FIX_4_ENABLED = True
 # Fast-revert toggle for Fixtures tab Premier League light theme (ui_upgrade/fixtures-pl-light.css).
 FIXTURES_PL_LIGHT_ENABLED = True
+# Fast-revert toggle for remaining tabs & global PL shell chrome (ui_upgrade/pages-pl-light.css).
+PAGES_PL_LIGHT_ENABLED = True
 # Fast-revert toggle for Plan tab "fix 5" (ui_upgrade/plan-fix-5.css — Plan tab only).
 # Set to False to revert fix 5 instantly without touching other tabs.
 PLAN_FIX_5_ENABLED = True
@@ -919,6 +921,8 @@ function insXp(p,n){return horizonXP(p,n)}
         + f'<script>window.VX_HOME_PL_LIGHT={"true" if HOME_PL_LIGHT_ENABLED else "false"};</script>'
         + ('<link rel="stylesheet" href="/fixtures-pl-light.css?v=1">' if FIXTURES_PL_LIGHT_ENABLED else '')
         + f'<script>window.VX_FIXTURES_PL_LIGHT={"true" if FIXTURES_PL_LIGHT_ENABLED else "false"};</script>'
+        + ('<link rel="stylesheet" href="/pages-pl-light.css?v=1">' if PAGES_PL_LIGHT_ENABLED else '')
+        + f'<script>window.VX_PAGES_PL_LIGHT={"true" if PAGES_PL_LIGHT_ENABLED else "false"};</script>'
         + '<script src="/enhancements.js?v=42" defer></script>'
         '<script src="/optimize_tab.js?v=13" defer></script>'
         + ('<script src="/test-bb-rank.js?v=3" defer></script>' if UI_TEST_BB_ENABLED else '')
@@ -1201,6 +1205,7 @@ def app(environ, start_response):
             "/fix-100-share.css": ("fix-100-share.css", "text/css; charset=utf-8", "no-cache"),
             "/home-pl-light.css": ("home-pl-light.css", "text/css; charset=utf-8", "no-cache"),
             "/fixtures-pl-light.css": ("fixtures-pl-light.css", "text/css; charset=utf-8", "no-cache"),
+            "/pages-pl-light.css": ("pages-pl-light.css", "text/css; charset=utf-8", "no-cache"),
             "/enhancements.js": ("enhancements.js", "application/javascript; charset=utf-8", "no-cache"),
             "/optimize_tab.js": ("optimize_tab.js", "application/javascript; charset=utf-8", "no-cache"),
             "/test-bb-rank.js": ("test-bb-rank.js", "application/javascript; charset=utf-8", "no-cache"),
