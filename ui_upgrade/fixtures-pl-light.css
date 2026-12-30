@@ -1,0 +1,503 @@
+/* ==========================================================================
+   FPL VORTEX — FIXTURES TAB PREMIER LEAGUE LIGHT THEME (ISOLATED & INSTANT-REVERT)
+   Matches reference screenshot font (Plus Jakarta Sans / Premier Sans look)
+   and exact light palette:
+     Canvas:       #FAF9FA
+     Deep Plum:    #32043A (primary headings, labels, contrast text)
+     Royal Purple: #5C38AB (subnav/control bar & active tabs)
+     Violet CTA:   #8B42F6 (primary actions & focus rings)
+     Header Grad:  #8449F6 -> #608CF7 -> #6AE5AE
+     Sky Accent:   #5EC0F9 / #E6F5FE / #8FD4FC
+     Mint Accent:  #71F2D2 -> #75FA9A (highlights #75FB94 / #047857)
+   Scope: ONLY Light Mode on Fixtures (#fixtureinsights and shell chrome while
+   #fixtureinsights.active), covering all views inside it (Detailed Grid,
+   All Competitions, Easy Fixtures, insight cards, notices & controls).
+   Zero changes to Dark Mode, other tabs, or canonical 5-step FDR scale.
+   ========================================================================== */
+
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights {
+  --fx-font: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --ds-font: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --vx-font: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --vx-font-sans: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-heading: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+
+  --fx-bg: #FAF9FA;
+  --fx-surface: #FFFFFF;
+  --fx-surface-raised: #F5F1FA;
+  --fx-tint-info: #E6F5FE;
+  --fx-tint-info-bd: #8FD4FC;
+  --fx-tint-good: #E6FDF3;
+  --fx-tint-good-bd: #76ECC0;
+  --fx-tint-bad: #FFF0F3;
+  --fx-header-strip: #5C38AB;
+  --fx-header-strip-hover: #4E2C98;
+  --fx-header-strip-fg: #FFFFFF;
+  --fx-header-strip-muted: #EDE8FA;
+  --fx-header-strip-accent: #75FB94;
+  --fx-border: #E4DCEB;
+  --fx-border-strong: #CBBCD9;
+  --fx-text: #32043A;
+  --fx-text-muted: #5C3D66;
+  --fx-accent: #047857;
+  --fx-accent-ink: #FFFFFF;
+  --fx-accent-secondary: #5C38AB;
+  --fx-accent-secondary-ink: #FFFFFF;
+  --fx-warning: #B45309;
+  --fx-warning-ink: #FFFFFF;
+  --fx-danger: #C8102E;
+  --fx-danger-ink: #FFFFFF;
+  --fx-row-alt: #FAF8FC;
+  --fx-row-hover: #EFE9FC;
+  --fx-card-shadow: 0 2px 10px rgba(50, 4, 58, 0.06);
+
+  font-family: var(--fx-font) !important;
+  color: #32043A !important;
+}
+
+/* Force exact font inheritance across all Fixtures views & shell chrome in Light Mode */
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights,
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights *:not(svg):not(path):not(circle):not(rect):not(line):not(polyline):not(polygon),
+html[data-theme="light"] body:has(#fixtureinsights.active),
+html[data-theme="light"] body:has(#fixtureinsights.active) header.top,
+html[data-theme="light"] body:has(#fixtureinsights.active) header.top *:not(svg):not(path):not(circle),
+html[data-theme="light"] body:has(#fixtureinsights.active) #vxSidebar,
+html[data-theme="light"] body:has(#fixtureinsights.active) #vxSidebar *:not(svg):not(path),
+html[data-theme="light"] body:has(#fixtureinsights.active) .footer #tabsBottom *:not(svg):not(path) {
+  font-family: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif !important;
+}
+
+/* Light Page Canvas (#FAF9FA) ONLY while Fixtures is active */
+html[data-theme="light"] body:has(#fixtureinsights.active),
+html[data-theme="light"] body:has(#fixtureinsights.active) .shell,
+html[data-theme="light"] body:has(#fixtureinsights.active) main {
+  background: #FAF9FA !important;
+  color: #32043A !important;
+}
+
+/* Top Bar: PL Violet -> Sky -> Mint gradient + #5C38AB bottom border */
+html[data-theme="light"] body:has(#fixtureinsights.active) header.top {
+  background: linear-gradient(90deg, #8449F6 0%, #608CF7 56%, #6AE5AE 100%) !important;
+  border-bottom: 3px solid #5C38AB !important;
+  box-shadow: 0 3px 14px rgba(50, 4, 58, 0.14) !important;
+  color: #FFFFFF !important;
+}
+
+html[data-theme="light"] body:has(#fixtureinsights.active) header.top .vxBrandTagline,
+html[data-theme="light"] body:has(#fixtureinsights.active) header.top .brandText small {
+  color: rgba(255, 255, 255, 0.92) !important;
+}
+
+html[data-theme="light"] body:has(#fixtureinsights.active) header.top :is(#vxWorkspaceTitle, #vxTopFdrTitle):not([hidden]) {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  color: #FFFFFF !important;
+  -webkit-text-fill-color: #FFFFFF !important;
+  font-weight: 800 !important;
+  letter-spacing: -0.02em !important;
+  text-shadow: 0 1px 2px rgba(50, 4, 58, 0.22) !important;
+}
+
+html[data-theme="light"] body:has(#fixtureinsights.active) header.top #vxTopFdrTitle:not([hidden]) .vx-top-fdr-main {
+  color: #FFFFFF !important;
+  -webkit-text-fill-color: #FFFFFF !important;
+  font-weight: 800 !important;
+}
+
+html[data-theme="light"] body:has(#fixtureinsights.active) header.top #vxTopFdrTitle:not([hidden]) .vx-top-fdr-sub {
+  color: #FFFFFF !important;
+  -webkit-text-fill-color: #FFFFFF !important;
+  border-left-color: rgba(255, 255, 255, 0.52) !important;
+  font-weight: 700 !important;
+  opacity: 0.96 !important;
+}
+
+html[data-theme="light"] body:has(#fixtureinsights.active) header.top :is(.themeSw, #themeToggle, #installBtn, #vxTopShareBtn) {
+  background: #FFFFFF !important;
+  border: 1px solid rgba(50, 4, 58, 0.18) !important;
+  color: #32043A !important;
+  box-shadow: 0 1px 4px rgba(50, 4, 58, 0.12) !important;
+}
+
+html[data-theme="light"] body:has(#fixtureinsights.active) header.top .themeSw button {
+  color: #32043A !important;
+}
+
+html[data-theme="light"] body:has(#fixtureinsights.active) header.top :is(#themeToggle, #installBtn, #vxTopShareBtn):hover {
+  background: #32043A !important;
+  border-color: #32043A !important;
+  color: #FFFFFF !important;
+}
+
+/* Left Sidebar & Mobile Dock ONLY while Fixtures is active */
+html[data-theme="light"] body:has(#fixtureinsights.active) #vxSidebar {
+  background: #FFFFFF !important;
+  border-right: 1px solid #E4DCEB !important;
+  color: #32043A !important;
+  box-shadow: 2px 0 12px rgba(50, 4, 58, 0.04) !important;
+}
+
+html[data-theme="light"] body:has(#fixtureinsights.active) #vxSidebar .vx-sb-brand {
+  background: #32043A !important;
+  border-radius: 8px !important;
+}
+
+html[data-theme="light"] body:has(#fixtureinsights.active) .vx-sidebar .vx-sb-item,
+html[data-theme="light"] body:has(#fixtureinsights.active) .footer #tabsBottom .tab,
+html[data-theme="light"] body:has(#fixtureinsights.active) .footer #tabsBottom #moreBtn {
+  color: #5C3D66 !important;
+}
+
+html[data-theme="light"] body:has(#fixtureinsights.active) .vx-sidebar .vx-sb-item:hover {
+  background: #F3EFFA !important;
+  color: #32043A !important;
+  border-color: #E4DCEB !important;
+}
+
+html[data-theme="light"] body:has(#fixtureinsights.active) .vx-sidebar .vx-sb-item.is-active,
+html[data-theme="light"] body:has(#fixtureinsights.active) .footer #tabsBottom .tab.active,
+html[data-theme="light"] body:has(#fixtureinsights.active) .footer #tabsBottom .tab[data-tab="fixtureinsights"].active {
+  background: #5C38AB !important;
+  border-color: #5C38AB !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 2px 8px rgba(92, 56, 171, 0.25) !important;
+}
+
+html[data-theme="light"] body:has(#fixtureinsights.active) .vx-sidebar .vx-sb-item.is-active::before {
+  background: #75FB94 !important;
+}
+
+html[data-theme="light"] body:has(#fixtureinsights.active) .vx-sidebar .vx-sb-item.is-active .vx-sb-item-icon {
+  color: #75FB94 !important;
+}
+
+html[data-theme="light"] body:has(#fixtureinsights.active) .vx-sb-collapse {
+  background: #F5F1FA !important;
+  border-color: #CBBCD9 !important;
+  color: #32043A !important;
+}
+
+/* 1. Fixtures Card Shell & Controls Toolbar (Royal PL Purple #5C38AB strip) */
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights #vxInsightsFdr {
+  background: #FFFFFF !important;
+  border: 1px solid #E4DCEB !important;
+  border-radius: 12px !important;
+  box-shadow: 0 2px 10px rgba(50, 4, 58, 0.06) !important;
+  color: #32043A !important;
+}
+
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights .vxDashPanelHead {
+  background: linear-gradient(95deg, #8448F5 0%, #5D95F7 68%, #5ECCDC 100%) !important;
+  border-bottom: 1px solid rgba(50, 4, 58, 0.14) !important;
+  box-shadow: none !important;
+  color: #FFFFFF !important;
+}
+
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights .vxDashPanelHead h3 {
+  color: #FFFFFF !important;
+  -webkit-text-fill-color: #FFFFFF !important;
+  font-weight: 800 !important;
+}
+
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights .vxDashFdrControls {
+  background: #5C38AB !important;
+  border-bottom: 1px solid #4A2B8F !important;
+  color: #FFFFFF !important;
+}
+
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights .vxDashFdrControls > div,
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights .vxDashFdrControls label {
+  color: #EDE8FA !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights .vxDashFdrControls select {
+  background: #FFFFFF !important;
+  border: 1px solid rgba(50, 4, 58, 0.22) !important;
+  color: #32043A !important;
+  font-weight: 700 !important;
+  box-shadow: 0 1px 3px rgba(50, 4, 58, 0.12) !important;
+}
+
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights .vxDashFdrControls select:hover,
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights .vxDashFdrControls select:focus-visible {
+  border-color: #75FB94 !important;
+}
+
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights .vx-fdr-legend {
+  color: #FFFFFF !important;
+  font-weight: 600 !important;
+}
+
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights .vx-fdr-sym-refresh {
+  background: #FFFFFF !important;
+  border: 1px solid rgba(50, 4, 58, 0.22) !important;
+  color: #32043A !important;
+  box-shadow: 0 1px 3px rgba(50, 4, 58, 0.12) !important;
+}
+
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights .vx-fdr-sym-refresh:hover {
+  background: #32043A !important;
+  border-color: #32043A !important;
+  color: #75FB94 !important;
+}
+
+/* 2. Matrix Scroll Container & Table Headers (Detailed Grid, All Competitions, Easy Fixtures) */
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights .vxDashCalendarScroll {
+  background: #FFFFFF !important;
+}
+
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights :is(.rolling-grid, .date-grid, .avg-fdr-grid) thead th {
+  background: #F5F1FA !important;
+  color: #32043A !important;
+  border: 1px solid #E4DCEB !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights :is(.rolling-grid, .date-grid, .avg-fdr-grid) thead th small {
+  color: #5C3D66 !important;
+  font-weight: 600 !important;
+}
+
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights :is(.rolling-grid, .date-grid, .avg-fdr-grid) thead th.current {
+  background: #5C38AB !important;
+  color: #FFFFFF !important;
+  border-color: #4A2B8F !important;
+}
+
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights :is(.rolling-grid, .date-grid, .avg-fdr-grid) thead th.current :is(button, small, span, b) {
+  color: #FFFFFF !important;
+  -webkit-text-fill-color: #FFFFFF !important;
+}
+
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights :is(.rolling-grid, .date-grid, .avg-fdr-grid) thead th:is(.avg-fdr-head, .avg:not(.avg-plain-head)) {
+  background: #E6F5FE !important;
+  border-color: #8FD4FC !important;
+  color: #32043A !important;
+}
+
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights :is(.rolling-grid, .date-grid, .avg-fdr-grid) thead th.avg-plain-head {
+  background: #EFE9FC !important;
+  border-color: #D7C9EE !important;
+  color: #32043A !important;
+}
+
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights :is(.rolling-grid, .date-grid, .avg-fdr-grid) thead th.cup-slot-head {
+  background: #E6F5FE !important;
+  border-color: #8FD4FC !important;
+  color: #32043A !important;
+}
+
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights :is(.rolling-grid, .date-grid, .avg-fdr-grid) thead th:is(.cal-sub-th, .vxSubHead) {
+  background: #FAF9FA !important;
+  color: #4A2757 !important;
+}
+
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights :is(.rolling-grid, .date-grid, .avg-fdr-grid) thead th button[data-sort] {
+  color: inherit !important;
+}
+
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights :is(.rolling-grid, .date-grid, .avg-fdr-grid) thead th:not(.current):hover,
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights :is(.rolling-grid, .date-grid, .avg-fdr-grid) thead th:not(.current) button[data-sort]:is(:hover, :focus-visible) {
+  background: #EFE9FC !important;
+  color: #5C38AB !important;
+  -webkit-text-fill-color: #5C38AB !important;
+}
+
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights :is(.rolling-grid, .date-grid, .avg-fdr-grid) thead th:not(.current):hover :is(button, small, span, b),
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights :is(.rolling-grid, .date-grid, .avg-fdr-grid) thead th:not(.current) button[data-sort]:is(:hover, :focus-visible) :is(small, span, b) {
+  color: #5C38AB !important;
+  -webkit-text-fill-color: #5C38AB !important;
+}
+
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights :is(.rolling-grid, .date-grid, .avg-fdr-grid) thead th button[data-sort][data-direction="asc"],
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights :is(.rolling-grid, .date-grid, .avg-fdr-grid) thead th button[data-sort][data-direction="desc"] {
+  color: #5C38AB !important;
+  font-weight: 800 !important;
+}
+
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights :is(.rolling-grid, .date-grid, .avg-fdr-grid) thead th.current button[data-sort][data-direction="asc"],
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights :is(.rolling-grid, .date-grid, .avg-fdr-grid) thead th.current button[data-sort][data-direction="desc"] {
+  color: #75FB94 !important;
+}
+
+/* Divider before AVG columns */
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights :is(.rolling-grid, .date-grid, .avg-fdr-grid) :is(th.summary-start, td.summary-start) {
+  box-shadow: inset 2px 0 0 #CBBCD9 !important;
+}
+
+/* 3. Club Cells, Metrics, Ranks & Blank Cells across All Three Views */
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights :is(.rolling-grid, .date-grid, .avg-fdr-grid) tbody th.team {
+  background: #FFFFFF !important;
+  color: #32043A !important;
+  border-color: #E4DCEB !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights :is(.rolling-grid, .date-grid, .avg-fdr-grid) tbody tr:nth-child(even) th.team {
+  background: #FAF8FC !important;
+}
+
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights :is(.rolling-grid, .date-grid, .avg-fdr-grid) tbody tr:hover th.team {
+  background: #EFE9FC !important;
+}
+
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights :is(.rolling-grid, .date-grid, .avg-fdr-grid) .rank {
+  color: #5C3D66 !important;
+}
+
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights :is(.rolling-grid, .date-grid, .avg-fdr-grid) :is(td.avg-plain, .number.metric-plain, .calendar-grid .cal-metric-val) {
+  background: #FFFFFF !important;
+  color: #32043A !important;
+  border: 1px solid #EDE7F3 !important;
+  font-variant-numeric: tabular-nums !important;
+}
+
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights :is(.rolling-grid, .date-grid, .avg-fdr-grid) tbody tr:nth-child(even) :is(td.avg-plain, .number.metric-plain, .calendar-grid .cal-metric-val) {
+  background: #FAF8FC !important;
+}
+
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights .avg-fdr-grid .avg-tier {
+  background: #FFFFFF !important;
+  color: #32043A !important;
+  border: 1px solid #EDE7F3 !important;
+}
+
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights .avg-fdr-grid tbody tr:nth-child(even) .avg-tier {
+  background: #FAF8FC !important;
+}
+
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights .avg-fdr-grid .avg-tier small {
+  color: #5C3D66 !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights :is(.rolling-grid .blank, .date-grid .day.blank, .calendar-grid .day.blank, .vxBoardBlank) {
+  background: #F5F1FA !important;
+  color: #5C3D66 !important;
+  border: 1px solid #E4DCEB !important;
+}
+
+/* Status / Loading Notice */
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights :is(.vxDashNotice, .empty, .vxInsightEmpty) {
+  background: #FAF9FA !important;
+  color: #32043A !important;
+  border-color: #E4DCEB !important;
+  font-weight: 600 !important;
+}
+
+/* 4. Insight Sub-Cards inside #fixtureinsights (when present) */
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights .vxInsightCards .hp.vxInsightCard {
+  background: #FFFFFF !important;
+  border: 1px solid #E4DCEB !important;
+  box-shadow: 0 2px 10px rgba(50, 4, 58, 0.06) !important;
+  color: #32043A !important;
+}
+
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights :is(.vxInsightHead, .vxInsightCards .hpHead) {
+  background: #5C38AB !important;
+  border-bottom: 1px solid #4A2B8F !important;
+  box-shadow: none !important;
+  color: #FFFFFF !important;
+}
+
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights .vxInsightCards h3 {
+  color: #FFFFFF !important;
+  -webkit-text-fill-color: #FFFFFF !important;
+  font-weight: 800 !important;
+}
+
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights .vxInsightHead .vxClock small {
+  color: #EDE8FA !important;
+}
+
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights .vxInsightHead .vxClock b {
+  color: #75FB94 !important;
+  -webkit-text-fill-color: #75FB94 !important;
+}
+
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights .vxInsightHead .vxInsightTabs button:not([aria-pressed="true"]) {
+  background: rgba(50, 4, 58, 0.28) !important;
+  border-color: rgba(255, 255, 255, 0.24) !important;
+  color: #FFFFFF !important;
+}
+
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights :is(.vxInsightTabs button[aria-pressed="true"], .vxInsightHead .vxInsightTabs button[aria-pressed="true"]) {
+  background: #FFFFFF !important;
+  border-color: #FFFFFF !important;
+  color: #32043A !important;
+}
+
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights .vxMetricCarousel .vxInsightMetricTabs button:not([aria-pressed="true"]) {
+  background: #F5F1FA !important;
+  border-color: #E4DCEB !important;
+  color: #32043A !important;
+}
+
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights .vxMetricCarousel .vxInsightMetricTabs button:not([aria-pressed="true"]):hover {
+  background: #EFE9FC !important;
+  border-color: #8B42F6 !important;
+  color: #5C38AB !important;
+}
+
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights .vxInsightStatTable thead th {
+  background: #F5F1FA !important;
+  color: #4A2757 !important;
+  border-color: #E4DCEB !important;
+}
+
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights .vxInsightStatTable tbody tr:nth-child(even) {
+  background: #FAF8FC !important;
+}
+
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights :is(.vxInsightStatTable tbody tr:hover, .vxInsightRanked li:hover) {
+  background: #EFE9FC !important;
+}
+
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights :is(.vxInsightIdentity b, .vxInsightValue b, .vxInsightLink) {
+  color: #32043A !important;
+}
+
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights :is(.vxInsightIdentity span, .vxInsightRank, .vxInsightValue span) {
+  color: #5C3D66 !important;
+}
+
+html[data-theme="light"] #fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights#fixtureinsights .vxInsightCards .vxPager button:hover {
+  background: #5C38AB !important;
+  border-color: #5C38AB !important;
+  color: #FFFFFF !important;
+}
+
+/* Community Strip, Focus Ring & Share Dialog while Fixtures is active */
+html[data-theme="light"] body:has(#fixtureinsights.active) #vxCommunityStrip {
+  background: #FFFFFF !important;
+  border-color: #E4DCEB !important;
+  color: #32043A !important;
+}
+
+html[data-theme="light"] #fixtureinsights :is(button, a, input, select):focus-visible {
+  outline: 2px solid #8B42F6 !important;
+  outline-offset: 2px !important;
+}
+
+html[data-theme="light"] body:has(#fixtureinsights.active) #vxShareDialog {
+  font-family: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif !important;
+  background: #FAF9FA !important;
+  color: #32043A !important;
+  border-color: #CBBCD9 !important;
+}
+
+html[data-theme="light"] body:has(#fixtureinsights.active) #vxShareDialog .vxShareHead {
+  background: linear-gradient(90deg, #8449F6 0%, #608CF7 56%, #6AE5AE 100%) !important;
+  color: #FFFFFF !important;
+  border-bottom: 2px solid #5C38AB !important;
+}
+
+html[data-theme="light"] body:has(#fixtureinsights.active) #vxShareDialog .vxSharePrimary {
+  background: #8B42F6 !important;
+  border-color: #7931E5 !important;
+  color: #FFFFFF !important;
+}

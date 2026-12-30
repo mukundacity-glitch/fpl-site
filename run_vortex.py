@@ -75,6 +75,7 @@ _STATIC_FILES = {
     "/fix-bb-optimize.css": (UI_DIR / "fix-bb-optimize.css", "text/css; charset=utf-8", "no-cache"),
     "/fix-100-share.css": (UI_DIR / "fix-100-share.css", "text/css; charset=utf-8", "no-cache"),
     "/home-pl-light.css": (UI_DIR / "home-pl-light.css", "text/css; charset=utf-8", "no-cache"),
+    "/fixtures-pl-light.css": (UI_DIR / "fixtures-pl-light.css", "text/css; charset=utf-8", "no-cache"),
     "/enhancements.js": (UI_DIR / "enhancements.js", "application/javascript; charset=utf-8", "no-cache"),
     "/optimize_tab.js": (UI_DIR / "optimize_tab.js", "application/javascript; charset=utf-8", "no-cache"),
     "/test-bb-rank.js": (UI_DIR / "test-bb-rank.js", "application/javascript; charset=utf-8", "no-cache"),
@@ -158,6 +159,8 @@ _HEAD_INJECT = (
     + f'<script>window.VX_MINILEAGUE_FIX_BB={"true" if getattr(vortex_web, "MINILEAGUE_FIX_BB_ENABLED", False) else "false"};</script>'
     + ('<link rel="stylesheet" href="/home-pl-light.css?v=1">' if getattr(vortex_web, "HOME_PL_LIGHT_ENABLED", False) else '')
     + f'<script>window.VX_HOME_PL_LIGHT={"true" if getattr(vortex_web, "HOME_PL_LIGHT_ENABLED", False) else "false"};</script>'
+    + ('<link rel="stylesheet" href="/fixtures-pl-light.css?v=1">' if getattr(vortex_web, "FIXTURES_PL_LIGHT_ENABLED", False) else '')
+    + f'<script>window.VX_FIXTURES_PL_LIGHT={"true" if getattr(vortex_web, "FIXTURES_PL_LIGHT_ENABLED", False) else "false"};</script>'
     + '<script src="/enhancements.js?v=42" defer></script>'
     '<script src="/optimize_tab.js?v=13" defer></script>'
     + ('<script src="/test-bb-rank.js?v=3" defer></script>' if getattr(vortex_web, "UI_TEST_BB_ENABLED", False) else '')
