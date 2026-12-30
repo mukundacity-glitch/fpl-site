@@ -1599,49 +1599,361 @@ html[data-theme="light"] #mpResetDialog#mpResetDialog#mpResetDialog .mp-reset-ok
   }
 }
 
-/* Item 8: Insights full-width & full-height layout (Stats + Prediction) */
-#players.page.active {
-  width: 100% !important;
-  max-width: none !important;
-  min-height: calc(100dvh - 76px) !important;
-  box-sizing: border-box !important;
-}
+/* ==========================================================================
+   TURN 3: UNIFIED FULL-FIT DESKTOP LAYOUT (MATCHING #prices),
+   INSIGHTS FULL-FIT + NO INNER SCROLLBAR, & UNCROPPED PLAYER HEADSHOTS
+   ========================================================================== */
 
-#players #vxInsightsStatsPanel.vx-ins-panel,
-#players #vxForecastPanel {
-  width: 100% !important;
-  max-width: none !important;
-  min-height: calc(100dvh - 96px) !important;
-  display: flex !important;
-  flex-direction: column !important;
-  box-sizing: border-box !important;
-}
-
-#players #vxInsightsStatsPanel .vx-ins-scroll,
-#players #vxForecastPanel .vx-fc-scroll {
-  width: 100% !important;
-  max-width: none !important;
-  max-height: none !important;
-  flex: 1 1 auto !important;
-  overflow-x: auto !important;
-  overflow-y: auto !important;
-}
-
-#players #vxInsightsStatsPanel .vx-ins-table,
-#players #vxForecastPanel .vx-fc-table {
-  width: 100% !important;
-  min-width: 100% !important;
-}
-
+/* Keep GW range dropdown styling from Item 8 */
 #players .vx-gw-range-sel {
   min-width: 122px !important;
   font-weight: 700 !important;
 }
 
-#players #vxInsightsStatsPanel .vx-ins-bottom,
-#players #vxForecastPanel .vx-fc-footer {
-  flex: 0 0 auto !important;
-  width: 100% !important;
-  box-sizing: border-box !important;
+/* 1. Unified Desktop Shell, Heading & Page Dimensions (matching #prices) */
+@media (min-width: 1024px) {
+  html:has(.page.active),
+  body:has(.page.active) {
+    height: auto !important;
+    min-height: 100dvh !important;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+  }
+
+  html body:has(.page.active) {
+    padding-bottom: 14px !important;
+  }
+
+  /* Match #prices .shell width, padding, margin, and gap on EVERY page */
+  html body:has(.page.active) main.shell,
+  html body:has(#pitch#pitch.active) main.shell,
+  html body:has(#fixtureinsights#fixtureinsights.active) main.shell,
+  html body:has(#manualplan#manualplan.active) main.shell,
+  html body:has(#planner#planner.active) main.shell,
+  html body:has(#players#players.active) main.shell,
+  html body:has(#rivals#rivals.active) main.shell,
+  html body:has(#minileague#minileague#minileague.active) main.shell,
+  html body:has(#minileague#minileague#minileague.active .ml-ws.is-mlxy) main.shell,
+  html body:has(#minileague#minileague#minileague.active .ml-ws.is-mlac) main.shell,
+  html body:has(#minileague#minileague#minileague.active .ml-ws.is-mlat) main.shell,
+  html body:has(#minileague#minileague#minileague.active .ml-landing) main.shell,
+  html body:has(#ownership#ownership.active) main.shell,
+  html body:has(#press#press.active) main.shell,
+  html body:has(#prices#prices.active) main.shell,
+  html body:has(#injuries#injuries.active) main.shell,
+  html body:has(#solver#solver.active) main.shell,
+  html body:has(#chips#chips.active) main.shell,
+  html body:has(#insights#insights.active) main.shell,
+  html body:has(#settings#settings.active) main.shell {
+    display: flex !important;
+    flex-direction: column !important;
+    max-width: none !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 4px 10px 8px !important;
+    box-sizing: border-box !important;
+  }
+
+  /* Match #prices header.top heading width, height, margin, and horizontal inset on EVERY page */
+  html body:has(.page.active) header.top,
+  html body:has(#pitch#pitch.active) header.top,
+  html body:has(#fixtureinsights#fixtureinsights.active) header.top,
+  html body:has(#manualplan#manualplan.active) header.top,
+  html body:has(#planner#planner.active) header.top,
+  html body:has(#players#players.active) header.top,
+  html body:has(#rivals#rivals.active) header.top,
+  html body:has(#minileague#minileague#minileague.active) header.top,
+  html body:has(#minileague#minileague#minileague.active .ml-ws.is-mlxy) header.top,
+  html body:has(#ownership#ownership.active) header.top,
+  html body:has(#press#press.active) header.top,
+  html body:has(#prices#prices.active) header.top,
+  html body:has(#injuries#injuries.active) header.top,
+  html body:has(#solver#solver.active) header.top,
+  html body:has(#chips#chips.active) header.top,
+  html body:has(#insights#insights.active) header.top,
+  html body:has(#settings#settings.active) header.top {
+    width: 100% !important;
+    max-width: none !important;
+    height: 56px !important;
+    min-height: 56px !important;
+    max-height: 56px !important;
+    margin: 0 0 4px 0 !important;
+    padding: 0 12px !important;
+    flex: 0 0 auto !important;
+    box-sizing: border-box !important;
+  }
+
+  /* Match #prices .page.active height & full width on EVERY page */
+  #pitch#pitch.page.active,
+  #fixtureinsights#fixtureinsights.page.active,
+  #manualplan#manualplan.page.active,
+  #planner#planner.page.active,
+  #players#players.page.active,
+  #rivals#rivals.page.active,
+  #minileague#minileague.page.active,
+  #ownership#ownership.page.active,
+  #press#press.page.active,
+  #prices#prices.page.active,
+  #injuries#injuries.page.active,
+  #solver#solver.page.active,
+  #chips#chips.page.active,
+  #insights#insights.page.active,
+  #settings#settings.page.active {
+    display: flex !important;
+    flex-direction: column !important;
+    width: 100% !important;
+    max-width: none !important;
+    min-height: calc(100dvh - 64px) !important;
+    height: auto !important;
+    max-height: none !important;
+    margin: 0 0 12px 0 !important;
+    padding-inline: 0 !important;
+    box-sizing: border-box !important;
+    overflow: visible !important;
+  }
+
+  /* Let primary inner containers & tables on all pages expand edge-to-edge cleanly */
+  #ownership.page.active > *,
+  #injuries.page.active > *,
+  #press.page.active > *,
+  #rivals.page.active > *,
+  #minileague.page.active > *,
+  #solver.page.active > *,
+  #chips.page.active > *,
+  #insights.page.active > *,
+  #settings.page.active > *,
+  #fixtureinsights.page.active > *,
+  #manualplan.page.active .mp-shell,
+  #planner.page.active > *,
+  #pitch.page.active > * {
+    width: 100% !important;
+    max-width: none !important;
+    box-sizing: border-box !important;
+  }
+
+  #ownership.page.active table.vx-compact-tbl,
+  #injuries.page.active table.vx-compact-tbl,
+  #press.page.active table.vx-compact-tbl,
+  #rivals.page.active .rv-table,
+  #minileague.page.active .ml-table {
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+
+  #ownership.page.active .vx-card,
+  #injuries.page.active .vx-card,
+  #press.page.active .vx-card,
+  #press.page.active .vx-press-grid {
+    width: 100% !important;
+    max-width: none !important;
+    box-sizing: border-box !important;
+  }
+
+  /* 2. Insights (#players) Stats & Prediction: full width, zero right/bottom dead space, NO inner sliding bars */
+  #players#players#players.page.active {
+    flex: 1 0 auto !important;
+    width: 100% !important;
+    max-width: none !important;
+    height: auto !important;
+    min-height: calc(100dvh - 64px) !important;
+    max-height: none !important;
+    overflow: visible !important;
+    margin: 0 0 12px 0 !important;
+    padding: 0 !important;
+  }
+
+  #players#players#players.page.active > #vxInsightsStatsPanel.vx-ins-panel:not([hidden]),
+  #players#players#players.page.active > #vxForecastPanel:not([hidden]) {
+    display: flex !important;
+    flex-direction: column !important;
+    flex: 1 0 auto !important;
+    width: 100% !important;
+    max-width: none !important;
+    height: auto !important;
+    min-height: calc(100dvh - 72px) !important;
+    max-height: none !important;
+    margin: 0 !important;
+    overflow: visible !important;
+    box-sizing: border-box !important;
+  }
+
+  /* Remove inner vertical & horizontal scrollbars on desktop; use clip so overflow never creates a scrollbar */
+  #players#players#players.page.active .vx-ins-scroll,
+  #players#players#players.page.active #vxForecastPanel .vx-fc-scroll,
+  #players#players#players.page.active .vx-scroll {
+    width: 100% !important;
+    max-width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    flex: 1 0 auto !important;
+    overflow-x: clip !important;
+    overflow-y: visible !important;
+    box-sizing: border-box !important;
+  }
+
+  #players#players#players.page.active .vx-ins-bottom,
+  #players#players#players.page.active #vxForecastPanel .vx-fc-footer {
+    flex: 0 0 auto !important;
+    width: 100% !important;
+    margin-top: auto !important;
+    box-sizing: border-box !important;
+  }
+
+  /* Fit ALL Insights Stats columns neatly edge-to-edge on desktop without clipping or scrollbar */
+  #players#players#players.page.active .vx-ins-table {
+    width: 100% !important;
+    min-width: 100% !important;
+    max-width: 100% !important;
+    table-layout: auto !important;
+    font-size: 11px !important;
+  }
+
+  #players#players#players.page.active .vx-ins-table thead th {
+    padding: 3px 3px !important;
+    font-size: 10px !important;
+    letter-spacing: 0.01em !important;
+  }
+
+  #players#players#players.page.active .vx-ins-table tbody td {
+    padding: 2px 3px !important;
+    font-size: 11px !important;
+  }
+
+  #players#players#players.page.active .vx-ins-table th.vx-ins-namecol,
+  #players#players#players.page.active .vx-ins-table td.vx-ins-namecol {
+    min-width: 132px !important;
+    width: 146px !important;
+    max-width: 160px !important;
+    padding: 2px 5px !important;
+  }
+
+  #players#players#players.page.active .vx-ins-table .vx-ins-person {
+    gap: 5px !important;
+  }
+
+  #players#players#players.page.active .vx-ins-table tbody td.vx-ins-fxcol {
+    padding: 2px 2px !important;
+  }
+
+  #players#players#players.page.active .vx-ins-table .vx-fixtures {
+    gap: 2px !important;
+  }
+
+  #players#players#players.page.active .vx-ins-table .vx-fixtures .matrixCell {
+    min-width: 24px !important;
+    max-width: 34px !important;
+    min-height: 22px !important;
+    padding: 1px 2px !important;
+    font-size: 7.5px !important;
+    line-height: 1.05 !important;
+  }
+
+  /* Fit ALL Insights Prediction (11 GWs + AVG xPts) columns neatly edge-to-edge without scrollbar */
+  #players#players#players.page.active #vxForecastPanel .vx-fc-table {
+    width: 100% !important;
+    min-width: 100% !important;
+    max-width: 100% !important;
+    table-layout: auto !important;
+    font-size: 11px !important;
+  }
+
+  #players#players#players.page.active #vxForecastPanel .vx-fc-table thead th {
+    padding: 4px 2px !important;
+    font-size: 10.5px !important;
+  }
+
+  #players#players#players.page.active #vxForecastPanel .vx-fc-table thead th:first-child,
+  #players#players#players.page.active #vxForecastPanel .vx-fc-table tbody td:first-child {
+    min-width: 142px !important;
+    width: 158px !important;
+    max-width: 176px !important;
+    padding-left: 6px !important;
+    padding-right: 4px !important;
+  }
+
+  #players#players#players.page.active #vxForecastPanel .vx-fc-table tbody td {
+    padding: 2px 2px !important;
+  }
+
+  #players#players#players.page.active #vxForecastPanel .vx-fc-sortbtn {
+    padding: 2px 2px !important;
+    gap: 2px !important;
+    font-size: 10.5px !important;
+  }
+
+  #players#players#players.page.active #vxForecastPanel .vx-fc-player {
+    gap: 5px !important;
+    max-width: 100% !important;
+  }
+
+  #players#players#players.page.active #vxForecastPanel .vx-fc-pname {
+    font-size: 11.5px !important;
+  }
+
+  #players#players#players.page.active #vxForecastPanel .vx-fc-fxpill {
+    min-width: 36px !important;
+    height: 17px !important;
+    padding: 0 3px !important;
+    font-size: 8.5px !important;
+    letter-spacing: 0 !important;
+  }
+
+  #players#players#players.page.active #vxForecastPanel .vx-fc-xp {
+    font-size: 11.5px !important;
+  }
+
+  #players#players#players.page.active #vxForecastPanel .vx-fc-tot {
+    font-size: 11.5px !important;
+  }
+
+  /* Ensure Price rows give clean headroom for uncropped player headshots */
+  #prices#prices#prices#prices .vx-fc-tbl tbody tr,
+  #prices#prices#prices#prices .vx-fc-tbl tbody td {
+    min-height: clamp(32px, calc((100dvh - 314px) / 16), 54px) !important;
+  }
 }
 
+/* Keep Insights tables horizontally scrollable on mobile/tablet only */
+@media (max-width: 1023px) {
+  #players #vxInsightsStatsPanel .vx-ins-scroll,
+  #players #vxForecastPanel .vx-fc-scroll {
+    width: 100% !important;
+    overflow-x: auto !important;
+    overflow-y: auto !important;
+  }
+}
+
+/* 3. Uncropped Player Headshots on Insights (Stats & Prediction), Ownership, Price, Injury, Press */
+#players#players .vx-photo,
+#players#players #vxForecastPanel .vx-fc-photo,
+#vxForecastPanel#vxForecastPanel .vx-fc-photo {
+  width: 30px !important;
+  height: 34px !important;
+  object-fit: contain !important;
+  object-position: center bottom !important;
+  padding-top: 2px !important;
+  box-sizing: border-box !important;
+  border-radius: 5px !important;
+  flex: none !important;
+}
+
+#ownership#ownership .vx-cell-player .vx-mini-pic,
+#ownership#ownership img.vx-mini-pic,
+#injuries#injuries .vx-cell-player .vx-mini-pic,
+#injuries#injuries img.vx-mini-pic,
+#press#press .vx-cell-player .vx-mini-pic,
+#press#press img.vx-mini-pic,
+#press#press .dbRow img.photo,
+#prices#prices .vx-cell-player .vx-mini-pic,
+#prices#prices img.vx-mini-pic,
+#prices#prices .vx-fc-pic {
+  width: 28px !important;
+  height: 31px !important;
+  object-fit: contain !important;
+  object-position: center bottom !important;
+  padding-top: 1px !important;
+  box-sizing: border-box !important;
+  border-radius: 4px !important;
+  flex: none !important;
+}
