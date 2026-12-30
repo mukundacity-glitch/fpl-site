@@ -65,6 +65,7 @@ _STATIC_FILES = {
     "/minileague-fix-ac.css": (UI_DIR / "minileague-fix-ac.css", "text/css; charset=utf-8", "no-cache"),
     "/minileague-fix-at.css": (UI_DIR / "minileague-fix-at.css", "text/css; charset=utf-8", "no-cache"),
     "/minileague-fix-xy.css": (UI_DIR / "minileague-fix-xy.css", "text/css; charset=utf-8", "no-cache"),
+    "/minileague-fix-bb.css": (UI_DIR / "minileague-fix-bb.css", "text/css; charset=utf-8", "no-cache"),
     "/ui-zz.css": (UI_DIR / "ui-zz.css", "text/css; charset=utf-8", "no-cache"),
     "/a1-light.css": (UI_DIR / "a1-light.css", "text/css; charset=utf-8", "no-cache"),
     "/a2-light-fixes.css": (UI_DIR / "a2-light-fixes.css", "text/css; charset=utf-8", "no-cache"),
@@ -152,6 +153,8 @@ _HEAD_INJECT = (
     + f'<script>window.VX_UI_GG2={"true" if getattr(vortex_web, "UI_GG2_ENABLED", True) else "false"};</script>'
     + ('<link rel="stylesheet" href="/fix-100-share.css?v=4">' if getattr(vortex_web, "UI_FIX_100_ENABLED", False) else '')
     + f'<script>window.VX_UI_FIX_100={"true" if getattr(vortex_web, "UI_FIX_100_ENABLED", False) else "false"};</script>'
+    + ('<link rel="stylesheet" href="/minileague-fix-bb.css?v=1">' if getattr(vortex_web, "MINILEAGUE_FIX_BB_ENABLED", False) else '')
+    + f'<script>window.VX_MINILEAGUE_FIX_BB={"true" if getattr(vortex_web, "MINILEAGUE_FIX_BB_ENABLED", False) else "false"};</script>'
     + '<script src="/enhancements.js?v=42" defer></script>'
     '<script src="/optimize_tab.js?v=13" defer></script>'
     + ('<script src="/test-bb-rank.js?v=3" defer></script>' if getattr(vortex_web, "UI_TEST_BB_ENABLED", False) else '')

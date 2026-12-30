@@ -83,6 +83,9 @@ MINILEAGUE_FIX_AT_ENABLED = True
 # Fast-revert toggle for Mini-Leagues tab "XY" (ui_upgrade/minileague-fix-xy.css — Mini-Leagues only).
 # Set to False ("revert XY" / "xr") to revert XY instantly without touching AT or any other tab.
 MINILEAGUE_FIX_XY_ENABLED = True
+# Fast-revert toggle for Mini-Leagues desktop/web view fix (ui_upgrade/minileague-fix-bb.css — >= 1024px only).
+# Set to False ("revert bb") to revert Mini-Leagues desktop fix instantly without touching mobile or any other tab.
+MINILEAGUE_FIX_BB_ENABLED = True
 # Fast-revert toggle for "TASK ZZ" (ui_upgrade/ui-zz.css — remove 5 unused Analytics & Tools tabs + heading parity).
 # Set to False ("revert ZZ") to revert ZZ instantly without touching XY or any other tab.
 UI_ZZ_ENABLED = True
