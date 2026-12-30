@@ -18,6 +18,9 @@ permissions:
 concurrency:
   group: vortex-data-main
   cancel-in-progress: false
+env:
+  FPL_DATA_READ_TOKEN: ${{ secrets.FPL_DATA_READ_TOKEN || github.token }}
+
 jobs:
   refresh:
     if: github.ref == 'refs/heads/main'
@@ -45,6 +48,7 @@ jobs:
         continue-on-error: true
         with:
           repository: mukundacity-glitch/MY-FPL-DATA
+          token: ${{ secrets.FPL_DATA_READ_TOKEN || github.token }}
           ref: main
           path: forecast-source
           sparse-checkout: forecast_archive/selected
