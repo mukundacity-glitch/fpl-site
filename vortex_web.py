@@ -112,7 +112,7 @@ UI_FIX_BB_ENABLED = True
 UI_GG2_ENABLED = True
 # Fast-revert toggle for "FIX 100" (ui_upgrade/fix-100-share.css + gated hooks in graphic_share.py — Home & Plan share + Home mobile order only).
 # Set to False ("REVERT 100") to revert instantly back to exact prior condition.
-UI_FIX_100_ENABLED = True
+UI_FIX_100_ENABLED = False
 
 def _yt_feed_five(xml, cid):
     """Keep the five newest unique uploads from the configured channel."""
