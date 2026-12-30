@@ -1612,15 +1612,15 @@ html[data-theme="light"] #mpResetDialog#mpResetDialog#mpResetDialog .mp-reset-ok
 
 /* 1. Unified Desktop Shell, Heading & Page Dimensions (matching #prices) */
 @media (min-width: 1024px) {
-  html:has(.page.active),
-  body:has(.page.active) {
+  html:has(.page:not(#pitch).active),
+  body:has(.page:not(#pitch).active) {
     height: auto !important;
     min-height: 100dvh !important;
     overflow-x: hidden !important;
     overflow-y: auto !important;
   }
 
-  html body:has(.page.active) {
+  html body:has(.page:not(#pitch).active) {
     padding-bottom: 14px !important;
   }
 
@@ -1683,8 +1683,7 @@ html[data-theme="light"] #mpResetDialog#mpResetDialog#mpResetDialog .mp-reset-ok
     box-sizing: border-box !important;
   }
 
-  /* Match #prices .page.active height & full width on EVERY page */
-  #pitch#pitch.page.active,
+  /* Match #prices .page.active height & full width on all NON-HOME pages */
   #fixtureinsights#fixtureinsights.page.active,
   #manualplan#manualplan.page.active,
   #planner#planner.page.active,
@@ -1712,7 +1711,7 @@ html[data-theme="light"] #mpResetDialog#mpResetDialog#mpResetDialog .mp-reset-ok
     overflow: visible !important;
   }
 
-  /* Let primary inner containers & tables on all pages expand edge-to-edge cleanly */
+  /* Let primary inner containers & tables on all NON-HOME pages expand edge-to-edge cleanly */
   #ownership.page.active > *,
   #injuries.page.active > *,
   #press.page.active > *,
@@ -1724,8 +1723,7 @@ html[data-theme="light"] #mpResetDialog#mpResetDialog#mpResetDialog .mp-reset-ok
   #settings.page.active > *,
   #fixtureinsights.page.active > *,
   #manualplan.page.active .mp-shell,
-  #planner.page.active > *,
-  #pitch.page.active > * {
+  #planner.page.active > * {
     width: 100% !important;
     max-width: none !important;
     box-sizing: border-box !important;
@@ -1911,6 +1909,28 @@ html[data-theme="light"] #mpResetDialog#mpResetDialog#mpResetDialog .mp-reset-ok
   #prices#prices#prices#prices .vx-fc-tbl tbody tr,
   #prices#prices#prices#prices .vx-fc-tbl tbody td {
     min-height: clamp(32px, calc((100dvh - 314px) / 16), 54px) !important;
+  }
+}
+
+/* Home (#pitch): Keep the center soccer pitch view 100% untouched & locked at natural proportions.
+   Expand ONLY the first (left) and last (right) columns smoothly to fill full desktop width. */
+@media (min-width: 1280px) {
+  #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioShell {
+    width: 100% !important;
+    max-width: none !important;
+    grid-template-columns: minmax(252px, 0.92fr) clamp(390px, 33vw, 490px) minmax(320px, 1.18fr) !important;
+  }
+}
+
+@media (min-width: 1440px) {
+  #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioShell {
+    grid-template-columns: minmax(280px, 0.92fr) clamp(440px, 33vw, 520px) minmax(380px, 1.24fr) !important;
+  }
+}
+
+@media (min-width: 1760px) {
+  #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioShell {
+    grid-template-columns: minmax(320px, 0.92fr) clamp(490px, 31vw, 560px) minmax(448px, 1.28fr) !important;
   }
 }
 
