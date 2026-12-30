@@ -1,0 +1,644 @@
+/* ==========================================================================
+   FPL VORTEX — HOME TAB PREMIER LEAGUE LIGHT THEME (ISOLATED & INSTANT-REVERT)
+   Matches reference screenshot font (Plus Jakarta Sans / Premier Sans look)
+   and exact light palette:
+     Canvas:       #FAF9FA
+     Deep Plum:    #32043A (primary headings, labels, contrast pills)
+     Royal Purple: #5C38AB (subnav bar & active controls)
+     Violet CTA:   #8B42F6 (primary actions)
+     Header Grad:  #8449F6 -> #608CF7 -> #6AE5AE
+     Sky Card:     #5EC0F9 / #60C6FA (tints #E6F5FE / #8FD4FC)
+     Mint Banner:  #71F2D2 -> #75FA9A (highlights #75FB94 / #047857)
+   Scope: ONLY Light Mode on Home (#pitch and shell chrome while #pitch.active).
+   Zero changes to Dark Mode, other tabs, pitch grass, portraits, or FDR scale.
+   ========================================================================== */
+
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch {
+  --hm-font: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --hf1-font: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --vx-font: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+
+  --hm-bg: #FAF9FA;
+  --hm-surface: #FFFFFF;
+  --hm-raised: #F5F1FA;
+  --hm-border: #E4DCEB;
+  --hm-border-strong: #CBBCD9;
+  --hm-text: #32043A;
+  --hm-muted: #5C3D66;
+  --hm-accent: #047857;
+  --hm-accent-ink: #FFFFFF;
+  --hm-accent-soft: #E6FDF3;
+  --hm-cyan: #5C38AB;
+  --hm-cyan-soft: #EFE9FC;
+  --hm-warning: #B45309;
+  --hm-danger: #C8102E;
+  --hm-danger-soft: #FFF0F3;
+  --hm-band-bg: #5C38AB;
+  --hm-band-fg: #FFFFFF;
+  --hm-band-muted: #EDE8FA;
+  --hm-band-accent: #75FB94;
+  --hm-band-border: rgba(92, 56, 171, 0.24);
+  --hm-tint-sky: #E6F5FE;
+  --hm-tint-sky-bd: #8FD4FC;
+  --hm-tint-mint: #E6FDF3;
+  --hm-tint-mint-bd: #76ECC0;
+  --hm-tint-rose: #FFF0F3;
+  --hm-row-alt: #FAF8FC;
+  --hm-row-hover: #F3EFFA;
+  --hm-shadow: 0 2px 10px rgba(50, 4, 58, 0.06);
+  --hm-shadow-sm: 0 1px 3px rgba(50, 4, 58, 0.06);
+
+  --hf1-bg: #FAF9FA;
+  --hf1-surface: #FFFFFF;
+  --hf1-surface-raised: #F5F1FA;
+  --hf1-tint-info: #E6F5FE;
+  --hf1-tint-info-bd: #8FD4FC;
+  --hf1-tint-good: #E6FDF3;
+  --hf1-tint-good-bd: #76ECC0;
+  --hf1-tint-bad: #FFF0F3;
+  --hf1-tint-bad-bd: #FCA5B5;
+  --hf1-header-strip: #5C38AB;
+  --hf1-header-strip-hover: #4E2C98;
+  --hf1-header-strip-fg: #FFFFFF;
+  --hf1-header-strip-muted: #EDE8FA;
+  --hf1-header-strip-accent: #75FB94;
+  --hf1-border: #E4DCEB;
+  --hf1-border-strong: #CBBCD9;
+  --hf1-text: #32043A;
+  --hf1-text-muted: #5C3D66;
+  --hf1-accent: #047857;
+  --hf1-accent-ink: #FFFFFF;
+  --hf1-accent-secondary: #5C38AB;
+  --hf1-accent-secondary-ink: #FFFFFF;
+  --hf1-warning: #B45309;
+  --hf1-warning-ink: #FFFFFF;
+  --hf1-danger: #C8102E;
+  --hf1-danger-ink: #FFFFFF;
+  --hf1-row-alt: #FAF8FC;
+  --hf1-row-hover: #F3EFFA;
+  --hf1-card-shadow: 0 2px 10px rgba(50, 4, 58, 0.06);
+  --hf1-control-shadow: 0 1px 2px rgba(50, 4, 58, 0.06);
+
+  font-family: var(--hm-font) !important;
+  color: #32043A !important;
+}
+
+/* Force exact font inheritance across all Home controls & headings in Light Mode */
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch,
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch *:not(svg):not(path):not(circle):not(rect):not(line):not(polyline):not(polygon),
+html[data-theme="light"] body:has(#pitch.active),
+html[data-theme="light"] body:has(#pitch.active) header.top,
+html[data-theme="light"] body:has(#pitch.active) header.top *:not(svg):not(path):not(circle),
+html[data-theme="light"] body:has(#pitch.active) #vxSidebar,
+html[data-theme="light"] body:has(#pitch.active) #vxSidebar *:not(svg):not(path),
+html[data-theme="light"] body:has(#pitch.active) .footer #tabsBottom *:not(svg):not(path) {
+  font-family: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif !important;
+}
+
+/* Light Page Canvas (#FAF9FA) ONLY while Home is active */
+html[data-theme="light"] body:has(#pitch.active),
+html[data-theme="light"] body:has(#pitch.active) .shell,
+html[data-theme="light"] body:has(#pitch.active) main {
+  background: #FAF9FA !important;
+  color: #32043A !important;
+}
+
+/* Top Bar: PL Violet -> Sky -> Mint gradient + #5C38AB subnav accent line */
+html[data-theme="light"] body:has(#pitch.active) header.top {
+  background: linear-gradient(90deg, #8449F6 0%, #608CF7 56%, #6AE5AE 100%) !important;
+  border-bottom: 3px solid #5C38AB !important;
+  box-shadow: 0 3px 14px rgba(50, 4, 58, 0.14) !important;
+  color: #FFFFFF !important;
+}
+
+html[data-theme="light"] body:has(#pitch.active) header.top .vxBrand .vxBrandLockup {
+  background: #32043A !important;
+  border-radius: 8px !important;
+  box-shadow: 0 2px 8px rgba(50, 4, 58, 0.24) !important;
+}
+
+html[data-theme="light"] body:has(#pitch.active) header.top .vxBrandTagline,
+html[data-theme="light"] body:has(#pitch.active) header.top .brandText small {
+  color: rgba(255, 255, 255, 0.92) !important;
+}
+
+html[data-theme="light"] body:has(#pitch.active) header.top :is(#vxWorkspaceTitle, #vxTopFdrTitle):not([hidden]) {
+  color: #FFFFFF !important;
+  -webkit-text-fill-color: #FFFFFF !important;
+  font-weight: 800 !important;
+  letter-spacing: -0.02em !important;
+  text-shadow: 0 1px 2px rgba(50, 4, 58, 0.22) !important;
+}
+
+html[data-theme="light"] body:has(#pitch.active) header.top :is(.themeSw, #themeToggle, #installBtn, #vxTopShareBtn) {
+  background: #FFFFFF !important;
+  border: 1px solid rgba(50, 4, 58, 0.18) !important;
+  color: #32043A !important;
+  box-shadow: 0 1px 4px rgba(50, 4, 58, 0.12) !important;
+}
+
+html[data-theme="light"] body:has(#pitch.active) header.top .themeSw button {
+  color: #32043A !important;
+}
+
+html[data-theme="light"] body:has(#pitch.active) header.top :is(#themeToggle, #installBtn, #vxTopShareBtn):hover {
+  background: #32043A !important;
+  border-color: #32043A !important;
+  color: #FFFFFF !important;
+}
+
+/* Left Sidebar & Mobile Dock ONLY while Home is active */
+html[data-theme="light"] body:has(#pitch.active) #vxSidebar {
+  background: #FFFFFF !important;
+  border-right: 1px solid #E4DCEB !important;
+  color: #32043A !important;
+  box-shadow: 2px 0 12px rgba(50, 4, 58, 0.04) !important;
+}
+
+html[data-theme="light"] body:has(#pitch.active) #vxSidebar .vx-sb-brand {
+  background: #32043A !important;
+  border-radius: 8px !important;
+}
+
+html[data-theme="light"] body:has(#pitch.active) .vx-sidebar .vx-sb-item,
+html[data-theme="light"] body:has(#pitch.active) .footer #tabsBottom .tab,
+html[data-theme="light"] body:has(#pitch.active) .footer #tabsBottom #moreBtn {
+  color: #5C3D66 !important;
+}
+
+html[data-theme="light"] body:has(#pitch.active) .vx-sidebar .vx-sb-item:hover {
+  background: #F3EFFA !important;
+  color: #32043A !important;
+  border-color: #E4DCEB !important;
+}
+
+html[data-theme="light"] body:has(#pitch.active) .vx-sidebar .vx-sb-item.is-active,
+html[data-theme="light"] body:has(#pitch.active) .footer #tabsBottom .tab.active,
+html[data-theme="light"] body:has(#pitch.active) .footer #tabsBottom .tab[data-tab="pitch"].active {
+  background: #5C38AB !important;
+  border-color: #5C38AB !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 2px 8px rgba(92, 56, 171, 0.25) !important;
+}
+
+html[data-theme="light"] body:has(#pitch.active) .vx-sidebar .vx-sb-item.is-active::before {
+  background: #75FB94 !important;
+}
+
+html[data-theme="light"] body:has(#pitch.active) .vx-sidebar .vx-sb-item.is-active .vx-sb-item-icon {
+  color: #75FB94 !important;
+}
+
+html[data-theme="light"] body:has(#pitch.active) .vx-sb-collapse {
+  background: #F5F1FA !important;
+  border-color: #CBBCD9 !important;
+  color: #32043A !important;
+}
+
+/* Home Cards Chrome */
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch :is(
+  .vxStudioLeft > .vxHomeTop,
+  .vxSpotlightCard,
+  .homeSquad,
+  .vxRightPanel,
+  .vxStudioDeadlineBar,
+  .vxHomeGrid > section,
+  .homeVideoPanel
+) {
+  background: #FFFFFF !important;
+  border: 1px solid #E4DCEB !important;
+  box-shadow: 0 2px 10px rgba(50, 4, 58, 0.06) !important;
+  color: #32043A !important;
+}
+
+/* 1. MY TEAM · GW Header Band -> PL Hero Gradient (#8448F5 -> #5D95F7 -> #5ECCDC) + #75FB94 accent */
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .vxHomeHeadline {
+  background: linear-gradient(95deg, #8448F5 0%, #5D95F7 68%, #5ECCDC 100%) !important;
+  border-bottom: 1px solid rgba(50, 4, 58, 0.14) !important;
+  box-shadow: none !important;
+}
+
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .vxHomeHeadline small {
+  color: #75FB94 !important;
+  -webkit-text-fill-color: #75FB94 !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.06em !important;
+}
+
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch #vxDashGw {
+  color: #FFFFFF !important;
+  -webkit-text-fill-color: #FFFFFF !important;
+  font-weight: 800 !important;
+}
+
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .vxDashNav button,
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .vxDashNav .vx-sym-btn {
+  background: rgba(255, 255, 255, 0.92) !important;
+  border: 1px solid rgba(50, 4, 58, 0.18) !important;
+  color: #32043A !important;
+}
+
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .vxDashNav button:hover:not(:disabled),
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .vxDashNav .vx-sym-btn:hover:not(:disabled) {
+  background: #32043A !important;
+  border-color: #32043A !important;
+  color: #75FB94 !important;
+}
+
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .vxHomeActions .vxPitchShare {
+  background: #F5F1FA !important;
+  border-color: #CBBCD9 !important;
+  color: #32043A !important;
+}
+
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .vxHomeActions .vxPitchShare:hover {
+  background: #5C38AB !important;
+  border-color: #5C38AB !important;
+  color: #FFFFFF !important;
+}
+
+/* KPI Tiles & Chips */
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .scorebar .miniK {
+  background: #F5F1FA !important;
+  border-color: #E4DCEB !important;
+}
+
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .scorebar .miniK:nth-child(1),
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .scorebar .miniK:nth-child(1)[data-rank-trend="down"] {
+  background: linear-gradient(135deg, #E8F6FE 0%, #D9F0FD 100%) !important;
+  border-color: #8FD4FC !important;
+}
+
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .scorebar .miniK:nth-child(1) b,
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .scorebar .miniK:nth-child(1)[data-rank-trend="down"] b {
+  color: #0369A1 !important;
+  -webkit-text-fill-color: #0369A1 !important;
+  font-weight: 800 !important;
+}
+
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .scorebar .miniK:nth-child(1)[data-rank-trend="up"],
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .scorebar .miniK:nth-child(2) {
+  background: linear-gradient(135deg, #E6FDF3 0%, #D5FBE9 100%) !important;
+  border-color: #76ECC0 !important;
+}
+
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .scorebar .miniK:nth-child(1)[data-rank-trend="up"] b,
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .scorebar .miniK:nth-child(2) b {
+  color: #047857 !important;
+  -webkit-text-fill-color: #047857 !important;
+  font-weight: 800 !important;
+}
+
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .scorebar .miniK:is(:nth-child(3), :nth-child(4), :nth-child(5)) b {
+  color: #32043A !important;
+  font-weight: 800 !important;
+}
+
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft > .vxHomeTop .scorebar .miniK span {
+  color: #5C3D66 !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft .vxHomeChipStrip .homeChip {
+  background: #F5F1FA !important;
+  border-color: #E4DCEB !important;
+}
+
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft .vxHomeChipStrip .homeChip:hover:not(:disabled) {
+  border-color: #8B42F6 !important;
+  background: #EFE9FC !important;
+}
+
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft .vxHomeChipStrip .vxHomeChipCode {
+  color: #32043A !important;
+  font-weight: 800 !important;
+}
+
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioLeft .vxHomeChipStrip .homeChip.unused small {
+  background: #75FA9A !important;
+  color: #32043A !important;
+  font-weight: 800 !important;
+}
+
+/* 2. Spotlight Card -> PL Sky Card Gradient (#5EC0F9 -> #71F2D2) */
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxSpotStage {
+  background: linear-gradient(135deg, #6BC7FA 0%, #5EC0F9 56%, #71F2D2 100%) !important;
+  border-bottom: 1px solid #8FD4FC !important;
+}
+
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxSpotPos {
+  background: #FFFFFF !important;
+  border: 1px solid rgba(50, 4, 58, 0.2) !important;
+  color: #32043A !important;
+  font-weight: 800 !important;
+}
+
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxSpotStep {
+  background: #FFFFFF !important;
+  border: 1px solid rgba(50, 4, 58, 0.2) !important;
+  color: #32043A !important;
+}
+
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxSpotStep:hover {
+  background: #32043A !important;
+  border-color: #32043A !important;
+  color: #75FB94 !important;
+}
+
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxSpotName {
+  color: #32043A !important;
+  -webkit-text-fill-color: #32043A !important;
+  font-weight: 800 !important;
+}
+
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxSpotName:hover {
+  color: #5C38AB !important;
+  -webkit-text-fill-color: #5C38AB !important;
+}
+
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxSpotStats > div {
+  background: #F5F1FA !important;
+  border-color: #E4DCEB !important;
+}
+
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxSpotStats > div:nth-child(1) {
+  background: #E6F5FE !important;
+  border-color: #8FD4FC !important;
+}
+
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxSpotStats > div:nth-child(4) {
+  background: #E6FDF3 !important;
+  border-color: #76ECC0 !important;
+}
+
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxSpotStats small {
+  color: #5C3D66 !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxSpotStats b {
+  color: #32043A !important;
+  font-weight: 800 !important;
+}
+
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxSpotStats > div:nth-child(1) b {
+  color: #5C38AB !important;
+}
+
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxSpotStats > div:nth-child(4) b {
+  color: #047857 !important;
+}
+
+/* 3. Center Starting XI Toolbar (Pitch Turf, Bench & Player Cards remain untouched!) */
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad .pitchHead {
+  border-bottom-color: #E4DCEB !important;
+}
+
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad .pitchHead .vxHomeIdentity h2 {
+  color: #32043A !important;
+  -webkit-text-fill-color: #32043A !important;
+  font-weight: 800 !important;
+}
+
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxHomeManager {
+  background: #FAF9FA !important;
+  border-color: #CBBCD9 !important;
+}
+
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxHomeManager:focus-within {
+  border-color: #8B42F6 !important;
+  box-shadow: 0 0 0 2px rgba(139, 66, 246, 0.18) !important;
+}
+
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch #pitchManager {
+  color: #32043A !important;
+  border: 0 !important;
+  background: transparent !important;
+}
+
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxManagerEnterBtn {
+  background: #8B42F6 !important;
+  color: #FFFFFF !important;
+}
+
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxHomeResetTools :is(.iconBtn, .vxHomeLineupTool, .vxHomeReset),
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxHomeRefreshBtn {
+  background: #F5F1FA !important;
+  border-color: #CBBCD9 !important;
+  color: #32043A !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxHomeResetTools :is(.iconBtn, .vxHomeLineupTool, .vxHomeReset):hover,
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxHomeRefreshBtn:is(:hover, :focus-visible) {
+  background: #EFE9FC !important;
+  border-color: #8B42F6 !important;
+  color: #5C38AB !important;
+}
+
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxHomeModes {
+  background: #F5F1FA !important;
+  border-color: #E4DCEB !important;
+}
+
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxHomeModes button[aria-pressed="true"] {
+  background: #5C38AB !important;
+  border-color: #5C38AB !important;
+  color: #FFFFFF !important;
+}
+
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad .sourceLine {
+  color: #5C3D66 !important;
+}
+
+/* 4. Deadline Banner -> Exact "Latest from The Scout" Mint Gradient (#71F2D2 -> #75FA9A) */
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch #vxStudioDeadline {
+  background: linear-gradient(95deg, #71F2D2 0%, #75FA9A 100%) !important;
+  border: 1px solid #4CD8AC !important;
+  color: #32043A !important;
+  box-shadow: 0 2px 10px rgba(50, 4, 58, 0.08) !important;
+}
+
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch #vxStudioDeadline .vxDlWhen,
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch #vxStudioDeadline small {
+  color: #32043A !important;
+  -webkit-text-fill-color: #32043A !important;
+  font-weight: 800 !important;
+}
+
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch #vxStudioDeadline .vxDlClock,
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch #vxStudioDeadline .vxDlClock b {
+  background: #32043A !important;
+  border: 1px solid #32043A !important;
+  color: #75FB94 !important;
+  -webkit-text-fill-color: #75FB94 !important;
+  font-weight: 800 !important;
+}
+
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch #vxStudioDeadline .vxDeadlineShareBtn {
+  background: #FFFFFF !important;
+  border-color: rgba(50, 4, 58, 0.25) !important;
+  color: #32043A !important;
+  -webkit-text-fill-color: #32043A !important;
+}
+
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch #vxStudioDeadline .vxDeadlineShareBtn:hover {
+  background: #32043A !important;
+  border-color: #32043A !important;
+  color: #75FB94 !important;
+  -webkit-text-fill-color: #75FB94 !important;
+}
+
+/* 5. Right Panel Subnav -> Royal PL Purple (#5C38AB) + White Active Tab (#32043A ink) */
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioRightHead {
+  background: #5C38AB !important;
+  border-bottom: 1px solid #4A2B8F !important;
+  box-shadow: none !important;
+}
+
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioRightTabs {
+  background: rgba(50, 4, 58, 0.24) !important;
+  border: 1px solid rgba(255, 255, 255, 0.22) !important;
+}
+
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioRightTabs button {
+  color: #FFFFFF !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioRightTabs button[aria-selected="true"] {
+  background: #FFFFFF !important;
+  color: #32043A !important;
+  font-weight: 800 !important;
+}
+
+/* Right Panel Tables & Secondary Panels */
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch :is(
+  .vxN5Head,
+  .vxDashMatches .vxDashPanelHead,
+  .vxHomeGrid .hpHead,
+  .homeVideoPanel .hpHead,
+  .vxHomeTable th
+) {
+  background: #F3EFFA !important;
+  border-color: #E4DCEB !important;
+  color: #32043A !important;
+  box-shadow: inset 3px 0 0 #8B42F6 !important;
+}
+
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch :is(
+  .vxDashMatches .vxDashPanelHead h3,
+  .vxHomeGrid .hpHead h3,
+  .homeVideoPanel .hpHead h3,
+  .vxN5Row .vxN5Pname b,
+  .vxStudioRight .vxDashScore b
+) {
+  color: #32043A !important;
+  -webkit-text-fill-color: #32043A !important;
+}
+
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch :is(
+  .vxN5Row .vxN5Psub,
+  .vxDashMatches .vxDashPanelHead small
+) {
+  color: #5C3D66 !important;
+}
+
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch :is(.vxN5Divider, .vxDashDay) {
+  background: #E6F5FE !important;
+  border-color: #8FD4FC !important;
+  color: #32043A !important;
+}
+
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxN5Row:hover,
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioRight .vxDashMatch:hover {
+  background: #F3EFFA !important;
+}
+
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxStudioRight .vxDashScore {
+  background: #F5F1FA !important;
+  border-color: #E4DCEB !important;
+  color: #5C38AB !important;
+}
+
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxDashMatches .vxDashPanelTools .btn {
+  background: #FFFFFF !important;
+  border-color: #CBBCD9 !important;
+  color: #32043A !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxDashMatches .vxDashPanelTools .btn:hover {
+  background: #5C38AB !important;
+  border-color: #5C38AB !important;
+  color: #FFFFFF !important;
+}
+
+/* 6. Live Gameweek Rank Card inside Home (#vxTestBbCard) */
+html[data-theme="light"] #pitch #vxTestBbCard {
+  font-family: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif !important;
+  border-color: #E4DCEB;
+  color: #32043A;
+}
+
+html[data-theme="light"] #pitch #vxTestBbCard.is-neutral {
+  background: linear-gradient(145deg, #EFE9FC 0%, #FAF9FA 55%, #FFFFFF 100%);
+  border-color: #CBBCD9;
+}
+
+html[data-theme="light"] #pitch #vxTestBbCard.is-neutral .vxBbHeroLeft {
+  background: linear-gradient(135deg, rgba(132, 73, 246, 0.14) 0%, rgba(94, 192, 249, 0.12) 100%);
+}
+
+html[data-theme="light"] #pitch #vxTestBbCard.is-neutral .vxBbBadgeIcon {
+  background: linear-gradient(145deg, #8B42F6 0%, #5C38AB 100%);
+}
+
+html[data-theme="light"] #pitch #vxTestBbCard.is-neutral .vxBbHeadline {
+  color: #5C38AB;
+}
+
+html[data-theme="light"] #pitch #vxTestBbCard :is(.vxBbRankNum, .vxBbChartTitle, .vxBbKpiVal, .vxBbCapName, .vxBbCapPts, .vxBbBarNum, .vxBbStartTag b) {
+  color: #32043A;
+}
+
+html[data-theme="light"] #pitch #vxTestBbCard :is(.vxBbRankKicker, .vxBbKpiLabel, .vxBbSectionTitle, .vxBbBarLbl, .vxBbTop10kBtn) {
+  color: #4A2757;
+}
+
+html[data-theme="light"] #pitch #vxTestBbCard .vxBbSafetyBtn:hover .vxBbKpiVal,
+html[data-theme="light"] #pitch #vxTestBbCard .vxBbTop10kBtn:hover {
+  color: #5C38AB;
+}
+
+/* Community Strip & Home Focus Ring */
+html[data-theme="light"] body:has(#pitch.active) #vxCommunityStrip {
+  background: #FFFFFF !important;
+  border-color: #E4DCEB !important;
+  color: #32043A !important;
+}
+
+html[data-theme="light"] #pitch :is(button, a, input, select):focus-visible {
+  outline: 2px solid #8B42F6 !important;
+  outline-offset: 2px !important;
+}
+
+/* Home Share Dialog in Light Mode */
+html[data-theme="light"] body:has(#pitch.active) #vxShareDialog[data-vx-home-pitch="1"] {
+  font-family: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif !important;
+  background: #FAF9FA !important;
+  color: #32043A !important;
+  border-color: #CBBCD9 !important;
+}
+
+html[data-theme="light"] body:has(#pitch.active) #vxShareDialog[data-vx-home-pitch="1"] .vxShareHead {
+  background: linear-gradient(90deg, #8449F6 0%, #608CF7 56%, #6AE5AE 100%) !important;
+  color: #FFFFFF !important;
+  border-bottom: 2px solid #5C38AB !important;
+}
+
+html[data-theme="light"] body:has(#pitch.active) #vxShareDialog[data-vx-home-pitch="1"] .vxSharePrimary {
+  background: #8B42F6 !important;
+  border-color: #7931E5 !important;
+  color: #FFFFFF !important;
+}

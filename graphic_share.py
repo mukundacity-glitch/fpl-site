@@ -1573,7 +1573,7 @@ function makeStage(node,title,mode){
   const rectW=Math.ceil(node.getBoundingClientRect().width||innerWidth||1200);
   const compact=!homeStudioMode&&!homeRankMode&&!homePitchMode&&!fix100Plan&&pitchOnly&&rectW<560;
   const pad=fix100Plan?40:fix100Home?20:homeStudioMode?8:homeRankMode?0:homePitchMode?14:compact?10:18;
-  const studioBg=light?'#F4F6FB':'#0B1020';
+  const studioBg=light?'#FAF9FA':'#0B1020';
   const stageBg=(fix100Home||fix100Plan)?'#F4F6FC':(homeStudioMode||homeRankMode)?studioBg:(light?'#EEF1FA':'#0B101D');
   const stageFg=light?'#0F1B3D':'#F8FAFC';
   const ruleCol=light?'rgba(15,27,61,0.14)':'rgba(255,255,255,0.12)';

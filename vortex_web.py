@@ -45,6 +45,8 @@ HOME_FIX_1_ENABLED = True
 HOME_FIX_2_ENABLED = True
 # Fast-revert toggle for Home tab "fix 3" (Spotlight Fixture OPP[H/A] + team logo only).
 HOME_FIX_3_ENABLED = True
+# Fast-revert toggle for Home tab Premier League light theme (ui_upgrade/home-pl-light.css).
+HOME_PL_LIGHT_ENABLED = True
 # Fast-revert toggle for Fixtures tab "fix 4" (ui_upgrade/fixtures-fix-4.css — Fixtures tab only).
 FIXTURES_FIX_4_ENABLED = True
 # Fast-revert toggle for Plan tab "fix 5" (ui_upgrade/plan-fix-5.css — Plan tab only).
@@ -864,7 +866,7 @@ function insXp(p,n){return horizonXP(p,n)}
         '<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"FPL VORTEX","applicationCategory":"SportsApplication","operatingSystem":"All","description":"Fantasy Premier League fixture difficulty ratings, projected goals, clean-sheet odds, squad planner, and rival tracker."}</script>'
         '<link rel="preconnect" href="https://fonts.googleapis.com">'
         '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
-        '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap">'
+        '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700;800;900&display=swap">'
         '<link rel="stylesheet" href="/design-system.css?v=63">'
         + ('<link rel="stylesheet" href="/home-redesign.css?v=7">' if HOME_REDESIGN_ENABLED else '')
         + f'<script>window.VX_HOME_REDESIGN={"true" if HOME_REDESIGN_ENABLED else "false"};</script>'
@@ -911,6 +913,8 @@ function insXp(p,n){return horizonXP(p,n)}
         + f'<script>window.VX_UI_GG2={"true" if UI_GG2_ENABLED else "false"};</script>'
         + ('<link rel="stylesheet" href="/fix-100-share.css?v=4">' if UI_FIX_100_ENABLED else '')
         + f'<script>window.VX_UI_FIX_100={"true" if UI_FIX_100_ENABLED else "false"};</script>'
+        + ('<link rel="stylesheet" href="/home-pl-light.css?v=1">' if HOME_PL_LIGHT_ENABLED else '')
+        + f'<script>window.VX_HOME_PL_LIGHT={"true" if HOME_PL_LIGHT_ENABLED else "false"};</script>'
         + '<script src="/enhancements.js?v=42" defer></script>'
         '<script src="/optimize_tab.js?v=13" defer></script>'
         + ('<script src="/test-bb-rank.js?v=3" defer></script>' if UI_TEST_BB_ENABLED else '')
@@ -1191,6 +1195,7 @@ def app(environ, start_response):
             "/fix-c-prices.css": ("fix-c-prices.css", "text/css; charset=utf-8", "no-cache"),
             "/fix-bb-optimize.css": ("fix-bb-optimize.css", "text/css; charset=utf-8", "no-cache"),
             "/fix-100-share.css": ("fix-100-share.css", "text/css; charset=utf-8", "no-cache"),
+            "/home-pl-light.css": ("home-pl-light.css", "text/css; charset=utf-8", "no-cache"),
             "/enhancements.js": ("enhancements.js", "application/javascript; charset=utf-8", "no-cache"),
             "/optimize_tab.js": ("optimize_tab.js", "application/javascript; charset=utf-8", "no-cache"),
             "/test-bb-rank.js": ("test-bb-rank.js", "application/javascript; charset=utf-8", "no-cache"),
