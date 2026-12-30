@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+import re
 import time
 import threading
 from dataclasses import dataclass
@@ -15,6 +17,19 @@ from urllib.parse import urlsplit
 import requests
 
 from .temporal import Snapshots, instant, stamp, validate_timing, canonical, sha, public_source
+
+_PRIVATE_RAW = re.compile(r"https://raw\.githubusercontent\.com/mukundacity-glitch/"
+                          r"(FPL-VORTEX-AGENT|Vortexnews-bot-Xpost)/([^/?#]+)/([^?#]+)")
+
+
+def private_read(url: str) -> tuple[str, dict]:
+    """Read a pinned file from a private repo through GitHub's API when a token is set."""
+    token, match = os.environ.get("FPL_DATA_READ_TOKEN"), _PRIVATE_RAW.fullmatch(url)
+    if not token or not match:
+        return url, {}
+    repo, ref, path = match.groups()
+    return (f"https://api.github.com/repos/mukundacity-glitch/{repo}/contents/{path}?ref={ref}",
+            {"headers": {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github.raw+json"}})
 
 
 @dataclass
@@ -62,12 +77,13 @@ class Client:
     def request(self, url: str, *, params: dict | None = None, binary: bool = False) -> Any:
         """Retry transient failures and respect Retry-After; never log URLs containing keys."""
         safe = urlsplit(url).netloc + urlsplit(url).path
+        target, auth = private_read(url)
         for attempt in range(self.config["attempts"]):
             with self.lock:
                 time.sleep(max(0, self.config["request_interval_seconds"] - (time.monotonic() - self.last_call)))
                 self.last_call = time.monotonic()
             try:
-                response = self.session.get(url, params=params, timeout=self.config["timeout_seconds"])
+                response = self.session.get(target, params=params, timeout=self.config["timeout_seconds"], **auth)
                 if response.status_code in (429, 500, 502, 503, 504):
                     delay = self.config["backoff_seconds"] * 2 ** attempt
                     retry = response.headers.get("Retry-After")
