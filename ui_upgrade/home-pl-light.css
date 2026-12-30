@@ -390,14 +390,31 @@ html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#
 }
 
 /* 3. Center Starting XI Toolbar (Pitch Turf, Bench & Player Cards remain untouched!) */
-html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad .pitchHead {
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad .sectionHead.pitchHead {
+  position: relative !important;
+  overflow: visible !important;
   border-bottom-color: #E4DCEB !important;
+  box-shadow: none !important;
+  padding-left: 8px !important;
+}
+
+html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad .sectionHead.pitchHead::before {
+  content: "" !important;
+  position: absolute !important;
+  left: -5px !important;
+  top: 2px !important;
+  bottom: 9px !important;
+  width: 3px !important;
+  background: #3949AB !important;
+  clip-path: polygon(0 0, 100% 3px, 100% calc(100% - 4px), 0 100%) !important;
+  pointer-events: none !important;
 }
 
 html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .homeSquad .pitchHead .vxHomeIdentity h2 {
   color: #32043A !important;
   -webkit-text-fill-color: #32043A !important;
   font-weight: 800 !important;
+  padding-left: 0 !important;
 }
 
 html[data-theme="light"] #pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch#pitch .vxHomeManager {

@@ -1598,3 +1598,50 @@ html[data-theme="light"] #mpResetDialog#mpResetDialog#mpResetDialog .mp-reset-ok
     border-color: rgba(255, 255, 255, 0.28) !important;
   }
 }
+
+/* Item 8: Insights full-width & full-height layout (Stats + Prediction) */
+#players.page.active {
+  width: 100% !important;
+  max-width: none !important;
+  min-height: calc(100dvh - 76px) !important;
+  box-sizing: border-box !important;
+}
+
+#players #vxInsightsStatsPanel.vx-ins-panel,
+#players #vxForecastPanel {
+  width: 100% !important;
+  max-width: none !important;
+  min-height: calc(100dvh - 96px) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  box-sizing: border-box !important;
+}
+
+#players #vxInsightsStatsPanel .vx-ins-scroll,
+#players #vxForecastPanel .vx-fc-scroll {
+  width: 100% !important;
+  max-width: none !important;
+  max-height: none !important;
+  flex: 1 1 auto !important;
+  overflow-x: auto !important;
+  overflow-y: auto !important;
+}
+
+#players #vxInsightsStatsPanel .vx-ins-table,
+#players #vxForecastPanel .vx-fc-table {
+  width: 100% !important;
+  min-width: 100% !important;
+}
+
+#players .vx-gw-range-sel {
+  min-width: 122px !important;
+  font-weight: 700 !important;
+}
+
+#players #vxInsightsStatsPanel .vx-ins-bottom,
+#players #vxForecastPanel .vx-fc-footer {
+  flex: 0 0 auto !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+}
+

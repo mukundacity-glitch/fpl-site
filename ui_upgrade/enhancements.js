@@ -5649,6 +5649,11 @@
           </div>
         `;
 
+        const xpGws3 = [0, 1, 2].map(i => {
+          const g = gws3[i] ?? (Number(w.gw) + i);
+          return (Number.isFinite(g) && g >= 1 && g <= 38) ? g : null;
+        });
+
         const cardsHtml = shown.map((p, idx) => {
           const isCurrent = Boolean((out && +p.id === +out.id) || (out && owned.has(+p.id)));
           const overPrice = out && availBudget !== null && p.price_tenths > availBudget;
@@ -5662,6 +5667,13 @@
           const xpTxt = xpVal !== null ? `${xpVal.toFixed(1)} xP` : '— xP';
           const totPts = num(p.total_points);
           const totTxt = totPts !== null ? `${Math.round(totPts)} pts` : '— pts';
+          const xpCells3 = xpGws3.map((g, gi) => {
+            if (!g) return `<div class="vx-mp-d-xpcell"><strong>—</strong></div>`;
+            const v = getNextGwXpts(p, { gw: g }, gi === 0);
+            const txt = v !== null && Number.isFinite(v) ? v.toFixed(1) : '—';
+            const cls = v !== null && v >= 5 ? 'is-hi' : v !== null && v >= 3.5 ? 'is-mid' : '';
+            return `<div class="vx-mp-d-xpcell ${cls}" title="GW${g} projected xP: ${txt}"><strong>${vxEsc(txt)}</strong></div>`;
+          }).join('');
 
           return `
             <div class="vx-mp-d-row ${isCurrent ? 'is-current' : ''} ${isBlocked ? 'is-blocked' : ''}" data-vx-mp-card="${+p.id}">
@@ -5683,6 +5695,7 @@
                 <strong>${vxEsc(xpTxt)}</strong>
                 <span>${vxEsc(totTxt)}</span>
               </div>
+              ${xpCells3}
               <div class="vx-mp-d-l6wrap">
                 ${renderLast6Block(p, idx, ui.l6Compact)}
               </div>
@@ -5695,12 +5708,14 @@
 
         const fxHeadLabel = gws3.length === 1 ? `GW${gws3[0]}` : (gws3.length ? `GW${gws3[0]}–${gws3[gws3.length - 1]}` : 'Fixtures');
         const xpHeadLabel = ui.xpMode === 'avg5' ? '5GW xP' : `GW${w.gw} xP`;
+        const xpHead3 = xpGws3.map(g => `<span class="vx-mp-d-xph" title="${g ? `GW${g} projected xP` : 'No gameweek'}">${g ? `GW${g} xP` : '—'}</span>`).join('');
         const discoverHeadHtml = shown.length ? `
           <div class="vx-mp-d-colhead" aria-hidden="true">
             <span>Player</span>
             <span>Price</span>
             <span>${vxEsc(fxHeadLabel)}</span>
             <span>${vxEsc(xpHeadLabel)}</span>
+            ${xpHead3}
             <span>Last 6</span>
             <span>Action</span>
           </div>
@@ -6997,7 +7012,10 @@
     sortKey: 'gw:0',
     sortDir: -1,
     page: 0,
-    pageSize: 25,
+    pageSize: 26,
+    gwRange: 'default',
+    rangeRows: {},
+    rangeLoading: '',
   };
 
   const insightsStatsState = {
@@ -7009,7 +7027,10 @@
     sortKey: 'goals',
     sortDir: -1,
     page: 0,
-    pageSize: 25,
+    pageSize: 26,
+    gwRange: 'default',
+    matrix38: null,
+    matrix38Promise: null,
     filterOpen: false,
     minsActive: false,
     minMins: 0,
@@ -7023,6 +7044,123 @@
     statsError: '',
     teamAttempted: false,
     teamError: '',
+  };
+
+  const INS_GW_RANGES = [
+    ['default', 'Default (+3 GWs)'],
+    ['1-10', 'GW 1–10'],
+    ['11-20', 'GW 11–20'],
+    ['21-30', 'GW 21–30'],
+    ['31-38', 'GW 31–38'],
+  ];
+
+  function insParseGwRange(key) {
+    if (key === '1-10') return { start: 1, end: 10, len: 10 };
+    if (key === '11-20') return { start: 11, end: 20, len: 10 };
+    if (key === '21-30') return { start: 21, end: 30, len: 10 };
+    if (key === '31-38') return { start: 31, end: 38, len: 8 };
+    return null;
+  }
+
+  function insEnsureMatrix38() {
+    if (insightsStatsState.matrix38 || insightsStatsState.matrix38Promise) {
+      return insightsStatsState.matrix38Promise || Promise.resolve(insightsStatsState.matrix38);
+    }
+    insightsStatsState.matrix38Promise = fetch('/api/team-matrix?horizon=38&start_gw=1')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d && Array.isArray(d.teams)) {
+          insightsStatsState.matrix38 = d;
+          scheduleInsightsRender();
+        }
+        return insightsStatsState.matrix38;
+      })
+      .catch(() => null)
+      .finally(() => {
+        insightsStatsState.matrix38Promise = null;
+      });
+    return insightsStatsState.matrix38Promise;
+  }
+
+  function fcEnsureRangeData(rangeKey) {
+    if (!rangeKey || rangeKey === 'default') {
+      if (!forecastState.rangeRows['default11'] && forecastState.rangeLoading !== 'default11') {
+        forecastState.rangeLoading = 'default11';
+        fetch('/api/players?horizon=11')
+          .then((r) => (r.ok ? r.json() : null))
+          .then((d) => {
+            if (d && Array.isArray(d.players)) {
+              forecastState.rangeRows['default11'] = d.players;
+              scheduleInsightsRender();
+            }
+          })
+          .catch(() => null)
+          .finally(() => {
+            if (forecastState.rangeLoading === 'default11') forecastState.rangeLoading = '';
+          });
+      }
+      return;
+    }
+    const parsed = insParseGwRange(rangeKey);
+    if (!parsed || forecastState.rangeRows[rangeKey] || forecastState.rangeLoading === rangeKey) return;
+    forecastState.rangeLoading = rangeKey;
+    scheduleInsightsRender();
+    fetch(`/api/players?horizon=${parsed.len}&start_gw=${parsed.start}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d && Array.isArray(d.players)) {
+          forecastState.rangeRows[rangeKey] = d.players;
+        }
+      })
+      .catch(() => null)
+      .finally(() => {
+        if (forecastState.rangeLoading === rangeKey) forecastState.rangeLoading = '';
+        scheduleInsightsRender();
+      });
+    insEnsureMatrix38();
+  }
+
+  function insFixturesStrip(item) {
+    const rng = insParseGwRange(insightsStatsState.gwRange);
+    const st = _vxState();
+    const tid = +(item.team_id ?? item.id);
+    if (rng && !insightsStatsState.matrix38) insEnsureMatrix38();
+    const srcTeams = (rng && insightsStatsState.matrix38?.teams) || st?.teamMatrix?.teams || [];
+    const teamWeeks = srcTeams.find((t) => +t.id === tid)?.weeks || item.display_fixtures || [];
+    let weeks = [];
+    if (rng) {
+      weeks = teamWeeks.filter((w) => +w.gw >= rng.start && +w.gw <= rng.end);
+      if (!weeks.length) weeks = teamWeeks.slice(0, rng.len);
+    } else {
+      // Show 3 additional Gameweeks in Stats (5 -> 8)
+      weeks = teamWeeks.slice(0, 8);
+    }
+    if (!weeks.length && typeof window.vxFixtures === 'function') {
+      return window.vxFixtures(item);
+    }
+    const cellFn = typeof window.matrixCell === 'function' ? window.matrixCell : null;
+    if (!cellFn) {
+      return typeof window.vxFixtures === 'function' ? window.vxFixtures(item) : '';
+    }
+    return `<div class="vx-fixture-strip teamTable">${weeks.map((w) => `<div title="GW${w.gw}">${cellFn(w, 'FDR')}</div>`).join('')}</div>`;
+  }
+
+  window.vxInsApplyFromProj = function (opts = {}) {
+    forecastState.q = String(opts.q || '');
+    forecastState.pos = opts.pos && opts.pos !== 'ALL' ? opts.pos : 'ALL';
+    forecastState.team = opts.team && opts.team !== 'ALL' ? opts.team : 'ALL';
+    forecastState.availOnly = Boolean(opts.avail);
+    forecastState.maxPrice = opts.maxPrice ? String(opts.maxPrice) : '';
+    forecastState.metric = opts.metric === 'xmins' ? 'xmins' : 'xpts';
+    forecastState.page = 0;
+    forecastState.open = true;
+    insightsStatsState.q = forecastState.q;
+    insightsStatsState.page = 0;
+    if (opts.metric === 'per90') insightsStatsState.per90 = true;
+    ensurePlayerForecastData(false);
+    fcEnsureRangeData(forecastState.gwRange);
+    syncPlayerForecastControls('players');
+    renderPlayerForecastPanel();
   };
 
   let insRenderRaf = 0;
@@ -7276,6 +7414,19 @@
     return out.length ? out : gwList.map((_, i) => i);
   }
 
+  function fcAvgValue(p, visibleIndices, metric) {
+    let sum = 0;
+    let count = 0;
+    for (const idx of visibleIndices) {
+      const val = fcWeekValue(p, idx, metric);
+      if (val !== null) {
+        sum += val;
+        count += 1;
+      }
+    }
+    return count > 0 ? sum / count : null;
+  }
+
   function fcTotalValue(p, visibleIndices, metric) {
     let sum = 0;
     let has = false;
@@ -7339,9 +7490,16 @@
     const sx = prevScroll ? prevScroll.scrollLeft : 0;
     const sy = prevScroll ? prevScroll.scrollTop : 0;
 
-    const allRows = getForecastSourceRows();
+    const baseRows = getForecastSourceRows();
+    const rngKey = forecastState.gwRange || 'default';
+    fcEnsureRangeData(rngKey);
+    const rngParsed = insParseGwRange(rngKey);
+    const rangeOverrideRows = rngParsed
+      ? forecastState.rangeRows[rngKey]
+      : forecastState.rangeRows['default11'];
+    const allRows = (Array.isArray(rangeOverrideRows) && rangeOverrideRows.length) ? rangeOverrideRows : baseRows;
     if (!allRows.length && forecastState.loading) {
-      panel.innerHTML = `<div class="vx-fc-topbar"><div class="vx-fc-left"><strong>Player Forecast</strong></div><div class="vx-fc-right"><button type="button" class="vx-fc-close" id="vxFcClose" aria-label="Close Player Forecast">✕</button></div></div><div style="padding:28px 16px;text-align:center;color:var(--muted,#94A3B8);">Loading 8-gameweek player forecasts…</div>`;
+      panel.innerHTML = `<div class="vx-fc-topbar"><div class="vx-fc-left"><strong>Player Forecast</strong></div><div class="vx-fc-right"><button type="button" class="vx-fc-close" id="vxFcClose" aria-label="Close Player Forecast">✕</button></div></div><div style="padding:28px 16px;text-align:center;color:var(--muted,#94A3B8);">Loading 11-gameweek player forecasts…</div>`;
       panel.querySelector('#vxFcClose')?.addEventListener('click', closePlayerForecast);
       return;
     }
@@ -7355,8 +7513,12 @@
     const st = _vxState();
     const vs = _vxStatsObj();
     const baseGw = +(st?.teamMatrix?.gw || vs?.meta?.gw || st?.gw || 1);
-    const sampleWeeks = allRows.find((r) => Array.isArray(r.weeks) && r.weeks.length >= 8)?.weeks || allRows[0]?.weeks || [];
-    const gwList = Array.from({ length: 8 }, (_, i) => +(sampleWeeks[i]?.gw || baseGw + i));
+    const defaultLen = 11; // 8 + 3 additional Gameweeks
+    const targetLen = rngParsed ? rngParsed.len : defaultLen;
+    const sampleWeeks = allRows.find((r) => Array.isArray(r.weeks) && r.weeks.length >= targetLen)?.weeks || allRows[0]?.weeks || [];
+    const gwList = rngParsed
+      ? Array.from({ length: rngParsed.len }, (_, i) => rngParsed.start + i)
+      : Array.from({ length: defaultLen }, (_, i) => +(sampleWeeks[i]?.gw || baseGw + i));
     const visibleIdx = fcVisibleGwIndices(gwList);
 
     const teams = [...new Set(allRows.map((p) => p.team_short).filter(Boolean))].sort();
@@ -7403,9 +7565,9 @@
       }
       let av = null;
       let bv = null;
-      if (sortKey === 'total') {
-        av = fcTotalValue(a, visibleIdx, metric);
-        bv = fcTotalValue(b, visibleIdx, metric);
+      if (sortKey === 'avg' || sortKey === 'total') {
+        av = fcAvgValue(a, visibleIdx, metric);
+        bv = fcAvgValue(b, visibleIdx, metric);
       } else if (sortKey.startsWith('gw:')) {
         const idx = Number(sortKey.slice(3)) || 0;
         av = fcWeekValue(a, idx, metric);
@@ -7415,8 +7577,8 @@
       if (av === null) return 1;
       if (bv === null) return -1;
       if (av === bv) {
-        const at = fcTotalValue(a, visibleIdx, metric) ?? -1;
-        const bt = fcTotalValue(b, visibleIdx, metric) ?? -1;
+        const at = fcAvgValue(a, visibleIdx, metric) ?? -1;
+        const bt = fcAvgValue(b, visibleIdx, metric) ?? -1;
         return bt - at;
       }
       return sortDir * (av - bv);
@@ -7443,11 +7605,11 @@
       })
       .join('');
 
-    const totalSorted = sortKey === 'total';
+    const totalSorted = sortKey === 'avg' || sortKey === 'total';
     const playerSorted = sortKey === 'player';
 
     const teamWeeksMap = new Map(
-      (_vxState()?.teamMatrix?.teams || []).map((t) => [+t.id, t.weeks])
+      ((rngParsed && insightsStatsState.matrix38?.teams) || _vxState()?.teamMatrix?.teams || []).map((t) => [+t.id, t.weeks])
     );
 
     const bodyHtml = shown.length
@@ -7468,10 +7630,10 @@
                 return `<td class="${sorted ? 'is-sorted' : ''}"><div class="vx-fc-cell"><span class="vx-fc-xp">${valTxt}</span>${fcRenderFixturePills(p, idx, gwList[idx], teamWeeksMap)}</div></td>`;
               })
               .join('');
-            const tot = fcTotalValue(p, visibleIdx, metric);
-            const totTxt =
-              tot === null ? '—' : metric === 'xmins' ? `${Math.round(tot)}'` : tot.toFixed(1);
-            return `<tr><td><button type="button" class="vx-fc-player" data-fc-pid="${p.id}">${imgHtml}<span class="vx-fc-pmeta"><span class="vx-fc-pname"><span>${vxEsc(p.name)}</span>${stHtml}</span><span class="vx-fc-psub">${badgeHtml}<span>${vxEsc(p.position || '')} · ${priceLabel}</span></span></span></button></td>${cells}<td class="${totalSorted ? 'is-sorted' : ''}"><span class="vx-fc-tot">${totTxt}</span></td></tr>`;
+            const avgVal = fcAvgValue(p, visibleIdx, metric);
+            const avgTxt =
+              avgVal === null ? '—' : metric === 'xmins' ? `${Math.round(avgVal)}'` : avgVal.toFixed(2);
+            return `<tr><td><button type="button" class="vx-fc-player" data-fc-pid="${p.id}">${imgHtml}<span class="vx-fc-pmeta"><span class="vx-fc-pname"><span>${vxEsc(p.name)}</span>${stHtml}</span><span class="vx-fc-psub">${badgeHtml}<span>${vxEsc(p.position || '')} · ${priceLabel}</span></span></span></button></td>${cells}<td class="${totalSorted ? 'is-sorted' : ''}"><span class="vx-fc-tot">${avgTxt}</span></td></tr>`;
           })
           .join('')
       : `<tr><td colspan="${visibleIdx.length + 2}" style="padding:24px;color:var(--muted,#94A3B8);">No players match your filters. <button type="button" class="vx-fc-btn" id="vxFcEmptyReset">Reset filters</button></td></tr>`;
@@ -7519,9 +7681,12 @@
             ${teams.map((t) => `<option value="${vxEsc(t)}" ${forecastState.team === t ? 'selected' : ''}>${vxEsc(t)}</option>`).join('')}
           </select>
           <button type="button" class="vx-fc-btn ${forecastState.filtersOpen || hasFilterExtras ? 'is-on' : ''}" id="vxFcFiltersBtn">Filter Stats</button>
+          <select id="vxFcGwRange" class="vx-fc-select vx-gw-range-sel" aria-label="Gameweek range">
+            ${INS_GW_RANGES.map(([val, lbl]) => `<option value="${val}" ${forecastState.gwRange === val ? 'selected' : ''}>${lbl}</option>`).join('')}
+          </select>
         </div>
         <div class="vx-fc-right">
-          <button type="button" class="vx-fc-btn" id="vxFcRefreshBtn" ${forecastState.loading ? 'disabled' : ''} title="Refresh 8-GW forecasts">${forecastState.loading ? '↻ …' : '↻ Refresh'}</button>
+          <button type="button" class="vx-fc-btn" id="vxFcRefreshBtn" ${forecastState.loading ? 'disabled' : ''} title="Refresh forecasts">${forecastState.loading ? '↻ …' : '↻ Refresh'}</button>
           <button type="button" class="vx-fc-btn ${forecastState.myTeam ? 'is-on' : ''}" id="vxFcMyTeam">My Team</button>
           <button type="button" class="vx-fc-btn ${forecastState.customOpen || hasCustom ? 'is-on' : ''}" id="vxFcCustomBtn">Customize</button>
           <button type="button" class="vx-fc-close" id="vxFcClose" aria-label="Close Player Forecast" title="Close Player Forecast">✕</button>
@@ -7529,13 +7694,13 @@
       </div>
       ${filtersDrawer}
       ${customDrawer}
-      <div class="vx-fc-scroll" tabindex="0" aria-label="8-gameweek player forecasts">
+      <div class="vx-fc-scroll" tabindex="0" aria-label="Player forecasts table">
         <table class="vx-fc-table">
           <thead>
             <tr>
               <th class="${playerSorted ? 'is-sorted' : ''}" aria-sort="${playerSorted ? (sortDir === -1 ? 'descending' : 'ascending') : 'none'}"><button type="button" class="vx-fc-sortbtn" data-fc-sort="player">Player <span>${sortArrow('player')}</span></button></th>
               ${headCols}
-              <th class="${totalSorted ? 'is-sorted' : ''}" aria-sort="${totalSorted ? (sortDir === -1 ? 'descending' : 'ascending') : 'none'}"><button type="button" class="vx-fc-sortbtn" data-fc-sort="total">Total <span>${sortArrow('total')}</span></button></th>
+              <th class="${totalSorted ? 'is-sorted' : ''}" aria-sort="${totalSorted ? (sortDir === -1 ? 'descending' : 'ascending') : 'none'}"><button type="button" class="vx-fc-sortbtn" data-fc-sort="avg">${metric === 'xmins' ? 'AVG xMins' : 'AVG xPts'} <span>${sortArrow('avg')}</span></button></th>
             </tr>
           </thead>
           <tbody>${bodyHtml}</tbody>
@@ -7544,10 +7709,10 @@
       <div class="vx-fc-footer">
         <label>Rows per page
           <select id="vxFcPageSize" aria-label="Rows per page">
-            ${[25, 50, 100].map((n) => `<option value="${n}" ${forecastState.pageSize === n ? 'selected' : ''}>${n}</option>`).join('')}
+            ${[26, 50, 100].map((n) => `<option value="${n}" ${forecastState.pageSize === n ? 'selected' : ''}>${n}</option>`).join('')}
           </select>
         </label>
-        <span>${filtered.length} players</span>
+        <span>${filtered.length} players${forecastState.rangeLoading === rngKey ? ' · Loading range…' : ''}</span>
         <span class="vx-fc-spacer"></span>
         <span>Page ${forecastState.page + 1} of ${pages}</span>
         <button type="button" class="vx-fc-btn" id="vxFcPrev" ${forecastState.page === 0 ? 'disabled' : ''}>‹ Prev</button>
@@ -7622,6 +7787,13 @@
     panel.querySelector('#vxFcTeam')?.addEventListener('change', (e) => {
       forecastState.team = e.target.value;
       forecastState.page = 0;
+      renderPlayerForecastPanel();
+    });
+    panel.querySelector('#vxFcGwRange')?.addEventListener('change', (e) => {
+      forecastState.gwRange = e.target.value || 'default';
+      forecastState.hiddenGws.clear();
+      forecastState.page = 0;
+      fcEnsureRangeData(forecastState.gwRange);
       renderPlayerForecastPanel();
     });
     panel.querySelector('#vxFcFiltersBtn')?.addEventListener('click', () => {
@@ -7707,7 +7879,7 @@
     });
 
     panel.querySelector('#vxFcPageSize')?.addEventListener('change', (e) => {
-      forecastState.pageSize = Number(e.target.value) || 25;
+      forecastState.pageSize = Number(e.target.value) || 26;
       forecastState.page = 0;
       renderPlayerForecastPanel();
     });
@@ -7958,6 +8130,23 @@
               },
               fmt: fmtDec2,
             },
+            { key: 'pts', label: 'PTS', sub: subPer90, val: (p) => insScalePlayer(getMins(p), insNum(p.total_points), true), fmt: fmtIntOrRate },
+            { key: 'own', label: 'OWN %', sub: '', val: (p) => insNum(p.selected_by_percent), fmt: fmtPct1 },
+            { key: 'form', label: 'FORM', sub: '', val: (p) => insNum(p.form), fmt: fmtDec2 },
+            { key: 'xgi', label: 'xGI', sub: subPer90, val: (p) => insScalePlayer(getMins(p), insNum(p.expected_goal_involvements), true), fmt: fmtDec2 },
+            {
+              key: 'ppm',
+              label: 'PTS/£M',
+              sub: '',
+              val: (p) => {
+                const pts = insNum(p.total_points);
+                const pr = insNum(p.price_tenths);
+                if (pts === null || pr === null || pr <= 0) return null;
+                return pts / (pr / 10);
+              },
+              fmt: fmtDec2,
+            },
+            { key: 'bonus', label: 'BONUS', sub: subPer90, val: (p) => insScalePlayer(getMins(p), insNum(p.bonus), true), fmt: fmtIntOrRate },
           ],
         };
       }
@@ -8104,6 +8293,22 @@
               val: (p) => insNum(p.own_goals) ?? 0,
               fmt: (v) => (v === null ? '0' : String(Math.round(v))),
             },
+            { key: 'own', label: 'OWN %', sub: '', val: (p) => insNum(p.selected_by_percent), fmt: fmtPct1 },
+            { key: 'form', label: 'FORM', sub: '', val: (p) => insNum(p.form), fmt: fmtDec2 },
+            {
+              key: 'ppm',
+              label: 'PTS/£M',
+              sub: '',
+              val: (p) => {
+                const pts = insNum(p.total_points);
+                const pr = insNum(p.price_tenths);
+                if (pts === null || pr === null || pr <= 0) return null;
+                return pts / (pr / 10);
+              },
+              fmt: fmtDec2,
+            },
+            { key: 'bonus', label: 'BONUS', sub: subPer90, val: (p) => insScalePlayer(getMins(p), insNum(p.bonus), true), fmt: fmtIntOrRate },
+            { key: 'bps', label: 'BPS', sub: subPer90, val: (p) => insScalePlayer(getMins(p), insNum(p.bps), true), fmt: fmtIntOrRate },
           ],
         };
       }
@@ -8176,6 +8381,20 @@
             sub: subPer90,
             val: (p) => insScalePlayer(getMins(p), insNum(p.bonus), true),
             fmt: fmtIntOrRate,
+          },
+          { key: 'own', label: 'OWN %', sub: '', val: (p) => insNum(p.selected_by_percent), fmt: fmtPct1 },
+          { key: 'form', label: 'FORM', sub: '', val: (p) => insNum(p.form), fmt: fmtDec2 },
+          {
+            key: 'ppm',
+            label: 'PTS/£M',
+            sub: '',
+            val: (p) => {
+              const pts = insNum(p.total_points);
+              const pr = insNum(p.price_tenths);
+              if (pts === null || pr === null || pr <= 0) return null;
+              return pts / (pr / 10);
+            },
+            fmt: fmtDec2,
           },
         ],
       };
@@ -8693,7 +8912,7 @@
       `;
     }
 
-    const fixFn = typeof window.vxFixtures === 'function' ? window.vxFixtures : () => '';
+    const fixFn = (item) => insFixturesStrip(item);
     const imgFn = typeof window.imgTag === 'function' ? window.imgTag : () => '';
     const badgeFn = typeof window.badgeTag === 'function' ? window.badgeTag : () => '';
     const stFn = typeof window.vxStatusIcon === 'function' ? window.vxStatusIcon : () => '';
@@ -8892,6 +9111,9 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
               <span>Filter</span>
             </button>
+            <select id="vxInsGwRange" class="vx-ins-catselect vx-gw-range-sel" aria-label="Gameweek range">
+              ${INS_GW_RANGES.map(([val, lbl]) => `<option value="${val}" ${insightsStatsState.gwRange === val ? 'selected' : ''}>${lbl}</option>`).join('')}
+            </select>
             <button type="button" id="vxInsRefreshBtn" class="vx-ins-filterbtn" aria-label="Refresh statistics" title="Refresh statistics">↻ Refresh</button>
             <span id="vxInsMetaSlot" class="vx-ins-meta"></span>
           </div>
@@ -8909,7 +9131,7 @@
         <div class="vx-bottom vx-ins-bottom">
           <label>Rows per page
             <select id="vxInsPageSize" aria-label="Rows per page">
-              ${[25, 50, 100].map((n) => `<option value="${n}">${n}</option>`).join('')}
+              ${[26, 50, 100].map((n) => `<option value="${n}">${n}</option>`).join('')}
             </select>
           </label>
           <span id="vxInsCount"></span>
@@ -8991,6 +9213,9 @@
     const tbodyEl = wrap.querySelector('#vxInsTbody');
     if (theadEl) theadEl.innerHTML = theadHtml;
     if (tbodyEl) tbodyEl.innerHTML = tbodyHtml;
+
+    const gwRangeSel = wrap.querySelector('#vxInsGwRange');
+    if (gwRangeSel) gwRangeSel.value = insightsStatsState.gwRange || 'default';
 
     const psSel = wrap.querySelector('#vxInsPageSize');
     if (psSel) psSel.value = String(insightsStatsState.pageSize);
@@ -9245,8 +9470,15 @@
         return;
       }
 
+      if (t.id === 'vxInsGwRange') {
+        insightsStatsState.gwRange = t.value || 'default';
+        if (insParseGwRange(insightsStatsState.gwRange)) insEnsureMatrix38();
+        renderInsightsStatsPanel();
+        return;
+      }
+
       if (t.id === 'vxInsPageSize') {
-        insightsStatsState.pageSize = Number(t.value) || 25;
+        insightsStatsState.pageSize = Number(t.value) || 26;
         insightsStatsState.page = 0;
         renderInsightsStatsPanel();
       }

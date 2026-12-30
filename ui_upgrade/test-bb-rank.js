@@ -1172,4 +1172,7 @@
   } else {
     scheduleRender();
   }
+  window.addEventListener('vx:safety-updated', () => {
+    try { renderTestBbCard(); } catch (_) {}
+  });
 })();

@@ -1440,10 +1440,10 @@ html[data-theme="light"] #manualplan#manualplan#manualplan .vx-mp-scroll {
   top: 0 !important;
   z-index: 4 !important;
   display: grid !important;
-  grid-template-columns: minmax(0, 1.45fr) 68px 104px 62px minmax(0, 0.95fr) 78px !important;
+  grid-template-columns: minmax(126px, 0.92fr) 60px 98px 54px 44px 44px 44px minmax(0, 0.8fr) 64px !important;
   align-items: stretch !important;
-  gap: 6px !important;
-  padding: 5px 8px !important;
+  gap: 4px !important;
+  padding: 5px 6px !important;
   margin-bottom: 4px !important;
   border-radius: 9px !important;
   border: 1px solid var(--pl-border) !important;
@@ -1480,10 +1480,10 @@ html[data-theme="light"] #manualplan#manualplan#manualplan .vx-mp-scroll {
 
 #manualplan#manualplan#manualplan .vx-mp-d-row {
   display: grid !important;
-  grid-template-columns: minmax(0, 1.45fr) 68px 104px 62px minmax(0, 0.95fr) 78px !important;
+  grid-template-columns: minmax(126px, 0.92fr) 60px 98px 54px 44px 44px 44px minmax(0, 0.8fr) 64px !important;
   align-items: center !important;
-  gap: 6px !important;
-  padding: 5px 8px !important;
+  gap: 4px !important;
+  padding: 5px 6px !important;
   border-radius: 9px !important;
   border: 1px solid var(--pl-border) !important;
   background: var(--pl-surface) !important;
@@ -1553,9 +1553,34 @@ html[data-theme="light"] #manualplan#manualplan#manualplan .vx-mp-scroll {
   text-align: left !important;
 }
 
+#manualplan#manualplan#manualplan .vx-mp-d-xpcell {
+  display: grid !important;
+  place-items: center !important;
+  border-right: 1px solid var(--pl-border) !important;
+  padding-right: 3px !important;
+  font-variant-numeric: tabular-nums !important;
+  text-align: center !important;
+}
+
+#manualplan#manualplan#manualplan .vx-mp-d-xpcell strong {
+  font-size: 11.5px !important;
+  font-weight: 700 !important;
+  color: var(--pl-text) !important;
+  line-height: 1.15 !important;
+  white-space: nowrap !important;
+}
+
+#manualplan#manualplan#manualplan .vx-mp-d-xpcell.is-hi strong {
+  color: #059669 !important;
+}
+
+#manualplan#manualplan#manualplan .vx-mp-d-xpcell.is-mid strong {
+  color: #0284C7 !important;
+}
+
 #manualplan#manualplan#manualplan .vx-mp-d-fx {
   border-right: 1px solid var(--pl-border) !important;
-  padding-right: 6px !important;
+  padding-right: 4px !important;
   text-align: left !important;
 }
 
@@ -2571,7 +2596,7 @@ html[data-theme="light"] #manualplan#manualplan#manualplan .vx-mp-panel-foot .vx
   }
   #manualplan#manualplan#manualplan .vx-mp-d-colhead,
   #manualplan#manualplan#manualplan .vx-mp-d-row {
-    grid-template-columns: minmax(0, 1.4fr) 62px 92px 56px minmax(0, 0.9fr) 74px !important;
+    grid-template-columns: minmax(118px, 0.92fr) 56px 88px 50px 40px 40px 40px minmax(0, 0.78fr) 60px !important;
   }
   #manualplan#manualplan#manualplan .vx-mp-pw-chartbody {
     grid-template-columns: minmax(0, 1fr) !important;
@@ -2584,7 +2609,7 @@ html[data-theme="light"] #manualplan#manualplan#manualplan .vx-mp-panel-foot .vx
   }
   #manualplan#manualplan#manualplan .vx-mp-d-colhead,
   #manualplan#manualplan#manualplan .vx-mp-d-list {
-    min-width: 470px !important;
+    min-width: 610px !important;
   }
   #manualplan#manualplan#manualplan .vx-mp-pw-split,
   #manualplan#manualplan#manualplan .vx-mp-av-split {

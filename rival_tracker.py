@@ -1509,11 +1509,20 @@ function rvReadCookieList(name){
   return Array.isArray(parsed)?parsed.map(String).filter(RV_VALID):[];
  }catch(_){return []}
 }
-function rvWriteCookieList(name,list){
+function rvWriteCookieRaw(name,rawStr){
  try{
-  const val=encodeURIComponent(JSON.stringify(list.slice(0,20)));
-  if(val.length<3500)document.cookie=name+'='+val+'; Path=/; Max-Age=31536000; '+(location.protocol==='https:'?'SameSite=None; Secure':'SameSite=Lax');
+  const val=encodeURIComponent(rawStr);
+  if(val.length<3500){
+   const attrs=location.protocol==='https:'?'SameSite=None; Secure':'SameSite=Lax';
+   document.cookie=name+'='+val+'; Path=/; Max-Age=31536000; '+attrs;
+   if(location.protocol==='https:'&&window.top!==window.self){
+    try{document.cookie=name+'='+val+'; Path=/; Max-Age=31536000; SameSite=None; Secure; Partitioned'}catch(_){}
+   }
+  }
  }catch(_){}
+}
+function rvWriteCookieList(name,list){
+ rvWriteCookieRaw(name,JSON.stringify((list||[]).slice(0,20)));
 }
 function rvReadStoreList(key){
  const out=[];
@@ -1526,54 +1535,49 @@ function rvReadMgrMap(){
  let obj={};
  try{const a=JSON.parse(localStorage.getItem(RV_BY_MGR_KEY)||'{}');if(a&&typeof a==='object')obj=Object.assign(obj,a)}catch(_){}
  try{const s=JSON.parse(sessionStorage.getItem(RV_BY_MGR_KEY)||'{}');if(s&&typeof s==='object')Object.entries(s).forEach(([k,v])=>{if(!Array.isArray(obj[k])||!obj[k].length)obj[k]=v})}catch(_){}
+ try{
+  const m=document.cookie.match(new RegExp('(?:^|;\\s*)'+RV_BY_MGR_KEY+'=([^;]+)'));
+  if(m){const c=JSON.parse(decodeURIComponent(m[1]));if(c&&typeof c==='object')Object.entries(c).forEach(([k,v])=>{if((!Array.isArray(obj[k])||!obj[k].length)&&Array.isArray(v))obj[k]=v})}
+ }catch(_){}
  return obj;
 }
 function rvWriteMgrMap(obj){
- try{localStorage.setItem(RV_BY_MGR_KEY,JSON.stringify(obj))}catch(_){}
- try{sessionStorage.setItem(RV_BY_MGR_KEY,JSON.stringify(obj))}catch(_){}
+ const json=JSON.stringify(obj);
+ try{localStorage.setItem(RV_BY_MGR_KEY,json)}catch(_){}
+ try{sessionStorage.setItem(RV_BY_MGR_KEY,json)}catch(_){}
+ rvWriteCookieRaw(RV_BY_MGR_KEY,json);
 }
-function rvPersistAll(list,ownId){
+function rvPersistAll(list,ownId,replaceAll=false){
  const clean=[...new Set((list||[]).map(String).filter(RV_VALID))].filter(x=>x!==ownId).slice(0,20);
  try{localStorage.setItem(RV_KEY,JSON.stringify(clean))}catch(_){toast('Browser storage unavailable; IDs will not persist.')}
  try{sessionStorage.setItem(RV_KEY,JSON.stringify(clean))}catch(_){}
  rvWriteCookieList(RV_KEY,clean);
- if(rvFxC()){
-  const prevAll=rvReadStoreList(RV_ALL_KEY);
-  const mergedAll=[...new Set([...clean,...prevAll])].slice(0,20);
-  try{localStorage.setItem(RV_ALL_KEY,JSON.stringify(mergedAll))}catch(_){}
-  try{sessionStorage.setItem(RV_ALL_KEY,JSON.stringify(mergedAll))}catch(_){}
-  rvWriteCookieList(RV_ALL_KEY,mergedAll);
-  if(ownId&&RV_VALID(ownId)){
-   const map=rvReadMgrMap();
-   map[ownId]=clean;
-   rvWriteMgrMap(map);
-  }
+ const prevAll=replaceAll?[]:rvReadStoreList(RV_ALL_KEY);
+ const mergedAll=[...new Set([...clean,...prevAll])].slice(0,20);
+ try{localStorage.setItem(RV_ALL_KEY,JSON.stringify(mergedAll))}catch(_){}
+ try{sessionStorage.setItem(RV_ALL_KEY,JSON.stringify(mergedAll))}catch(_){}
+ rvWriteCookieList(RV_ALL_KEY,mergedAll);
+ if(ownId&&RV_VALID(ownId)){
+  const map=rvReadMgrMap();
+  map[ownId]=clean;
+  rvWriteMgrMap(map);
  }
 }
 function rvLoadIds(){
  const own=rvOwn();
- if(!rvFxC()){
-  const d=storageJson(RV_KEY,[]);
-  RV.ids=Array.isArray(d)?[...new Set(d.map(String).filter(RV_VALID))].filter(x=>x!==own).slice(0,20):[];
-  return;
- }
  const map=rvReadMgrMap();
  const mgrSaved=own&&Array.isArray(map[own])?map[own].map(String).filter(RV_VALID):[];
  const globalSaved=rvReadStoreList(RV_KEY);
  const allSaved=rvReadStoreList(RV_ALL_KEY);
  const combined=[...new Set([...mgrSaved,...globalSaved,...allSaved,...(RV.ids||[])])].filter(x=>RV_VALID(x)&&x!==own).slice(0,20);
  RV.ids=combined;
- if(combined.length||own)rvPersistAll(combined,own);
+ if(combined.length||own)rvPersistAll(combined,own,false);
 }
 function rvSave(){
- if(!rvFxC()){
-  try{localStorage.setItem(RV_KEY,JSON.stringify(RV.ids))}catch(_){toast('Browser storage unavailable; IDs will not persist.')}
-  return;
- }
- rvPersistAll(RV.ids,rvOwn());
+ rvPersistAll(RV.ids,rvOwn(),false);
 }
 function rvInstallHomeIdHook(){
- if(!rvFxC()||typeof window.vxStoreManager!=='function'||window.vxStoreManager._rvFcWrapped)return;
+ if(typeof window.vxStoreManager!=='function'||window.vxStoreManager._rvFcWrapped)return;
  const orig=window.vxStoreManager;
  const wrapped=function(id){
   const prevOwn=rvOwn();
@@ -1590,17 +1594,18 @@ function rvInstallHomeIdHook(){
    map[nextOwn]=merged;
    rvWriteMgrMap(map);
    RV.ids=merged;
-   rvPersistAll(merged,nextOwn);
+   rvPersistAll(merged,nextOwn,false);
   }
   return res;
  };
  wrapped._rvFcWrapped=true;
  window.vxStoreManager=wrapped;
 }
-setTimeout(rvInstallHomeIdHook,0);
-window.addEventListener('DOMContentLoaded',rvInstallHomeIdHook);
+try{rvInstallHomeIdHook()}catch(_){}
+try{rvLoadIds()}catch(_){}
+setTimeout(()=>{rvInstallHomeIdHook();rvLoadIds()},0);
+window.addEventListener('DOMContentLoaded',()=>{rvInstallHomeIdHook();rvLoadIds()});
 window.addEventListener('storage',e=>{
- if(!rvFxC())return;
  if(e.key==='vortex_manager'||e.key===RV_KEY||e.key===RV_BY_MGR_KEY||e.key===RV_ALL_KEY){
   rvLoadIds();
   if(rvIsActive())rvDraw();
@@ -2904,7 +2909,7 @@ function rvDraw(){
     ?'<td class="rv-itb-cell">'+(d?'<span class="rv-itb-line" title="Squad Value '+esc(rvMoney(d.value))+' · Bank '+esc(rvMoney(d.bank))+'"><b>'+esc(rvShortMoney(d.value))+'</b> <span class="rv-itb-lbl">Squad</span> <span class="rv-itb-sep">-</span> <b>'+esc(rvShortMoney(d.bank))+'</b> <span class="rv-itb-lbl">Bank</span></span>':'<span class="rv-flat">—</span>')+'</td>'
     :'';
    return '<tr data-rv-manager="'+r.id+'" class="'+(activeDrill===r.id?'rv-row-selected':'')+'">'+
-    '<td><div class="rv-mgr-cell"><div class="rv-mgr-stack"><div class="rv-mgr-top">'+flag+(r.own?'<span class="rv-you-tag">YOU</span>':'')+'</div><button type="button" class="rv-mgr-btn" onclick="rvDrillSelect(\''+r.id+'\')" title="'+esc((d?.manager||'ID '+r.id)+(d?.team?' · '+d.team:''))+'">'+esc(d?.manager||'ID '+r.id)+'</button></div>'+(!r.own?'<button type="button" class="rv-remove-btn" aria-label="Remove '+r.id+'" onclick="rvRemove(\''+r.id+'\')">×</button>':'')+'</div></td>'+
+    '<td><div class="rv-mgr-cell"><div class="rv-mgr-stack"><div class="rv-mgr-top">'+flag+(r.own?'<span class="rv-you-tag">YOU</span>':'')+'</div><div class="rv-mgr-namewrap"><button type="button" class="rv-mgr-btn" onclick="rvDrillSelect(\''+r.id+'\')" title="'+esc((d?.manager||'ID '+r.id)+(d?.team?' · '+d.team:''))+'">'+esc(d?.manager||'ID '+r.id)+'</button>'+(!r.own?'<small class="rv-mgr-id">ID'+esc(r.id)+'</small>':'')+'</div></div>'+(!r.own?'<button type="button" class="rv-remove-btn" aria-label="Remove '+r.id+'" onclick="rvRemove(\''+r.id+'\')">×</button>':'')+'</div></td>'+
     seasonCell+
     '<td><span class="rv-chip-pills">'+chipPills+'</span></td>'+
     gwCell+
@@ -2920,14 +2925,9 @@ function rvDraw(){
    '</tr>';
   }).join('')+'</tbody></table></div>';
 
- const myControlHtml=(!own||RV.editingOwn)
-  ?'<div class="rv-myid-box"><input class="input" id="rvMyId" aria-label="My FPL Manager ID" inputmode="numeric" placeholder="My Manager ID" value="'+esc(own||'')+'" onkeydown="if(event.key===\'Enter\')rvSaveOwn();if(event.key===\'Escape\'&&'+Boolean(own)+')rvCancelEditOwn()"><button type="button" class="btn primary rv-myid-save" onclick="rvSaveOwn()">Save ID</button>'+(own?'<button type="button" class="btn rv-myid-cancel" onclick="rvCancelEditOwn()" title="Cancel">✕</button>':'')+'</div>'
-  :'<div class="rv-myid-saved" title="Saved Manager ID — automatically remembered for future visits"><span class="rv-myid-lbl">My ID</span><b>#'+esc(own)+'</b><button type="button" class="rv-myid-edit" onclick="rvStartEditOwn()" aria-label="Change my Manager ID" title="Change saved Manager ID">✎</button></div>';
-
  const nextMarkup=document.createElement('template');
  nextMarkup.innerHTML='<div class="rv-panel rv-watchlist-panel">'+
   '<div class="rv-controls">'+
-   myControlHtml+
    '<input class="input" id="rvId" aria-label="Rival FPL manager ID" inputmode="numeric" placeholder="Add Rival ID" onkeydown="if(event.key===\'Enter\')rvAdd()">'+
    '<button type="button" class="btn primary rv-add-btn" onclick="rvAdd()">Add</button>'+
    '<button type="button" class="rv-refresh-sym '+(RV.busy?'is-busy':'')+'" onclick="rvRefresh(true)" '+(RV.busy?'disabled':'')+' title="Refresh rivals" aria-label="Refresh rivals">'+RV_REFRESH_SVG+'</button>'+

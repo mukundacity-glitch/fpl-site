@@ -343,6 +343,8 @@
         xminsModalId: 0,
         xminsModalVal: 0,
         projFlaggedOnly: false,
+        pendingSolvePlanId: '',
+        pendingSolveModalOpen: false,
       };
       if (!state.tpSolverCfg) {
         state.tpSolverCfg = Object.assign({
@@ -1302,9 +1304,30 @@
       try { localStorage.setItem(OPT_CHIPS_KEY, JSON.stringify(o.chipPlan)); } catch (_) {}
     }
     o.planSavedDraftMap = { ...(o.planSavedDraftMap || {}), [planId]: 'Current' };
+    o.pendingSolvePlanId = '';
+    o.pendingSolveModalOpen = false;
     t.replaceOutId = 0;
     tpSave();
     toast(`SAVED ${String(planPath.label || planId).toUpperCase()} TO CURRENT`);
+    renderPlanner();
+  };
+
+  window.tpOptSavePendingToVortexPlan1 = function () {
+    const t = state.teamPlanner;
+    if (!t || state.tpRun) return;
+    const o = optState();
+    const paths = t.data?.paths || [];
+    const planId = o.pendingSolvePlanId || t.data?.recommended_path_id || (paths.find(p => p.id === 'plan-1') || paths.find(p => p.is_top_plan) || paths.find(p => p.id === 'custom-solver'))?.id;
+    const planPath = paths.find(p => p.id === planId);
+    if (!planPath) return;
+    o.showSolvedRow = true;
+    o.activeDraftId = '';
+    o.pendingSolvePlanId = '';
+    o.pendingSolveModalOpen = false;
+    t.selected = planPath.id;
+    t.replaceOutId = 0;
+    tpSave();
+    toast('SAVED IN VORTEX PLAN 1');
     renderPlanner();
   };
 
@@ -1454,6 +1477,8 @@
     optState().chipPlan = {};
     optState().activeDraftId = '';
     optState().showSolvedRow = false;
+    optState().pendingSolvePlanId = '';
+    optState().pendingSolveModalOpen = false;
     putSavedDrafts([]);
     try { localStorage.setItem(OPT_CHIPS_KEY, '{}'); } catch (_) {}
     tpSave();
@@ -2034,14 +2059,14 @@
               const paths = state.teamPlanner.data?.paths || [];
               const recId = state.teamPlanner.data?.recommended_path_id;
               const bestPlan = paths.find(x => x.id === recId) || paths.find(x => x.is_top_plan) || paths.find(x => x.id === 'custom-solver');
-              o.showSolvedRow = true;
+              o.showSolvedRow = false;
+              o.pendingSolvePlanId = bestPlan ? bestPlan.id : '';
+              o.pendingSolveModalOpen = false;
               o.planSavedDraftMap = {};
               o.activeDraftId = '';
               state.tpTab = startTab === 'solver' ? 'solver' : 'planner';
               state.tpSubTab = 'transfers';
-              if (bestPlan) {
-                state.teamPlanner.selected = bestPlan.id;
-              }
+              state.teamPlanner.selected = 'baseline';
               if (typeof window.renderPlanner === 'function') window.renderPlanner();
             }
             await vxSolverOverlay.completeAndReveal();
@@ -2602,8 +2627,12 @@
 
   function renderTransfersSubtab(activeEntry) {
     const t = state.teamPlanner;
+    const o = optState();
     const byId = id => tpPlayerById(id);
-    const weeks = activeEntry?.weeks || [];
+    const pendingPlan = (!o.showSolvedRow && o.pendingSolvePlanId)
+      ? (t.data?.paths || []).find(p => p.id === o.pendingSolvePlanId)
+      : null;
+    const weeks = (pendingPlan?.weeks?.length ? pendingPlan.weeks : activeEntry?.weeks) || [];
     if (!weeks.length) {
       return `<div class="tp-empty-transfers"><p>NO GAMEWEEK SCHEDULE AVAILABLE.</p></div>`;
     }
@@ -2788,6 +2817,9 @@
       + `<div class="tp-mx-foot-left">`
       + `<button type="button" class="tp-act-text" onclick="tpOptAddDraft()">+ ADD DRAFT</button>`
       + `<button type="button" class="tp-act-solve" onclick="tpRunCustomSolver()" ${busy ? 'disabled' : ''}><span>&gt;_</span> ${busy ? 'SOLVING…' : 'RUN SOLVE'}</button>`
+      + ((!o.showSolvedRow && o.pendingSolvePlanId && (t?.data?.paths || []).some(p => p.id === o.pendingSolvePlanId))
+        ? `<button type="button" class="tp-pending-solve-arrow" onclick="state.tpOpt.pendingSolveModalOpen=true;renderPlanner()" title="Choose where to apply solved transfers" aria-label="Choose where to apply solved transfers"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="4" x2="12" y2="18"/><polyline points="6 12 12 18 18 12"/></svg></button>`
+        : '')
       + ((t?.data?.paths || []).some(p => p.is_top_plan) ? `<button type="button" class="tp-act-muted" onclick="tpSetTab('solver')">COMPARE PLANS →</button>` : '')
       + `</div>`
       + `<div class="tp-mx-foot-right">`
@@ -2932,23 +2964,66 @@
         + `</tr>`;
     }).join('') || `<tr><td colspan="${gwList.length + 5}" class="tp-empty-cell">No matching players. Adjust filters.</td></tr>`;
 
-    return `<div class="tp-card tp-panel-full"><div class="tpCandidates">${replaceBanner}`
-      + `<div class="tp-proj-controls">`
-      + `<div class="tp-proj-searchrow">`
-      + `<input id="tpSearch" class="input" placeholder="Search player, club…" value="${optEsc(t.q || '')}" oninput="state.teamPlanner.q=this.value;state.tpProjPage=0;renderPlanner()">`
-      + `<div class="tp-pos-pills">${[['ALL', 'All'], ['GK', 'G'], ['DEF', 'D'], ['MID', 'M'], ['FWD', 'F']].map(([k, lbl]) => `<button type="button" class="${pos === k ? 'active' : ''}" ${out && k !== out.position ? 'disabled' : ''} onclick="state.tpOpt.projPos='${k}';state.tpProjPage=0;renderPlanner()">${lbl}</button>`).join('')}</div>`
-      + `<select class="input tp-filter-sel" aria-label="Filter by team" onchange="state.teamPlanner.team=this.value;state.tpProjPage=0;renderPlanner()"><option value="ALL" ${team === 'ALL' ? 'selected' : ''}>All Teams</option>${teams.map(x => `<option value="${x}" ${team === x ? 'selected' : ''}>${x}</option>`).join('')}</select>`
-      + `<select class="input tp-filter-sel" aria-label="Filter by max price" onchange="state.tpOpt.projPriceMax=+this.value;state.tpProjPage=0;renderPlanner()">${[[200, 'All Prices'], [45, '≤ £4.5m'], [55, '≤ £5.5m'], [65, '≤ £6.5m'], [80, '≤ £8.0m'], [105, '≤ £10.5m']].map(([v, l]) => `<option value="${v}" ${maxP === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`
-      + `</div>`
-      + `<div class="tp-proj-filterrow">`
-      + `<div class="tp-seg">${[['per90', 'Per 90'], ['xpts', 'xPts'], ['xmins', 'xMins']].map(([k, l]) => `<button type="button" class="${metric === k ? 'active' : ''}" onclick="state.tpOpt.projMetric='${k}';renderPlanner()">${l}</button>`).join('')}</div>`
+    return `<div class="tp-card tp-panel-full tp-proj-panel"><div class="tpCandidates tp-proj-candidates">${replaceBanner}`
+      + `<div class="tp-proj-controls tp-proj-bar" role="region" aria-label="Projection filters">`
+      + `<input id="tpSearch" class="input tp-proj-search" placeholder="Search player, club…" value="${optEsc(t.q || '')}" oninput="state.teamPlanner.q=this.value;state.tpProjPage=0;renderPlanner()">`
+      + `<span class="tp-proj-sep" aria-hidden="true">|</span>`
+      + `<div class="tp-pos-pills tp-proj-pos">${[['ALL', 'All'], ['GK', 'G'], ['DEF', 'D'], ['MID', 'M'], ['FWD', 'F']].map(([k, lbl]) => `<button type="button" class="${pos === k ? 'active' : ''}" ${out && k !== out.position ? 'disabled' : ''} onclick="state.tpOpt.projPos='${k}';state.tpProjPage=0;renderPlanner()">${lbl}</button>`).join('')}</div>`
+      + `<span class="tp-proj-sep" aria-hidden="true">|</span>`
+      + `<select class="input tp-filter-sel tp-proj-sel" aria-label="Filter by team" onchange="state.teamPlanner.team=this.value;state.tpProjPage=0;renderPlanner()"><option value="ALL" ${team === 'ALL' ? 'selected' : ''}>All Teams</option>${teams.map(x => `<option value="${x}" ${team === x ? 'selected' : ''}>${x}</option>`).join('')}</select>`
+      + `<span class="tp-proj-sep" aria-hidden="true">|</span>`
+      + `<select class="input tp-filter-sel tp-proj-sel" aria-label="Filter by max price" onchange="state.tpOpt.projPriceMax=+this.value;state.tpProjPage=0;renderPlanner()">${[[200, 'All Prices'], [45, '≤ £4.5m'], [55, '≤ £5.5m'], [65, '≤ £6.5m'], [80, '≤ £8.0m'], [105, '≤ £10.5m']].map(([v, l]) => `<option value="${v}" ${maxP === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`
+      + `<span class="tp-proj-sep" aria-hidden="true">|</span>`
+      + `<div class="tp-seg tp-proj-metric">${[['per90', 'Per 90'], ['xpts', 'xPts'], ['xmins', 'xMins']].map(([k, l]) => `<button type="button" class="${metric === k ? 'active' : ''}" onclick="state.tpOpt.projMetric='${k}';renderPlanner()">${l}</button>`).join('')}</div>`
+      + `<span class="tp-proj-sep" aria-hidden="true">|</span>`
       + `<div class="tp-proj-checks"><label class="tp-chk"><input type="checkbox" ${state.tpProjAvail ? 'checked' : ''} onchange="state.tpProjAvail=this.checked;state.tpProjPage=0;renderPlanner()"> Available only</label><label class="tp-chk"><input type="checkbox" ${o.projFlaggedOnly ? 'checked' : ''} onchange="state.tpOpt.projFlaggedOnly=this.checked;if(this.checked)state.tpProjAvail=false;state.tpProjPage=0;renderPlanner()"> Flagged only</label><label class="tp-chk"><input type="checkbox" ${state.tpProjExcludeOwned ? 'checked' : ''} onchange="state.tpProjExcludeOwned=this.checked;state.tpProjPage=0;renderPlanner()"> Hide owned</label></div>`
-      + `</div></div>`
-      + `<div class="tpTableWrap tp-proj-wrap"><table class="tpTable tp-proj-table"><thead><tr><th class="tp-sticky-col">${sortHdr('name', 'PLAYER')}</th><th class="num">${sortHdr('own', 'OWN')}</th>${gwList.map((wk, gi) => `<th class="num">${sortHdr('gw:' + gi, 'GW' + wk.gw)}</th>`).join('')}<th class="num">${sortHdr('horizon', 'TOTAL')}</th><th class="num">${sortHdr('xm', 'xM / £')}</th><th class="num">ACT</th></tr></thead><tbody>${bodyRows}</tbody></table></div>`
-      + `<div class="tp-proj-foot"><span class="tiny">${list.length} players · Page ${page + 1}/${pages}</span><div class="tp-pager-btns"><button type="button" class="btn" ${page === 0 ? 'disabled' : ''} onclick="state.tpProjPage=${page - 1};renderPlanner()">‹ Prev</button><button type="button" class="btn" ${page >= pages - 1 ? 'disabled' : ''} onclick="state.tpProjPage=${page + 1};renderPlanner()">Next ›</button></div></div>`
+      + `</div>`
+      + `<div class="tpTableWrap tp-proj-wrap" tabindex="0" aria-label="Interactive player projections table"><table class="tpTable tp-proj-table"><thead><tr><th class="tp-sticky-col">${sortHdr('name', 'PLAYER')}</th><th class="num">${sortHdr('own', 'OWN')}</th>${gwList.map((wk, gi) => `<th class="num">${sortHdr('gw:' + gi, 'GW' + wk.gw)}</th>`).join('')}<th class="num">${sortHdr('horizon', 'TOTAL')}</th><th class="num">${sortHdr('xm', 'xM / £')}</th><th class="num">${sortHdr('val', 'ACT')}</th></tr></thead><tbody>${bodyRows}</tbody></table></div>`
+      + `<div class="tp-proj-foot"><span class="tiny">${list.length} players · Page ${page + 1}/${pages}</span><div class="tp-pager-btns"><button type="button" class="btn" ${page === 0 ? 'disabled' : ''} onclick="state.tpProjPage=${page - 1};renderPlanner()">‹ Prev</button><button type="button" class="btn" ${page >= pages - 1 ? 'disabled' : ''} onclick="state.tpProjPage=${page + 1};renderPlanner()">Page ›</button><button type="button" class="btn primary tp-proj-next-insights" onclick="tpProjGoToInsights()">Next →</button></div></div>`
       + `<details class="tp-details-fold"><summary><span>Projection Methodology &amp; Availability Weights</span><span>Click xM chip to override</span></summary><div class="tiny">Weekly xPts follow the VORTEX canonical projection model scaled per gameweek by official injury/suspension return timelines and manual xMins overrides. Click any player's xM value to preview and sync custom minutes across GW+1..GW+10.</div></details>`
       + `</div></div>`;
   }
+
+  window.tpProjGoToInsights = function () {
+    const t = state.teamPlanner || {};
+    const o = optState();
+    const vs = (typeof window.vxStats !== 'undefined' && window.vxStats)
+      ? window.vxStats
+      : (typeof vxStats !== 'undefined' ? vxStats : null);
+    if (vs) {
+      vs.q = String(t.q || '');
+      vs.pos = (o.projPos && o.projPos !== 'ALL') ? o.projPos : 'ALL';
+      vs.team = (t.team && t.team !== 'ALL') ? t.team : 'ALL';
+      vs.avail = !!state.tpProjAvail;
+      vs.scope = state.tpProjExcludeOwned ? 'other' : 'all';
+      vs.max = (+o.projPriceMax && +o.projPriceMax < 200) ? String(+o.projPriceMax / 10) : '';
+      vs.mode = o.projMetric === 'per90' ? '90' : 'total';
+      vs.page = 0;
+    }
+    const navBtn = document.querySelector('.vx-sb-item[data-vx-tab="players"]');
+    if (navBtn) navBtn.click();
+    else if (typeof window.showTab === 'function') window.showTab('players');
+    setTimeout(() => {
+      try {
+        if (typeof window.vxInsApplyFromProj === 'function') {
+          window.vxInsApplyFromProj({
+            q: String(t.q || ''),
+            pos: o.projPos || 'ALL',
+            team: t.team || 'ALL',
+            avail: !!state.tpProjAvail,
+            maxPrice: (+o.projPriceMax && +o.projPriceMax < 200) ? (+o.projPriceMax / 10) : '',
+            metric: o.projMetric || 'xpts',
+          });
+        } else if (typeof window.drawPlayerDb === 'function') {
+          window.drawPlayerDb();
+        } else if (typeof drawPlayerDb === 'function') {
+          drawPlayerDb();
+        }
+      } catch (_) {}
+      const insightsEl = document.getElementById('players');
+      if (insightsEl) insightsEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
+  };
 
   function decisionSummary(data) {
     const d = data?.decision;
@@ -3409,6 +3484,22 @@
       + `</div></div>`;
   }
 
+  function renderPendingSolveModal() {
+    const o = optState();
+    const t = state.teamPlanner;
+    if (!o.pendingSolveModalOpen || !o.pendingSolvePlanId || !t) return '';
+    const plan = (t.data?.paths || []).find(p => p.id === o.pendingSolvePlanId);
+    if (!plan) return '';
+    return `<div class="tp-modal-backdrop" role="dialog" aria-modal="true" aria-label="Apply solved plan" onclick="if(event.target===this){state.tpOpt.pendingSolveModalOpen=false;renderPlanner()}">`
+      + `<div class="tp-modal-card tp-pending-modal">`
+      + `<div class="tp-modal-head"><h3>Apply Solved Result</h3><button type="button" class="btn" onclick="state.tpOpt.pendingSolveModalOpen=false;renderPlanner()" aria-label="Close">✕</button></div>`
+      + `<div class="tp-pending-choices">`
+      + `<button type="button" class="btn tp-pending-choice-btn" onclick="tpOptApplyPlanToCurrent('${optEsc(plan.id)}')">Overwrite Current Team?</button>`
+      + `<button type="button" class="btn primary tp-pending-choice-btn" onclick="tpOptSavePendingToVortexPlan1()">Save in Vortex Plan 1?</button>`
+      + `</div>`
+      + `</div></div>`;
+  }
+
   function renderXminsModal() {
     const o = optState();
     const pid = +o.xminsModalId;
@@ -3693,6 +3784,7 @@
       + `<section class="tp-right-pane">${rightTabsHtml}${decisionTopBarHtml}<div class="tp-right-body">${rightBody}</div></section>`
       + `</div>`
       + renderPasteModal()
+      + renderPendingSolveModal()
       + renderXminsModal()
       + `</div>`;
 

@@ -523,6 +523,7 @@ async def _live_safety(mid,gw,history,entry):
 
 
 _final_cache = OrderedDict()
+_final_exact_index = OrderedDict()
 _final_cache_lock = threading.Lock()
 
 
@@ -543,7 +544,7 @@ async def completed_safety(mid,gw, *, summary_only=False):
             live_key=(mid,gw)
             with _live_safety_lock:
                 hit=_live_safety_cache.get(live_key)
-                if hit and time.monotonic()-hit[0]<12.0:
+                if hit and time.monotonic()-hit[0]<30.0:
                     _live_safety_cache.move_to_end(live_key)
                     return {**hit[1],"official_average":avg_val}
             result=await _live_safety(mid,gw,history,entry)
@@ -551,7 +552,7 @@ async def completed_safety(mid,gw, *, summary_only=False):
             if result.get("live") is True:
                 with _live_safety_lock:
                     _live_safety_cache[live_key]=(time.monotonic(),dict(result))
-                    while len(_live_safety_cache)>128:
+                    while len(_live_safety_cache)>256:
                         _live_safety_cache.popitem(last=False)
             return result
         return {"id":mid,"gw":gw,"final":False,"safety_verified":False}
@@ -569,19 +570,34 @@ async def completed_safety(mid,gw, *, summary_only=False):
     with _final_cache_lock:
         cached=_final_cache.get(key)
         if cached:
-            ttl = 600 if cached[1].get("safety_verified") is True else 120
+            ttl = 3600 if cached[1].get("safety_verified") is True else 300
             if time.monotonic()-cached[0]<ttl:
                 _final_cache.move_to_end(key)
                 return {**cached[1],"official_average":result["official_average"]}
+        if summary_only:
+            idx_hit=_final_exact_index.get((result["season_key"],mid,gw))
+            if idx_hit and time.monotonic()-idx_hit[0]<3600:
+                c=idx_hit[1]
+                if (c.get("net")==result["net"] and c.get("rank")==result["rank"]
+                    and c.get("previous_rank")==result["previous_rank"]
+                    and c.get("previous_total")==result["previous_total"]):
+                    return {**c,"official_average":result["official_average"]}
     if summary_only:
         return result
     def remember(final_res):
         if final_res.get("final") is True and key[0] and key[-1] is not None:
+            now_mono=time.monotonic()
+            snap=dict(final_res)
             with _final_cache_lock:
-                _final_cache[key]=(time.monotonic(),dict(final_res))
+                _final_cache[key]=(now_mono,snap)
                 _final_cache.move_to_end(key)
-                while len(_final_cache)>256:
+                while len(_final_cache)>512:
                     _final_cache.popitem(last=False)
+                if snap.get("safety_verified") is True:
+                    _final_exact_index[(key[0],mid,gw)]=(now_mono,snap)
+                    _final_exact_index.move_to_end((key[0],mid,gw))
+                    while len(_final_exact_index)>512:
+                        _final_exact_index.popitem(last=False)
         return final_res
     # An exact positional lookup is valid only for the finalized current GW.
     # Validate the current manager and boundary against the same GW history.
@@ -699,6 +715,10 @@ function vxSafetyDetails(box){
  dlg.addEventListener('close',()=>{dlg.remove();box.querySelector('[data-safety]')?.focus({preventScroll:true})},{once:true});
  document.body.append(dlg);dlg.showModal();close.focus()
 }
+function vxSafetyBroadcast(ctx,data){
+ try{window.dispatchEvent(new CustomEvent('vx:safety-updated',{detail:{key:ctx.key,mid:ctx.mid,gw:ctx.gw,data}}))}catch(_){}
+ try{window.vxRenderTestBb?.()}catch(_){}
+}
 async function vxTrackFinal(ctx){
  if(vxFinalPending.has(ctx.key)||Date.now()<(vxFinalRetry.get(ctx.key)||0))return;
  vxFinalPending.add(ctx.key);
@@ -717,6 +737,7 @@ async function vxTrackFinal(ctx){
     vxFinalSafety.set(ctx.key,checked);
     vxSafetyArchiveWrite(ctx,checked);vxLiveSafety.delete(ctx.key);
     const current=vxTrackContext();if(current?.key===ctx.key)vxTrackPaint(current);
+    vxSafetyBroadcast(ctx,checked);
     return checked
    };
    let checked=accept(d);
@@ -726,11 +747,16 @@ async function vxTrackFinal(ctx){
     const exact=await get(path);
     if(exact.final===true)checked=accept(exact)
    }
-   vxFinalRetry.set(ctx.key,Date.now()+(checked.safety_verified?300000:120000))
+   vxFinalRetry.set(ctx.key,Date.now()+(checked.safety_verified?300000:60000))
   }
-  else if(d.live===true){vxLiveSafety.set(ctx.key,{data:vxSafetyReconcile(d,null),received:Date.now()});vxFinalRetry.set(ctx.key,Date.now()+12000)}
-  else{vxLiveSafety.delete(ctx.key);vxFinalRetry.set(ctx.key,Date.now()+15000)}
- }catch(_){vxFinalRetry.set(ctx.key,Date.now()+12000)}
+  else if(d.live===true){
+   const liveRow=vxSafetyReconcile(d,null);
+   vxLiveSafety.set(ctx.key,{data:liveRow,received:Date.now()});
+   vxFinalRetry.set(ctx.key,Date.now()+12000);
+   vxSafetyBroadcast(ctx,liveRow);
+  }
+  else{vxLiveSafety.delete(ctx.key);vxFinalRetry.set(ctx.key,Date.now()+12000)}
+ }catch(_){vxFinalRetry.set(ctx.key,Date.now()+6000)}
  finally{vxFinalPending.delete(ctx.key);const current=vxTrackContext();if(current)vxTrackPaint(current)}
 }
 function vxTrackContext(){

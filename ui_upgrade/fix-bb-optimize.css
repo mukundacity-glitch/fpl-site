@@ -1795,7 +1795,277 @@ html[data-theme="light"] #planner .tp-gw-milestone {
   #planner .tp-bb-hero-actions button {
     flex: 1 1 auto;
   }
+}/* Item 5: Glowing red downward arrow & pending solve choice modal */
+@keyframes vxPendingArrowGlow {
+  0%, 100% {
+    box-shadow: 0 0 8px rgba(239, 68, 68, 0.7), 0 0 18px rgba(239, 68, 68, 0.35);
+    transform: translateY(0);
+  }
+  50% {
+    box-shadow: 0 0 14px rgba(239, 68, 68, 0.98), 0 0 26px rgba(239, 68, 68, 0.58);
+    transform: translateY(2px);
+  }
 }
 
+#planner .tp-pending-solve-arrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid #ef4444;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #f87171 0%, #dc2626 100%);
+  color: #ffffff;
+  cursor: pointer;
+  animation: vxPendingArrowGlow 1.45s ease-in-out infinite;
+  transition: filter 0.15s ease, transform 0.15s ease;
+}
 
+#planner .tp-pending-solve-arrow:hover {
+  filter: brightness(1.08);
+}
+
+#planner .tp-pending-solve-arrow:focus-visible {
+  outline: 2px solid #fca5a5;
+  outline-offset: 2px;
+}
+
+#planner .tp-pending-modal {
+  max-width: 380px;
+}
+
+#planner .tp-pending-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+#planner .tp-pending-choice-btn {
+  width: 100%;
+  justify-content: center;
+  padding: 11px 14px;
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+/* Items 6 & 7: Single-row Projection control bar & full interactive unclipped table */
+@media (min-width: 1080px) {
+  #planner .tp-pro-shell:has(.tp-proj-panel) {
+    height: auto !important;
+    min-height: calc(100dvh - 72px) !important;
+    overflow: visible !important;
+  }
+  #planner .tp-pro-shell:has(.tp-proj-panel) .tp-pro-grid {
+    height: auto !important;
+    align-items: start !important;
+  }
+  #planner .tp-pro-shell:has(.tp-proj-panel) .tp-right-pane {
+    height: auto !important;
+  }
+}
+
+#planner .tp-card.tp-panel-full.tp-proj-panel {
+  padding: 10px 10px 12px !important;
+  overflow: visible !important;
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  height: auto !important;
+}
+
+#planner .tp-proj-candidates {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 8px !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+}
+
+#planner .tp-proj-controls.tp-proj-bar {
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 5px !important;
+  flex: 0 0 auto !important;
+  width: 100% !important;
+  margin: 0 !important;
+  padding: 5px 8px !important;
+  border-radius: 9px !important;
+  border: 1px solid rgba(99, 102, 241, 0.28) !important;
+  background: linear-gradient(180deg, rgba(20, 29, 47, 0.96) 0%, rgba(15, 23, 42, 0.96) 100%) !important;
+  box-shadow: 0 2px 10px rgba(2, 6, 23, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.06) !important;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  scrollbar-width: thin !important;
+  white-space: nowrap !important;
+}
+
+html[data-theme="light"] #planner .tp-proj-controls.tp-proj-bar {
+  border-color: rgba(57, 73, 171, 0.22) !important;
+  background: linear-gradient(180deg, #ffffff 0%, #f4f5fb 100%) !important;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.9) !important;
+}
+
+#planner .tp-proj-bar .tp-proj-sep {
+  color: rgba(148, 163, 184, 0.42) !important;
+  font-size: 12px !important;
+  line-height: 1 !important;
+  flex: 0 0 auto !important;
+  user-select: none !important;
+}
+
+#planner .tp-proj-bar .tp-proj-search {
+  flex: 1 1 128px !important;
+  min-width: 108px !important;
+  max-width: 168px !important;
+  height: 26px !important;
+  padding: 2px 8px !important;
+  font-size: 11px !important;
+  border-radius: 6px !important;
+}
+
+#planner .tp-proj-bar .tp-proj-pos {
+  display: inline-flex !important;
+  flex-wrap: nowrap !important;
+  gap: 2px !important;
+  flex: 0 0 auto !important;
+}
+
+#planner .tp-proj-bar .tp-proj-pos button {
+  padding: 3px 6px !important;
+  font-size: 10.5px !important;
+  line-height: 1.15 !important;
+  border-radius: 5px !important;
+  white-space: nowrap !important;
+}
+
+#planner .tp-proj-bar .tp-proj-sel {
+  flex: 0 0 auto !important;
+  width: auto !important;
+  min-width: 0 !important;
+  height: 26px !important;
+  padding: 2px 18px 2px 6px !important;
+  font-size: 10.5px !important;
+  border-radius: 6px !important;
+}
+
+#planner .tp-proj-bar .tp-proj-metric {
+  display: inline-flex !important;
+  flex-wrap: nowrap !important;
+  flex: 0 0 auto !important;
+}
+
+#planner .tp-proj-bar .tp-proj-metric button {
+  padding: 3px 7px !important;
+  font-size: 10.5px !important;
+  line-height: 1.15 !important;
+  white-space: nowrap !important;
+}
+
+#planner .tp-proj-bar .tp-proj-checks {
+  display: inline-flex !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  gap: 7px !important;
+  flex: 0 0 auto !important;
+}
+
+#planner .tp-proj-bar .tp-chk {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 3px !important;
+  font-size: 10.5px !important;
+  font-weight: 600 !important;
+  white-space: nowrap !important;
+  margin: 0 !important;
+  cursor: pointer !important;
+}
+
+#planner .tp-proj-bar .tp-chk input[type="checkbox"] {
+  margin: 0 !important;
+  width: 12px !important;
+  height: 12px !important;
+}
+
+/* Interactive unclipped projection table */
+#planner .tp-proj-wrap {
+  width: 100% !important;
+  max-width: 100% !important;
+  overflow-x: auto !important;
+  overflow-y: visible !important;
+  max-height: none !important;
+  flex: 0 0 auto !important;
+  border: 1px solid rgba(148, 163, 184, 0.2) !important;
+  border-radius: 8px !important;
+  pointer-events: auto !important;
+  scrollbar-width: thin !important;
+}
+
+#planner .tp-proj-table {
+  width: max-content !important;
+  min-width: 100% !important;
+  border-collapse: separate !important;
+  border-spacing: 0 !important;
+  pointer-events: auto !important;
+}
+
+#planner .tp-proj-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  padding: 5px 6px !important;
+  white-space: nowrap !important;
+  pointer-events: auto !important;
+}
+
+#planner .tp-proj-table thead th .tp-thbtn {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  width: 100% !important;
+  cursor: pointer !important;
+  pointer-events: auto !important;
+  padding: 2px 3px !important;
+  font-size: 10.5px !important;
+  font-weight: 800 !important;
+}
+
+#planner .tp-proj-table thead th.tp-sticky-col .tp-thbtn {
+  justify-content: flex-start !important;
+}
+
+#planner .tp-proj-table tbody td {
+  padding: 4px 6px !important;
+  white-space: nowrap !important;
+  pointer-events: auto !important;
+}
+
+#planner .tp-proj-table .tp-sticky-col {
+  min-width: 158px !important;
+  max-width: 205px !important;
+}
+
+#planner .tp-proj-foot {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+  padding: 6px 2px 2px !important;
+  flex: 0 0 auto !important;
+}
+
+#planner .tp-proj-foot .tp-pager-btns {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+}
+
+#planner .tp-proj-next-insights {
+  font-weight: 800 !important;
+}
 
