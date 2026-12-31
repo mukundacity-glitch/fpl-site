@@ -49,5 +49,22 @@
     "forecast_at": "2026-12-26T05:59:34.422405+00:00",
     "forecast_sha256": "763ab4e532c4037dfac66413a0f7f4bb14013a4dd34266c3cfa53b83432acb2d",
     "ep_next_at": null
+  },
+  {
+    "gw": 18,
+    "mae": 1.189,
+    "median_abs_error": 0.2,
+    "players": 691,
+    "mean_prediction": 1.253,
+    "mean_actual": 1.375,
+    "source": "FPL ep_next",
+    "vortex_mae": 1.124,
+    "ep_next_mae_same_players": 1.1893,
+    "matched_players": 691,
+    "minutes_mae": 13.6641,
+    "minutes_matched": 691,
+    "forecast_at": "2026-12-29T07:15:31.942856+00:00",
+    "forecast_sha256": "2c6e7cf0045cf6ee7b9991de246063feeedd55d6f50ee46844085fe0875a8233",
+    "ep_next_at": "2026-12-29T16:55:00.377384+00:00"
   }
 ]
