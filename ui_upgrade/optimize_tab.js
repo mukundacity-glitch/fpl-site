@@ -328,6 +328,9 @@
         projPriceMax: 200,        // tenths
         projMetric: 'xpts',       // 'xpts' | 'per90' | 'xmins'
         solverTab: 'exclusions',  // 'exclusions' | 'hold' | 'sell' | 'avoid_team' | 'more'
+        planModePreview: 'Normal', // UI only; Phase 3 will define and validate strategy policies.
+        solverHorizonSelection: null, // explicit Solver-only horizon override
+        solverConstraintsOpen: false,
         solverSettingsOpen: false,
         forceGw: 0,
         forceOutId: 0,
@@ -2177,6 +2180,54 @@
     };
   }
 
+  // Keep the original solver parameters intact. The three labels are a
+  // presentation-only selection in P2; do not send them to either solver engine.
+  window.tpSetSolverPlanMode = function (value) {
+    if (!['Template', 'Normal', 'Aggressive'].includes(value)) return;
+    optState().planModePreview = value;
+  };
+
+  function legacySolverWindow(cfg) {
+    const depth = Math.max(3, Math.min(10, Math.round(Number(cfg.transfer_depth ?? cfg.horizon ?? 10))));
+    return { depth, horizon: Math.max(depth, Math.min(10, Math.round(Number(cfg.horizon ?? 10)))) };
+  }
+
+  function solverHorizonLimit() {
+    const start = Number(tpPath()?.weeks?.[0]?.gw);
+    return Number.isInteger(start) && start >= 1 && start <= 38 ? Math.min(10, 39 - start) : 10;
+  }
+
+  window.tpSetSolverHorizon = function (value) {
+    const n = Number(value);
+    if (!Number.isInteger(n) || n < 1 || n > solverHorizonLimit() || state.tpRun) return;
+    optState().solverHorizonSelection = n;
+    const output = document.getElementById('vxSolverHorizonValue');
+    if (output) output.textContent = n + ' GW';
+  };
+
+  function solverRequestWindow(cfg, o, startTab) {
+    const old = legacySolverWindow(cfg);
+    // Preserve byte-equivalent existing requests unless the new range is explicitly used.
+    if (startTab !== 'solver' || !Number.isInteger(o.solverHorizonSelection)) return old;
+    const horizon = Math.max(1, Math.min(solverHorizonLimit(), o.solverHorizonSelection));
+    return { horizon, depth: Math.min(old.depth, horizon) };
+  }
+
+  window.tpOptPreviewRecommended = function () {
+    const t = state.teamPlanner;
+    const id = t?.data?.recommended_path_id;
+    if (!id || id === 'baseline' || !t.data.paths?.some(p => p.id === id)) return;
+    tpOptPreviewCompareCell(id, 0);
+  };
+
+  window.tpToggleSolverConstraints = function () {
+    const o = optState();
+    const open = o.solverConstraintsOpen || o.solverTab !== 'exclusions';
+    o.solverConstraintsOpen = !open;
+    if (open) o.solverTab = 'exclusions';
+    renderPlanner();
+  };
+
   window.tpRunCustomSolver = async function () {
     if ((state.squad || []).length !== 15) return toast('LOAD A 15-PLAYER SQUAD FIRST');
     if (state.tpRun) return;
@@ -2205,8 +2256,7 @@
       }
     }
     const maxBenchCap = Math.round(Number(cfg.max_bench_value) || 0);
-    const depth = Math.max(3, Math.min(10, Math.round(Number(cfg.transfer_depth ?? cfg.horizon ?? 10))));
-    const horizon = Math.max(depth, Math.min(10, Math.round(Number(cfg.horizon ?? 10))));
+    const { depth, horizon } = solverRequestWindow(cfg, o, startTab);
     await tpFetch({
       ids: state.squad.map(p => Math.round(Number(p.id))).filter(n => Number.isInteger(n) && n > 0),
       bank: Math.max(0, Math.min(2000, Math.round(Number(state.bank) || 0))),
@@ -3068,7 +3118,7 @@
     const o = optState();
     const paths = t?.data?.paths || [];
     let comparePlans = paths.filter(p => p.is_top_plan);
-    if (!comparePlans.length && o.showSolvedRow) {
+    if (!comparePlans.length && (o.showSolvedRow || (state.tpTab === 'solver' && t?.data?.recommended_path_id && t.data.recommended_path_id !== 'baseline'))) {
       comparePlans = paths.filter(p => p.id !== 'baseline').slice(0, 3);
     }
     if (!comparePlans.length) return '';
@@ -3203,6 +3253,7 @@
     const busy = !!state.tpRun;
     const cfg = optSolverCfg();
     const sub = o.solverTab || 'exclusions';
+    const constraintsOpen = !!o.solverConstraintsOpen || sub !== 'exclusions';
     const locks = new Set((cfg.locks || []).map(Number));
     const bans = new Set((cfg.bans || []).map(Number));
     const sells = new Set((cfg.force_sells || []).map(Number));
@@ -3227,7 +3278,7 @@
       : [];
 
     let matrixTeams = state.teamMatrix?.teams || [];
-    if (!matrixTeams.length && !state._optMatrixRequested) {
+    if (constraintsOpen && sub === 'avoid_team' && !matrixTeams.length && !state._optMatrixRequested) {
       state._optMatrixRequested = true;
       ensureTeamMatrix().then(() => renderPlanner()).catch(() => {});
     }
@@ -3268,18 +3319,34 @@
       ? [['exclusions', `Exclusions (${bans.size})`], ['hold', `Hold (${locks.size})`], ['sell', `Sell (${sells.size})`], ['avoid_team', `Avoid Team (${avoidTeams.size})`], ['chips', `Chips${chipCount ? ` (${chipCount})` : (o.autoChips ? ' (Auto)' : '')}`], ['more', `More (${(cfg.forced_moves || []).length})`]]
       : [['exclusions', `Exclusions (${bans.size})`], ['hold', `Hold (${locks.size})`], ['sell', `Sell (${sells.size})`], ['avoid_team', `Avoid Team (${avoidTeams.size})`], ['more', `More (${(cfg.forced_moves || []).length})`]];
 
-    return `<div class="tp-card tp-panel-full"><div class="tp-solver-pane">`
-      + `<div class="tp-solver-head">`
-      + `<div class="tp-solver-status"><span class="tp-status-dot ${busy ? 'is-busy' : ''}"></span><div><small>Transfer status</small><strong>${busy ? 'Solving 10-GW tree…' : 'Ready · Legal 15-man squad'}</strong></div></div>`
-      + `<div class="tp-solver-head-right">${isBb ? `<button type="button" class="tp-solver-chips-btn" onclick="state.tpOpt.solverTab='chips';renderPlanner()">Chips${chipCount ? ` (${chipCount})` : (o.autoChips ? ' · Auto' : '')}</button>` : ''}<span class="tp-power-pill">${cfg.solver_mode === 'vortex' ? 'Strict Roll' : 'Stochastic EV'} · 10-GW</span><button type="button" class="btn ${o.solverSettingsOpen ? 'primary' : ''}" onclick="state.tpOpt.solverSettingsOpen=!state.tpOpt.solverSettingsOpen;renderPlanner()">${o.solverSettingsOpen ? 'Hide settings' : 'Show settings'}</button></div>`
-      + `</div>`
-      + `<div class="tp-solver-grid">`
+    const modes = ['Template', 'Normal', 'Aggressive'];
+    const chosenMode = modes.includes(o.planModePreview) ? o.planModePreview : 'Normal';
+    const windowCfg = solverRequestWindow(cfg, o, 'solver');
+    const limit = solverHorizonLimit();
+    const shownHorizon = Math.min(limit, windowCfg.horizon);
+    const completedCount = state.pendingTransfersCount;
+    const pendingLabel = state.source === 'manager' && state.teamStateStatus && state.teamStateStatus !== 'stale' && Number.isInteger(completedCount) && completedCount >= 0
+      ? String(completedCount) + ' recorded' : 'Not confirmed';
+    const selectedPlan = (t.data?.paths || []).find(p => p.id === t.data?.recommended_path_id && p.id !== 'baseline');
+    const planSummary = selectedPlan
+      ? `<div class="tp-solver-result-card"><div class="tp-solver-result-head"><div><small>Last completed solution · ${optEsc(selectedPlan.weeks?.length || t.data?.horizon || '—')} GW</small><h4>${optEsc(selectedPlan.label || 'Recommended route')}</h4></div><div class="tp-solver-score"><strong>${selectedPlan.horizon_score != null && Number.isFinite(+selectedPlan.horizon_score) ? (+selectedPlan.horizon_score).toFixed(1) : '—'}</strong><span>Net xPts</span></div></div><div class="tp-solver-result-meta"><span>${optEsc(selectedPlan.total_transfers ?? '—')} transfers</span><span>${optEsc(selectedPlan.hits ?? '—')} hits</span><span>${selectedPlan.bank_final == null ? '—' : money(selectedPlan.bank_final)} bank</span></div><button type="button" class="btn tp-solver-preview" onclick="tpOptPreviewRecommended()" ${busy ? 'disabled' : ''}>Preview on pitch</button></div>`
+      : '<div class="tp-solver-result-empty"><strong>Recommendations</strong><p>Run the solver to compare legal transfer paths with holding your squad.</p></div>';
+    const legacySettings = '<div class="tp-solver-grid tp-solver-legacy-grid">'
       + `<label class="tp-field"><span>Transfer depth</span><select class="input" onchange="state.tpSolverCfg.transfer_depth=+this.value;state.tpSolverCfg.horizon=Math.max(+this.value,+(state.tpSolverCfg.horizon||10));renderPlanner()">${[3, 5, 6, 8, 10].map(d => `<option value="${d}" ${+cfg.transfer_depth === d ? 'selected' : ''}>${d} Gameweeks</option>`).join('')}</select></label>`
       + `<label class="tp-field"><span>Hit Value</span><select class="input" onchange="state.tpSolverCfg.hit_value=+this.value">${[[3, '-3 (Aggressive)'], [4, '-4 (Official)'], [5, '-5 (Cautious)'], [6, '-6 (Strict)'], [8, '-8 (Avoid hits)']].map(([v, l]) => `<option value="${v}" ${+cfg.hit_value === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`
       + `<label class="tp-field"><span>Risk</span><select class="input" onchange="state.tpSolverCfg.rank_mode=this.value">${[['protect', 'Safe'], ['balanced', 'Neutral'], ['chase', 'Aggressive']].map(([k, l]) => `<option value="${k}" ${cfg.rank_mode === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`
       + `<label class="tp-field"><span>Max Hits</span><select class="input" onchange="state.tpSolverCfg.max_hits=+this.value">${[[0, '0 Hits'], [1, '1 Hit (-4)'], [2, '2 Hits (-8)'], [3, '3 Hits (-12)']].map(([k, l]) => `<option value="${k}" ${+cfg.max_hits === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`
       + `<label class="tp-field"><span>FT${isFtEstimated() ? ' <em class="tp-ft-tag is-est">estimated</em>' : (isManualFtOverride() ? ' <em class="tp-ft-tag is-manual">manual</em>' : '')}</span><select class="input" ${busy ? 'disabled' : ''} onchange="tp90SetFT(this.value)">${[0, 1, 2, 3, 4, 5].map(n => `<option value="${n}" ${activeStartingFT() === n ? 'selected' : ''}>${n} FT</option>`).join('')}</select></label>`
-      + `<label class="tp-field"><span>Chip</span><select class="input" onchange="const val=this.value;if(val==='none'){state.tpOpt.autoChips=false;tpOptClearChips()}else if(val==='auto'){state.tpOpt.autoChips=true;state.tpOpt.chipPlan={};saveChipPlan();renderPlanner()}else{state.tpOpt.autoChips=false;const [c,g]=val.split(':');tpOptSetChip(c,g)}"><option value="none" ${chipSelVal === 'none' ? 'selected' : ''}>No Chip</option><option value="auto" ${chipSelVal === 'auto' ? 'selected' : ''}>Compare chip schedules</option>${(() => {
+      + '</div>'
+      + (o.solverSettingsOpen ? `<div class="tp-solver-adv"><label class="tp-field"><span>Optimizer Engine</span><select class="input" onchange="state.tpSolverCfg.solver_mode=this.value;renderPlanner()"><option value="ev" ${cfg.solver_mode !== 'vortex' ? 'selected' : ''}>Stochastic EV (Plan 1–3)</option><option value="vortex" ${cfg.solver_mode === 'vortex' ? 'selected' : ''}>VORTEX Strict Roll Sensitivity</option></select></label><label class="tp-field"><span>Legacy Adjustments</span><select class="input" onchange="state.tpSolverCfg.use_calibration=(this.value==='1')"><option value="1" ${cfg.use_calibration === true ? 'selected' : ''}>Legacy inputs only</option><option value="0" ${cfg.use_calibration === false ? 'selected' : ''}>Published xPts</option></select></label><label class="tp-field"><span>Disruption Prob</span><select class="input" onchange="state.tpSolverCfg.disruption_prob=+this.value">${[[0.0, '0% Deterministic'], [0.08, '8% Low'], [0.15, '15% Standard'], [0.25, '25% High'], [0.35, '35% Volatile']].map(([v, l]) => `<option value="${v}" ${Math.abs((+(cfg.disruption_prob ?? 0.15)) - v) < 0.01 ? 'selected' : ''}>${l}</option>`).join('')}</select></label><label class="tp-field"><span>FT Value</span><select class="input" onchange="state.tpSolverCfg.ft_value=+this.value">${[[1.0, '1.0x Aggressive'], [1.4, '1.4x Active'], [1.75, '1.75x Balanced'], [2.2, '2.2x Patient'], [2.6, '2.6x Hold']].map(([v, l]) => `<option value="${v}" ${Math.abs((+(cfg.ft_value ?? 1.75)) - v) < 0.05 ? 'selected' : ''}>${l}</option>`).join('')}</select></label><label class="tp-field"><span>ITB Value (£1m)</span><select class="input" onchange="state.tpSolverCfg.bank_value=+this.value">${[[0.0, '0.00 (None)'], [0.10, '0.10 (Std)'], [0.20, '0.20 (Flex)'], [0.35, '0.35 (Dry Powder)']].map(([v, l]) => `<option value="${v}" ${Math.abs((+(cfg.bank_value ?? 0.10)) - v) < 0.01 ? 'selected' : ''}>${l}</option>`).join('')}</select></label><label class="tp-field"><span>Horizon</span><select class="input" onchange="state.tpSolverCfg.horizon=+this.value">${[6, 8, 10].map(h => `<option value="${h}" ${+cfg.horizon === h ? 'selected' : ''}>${h} GWs</option>`).join('')}</select></label><label class="tp-field"><span>Decay (γ)</span><select class="input" onchange="state.tpSolverCfg.gamma=+this.value">${[0.85, 0.90, 0.95, 1.00].map(g => `<option value="${g}" ${Math.abs(+cfg.gamma - g) < 0.01 ? 'selected' : ''}>${g.toFixed(2)}</option>`).join('')}</select></label><label class="tp-field"><span>Min xMins</span><select class="input" onchange="state.tpSolverCfg.min_xmins=+this.value">${[0, 30, 45, 55, 65, 75].map(m => `<option value="${m}" ${+cfg.min_xmins === m ? 'selected' : ''}>${m}m+</option>`).join('')}</select></label><label class="tp-field"><span>Max Bench Value</span><select class="input" aria-label="Max bench value" onchange="state.tpSolverCfg.max_bench_value=+this.value">${[[0, 'No cap'], [165, '≤ £16.5m'], [175, '≤ £17.5m'], [185, '≤ £18.5m'], [200, '≤ £20.0m'], [220, '≤ £22.0m']].map(([v, l]) => `<option value="${v}" ${Math.round(+(cfg.max_bench_value || 0)) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>` : '')
+      ;
+    return `<div class="tp-card tp-panel-full tp-solver-workspace"><div class="tp-solver-pane">`
+      + `<div class="tp-solver-clean-heading"><div><h3>Transfer solver</h3></div><span class="tp-solver-engine-status">${busy ? 'Solving' : (t.data?._workspaceOnly || t._bbInstantPreview) ? 'Squad preview' : 'Squad loaded'}</span></div>`
+      + `<div class="tp-solver-controls" aria-label="Solver controls">`
+      + `<div class="tp-solver-control-row tp-solver-primary-row"><label class="tp-field tp-solver-mode"><span>Plan mode</span><select class="input" aria-label="Plan mode" aria-describedby="vxSolverModeNote" onchange="tpSetSolverPlanMode(this.value)" ${busy ? 'disabled' : ''}>${modes.map(mode => `<option value="${mode}" ${mode===chosenMode?'selected':''}>${mode}</option>`).join('')}</select></label><label class="tp-field tp-solver-horizon"><span class="tp-solver-range-label">Planning horizon <output id="vxSolverHorizonValue">${shownHorizon} GW</output></span><input type="range" min="1" max="${limit}" step="1" value="${shownHorizon}" aria-label="Planning horizon in gameweeks" oninput="tpSetSolverHorizon(this.value)" ${busy ? 'disabled' : ''}></label></div>`
+      + `<p id="vxSolverModeNote" class="tp-solver-mode-note">Mode selection is a preview; your existing solver policy remains active.</p>`
+      + `<div class="tp-solver-control-row tp-solver-secondary-row"><button type="button" class="tp-solver-constraint-toggle" aria-expanded="${constraintsOpen}" onclick="tpToggleSolverConstraints()" ${busy ? 'disabled' : ''}><span>Player constraints</span><strong>${totalConstraints || 'None'} <span aria-hidden="true">⌄</span></strong></button>`
+      + `<label class="tp-field"><span>Chip strategy</span><select class="input" aria-label="Chip strategy" onchange="const val=this.value;if(val==='none'){state.tpOpt.autoChips=false;tpOptClearChips()}else if(val==='auto'){state.tpOpt.autoChips=true;state.tpOpt.chipPlan={};saveChipPlan();renderPlanner()}else{state.tpOpt.autoChips=false;const [c,g]=val.split(':');tpOptSetChip(c,g)}"><option value="none" ${chipSelVal === 'none' ? 'selected' : ''}>No Chip</option><option value="auto" ${chipSelVal === 'auto' ? 'selected' : ''}>Compare chip schedules</option>${(() => {
           const h1W = gws.slice(0, 10).filter(w => getHalfForGw(w.gw) === 1);
           const h2W = gws.slice(0, 10).filter(w => getHalfForGw(w.gw) === 2);
           const dl19 = getGw19DeadlineLabel();
@@ -3290,13 +3357,13 @@
           }).join('')).join('')}</optgroup>` : '';
           return renderGrp(`First Set · Expires GW19 (${dl19})`, h1W) + renderGrp('Second Set · GW20+ Fresh Set', h2W);
         })()}</select></label>`
-      + `</div>`
-      + (o.solverSettingsOpen ? `<div class="tp-solver-adv"><label class="tp-field"><span>Optimizer Engine</span><select class="input" onchange="state.tpSolverCfg.solver_mode=this.value;renderPlanner()"><option value="ev" ${cfg.solver_mode !== 'vortex' ? 'selected' : ''}>Stochastic EV (Plan 1–3)</option><option value="vortex" ${cfg.solver_mode === 'vortex' ? 'selected' : ''}>VORTEX Strict Roll Sensitivity</option></select></label><label class="tp-field"><span>Legacy Adjustments</span><select class="input" onchange="state.tpSolverCfg.use_calibration=(this.value==='1')"><option value="1" ${cfg.use_calibration === true ? 'selected' : ''}>Legacy inputs only</option><option value="0" ${cfg.use_calibration === false ? 'selected' : ''}>Published xPts</option></select></label><label class="tp-field"><span>Disruption Prob</span><select class="input" onchange="state.tpSolverCfg.disruption_prob=+this.value">${[[0.0, '0% Deterministic'], [0.08, '8% Low'], [0.15, '15% Standard'], [0.25, '25% High'], [0.35, '35% Volatile']].map(([v, l]) => `<option value="${v}" ${Math.abs((+(cfg.disruption_prob ?? 0.15)) - v) < 0.01 ? 'selected' : ''}>${l}</option>`).join('')}</select></label><label class="tp-field"><span>FT Value</span><select class="input" onchange="state.tpSolverCfg.ft_value=+this.value">${[[1.0, '1.0x Aggressive'], [1.4, '1.4x Active'], [1.75, '1.75x Balanced'], [2.2, '2.2x Patient'], [2.6, '2.6x Hold']].map(([v, l]) => `<option value="${v}" ${Math.abs((+(cfg.ft_value ?? 1.75)) - v) < 0.05 ? 'selected' : ''}>${l}</option>`).join('')}</select></label><label class="tp-field"><span>ITB Value (£1m)</span><select class="input" onchange="state.tpSolverCfg.bank_value=+this.value">${[[0.0, '0.00 (None)'], [0.10, '0.10 (Std)'], [0.20, '0.20 (Flex)'], [0.35, '0.35 (Dry Powder)']].map(([v, l]) => `<option value="${v}" ${Math.abs((+(cfg.bank_value ?? 0.10)) - v) < 0.01 ? 'selected' : ''}>${l}</option>`).join('')}</select></label><label class="tp-field"><span>Horizon</span><select class="input" onchange="state.tpSolverCfg.horizon=+this.value">${[6, 8, 10].map(h => `<option value="${h}" ${+cfg.horizon === h ? 'selected' : ''}>${h} GWs</option>`).join('')}</select></label><label class="tp-field"><span>Decay (γ)</span><select class="input" onchange="state.tpSolverCfg.gamma=+this.value">${[0.85, 0.90, 0.95, 1.00].map(g => `<option value="${g}" ${Math.abs(+cfg.gamma - g) < 0.01 ? 'selected' : ''}>${g.toFixed(2)}</option>`).join('')}</select></label><label class="tp-field"><span>Min xMins</span><select class="input" onchange="state.tpSolverCfg.min_xmins=+this.value">${[0, 30, 45, 55, 65, 75].map(m => `<option value="${m}" ${+cfg.min_xmins === m ? 'selected' : ''}>${m}m+</option>`).join('')}</select></label><label class="tp-field"><span>Max Bench Value</span><select class="input" aria-label="Max bench value" onchange="state.tpSolverCfg.max_bench_value=+this.value">${[[0, 'No cap'], [165, '≤ £16.5m'], [175, '≤ £17.5m'], [185, '≤ £18.5m'], [200, '≤ £20.0m'], [220, '≤ £22.0m']].map(([v, l]) => `<option value="${v}" ${Math.round(+(cfg.max_bench_value || 0)) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>` : '')
-      + `<div class="tp-subtabs-inline tp-solver-tabs">${solverTabsArr.map(([k, l]) => `<button type="button" class="${sub === k ? 'active' : ''}" onclick="state.tpOpt.solverTab='${k}';renderPlanner()">${l}</button>`).join('')}</div>`
-      + `<div class="tp-pane-scroll">${constraintBody}</div>`
-      + `<div class="tp-solver-footer"><div class="tp-solver-summary">${totalConstraints} constraint${totalConstraints === 1 ? '' : 's'} active${curChipEntries.length ? ` · Chip: ${curChipEntries.map(([c, g]) => `${c} GW${g}`).join(', ')}` : (o.autoChips ? ' · Chip: Auto-Optimal' : '')}</div><button type="button" class="tp90Optimize tp-run-btn" onclick="tpRunCustomSolver()" ${busy ? 'disabled' : ''}>${busy ? 'SOLVING…' : 'RUN SOLVE'}</button></div>`
-      + compareHtml
+      + `<div class="tp-solver-transfers-status"><span>Already transferred</span><strong>${optEsc(pendingLabel)}</strong></div></div></div>`
+      + (constraintsOpen ? `<div class="tp-solver-constraints"><div class="tp-subtabs-inline tp-solver-tabs">${solverTabsArr.map(([k,l])=>`<button type="button" class="${sub===k?'active':''}" onclick="state.tpOpt.solverTab='${k}';renderPlanner()">${l}</button>`).join('')}</div><div class="tp-pane-scroll">${constraintBody}</div></div>` : '')
+      + `<div class="tp-solver-run-row"><button type="button" class="tp90Optimize tp-run-btn tp-solver-primary-action" onclick="tpRunCustomSolver()" ${busy ? 'disabled' : ''}>${busy ? 'SOLVING…' : 'RUN SOLVER'}</button><button type="button" class="tp-solver-legacy-toggle" aria-expanded="${!!o.solverSettingsOpen}" onclick="state.tpOpt.solverSettingsOpen=!state.tpOpt.solverSettingsOpen;renderPlanner()" ${busy?'disabled':''}>${o.solverSettingsOpen ? 'Hide' : 'Show'} existing settings</button></div>`
+      + (o.solverSettingsOpen ? `<div class="tp-solver-legacy">${legacySettings}</div>` : '')
       + (busy ? tpOptimizationPanel() : '')
+      + planSummary
+      + compareHtml
       + `</div></div>`;
   }
 
@@ -3776,7 +3843,7 @@
       ? `<div class="tp-state-banner is-error" role="alert"><span>${optEsc(state.tpError)}</span><button type="button" class="tp-btn-xs" onclick="state.tpError='';tpRunCustomSolver()">Retry</button></div>`
       : '';
 
-    host.innerHTML = `<div class="tpShell tp90 tp-pro-shell">`
+    host.innerHTML = `<div class="tpShell tp90 tp-pro-shell${tab === 'solver' ? ' tp-solver-focused' : ''}">`
       + errBannerHtml
       + staleBannerHtml
       + `<div class="tp-pro-grid">`

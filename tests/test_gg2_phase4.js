@@ -48,7 +48,7 @@ function makeSquadAndDb(startGw = 18) {
   return players;
 }
 
-function buildContext(apiCalls = []) {
+function buildContext(apiCalls = [], source = optimizeSrc) {
   const pool = makeSquadAndDb(18);
   const squad = pool.slice(0, 15);
   const hostEl = { innerHTML: '', className: 'tp-workspace-host' };
@@ -127,6 +127,9 @@ function buildContext(apiCalls = []) {
     teamBadge: tm => `<img class="badge" alt="${tm?.short_name || ''}">`,
     fdrClassVal: v => `vfdr${Math.round(v || 3)}`,
     vortexMetricRound: (v, d = 1) => (v == null ? null : Number(Number(v).toFixed(d))),
+    tpProjNum: x => x == null || x === '' || !Number.isFinite(Number(x)) ? null : Number(x),
+    tpHeatStyle: v => v == null || v === '' || !Number.isFinite(Number(v)) ? '' : v >= 7.5 ? 'tp-heat-4' : v >= 5.5 ? 'tp-heat-3' : v >= 3.8 ? 'tp-heat-2' : v >= 2 ? 'tp-heat-1' : 'tp-heat-0',
+    tpPlayerById: id => pool.find(p => +p.id === +id),
     mpNum: v => (v == null || Number.isNaN(Number(v)) ? null : Number(v)),
     toast: () => {},
     mpProfile: () => {},
@@ -152,7 +155,7 @@ function buildContext(apiCalls = []) {
   });
   ctx.window = ctx;
   vm.runInContext(fixBbSrc, ctx);
-  vm.runInContext(optimizeSrc, ctx);
+  vm.runInContext(source, ctx);
   return { ctx, state, hostEl, fetchedBodies };
 }
 
@@ -237,7 +240,8 @@ async function runTests() {
   console.log('Phase 4 JS tests (selling prices, maxBenchValue, list view, lazy <=2 network calls): ALL PASS');
 }
 
-runTests().catch((err) => {
+module.exports = { buildContext };
+if (require.main === module) runTests().catch((err) => {
   console.error(err);
   process.exit(1);
 });
