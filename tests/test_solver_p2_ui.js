@@ -20,7 +20,7 @@ async function baseline(source) {
   for (const tab of ['planner','projections','edit']) {
     state.tpTab=tab;ctx.renderPlanner();pages[tab]=hash(hostEl.innerHTML);
   }
-  state.tpTab='solver';ctx.renderPlanner();
+  state.tpTab='planner';ctx.renderPlanner();
   await ctx.tpRunCustomSolver();
   return {pages,request:hash(JSON.stringify(fetchedBodies[0]))};
 }
@@ -37,6 +37,7 @@ function fixture() {
  }));
  state.teamPlanner.data.paths=[current,...ranked];
  state.teamPlanner.data.recommended_path_id=ranked[0].id;
+ state.teamPlanner.data.strategy={mode:'Normal',status:'active',objective:'Sustainable expected points relative to published rivals.',note:'Fixture only; no future transfer predictions.',sample:3,published_gw:16,league_name:'Synthetic league',own_rank:2,leader_gap:12,recent_transfers:5,rivals:[{rank:1,expected_swing:4.2,observed_recent_transfers:2,recent_buys:['Player 16'],recent_sells:['Player 13']}],incoming:[{name:'Player 16',ownership_percent:33.3}]};
  ctx.renderPlanner();
  return hostEl.innerHTML;
 }
@@ -51,7 +52,7 @@ async function run() {
  state.tpTab='solver';ctx.renderPlanner();
  assert.match(hostEl.innerHTML,/tp-solver-focused/);
  assert.match(hostEl.innerHTML,/aria-label="Plan mode"/);
- assert.match(hostEl.innerHTML,/Mode selection is a preview/);
+ assert.match(hostEl.innerHTML,/selected mini-league/);
  assert.match(hostEl.innerHTML,/type="range" min="1" max="10"/);
  assert.match(hostEl.innerHTML,/RUN SOLVER/);
  assert.match(hostEl.innerHTML,/tpPitch/);
@@ -63,10 +64,17 @@ async function run() {
    ctx.tpSetSolverPlanMode(mode);ctx.renderPlanner();
    assert.match(hostEl.innerHTML,new RegExp('value="'+mode+'" selected'));
    await ctx.tpRunCustomSolver();
-   assert.equal(hash(JSON.stringify(fetchedBodies.at(-1))),expected.request,'Mode is UI-only');
+   const req = fetchedBodies.at(-1);
+   assert.equal(req.planning_mode,mode,'Explicit strategy only in Solver');
+   assert.equal(req.planning_manager_id,null);
+   assert.equal(req.planning_league_id,null);
+   assert.equal(req.custom_solver.auto_chips,true);
+   const {planning_mode,planning_manager_id,planning_league_id,...legacy}=json(req);
+   legacy.custom_solver.auto_chips=false;
+   assert.equal(hash(JSON.stringify(legacy)),expected.request,'All non-strategy payload fields unchanged');
  }
  assert.deepEqual(json(state.tpSolverCfg),original,'Mode must not mutate solver parameters');
- assert.equal(calls.length,before,'Mode selection does not fetch new data');
+ assert.equal(calls.length,before,'Draft mode must not fetch manager data');
  for (const value of [1,2,5,10]){
    ctx.tpSetSolverHorizon(value);
    await ctx.tpRunCustomSolver();
@@ -75,6 +83,18 @@ async function run() {
    assert.equal(body.custom_solver.search_horizon,value);
    assert.deepEqual({...json(body.custom_solver),search_horizon:10},json(fetchedBodies[0].custom_solver));
  }
+ // Existing mini-league directory, selected membership, and no cross-account reuse.
+ state.source='manager'; state.managerId='12345'; state.teamStateStatus='verified';
+ ctx.api=async url=>{ if(url!=='/api/mini-leagues/12345') return {};
+   return {id:12345,source_time:Date.now()/1000,leagues:[{id:111,kind:'classic',name:'League A'},{id:222,kind:'classic',name:'League B'},{id:333,kind:'h2h',name:'H2H'}]}; };
+ ctx.tpSetSolverPlanMode('Normal');
+ await new Promise(r=>setTimeout(r,20));
+ assert.match(hostEl.innerHTML,/League A/); assert.match(hostEl.innerHTML,/League B/);
+ assert(!hostEl.innerHTML.includes('>H2H<'));
+ ctx.tpSetSolverLeague('222'); await ctx.tpRunCustomSolver();
+ assert.equal(fetchedBodies.at(-1).planning_manager_id,12345);
+ assert.equal(fetchedBodies.at(-1).planning_league_id,222);
+ state.source='draft';state.managerId='';state.teamStateStatus=null;
  // Other panels' solve requests stay identical even after using the range.
  ctx.tpSetSolverHorizon(2);state.tpTab='planner';await ctx.tpRunCustomSolver();
  assert.equal(hash(JSON.stringify(fetchedBodies.at(-1))),expected.request);
@@ -86,6 +106,6 @@ async function run() {
  // Empty state and existing panel navigation remain unchanged.
  state.tpTab='projections';ctx.renderPlanner();assert(!hostEl.innerHTML.includes('tp-solver-focused'));
  state.tpTab='edit';ctx.renderPlanner();assert(!hostEl.innerHTML.includes('tp-solver-focused'));
- console.log('Solver P2: P1 request and other tabs match; modes UI-only; 1–10 horizon, constraints and scope passed');
+ console.log('Solver P3: P1 request and other tabs match; Solver-only mode selection, 1–10 horizon, constraints and scope passed');
 }
 run().catch(e=>{console.error(e);process.exit(1)});
