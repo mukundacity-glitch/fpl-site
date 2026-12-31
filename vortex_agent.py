@@ -568,6 +568,7 @@ def solve_milp_squad(
         return {"status": "INFEASIBLE", "players": [], "score": 0, "cost": 0, "itb": budget}
 
     eo_map = eo_map or {}
+    import solver_math
     # Precompute per-player, per-week utility and appearance probability.
     p_week_util: dict[int, dict[int, float]] = {}
     p_week_app: dict[int, dict[int, float]] = {}
@@ -585,16 +586,23 @@ def solve_milp_squad(
                 raw_xp = float(weeks[w]["xpts"])
                 std_proxy = math.sqrt(max(0.25, raw_xp * 1.85))
                 p90_proxy = raw_xp + 1.45 * std_proxy
-                u = rank_adjusted_score(raw_xp, std_proxy, p90_proxy, eo, rank_mode)
+                if rank_mode in ("template_p3", "normal_lead_p3", "normal_chase_p3", "aggressive_p3", "fallback_p3"):
+                    u = solver_math.utility(p, w, eo_map, rank_mode)
+                else:
+                    u = rank_adjusted_score(raw_xp, std_proxy, p90_proxy, eo, rank_mode)
             else:
                 u = 0.0
             wdict[w] = u
-            adict[w] = _player_app_prob(p, w)
+            if rank_mode in ("template_p3", "normal_lead_p3", "normal_chase_p3", "aggressive_p3", "fallback_p3"):
+                ap = solver_math.appearance(weeks[w]) if w < len(weeks) else None
+                adict[w] = 1.0 if ap is None else ap
+            else:
+                adict[w] = _player_app_prob(p, w)
             tot += u
         p_week_util[pid] = wdict
         p_week_app[pid] = adict
         p_total_util[pid] = tot
-        p_cap_mult[pid] = max(50.0, float(p.get("xmins") or 0)) / 90.0
+        p_cap_mult[pid] = (1.0 if rank_mode in ("template_p3", "normal_lead_p3", "normal_chase_p3", "aggressive_p3", "fallback_p3") else max(50.0, float(p.get("xmins") or 0)) / 90.0)
 
     def util_fn(p, wi):
         return p_week_util[int(p["id"])].get(wi, 0.0)
@@ -2383,6 +2391,9 @@ def recent_buy_sell_penalty(weeks_held: int) -> float:
 
 
 def transfer_utility(player, wi, eo_map, mode):
+    from solver_math import POLICIES, utility as canonical_utility
+    if mode in POLICIES:
+        return canonical_utility(player, wi, eo_map, mode)
     xp = float(player["weeks"][wi].get("xpts") or 0.0)
     std = math.sqrt(max(0.25, xp * 1.85))
     eo = eo_map.get(int(player["id"]), 0.0) if mode in ("template_p3", "normal_lead_p3", "normal_chase_p3", "aggressive_p3", "fallback_p3") else eo_map.get(int(player["id"]), min(1.0, float(player.get("selected_by_percent") or 0.0) / 100))
@@ -2452,6 +2463,7 @@ def counted_xi_eval(
     util_fn=None,
     raw_fn=None,
     chip="",
+    canonical_policy=False,
 ) -> dict[str, Any]:
     """Legal XI with captain fallback and approximate autosub EV.
 
@@ -2461,6 +2473,9 @@ def counted_xi_eval(
        probabilities ``(1 - p_play)``, bench appearance probabilities ``p_play(b)``,
        and formation floors. Player xPts already include their own appearance risk.
     """
+    if canonical_policy:
+        from solver_math import lineup
+        return lineup(squad, wi, util_fn, raw_fn, chip)
     if util_fn is None:
         util_fn = lambda p, w: float((p.get("weeks") or [{}])[w].get("xpts") or 0.0) if w < len(p.get("weeks") or []) else 0.0
     if raw_fn is None:
@@ -2682,6 +2697,9 @@ def plan_multi_gw_transfers(
     if eo_map is None:
         eo_map = build_eo_map(pool)["eo"]
 
+    from solver_math import POLICIES, appearance as canonical_appearance
+    phase4 = rank_mode in POLICIES
+
     # Precompute rank-adjusted, raw weekly values, and appearance probabilities (zero dict parsing inside beam!).
     adj_week_vals: dict[int, list[float]] = {}
     raw_week_vals: dict[int, list[float]] = {}
@@ -2692,7 +2710,7 @@ def plan_multi_gw_transfers(
     for pid, p in pby.items():
         p_pos_map[pid] = int(p["element_type"])
         xm = float(p.get("xmins") or 0.0)
-        p_cap_mult_map[pid] = max(50.0, xm) / 90.0
+        p_cap_mult_map[pid] = 1.0 if phase4 else max(50.0, xm) / 90.0
         weeks = p.get("weeks") or []
         adjs = []
         raws = []
@@ -2702,7 +2720,8 @@ def plan_multi_gw_transfers(
             u = transfer_utility(p, wi, eo_map, rank_mode) if wi < len(weeks) else 0.0
             adjs.append(u)
             raws.append(raw_xp)
-            apps.append(_player_app_prob(p, wi))
+            app = canonical_appearance(weeks[wi]) if phase4 and wi < len(weeks) else None
+            apps.append((1.0 if app is None else app) if phase4 else _player_app_prob(p, wi))
         adj_week_vals[pid] = adjs
         raw_week_vals[pid] = raws
         app_week_probs[pid] = apps
@@ -3435,22 +3454,39 @@ def plan_multi_gw_transfers(
     # Re-score surviving schedules with the very same counted XI and chip
     # rules used for replay. Cache repeated squads shared between paths.
     cache = {}
+    def exact_lineup(squad_key,index,chip):
+        key=(tuple(sorted(squad_key)),index,chip)
+        if key not in cache:
+            lu=counted_xi_eval([pby[i] for i in key[0]],index,util_fn=_util,raw_fn=_raw,
+                               chip=chip,canonical_policy=phase4)
+            cache[key]=(lu["score"],lu["util_score"],sum(int(p["price_tenths"]) for p in lu["bench"]))
+        return cache[key]
     def finalize(st):
         objective = total = 0.0
+        previous=tuple(sorted(current_ids))
         for row in st[8]:
             index, chip = row["gw_offset"], row["active_chip"]
-            key = (row["squad_ids"], index, chip)
-            if key not in cache:
-                lu = counted_xi_eval([pby[i] for i in row["squad_ids"]], index,
-                                     util_fn=_util, raw_fn=_raw, chip=chip)
-                cache[key] = lu["score"], lu["util_score"]
-            raw, utility = cache[key]
+            if phase4:
+                raw,utility,bench_cost=exact_lineup(row["squad_ids"],index,chip)
+                if max_bench_cap is not None and row["moves"] and chip!="BB":
+                    pre_cost=exact_lineup(previous,index,chip)[2]
+                    if bench_cost>max_bench_cap and bench_cost>pre_cost:
+                        return None
+                if chip!="FH":previous=row["squad_ids"]
+            else:
+                key = (row["squad_ids"], index, chip)
+                if key not in cache:
+                    lu = counted_xi_eval([pby[i] for i in row["squad_ids"]], index,
+                                         util_fn=_util, raw_fn=_raw, chip=chip)
+                    cache[key]=(lu["score"],lu["util_score"])
+                raw, utility = cache[key]
             row["score"] = round(raw - 4 * row["hits"], 2)
             total += row["score"]
             objective += gamma ** index * (utility - hit_cost * row["hits"]) + row["objective_adjustment"]
         return (objective, total, *st[2:])
 
-    ranked_states = sorted(map(finalize, states), key=lambda s: (s[0], s[1]), reverse=True)
+    ranked_states = sorted((x for x in map(finalize, states) if x is not None), key=lambda s: (s[0], s[1]), reverse=True)
+    if not ranked_states:return {"error":"No feasible final lineup under the bench budget constraint."}
     best = ranked_states[0]
 
     wall_time_s = round(time.monotonic() - t_start, 4)
@@ -3463,7 +3499,7 @@ def plan_multi_gw_transfers(
     def _pack_state(st: tuple[Any, ...], with_mc: bool = True) -> dict[str, Any]:
         opening_sq = [pby[i] for i in st[8][0]["squad_ids"]]
         mc = None
-        if with_mc:
+        if with_mc and not phase4:
             lu0 = counted_xi_eval(opening_sq, 0, util_fn=_util, raw_fn=_raw)
             mc = simulate_lineup(lu0.get("starters", []), lu0.get("captain"), lu0.get("vice"), wi=0, n=600, risk=rank_mode, bench=lu0.get("bench", []))
         return {
@@ -3491,7 +3527,7 @@ def plan_multi_gw_transfers(
     out = _pack_state(best, with_mc=True)
     if ev_mode:
         # Retain a legal no-hit opening even if the top slots are all hits.
-        free = next((st for st in ranked_states if not st[8][0]["hits"]), None)
+        free = next((st for st in ranked_states if not any(w["hits"] for w in st[8])), None) if phase4 else next((st for st in ranked_states if not st[8][0]["hits"]), None)
         out["best_no_hit"] = _pack_state(free, with_mc=False) if free else None
     if top_k > 1:
         def _sched_sig(mvs: list[dict[str, Any]]) -> tuple[Any, ...]:
@@ -3695,9 +3731,15 @@ def plan_with_auto_chips(
 
     if cancel_check and cancel_check():
         raise PlannerCancelledError("Analysis cancelled")
+    from solver_math import POLICIES
+    if rank_mode in POLICIES:
+        from functools import partial
+        chip_lineup = partial(counted_xi_eval, canonical_policy=True)
+    else:
+        chip_lineup = counted_xi_eval
     joint = solve_joint_chip_sequence(
         pool, current_ids, bank, horizon=horizon, used=used, ft_start=ft_start,
-        sale_prices=sale_prices, eo_map=eo_map, rank_mode=rank_mode, lineup_fn=counted_xi_eval,
+        sale_prices=sale_prices, eo_map=eo_map, rank_mode=rank_mode, lineup_fn=chip_lineup,
         cancel_check=cancel_check,
     )
     events = joint.get("chip_events") or []
@@ -3807,6 +3849,7 @@ def evaluate_path_counterfactuals(
     baseline_weeks: list[dict[str, Any]],
     gamma: float = DEFAULT_GAMMA,
     ft_hurdle_mult: float = 0.80,
+    canonical_policy=False,
 ) -> dict[str, Any]:
     """Compute exact per-GW counterfactual metrics comparing Action vs Same-State Roll.
 
@@ -3861,19 +3904,25 @@ def evaluate_path_counterfactuals(
 
         pre_sq = [pby[i] for i in pre_ids if i in pby]
         post_sq = [pby[i] for i in post_ids if i in pby]
-        roll_w = float(counted_xi_eval(pre_sq, wi)["score"])
-        act_w = float(wrow.get("score") or counted_xi_eval(post_sq, wi)["score"])
+        chip = wrow.get("active_chip", "") if canonical_policy else ""
+        roll_w = float(counted_xi_eval(pre_sq, wi, chip=chip, canonical_policy=canonical_policy)["score"])
+        act_w = float(wrow.get("score") or counted_xi_eval(post_sq, wi, canonical_policy=canonical_policy)["score"])
         gw_gain = round((act_w - 4.0 * hits) - roll_w, 2)
 
         # Counterfactual remaining horizon: holding pre_ids vs holding post_ids over wi..H-1.
         h_delta = 0.0
         for w2 in range(wi, horizon):
-            s_post = float(counted_xi_eval(post_sq, w2)["score"])
-            s_pre = float(counted_xi_eval(pre_sq, w2)["score"])
+            if chip == "FH" and w2 > wi:
+                break
+            scoring_chip = chip if canonical_policy and w2 == wi else ""
+            s_post = float(counted_xi_eval(post_sq, w2, chip=scoring_chip, canonical_policy=canonical_policy)["score"])
+            s_pre = float(counted_xi_eval(pre_sq, w2, chip=scoring_chip, canonical_policy=canonical_policy)["score"])
             h_delta += (gamma ** (w2 - wi)) * (s_post - s_pre)
         horizon_gain = round(h_delta, 2)
         net_gain = round(horizon_gain - 4.0 * hits, 2)
-        opt_c = round(ft_option_cost(ft_before, len(transfers), wi, gamma=gamma, ft_hurdle_mult=ft_hurdle_mult), 2)
+        # Phase 4 terminal/recourse FT value is already in the path objective.
+        # This diagnostic reports net scoring difference, not another FT charge.
+        opt_c = 0.0 if canonical_policy else round(ft_option_cost(ft_before, len(transfers), wi, gamma=gamma, ft_hurdle_mult=ft_hurdle_mult), 2)
         rev_pen = round(2.5 * (gamma ** wi), 2) if rev_here else 0.0
         dec_val = round(net_gain - opt_c - rev_pen, 2)
         total_dec_val += dec_val
@@ -3886,7 +3935,7 @@ def evaluate_path_counterfactuals(
         wrow["reversal_flag"] = rev_here
         wrow["cum_vs_hold"] = cum_vs_hold
         wrow["delta_baseline"] = cum_vs_hold
-        ids = post_ids
+        ids = pre_ids if chip == "FH" else post_ids
 
     n_weeks = max(1, horizon)
     active_gws = sum(1 for w in weeks_data if (w.get("transfers") or []))
