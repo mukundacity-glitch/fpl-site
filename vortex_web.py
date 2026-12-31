@@ -165,6 +165,51 @@ _history_gz = None
 _history_cached_at = 0.0
 _api_cache_lock = threading.Lock()
 _api_cache = {}
+# Bound actual retained response bytes, including compressed copies. A count-only
+# limit admitted up to 97 large player/squad responses and kept expired payloads
+# indefinitely until eviction. This budget is independent of forecast mathematics.
+_API_CACHE_MAX_BYTES = 24 * 1024 * 1024
+_API_CACHE_MAX_ENTRIES = 96
+
+
+def _api_cache_size(entry):
+    return len(entry[3]) + (len(entry[4]) if entry[4] is not None else 0)
+
+
+def _api_cache_prune(now, stamp):
+    # Call with the lock held.
+    for key, entry in list(_api_cache.items()):
+        if entry[0] <= now or entry[2] != stamp:
+            _api_cache.pop(key, None)
+
+
+def _api_cache_get(key):
+    now, stamp = time.monotonic(), _feed_stamp()
+    with _api_cache_lock:
+        _api_cache_prune(now, stamp)
+        entry = _api_cache.pop(key, None)
+        if entry is not None:
+            _api_cache[key] = entry  # most recently used
+            return entry[3:]
+    return None
+
+
+def _api_cache_put(key, ttl, raw, compressed, content_type, cache_control):
+    now, stamp = time.monotonic(), _feed_stamp()
+    entry = (now + ttl, now, stamp, raw, compressed, content_type, cache_control)
+    size = _api_cache_size(entry)
+    with _api_cache_lock:
+        _api_cache_prune(now, stamp)
+        _api_cache.pop(key, None)
+        if size > _API_CACHE_MAX_BYTES or ttl <= 0:
+            return
+        used = sum(_api_cache_size(item) for item in _api_cache.values())
+        while _api_cache and (len(_api_cache) >= _API_CACHE_MAX_ENTRIES
+                              or used + size > _API_CACHE_MAX_BYTES):
+            expired = _api_cache.pop(next(iter(_api_cache)))
+            used -= _api_cache_size(expired)
+        _api_cache[key] = entry
+
 _CACHEABLE_TTL = {
     "/api/players": 300.0,
     "/api/player-stats": 300.0,
@@ -1300,12 +1345,10 @@ def app(environ, start_response):
     _cache_key = None
     if _cache_ttl is not None and not _is_refresh:
         _cache_key = (path, query)
-        with _api_cache_lock:
-            _hit = _api_cache.get(_cache_key)
+        _hit = _api_cache_get(_cache_key)
         if _hit is not None:
-            _c_at, _c_stamp, _c_raw, _c_gz, _c_type, _c_cc = _hit
-            if (time.monotonic() - _c_at) < _cache_ttl and _c_stamp == _feed_stamp():
-                return _send_precompressed(environ, start_response, 200, _c_raw, _c_gz, _c_type, cache_control=_c_cc)
+            _c_raw, _c_gz, _c_type, _c_cc = _hit
+            return _send_precompressed(environ, start_response, 200, _c_raw, _c_gz, _c_type, cache_control=_c_cc)
     if path == "/api/home-fixtures" and method in ("GET", "HEAD"):
         try:
             qs = parse_qs(query, keep_blank_values=True)
@@ -1329,10 +1372,7 @@ def app(environ, start_response):
             cc = "no-store" if data["stale"] else "private, max-age=5"
             gz_bytes = gzip.compress(raw_bytes, compresslevel=3) if len(raw_bytes) > 4096 else None
             if _cache_key is not None and not data.get("stale"):
-                with _api_cache_lock:
-                    if len(_api_cache) > 96:
-                        _api_cache.pop(next(iter(_api_cache)), None)
-                    _api_cache[_cache_key] = (time.monotonic(), _feed_stamp(), raw_bytes, gz_bytes, "application/json; charset=utf-8", cc)
+                _api_cache_put(_cache_key, _cache_ttl, raw_bytes, gz_bytes, "application/json; charset=utf-8", cc)
             return _send_precompressed(environ, start_response, 200, raw_bytes, gz_bytes, "application/json; charset=utf-8", cache_control=cc)
         except (OSError, RuntimeError, ValueError, KeyError, TypeError):
             return err(502, "Official fixtures temporarily unavailable.")
@@ -1346,10 +1386,7 @@ def app(environ, start_response):
     def _cached_ok(body_bytes, content_type="application/json; charset=utf-8", cache_control="private, max-age=30"):
         gz_bytes = gzip.compress(body_bytes, compresslevel=3) if len(body_bytes) > 4096 and ("json" in content_type or "text/" in content_type) else None
         if _cache_key is not None:
-            with _api_cache_lock:
-                if len(_api_cache) > 96:
-                    _api_cache.pop(next(iter(_api_cache)), None)
-                _api_cache[_cache_key] = (time.monotonic(), _feed_stamp(), body_bytes, gz_bytes, content_type, cache_control)
+            _api_cache_put(_cache_key, _cache_ttl, body_bytes, gz_bytes, content_type, cache_control)
         return _send_precompressed(environ, start_response, 200, body_bytes, gz_bytes, content_type, cache_control=cache_control)
     try:
         # Isolated authenticated migration probe. It cannot activate any existing
