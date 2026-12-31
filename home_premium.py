@@ -52,7 +52,7 @@ CARD_PAIRS = [
   ],
   [
     "${badgeTag(p)}${vxStatusIcon(p,'is-card')}${imgTag(p,'photo')}<div class=\"nm\">${vxName(p,true)}</div><div class=\"fix\">${esc(fix)}</div><div class=\"stat ${li&&state.liveStarted?'liveStat':''}\">${esc(stat)}</div>",
-    "<div class=\"vxHomePortrait\">${badgeTag(p)}${vxStatusIcon(p,'is-card')}${imgTag(p,'photo')}<span class=\"stat ${li&&state.liveStarted?'liveStat':''}\" title=\"${esc(stat)}\">${esc(li&&state.liveStarted?String(li.pts+(li.pbonus||0)):(+p.next_xpts||0).toFixed(1))}</span></div><div class=\"nm\">${vxName(p)}</div><div class=\"fix\" title=\"${esc(state.liveStarted&&li?'Live match':'Projected minutes: '+p.xmins)}\">${fix}</div>"
+    "<div class=\"vxHomePortrait\">${badgeTag(p)}${vxStatusIcon(p,'is-card')}${imgTag(p,'photo')}<span class=\"stat ${li&&state.liveStarted?'liveStat':''}\" title=\"${esc(stat)}\">${esc(li&&state.liveStarted?String(li.pts+(li.pbonus||0)):(p.next_xpts==null?'—':Number(p.next_xpts).toFixed(1)))}</span></div><div class=\"nm\">${vxName(p)}</div><div class=\"fix\" title=\"${esc(state.liveStarted&&li?'Live match':'Projected minutes: '+p.xmins)}\">${fix}</div>"
   ]
 ]
 JS = r"""
@@ -334,14 +334,14 @@ function vxHomeFtCard(targetGw){
  return '<div class="miniK" title="'+esc(f.tip)+'"><b>'+esc(f.value)+'</b><span>FT</span></div>';
 }
 function vxIsDowntimeState(){
- if((state.squad||[]).length===15&&!state.picksUpdating)return false;
- if(state.apiDowntime||state.apiUpdating||state.picksUpdating||state.catalog?.api_status==='updating'||!state.online)return true;
- if(typeof vxInitSettled!=='undefined'&&!vxInitSettled)return true;
- if(typeof managerSyncPending!=='undefined'&&managerSyncPending)return true;
- return true;
+ return (state.squad||[]).length!==15;
 }
 function vxDowntimePitchMarkup(){
- return '<div class="pitchWrap vxPitchDowntime"><div class="centreCircle"></div><div class="boxTop"></div><div class="boxBottom"></div><div class="goalTop"></div><div class="goalBottom"></div><div class="vxDowntimeOverlay" role="status" aria-live="polite"><div class="vxDowntimeEmblem" aria-hidden="true"><span class="vxDowntimeRing"></span><span class="vxDowntimeRing vxDowntimeRing2"></span><span class="vxDowntimeBall">⚽</span></div><p class="vxDowntimeTitle">We will be right back — Official Premier League data is loading</p><div class="vxDowntimeBars" aria-hidden="true"><span></span><span></span><span></span></div></div></div><div class="benchBox vxBenchBlank"><h3 class="vxHomeBench">Substitutes</h3><div class="benchRow"></div></div><div class="sourceLine"><span><i class="pulse"></i>'+(state.apiUpdating||state.apiDowntime?'FPL API UPDATING':'OFFICIAL PREMIER LEAGUE')+' · GW'+esc(state.gw)+'</span><span>'+(state.managerId?'ID '+esc(state.managerId):'STANDBY')+'</span></div>';
+ const status=state.picksStatus||'';
+ const pending=!!state.managerId&&(typeof managerSyncPending!=='undefined'&&managerSyncPending||typeof vxInitSettled!=='undefined'&&!vxInitSettled)&&!['temporarily_unavailable','access_denied','pending'].includes(status);
+ const title=pending?'Official Premier League data is loading':!state.managerId?'Enter your FPL Manager ID':status==='access_denied'?'FPL squad request denied — retry when access is restored':status==='pending'?'Public picks not yet published':'Official squad could not be loaded';
+ const action=pending?'<div class="vxDowntimeBars" aria-hidden="true"><span></span><span></span><span></span></div>':state.managerId?'<button type="button" class="btn primary" onclick="syncManager(false,state.managerId)">Retry squad sync</button>':'';
+ return '<div class="pitchWrap vxPitchDowntime"><div class="centreCircle"></div><div class="boxTop"></div><div class="boxBottom"></div><div class="goalTop"></div><div class="goalBottom"></div><div class="vxDowntimeOverlay" role="status" aria-live="polite"><div class="vxDowntimeEmblem" aria-hidden="true"><span class="vxDowntimeRing"></span><span class="vxDowntimeRing vxDowntimeRing2"></span><span class="vxDowntimeBall">⚽</span></div><p class="vxDowntimeTitle">'+esc(title)+'</p>'+action+'</div></div><div class="benchBox vxBenchBlank"><h3 class="vxHomeBench">Substitutes</h3><div class="benchRow"></div></div><div class="sourceLine"><span><i class="pulse"></i>'+(pending?'FPL API UPDATING':state.managerId?'SQUAD SYNC REQUIRED':'OFFICIAL PREMIER LEAGUE')+' · GW'+esc(state.gw)+'</span><span>'+(state.managerId?'ID '+esc(state.managerId):'STANDBY')+'</span></div>';
 }
 function vxHomeSetMode(mode){
  if(!['pitch','list'].includes(mode))return;
@@ -1937,3 +1937,5 @@ def apply(page):
     if out.count(end_marker) != 1:
         raise RuntimeError("Home premium end script anchor changed")
     return out.replace(end_marker, cross_tab_js + "\n" + end_marker, 1)
+
+# Manager squad recovery: explicit settled error state and retry.

@@ -141,7 +141,9 @@ def _disk_cache_save_async(key: str, data: Any) -> None:
 def _sync_fetch_json(url: str, headers: dict[str, str], timeout: float = 15.0) -> Any:
     req_headers = {**headers, "Accept-Encoding": "gzip"}
     prefix = "https://fantasy.premierleague.com"
-    if url.startswith(prefix):
+    # Honour the runtime's configured HTTPS proxy; a raw socket bypasses it.
+    use_proxy = bool(urllib.request.getproxies().get("https")) and not urllib.request.proxy_bypass("fantasy.premierleague.com")
+    if url.startswith(prefix) and not use_proxy:
         target = url[len(prefix):] or "/"
         conn_headers = {**req_headers, "Connection": "keep-alive"}
         for attempt in range(2):
@@ -445,9 +447,14 @@ async def summaries(ids: Iterable[int], limit: int = 15) -> dict[int, dict]:
                 return pid, {"history": [], "fixtures": []}
     return dict(await asyncio.gather(*(one(i) for i in ids)))
 
-async def build_pool(horizon: int = 10, overrides: dict[int, float] | None = None, detailed_ids: Iterable[int] = (), start_gw: int | None = None, *, strict_forecast: bool = False, only_ids: Iterable[int] | None = None) -> tuple[list[dict], dict, dict, int]:
+async def build_pool(horizon: int = 10, overrides: dict[int, float] | None = None, detailed_ids: Iterable[int] = (), start_gw: int | None = None, *, strict_forecast: bool = False, only_ids: Iterable[int] | None = None, roster_only: bool = False) -> tuple[list[dict], dict, dict, int]:
     overrides = overrides or {}
-    boot, fx = await asyncio.gather(bootstrap(), fixtures())
+    # Home must not wait for the large canonical forecast edition or per-player histories.
+    # A roster-only request uses the same official rows, with explicit pending projections.
+    if roster_only:
+        boot, fx = await bootstrap(), []
+    else:
+        boot, fx = await asyncio.gather(bootstrap(), fixtures())
     pmap, tmap = maps(boot)
     # Forecast windows follow the next fixture week. FPL can leave a finished
     # week marked is_current while is_next already points to the new deadline.
@@ -457,7 +464,7 @@ async def build_pool(horizon: int = 10, overrides: dict[int, float] | None = Non
         raise EditionUnavailable("Requested gameweek is outside the current forecast edition", code="STALE_EDITION")
     horizon=min(max(1,int(horizon)),39-gw)
     edition=None; diagnostic=None
-    if pmap:
+    if pmap and not roster_only:
         try:
             edition=await asyncio.to_thread(current_candidate,boot,fx)
             if edition.gameweek>upcoming or edition.bank.metadata['gameweek']>upcoming:
@@ -467,7 +474,7 @@ async def build_pool(horizon: int = 10, overrides: dict[int, float] | None = Non
             if strict_forecast:raise
             edition=None;diagnostic=exc.diagnostic
     detailed_ids=list(dict.fromkeys(int(x) for x in detailed_ids))
-    smap=await summaries(detailed_ids) if detailed_ids else {}
+    smap=await summaries(detailed_ids) if detailed_ids and not roster_only else {}
     target_items = (
         ((pid, pmap[pid]) for pid in dict.fromkeys(int(x) for x in only_ids) if pid in pmap)
         if only_ids is not None else pmap.items()
@@ -2175,19 +2182,41 @@ async def squad(req: ResolveRequest):
     lu=lineup_for_week(players,0) if len(players)==15 else None
     return {"gw":gw,"players":players,"missing":missing,"lineup":lu,"cost":sum(p["price_tenths"] for p in players),"estimated_bank":1000-sum(p["price_tenths"] for p in players)}
 
+class PublicPicksUnavailable(RuntimeError):
+    def __init__(self, kind: str):
+        self.kind = kind
+        super().__init__("Official FPL picks retrieval failed: " + kind)
+
+
 async def _latest_public_picks(manager_id:int, gw:int) -> tuple[dict | None, int | None]:
+    # Only a genuine not-found response means picks may not be published.
+    failures = []
     for g in dict.fromkeys([gw,max(1,gw-1)]):
         try:
-            test=await manager_picks(manager_id,g)
-            if test and test.get("picks"):
-                return test,g
-        except Exception:
-            pass
+            data = await manager_picks(manager_id, g)
+            picks = data.get("picks") if isinstance(data, dict) else None
+            if isinstance(picks, list) and len(picks) == 15:
+                ids = [p.get("element") for p in picks if isinstance(p, dict)]
+                positions = [p.get("position") for p in picks if isinstance(p, dict)]
+                if (len(ids) == 15 and all(type(i) is int and i > 0 for i in ids)
+                        and len(set(ids)) == 15 and all(type(i) is int for i in positions)
+                        and set(positions) == set(range(1, 16))):
+                    return data, g
+            failures.append("invalid_response")
+        except urllib.error.HTTPError as exc:
+            if exc.code != 404:
+                failures.append("access_denied" if exc.code in (401, 403) else f"http_{exc.code}")
+        except Exception as exc:
+            failures.append(type(exc).__name__)
+    if failures:
+        kind = "access_denied" if all(f == "access_denied" for f in failures) else "temporarily_unavailable"
+        print("[VORTEX] public picks retrieval: " + ", ".join(failures), flush=True)
+        raise PublicPicksUnavailable(kind)
     return None,None
 
-async def _players_from_picks(picks:dict,horizon:int=10,start_gw:int|None=None,*,transfers=None,history=None,baseline_gw=None) -> tuple[list[dict],int,dict]:
+async def _players_from_picks(picks:dict,horizon:int=10,start_gw:int|None=None,*,transfers=None,history=None,baseline_gw=None,roster_only=False) -> tuple[list[dict],int,dict]:
     ids=[int(p["element"]) for p in picks.get("picks",[])]
-    pool,_,_,_=await build_pool(horizon,detailed_ids=ids,start_gw=start_gw,only_ids=ids)
+    pool,_,_,_=await build_pool(horizon,detailed_ids=ids,start_gw=start_gw,only_ids=ids,roster_only=roster_only)
     by={p["id"]:p for p in pool}; players=[by[i] for i in ids if i in by]
     entry_hist=picks.get("entry_history",{}) or {}; bank=int(entry_hist.get("bank") or 0)
     pick_by_id={int(x["element"]):x for x in picks.get("picks",[])}
@@ -2199,7 +2228,7 @@ async def _players_from_picks(picks:dict,horizon:int=10,start_gw:int|None=None,*
     apply_selling_values(players,pick_by_id,transfers,history,baseline_gw or entry_hist.get("event",0))
     return players,bank,entry_hist
 
-async def manager_sync(manager_id:int,horizon:int=10):
+async def manager_sync(manager_id:int,horizon:int=10,*,roster_only=False):
     boot=await bootstrap(); gw=current_or_next_gw(boot)
     entry, picks_res, hist, trans = await asyncio.gather(
         manager_entry(manager_id),
@@ -2213,12 +2242,23 @@ async def manager_sync(manager_id:int,horizon:int=10):
     if isinstance(trans, Exception): raise trans
     picks,pick_gw = (None, None) if isinstance(picks_res, Exception) else picks_res
     if not picks:
-        return {"entry":entry,"gw":gw,"pick_gw":None,"current_picks_live":False,"public_picks_available":False,"history":hist,"transfers":trans,"message":"Current pre-deadline private picks are not exposed by the public FPL API. Keep Draft mode until picks become public."}
+        published = any(isinstance(row, dict) and isinstance(row.get("event"), int) and row["event"] <= gw
+                        for row in (hist.get("current") or [])) if isinstance(hist, dict) else False
+        status = (picks_res.kind if isinstance(picks_res, PublicPicksUnavailable) else
+                  "temporarily_unavailable" if isinstance(picks_res, Exception) or published else "pending")
+        messages = {
+            "access_denied": "Official FPL rejected the squad request. Retry manually after access is restored.",
+            "temporarily_unavailable": "Published FPL squad could not be retrieved. Existing squad retained; retry scheduled.",
+            "pending": "Public picks are not published yet. Retry after the deadline.",
+        }
+        return {"entry":entry,"gw":gw,"pick_gw":None,"current_picks_live":False,"public_picks_available":False,"picks_status":status,"history":hist,"transfers":trans,"message":messages.get(status,messages["temporarily_unavailable"])}
     target_gw=next_planning_gw(boot)
-    players,bank,entry_hist=await _players_from_picks(picks,horizon,transfers=trans,history=hist,baseline_gw=pick_gw)
+    players,bank,entry_hist=await _players_from_picks(picks,horizon,transfers=trans,history=hist,baseline_gw=pick_gw,roster_only=roster_only)
+    if len(players) != 15 or len({p["id"] for p in players}) != 15:
+        raise RuntimeError("Official squad roster incomplete; refusing to replace saved squad.")
     ft_res=resolve_free_transfers(hist,target_gw,entry.get("started_event",1),transfers=trans,entry_history=entry_hist,pick_gw=pick_gw,active_chip=picks.get("active_chip"))
     ft=ft_res["ft"]
-    return {"entry":entry,"gw":gw,"pick_gw":pick_gw,"current_picks_live":(pick_gw==gw),"public_picks_available":True,"players":players,"bank":bank,"bank_m":round(bank/10,1),"entry_history":entry_hist,"history":hist,"transfers":trans,
+    return {"entry":entry,"gw":gw,"pick_gw":pick_gw,"current_picks_live":(pick_gw==gw),"public_picks_available":True,"roster_only":roster_only,"players":players,"bank":bank,"bank_m":round(bank/10,1),"entry_history":entry_hist,"history":hist,"transfers":trans,
             "planning_gw":target_gw,"free_transfers_at_deadline":ft,"free_transfers_remaining":ft,"opening_free_transfers":ft_res["opening_ft"],"pending_transfers_count":ft_res["pending_transfers"],"free_transfers_estimated":ft_res["estimated"],"free_transfers_reason":ft_res["reason"],"home_next_ft":ft,"pending_transfers_visible":pending_transfers(trans,target_gw),
             "team_state_status":"last_public_deadline" if pick_gw!=gw else "current_public_picks","active_chip":picks.get("active_chip"),
             "automatic_subs":picks.get("automatic_subs") or [],"lineup":official_lineup_from_picks(players,picks.get("active_chip"),picks),"cost":sum(p["price_tenths"] for p in players)}
@@ -2237,7 +2277,9 @@ async def manager_planner(manager_id:int,horizon:int=10):
     if isinstance(trans, Exception): raise trans
     current_picks,pick_gw = (None, None) if isinstance(picks_res, Exception) else picks_res
     if not current_picks or pick_gw is None:
-        return {"entry":entry,"current_gw":current_gw,"target_gw":target_gw,"public_picks_available":False,"history":hist,"message":"A public squad is needed before Next GW Planner can build the baseline."}
+        status = picks_res.kind if isinstance(picks_res, PublicPicksUnavailable) else "pending"
+        message = "Official squad retrieval failed. Retry before building the planner." if status != "pending" else "A public squad is needed before Next GW Planner can build the baseline."
+        return {"entry":entry,"current_gw":current_gw,"target_gw":target_gw,"public_picks_available":False,"picks_status":status,"history":hist,"message":message}
     current_chip=str(current_picks.get("active_chip") or "").lower()
     baseline_picks=current_picks; baseline_gw=pick_gw; reason=f"GW{pick_gw} squad carried forward"
     if current_chip=="freehit" and pick_gw==current_gw and current_gw>1:
@@ -4419,9 +4461,21 @@ async function runChipRoadmap(){let o=$('#chipLegacyOut');if(!state.squad.length
 
 function renderSettings(){let draft=(state.draft||state.catalog?.default_draft||[]).join('\n');$('#settings').innerHTML=`<div class="card"><div class="sectionHead"><h2>My FPL</h2><span class="tiny">sync + bank + live total</span></div><label class="tiny">FPL Manager ID<input id="manager" class="input" inputmode="numeric" value="${esc(state.managerId)}" placeholder="Manager ID"></label><div class="row" style="margin-top:7px"><button class="btn primary" onclick="syncManager()">Sync public team + bank</button><button class="btn" onclick="loadDraft()">Use draft</button></div><p class="tiny">Manager ID is saved on this browser and automatically reconnects on reopening. Before the GW deadline, private picks are not public, so use HOME → MANUAL XI + BENCH.</p><label class="tiny">Draft bank / ITB £m<input id="manualBank" class="input" type="number" step="0.1" min="0" value="${esc(state.manualBank??(state.bank/10).toFixed(1))}"></label><button class="btn" style="margin-top:6px" onclick="saveManualBank()">Save bank</button></div><div class="card"><h3>Draft Fallback</h3><textarea id="draft" class="input" rows="15">${esc(draft)}</textarea><button class="btn primary" style="margin-top:6px" onclick="saveDraft()">Save & analyze</button></div><div class="card"><h3>xMins Overrides</h3><p class="tiny">One line: player ID = minutes. Use only when you have stronger team-news information than the automatic estimate.</p><textarea id="xmin" class="input" rows="6">${Object.entries(state.overrides).map(([k,v])=>k+'='+v).join('\n')}</textarea><button class="btn" onclick="saveXmins()">Save overrides</button></div><div class="card"><h3>PWA &amp; Phone Install</h3><p class="tiny">Install from Chrome/Brave while this local server is running. The shell and last squad snapshot can reopen offline; LIVE FPL refresh still needs this Python server or future hosted deployment.</p><button class="btn gold" onclick="installApp()">Install / Add to Home Screen</button></div><div class="card"><h3>Diagnostics</h3><button class="btn" onclick="diag()">Refresh</button><div id="diag" class="solverOut">FPL VORTEX V8 ${APPV}</div></div>`}
 function saveManualBank(){let v=Math.max(0,+$('#manualBank').value||0);state.manualBank=v.toFixed(1);state.bank=Math.round(v*10);localStorage.setItem('vortex_v4_manual_bank',state.manualBank);renderPitch();toast('Bank saved')}
-let managerSyncSeq=0,managerSyncPending=false,managerRestoreNeeded=!!state.managerId,vxInitSettled=false;
-async function syncManager(silent=false,idOverride){let el=$('#manager'),raw=idOverride||(silent?state.managerId:((el&&el.value)||state.managerId)),mid=+String(raw||'').trim();if(!Number.isSafeInteger(mid)||mid<=0){if(!silent)toast('Enter a valid Manager ID');return false}if(silent&&managerSyncPending)return false;let prevMid=String(state.managerId||'');let ticket=++managerSyncSeq;managerSyncPending=true;managerRestoreNeeded=true;try{localStorage.setItem('vortex_manager',String(mid))}catch(_){}state.managerId=String(mid);if(prevMid!==String(mid)){state.squad=[];state.lineup=null;state.entry=null;state.history=null;state.homeFt=null;state.home_next_ft=null;state.freeTransfersRemaining=null;state.freeTransfersEstimated=false;state.ftEstimated=false;state.syncedFreeTransfers=null;state.pendingTransfersCount=0;state.homeChipHistory=null;state.homeHit=null;state.activeChip='';state.picksUpdating=false;state.apiDowntime=false}{let e2=$('#manager');if(e2)e2.value=state.managerId;let e3=$('#pitchManager');if(e3)e3.value=state.managerId}state.syncNote='ID '+mid+' · SYNCING';if(!silent)toast('Syncing FPL ID…');renderPitch();try{let d=await api('/api/manager/'+mid+'?horizon=10',{timeout:45000,retries:1});if(ticket!==managerSyncSeq||state.managerId!==String(mid))return false;state.entry=d.entry||state.entry;state.history=d.history||state.history;let m={bboost:'BB','3xc':'TC',freehit:'FH',wildcard:'WC'};state.activeChip=m[d.active_chip]||'';state.home_next_ft=d.home_next_ft??null;let remFtRaw=Number.isInteger(d.free_transfers_remaining)?d.free_transfers_remaining:(Number.isInteger(d.free_transfers_at_deadline)?d.free_transfers_at_deadline:(Number.isInteger(d.home_next_ft)?d.home_next_ft:null));let remFt=remFtRaw===null?null:Math.max(0,Math.min(5,remFtRaw));state.freeTransfersRemaining=remFt;state.freeTransfersEstimated=!!(d.free_transfers_estimated??d.home_next_ft_estimated);state.ftEstimated=state.freeTransfersEstimated;state.pendingTransfersCount=Number(d.pending_transfers_count||0);state.planner=null;state.plannerBase=null;state.plannerPlayerDb=null;state.plannerTransfers=[];if(!d.public_picks_available){state.picksUpdating=true;state.apiUpdating=true;state.syncNote='ID '+mid+' · MANUAL PICKS';managerRestoreNeeded=false;saveSnapshot();renderPitch();if(!silent)toast('Manager connected for total/rank/live data. Current GW picks are not public yet.');return true}state.picksUpdating=(d.current_picks_live===false);state.apiUpdating=false;state.apiDowntime=false;state.squad=d.players;state.lineup=d.lineup;state.gw=Number(d.gw)||state.catalog?.gw||state.gw;state.bank=d.bank||0;state.teamStateGW=d.planning_gw;let syncedFt=remFt;state.syncedFreeTransfers=syncedFt;let ftOverride=localStorage.getItem('vortex_ft_override_context');if(Number.isInteger(syncedFt)&&ftOverride!==String(mid)+':'+d.planning_gw){localStorage.setItem(PLANNER_FT_KEY,String(syncedFt));state.plannerFreeTransfers=syncedFt}state.teamStateStatus=d.team_state_status;state.manualBank=(state.bank/10).toFixed(1);let sortedPicks=[...(d.players||[])].sort((a,b)=>(+a.pick_position||99)-(+b.pick_position||99));let starByPos=sortedPicks.filter(p=>(+p.pick_position||0)>=1&&(+p.pick_position||0)<=11);let benchByPos=sortedPicks.filter(p=>(+p.pick_position||0)>=12&&(+p.pick_position||0)<=15);if(starByPos.length===11&&benchByPos.length===4){state.manualStarterIds=starByPos.map(p=>p.id);state.manualBenchIds=benchByPos.map(p=>p.id)}else{state.manualStarterIds=sortedPicks.filter(p=>(+p.multiplier||0)>0).map(p=>p.id).slice(0,11);state.manualBenchIds=sortedPicks.filter(p=>(+p.multiplier||0)===0).map(p=>p.id)}state.automaticSubs=Array.isArray(d.automatic_subs)?d.automatic_subs:[];state.captainId=(d.players||[]).find(p=>p.is_captain)?.id||d.lineup?.captain?.id||0;state.viceId=(d.players||[]).find(p=>p.is_vice)?.id||d.lineup?.vice?.id||0;state.draftIds=d.players.map(p=>p.id);state.draft=d.players.map(p=>p.name);localStorage.setItem('vortex_v4_manual_bank',state.manualBank);localStorage.setItem('vortex_v4_draft_ids',JSON.stringify(state.draftIds));localStorage.setItem('vortex_v4_draft',JSON.stringify(state.draft));localStorage.setItem('vortex_v4_starters',JSON.stringify(state.manualStarterIds));localStorage.setItem('vortex_v4_bench',JSON.stringify(state.manualBenchIds));state.source='manager';state.syncNote='ID '+mid+' · PUBLIC PICKS';managerRestoreNeeded=false;saveSnapshot();renderPitch();await applyDuePlannerPlan().catch(()=>{});if(ticket!==managerSyncSeq)return false;saveSnapshot();renderPitch();if(!state.teamMatrix)ensureTeamMatrix(false).then(()=>{if(typeof vxRenderNextFive==='function')vxRenderNextFive()}).catch(()=>{});if(typeof vxDashLoadMatches==='function')vxDashLoadMatches(false);if(!silent)showTab('pitch');refreshLive(false).catch(()=>{});if(!silent)toast(state.source==='planner'?'Saved GW'+state.gw+' plan loaded into Home':'Official public squad + bank synced');return true}catch(e){if(ticket===managerSyncSeq){managerRestoreNeeded=true;state.apiDowntime=!state.squad.length;state.syncNote='ID '+mid+' · SAVED · RETRYING';if(!silent)toast('ID saved. Sync failed; retrying automatically.');renderPitch()}return false}finally{if(ticket===managerSyncSeq)managerSyncPending=false}}
-async function retrySavedManager(){if(!managerRestoreNeeded||managerSyncPending||!state.managerId||document.visibilityState==='hidden')return false;return syncManager(true)}
+let managerSyncSeq=0,managerSyncPending=false,managerRestoreNeeded=!!state.managerId,vxInitSettled=false,managerRecoveryAttempts=0,managerRecoveryNextAt=0;
+async function syncManager(silent=false,idOverride){let el=$('#manager'),raw=idOverride||(silent?state.managerId:((el&&el.value)||state.managerId)),mid=+String(raw||'').trim();if(!Number.isSafeInteger(mid)||mid<=0){if(!silent)toast('Enter a valid Manager ID');return false}if(!silent){managerRecoveryAttempts=0;managerRecoveryNextAt=0;state.picksStatus='';}if(silent&&managerSyncPending)return false;let prevMid=String(state.managerId||'');let ticket=++managerSyncSeq;managerSyncPending=true;managerRestoreNeeded=true;try{localStorage.setItem('vortex_manager',String(mid))}catch(_){}state.managerId=String(mid);if(prevMid!==String(mid)){state.squad=[];state.lineup=null;state.entry=null;state.history=null;state.homeFt=null;state.home_next_ft=null;state.freeTransfersRemaining=null;state.freeTransfersEstimated=false;state.ftEstimated=false;state.syncedFreeTransfers=null;state.pendingTransfersCount=0;state.homeChipHistory=null;state.homeHit=null;state.activeChip='';state.picksUpdating=false;state.apiDowntime=false}{let e2=$('#manager');if(e2)e2.value=state.managerId;let e3=$('#pitchManager');if(e3)e3.value=state.managerId}state.syncNote='ID '+mid+' · SYNCING';if(!silent)toast('Syncing FPL ID…');renderPitch();try{let rosterOnly=state.squad.length!==15;let d=await api('/api/manager/'+mid+'?horizon=10'+(rosterOnly?'&roster_only=1':''),{timeout:45000,retries:1});if(ticket!==managerSyncSeq||state.managerId!==String(mid))return false;state.entry=d.entry||state.entry;state.history=d.history||state.history;let m={bboost:'BB','3xc':'TC',freehit:'FH',wildcard:'WC'};state.activeChip=m[d.active_chip]||'';state.home_next_ft=d.home_next_ft??null;let remFtRaw=Number.isInteger(d.free_transfers_remaining)?d.free_transfers_remaining:(Number.isInteger(d.free_transfers_at_deadline)?d.free_transfers_at_deadline:(Number.isInteger(d.home_next_ft)?d.home_next_ft:null));let remFt=remFtRaw===null?null:Math.max(0,Math.min(5,remFtRaw));state.freeTransfersRemaining=remFt;state.freeTransfersEstimated=!!(d.free_transfers_estimated??d.home_next_ft_estimated);state.ftEstimated=state.freeTransfersEstimated;state.pendingTransfersCount=Number(d.pending_transfers_count||0);state.planner=null;state.plannerBase=null;state.plannerPlayerDb=null;state.plannerTransfers=[];if(!d.public_picks_available){state.picksStatus=d.picks_status||'temporarily_unavailable';state.picksUpdating=true;state.apiUpdating=false;state.apiDowntime=state.picksStatus!=='pending';state.syncNote='ID '+mid+' · '+(state.picksStatus==='access_denied'?'PICKS ACCESS DENIED':state.picksStatus==='pending'?'PUBLIC PICKS PENDING':'PICKS UNAVAILABLE · RETRYING');managerRestoreNeeded=state.picksStatus!=='access_denied';if(state.squad.length===15)saveSnapshot();renderPitch();setTimeout(()=>renderPitch(),0);if(!silent&&state.apiDowntime)toast(d.message||'Official squad unavailable. Retry shortly.');if(!silent&&!state.apiDowntime)toast('Manager connected for total/rank/live data. Current GW picks are not public yet.');return true}if(!Array.isArray(d.players)||d.players.length!==15||new Set(d.players.map(p=>p.id)).size!==15)throw Error('Incomplete official squad response');state.picksUpdating=(d.current_picks_live===false);state.picksStatus=state.picksUpdating?'last_public':'ready';state.apiUpdating=false;state.apiDowntime=false;state.squad=d.players;state.lineup=d.lineup;state.gw=Number(d.gw)||state.catalog?.gw||state.gw;state.bank=d.bank||0;state.teamStateGW=d.planning_gw;let syncedFt=remFt;state.syncedFreeTransfers=syncedFt;let ftOverride=localStorage.getItem('vortex_ft_override_context');if(Number.isInteger(syncedFt)&&ftOverride!==String(mid)+':'+d.planning_gw){localStorage.setItem(PLANNER_FT_KEY,String(syncedFt));state.plannerFreeTransfers=syncedFt}state.teamStateStatus=d.team_state_status;state.manualBank=(state.bank/10).toFixed(1);let sortedPicks=[...(d.players||[])].sort((a,b)=>(+a.pick_position||99)-(+b.pick_position||99));let starByPos=sortedPicks.filter(p=>(+p.pick_position||0)>=1&&(+p.pick_position||0)<=11);let benchByPos=sortedPicks.filter(p=>(+p.pick_position||0)>=12&&(+p.pick_position||0)<=15);if(starByPos.length===11&&benchByPos.length===4){state.manualStarterIds=starByPos.map(p=>p.id);state.manualBenchIds=benchByPos.map(p=>p.id)}else{state.manualStarterIds=sortedPicks.filter(p=>(+p.multiplier||0)>0).map(p=>p.id).slice(0,11);state.manualBenchIds=sortedPicks.filter(p=>(+p.multiplier||0)===0).map(p=>p.id)}state.automaticSubs=Array.isArray(d.automatic_subs)?d.automatic_subs:[];state.captainId=(d.players||[]).find(p=>p.is_captain)?.id||d.lineup?.captain?.id||0;state.viceId=(d.players||[]).find(p=>p.is_vice)?.id||d.lineup?.vice?.id||0;state.draftIds=d.players.map(p=>p.id);state.draft=d.players.map(p=>p.name);localStorage.setItem('vortex_v4_manual_bank',state.manualBank);localStorage.setItem('vortex_v4_draft_ids',JSON.stringify(state.draftIds));localStorage.setItem('vortex_v4_draft',JSON.stringify(state.draft));localStorage.setItem('vortex_v4_starters',JSON.stringify(state.manualStarterIds));localStorage.setItem('vortex_v4_bench',JSON.stringify(state.manualBenchIds));state.source='manager';state.forecastPending=!!d.roster_only||d.players.some(p=>p.forecast_coverage==='pending');state.syncNote='ID '+mid+' · '+(state.picksUpdating?'LAST PUBLIC PICKS · GW'+d.pick_gw:'PUBLIC PICKS')+(state.forecastPending?' · FORECAST PENDING':'');managerRestoreNeeded=state.picksUpdating;saveSnapshot();if(d.roster_only)void enrichOfficialRoster(mid,ticket);renderPitch();await applyDuePlannerPlan().catch(()=>{});if(ticket!==managerSyncSeq)return false;saveSnapshot();renderPitch();if(!state.teamMatrix)ensureTeamMatrix(false).then(()=>{if(typeof vxRenderNextFive==='function')vxRenderNextFive()}).catch(()=>{});if(typeof vxDashLoadMatches==='function')vxDashLoadMatches(false);if(!silent)showTab('pitch');refreshLive(false).catch(()=>{});if(!silent)toast(state.source==='planner'?'Saved GW'+state.gw+' plan loaded into Home':'Official public squad + bank synced');return true}catch(e){if(ticket===managerSyncSeq){state.picksStatus=[401,403].includes(e.httpStatus)?'access_denied':'temporarily_unavailable';managerRestoreNeeded=state.picksStatus!=='access_denied';state.apiDowntime=!state.squad.length;state.syncNote='ID '+mid+' · '+(state.picksStatus==='access_denied'?'PICKS ACCESS DENIED':'SAVED · RETRYING');setTimeout(()=>renderPitch(),0);if(!silent)toast('ID saved. Sync failed; retrying automatically.');renderPitch()}return false}finally{if(ticket===managerSyncSeq)managerSyncPending=false}}
+async function enrichOfficialRoster(mid,ticket){
+ const key=state.squad.map(p=>p.id).sort((a,b)=>a-b).join(',');
+ try{
+  const d=await api('/api/manager/'+mid+'?horizon=10',{timeout:100000,retries:0});
+  if(ticket!==managerSyncSeq||String(state.managerId)!==String(mid)||state.source!=='manager'||state.squad.map(p=>p.id).sort((a,b)=>a-b).join(',')!==key)return;
+  if(!d.public_picks_available||!Array.isArray(d.players)||d.players.length!==15||d.players.map(p=>p.id).sort((a,b)=>a-b).join(',')!==key||d.players.some(p=>p.forecast_coverage!=='complete'))return;
+  const by=new Map(d.players.map(p=>[p.id,p]));
+  const keys=['weeks','next_xpts','xmins','xmins_confidence','horizon_xpts','forecast_coverage','forecast_source','forecast_at','source_ref','availability_summary','availability','diagnostics','scenario','original_xpts','original_xmins','original_haul','original_confidence','recent_minutes','set_piece_role','congestion_factor','rest_days','congestion_flags'];
+  state.squad=state.squad.map(p=>({...p,...Object.fromEntries(keys.filter(k=>Object.hasOwn(by.get(p.id),k)).map(k=>[k,by.get(p.id)[k]]))}));
+  state.forecastPending=false;state.syncNote='ID '+mid+' · '+(state.picksUpdating?'LAST PUBLIC PICKS':'PUBLIC PICKS');saveSnapshot();renderPitch();
+ }catch(e){/* Roster is verified independently; missing forecast values stay pending. */}
+}
+async function retrySavedManager(){if(!managerRestoreNeeded){managerRecoveryAttempts=0;managerRecoveryNextAt=0;return false}if(managerSyncPending||!state.managerId||document.visibilityState==='hidden'||Date.now()<managerRecoveryNextAt||managerRecoveryAttempts>=6)return false;managerRecoveryAttempts++;managerRecoveryNextAt=Date.now()+Math.min(300000,60000*(2**(managerRecoveryAttempts-1)));let ok=await syncManager(true);if(managerRecoveryAttempts>=6&&managerRestoreNeeded){state.syncNote='ID '+state.managerId+' · RETRY REQUIRED';renderPitch()}return ok}
 async function syncManagerFromPitch(){let x=$('#pitchManager'),v=x&&x.value?x.value.trim():'';await syncManager(false,v||state.managerId)}
 async function saveDraft(){state.draft=$('#draft').value.split('\n').map(x=>x.trim()).filter(Boolean);state.draftIds=null;localStorage.removeItem('vortex_v4_draft_ids');localStorage.setItem('vortex_v4_draft',JSON.stringify(state.draft));await loadDraft()}
 async function loadDraft(){let ids=state.draftIds||[],names=ids.length?[]:(state.draft||[]);if(!ids.length&&!names.length){renderPitch();return}try{let d=await api('/api/squad',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({ids,names,horizon:10,xmins_overrides:state.overrides})});state.squad=d.players;state.lineup=d.lineup;state.gw=d.gw;state.draftIds=d.players.map(p=>p.id);state.draft=d.players.map(p=>p.name);localStorage.setItem('vortex_v4_draft_ids',JSON.stringify(state.draftIds));localStorage.setItem('vortex_v4_draft',JSON.stringify(state.draft));state.bank=state.manualBank!==null&&state.manualBank!==''?Math.round(+state.manualBank*10):Math.max(0,d.estimated_bank||0);state.source=state.source||'manual';if(!(state.manualStarterIds?.length===11&&state.manualBenchIds?.length===4)&&d.lineup){state.manualStarterIds=(d.lineup.starters||[]).map(p=>p.id);state.manualBenchIds=(d.lineup.bench||[]).map(p=>p.id);localStorage.setItem('vortex_v4_starters',JSON.stringify(state.manualStarterIds));localStorage.setItem('vortex_v4_bench',JSON.stringify(state.manualBenchIds))}saveSnapshot();renderPitch();if(d.missing?.length)alert('Not found: '+d.missing.join(', '))}catch(e){state.online=false;if(!state.squad.length)throw e;renderPitch()}}
@@ -4960,7 +5014,7 @@ class VortexHandler(BaseHTTPRequestHandler):
             if path.startswith("/api/player/"):
                 pid=int(path.rsplit('/',1)[-1]); horizon=int(q.get('horizon',['10'])[0]); return self._send_json(_run(player_detail(pid,horizon)))
             if path.startswith("/api/manager/"):
-                mid=int(path.rsplit('/',1)[-1]); horizon=int(q.get('horizon',['10'])[0]); return self._send_json(_run(manager_sync(mid,horizon)))
+                mid=int(path.rsplit('/',1)[-1]); horizon=int(q.get('horizon',['10'])[0]); return self._send_json(_run(manager_sync(mid,horizon,roster_only=q.get('roster_only',['0'])[0]=='1')))
             if path.startswith("/api/planner-jobs/"):
                 job_id = path.rsplit("/", 1)[-1]
                 with _planner_jobs_lock:
