@@ -1,0 +1,939 @@
+[
+  {
+    "horizon": 1,
+    "engine": "vortex",
+    "input": {
+      "ids": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15
+      ],
+      "bank": 0,
+      "horizon": 1,
+      "free_transfers": 1,
+      "custom_solver": {
+        "solver_mode": "vortex",
+        "max_hits": 0,
+        "min_xmins": 55,
+        "search_horizon": 1,
+        "rank_mode": "balanced",
+        "gamma": 0.9,
+        "hit_value": 4
+      }
+    },
+    "output_sha256": "c044e5b575ab2c4b380b15b0b2ba47cd38054af87e21dc9672158655c55dbfe5",
+    "elapsed_seconds": 0.9847,
+    "recommended_path_id": "custom-solver",
+    "paths": [
+      {
+        "id": "baseline",
+        "horizon_score": 39.0,
+        "hits": 0,
+        "total_transfers": 0,
+        "bank_final": 0,
+        "weeks": [
+          {
+            "gw": 17,
+            "score_net": 39.0,
+            "ft_after": 2,
+            "bank": 0,
+            "transfers": []
+          }
+        ]
+      },
+      {
+        "id": "custom-solver",
+        "horizon_score": 43.1,
+        "hits": 0,
+        "total_transfers": 1,
+        "bank_final": 80,
+        "weeks": [
+          {
+            "gw": 17,
+            "score_net": 43.1,
+            "ft_after": 1,
+            "bank": 80,
+            "transfers": [
+              {
+                "out_id": 13,
+                "out": "PremiumOut",
+                "in_id": 16,
+                "in": "ThiagoValue"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "roll-now",
+        "horizon_score": 39.0,
+        "hits": 0,
+        "total_transfers": 0,
+        "bank_final": 0,
+        "weeks": [
+          {
+            "gw": 17,
+            "score_net": 39.0,
+            "ft_after": 2,
+            "bank": 0,
+            "transfers": []
+          }
+        ]
+      },
+      {
+        "id": "transfer-alternative",
+        "horizon_score": 43.1,
+        "hits": 0,
+        "total_transfers": 1,
+        "bank_final": 80,
+        "weeks": [
+          {
+            "gw": 17,
+            "score_net": 43.1,
+            "ft_after": 1,
+            "bank": 80,
+            "transfers": [
+              {
+                "out_id": 13,
+                "out": "PremiumOut",
+                "in_id": 16,
+                "in": "ThiagoValue"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "no-hit-alternative",
+        "horizon_score": 43.1,
+        "hits": 0,
+        "total_transfers": 1,
+        "bank_final": 80,
+        "weeks": [
+          {
+            "gw": 17,
+            "score_net": 43.1,
+            "ft_after": 1,
+            "bank": 80,
+            "transfers": [
+              {
+                "out_id": 13,
+                "out": "PremiumOut",
+                "in_id": 16,
+                "in": "ThiagoValue"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "horizon": 5,
+    "engine": "ev",
+    "input": {
+      "ids": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15
+      ],
+      "bank": 0,
+      "horizon": 5,
+      "free_transfers": 1,
+      "custom_solver": {
+        "solver_mode": "ev",
+        "max_hits": 0,
+        "min_xmins": 55,
+        "search_horizon": 5,
+        "rank_mode": "balanced",
+        "gamma": 0.9,
+        "hit_value": 4
+      }
+    },
+    "output_sha256": "056702f1163faf8178b99fee1d34d895e74c64dc6939cc059c2d8b030a20fba5",
+    "elapsed_seconds": 1.1525,
+    "recommended_path_id": "plan-1",
+    "paths": [
+      {
+        "id": "baseline",
+        "horizon_score": 197.75,
+        "hits": 0,
+        "total_transfers": 0,
+        "bank_final": 0,
+        "weeks": [
+          {
+            "gw": 17,
+            "score_net": 39.55,
+            "ft_after": 2,
+            "bank": 0,
+            "transfers": []
+          },
+          {
+            "gw": 18,
+            "score_net": 39.55,
+            "ft_after": 3,
+            "bank": 0,
+            "transfers": []
+          },
+          {
+            "gw": 19,
+            "score_net": 39.55,
+            "ft_after": 4,
+            "bank": 0,
+            "transfers": []
+          },
+          {
+            "gw": 20,
+            "score_net": 39.55,
+            "ft_after": 5,
+            "bank": 0,
+            "transfers": []
+          },
+          {
+            "gw": 21,
+            "score_net": 39.55,
+            "ft_after": 5,
+            "bank": 0,
+            "transfers": []
+          }
+        ]
+      },
+      {
+        "id": "plan-1",
+        "horizon_score": 265.83,
+        "hits": 0,
+        "total_transfers": 3,
+        "bank_final": 10,
+        "weeks": [
+          {
+            "gw": 17,
+            "score_net": 43.67,
+            "ft_after": 1,
+            "bank": 80,
+            "transfers": [
+              {
+                "out_id": 13,
+                "out": "PremiumOut",
+                "in_id": 16,
+                "in": "ThiagoValue"
+              }
+            ]
+          },
+          {
+            "gw": 18,
+            "score_net": 53.89,
+            "ft_after": 1,
+            "bank": 20,
+            "transfers": [
+              {
+                "out_id": 8,
+                "out": "MidWeak",
+                "in_id": 17,
+                "in": "PalmerStar"
+              }
+            ]
+          },
+          {
+            "gw": 19,
+            "score_net": 56.09,
+            "ft_after": 1,
+            "bank": 10,
+            "transfers": [
+              {
+                "out_id": 3,
+                "out": "P3",
+                "in_id": 18,
+                "in": "GabrielDef"
+              }
+            ]
+          },
+          {
+            "gw": 20,
+            "score_net": 56.09,
+            "ft_after": 2,
+            "bank": 10,
+            "transfers": []
+          },
+          {
+            "gw": 21,
+            "score_net": 56.09,
+            "ft_after": 3,
+            "bank": 10,
+            "transfers": []
+          }
+        ]
+      },
+      {
+        "id": "plan-2",
+        "horizon_score": 265.83,
+        "hits": 0,
+        "total_transfers": 3,
+        "bank_final": 10,
+        "weeks": [
+          {
+            "gw": 17,
+            "score_net": 43.67,
+            "ft_after": 1,
+            "bank": 80,
+            "transfers": [
+              {
+                "out_id": 13,
+                "out": "PremiumOut",
+                "in_id": 16,
+                "in": "ThiagoValue"
+              }
+            ]
+          },
+          {
+            "gw": 18,
+            "score_net": 53.89,
+            "ft_after": 1,
+            "bank": 20,
+            "transfers": [
+              {
+                "out_id": 8,
+                "out": "MidWeak",
+                "in_id": 17,
+                "in": "PalmerStar"
+              }
+            ]
+          },
+          {
+            "gw": 19,
+            "score_net": 56.09,
+            "ft_after": 1,
+            "bank": 10,
+            "transfers": [
+              {
+                "out_id": 4,
+                "out": "P4",
+                "in_id": 18,
+                "in": "GabrielDef"
+              }
+            ]
+          },
+          {
+            "gw": 20,
+            "score_net": 56.09,
+            "ft_after": 2,
+            "bank": 10,
+            "transfers": []
+          },
+          {
+            "gw": 21,
+            "score_net": 56.09,
+            "ft_after": 3,
+            "bank": 10,
+            "transfers": []
+          }
+        ]
+      },
+      {
+        "id": "plan-3",
+        "horizon_score": 261.71,
+        "hits": 0,
+        "total_transfers": 3,
+        "bank_final": 10,
+        "weeks": [
+          {
+            "gw": 17,
+            "score_net": 39.55,
+            "ft_after": 2,
+            "bank": 0,
+            "transfers": []
+          },
+          {
+            "gw": 18,
+            "score_net": 53.89,
+            "ft_after": 1,
+            "bank": 20,
+            "transfers": [
+              {
+                "out_id": 13,
+                "out": "PremiumOut",
+                "in_id": 16,
+                "in": "ThiagoValue"
+              },
+              {
+                "out_id": 8,
+                "out": "MidWeak",
+                "in_id": 17,
+                "in": "PalmerStar"
+              }
+            ]
+          },
+          {
+            "gw": 19,
+            "score_net": 56.09,
+            "ft_after": 1,
+            "bank": 10,
+            "transfers": [
+              {
+                "out_id": 3,
+                "out": "P3",
+                "in_id": 18,
+                "in": "GabrielDef"
+              }
+            ]
+          },
+          {
+            "gw": 20,
+            "score_net": 56.09,
+            "ft_after": 2,
+            "bank": 10,
+            "transfers": []
+          },
+          {
+            "gw": 21,
+            "score_net": 56.09,
+            "ft_after": 3,
+            "bank": 10,
+            "transfers": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "horizon": 10,
+    "engine": "vortex",
+    "input": {
+      "ids": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15
+      ],
+      "bank": 0,
+      "horizon": 10,
+      "free_transfers": 1,
+      "custom_solver": {
+        "solver_mode": "vortex",
+        "max_hits": 0,
+        "min_xmins": 55,
+        "search_horizon": 5,
+        "rank_mode": "balanced",
+        "gamma": 0.9,
+        "hit_value": 4
+      }
+    },
+    "output_sha256": "8759596463d3d86d360ec6a32797eb7854b028257413cb54db96cb0a67b62526",
+    "elapsed_seconds": 3.8947,
+    "recommended_path_id": "custom-solver",
+    "paths": [
+      {
+        "id": "baseline",
+        "horizon_score": 390.0,
+        "hits": 0,
+        "total_transfers": 0,
+        "bank_final": 0,
+        "weeks": [
+          {
+            "gw": 17,
+            "score_net": 39.0,
+            "ft_after": 2,
+            "bank": 0,
+            "transfers": []
+          },
+          {
+            "gw": 18,
+            "score_net": 39.0,
+            "ft_after": 3,
+            "bank": 0,
+            "transfers": []
+          },
+          {
+            "gw": 19,
+            "score_net": 39.0,
+            "ft_after": 4,
+            "bank": 0,
+            "transfers": []
+          },
+          {
+            "gw": 20,
+            "score_net": 39.0,
+            "ft_after": 5,
+            "bank": 0,
+            "transfers": []
+          },
+          {
+            "gw": 21,
+            "score_net": 39.0,
+            "ft_after": 5,
+            "bank": 0,
+            "transfers": []
+          },
+          {
+            "gw": 22,
+            "score_net": 39.0,
+            "ft_after": 5,
+            "bank": 0,
+            "transfers": []
+          },
+          {
+            "gw": 23,
+            "score_net": 39.0,
+            "ft_after": 5,
+            "bank": 0,
+            "transfers": []
+          },
+          {
+            "gw": 24,
+            "score_net": 39.0,
+            "ft_after": 5,
+            "bank": 0,
+            "transfers": []
+          },
+          {
+            "gw": 25,
+            "score_net": 39.0,
+            "ft_after": 5,
+            "bank": 0,
+            "transfers": []
+          },
+          {
+            "gw": 26,
+            "score_net": 39.0,
+            "ft_after": 5,
+            "bank": 0,
+            "transfers": []
+          }
+        ]
+      },
+      {
+        "id": "custom-solver",
+        "horizon_score": 540.4,
+        "hits": 0,
+        "total_transfers": 3,
+        "bank_final": 10,
+        "weeks": [
+          {
+            "gw": 17,
+            "score_net": 43.1,
+            "ft_after": 1,
+            "bank": 80,
+            "transfers": [
+              {
+                "out_id": 13,
+                "out": "PremiumOut",
+                "in_id": 16,
+                "in": "ThiagoValue"
+              }
+            ]
+          },
+          {
+            "gw": 18,
+            "score_net": 53.3,
+            "ft_after": 1,
+            "bank": 20,
+            "transfers": [
+              {
+                "out_id": 8,
+                "out": "MidWeak",
+                "in_id": 17,
+                "in": "PalmerStar"
+              }
+            ]
+          },
+          {
+            "gw": 19,
+            "score_net": 55.5,
+            "ft_after": 1,
+            "bank": 10,
+            "transfers": [
+              {
+                "out_id": 3,
+                "out": "P3",
+                "in_id": 18,
+                "in": "GabrielDef"
+              }
+            ]
+          },
+          {
+            "gw": 20,
+            "score_net": 55.5,
+            "ft_after": 2,
+            "bank": 10,
+            "transfers": []
+          },
+          {
+            "gw": 21,
+            "score_net": 55.5,
+            "ft_after": 3,
+            "bank": 10,
+            "transfers": []
+          },
+          {
+            "gw": 22,
+            "score_net": 55.5,
+            "ft_after": 4,
+            "bank": 10,
+            "transfers": []
+          },
+          {
+            "gw": 23,
+            "score_net": 55.5,
+            "ft_after": 5,
+            "bank": 10,
+            "transfers": []
+          },
+          {
+            "gw": 24,
+            "score_net": 55.5,
+            "ft_after": 5,
+            "bank": 10,
+            "transfers": []
+          },
+          {
+            "gw": 25,
+            "score_net": 55.5,
+            "ft_after": 5,
+            "bank": 10,
+            "transfers": []
+          },
+          {
+            "gw": 26,
+            "score_net": 55.5,
+            "ft_after": 5,
+            "bank": 10,
+            "transfers": []
+          }
+        ]
+      },
+      {
+        "id": "roll-now",
+        "horizon_score": 536.3,
+        "hits": 0,
+        "total_transfers": 3,
+        "bank_final": 10,
+        "weeks": [
+          {
+            "gw": 17,
+            "score_net": 39.0,
+            "ft_after": 2,
+            "bank": 0,
+            "transfers": []
+          },
+          {
+            "gw": 18,
+            "score_net": 53.3,
+            "ft_after": 1,
+            "bank": 20,
+            "transfers": [
+              {
+                "out_id": 13,
+                "out": "PremiumOut",
+                "in_id": 16,
+                "in": "ThiagoValue"
+              },
+              {
+                "out_id": 8,
+                "out": "MidWeak",
+                "in_id": 17,
+                "in": "PalmerStar"
+              }
+            ]
+          },
+          {
+            "gw": 19,
+            "score_net": 55.5,
+            "ft_after": 1,
+            "bank": 10,
+            "transfers": [
+              {
+                "out_id": 3,
+                "out": "P3",
+                "in_id": 18,
+                "in": "GabrielDef"
+              }
+            ]
+          },
+          {
+            "gw": 20,
+            "score_net": 55.5,
+            "ft_after": 2,
+            "bank": 10,
+            "transfers": []
+          },
+          {
+            "gw": 21,
+            "score_net": 55.5,
+            "ft_after": 3,
+            "bank": 10,
+            "transfers": []
+          },
+          {
+            "gw": 22,
+            "score_net": 55.5,
+            "ft_after": 4,
+            "bank": 10,
+            "transfers": []
+          },
+          {
+            "gw": 23,
+            "score_net": 55.5,
+            "ft_after": 5,
+            "bank": 10,
+            "transfers": []
+          },
+          {
+            "gw": 24,
+            "score_net": 55.5,
+            "ft_after": 5,
+            "bank": 10,
+            "transfers": []
+          },
+          {
+            "gw": 25,
+            "score_net": 55.5,
+            "ft_after": 5,
+            "bank": 10,
+            "transfers": []
+          },
+          {
+            "gw": 26,
+            "score_net": 55.5,
+            "ft_after": 5,
+            "bank": 10,
+            "transfers": []
+          }
+        ]
+      },
+      {
+        "id": "transfer-alternative",
+        "horizon_score": 540.4,
+        "hits": 0,
+        "total_transfers": 3,
+        "bank_final": 10,
+        "weeks": [
+          {
+            "gw": 17,
+            "score_net": 43.1,
+            "ft_after": 1,
+            "bank": 80,
+            "transfers": [
+              {
+                "out_id": 13,
+                "out": "PremiumOut",
+                "in_id": 16,
+                "in": "ThiagoValue"
+              }
+            ]
+          },
+          {
+            "gw": 18,
+            "score_net": 53.3,
+            "ft_after": 1,
+            "bank": 20,
+            "transfers": [
+              {
+                "out_id": 8,
+                "out": "MidWeak",
+                "in_id": 17,
+                "in": "PalmerStar"
+              }
+            ]
+          },
+          {
+            "gw": 19,
+            "score_net": 55.5,
+            "ft_after": 1,
+            "bank": 10,
+            "transfers": [
+              {
+                "out_id": 3,
+                "out": "P3",
+                "in_id": 18,
+                "in": "GabrielDef"
+              }
+            ]
+          },
+          {
+            "gw": 20,
+            "score_net": 55.5,
+            "ft_after": 2,
+            "bank": 10,
+            "transfers": []
+          },
+          {
+            "gw": 21,
+            "score_net": 55.5,
+            "ft_after": 3,
+            "bank": 10,
+            "transfers": []
+          },
+          {
+            "gw": 22,
+            "score_net": 55.5,
+            "ft_after": 4,
+            "bank": 10,
+            "transfers": []
+          },
+          {
+            "gw": 23,
+            "score_net": 55.5,
+            "ft_after": 5,
+            "bank": 10,
+            "transfers": []
+          },
+          {
+            "gw": 24,
+            "score_net": 55.5,
+            "ft_after": 5,
+            "bank": 10,
+            "transfers": []
+          },
+          {
+            "gw": 25,
+            "score_net": 55.5,
+            "ft_after": 5,
+            "bank": 10,
+            "transfers": []
+          },
+          {
+            "gw": 26,
+            "score_net": 55.5,
+            "ft_after": 5,
+            "bank": 10,
+            "transfers": []
+          }
+        ]
+      },
+      {
+        "id": "no-hit-alternative",
+        "horizon_score": 540.4,
+        "hits": 0,
+        "total_transfers": 3,
+        "bank_final": 10,
+        "weeks": [
+          {
+            "gw": 17,
+            "score_net": 43.1,
+            "ft_after": 1,
+            "bank": 80,
+            "transfers": [
+              {
+                "out_id": 13,
+                "out": "PremiumOut",
+                "in_id": 16,
+                "in": "ThiagoValue"
+              }
+            ]
+          },
+          {
+            "gw": 18,
+            "score_net": 53.3,
+            "ft_after": 1,
+            "bank": 20,
+            "transfers": [
+              {
+                "out_id": 8,
+                "out": "MidWeak",
+                "in_id": 17,
+                "in": "PalmerStar"
+              }
+            ]
+          },
+          {
+            "gw": 19,
+            "score_net": 55.5,
+            "ft_after": 1,
+            "bank": 10,
+            "transfers": [
+              {
+                "out_id": 3,
+                "out": "P3",
+                "in_id": 18,
+                "in": "GabrielDef"
+              }
+            ]
+          },
+          {
+            "gw": 20,
+            "score_net": 55.5,
+            "ft_after": 2,
+            "bank": 10,
+            "transfers": []
+          },
+          {
+            "gw": 21,
+            "score_net": 55.5,
+            "ft_after": 3,
+            "bank": 10,
+            "transfers": []
+          },
+          {
+            "gw": 22,
+            "score_net": 55.5,
+            "ft_after": 4,
+            "bank": 10,
+            "transfers": []
+          },
+          {
+            "gw": 23,
+            "score_net": 55.5,
+            "ft_after": 5,
+            "bank": 10,
+            "transfers": []
+          },
+          {
+            "gw": 24,
+            "score_net": 55.5,
+            "ft_after": 5,
+            "bank": 10,
+            "transfers": []
+          },
+          {
+            "gw": 25,
+            "score_net": 55.5,
+            "ft_after": 5,
+            "bank": 10,
+            "transfers": []
+          },
+          {
+            "gw": 26,
+            "score_net": 55.5,
+            "ft_after": 5,
+            "bank": 10,
+            "transfers": []
+          }
+        ]
+      }
+    ]
+  }
+]
