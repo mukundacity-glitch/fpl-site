@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import re
 import time
 from threading import Lock
 from urllib.request import Request, urlopen
@@ -13,6 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 DEFAULT_FEED = ROOT / "data" / "fdr" / "forecasts.json"
 MAX_AGE = timedelta(hours=12)
+CANONICAL_MAX_AGE = timedelta(hours=8)
 SOURCE = "VORTEX canonical FDR"
 FEED_URL = "https://raw.githubusercontent.com/mukundacity-glitch/fpl-site/main/data/fdr/forecasts.json"
 
@@ -44,7 +46,7 @@ def _remote_payload():
                 # via Contents only on expiry, never bypass row validation.
                 if isinstance(payload, dict) and payload.get("as_of_utc"):
                     age = datetime.now(timezone.utc) - instant(payload["as_of_utc"])
-                    if age > MAX_AGE:
+                    if age >= (CANONICAL_MAX_AGE if payload.get("format_version") == 2 else MAX_AGE):
                         payload = _download_feed(
                             "https://api.github.com/repos/mukundacity-glitch/fpl-site/"
                             "contents/data/fdr/forecasts.json?ref=main"
@@ -86,8 +88,13 @@ def validated_rows(payload, fixtures, teams, now=None, *, allow_stale=False):
         stamp = instant(payload[key])
         if stamp > now + timedelta(minutes=5):
             raise ValueError("Forecast timestamp outside freshness window")
-        if now - stamp > MAX_AGE and not allow_stale:
+        if now - stamp >= (CANONICAL_MAX_AGE if payload.get("format_version") == 2 else MAX_AGE) and not allow_stale:
             raise ValueError("Forecast timestamp outside freshness window")
+    canonical = payload.get("format_version") == 2
+    if canonical and (payload.get("source") != "MY-FPL-DATA"
+            or not re.fullmatch(r"[0-9a-f]{40}", str(payload.get("source_ref", "")))
+            or not re.fullmatch(r"[0-9a-f]{64}", str(payload.get("forecast_sha256", "")))):
+        raise ValueError("Canonical fixture export provenance missing")
     expected = {int(t["id"]): int(t["code"]) for t in teams.values()}
     observed = {int(t["id"]): int(t["code"]) for t in payload["teams"]}
     if expected != observed:
@@ -117,11 +124,18 @@ def validated_rows(payload, fixtures, teams, now=None, *, allow_stale=False):
             attack = number(r["attack_fdr"], 1, 5)
             defence = number(r["defence_fdr"], 1, 5)
             overall = number(r["overall_fdr"], 1, 5)
-            if not attack.is_integer() or not defence.is_integer() or abs(overall - (attack + defence) / 2) > 1e-6:
+            if ((not canonical and (not attack.is_integer() or not defence.is_integer()))
+                    or abs(overall - (attack + defence) / 2) > 1e-6):
                 invalid.add(fid)
                 continue
-            rows[(fid, tid)] = {"fdr": overall, "attack_fdr": int(attack),
-                               "defence_fdr": int(defence), "overall_fdr": overall,
+            if canonical:
+                win, draw, loss = (number(r[k], 0, 1) for k in
+                                   ("win_probability", "draw_probability", "loss_probability"))
+                if abs(win + draw + loss - 1.0) > 1e-6:
+                    invalid.add(fid)
+                    continue
+            rows[(fid, tid)] = {"fdr": overall, "attack_fdr": attack if canonical else int(attack),
+                               "defence_fdr": defence if canonical else int(defence), "overall_fdr": overall,
                                "xg": number(r["projected_goals"], 0, 20),
                                "cs_probability": number(r["cs_probability"], 0, 1),
                                **({"win_probability": number(r["win_probability"], 0, 1)} if r.get("win_probability") is not None else {}),
@@ -224,7 +238,7 @@ def bundled_team_edition(bootstrap, fixtures, *, now=None):
             "source_ref": payload.get("source_ref") or "bundled-fdr",
         })
     age = now - instant(payload["as_of_utc"])
-    stale = age > MAX_AGE or payload.get("stale") is True
+    stale = age >= (CANONICAL_MAX_AGE if payload.get("format_version") == 2 else MAX_AGE) or payload.get("stale") is True
     diagnostic = None
     if stale:
         diagnostic = {
@@ -240,3 +254,4 @@ def bundled_team_edition(bootstrap, fixtures, *, now=None):
     gameweek = min((gw for _, gw in grouped), default=1)
     return BundledTeamEdition(grouped, payload.get("source_ref") or "bundled-fdr",
                               payload.get("as_of_utc"), gameweek, stale, diagnostic)
+

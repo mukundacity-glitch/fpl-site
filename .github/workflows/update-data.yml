@@ -43,23 +43,22 @@ jobs:
         run: python scripts/fetch_fpl_api.py
       - name: Refresh historical collection
         run: python scripts/update_data.py
-      - name: Get archived pre-deadline Vortex forecasts
+      - name: Get canonical MY-FPL-DATA forecasts and pre-deadline archive
         uses: actions/checkout@v4
-        continue-on-error: true
         with:
           repository: mukundacity-glitch/MY-FPL-DATA
           token: ${{ secrets.FPL_DATA_READ_TOKEN || github.token }}
           ref: main
           path: forecast-source
-          sparse-checkout: forecast_archive/selected
+          sparse-checkout: |
+            forecast_archive/selected
+            exports/metrics_current
           persist-credentials: false
       - name: Evaluate prediction history
         env:
           VORTEX_SELECTED_ARCHIVE: forecast-source/forecast_archive/selected
         run: python scripts/collect_accuracy.py
-      - name: Generate and validate fresh FDR
-        env:
-          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
+      - name: Verify and export canonical MY-FPL-DATA fixture forecasts
         run: python scripts/refresh_site_fdr.py
       - name: Commit verified data
         run: |
@@ -70,3 +69,4 @@ jobs:
           if git diff --staged --quiet; then exit 0; fi
           git commit -m "chore(data): refresh canonical FDR and historical data"
           git push origin HEAD:main
+
