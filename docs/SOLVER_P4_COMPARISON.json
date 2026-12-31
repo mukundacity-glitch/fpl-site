@@ -1,0 +1,5649 @@
+[
+  {
+    "mode": "Template",
+    "horizon": 1,
+    "baseline_score": 93.28,
+    "post_score": 92.0,
+    "baseline_route_with_new_lineup": 92.0,
+    "score_delta": -1.28,
+    "lineup_and_appearance_effect": -1.28,
+    "transfer_route_effect": 0.0,
+    "baseline_hits": 0,
+    "post_hits": 0,
+    "route_changed": false,
+    "baseline_seconds": 0.1619,
+    "post_seconds": 0.0167,
+    "baseline_timed_out": false,
+    "post_timed_out": false,
+    "baseline_output_sha256": "00f109e130da9bf1a6b11bb8cc19d1d4a4731831d14865e34aab0e0bb40acb4b",
+    "post": {
+      "mode": "Template",
+      "horizon": 1,
+      "score": 92.0,
+      "hits": 0,
+      "transfers": 1,
+      "bank": 0,
+      "transfer_weeks": [
+        {
+          "gw": 17,
+          "moves": [
+            [
+              8,
+              16
+            ]
+          ],
+          "hit": 0,
+          "score": 92.0,
+          "captain": 16,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            16,
+            9,
+            10,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        }
+      ],
+      "roll_delta": 8.0,
+      "timed_out": false,
+      "elapsed_seconds": 0.0167,
+      "output_sha256": "4cea7b2d4e871b6c0b982eadc26f69d4c9044235e94f6b2601dc36c786e9634b"
+    }
+  },
+  {
+    "mode": "Normal",
+    "horizon": 1,
+    "baseline_score": 93.38,
+    "post_score": 92.1,
+    "baseline_route_with_new_lineup": 92.1,
+    "score_delta": -1.28,
+    "lineup_and_appearance_effect": -1.28,
+    "transfer_route_effect": 0.0,
+    "baseline_hits": 0,
+    "post_hits": 0,
+    "route_changed": false,
+    "baseline_seconds": 0.1741,
+    "post_seconds": 0.038,
+    "baseline_timed_out": false,
+    "post_timed_out": false,
+    "baseline_output_sha256": "38e188d101dfe6cb52f022dd22b6ab6c91eb03c2352fcc719ec69fc580478edb",
+    "post": {
+      "mode": "Normal",
+      "horizon": 1,
+      "score": 92.1,
+      "hits": 0,
+      "transfers": 1,
+      "bank": 0,
+      "transfer_weeks": [
+        {
+          "gw": 17,
+          "moves": [
+            [
+              8,
+              17
+            ]
+          ],
+          "hit": 0,
+          "score": 92.1,
+          "captain": 17,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            17,
+            9,
+            10,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        }
+      ],
+      "roll_delta": 8.1,
+      "timed_out": false,
+      "elapsed_seconds": 0.038,
+      "output_sha256": "6453507533c4d30aa05d67f25ca4607fdff28e77bee5030f75fd78a21b55c28d"
+    }
+  },
+  {
+    "mode": "Aggressive",
+    "horizon": 1,
+    "baseline_score": 93.18,
+    "post_score": 91.9,
+    "baseline_route_with_new_lineup": 91.9,
+    "score_delta": -1.28,
+    "lineup_and_appearance_effect": -1.28,
+    "transfer_route_effect": 0.0,
+    "baseline_hits": 0,
+    "post_hits": 0,
+    "route_changed": false,
+    "baseline_seconds": 0.1493,
+    "post_seconds": 0.0396,
+    "baseline_timed_out": false,
+    "post_timed_out": false,
+    "baseline_output_sha256": "366daf3972a6367922f67583df29b3dbc978f255ba083411282e1112cbef2f16",
+    "post": {
+      "mode": "Aggressive",
+      "horizon": 1,
+      "score": 91.9,
+      "hits": 0,
+      "transfers": 1,
+      "bank": 0,
+      "transfer_weeks": [
+        {
+          "gw": 17,
+          "moves": [
+            [
+              8,
+              18
+            ]
+          ],
+          "hit": 0,
+          "score": 91.9,
+          "captain": 18,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            18,
+            9,
+            10,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        }
+      ],
+      "roll_delta": 7.9,
+      "timed_out": false,
+      "elapsed_seconds": 0.0396,
+      "output_sha256": "ba85bb5a5be834a8ef0c0f26286a18f88279fd1c5906761bf4b578b87e5ae549"
+    }
+  },
+  {
+    "mode": "Template",
+    "horizon": 2,
+    "baseline_score": 190.57,
+    "post_score": 188.05,
+    "baseline_route_with_new_lineup": 187.95,
+    "score_delta": -2.52,
+    "lineup_and_appearance_effect": -2.62,
+    "transfer_route_effect": 0.1,
+    "baseline_hits": 0,
+    "post_hits": 0,
+    "route_changed": true,
+    "baseline_seconds": 0.2654,
+    "post_seconds": 0.0752,
+    "baseline_timed_out": false,
+    "post_timed_out": false,
+    "baseline_output_sha256": "00a45d5cc258f17dbbc26530b63c0574a54351a43420b4c961c1e6fc8b1c64cb",
+    "post": {
+      "mode": "Template",
+      "horizon": 2,
+      "score": 188.05,
+      "hits": 0,
+      "transfers": 2,
+      "bank": 0,
+      "transfer_weeks": [
+        {
+          "gw": 17,
+          "moves": [
+            [
+              8,
+              16
+            ]
+          ],
+          "hit": 0,
+          "score": 92.0,
+          "captain": 16,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            16,
+            9,
+            10,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 18,
+          "moves": [
+            [
+              9,
+              17
+            ]
+          ],
+          "hit": 0,
+          "score": 96.05,
+          "captain": 16,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            16,
+            17,
+            10,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        }
+      ],
+      "roll_delta": 8.0,
+      "timed_out": false,
+      "elapsed_seconds": 0.0752,
+      "output_sha256": "80f283d978346fbaa8218de1b6a82a2d0dc5a6e259b9b0148e778dad0335544b"
+    }
+  },
+  {
+    "mode": "Normal",
+    "horizon": 2,
+    "baseline_score": 194.78,
+    "post_score": 192.1,
+    "baseline_route_with_new_lineup": 192.1,
+    "score_delta": -2.68,
+    "lineup_and_appearance_effect": -2.68,
+    "transfer_route_effect": 0.0,
+    "baseline_hits": 1,
+    "post_hits": 1,
+    "route_changed": false,
+    "baseline_seconds": 0.2802,
+    "post_seconds": 0.1767,
+    "baseline_timed_out": false,
+    "post_timed_out": false,
+    "baseline_output_sha256": "9f850c1e6c8ed52aeac75d75bf06c3edaa966aacc230a5ecb09014370509d218",
+    "post": {
+      "mode": "Normal",
+      "horizon": 2,
+      "score": 192.1,
+      "hits": 1,
+      "transfers": 3,
+      "bank": 0,
+      "transfer_weeks": [
+        {
+          "gw": 17,
+          "moves": [
+            [
+              8,
+              17
+            ],
+            [
+              9,
+              18
+            ]
+          ],
+          "hit": 1,
+          "score": 92.05,
+          "captain": 17,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            17,
+            18,
+            10,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 18,
+          "moves": [
+            [
+              10,
+              16
+            ]
+          ],
+          "hit": 0,
+          "score": 100.05,
+          "captain": 17,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            17,
+            18,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        }
+      ],
+      "roll_delta": 12.05,
+      "timed_out": false,
+      "elapsed_seconds": 0.1767,
+      "output_sha256": "075e834a1e8c6225e34cc69edb597c720be1b8911fc4d96a8e78c7c48c602b68"
+    }
+  },
+  {
+    "mode": "Aggressive",
+    "horizon": 2,
+    "baseline_score": 194.78,
+    "post_score": 191.9,
+    "baseline_route_with_new_lineup": 191.9,
+    "score_delta": -2.88,
+    "lineup_and_appearance_effect": -2.88,
+    "transfer_route_effect": 0.0,
+    "baseline_hits": 1,
+    "post_hits": 1,
+    "route_changed": false,
+    "baseline_seconds": 0.305,
+    "post_seconds": 0.1394,
+    "baseline_timed_out": false,
+    "post_timed_out": false,
+    "baseline_output_sha256": "7595a85062fc073c9331d03b9ff88307451ab7f4f76063011e3ce51c02f05e25",
+    "post": {
+      "mode": "Aggressive",
+      "horizon": 2,
+      "score": 191.9,
+      "hits": 1,
+      "transfers": 3,
+      "bank": 0,
+      "transfer_weeks": [
+        {
+          "gw": 17,
+          "moves": [
+            [
+              8,
+              18
+            ],
+            [
+              9,
+              17
+            ]
+          ],
+          "hit": 1,
+          "score": 91.95,
+          "captain": 18,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            18,
+            17,
+            10,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 18,
+          "moves": [
+            [
+              10,
+              16
+            ]
+          ],
+          "hit": 0,
+          "score": 99.95,
+          "captain": 18,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            18,
+            17,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        }
+      ],
+      "roll_delta": 11.95,
+      "timed_out": false,
+      "elapsed_seconds": 0.1394,
+      "output_sha256": "b950d027ad1efe7a37c6ed003a3ddfc0e65fecd5975caf3d9dec343257e1d03f"
+    }
+  },
+  {
+    "mode": "Template",
+    "horizon": 3,
+    "baseline_score": 291.96,
+    "post_score": 287.95,
+    "baseline_route_with_new_lineup": 287.95,
+    "score_delta": -4.01,
+    "lineup_and_appearance_effect": -4.01,
+    "transfer_route_effect": 0.0,
+    "baseline_hits": 0,
+    "post_hits": 0,
+    "route_changed": false,
+    "baseline_seconds": 0.4209,
+    "post_seconds": 0.2242,
+    "baseline_timed_out": false,
+    "post_timed_out": false,
+    "baseline_output_sha256": "7fb96924e1969a023b32f25d4f925a9b24f9e1a9f3b2bd76c9e61d0deef001e8",
+    "post": {
+      "mode": "Template",
+      "horizon": 3,
+      "score": 287.95,
+      "hits": 0,
+      "transfers": 3,
+      "bank": 0,
+      "transfer_weeks": [
+        {
+          "gw": 17,
+          "moves": [
+            [
+              8,
+              16
+            ]
+          ],
+          "hit": 0,
+          "score": 92.0,
+          "captain": 16,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            16,
+            9,
+            10,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 18,
+          "moves": [
+            [
+              9,
+              18
+            ]
+          ],
+          "hit": 0,
+          "score": 95.95,
+          "captain": 16,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            16,
+            18,
+            10,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 19,
+          "moves": [
+            [
+              10,
+              17
+            ]
+          ],
+          "hit": 0,
+          "score": 100.0,
+          "captain": 16,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            16,
+            17,
+            18,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        }
+      ],
+      "roll_delta": 7.9,
+      "timed_out": false,
+      "elapsed_seconds": 0.2242,
+      "output_sha256": "6477895cfc93980d5a2e9ac7a52236894afe87bed34370fb5f846c697cccd0af"
+    }
+  },
+  {
+    "mode": "Normal",
+    "horizon": 3,
+    "baseline_score": 296.17,
+    "post_score": 292.15,
+    "baseline_route_with_new_lineup": 292.15,
+    "score_delta": -4.02,
+    "lineup_and_appearance_effect": -4.02,
+    "transfer_route_effect": 0.0,
+    "baseline_hits": 1,
+    "post_hits": 1,
+    "route_changed": false,
+    "baseline_seconds": 0.9932,
+    "post_seconds": 0.816,
+    "baseline_timed_out": false,
+    "post_timed_out": false,
+    "baseline_output_sha256": "b14905cc3264605ea8f41c8b35f3a4f68218d0de28c3732bb8787833a3d5ac67",
+    "post": {
+      "mode": "Normal",
+      "horizon": 3,
+      "score": 292.15,
+      "hits": 1,
+      "transfers": 3,
+      "bank": 0,
+      "transfer_weeks": [
+        {
+          "gw": 17,
+          "moves": [
+            [
+              8,
+              17
+            ],
+            [
+              9,
+              18
+            ]
+          ],
+          "hit": 1,
+          "score": 92.05,
+          "captain": 17,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            17,
+            18,
+            10,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 18,
+          "moves": [
+            [
+              10,
+              16
+            ]
+          ],
+          "hit": 0,
+          "score": 100.05,
+          "captain": 17,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            17,
+            18,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 19,
+          "moves": [],
+          "hit": 0,
+          "score": 100.05,
+          "captain": 17,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            17,
+            18,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        }
+      ],
+      "roll_delta": 12.05,
+      "timed_out": false,
+      "elapsed_seconds": 0.816,
+      "output_sha256": "2eff08a0c0b579135a4c48ca26c89170e3a7e84290d3189ffaf1837627542920"
+    }
+  },
+  {
+    "mode": "Aggressive",
+    "horizon": 3,
+    "baseline_score": 296.17,
+    "post_score": 291.85,
+    "baseline_route_with_new_lineup": 291.85,
+    "score_delta": -4.32,
+    "lineup_and_appearance_effect": -4.32,
+    "transfer_route_effect": 0.0,
+    "baseline_hits": 1,
+    "post_hits": 1,
+    "route_changed": false,
+    "baseline_seconds": 0.9505,
+    "post_seconds": 0.6497,
+    "baseline_timed_out": false,
+    "post_timed_out": false,
+    "baseline_output_sha256": "ac4e85aa84e3867e3dc0caf323a83d8de78f721a7573b31fe75eb0b57528a2b1",
+    "post": {
+      "mode": "Aggressive",
+      "horizon": 3,
+      "score": 291.85,
+      "hits": 1,
+      "transfers": 3,
+      "bank": 0,
+      "transfer_weeks": [
+        {
+          "gw": 17,
+          "moves": [
+            [
+              8,
+              18
+            ],
+            [
+              9,
+              17
+            ]
+          ],
+          "hit": 1,
+          "score": 91.95,
+          "captain": 18,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            18,
+            17,
+            10,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 18,
+          "moves": [
+            [
+              10,
+              16
+            ]
+          ],
+          "hit": 0,
+          "score": 99.95,
+          "captain": 18,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            18,
+            17,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 19,
+          "moves": [],
+          "hit": 0,
+          "score": 99.95,
+          "captain": 18,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            18,
+            17,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        }
+      ],
+      "roll_delta": 11.95,
+      "timed_out": false,
+      "elapsed_seconds": 0.6497,
+      "output_sha256": "b39675a5b26fd5232db384fc27441f90d44dcccf0e4bd81a74ea713a894d2531"
+    }
+  },
+  {
+    "mode": "Template",
+    "horizon": 4,
+    "baseline_score": 393.35,
+    "post_score": 387.95,
+    "baseline_route_with_new_lineup": 387.95,
+    "score_delta": -5.4,
+    "lineup_and_appearance_effect": -5.4,
+    "transfer_route_effect": 0.0,
+    "baseline_hits": 0,
+    "post_hits": 0,
+    "route_changed": false,
+    "baseline_seconds": 0.6299,
+    "post_seconds": 0.4017,
+    "baseline_timed_out": false,
+    "post_timed_out": false,
+    "baseline_output_sha256": "36c9cf46a7999c45e026c8f109ebd7c70d30e2ac74200e4bf4b8cbe2a65ed3f3",
+    "post": {
+      "mode": "Template",
+      "horizon": 4,
+      "score": 387.95,
+      "hits": 0,
+      "transfers": 3,
+      "bank": 0,
+      "transfer_weeks": [
+        {
+          "gw": 17,
+          "moves": [
+            [
+              8,
+              16
+            ]
+          ],
+          "hit": 0,
+          "score": 92.0,
+          "captain": 16,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            16,
+            9,
+            10,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 18,
+          "moves": [
+            [
+              9,
+              18
+            ]
+          ],
+          "hit": 0,
+          "score": 95.95,
+          "captain": 16,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            16,
+            18,
+            10,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 19,
+          "moves": [
+            [
+              10,
+              17
+            ]
+          ],
+          "hit": 0,
+          "score": 100.0,
+          "captain": 16,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            16,
+            17,
+            18,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 20,
+          "moves": [],
+          "hit": 0,
+          "score": 100.0,
+          "captain": 16,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            16,
+            17,
+            18,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        }
+      ],
+      "roll_delta": 7.9,
+      "timed_out": false,
+      "elapsed_seconds": 0.4017,
+      "output_sha256": "3b1bd80a5ab40d5ea98777d449f48e3a0e76884569e2fe54f8da468c9e11b2a3"
+    }
+  },
+  {
+    "mode": "Normal",
+    "horizon": 4,
+    "baseline_score": 397.56,
+    "post_score": 392.2,
+    "baseline_route_with_new_lineup": 392.2,
+    "score_delta": -5.36,
+    "lineup_and_appearance_effect": -5.36,
+    "transfer_route_effect": 0.0,
+    "baseline_hits": 1,
+    "post_hits": 1,
+    "route_changed": false,
+    "baseline_seconds": 1.8299,
+    "post_seconds": 1.5017,
+    "baseline_timed_out": false,
+    "post_timed_out": false,
+    "baseline_output_sha256": "85e9930e600de2f658a96302b4622ee658e81a62027d73a818c97f40a8b44f42",
+    "post": {
+      "mode": "Normal",
+      "horizon": 4,
+      "score": 392.2,
+      "hits": 1,
+      "transfers": 3,
+      "bank": 0,
+      "transfer_weeks": [
+        {
+          "gw": 17,
+          "moves": [
+            [
+              8,
+              17
+            ],
+            [
+              9,
+              18
+            ]
+          ],
+          "hit": 1,
+          "score": 92.05,
+          "captain": 17,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            17,
+            18,
+            10,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 18,
+          "moves": [
+            [
+              10,
+              16
+            ]
+          ],
+          "hit": 0,
+          "score": 100.05,
+          "captain": 17,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            17,
+            18,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 19,
+          "moves": [],
+          "hit": 0,
+          "score": 100.05,
+          "captain": 17,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            17,
+            18,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 20,
+          "moves": [],
+          "hit": 0,
+          "score": 100.05,
+          "captain": 17,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            17,
+            18,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        }
+      ],
+      "roll_delta": 12.05,
+      "timed_out": false,
+      "elapsed_seconds": 1.5017,
+      "output_sha256": "ffc8ab2b972993a43da354426dd0e48cbbd8cc99b85d9dc2a9aaaff2d97f015e"
+    }
+  },
+  {
+    "mode": "Aggressive",
+    "horizon": 4,
+    "baseline_score": 397.56,
+    "post_score": 391.8,
+    "baseline_route_with_new_lineup": 391.8,
+    "score_delta": -5.76,
+    "lineup_and_appearance_effect": -5.76,
+    "transfer_route_effect": 0.0,
+    "baseline_hits": 1,
+    "post_hits": 1,
+    "route_changed": false,
+    "baseline_seconds": 1.5998,
+    "post_seconds": 1.4179,
+    "baseline_timed_out": false,
+    "post_timed_out": false,
+    "baseline_output_sha256": "1c78de118a8213e01fdbce1fee8a11a4cbae0614a0ee8af01af89e8bdefe8ae6",
+    "post": {
+      "mode": "Aggressive",
+      "horizon": 4,
+      "score": 391.8,
+      "hits": 1,
+      "transfers": 3,
+      "bank": 0,
+      "transfer_weeks": [
+        {
+          "gw": 17,
+          "moves": [
+            [
+              8,
+              18
+            ],
+            [
+              9,
+              17
+            ]
+          ],
+          "hit": 1,
+          "score": 91.95,
+          "captain": 18,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            18,
+            17,
+            10,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 18,
+          "moves": [
+            [
+              10,
+              16
+            ]
+          ],
+          "hit": 0,
+          "score": 99.95,
+          "captain": 18,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            18,
+            17,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 19,
+          "moves": [],
+          "hit": 0,
+          "score": 99.95,
+          "captain": 18,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            18,
+            17,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 20,
+          "moves": [],
+          "hit": 0,
+          "score": 99.95,
+          "captain": 18,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            18,
+            17,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        }
+      ],
+      "roll_delta": 11.95,
+      "timed_out": false,
+      "elapsed_seconds": 1.4179,
+      "output_sha256": "b1db7e6431e0e60d270e0ed42f299f848b3983631b5624dd03f3a7931b5204e6"
+    }
+  },
+  {
+    "mode": "Template",
+    "horizon": 5,
+    "baseline_score": 494.74,
+    "post_score": 488.05,
+    "baseline_route_with_new_lineup": 487.95,
+    "score_delta": -6.69,
+    "lineup_and_appearance_effect": -6.79,
+    "transfer_route_effect": 0.1,
+    "baseline_hits": 0,
+    "post_hits": 0,
+    "route_changed": true,
+    "baseline_seconds": 1.2834,
+    "post_seconds": 0.773,
+    "baseline_timed_out": false,
+    "post_timed_out": false,
+    "baseline_output_sha256": "2be34b75cd41e15266aeb742dbff3c4494423a808ea0c083489c8b1e1d5336a2",
+    "post": {
+      "mode": "Template",
+      "horizon": 5,
+      "score": 488.05,
+      "hits": 0,
+      "transfers": 3,
+      "bank": 0,
+      "transfer_weeks": [
+        {
+          "gw": 17,
+          "moves": [
+            [
+              9,
+              16
+            ]
+          ],
+          "hit": 0,
+          "score": 92.0,
+          "captain": 16,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            16,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            8
+          ]
+        },
+        {
+          "gw": 18,
+          "moves": [
+            [
+              8,
+              17
+            ]
+          ],
+          "hit": 0,
+          "score": 96.05,
+          "captain": 16,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            16,
+            17,
+            10,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 19,
+          "moves": [
+            [
+              10,
+              18
+            ]
+          ],
+          "hit": 0,
+          "score": 100.0,
+          "captain": 16,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            16,
+            17,
+            18,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 20,
+          "moves": [],
+          "hit": 0,
+          "score": 100.0,
+          "captain": 16,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            16,
+            17,
+            18,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 21,
+          "moves": [],
+          "hit": 0,
+          "score": 100.0,
+          "captain": 16,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            16,
+            17,
+            18,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        }
+      ],
+      "roll_delta": 8.0,
+      "timed_out": false,
+      "elapsed_seconds": 0.773,
+      "output_sha256": "ed6764de7a6d4a9f9cc7ff68ce8e606360a3a89dafb358458d820ceb1f4c4066"
+    }
+  },
+  {
+    "mode": "Normal",
+    "horizon": 5,
+    "baseline_score": 498.95,
+    "post_score": 492.25,
+    "baseline_route_with_new_lineup": 492.25,
+    "score_delta": -6.7,
+    "lineup_and_appearance_effect": -6.7,
+    "transfer_route_effect": 0.0,
+    "baseline_hits": 1,
+    "post_hits": 1,
+    "route_changed": false,
+    "baseline_seconds": 2.6759,
+    "post_seconds": 2.0465,
+    "baseline_timed_out": false,
+    "post_timed_out": false,
+    "baseline_output_sha256": "40bbb29678bb2c99159a8ca39e7798b0e48b9148eebf9a7618b2c538ecd07561",
+    "post": {
+      "mode": "Normal",
+      "horizon": 5,
+      "score": 492.25,
+      "hits": 1,
+      "transfers": 3,
+      "bank": 0,
+      "transfer_weeks": [
+        {
+          "gw": 17,
+          "moves": [
+            [
+              8,
+              17
+            ],
+            [
+              9,
+              18
+            ]
+          ],
+          "hit": 1,
+          "score": 92.05,
+          "captain": 17,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            17,
+            18,
+            10,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 18,
+          "moves": [
+            [
+              10,
+              16
+            ]
+          ],
+          "hit": 0,
+          "score": 100.05,
+          "captain": 17,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            17,
+            18,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 19,
+          "moves": [],
+          "hit": 0,
+          "score": 100.05,
+          "captain": 17,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            17,
+            18,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 20,
+          "moves": [],
+          "hit": 0,
+          "score": 100.05,
+          "captain": 17,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            17,
+            18,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 21,
+          "moves": [],
+          "hit": 0,
+          "score": 100.05,
+          "captain": 17,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            17,
+            18,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        }
+      ],
+      "roll_delta": 12.05,
+      "timed_out": false,
+      "elapsed_seconds": 2.0465,
+      "output_sha256": "34570a72708c2a1b85551e6e91be8fc69fbc4084e1333e16caef9801073e54a0"
+    }
+  },
+  {
+    "mode": "Aggressive",
+    "horizon": 5,
+    "baseline_score": 498.95,
+    "post_score": 491.75,
+    "baseline_route_with_new_lineup": 491.75,
+    "score_delta": -7.2,
+    "lineup_and_appearance_effect": -7.2,
+    "transfer_route_effect": 0.0,
+    "baseline_hits": 1,
+    "post_hits": 1,
+    "route_changed": false,
+    "baseline_seconds": 2.6176,
+    "post_seconds": 2.014,
+    "baseline_timed_out": false,
+    "post_timed_out": false,
+    "baseline_output_sha256": "ac57ae60f4b8b508a6a9541b3c0447db247ce28ec5b398273e17dab923eca068",
+    "post": {
+      "mode": "Aggressive",
+      "horizon": 5,
+      "score": 491.75,
+      "hits": 1,
+      "transfers": 3,
+      "bank": 0,
+      "transfer_weeks": [
+        {
+          "gw": 17,
+          "moves": [
+            [
+              8,
+              18
+            ],
+            [
+              9,
+              17
+            ]
+          ],
+          "hit": 1,
+          "score": 91.95,
+          "captain": 18,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            18,
+            17,
+            10,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 18,
+          "moves": [
+            [
+              10,
+              16
+            ]
+          ],
+          "hit": 0,
+          "score": 99.95,
+          "captain": 18,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            18,
+            17,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 19,
+          "moves": [],
+          "hit": 0,
+          "score": 99.95,
+          "captain": 18,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            18,
+            17,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 20,
+          "moves": [],
+          "hit": 0,
+          "score": 99.95,
+          "captain": 18,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            18,
+            17,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 21,
+          "moves": [],
+          "hit": 0,
+          "score": 99.95,
+          "captain": 18,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            18,
+            17,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        }
+      ],
+      "roll_delta": 11.95,
+      "timed_out": false,
+      "elapsed_seconds": 2.014,
+      "output_sha256": "59fadb26e93b6c88717724e1a7b66fae885e9b187c5f9ee4f1bb7a183009606f"
+    }
+  },
+  {
+    "mode": "Template",
+    "horizon": 6,
+    "baseline_score": 596.13,
+    "post_score": 588.05,
+    "baseline_route_with_new_lineup": 587.95,
+    "score_delta": -8.08,
+    "lineup_and_appearance_effect": -8.18,
+    "transfer_route_effect": 0.1,
+    "baseline_hits": 0,
+    "post_hits": 0,
+    "route_changed": true,
+    "baseline_seconds": 1.8441,
+    "post_seconds": 1.2682,
+    "baseline_timed_out": false,
+    "post_timed_out": false,
+    "baseline_output_sha256": "5f5370d73c730b116d9caa1e97c18d226b9e1d6695832cdc071910a89cb4087f",
+    "post": {
+      "mode": "Template",
+      "horizon": 6,
+      "score": 588.05,
+      "hits": 0,
+      "transfers": 3,
+      "bank": 0,
+      "transfer_weeks": [
+        {
+          "gw": 17,
+          "moves": [
+            [
+              9,
+              16
+            ]
+          ],
+          "hit": 0,
+          "score": 92.0,
+          "captain": 16,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            16,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            8
+          ]
+        },
+        {
+          "gw": 18,
+          "moves": [
+            [
+              8,
+              17
+            ]
+          ],
+          "hit": 0,
+          "score": 96.05,
+          "captain": 16,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            16,
+            17,
+            10,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 19,
+          "moves": [
+            [
+              10,
+              18
+            ]
+          ],
+          "hit": 0,
+          "score": 100.0,
+          "captain": 16,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            16,
+            17,
+            18,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 20,
+          "moves": [],
+          "hit": 0,
+          "score": 100.0,
+          "captain": 16,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            16,
+            17,
+            18,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 21,
+          "moves": [],
+          "hit": 0,
+          "score": 100.0,
+          "captain": 16,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            16,
+            17,
+            18,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 22,
+          "moves": [],
+          "hit": 0,
+          "score": 100.0,
+          "captain": 16,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            16,
+            17,
+            18,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        }
+      ],
+      "roll_delta": 8.0,
+      "timed_out": false,
+      "elapsed_seconds": 1.2682,
+      "output_sha256": "af3e20f4203065b3daa7e775eba4639979f93981b25eedebb9cb32a2227e0ce9"
+    }
+  },
+  {
+    "mode": "Normal",
+    "horizon": 6,
+    "baseline_score": 600.34,
+    "post_score": 592.3,
+    "baseline_route_with_new_lineup": 592.3,
+    "score_delta": -8.04,
+    "lineup_and_appearance_effect": -8.04,
+    "transfer_route_effect": 0.0,
+    "baseline_hits": 1,
+    "post_hits": 1,
+    "route_changed": false,
+    "baseline_seconds": 2.939,
+    "post_seconds": 2.5402,
+    "baseline_timed_out": false,
+    "post_timed_out": false,
+    "baseline_output_sha256": "b1314baeaa51f97cd1442da8bb902df7b40b77cef8c88184cfb0d79a4fd238e1",
+    "post": {
+      "mode": "Normal",
+      "horizon": 6,
+      "score": 592.3,
+      "hits": 1,
+      "transfers": 3,
+      "bank": 0,
+      "transfer_weeks": [
+        {
+          "gw": 17,
+          "moves": [
+            [
+              8,
+              17
+            ],
+            [
+              9,
+              18
+            ]
+          ],
+          "hit": 1,
+          "score": 92.05,
+          "captain": 17,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            17,
+            18,
+            10,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 18,
+          "moves": [
+            [
+              10,
+              16
+            ]
+          ],
+          "hit": 0,
+          "score": 100.05,
+          "captain": 17,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            17,
+            18,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 19,
+          "moves": [],
+          "hit": 0,
+          "score": 100.05,
+          "captain": 17,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            17,
+            18,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 20,
+          "moves": [],
+          "hit": 0,
+          "score": 100.05,
+          "captain": 17,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            17,
+            18,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 21,
+          "moves": [],
+          "hit": 0,
+          "score": 100.05,
+          "captain": 17,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            17,
+            18,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 22,
+          "moves": [],
+          "hit": 0,
+          "score": 100.05,
+          "captain": 17,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            17,
+            18,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        }
+      ],
+      "roll_delta": 12.05,
+      "timed_out": false,
+      "elapsed_seconds": 2.5402,
+      "output_sha256": "ce0afac3df4009375aa7033a45cffe94d8e42b1204f50bce3a6912da27974e48"
+    }
+  },
+  {
+    "mode": "Aggressive",
+    "horizon": 6,
+    "baseline_score": 600.34,
+    "post_score": 591.7,
+    "baseline_route_with_new_lineup": 591.7,
+    "score_delta": -8.64,
+    "lineup_and_appearance_effect": -8.64,
+    "transfer_route_effect": 0.0,
+    "baseline_hits": 1,
+    "post_hits": 1,
+    "route_changed": false,
+    "baseline_seconds": 3.5421,
+    "post_seconds": 2.5847,
+    "baseline_timed_out": false,
+    "post_timed_out": false,
+    "baseline_output_sha256": "4eee0113e5934158a0ef028f62f574d910c2f348495885137c5018fcbecfe6dc",
+    "post": {
+      "mode": "Aggressive",
+      "horizon": 6,
+      "score": 591.7,
+      "hits": 1,
+      "transfers": 3,
+      "bank": 0,
+      "transfer_weeks": [
+        {
+          "gw": 17,
+          "moves": [
+            [
+              8,
+              18
+            ],
+            [
+              9,
+              17
+            ]
+          ],
+          "hit": 1,
+          "score": 91.95,
+          "captain": 18,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            18,
+            17,
+            10,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 18,
+          "moves": [
+            [
+              10,
+              16
+            ]
+          ],
+          "hit": 0,
+          "score": 99.95,
+          "captain": 18,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            18,
+            17,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 19,
+          "moves": [],
+          "hit": 0,
+          "score": 99.95,
+          "captain": 18,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            18,
+            17,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 20,
+          "moves": [],
+          "hit": 0,
+          "score": 99.95,
+          "captain": 18,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            18,
+            17,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 21,
+          "moves": [],
+          "hit": 0,
+          "score": 99.95,
+          "captain": 18,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            18,
+            17,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 22,
+          "moves": [],
+          "hit": 0,
+          "score": 99.95,
+          "captain": 18,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            18,
+            17,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        }
+      ],
+      "roll_delta": 11.95,
+      "timed_out": false,
+      "elapsed_seconds": 2.5847,
+      "output_sha256": "de7c808e25223b5fc6184bfc3da83107cac2d61fc6bd2c70e194dc38266c7db8"
+    }
+  },
+  {
+    "mode": "Template",
+    "horizon": 7,
+    "baseline_score": 697.52,
+    "post_score": 688.05,
+    "baseline_route_with_new_lineup": 687.95,
+    "score_delta": -9.47,
+    "lineup_and_appearance_effect": -9.57,
+    "transfer_route_effect": 0.1,
+    "baseline_hits": 0,
+    "post_hits": 0,
+    "route_changed": true,
+    "baseline_seconds": 2.2831,
+    "post_seconds": 1.591,
+    "baseline_timed_out": false,
+    "post_timed_out": false,
+    "baseline_output_sha256": "ed61072b70c31669ac0123ecee22b4a32adaccfb72c829428737b14cc0a2263d",
+    "post": {
+      "mode": "Template",
+      "horizon": 7,
+      "score": 688.05,
+      "hits": 0,
+      "transfers": 3,
+      "bank": 0,
+      "transfer_weeks": [
+        {
+          "gw": 17,
+          "moves": [
+            [
+              9,
+              16
+            ]
+          ],
+          "hit": 0,
+          "score": 92.0,
+          "captain": 16,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            16,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            8
+          ]
+        },
+        {
+          "gw": 18,
+          "moves": [
+            [
+              8,
+              17
+            ]
+          ],
+          "hit": 0,
+          "score": 96.05,
+          "captain": 16,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            16,
+            17,
+            10,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 19,
+          "moves": [
+            [
+              10,
+              18
+            ]
+          ],
+          "hit": 0,
+          "score": 100.0,
+          "captain": 16,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            16,
+            17,
+            18,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 20,
+          "moves": [],
+          "hit": 0,
+          "score": 100.0,
+          "captain": 16,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            16,
+            17,
+            18,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 21,
+          "moves": [],
+          "hit": 0,
+          "score": 100.0,
+          "captain": 16,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            16,
+            17,
+            18,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 22,
+          "moves": [],
+          "hit": 0,
+          "score": 100.0,
+          "captain": 16,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            16,
+            17,
+            18,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 23,
+          "moves": [],
+          "hit": 0,
+          "score": 100.0,
+          "captain": 16,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            16,
+            17,
+            18,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        }
+      ],
+      "roll_delta": 8.0,
+      "timed_out": false,
+      "elapsed_seconds": 1.591,
+      "output_sha256": "d0723f37b6883c52a4c1b8e7451174bf31d8bc8ac3a0c7d2ec1bcf8e97ad57db"
+    }
+  },
+  {
+    "mode": "Normal",
+    "horizon": 7,
+    "baseline_score": 701.73,
+    "post_score": 692.35,
+    "baseline_route_with_new_lineup": 692.35,
+    "score_delta": -9.38,
+    "lineup_and_appearance_effect": -9.38,
+    "transfer_route_effect": 0.0,
+    "baseline_hits": 1,
+    "post_hits": 1,
+    "route_changed": false,
+    "baseline_seconds": 4.3975,
+    "post_seconds": 3.9388,
+    "baseline_timed_out": false,
+    "post_timed_out": false,
+    "baseline_output_sha256": "54e642a9159800bca2b6a41632d8144872ec0f05daa002de756124ed1dc1960f",
+    "post": {
+      "mode": "Normal",
+      "horizon": 7,
+      "score": 692.35,
+      "hits": 1,
+      "transfers": 3,
+      "bank": 0,
+      "transfer_weeks": [
+        {
+          "gw": 17,
+          "moves": [
+            [
+              8,
+              17
+            ],
+            [
+              9,
+              18
+            ]
+          ],
+          "hit": 1,
+          "score": 92.05,
+          "captain": 17,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            17,
+            18,
+            10,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 18,
+          "moves": [
+            [
+              10,
+              16
+            ]
+          ],
+          "hit": 0,
+          "score": 100.05,
+          "captain": 17,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            17,
+            18,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 19,
+          "moves": [],
+          "hit": 0,
+          "score": 100.05,
+          "captain": 17,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            17,
+            18,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 20,
+          "moves": [],
+          "hit": 0,
+          "score": 100.05,
+          "captain": 17,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            17,
+            18,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 21,
+          "moves": [],
+          "hit": 0,
+          "score": 100.05,
+          "captain": 17,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            17,
+            18,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 22,
+          "moves": [],
+          "hit": 0,
+          "score": 100.05,
+          "captain": 17,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            17,
+            18,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 23,
+          "moves": [],
+          "hit": 0,
+          "score": 100.05,
+          "captain": 17,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            17,
+            18,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        }
+      ],
+      "roll_delta": 12.05,
+      "timed_out": false,
+      "elapsed_seconds": 3.9388,
+      "output_sha256": "3102222fcf21971dc8a8428d0876afc59c446a0248dec37790f66587ae6a7b5d"
+    }
+  },
+  {
+    "mode": "Aggressive",
+    "horizon": 7,
+    "baseline_score": 701.73,
+    "post_score": 691.65,
+    "baseline_route_with_new_lineup": 691.65,
+    "score_delta": -10.08,
+    "lineup_and_appearance_effect": -10.08,
+    "transfer_route_effect": 0.0,
+    "baseline_hits": 1,
+    "post_hits": 1,
+    "route_changed": false,
+    "baseline_seconds": 3.879,
+    "post_seconds": 3.4677,
+    "baseline_timed_out": false,
+    "post_timed_out": false,
+    "baseline_output_sha256": "a52aab3fac2a147246b7925430527cc4780b466a12df59a525c0624ab5e98e51",
+    "post": {
+      "mode": "Aggressive",
+      "horizon": 7,
+      "score": 691.65,
+      "hits": 1,
+      "transfers": 3,
+      "bank": 0,
+      "transfer_weeks": [
+        {
+          "gw": 17,
+          "moves": [
+            [
+              8,
+              18
+            ],
+            [
+              9,
+              17
+            ]
+          ],
+          "hit": 1,
+          "score": 91.95,
+          "captain": 18,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            18,
+            17,
+            10,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 18,
+          "moves": [
+            [
+              10,
+              16
+            ]
+          ],
+          "hit": 0,
+          "score": 99.95,
+          "captain": 18,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            18,
+            17,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 19,
+          "moves": [],
+          "hit": 0,
+          "score": 99.95,
+          "captain": 18,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            18,
+            17,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 20,
+          "moves": [],
+          "hit": 0,
+          "score": 99.95,
+          "captain": 18,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            18,
+            17,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 21,
+          "moves": [],
+          "hit": 0,
+          "score": 99.95,
+          "captain": 18,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            18,
+            17,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 22,
+          "moves": [],
+          "hit": 0,
+          "score": 99.95,
+          "captain": 18,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            18,
+            17,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 23,
+          "moves": [],
+          "hit": 0,
+          "score": 99.95,
+          "captain": 18,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            18,
+            17,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        }
+      ],
+      "roll_delta": 11.95,
+      "timed_out": false,
+      "elapsed_seconds": 3.4677,
+      "output_sha256": "0b98c30fbe871308d9900dd41f3dd5118d09c1812cd9d1c5f9d9f7189c18d760"
+    }
+  },
+  {
+    "mode": "Template",
+    "horizon": 8,
+    "baseline_score": 798.91,
+    "post_score": 787.95,
+    "baseline_route_with_new_lineup": 787.95,
+    "score_delta": -10.96,
+    "lineup_and_appearance_effect": -10.96,
+    "transfer_route_effect": 0.0,
+    "baseline_hits": 0,
+    "post_hits": 0,
+    "route_changed": false,
+    "baseline_seconds": 2.8242,
+    "post_seconds": 2.6174,
+    "baseline_timed_out": false,
+    "post_timed_out": false,
+    "baseline_output_sha256": "ec4e020adc95061fa4fe15ddecd281d3116047a631c817bbf11ba05aa8bedbb3",
+    "post": {
+      "mode": "Template",
+      "horizon": 8,
+      "score": 787.95,
+      "hits": 0,
+      "transfers": 3,
+      "bank": 0,
+      "transfer_weeks": [
+        {
+          "gw": 17,
+          "moves": [
+            [
+              8,
+              16
+            ]
+          ],
+          "hit": 0,
+          "score": 92.0,
+          "captain": 16,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            16,
+            9,
+            10,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 18,
+          "moves": [
+            [
+              9,
+              18
+            ]
+          ],
+          "hit": 0,
+          "score": 95.95,
+          "captain": 16,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            16,
+            18,
+            10,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 19,
+          "moves": [
+            [
+              10,
+              17
+            ]
+          ],
+          "hit": 0,
+          "score": 100.0,
+          "captain": 16,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            16,
+            17,
+            18,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 20,
+          "moves": [],
+          "hit": 0,
+          "score": 100.0,
+          "captain": 16,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            16,
+            17,
+            18,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 21,
+          "moves": [],
+          "hit": 0,
+          "score": 100.0,
+          "captain": 16,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            16,
+            17,
+            18,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 22,
+          "moves": [],
+          "hit": 0,
+          "score": 100.0,
+          "captain": 16,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            16,
+            17,
+            18,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 23,
+          "moves": [],
+          "hit": 0,
+          "score": 100.0,
+          "captain": 16,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            16,
+            17,
+            18,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 24,
+          "moves": [],
+          "hit": 0,
+          "score": 100.0,
+          "captain": 16,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            16,
+            17,
+            18,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        }
+      ],
+      "roll_delta": 7.9,
+      "timed_out": false,
+      "elapsed_seconds": 2.6174,
+      "output_sha256": "530cbb85cf534355e72012c3b0fd22b9ac635037fa57838c629ec7d12cf053ae"
+    }
+  },
+  {
+    "mode": "Normal",
+    "horizon": 8,
+    "baseline_score": 803.12,
+    "post_score": 792.4,
+    "baseline_route_with_new_lineup": 792.4,
+    "score_delta": -10.72,
+    "lineup_and_appearance_effect": -10.72,
+    "transfer_route_effect": 0.0,
+    "baseline_hits": 1,
+    "post_hits": 1,
+    "route_changed": false,
+    "baseline_seconds": 4.5353,
+    "post_seconds": 4.111,
+    "baseline_timed_out": false,
+    "post_timed_out": false,
+    "baseline_output_sha256": "48086621a565b5abaa3c766a5853f6fc20b9ca4044f27a718d6a959e79e4bcf0",
+    "post": {
+      "mode": "Normal",
+      "horizon": 8,
+      "score": 792.4,
+      "hits": 1,
+      "transfers": 3,
+      "bank": 0,
+      "transfer_weeks": [
+        {
+          "gw": 17,
+          "moves": [
+            [
+              8,
+              17
+            ],
+            [
+              9,
+              18
+            ]
+          ],
+          "hit": 1,
+          "score": 92.05,
+          "captain": 17,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            17,
+            18,
+            10,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 18,
+          "moves": [
+            [
+              10,
+              16
+            ]
+          ],
+          "hit": 0,
+          "score": 100.05,
+          "captain": 17,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            17,
+            18,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 19,
+          "moves": [],
+          "hit": 0,
+          "score": 100.05,
+          "captain": 17,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            17,
+            18,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 20,
+          "moves": [],
+          "hit": 0,
+          "score": 100.05,
+          "captain": 17,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            17,
+            18,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 21,
+          "moves": [],
+          "hit": 0,
+          "score": 100.05,
+          "captain": 17,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            17,
+            18,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 22,
+          "moves": [],
+          "hit": 0,
+          "score": 100.05,
+          "captain": 17,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            17,
+            18,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 23,
+          "moves": [],
+          "hit": 0,
+          "score": 100.05,
+          "captain": 17,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            17,
+            18,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 24,
+          "moves": [],
+          "hit": 0,
+          "score": 100.05,
+          "captain": 17,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            17,
+            18,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        }
+      ],
+      "roll_delta": 12.05,
+      "timed_out": false,
+      "elapsed_seconds": 4.111,
+      "output_sha256": "81b50a74d13f990bd89bb2b22f05fda740fac361aa1f34668afcadd2c133f869"
+    }
+  },
+  {
+    "mode": "Aggressive",
+    "horizon": 8,
+    "baseline_score": 803.12,
+    "post_score": 791.6,
+    "baseline_route_with_new_lineup": 791.6,
+    "score_delta": -11.52,
+    "lineup_and_appearance_effect": -11.52,
+    "transfer_route_effect": 0.0,
+    "baseline_hits": 1,
+    "post_hits": 1,
+    "route_changed": false,
+    "baseline_seconds": 4.082,
+    "post_seconds": 4.2372,
+    "baseline_timed_out": false,
+    "post_timed_out": false,
+    "baseline_output_sha256": "521bb67d8a86a08ba350df736ec25b79c84514e72670e770666dc0d8286773e4",
+    "post": {
+      "mode": "Aggressive",
+      "horizon": 8,
+      "score": 791.6,
+      "hits": 1,
+      "transfers": 3,
+      "bank": 0,
+      "transfer_weeks": [
+        {
+          "gw": 17,
+          "moves": [
+            [
+              8,
+              18
+            ],
+            [
+              9,
+              17
+            ]
+          ],
+          "hit": 1,
+          "score": 91.95,
+          "captain": 18,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            18,
+            17,
+            10,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 18,
+          "moves": [
+            [
+              10,
+              16
+            ]
+          ],
+          "hit": 0,
+          "score": 99.95,
+          "captain": 18,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            18,
+            17,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 19,
+          "moves": [],
+          "hit": 0,
+          "score": 99.95,
+          "captain": 18,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            18,
+            17,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 20,
+          "moves": [],
+          "hit": 0,
+          "score": 99.95,
+          "captain": 18,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            18,
+            17,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 21,
+          "moves": [],
+          "hit": 0,
+          "score": 99.95,
+          "captain": 18,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            18,
+            17,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 22,
+          "moves": [],
+          "hit": 0,
+          "score": 99.95,
+          "captain": 18,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            18,
+            17,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 23,
+          "moves": [],
+          "hit": 0,
+          "score": 99.95,
+          "captain": 18,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            18,
+            17,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 24,
+          "moves": [],
+          "hit": 0,
+          "score": 99.95,
+          "captain": 18,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            18,
+            17,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        }
+      ],
+      "roll_delta": 11.95,
+      "timed_out": false,
+      "elapsed_seconds": 4.2372,
+      "output_sha256": "15c295d5ee64db4e06026366c322b4c445c550b912136b9261abe865cfd8f614"
+    }
+  },
+  {
+    "mode": "Template",
+    "horizon": 9,
+    "baseline_score": 900.3,
+    "post_score": 887.95,
+    "baseline_route_with_new_lineup": 887.95,
+    "score_delta": -12.35,
+    "lineup_and_appearance_effect": -12.35,
+    "transfer_route_effect": 0.0,
+    "baseline_hits": 0,
+    "post_hits": 0,
+    "route_changed": false,
+    "baseline_seconds": 3.7665,
+    "post_seconds": 2.3944,
+    "baseline_timed_out": false,
+    "post_timed_out": false,
+    "baseline_output_sha256": "961a88d54c926219abcbda9acdedc304fac8f7d290c4e5e70da19ca5fa30a803",
+    "post": {
+      "mode": "Template",
+      "horizon": 9,
+      "score": 887.95,
+      "hits": 0,
+      "transfers": 3,
+      "bank": 0,
+      "transfer_weeks": [
+        {
+          "gw": 17,
+          "moves": [
+            [
+              8,
+              16
+            ]
+          ],
+          "hit": 0,
+          "score": 92.0,
+          "captain": 16,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            16,
+            9,
+            10,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 18,
+          "moves": [
+            [
+              9,
+              18
+            ]
+          ],
+          "hit": 0,
+          "score": 95.95,
+          "captain": 16,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            16,
+            18,
+            10,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 19,
+          "moves": [
+            [
+              10,
+              17
+            ]
+          ],
+          "hit": 0,
+          "score": 100.0,
+          "captain": 16,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            16,
+            17,
+            18,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 20,
+          "moves": [],
+          "hit": 0,
+          "score": 100.0,
+          "captain": 16,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            16,
+            17,
+            18,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 21,
+          "moves": [],
+          "hit": 0,
+          "score": 100.0,
+          "captain": 16,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            16,
+            17,
+            18,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 22,
+          "moves": [],
+          "hit": 0,
+          "score": 100.0,
+          "captain": 16,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            16,
+            17,
+            18,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 23,
+          "moves": [],
+          "hit": 0,
+          "score": 100.0,
+          "captain": 16,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            16,
+            17,
+            18,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 24,
+          "moves": [],
+          "hit": 0,
+          "score": 100.0,
+          "captain": 16,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            16,
+            17,
+            18,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 25,
+          "moves": [],
+          "hit": 0,
+          "score": 100.0,
+          "captain": 16,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            16,
+            17,
+            18,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        }
+      ],
+      "roll_delta": 8.0,
+      "timed_out": false,
+      "elapsed_seconds": 2.3944,
+      "output_sha256": "d7f9e9945ea924cacd94e5aa51707dc8e0e9d1b0ae6cb5b0b24c4950daa46a0c"
+    }
+  },
+  {
+    "mode": "Normal",
+    "horizon": 9,
+    "baseline_score": 904.51,
+    "post_score": 892.45,
+    "baseline_route_with_new_lineup": 892.45,
+    "score_delta": -12.06,
+    "lineup_and_appearance_effect": -12.06,
+    "transfer_route_effect": 0.0,
+    "baseline_hits": 1,
+    "post_hits": 1,
+    "route_changed": false,
+    "baseline_seconds": 5.4602,
+    "post_seconds": 4.1926,
+    "baseline_timed_out": false,
+    "post_timed_out": false,
+    "baseline_output_sha256": "59b9af302b5fee481f26d79edc0904c382abbb78d42a9d4c3764e6aea67ff2f1",
+    "post": {
+      "mode": "Normal",
+      "horizon": 9,
+      "score": 892.45,
+      "hits": 1,
+      "transfers": 3,
+      "bank": 0,
+      "transfer_weeks": [
+        {
+          "gw": 17,
+          "moves": [
+            [
+              8,
+              17
+            ],
+            [
+              9,
+              18
+            ]
+          ],
+          "hit": 1,
+          "score": 92.05,
+          "captain": 17,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            17,
+            18,
+            10,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 18,
+          "moves": [
+            [
+              10,
+              16
+            ]
+          ],
+          "hit": 0,
+          "score": 100.05,
+          "captain": 17,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            17,
+            18,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 19,
+          "moves": [],
+          "hit": 0,
+          "score": 100.05,
+          "captain": 17,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            17,
+            18,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 20,
+          "moves": [],
+          "hit": 0,
+          "score": 100.05,
+          "captain": 17,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            17,
+            18,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 21,
+          "moves": [],
+          "hit": 0,
+          "score": 100.05,
+          "captain": 17,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            17,
+            18,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 22,
+          "moves": [],
+          "hit": 0,
+          "score": 100.05,
+          "captain": 17,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            17,
+            18,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 23,
+          "moves": [],
+          "hit": 0,
+          "score": 100.05,
+          "captain": 17,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            17,
+            18,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 24,
+          "moves": [],
+          "hit": 0,
+          "score": 100.05,
+          "captain": 17,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            17,
+            18,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 25,
+          "moves": [],
+          "hit": 0,
+          "score": 100.05,
+          "captain": 17,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            17,
+            18,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        }
+      ],
+      "roll_delta": 12.05,
+      "timed_out": false,
+      "elapsed_seconds": 4.1926,
+      "output_sha256": "ab570e9fa91e56d3c74d6036dc9a971f7e46dd405c63cf84177072761d9490c1"
+    }
+  },
+  {
+    "mode": "Aggressive",
+    "horizon": 9,
+    "baseline_score": 904.51,
+    "post_score": 891.55,
+    "baseline_route_with_new_lineup": 891.55,
+    "score_delta": -12.96,
+    "lineup_and_appearance_effect": -12.96,
+    "transfer_route_effect": 0.0,
+    "baseline_hits": 1,
+    "post_hits": 1,
+    "route_changed": false,
+    "baseline_seconds": 4.7719,
+    "post_seconds": 3.681,
+    "baseline_timed_out": false,
+    "post_timed_out": false,
+    "baseline_output_sha256": "d1922927650a1337ccd2782392cda85fa80f62e592f3ba4882b1a030e46d3ff0",
+    "post": {
+      "mode": "Aggressive",
+      "horizon": 9,
+      "score": 891.55,
+      "hits": 1,
+      "transfers": 3,
+      "bank": 0,
+      "transfer_weeks": [
+        {
+          "gw": 17,
+          "moves": [
+            [
+              8,
+              18
+            ],
+            [
+              9,
+              17
+            ]
+          ],
+          "hit": 1,
+          "score": 91.95,
+          "captain": 18,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            18,
+            17,
+            10,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 18,
+          "moves": [
+            [
+              10,
+              16
+            ]
+          ],
+          "hit": 0,
+          "score": 99.95,
+          "captain": 18,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            18,
+            17,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 19,
+          "moves": [],
+          "hit": 0,
+          "score": 99.95,
+          "captain": 18,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            18,
+            17,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 20,
+          "moves": [],
+          "hit": 0,
+          "score": 99.95,
+          "captain": 18,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            18,
+            17,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 21,
+          "moves": [],
+          "hit": 0,
+          "score": 99.95,
+          "captain": 18,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            18,
+            17,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 22,
+          "moves": [],
+          "hit": 0,
+          "score": 99.95,
+          "captain": 18,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            18,
+            17,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 23,
+          "moves": [],
+          "hit": 0,
+          "score": 99.95,
+          "captain": 18,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            18,
+            17,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 24,
+          "moves": [],
+          "hit": 0,
+          "score": 99.95,
+          "captain": 18,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            18,
+            17,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 25,
+          "moves": [],
+          "hit": 0,
+          "score": 99.95,
+          "captain": 18,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            18,
+            17,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        }
+      ],
+      "roll_delta": 11.95,
+      "timed_out": false,
+      "elapsed_seconds": 3.681,
+      "output_sha256": "869a69be96f457e39feb8d61e4361f2d4b5e7ce020fc56d224fee90ff3ba3ac9"
+    }
+  },
+  {
+    "mode": "Template",
+    "horizon": 10,
+    "baseline_score": 1001.69,
+    "post_score": 987.95,
+    "baseline_route_with_new_lineup": 987.95,
+    "score_delta": -13.74,
+    "lineup_and_appearance_effect": -13.74,
+    "transfer_route_effect": 0.0,
+    "baseline_hits": 0,
+    "post_hits": 0,
+    "route_changed": false,
+    "baseline_seconds": 3.813,
+    "post_seconds": 2.8493,
+    "baseline_timed_out": false,
+    "post_timed_out": false,
+    "baseline_output_sha256": "5aacdf833b322e77e736d381c62a9f5e77c03e2d3e618e465b6c401dd156e89e",
+    "post": {
+      "mode": "Template",
+      "horizon": 10,
+      "score": 987.95,
+      "hits": 0,
+      "transfers": 3,
+      "bank": 0,
+      "transfer_weeks": [
+        {
+          "gw": 17,
+          "moves": [
+            [
+              8,
+              16
+            ]
+          ],
+          "hit": 0,
+          "score": 92.0,
+          "captain": 16,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            16,
+            9,
+            10,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 18,
+          "moves": [
+            [
+              9,
+              18
+            ]
+          ],
+          "hit": 0,
+          "score": 95.95,
+          "captain": 16,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            16,
+            18,
+            10,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 19,
+          "moves": [
+            [
+              10,
+              17
+            ]
+          ],
+          "hit": 0,
+          "score": 100.0,
+          "captain": 16,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            16,
+            17,
+            18,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 20,
+          "moves": [],
+          "hit": 0,
+          "score": 100.0,
+          "captain": 16,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            16,
+            17,
+            18,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 21,
+          "moves": [],
+          "hit": 0,
+          "score": 100.0,
+          "captain": 16,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            16,
+            17,
+            18,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 22,
+          "moves": [],
+          "hit": 0,
+          "score": 100.0,
+          "captain": 16,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            16,
+            17,
+            18,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 23,
+          "moves": [],
+          "hit": 0,
+          "score": 100.0,
+          "captain": 16,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            16,
+            17,
+            18,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 24,
+          "moves": [],
+          "hit": 0,
+          "score": 100.0,
+          "captain": 16,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            16,
+            17,
+            18,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 25,
+          "moves": [],
+          "hit": 0,
+          "score": 100.0,
+          "captain": 16,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            16,
+            17,
+            18,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 26,
+          "moves": [],
+          "hit": 0,
+          "score": 100.0,
+          "captain": 16,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            16,
+            17,
+            18,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        }
+      ],
+      "roll_delta": 8.0,
+      "timed_out": false,
+      "elapsed_seconds": 2.8493,
+      "output_sha256": "88931e3d08338deb058a6f798bd8f7a6dabcc180e62ac9e85e0b569148d4b478"
+    }
+  },
+  {
+    "mode": "Normal",
+    "horizon": 10,
+    "baseline_score": 993.79,
+    "post_score": 980.45,
+    "baseline_route_with_new_lineup": 980.45,
+    "score_delta": -13.34,
+    "lineup_and_appearance_effect": -13.34,
+    "transfer_route_effect": 0.0,
+    "baseline_hits": 0,
+    "post_hits": 0,
+    "route_changed": false,
+    "baseline_seconds": 5.1585,
+    "post_seconds": 4.9688,
+    "baseline_timed_out": true,
+    "post_timed_out": true,
+    "baseline_output_sha256": "630fa2184aba1962c7b6053268deed79d5204e52d74ca4468000b491a355f33b",
+    "post": {
+      "mode": "Normal",
+      "horizon": 10,
+      "score": 980.45,
+      "hits": 0,
+      "transfers": 3,
+      "bank": 0,
+      "transfer_weeks": [
+        {
+          "gw": 17,
+          "moves": [],
+          "hit": 0,
+          "score": 84.0,
+          "captain": 1,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            8
+          ]
+        },
+        {
+          "gw": 18,
+          "moves": [
+            [
+              8,
+              17
+            ],
+            [
+              9,
+              18
+            ]
+          ],
+          "hit": 0,
+          "score": 96.05,
+          "captain": 17,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            17,
+            18,
+            10,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 19,
+          "moves": [
+            [
+              10,
+              16
+            ]
+          ],
+          "hit": 0,
+          "score": 100.05,
+          "captain": 17,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            17,
+            18,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 20,
+          "moves": [],
+          "hit": 0,
+          "score": 100.05,
+          "captain": 17,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            17,
+            18,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 21,
+          "moves": [],
+          "hit": 0,
+          "score": 100.05,
+          "captain": 17,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            17,
+            18,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 22,
+          "moves": [],
+          "hit": 0,
+          "score": 100.05,
+          "captain": 17,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            17,
+            18,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 23,
+          "moves": [],
+          "hit": 0,
+          "score": 100.05,
+          "captain": 17,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            17,
+            18,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 24,
+          "moves": [],
+          "hit": 0,
+          "score": 100.05,
+          "captain": 17,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            17,
+            18,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 25,
+          "moves": [],
+          "hit": 0,
+          "score": 100.05,
+          "captain": 17,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            17,
+            18,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 26,
+          "moves": [],
+          "hit": 0,
+          "score": 100.05,
+          "captain": 17,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            17,
+            18,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        }
+      ],
+      "roll_delta": 0.0,
+      "timed_out": true,
+      "elapsed_seconds": 4.9688,
+      "output_sha256": "22e3b7546f8180741944e069a5779486af5bb6351feeaacb842d2a1b2d04301d"
+    }
+  },
+  {
+    "mode": "Aggressive",
+    "horizon": 10,
+    "baseline_score": 1005.9,
+    "post_score": 991.5,
+    "baseline_route_with_new_lineup": 991.5,
+    "score_delta": -14.4,
+    "lineup_and_appearance_effect": -14.4,
+    "transfer_route_effect": 0.0,
+    "baseline_hits": 1,
+    "post_hits": 1,
+    "route_changed": false,
+    "baseline_seconds": 5.764,
+    "post_seconds": 4.9571,
+    "baseline_timed_out": true,
+    "post_timed_out": false,
+    "baseline_output_sha256": "4f220f11c594d4a98783b5792263349ae2436204ea7e77ed4c43b6c804aa894d",
+    "post": {
+      "mode": "Aggressive",
+      "horizon": 10,
+      "score": 991.5,
+      "hits": 1,
+      "transfers": 3,
+      "bank": 0,
+      "transfer_weeks": [
+        {
+          "gw": 17,
+          "moves": [
+            [
+              8,
+              18
+            ],
+            [
+              9,
+              17
+            ]
+          ],
+          "hit": 1,
+          "score": 91.95,
+          "captain": 18,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            18,
+            17,
+            10,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 18,
+          "moves": [
+            [
+              10,
+              16
+            ]
+          ],
+          "hit": 0,
+          "score": 99.95,
+          "captain": 18,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            18,
+            17,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 19,
+          "moves": [],
+          "hit": 0,
+          "score": 99.95,
+          "captain": 18,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            18,
+            17,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 20,
+          "moves": [],
+          "hit": 0,
+          "score": 99.95,
+          "captain": 18,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            18,
+            17,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 21,
+          "moves": [],
+          "hit": 0,
+          "score": 99.95,
+          "captain": 18,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            18,
+            17,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 22,
+          "moves": [],
+          "hit": 0,
+          "score": 99.95,
+          "captain": 18,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            18,
+            17,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 23,
+          "moves": [],
+          "hit": 0,
+          "score": 99.95,
+          "captain": 18,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            18,
+            17,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 24,
+          "moves": [],
+          "hit": 0,
+          "score": 99.95,
+          "captain": 18,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            18,
+            17,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 25,
+          "moves": [],
+          "hit": 0,
+          "score": 99.95,
+          "captain": 18,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            18,
+            17,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        },
+        {
+          "gw": 26,
+          "moves": [],
+          "hit": 0,
+          "score": 99.95,
+          "captain": 18,
+          "xi": [
+            1,
+            3,
+            4,
+            5,
+            18,
+            17,
+            16,
+            11,
+            13,
+            14,
+            15
+          ],
+          "bench": [
+            2,
+            6,
+            7,
+            12
+          ]
+        }
+      ],
+      "roll_delta": 11.95,
+      "timed_out": false,
+      "elapsed_seconds": 4.9571,
+      "output_sha256": "952c9aab2d2552b5c09bc3e56f4a76c5f17b23c1dbc40424337a6dae41ee872d"
+    }
+  }
+]

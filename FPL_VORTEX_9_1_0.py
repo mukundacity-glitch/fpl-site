@@ -56,6 +56,7 @@ from vortex_math_site import current_candidate, fixture_rows, project_window, de
 from vortex_math._core.player import _f, _clamp
 import vortex_agent
 import solver_modes
+import solver_math
 from team_state import free_transfers_at_deadline, resolve_free_transfers, step_ft, apply_selling_values, pending_transfers
 from decision_optimizer import Policy, sensitivity_search, score_squad, chip_history, resolve_sale_price, week_appearance, selling_price
 XPTS_MODEL = SOURCE_NAME
@@ -877,7 +878,7 @@ def _planner_valid_xi(players: list[dict]) -> bool:
     return len(players)==11 and counts.get(1,0)==1 and 3<=counts.get(2,0)<=5 and 2<=counts.get(3,0)<=5 and 1<=counts.get(4,0)<=3
 
 
-def _planner_path(pool: list[dict], initial_ids: list[int], bank: int, ft_start: int, sale_prices: dict[int, int], plan: dict, label: str, objective: str, style: str, horizon: int, chip_plan: dict[str, int] | None = None, counted_policy: bool = False, util_fn=None) -> dict:
+def _planner_path(pool: list[dict], initial_ids: list[int], bank: int, ft_start: int, sale_prices: dict[int, int], plan: dict, label: str, objective: str, style: str, horizon: int, chip_plan: dict[str, int] | None = None, counted_policy: bool = False, util_fn=None, canonical_policy=False) -> dict:
     """Replay an optimiser plan so every GW includes its real legal squad/FT.
 
     It intentionally emits a row even when the recommendation is to roll the
@@ -918,11 +919,13 @@ def _planner_path(pool: list[dict], initial_ids: list[int], bank: int, ft_start:
             lineup=score_squad([pby[i] for i in ids],wi,chip=active_chip)
             gross=lineup["score"]
         else:
-            lineup=vortex_agent.counted_xi_eval([pby[i] for i in sorted(ids)],wi,chip=active_chip,util_fn=util_fn)
+            lineup=vortex_agent.counted_xi_eval([pby[i] for i in sorted(ids)],wi,chip=active_chip,util_fn=util_fn,canonical_policy=canonical_policy)
             gross=float(lineup["score"])
         net_week=gross-4*hits; net+=net_week
         ft=ft_step["ft_after"]
         weeks.append({"wi":wi,"gw":gw_num,"active_chip":active_chip,"score":round(gross,2),"score_net":round(net_week,2),"hits":hits,"ft_before":before_ft,"ft_after":ft,"bank":bank,"transfers":named,"starters":[_planner_player_view(p) for p in lineup.get("starters",[])],"bench":[_planner_player_view(p) for p in lineup.get("bench",[])],"all_players":[_planner_player_view(pby[i]) | {"selling_price_tenths": current_sale.get(i,pby[i]["price_tenths"])} for i in ids],"captain_id":lineup.get("captain",{}).get("id") if lineup.get("captain") else 0,"vice_id":lineup.get("vice",{}).get("id") if lineup.get("vice") else 0,"base_xi":lineup.get("base_xi",0),"autosub_ev":lineup.get("autosub_ev",0),"bench_points":lineup.get("bench_points",0)})
+        if canonical_policy:
+            weeks[-1]["risk_data_status"]=lineup.get("risk_status")
         all_moves.append({"gw":weeks[-1]["gw"],"active_chip":active_chip,"transfers":named,"hits":hits,"ft_after":ft,"bank":bank})
         if active_chip=="FH":
             ids=pre_ids; bank=pre_bank; current_sale=pre_sale
@@ -940,7 +943,7 @@ def apply_recent_minutes(p, raw, history, fx, override=None):
     p['recent_minutes']=[h['minutes'] for h in recent]
 
 
-async def planner_source_pool(horizon, overrides, ids, start_gw=None, *, include_history=False):
+async def planner_source_pool(horizon, overrides, ids, start_gw=None, *, include_history=False, solver_only=False):
     """One canonical edition per solve; ordinary counted-XI needs no extra
     per-player summaries or full season history requests.
     """
@@ -964,7 +967,17 @@ async def planner_source_pool(horizon, overrides, ids, start_gw=None, *, include
             await asyncio.sleep(.75)
     # Reuse the verified, identity-keyed V6 edition already loaded by build_pool.
     edition=await asyncio.to_thread(current_candidate,boot,fx)
-    if include_history:
+    if solver_only:
+        # Solver already consumes projected fixture context. Shared table/history
+        # are unrelated to its canonical decision input; defer them to their pages.
+        matrix=None
+        if not getattr(edition,"stale_diagnostic",None):
+            solver_math.attach_distribution(pool,edition)
+        else:
+            for p in pool:
+                for w in p["weeks"]:
+                    w["scenarios"]=None
+    elif include_history:
         matrix,(history,season,_)=await asyncio.gather(team_matrix(max(10,horizon),edition_override=edition),season_player_actuals(boot,upcoming,fx))
         for p in pool:
             raw=pmap[p['id']]
@@ -973,11 +986,12 @@ async def planner_source_pool(horizon, overrides, ids, start_gw=None, *, include
     else:
         matrix=await team_matrix(max(10,horizon),edition_override=edition)
     stamps={p['source_ref'] for p in pool}
-    if len(stamps)!=1 or matrix.get('source_ref') not in stamps:
+    if len(stamps)!=1 or (edition.source_ref if solver_only else matrix.get('source_ref')) not in stamps:
         raise EditionUnavailable("Planner edition changed during request",code="RUN_MISMATCH")
     return pool,gw,horizon,{'advanced_count':len(pool),'forecast_at':pool[0]['forecast_at'],
         'fdr_source':SOURCE_NAME,'shared_matrix':matrix,'status':SOURCE_NAME,
-        'release_flags':{},'future_note':'Manual minutes are labelled scenarios.'}
+        'release_flags':{},'future_note':'Manual minutes are labelled scenarios.',
+        **({'solver_math_source_status':'retained' if getattr(edition,'stale_diagnostic',None) else 'fresh'} if solver_only else {})}
 
 
 async def planner_paths(data: dict, report=None, cancel_check=None) -> dict:
@@ -1008,7 +1022,11 @@ async def planner_paths(data: dict, report=None, cancel_check=None) -> dict:
         raise ValueError("Unknown Solver planning mode")
     strategy = None
     include_history=bool((not data.get("baseline_only")) and (mode is not None or spec.get("solver_mode")=="ev" or spec.get("auto_chips") or spec.get("forced_moves") or spec.get("force_sell_ids") or spec.get("chip_plan") or float(spec.get("hit_value") or 4)!=4))
-    pool,gw,horizon,source_info=await planner_source_pool(horizon,overrides,ids,start_gw,include_history=include_history)
+    if mode is not None:
+        pool,gw,horizon,source_info=await planner_source_pool(horizon,overrides,ids,start_gw,include_history=False,solver_only=True)
+        solver_math.validate_pool(pool,horizon,gw,require_fixtures=bool(source_info.get("solver_math_source_status")))
+    else:
+        pool,gw,horizon,source_info=await planner_source_pool(horizon,overrides,ids,start_gw,include_history=include_history)
     if cancel_check and cancel_check():
         raise vortex_agent.PlannerCancelledError("Analysis cancelled")
     pby={p["id"]:p for p in pool}; ids=[i for i in ids if i in pby]
@@ -1034,10 +1052,15 @@ async def planner_paths(data: dict, report=None, cancel_check=None) -> dict:
         if report:
             report(10, "Validating strategy observations")
         import sys
-        strategy = await solver_modes.resolve(sys.modules[__name__], mode, data, gw, pool)
+        if source_info.get("solver_math_source_status")=="retained":
+            strategy = dict(mode=mode,status="fallback",policy="fallback_p3",exposure={},source="unavailable",sample=0,
+                note="Last verified canonical edition retained; fresh strategy risk evidence is unavailable. Conservative points-only plan.")
+        else:
+            strategy = await solver_modes.resolve(sys.modules[__name__], mode, data, gw, pool)
         if cancel_check and cancel_check():
             raise vortex_agent.PlannerCancelledError("Analysis cancelled")
         custom_spec = solver_modes.auto_spec(spec, strategy, horizon)
+        custom_spec = solver_math.parameters(custom_spec,strategy,pool,ids,sale_prices,bank,ft,horizon,locked_ids,banned_user_ids)
         spec = custom_spec
     if report:
         report(12, "Scoring the no-transfer baseline")
@@ -1204,7 +1227,7 @@ async def planner_paths(data: dict, report=None, cancel_check=None) -> dict:
         return vortex_agent.transfer_utility(p, wi, _eo_info["eo"], c_rmode)
 
     base = _planner_path(eval_pool, ids, bank, ft, sale_prices, empty, "Baseline",
-                         "No transfers throughout the horizon.", "baseline", horizon, util_fn=util_fn)
+                         "No transfers throughout the horizon.", "baseline", horizon, util_fn=util_fn,canonical_policy=strategy is not None)
     def report_ev_week(completed):
         if cancel_check and cancel_check():
             raise vortex_agent.PlannerCancelledError("Analysis cancelled")
@@ -1279,7 +1302,7 @@ async def planner_paths(data: dict, report=None, cancel_check=None) -> dict:
         eff_cp = raw_p.get("chip_plan") if isinstance(raw_p.get("chip_plan"), dict) else c_chip_plan
         path = _planner_path(
             eval_pool, ids, bank, ft, sale_prices, raw_p, f"Plan {idx + 1}", objective_desc,
-            plan_style, horizon, chip_plan=eff_cp, util_fn=util_fn,
+            plan_style, horizon, chip_plan=eff_cp, util_fn=util_fn,canonical_policy=strategy is not None,
         )
         if abs(path["horizon_score"] - raw_p["score"]) > 0.01:
             raise ValueError("Transfer search and lineup replay disagree")
@@ -1299,12 +1322,19 @@ async def planner_paths(data: dict, report=None, cancel_check=None) -> dict:
             row["delta_baseline"] = delta
         plan_paths.append(path)
 
-    horizon_mcs = vortex_agent.evaluate_horizon_scenarios(
-        eval_pool, plan_paths, base["weeks"], horizon=horizon, n_scen=160, disruption_prob=c_disruption,
-    )
-    for p, hmc in zip(plan_paths, horizon_mcs):
-        p["horizon_mc"] = hmc
-        p["horizon_std"] = hmc["std"]
+    if strategy is None:
+        horizon_mcs = vortex_agent.evaluate_horizon_scenarios(
+            eval_pool, plan_paths, base["weeks"], horizon=horizon, n_scen=160, disruption_prob=c_disruption,
+        )
+        for p, hmc in zip(plan_paths, horizon_mcs):
+            p["horizon_mc"] = hmc
+            p["horizon_std"] = hmc["std"]
+    else:
+        # No invented distribution/variance or win rate. Published weighted
+        # scenarios are analysed below only for covered weeks.
+        for p in plan_paths:
+            p["horizon_mc"] = None
+            p["horizon_std"] = None
 
     roll = next((p for p in plan_paths if p["is_roll"]), None)
     best_objective = plan_paths[0]["decayed_objective"]
@@ -1323,12 +1353,15 @@ async def planner_paths(data: dict, report=None, cancel_check=None) -> dict:
         report(96, "Preparing multi-plan comparison and simulations")
     candidates = sorted(eval_pool, key=lambda p: (p.get("horizon_xpts", 0), p.get("xmins", 0)), reverse=True)
     for path in paths:
-        cf = vortex_agent.evaluate_path_counterfactuals(eval_pool, ids, bank, ft, sale_prices, path['weeks'], base['weeks'], gamma=c_gamma)
+        cf = vortex_agent.evaluate_path_counterfactuals(eval_pool, ids, bank, ft, sale_prices, path['weeks'], base['weeks'], gamma=c_gamma,canonical_policy=strategy is not None)
         path['reversals'] = cf['reversals']
         path['active_gw_pct'] = cf['active_gw_pct']
         path['total_decision_value'] = cf['total_decision_value']
         path['delta_baseline'] = round(path['horizon_score'] - base['horizon_score'], 2)
-        if path.get('weeks'):
+        if strategy is not None:
+            path['mc_gw1']=None
+            path['horizon_std']=None
+        elif path.get('weeks'):
             w0 = path['weeks'][0]
             st_ids = {int(x['id']) for x in w0.get('starters', [])}
             bn_ids = {int(x['id']) for x in w0.get('bench', [])}
@@ -1390,10 +1423,21 @@ async def planner_paths(data: dict, report=None, cancel_check=None) -> dict:
         "timed_out": bool(ev_res.get("timed_out", False)),
         "explanation": objective_desc,
     }
-    strategy_result = (solver_modes.public_strategy(strategy, top_rec, eval_pool, horizon, vortex_agent.counted_xi_eval)
-                       if strategy is not None else None)
-    if strategy_result is not None:
-        ev_decision["explanation"] = strategy_result["objective"]
+    if strategy is not None:
+        from functools import partial
+        strategy_result=solver_modes.public_strategy(strategy,top_rec,eval_pool,horizon,
+            partial(vortex_agent.counted_xi_eval,canonical_policy=True))
+        strategy_result["scenario_analysis"]=solver_math.scenario_analysis(eval_pool,paths,horizon)
+        strategy_result["sensitivity"]=solver_math.sensitivity(plan_paths or [base],recommended=top_rec["id"])
+        if any(w.get("risk_data_status")=="appearance_unavailable" for w in top_rec["weeks"]):
+            strategy_result["math_status"]["appearance"]="partial"
+        strategy_result["math_status"]["joint_evidence"]=strategy_result["scenario_analysis"]["status"]
+        strategy_result["math_status"]["robustness"]=strategy_result["sensitivity"]["status"]
+        # Numerical policy weights are for audit/testing only; not user controls.
+        strategy_result.pop("math_diagnostics",None)
+        ev_decision["explanation"]=strategy_result["objective"]
+    else:
+        strategy_result=None
     return {
         **({"strategy": strategy_result} if strategy_result is not None else {}),
         "ok": True,
@@ -1413,9 +1457,9 @@ async def planner_paths(data: dict, report=None, cancel_check=None) -> dict:
         },
         "model": {
             "name": XPTS_MODEL,
-            "method": "Discounted counted XI with protected roll search and paired, uncalibrated simulations.",
+            "method": ("Canonical counted XI, protected roll search and source-validated paired scenario evidence." if strategy is not None else "Discounted counted XI with protected roll search and paired, uncalibrated simulations."),
             "rank_goal": strategy_result["objective"] if strategy_result is not None else f"Net EV gain across {c_sh}-GW active search horizon (EO source: {_eo_info['source']}).",
-            "limits": "Bounded search. Simulations compare fixed plans and do not predict rank.",
+            "limits": ("Bounded search. No calibrated win probability without supporting validation." if strategy is not None else "Bounded search. Simulations compare fixed plans and do not predict rank."),
             "calibrated": legacy_adjusted,
             "bounded_search": bool(ev_res.get("bounded_search", True)),
             "search_label": ev_res.get("search_label") or "bounded search",

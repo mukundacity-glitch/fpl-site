@@ -28,6 +28,10 @@ DIFFERENTIAL_LIMIT = .15
 # private pre-deadline data in the aggregate cache.
 _ELITE_CACHE = {}
 _ELITE_LOCK = threading.Lock()
+_NORMAL_CACHE = {}
+_NORMAL_LOCK = threading.Lock()
+_NORMAL_TTL = 120
+_MAX_NORMAL_CACHE = 12
 
 
 class SourceUnavailable(ValueError):
@@ -182,7 +186,7 @@ async def template_observation(vx, boot, gw, pool):
     return result
 
 
-async def normal_observation(vx, boot, gw, pool, mid, lid):
+async def _normal_observation_uncached(vx, boot, gw, pool, mid, lid):
     from mini_league import memberships
 
     if not _id(mid) or not _id(lid) or lid == 314:
@@ -222,11 +226,13 @@ async def normal_observation(vx, boot, gw, pool, mid, lid):
 
     async def rival(row):
         eid = row["entry"]
-        squad, stamp = await _picks(vx, eid, pgw, players, sem)
+        # Both are read-only published observations; independent requests may
+        # run together, with existing per-key upstream locks and bounded fanout.
+        (squad, stamp), observed = await asyncio.gather(
+            _picks(vx,eid,pgw,players,sem),vx.manager_transfers(eid))
         if not set(squad) <= pool_ids:
             raise SourceUnavailable("Rival squad projections incomplete")
         # Only observed, published transfers. No guesses about private next moves.
-        observed = await vx.manager_transfers(eid)
         move_stamp = _stamp(vx, f"entry/{eid}/transfers/")
         if not isinstance(observed, list):
             raise SourceUnavailable("Rival transfer history unavailable")
@@ -253,6 +259,32 @@ async def normal_observation(vx, boot, gw, pool, mid, lid):
                 recent_transfers=sum(r["transfers"] for r in results),
                 note="Compared with the leading published rivals; their last three gameweeks of transfers are observed, not predicted.")
 
+
+async def normal_observation(vx, boot, gw, pool, mid, lid):
+    """Cache only successfully verified public league evidence, in-memory.
+    Scope includes manager, league, season/deadline, published GW and exact pool.
+    Never persist, never share across manager or league, never cache failures.
+    """
+    from hashlib import sha256
+    if not _id(mid) or not _id(lid):
+        raise SourceUnavailable("Select a classic mini-league and sync your FPL manager")
+    pgw=_published_gw(boot,gw)
+    deadline=next((e.get("deadline_time") for e in boot["events"] if e.get("id")==pgw),None)
+    key=sha256(repr((id(vx),mid,lid,deadline,pgw,tuple(sorted(p["id"] for p in pool)))).encode()).hexdigest()
+    now=time.time()
+    with _NORMAL_LOCK:
+        for k,(inserted,row) in list(_NORMAL_CACHE.items()):
+            if not 0<=now-inserted<=_NORMAL_TTL or not 0<=now-row["observed_at"]<=MAX_AGE:
+                del _NORMAL_CACHE[k]
+        cached=_NORMAL_CACHE.get(key)
+    if cached:
+        return cached[1]
+    result=await _normal_observation_uncached(vx,boot,gw,pool,mid,lid)
+    with _NORMAL_LOCK:
+        if len(_NORMAL_CACHE)>=_MAX_NORMAL_CACHE:
+            _NORMAL_CACHE.pop(min(_NORMAL_CACHE,key=lambda k:_NORMAL_CACHE[k][0]),None)
+        _NORMAL_CACHE[key]=(time.time(),result)
+    return result
 
 def aggressive_observation(vx, boot, gw, pool):
     players, _ = vx.maps(boot)
@@ -387,7 +419,7 @@ def public_strategy(strategy, path, pool, horizon, lineup_fn):
     objectives = {"template_p3": "Top 10K sample coverage and strong projected points.",
                   "normal_lead_p3": "Protect mini-league lead with high minutes and sustainable expected points.",
                   "normal_chase_p3": "Close the observed league gap with controlled upside and sustainable transfers.",
-                  "aggressive_p3": "Reward high-ceiling, verified low-owned players; require hits/chips to clear net-point comparisons.",
+                  "aggressive_p3": "Prefer verified low-owned players with strong projected points and published ceiling evidence where available; require hits/chips to clear net-point comparisons.",
                   "fallback_p3": "Conservative expected points and transfer preservation."}
     public["objective"] = objectives[strategy["policy"]]
     refs = strategy.get("comparison") or {}

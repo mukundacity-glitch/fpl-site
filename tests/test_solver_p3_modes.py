@@ -94,6 +94,7 @@ class SolverModesTests(unittest.TestCase):
         self.squad,self.pool=fixture()
         self.vx=FakeOfficial(self.pool,self.squad)
         modes._ELITE_CACHE.clear()
+        modes._NORMAL_CACHE.clear()
 
     def test_ownership_validation_and_freshness(self):
         req={}
@@ -119,6 +120,7 @@ class SolverModesTests(unittest.TestCase):
         self.assertEqual(r["policy"],"normal_chase_p3")
         self.assertEqual(asyncio.run(modes.resolve(self.vx,"Normal",{"planning_manager_id":99,"planning_league_id":666},17,self.pool))["status"],"fallback")
         self.vx.missing_picks=True
+        modes._NORMAL_CACHE.clear() # simulate verified aggregate expiry
         self.assertEqual(asyncio.run(modes.resolve(self.vx,"Normal",{"planning_manager_id":99,"planning_league_id":222},17,self.pool))["status"],"fallback")
 
     def test_aggressive_verified_differential(self):
