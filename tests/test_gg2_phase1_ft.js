@@ -8,8 +8,10 @@ const root = path.join(__dirname, '..');
 const vortexLines = fs.readFileSync(path.join(root, 'FPL_VORTEX_9_1_0.py'), 'utf8').split('\n');
 const stateLineIdx = vortexLines.findIndex(l => l.startsWith('let state='));
 const syncLineIdx = vortexLines.findIndex(l => l.startsWith('async function syncManager('));
+const syncEndIdx = vortexLines.findIndex(l => l.startsWith('async function syncManagerFromPitch('));
 assert.notEqual(stateLineIdx, -1, 'state line must exist');
 assert.notEqual(syncLineIdx, -1, 'syncManager line must exist');
+assert.ok(syncEndIdx > syncLineIdx, 'manager sync block must be complete');
 
 function makeStorage() {
   const map = new Map();
@@ -91,7 +93,7 @@ async function testSyncManagerSetsHomeNextFt() {
   });
   ctx.window = ctx;
   vm.runInContext(vortexLines.slice(stateLineIdx, stateLineIdx + 2).join('\n'), ctx);
-  vm.runInContext(vortexLines.slice(syncLineIdx - 1, syncLineIdx + 2).join('\n'), ctx);
+  vm.runInContext(vortexLines.slice(syncLineIdx - 1, syncEndIdx).join('\n'), ctx);
 
   const ok = await ctx.syncManager(true, '123');
   assert.equal(ok, true);
@@ -382,3 +384,4 @@ async function testLiveStackFtAndChips() {
   console.error(err);
   process.exit(1);
 });
+

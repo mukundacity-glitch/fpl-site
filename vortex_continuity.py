@@ -381,7 +381,7 @@ window.vxPreviewForecastsReady=forecastsReady;
 def apply_shell(page: str) -> str:
     """Add the same workspace, readability and lightweight sync to either host."""
     if "</head>" in page and "/premium-readability.css" not in page:
-        page = page.replace("</head>", '<link rel="stylesheet" href="/premium-readability.css?v=2"></head>', 1)
+        page = page.replace("</head>", '<link rel="stylesheet" href="/premium-readability.css?v=3"></head>', 1)
     sync_anchor = "let rosterOnly=state.squad.length!==15;"
     if page.count(sync_anchor) == 1:
         page = page.replace(sync_anchor, "let rosterOnly=true;", 1)

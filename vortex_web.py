@@ -251,7 +251,7 @@ def bust_live_caches(clear_history=True, min_age=0.0):
                 vortex.CACHE.pop(k, None)
                 vortex.CACHE_META.pop(k, None)
                 vortex._FPL_RETRY_AFTER.pop(k, None)
-    vmb.clear_published_cache()
+    vmb.refresh_published_head()
     clear_api_cache()
     try:
         _web_html_bytes.cache_clear()

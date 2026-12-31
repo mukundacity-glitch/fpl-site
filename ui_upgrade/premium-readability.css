@@ -149,3 +149,75 @@ main .page.active .tiny:not(.vortex-fdr *):not(.matrixCell *):not(.mp-pitch *):n
   #manualplan .mp-kpis small { font-size: 11px !important; }
   main .page.active :is(.tiny,.vx-ins-thsub):not(.vortex-fdr *):not(.matrixCell *) { font-size: 12px !important; }
 }
+
+/* Shared responsive containment. The dock adapts to its actual link count;
+   no destinations are removed, and wide analytical grids scroll in place. */
+@media (max-width: 1023px) {
+  html body main.shell { min-width: 0; max-width: 100%; box-sizing: border-box; }
+  main.shell > .page.active { min-width: 0; max-width: 100%; box-sizing: border-box; }
+  html body .footer #tabsBottom {
+    grid-template-columns: none !important;
+    grid-auto-columns: minmax(44px, 1fr) !important;
+    grid-auto-flow: column !important;
+    overflow-x: auto !important;
+    overscroll-behavior-inline: contain;
+  }
+  html body .footer #tabsBottom :is(.tab,#moreBtn) {
+    min-height: 56px !important;
+    line-height: 1.15 !important;
+    font-size: 12px !important;
+    white-space: normal !important;
+  }
+  html body .footer #tabsBottom .vx-dock-label {
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+    text-overflow: clip;
+    line-height: 1.15;
+    font-size: 11px !important;
+  }
+  html body .footer .moreMenu.open {
+    max-height: min(60vh, calc(100dvh - 130px));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  html body .footer .moreMenu .moreItem { min-height: 44px !important; }
+  html body .footer .moreMenu .moreItem .vx-more-label {
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+    font-size: 13px !important;
+    line-height: 1.25;
+  }
+  html body #modal .sheet {
+    max-width: 100%;
+    max-height: calc(100dvh - max(12px, env(safe-area-inset-top)));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-bottom: max(16px, env(safe-area-inset-bottom));
+    box-sizing: border-box;
+  }
+}
+@media (max-width: 767px) {
+  html body { padding-bottom: calc(86px + var(--safe-bottom, 0px)) !important; }
+  main .page.active :is(button.btn,.tp-main-tabs button,.mp-view-seg button,.vx-mp-controlsrow button):not(.vortex-fdr) {
+    min-height: 44px !important;
+    white-space: normal;
+  }
+  main .page.active :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),select,textarea) {
+    min-height: 40px;
+  }
+  #manualplan .mp-shell .vx-mp-scroll,
+  #planner .tp-pro-shell .tp-right-body,
+  #players .vx-ins-scroll,
+  #players .vx-fc-scroll,
+  #rivals .rv-tablewrap,
+  #minileague .ml-tablewrap {
+    max-width: 100%;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+  }
+  #planner .tp-pro-shell :is(.tp-left-pane,.tp-right-pane,.tp-card) { min-width: 0; }
+  #manualplan .mp-shell :is(.mp-market,.mp-kpis) { min-width: 0; }
+}
+@media (max-width: 380px) {
+  html body .footer #tabsBottom .vx-dock-label { font-size: 10.5px !important; }
+}

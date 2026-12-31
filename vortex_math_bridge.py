@@ -768,18 +768,34 @@ def _retain_team(edition, *, reason):
     return edition
 
 
-def _boot_sig(bootstrap, fixtures):
-    clubs = tuple(sorted((t.get('id'), t.get('code')) for t in bootstrap.get('teams', ())))
-    fxs = tuple((f.get('id'), f.get('event'), f.get('kickoff_time'), bool(f.get('started')), bool(f.get('finished'))) for f in fixtures)
-    players = tuple(sorted((p.get('id'), p.get('code'), p.get('team'), p.get('element_type'))
-                           for p in bootstrap.get('elements', ())))
-    return (clubs, players, fxs)
-
-
 def _team_sig(bootstrap, fixtures):
     clubs = tuple(sorted((t.get('id'), t.get('code')) for t in bootstrap.get('teams', ())))
-    fxs = tuple((f.get('id'), f.get('event'), f.get('kickoff_time'), bool(f.get('started')), bool(f.get('finished'))) for f in fixtures)
-    return (clubs, fxs)
+    fxs = tuple(sorted((f.get('id'), f.get('event'), f.get('kickoff_time'),
+                        f.get('team_h'), f.get('team_a'), bool(f.get('started')),
+                        bool(f.get('finished'))) for f in fixtures))
+    gameweek = deadline_gameweek(bootstrap.get('events', ()))
+    return (clubs, fxs, gameweek)
+
+
+def _boot_sig(bootstrap, fixtures):
+    clubs, fxs, gameweek = _team_sig(bootstrap, fixtures)
+    players = tuple(sorted((p.get('id'), p.get('code'), p.get('team'), p.get('element_type'),
+                            p.get('status'), p.get('chance_of_playing_next_round'))
+                           for p in bootstrap.get('elements', ())))
+    return (clubs, players, fxs, gameweek)
+
+
+def _fresh_cache_edition(edition, bootstrap):
+    """Never extend a fresh label past the deadline or forecast age limit."""
+    clock = datetime.now(timezone.utc)
+    if edition.stale:
+        return False
+    try:
+        active = deadline_gameweek(bootstrap.get('events', ()), now=clock)
+        return ((active is None or active == edition.gameweek)
+                and clock < instant(edition.calculated_at) + MAX_FORECAST_AGE)
+    except (KeyError, ValueError, TypeError, AttributeError):
+        return False
 
 
 def _team_edition_from_candidate(candidate):
@@ -823,11 +839,14 @@ def current_team_edition(bootstrap, fixtures, *, now=None, fetch=_get):
             tsig = _team_sig(bootstrap, fixtures)
             if _TEAM_MEM_CACHE is not None:
                 c_sha, c_sig, c_at, c_ed = _TEAM_MEM_CACHE
-                if c_sig == tsig and (time.monotonic() - c_at) < _FAST_TTL_SECONDS:
+                if (c_sig == tsig and (time.monotonic() - c_at) < _FAST_TTL_SECONDS
+                        and (c_ed.stale or _fresh_cache_edition(c_ed, bootstrap))):
                     return c_ed
             if _CANDIDATE_MEM_CACHE is not None:
-                cand_sha, _, cand_at, cand_ed = _CANDIDATE_MEM_CACHE
-                if (time.monotonic() - cand_at) < _FAST_TTL_SECONDS:
+                cand_sha, cand_sig, cand_at, cand_ed = _CANDIDATE_MEM_CACHE
+                if (cand_sig is not None and (cand_sig[0], cand_sig[2], cand_sig[3]) == tsig
+                        and (time.monotonic() - cand_at) < _FAST_TTL_SECONDS
+                        and _fresh_cache_edition(cand_ed, bootstrap)):
                     derived = _team_edition_from_candidate(cand_ed)
                     if derived is not None:
                         _TEAM_MEM_CACHE = (cand_sha, tsig, time.monotonic(), derived)
@@ -840,7 +859,8 @@ def current_team_edition(bootstrap, fixtures, *, now=None, fetch=_get):
             attempted.append(data.get('source_ref'))
             if fetch is _get and now is None and _TEAM_MEM_CACHE is not None:
                 c_sha, c_sig, _, c_ed = _TEAM_MEM_CACHE
-                if c_sha == data.get('source_ref') and c_sig == _team_sig(bootstrap, fixtures):
+                if (c_sha == data.get('source_ref') and c_sig == _team_sig(bootstrap, fixtures)
+                        and _fresh_cache_edition(c_ed, bootstrap)):
                     _TEAM_MEM_CACHE = (c_sha, c_sig, time.monotonic(), c_ed)
                     return c_ed
             edition = open_team_edition(**data, bootstrap=bootstrap, fixtures=fixtures, now=now)
@@ -1583,6 +1603,24 @@ def _retain_candidate(edition, bootstrap, *, reason):
     return edition
 
 
+def refresh_published_head():
+    """Recheck the immutable source on refresh without reparsing an identical edition.
+
+    Keep the last verified inputs and model for continuity. A new source SHA,
+    changed official roster/schedule, stale result or deadline transition still
+    goes through the full verification path.
+    """
+    global _CANDIDATE_MEM_CACHE, _TEAM_MEM_CACHE, _CANDIDATE_FAILURE
+    _HEAD_SHA_CACHE['checked_at'] = float('-inf')
+    _CANDIDATE_FAILURE = None
+    if _CANDIDATE_MEM_CACHE is not None:
+        sha, sig, _, edition = _CANDIDATE_MEM_CACHE
+        _CANDIDATE_MEM_CACHE = (sha, sig, float('-inf'), edition)
+    if _TEAM_MEM_CACHE is not None:
+        sha, sig, _, edition = _TEAM_MEM_CACHE
+        _TEAM_MEM_CACHE = (sha, sig, float('-inf'), edition)
+
+
 def clear_published_cache():
     """Drop retained editions so the hosted refresh endpoint reloads FPL Data."""
     global LAST_GOOD_CANDIDATE, LAST_GOOD_TEAM, LAST_GOOD_CANDIDATE_INPUTS, LAST_GOOD_TEAM_INPUTS
@@ -1612,7 +1650,8 @@ def current_candidate(bootstrap, fixtures, *, now=None, fetch=_get):
                                          code='ROSTER_CHANGED', source_ref=failed_ref)
         if fetch is _get and now is None and _CANDIDATE_MEM_CACHE is not None:
             c_sha, c_sig, c_at, c_ed = _CANDIDATE_MEM_CACHE
-            if c_sig == bsig and (time.monotonic() - c_at) < _FAST_TTL_SECONDS:
+            if (c_sig == bsig and (time.monotonic() - c_at) < _FAST_TTL_SECONDS
+                    and (c_ed.stale or _fresh_cache_edition(c_ed, bootstrap))):
                 return c_ed
         errors = []
         attempted = []
@@ -1621,7 +1660,8 @@ def current_candidate(bootstrap, fixtures, *, now=None, fetch=_get):
             attempted.append(inputs.get('source_ref'))
             if fetch is _get and now is None and _CANDIDATE_MEM_CACHE is not None:
                 c_sha, c_sig, _, c_ed = _CANDIDATE_MEM_CACHE
-                if c_sha == inputs.get('source_ref') and c_sig == bsig:
+                if (c_sha == inputs.get('source_ref') and c_sig == bsig
+                        and _fresh_cache_edition(c_ed, bootstrap)):
                     _CANDIDATE_MEM_CACHE = (c_sha, c_sig, time.monotonic(), c_ed)
                     return c_ed
             edition = open_candidate(**inputs,bootstrap=bootstrap,fixtures=fixtures,now=now)
@@ -1680,3 +1720,4 @@ def current_candidate(bootstrap, fixtures, *, now=None, fetch=_get):
                 _CANDIDATE_FAILURE = (bsig, time.monotonic(), exc.source_ref)
             raise exc
         raise EditionUnavailable('FPL Data candidate unavailable') from exc
+
