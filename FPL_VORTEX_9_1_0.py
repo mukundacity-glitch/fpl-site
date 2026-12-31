@@ -55,6 +55,7 @@ from vortex_math_bridge import SOURCE_NAME, EditionUnavailable, current_team_edi
 from vortex_math_site import current_candidate, fixture_rows, project_window, decision_pool, decision_ready, coherent_minute_events
 from vortex_math._core.player import _f, _clamp
 import vortex_agent
+import solver_modes
 from team_state import free_transfers_at_deadline, resolve_free_transfers, step_ft, apply_selling_values, pending_transfers
 from decision_optimizer import Policy, sensitivity_search, score_squad, chip_history, resolve_sale_price, week_appearance, selling_price
 XPTS_MODEL = SOURCE_NAME
@@ -1000,7 +1001,13 @@ async def planner_paths(data: dict, report=None, cancel_check=None) -> dict:
     if report:
         report(3, "Loading fixtures and player projections")
     spec=custom_spec or {}
-    include_history=bool((not data.get("baseline_only")) and (spec.get("solver_mode")=="ev" or spec.get("auto_chips") or spec.get("forced_moves") or spec.get("force_sell_ids") or spec.get("chip_plan") or float(spec.get("hit_value") or 4)!=4))
+    # Only explicit Solver requests activate the new strategy; baseline and all
+    # existing callers retain their exact original path.
+    mode = data.get("planning_mode") if custom_spec is not None and not data.get("baseline_only") else None
+    if mode is not None and mode not in solver_modes.MODES:
+        raise ValueError("Unknown Solver planning mode")
+    strategy = None
+    include_history=bool((not data.get("baseline_only")) and (mode is not None or spec.get("solver_mode")=="ev" or spec.get("auto_chips") or spec.get("forced_moves") or spec.get("force_sell_ids") or spec.get("chip_plan") or float(spec.get("hit_value") or 4)!=4))
     pool,gw,horizon,source_info=await planner_source_pool(horizon,overrides,ids,start_gw,include_history=include_history)
     if cancel_check and cancel_check():
         raise vortex_agent.PlannerCancelledError("Analysis cancelled")
@@ -1023,6 +1030,15 @@ async def planner_paths(data: dict, report=None, cancel_check=None) -> dict:
         sale_prices={i:int(pby[i]["price_tenths"]) for i in ids}
     if any(not 0<=v<=pby[i]["price_tenths"] for i,v in sale_prices.items()):
         raise ValueError("Invalid or stale selling price; refresh your squad.")
+    if mode is not None:
+        if report:
+            report(10, "Validating strategy observations")
+        import sys
+        strategy = await solver_modes.resolve(sys.modules[__name__], mode, data, gw, pool)
+        if cancel_check and cancel_check():
+            raise vortex_agent.PlannerCancelledError("Analysis cancelled")
+        custom_spec = solver_modes.auto_spec(spec, strategy, horizon)
+        spec = custom_spec
     if report:
         report(12, "Scoring the no-transfer baseline")
     empty={"moves":[],"final_ids":ids}
@@ -1041,7 +1057,7 @@ async def planner_paths(data: dict, report=None, cancel_check=None) -> dict:
         c_hits = max(0, min(3, int(custom_spec.get("max_hits", 1))))
         c_xm = max(0, min(90, int(custom_spec.get("min_xmins", 55))))
         c_rmode = str(custom_spec.get("rank_mode") or "balanced")
-        if c_rmode not in ("protect", "balanced", "chase"):
+        if c_rmode not in ("protect", "balanced", "chase") and not (strategy and c_rmode == strategy["policy"]):
             c_rmode = "balanced"
         c_sh = max(1, min(horizon, int(custom_spec.get("search_horizon") or horizon)))
         c_gamma = max(0.70, min(1.00, float(custom_spec.get("gamma") or 0.90)))
@@ -1182,7 +1198,8 @@ async def planner_paths(data: dict, report=None, cancel_check=None) -> dict:
     legacy_adjusted = any(w.get("ev_components") for p in eval_pool for w in p["weeks"])
     with _RANK_LOCK:
         _samples = dict(RANK_SAMPLES)
-    _eo_info = vortex_agent.build_eo_map(eval_pool, _samples)
+    _eo_info = vortex_agent.build_eo_map(eval_pool, _samples) if strategy is None else {
+        "source": strategy["source"], "eo": strategy["exposure"]}
     def util_fn(p, wi):
         return vortex_agent.transfer_utility(p, wi, _eo_info["eo"], c_rmode)
 
@@ -1232,12 +1249,31 @@ async def planner_paths(data: dict, report=None, cancel_check=None) -> dict:
         )
     if ev_res.get("error"):
         raise ValueError(ev_res["error"])
-    raw_plans = vortex_agent.include_roll(ev_res.get("top_plans") or [ev_res], 3)
-    plan_style = "safe" if c_rmode == "protect" else ("upside" if c_rmode == "chase" else "balanced")
+    if strategy is not None and c_hits and not (c_kwargs.get("forced_moves") or c_kwargs.get("force_sell_ids")):
+        comparisons = list(ev_res.get("top_plans") or [ev_res])
+        comparisons.extend(p for p in (ev_res.get("best_no_hit"), ev_res.get("best_no_chip")) if p)
+        if not any(p.get("moves") and not any(w.get("hits") for w in p["moves"]) for p in comparisons):
+            if report: report(92, "Checking a zero-hit counterfactual")
+            safe_result = transfer_plan(
+                eval_pool, ids, bank, horizon, ft, 0, 32,
+                sale_prices=sale_prices, banned_ids=(banned_user_ids or None),
+                locked_ids=(locked_ids or None), min_xmins=c_xm, rank_mode=c_rmode,
+                eo_map=_eo_info["eo"], search_horizon=c_sh, ev_mode=True, top_k=3,
+                disruption_prob=c_disruption, ft_value=c_ft_val, bank_value=c_bank_val,
+                cancel_check=cancel_check, **c_kwargs)
+            if not safe_result.get("error"):
+                ev_res["top_plans"] = list(ev_res.get("top_plans") or [ev_res.copy()]) + (safe_result.get("top_plans") or [safe_result])
+    eligible = (solver_modes.plan_gates(ev_res, strategy, bool(c_chip_plan),
+                bool(c_kwargs.get("forced_moves") or c_kwargs.get("force_sell_ids")))
+                if strategy is not None else ev_res.get("top_plans") or [ev_res])
+    raw_plans = vortex_agent.include_roll(eligible, 3)
+    plan_style = "safe" if c_rmode == "protect" or c_rmode in ("template_p3", "normal_lead_p3") else ("upside" if c_rmode in ("chase", "aggressive_p3") else "balanced")
     objective_desc = (
         f"Stochastic EV ({c_rmode}) · {'Legacy adjustments' if legacy_adjusted else 'Published xPts'} · "
         f"disrupt={int(round(c_disruption * 100))}% · FT={c_ft_val:g}x · {c_sh}-GW horizon."
     )
+    if strategy is not None:
+        objective_desc = f'{strategy["mode"]} · ' + ("conservative fallback" if strategy["status"] == "fallback" else "verified observations · bounded strategy search")
     plan_paths = []
     for idx, raw_p in enumerate(raw_plans[:3]):
         eff_cp = raw_p.get("chip_plan") if isinstance(raw_p.get("chip_plan"), dict) else c_chip_plan
@@ -1354,7 +1390,12 @@ async def planner_paths(data: dict, report=None, cancel_check=None) -> dict:
         "timed_out": bool(ev_res.get("timed_out", False)),
         "explanation": objective_desc,
     }
+    strategy_result = (solver_modes.public_strategy(strategy, top_rec, eval_pool, horizon, vortex_agent.counted_xi_eval)
+                       if strategy is not None else None)
+    if strategy_result is not None:
+        ev_decision["explanation"] = strategy_result["objective"]
     return {
+        **({"strategy": strategy_result} if strategy_result is not None else {}),
         "ok": True,
         "solver_revision": "vortex-counted-v2",
         "solver_mode": "ev",
@@ -1362,8 +1403,8 @@ async def planner_paths(data: dict, report=None, cancel_check=None) -> dict:
         "decision": ev_decision,
         "gw": gw,
         "horizon": horizon,
-        "eo_source": _eo_info["source"],
-        "eo_map": {str(k): round(v * 100, 1) for k, v in _eo_info["eo"].items()},
+        "eo_source": "not_verified_for_effective_ownership" if strategy is not None else _eo_info["source"],
+        "eo_map": {} if strategy is not None else {str(k): round(v * 100, 1) for k, v in _eo_info["eo"].items()},
         "premium_comparison": {},
         "ft_valuation_schedule": {
             **{str(i): round(vortex_agent.saved_ft_value(min(5, i+1), c_ft_val)
@@ -1373,7 +1414,7 @@ async def planner_paths(data: dict, report=None, cancel_check=None) -> dict:
         "model": {
             "name": XPTS_MODEL,
             "method": "Discounted counted XI with protected roll search and paired, uncalibrated simulations.",
-            "rank_goal": f"Net EV gain across {c_sh}-GW active search horizon (EO source: {_eo_info['source']}).",
+            "rank_goal": strategy_result["objective"] if strategy_result is not None else f"Net EV gain across {c_sh}-GW active search horizon (EO source: {_eo_info['source']}).",
             "limits": "Bounded search. Simulations compare fixed plans and do not predict rank.",
             "calibrated": legacy_adjusted,
             "bounded_search": bool(ev_res.get("bounded_search", True)),

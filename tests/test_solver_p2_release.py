@@ -53,6 +53,8 @@ class SolverPhase2Release(unittest.TestCase):
         body=subprocess.check_output(['node','tests/test_solver_p2_ui.js','--fixture'],cwd=ROOT,text=True,timeout=30)
         self.assertIn('tp-solver-result-card',body)
         self.assertIn('tp-solve-compare',body)
+        self.assertIn('tp-solver-mode-result',body)
+        self.assertIn('Classic mini-league',body)
         with sync_playwright() as p:
             browser=p.chromium.launch(executable_path=executable,headless=True,args=['--no-sandbox'])
             try:
@@ -68,12 +70,12 @@ class SolverPhase2Release(unittest.TestCase):
                         page.locator('.tp-solver-workspace').wait_for(state='visible')
                         data=page.evaluate("""() => {
                           const r = s => {const x=document.querySelector(s),b=x.getBoundingClientRect();return {x:b.x,y:b.y,w:b.width,h:b.height,right:b.right,scroll:x.scrollWidth,client:x.clientWidth}};
-                          return {vw:innerWidth,doc:document.documentElement.scrollWidth,left:r('.tp-left-pane'),right:r('.tp-right-pane'),mode:r('[aria-label="Plan mode"]'),slider:r('[aria-label="Planning horizon in gameweeks"]'),chip:r('[aria-label="Chip strategy"]'),run:r('.tp-solver-primary-action'),controls:r('.tp-solver-controls'),result:r('.tp-solver-result-card')};
+                          return {vw:innerWidth,doc:document.documentElement.scrollWidth,left:r('.tp-left-pane'),right:r('.tp-right-pane'),mode:r('[aria-label="Plan mode"]'),slider:r('[aria-label="Planning horizon in gameweeks"]'),chip:r('[aria-label="Chip strategy"]'),run:r('.tp-solver-primary-action'),controls:r('.tp-solver-controls'),result:r('.tp-solver-result-card'),league:r('[aria-label="Classic mini-league"]'),strategy:r('.tp-solver-mode-result')};
                         }""")
                         with self.subTest(theme=theme,width=width):
                             self.assertLessEqual(data['doc'],width+2,data)
                             self.assertLessEqual(data['controls']['scroll'],data['controls']['client']+2,data)
-                            for name in ('mode','slider','chip','run','result'):
+                            for name in ('mode','slider','chip','run','result','league','strategy'):
                                 r=data[name];self.assertGreater(r['w'],0,data)
                                 self.assertGreater(r['h'],0,data)
                                 self.assertGreaterEqual(r['x'],-2,data)

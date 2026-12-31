@@ -110,6 +110,9 @@ def rank_adjusted_score(
 ) -> float:
     """Adjust expected value for rank protection or differential upside."""
     mode = str(rank_mode or "balanced").lower()
+    if mode in ("template_p3", "normal_lead_p3", "normal_chase_p3", "aggressive_p3", "fallback_p3"):
+        from solver_modes import utility
+        return utility(expected_pts, std_pts, p90_pts, eo, mode)
     eo_clamped = max(0.0, min(1.5, float(eo)))
     if mode in ("protect", "safe", "shield"):
         # Penalize variance exposure on non-template picks (protects current rank).
@@ -572,7 +575,7 @@ def solve_milp_squad(
     p_cap_mult: dict[int, float] = {}
     for p in pool:
         pid = int(p["id"])
-        eo = eo_map.get(pid, min(1.0, float(p.get("selected_by_percent") or 0.0) / 100.0))
+        eo = eo_map.get(pid, 0.0) if rank_mode in ("template_p3", "normal_lead_p3", "normal_chase_p3", "aggressive_p3", "fallback_p3") else eo_map.get(pid, min(1.0, float(p.get("selected_by_percent") or 0.0) / 100.0))
         weeks = p.get("weeks") or []
         wdict: dict[int, float] = {}
         adict: dict[int, float] = {}
@@ -2382,7 +2385,7 @@ def recent_buy_sell_penalty(weeks_held: int) -> float:
 def transfer_utility(player, wi, eo_map, mode):
     xp = float(player["weeks"][wi].get("xpts") or 0.0)
     std = math.sqrt(max(0.25, xp * 1.85))
-    eo = eo_map.get(int(player["id"]), min(1.0, float(player.get("selected_by_percent") or 0.0) / 100))
+    eo = eo_map.get(int(player["id"]), 0.0) if mode in ("template_p3", "normal_lead_p3", "normal_chase_p3", "aggressive_p3", "fallback_p3") else eo_map.get(int(player["id"]), min(1.0, float(player.get("selected_by_percent") or 0.0) / 100))
     return rank_adjusted_score(xp, std, xp + 1.45 * std, eo, mode)
 
 

@@ -328,7 +328,10 @@
         projPriceMax: 200,        // tenths
         projMetric: 'xpts',       // 'xpts' | 'per90' | 'xmins'
         solverTab: 'exclusions',  // 'exclusions' | 'hold' | 'sell' | 'avoid_team' | 'more'
-        planModePreview: 'Normal', // UI only; Phase 3 will define and validate strategy policies.
+        planModePreview: 'Normal', // Solver-only server-side strategy.
+        solverLeagueId: null,
+        solverLeagueDirectory: null,
+        solverChipExplicit: false,
         solverHorizonSelection: null, // explicit Solver-only horizon override
         solverConstraintsOpen: false,
         solverSettingsOpen: false,
@@ -2180,11 +2183,50 @@
     };
   }
 
-  // Keep the original solver parameters intact. The three labels are a
-  // presentation-only selection in P2; do not send them to either solver engine.
+  // The server selects the mathematical policy; never modify shared legacy
+  // parameters when the user switches modes.
   window.tpSetSolverPlanMode = function (value) {
-    if (!['Template', 'Normal', 'Aggressive'].includes(value)) return;
+    if (!['Template', 'Normal', 'Aggressive'].includes(value) || state.tpRun) return;
     optState().planModePreview = value;
+    renderPlanner();
+  };
+
+  function solverManagerId() {
+    const mid = state.source === 'manager' ? optHomeManagerId() : '';
+    return /^[1-9][0-9]{0,7}$/.test(mid) ? Number(mid) : null;
+  }
+
+  function ensureSolverLeagues(force = false) {
+    const o = optState(), mid = solverManagerId();
+    if (!mid) return;
+    const old = o.solverLeagueDirectory;
+    if (old?.mid === mid && (old.loading || (!force && Date.now() - old.checked < 300000))) return;
+    if (old?.mid !== mid) o.solverLeagueId = null;
+    const req = {mid, loading:true, checked:Date.now(), leagues:[]};
+    o.solverLeagueDirectory = req;
+    api('/api/mini-leagues/' + mid, {timeout:15000, retries:0}).then(data => {
+      if (o.solverLeagueDirectory !== req || solverManagerId() !== mid) return;
+      const stamp = Number(data?.source_time);
+      const age = Date.now()/1000 - stamp;
+      if (Number(data?.id) !== mid || !Number.isFinite(stamp) || age < -5 || age > 900 || !Array.isArray(data?.leagues)) {
+        req.error = 'Fresh mini-league memberships unavailable';
+        o.solverLeagueId = null;
+      } else {
+        req.leagues = data.leagues.filter(l => l.kind === 'classic' && Number.isInteger(l.id) && l.id > 0 && l.id !== 314);
+        if (!req.leagues.some(l => l.id === o.solverLeagueId)) o.solverLeagueId = req.leagues.length === 1 ? req.leagues[0].id : null;
+      }
+    }).catch(() => { if (o.solverLeagueDirectory === req) { req.error = 'Mini-league directory unavailable'; o.solverLeagueId = null; } })
+    .finally(() => {
+      req.loading = false; req.checked = Date.now();
+      if (state.tpTab === 'solver' && o.planModePreview === 'Normal' && o.solverLeagueDirectory === req) renderPlanner();
+    });
+  }
+
+  window.tpRefreshSolverLeagues = function () { ensureSolverLeagues(true); renderPlanner(); };
+  window.tpSetSolverLeague = function (value) {
+    const o = optState(), id = Number(value), d = o.solverLeagueDirectory;
+    o.solverLeagueId = d?.mid === solverManagerId() && d.leagues.some(l => l.id === id) ? id : null;
+    renderPlanner();
   };
 
   function legacySolverWindow(cfg) {
@@ -2257,7 +2299,13 @@
     }
     const maxBenchCap = Math.round(Number(cfg.max_bench_value) || 0);
     const { depth, horizon } = solverRequestWindow(cfg, o, startTab);
+    const strategy = startTab === 'solver' ? {
+      planning_mode: ['Template','Normal','Aggressive'].includes(o.planModePreview) ? o.planModePreview : 'Normal',
+      planning_manager_id: solverManagerId(),
+      planning_league_id: o.solverLeagueDirectory?.mid === solverManagerId() && o.solverLeagueDirectory?.leagues.some(l => l.id === o.solverLeagueId) ? o.solverLeagueId : null,
+    } : {};
     await tpFetch({
+      ...strategy,
       ids: state.squad.map(p => Math.round(Number(p.id))).filter(n => Number.isInteger(n) && n > 0),
       bank: Math.max(0, Math.min(2000, Math.round(Number(state.bank) || 0))),
       free_transfers: Math.max(0, Math.min(5, Math.round(Number(activeStartingFT()) ?? 1))),
@@ -2283,7 +2331,7 @@
         bank_value: Math.max(0, Math.min(0.5, cfg.bank_value == null ? 0.10 : +cfg.bank_value)),
         max_bench_value: maxBenchCap > 0 ? maxBenchCap : null,
         use_calibration: cfg.use_calibration === true,
-        auto_chips: !Object.keys(chipPlanClean).length && !!o.autoChips,
+        auto_chips: !Object.keys(chipPlanClean).length && (startTab === 'solver' && !o.solverChipExplicit ? true : !!o.autoChips),
         avoid_team_ids: (cfg.avoid_teams || []).map(Number).filter(n => n > 0),
         force_sell_ids: (cfg.force_sells || []).map(Number).filter(n => n > 0),
         forced_moves: (cfg.forced_moves || []).map(m => ({ gw: +m.gw, out_id: +m.out_id, in_id: +m.in_id })),
@@ -3262,7 +3310,7 @@
     const sq = s?.all_players || [];
 
     const curChipEntries = Object.entries(o.chipPlan || {}).filter(([, g]) => +g > 0);
-    const chipSelVal = curChipEntries.length ? `${curChipEntries[0][0]}:${curChipEntries[0][1]}` : (o.autoChips ? 'auto' : 'none');
+    const chipSelVal = curChipEntries.length ? `${curChipEntries[0][0]}:${curChipEntries[0][1]}` : (!o.solverChipExplicit || o.autoChips ? 'auto' : 'none');
 
     const banQ = (cfg.banQ || '').toLowerCase().trim();
     const banList = banQ ? cands.filter(p => !bans.has(+p.id) && [p.name, p.team_short].join(' ').toLowerCase().includes(banQ)).slice(0, 8) : [];
@@ -3321,6 +3369,13 @@
 
     const modes = ['Template', 'Normal', 'Aggressive'];
     const chosenMode = modes.includes(o.planModePreview) ? o.planModePreview : 'Normal';
+    if (chosenMode === 'Normal' && !busy) ensureSolverLeagues();
+    const leagueDirectory = o.solverLeagueDirectory;
+    const manager = solverManagerId();
+    const sameDirectory = manager && leagueDirectory?.mid === manager;
+    const leagueChoices = sameDirectory ? leagueDirectory.leagues : [];
+    const modeNotes = {Template:'Protect projected points with verified Top 10K manager ownership.', Normal:'Use your selected mini-league and published rival transfers to plan a sustainable route.', Aggressive:'Find verified low-owned upside; compare hits and chips against their net points.'};
+    const leagueControl = chosenMode === 'Normal' ? `<label class="tp-field tp-solver-league"><span>Classic mini-league</span><select class="input" aria-label="Classic mini-league" onchange="tpSetSolverLeague(this.value)" ${busy || !leagueChoices.length ? 'disabled' : ''}><option value="">${!manager ? 'Sync manager on Home' : sameDirectory && leagueDirectory.loading ? 'Loading memberships…' : leagueChoices.length ? 'Select mini-league' : 'No verified leagues'}</option>${leagueChoices.map(l=>`<option value="${l.id}" ${l.id===o.solverLeagueId?'selected':''}>${optEsc(l.name)}</option>`).join('')}</select>${sameDirectory && leagueDirectory.error ? `<button type="button" class="tp-btn-xs" onclick="tpRefreshSolverLeagues()" ${busy?'disabled':''}>Retry leagues</button>` : ''}</label>` : '';
     const windowCfg = solverRequestWindow(cfg, o, 'solver');
     const limit = solverHorizonLimit();
     const shownHorizon = Math.min(limit, windowCfg.horizon);
@@ -3328,25 +3383,20 @@
     const pendingLabel = state.source === 'manager' && state.teamStateStatus && state.teamStateStatus !== 'stale' && Number.isInteger(completedCount) && completedCount >= 0
       ? String(completedCount) + ' recorded' : 'Not confirmed';
     const selectedPlan = (t.data?.paths || []).find(p => p.id === t.data?.recommended_path_id && p.id !== 'baseline');
+    const lastStrategy = t.data?.strategy;
+    const strategyInfo = lastStrategy ? `<section class="tp-solver-mode-result" aria-label="Strategy evidence"><strong>${optEsc(lastStrategy.mode)} · ${lastStrategy.status==='active'?'Verified observations':'Conservative fallback'}</strong><p>${optEsc(lastStrategy.objective || '')}</p><p>${optEsc(lastStrategy.note || '')}</p>${lastStrategy.status==='active' ? `<small>${lastStrategy.published_gw ? 'Published GW'+optEsc(lastStrategy.published_gw)+' · ' : ''}${optEsc(lastStrategy.sample)} ${lastStrategy.mode==='Aggressive'?'player ownership records':'manager squads'}${lastStrategy.strata ? ' · '+optEsc(lastStrategy.strata)+' rank strata' : ''}${lastStrategy.observed_at ? ' · '+optEsc(new Date(lastStrategy.observed_at*1000).toLocaleString()) : ''}</small>` : ''}${lastStrategy.mode==='Normal' && lastStrategy.status==='active' ? `<p>${optEsc(lastStrategy.league_name)} · Rank ${optEsc(lastStrategy.own_rank)} · ${lastStrategy.leader_gap>0?optEsc(lastStrategy.leader_gap)+' points behind leader':optEsc(Math.abs(lastStrategy.leader_gap))+' points ahead of nearest sampled rival'} · ${optEsc(lastStrategy.recent_transfers)} recent observed rival transfers</p>${(lastStrategy.rivals||[]).map(x=>`<p>Rank ${optEsc(x.rank)}: ${Number(x.expected_swing)>=0?'+':''}${optEsc(x.expected_swing)} xPts vs fixed published squad · ${optEsc(x.observed_recent_transfers)} observed moves${x.recent_buys?.length?' · Bought '+optEsc(x.recent_buys.join(', ')):''}${x.recent_sells?.length?' · Sold '+optEsc(x.recent_sells.join(', ')):''}</p>`).join('')}` : ''}${lastStrategy.recommendation?.hits ? `<p>${lastStrategy.recommendation.manual_constraints?'User-forced constraints; ':''}${lastStrategy.recommendation.net_vs_no_hit==null?'Net advantage versus no-hit unavailable':optEsc(lastStrategy.recommendation.net_vs_no_hit)+' net xPts vs best found zero-hit route'}</p>` : ''}${lastStrategy.recommendation?.chips ? `<p>${lastStrategy.recommendation.net_vs_no_chip==null?'No comparable chip-free route':optEsc(lastStrategy.recommendation.net_vs_no_chip)+' net xPts vs best found chip-free route'}</p>` : ''}${(lastStrategy.incoming||[]).length ? `<p>${(lastStrategy.incoming||[]).map(x=>optEsc(x.name)+' '+optEsc(x.ownership_percent)+'% '+(lastStrategy.mode==='Aggressive'?(x.differential?'differential':'overall owned'):'sample owned')).join(' · ')}</p>` : ''}</section>` : '';
     const planSummary = selectedPlan
-      ? `<div class="tp-solver-result-card"><div class="tp-solver-result-head"><div><small>Last completed solution · ${optEsc(selectedPlan.weeks?.length || t.data?.horizon || '—')} GW</small><h4>${optEsc(selectedPlan.label || 'Recommended route')}</h4></div><div class="tp-solver-score"><strong>${selectedPlan.horizon_score != null && Number.isFinite(+selectedPlan.horizon_score) ? (+selectedPlan.horizon_score).toFixed(1) : '—'}</strong><span>Net xPts</span></div></div><div class="tp-solver-result-meta"><span>${optEsc(selectedPlan.total_transfers ?? '—')} transfers</span><span>${optEsc(selectedPlan.hits ?? '—')} hits</span><span>${selectedPlan.bank_final == null ? '—' : money(selectedPlan.bank_final)} bank</span></div><button type="button" class="btn tp-solver-preview" onclick="tpOptPreviewRecommended()" ${busy ? 'disabled' : ''}>Preview on pitch</button></div>`
+      ? `<div class="tp-solver-result-card"><div class="tp-solver-result-head"><div><small>Last completed solution${lastStrategy ? ' · '+optEsc(lastStrategy.mode) : ' · Legacy'} · ${optEsc(selectedPlan.weeks?.length || t.data?.horizon || '—')} GW</small><h4>${optEsc(selectedPlan.label || 'Recommended route')}</h4></div><div class="tp-solver-score"><strong>${selectedPlan.horizon_score != null && Number.isFinite(+selectedPlan.horizon_score) ? (+selectedPlan.horizon_score).toFixed(1) : '—'}</strong><span>Net xPts</span></div></div><div class="tp-solver-result-meta"><span>${optEsc(selectedPlan.total_transfers ?? '—')} transfers</span><span>${optEsc(selectedPlan.hits ?? '—')} hits</span><span>${selectedPlan.bank_final == null ? '—' : money(selectedPlan.bank_final)} bank</span></div><button type="button" class="btn tp-solver-preview" onclick="tpOptPreviewRecommended()" ${busy ? 'disabled' : ''}>Preview on pitch</button></div>`
       : '<div class="tp-solver-result-empty"><strong>Recommendations</strong><p>Run the solver to compare legal transfer paths with holding your squad.</p></div>';
-    const legacySettings = '<div class="tp-solver-grid tp-solver-legacy-grid">'
-      + `<label class="tp-field"><span>Transfer depth</span><select class="input" onchange="state.tpSolverCfg.transfer_depth=+this.value;state.tpSolverCfg.horizon=Math.max(+this.value,+(state.tpSolverCfg.horizon||10));renderPlanner()">${[3, 5, 6, 8, 10].map(d => `<option value="${d}" ${+cfg.transfer_depth === d ? 'selected' : ''}>${d} Gameweeks</option>`).join('')}</select></label>`
-      + `<label class="tp-field"><span>Hit Value</span><select class="input" onchange="state.tpSolverCfg.hit_value=+this.value">${[[3, '-3 (Aggressive)'], [4, '-4 (Official)'], [5, '-5 (Cautious)'], [6, '-6 (Strict)'], [8, '-8 (Avoid hits)']].map(([v, l]) => `<option value="${v}" ${+cfg.hit_value === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`
-      + `<label class="tp-field"><span>Risk</span><select class="input" onchange="state.tpSolverCfg.rank_mode=this.value">${[['protect', 'Safe'], ['balanced', 'Neutral'], ['chase', 'Aggressive']].map(([k, l]) => `<option value="${k}" ${cfg.rank_mode === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`
-      + `<label class="tp-field"><span>Max Hits</span><select class="input" onchange="state.tpSolverCfg.max_hits=+this.value">${[[0, '0 Hits'], [1, '1 Hit (-4)'], [2, '2 Hits (-8)'], [3, '3 Hits (-12)']].map(([k, l]) => `<option value="${k}" ${+cfg.max_hits === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`
-      + `<label class="tp-field"><span>FT${isFtEstimated() ? ' <em class="tp-ft-tag is-est">estimated</em>' : (isManualFtOverride() ? ' <em class="tp-ft-tag is-manual">manual</em>' : '')}</span><select class="input" ${busy ? 'disabled' : ''} onchange="tp90SetFT(this.value)">${[0, 1, 2, 3, 4, 5].map(n => `<option value="${n}" ${activeStartingFT() === n ? 'selected' : ''}>${n} FT</option>`).join('')}</select></label>`
-      + '</div>'
-      + (o.solverSettingsOpen ? `<div class="tp-solver-adv"><label class="tp-field"><span>Optimizer Engine</span><select class="input" onchange="state.tpSolverCfg.solver_mode=this.value;renderPlanner()"><option value="ev" ${cfg.solver_mode !== 'vortex' ? 'selected' : ''}>Stochastic EV (Plan 1–3)</option><option value="vortex" ${cfg.solver_mode === 'vortex' ? 'selected' : ''}>VORTEX Strict Roll Sensitivity</option></select></label><label class="tp-field"><span>Legacy Adjustments</span><select class="input" onchange="state.tpSolverCfg.use_calibration=(this.value==='1')"><option value="1" ${cfg.use_calibration === true ? 'selected' : ''}>Legacy inputs only</option><option value="0" ${cfg.use_calibration === false ? 'selected' : ''}>Published xPts</option></select></label><label class="tp-field"><span>Disruption Prob</span><select class="input" onchange="state.tpSolverCfg.disruption_prob=+this.value">${[[0.0, '0% Deterministic'], [0.08, '8% Low'], [0.15, '15% Standard'], [0.25, '25% High'], [0.35, '35% Volatile']].map(([v, l]) => `<option value="${v}" ${Math.abs((+(cfg.disruption_prob ?? 0.15)) - v) < 0.01 ? 'selected' : ''}>${l}</option>`).join('')}</select></label><label class="tp-field"><span>FT Value</span><select class="input" onchange="state.tpSolverCfg.ft_value=+this.value">${[[1.0, '1.0x Aggressive'], [1.4, '1.4x Active'], [1.75, '1.75x Balanced'], [2.2, '2.2x Patient'], [2.6, '2.6x Hold']].map(([v, l]) => `<option value="${v}" ${Math.abs((+(cfg.ft_value ?? 1.75)) - v) < 0.05 ? 'selected' : ''}>${l}</option>`).join('')}</select></label><label class="tp-field"><span>ITB Value (£1m)</span><select class="input" onchange="state.tpSolverCfg.bank_value=+this.value">${[[0.0, '0.00 (None)'], [0.10, '0.10 (Std)'], [0.20, '0.20 (Flex)'], [0.35, '0.35 (Dry Powder)']].map(([v, l]) => `<option value="${v}" ${Math.abs((+(cfg.bank_value ?? 0.10)) - v) < 0.01 ? 'selected' : ''}>${l}</option>`).join('')}</select></label><label class="tp-field"><span>Horizon</span><select class="input" onchange="state.tpSolverCfg.horizon=+this.value">${[6, 8, 10].map(h => `<option value="${h}" ${+cfg.horizon === h ? 'selected' : ''}>${h} GWs</option>`).join('')}</select></label><label class="tp-field"><span>Decay (γ)</span><select class="input" onchange="state.tpSolverCfg.gamma=+this.value">${[0.85, 0.90, 0.95, 1.00].map(g => `<option value="${g}" ${Math.abs(+cfg.gamma - g) < 0.01 ? 'selected' : ''}>${g.toFixed(2)}</option>`).join('')}</select></label><label class="tp-field"><span>Min xMins</span><select class="input" onchange="state.tpSolverCfg.min_xmins=+this.value">${[0, 30, 45, 55, 65, 75].map(m => `<option value="${m}" ${+cfg.min_xmins === m ? 'selected' : ''}>${m}m+</option>`).join('')}</select></label><label class="tp-field"><span>Max Bench Value</span><select class="input" aria-label="Max bench value" onchange="state.tpSolverCfg.max_bench_value=+this.value">${[[0, 'No cap'], [165, '≤ £16.5m'], [175, '≤ £17.5m'], [185, '≤ £18.5m'], [200, '≤ £20.0m'], [220, '≤ £22.0m']].map(([v, l]) => `<option value="${v}" ${Math.round(+(cfg.max_bench_value || 0)) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>` : '')
-      ;
+    const legacySettings = `<div class="tp-solver-adv"><label class="tp-field"><span>Max bench value (optional squad constraint)</span><select class="input" aria-label="Max bench value" onchange="state.tpSolverCfg.max_bench_value=+this.value">${[[0,'No cap'],[165,'≤ £16.5m'],[175,'≤ £17.5m'],[185,'≤ £18.5m'],[200,'≤ £20.0m'],[220,'≤ £22.0m']].map(([v,l])=>`<option value="${v}" ${Math.round(+(cfg.max_bench_value||0))===v?'selected':''}>${l}</option>`).join('')}</select></label></div>`;
     return `<div class="tp-card tp-panel-full tp-solver-workspace"><div class="tp-solver-pane">`
       + `<div class="tp-solver-clean-heading"><div><h3>Transfer solver</h3></div><span class="tp-solver-engine-status">${busy ? 'Solving' : (t.data?._workspaceOnly || t._bbInstantPreview) ? 'Squad preview' : 'Squad loaded'}</span></div>`
       + `<div class="tp-solver-controls" aria-label="Solver controls">`
       + `<div class="tp-solver-control-row tp-solver-primary-row"><label class="tp-field tp-solver-mode"><span>Plan mode</span><select class="input" aria-label="Plan mode" aria-describedby="vxSolverModeNote" onchange="tpSetSolverPlanMode(this.value)" ${busy ? 'disabled' : ''}>${modes.map(mode => `<option value="${mode}" ${mode===chosenMode?'selected':''}>${mode}</option>`).join('')}</select></label><label class="tp-field tp-solver-horizon"><span class="tp-solver-range-label">Planning horizon <output id="vxSolverHorizonValue">${shownHorizon} GW</output></span><input type="range" min="1" max="${limit}" step="1" value="${shownHorizon}" aria-label="Planning horizon in gameweeks" oninput="tpSetSolverHorizon(this.value)" ${busy ? 'disabled' : ''}></label></div>`
-      + `<p id="vxSolverModeNote" class="tp-solver-mode-note">Mode selection is a preview; your existing solver policy remains active.</p>`
+      + `<p id="vxSolverModeNote" class="tp-solver-mode-note">${optEsc(modeNotes[chosenMode])}</p>`
+      + leagueControl
       + `<div class="tp-solver-control-row tp-solver-secondary-row"><button type="button" class="tp-solver-constraint-toggle" aria-expanded="${constraintsOpen}" onclick="tpToggleSolverConstraints()" ${busy ? 'disabled' : ''}><span>Player constraints</span><strong>${totalConstraints || 'None'} <span aria-hidden="true">⌄</span></strong></button>`
-      + `<label class="tp-field"><span>Chip strategy</span><select class="input" aria-label="Chip strategy" onchange="const val=this.value;if(val==='none'){state.tpOpt.autoChips=false;tpOptClearChips()}else if(val==='auto'){state.tpOpt.autoChips=true;state.tpOpt.chipPlan={};saveChipPlan();renderPlanner()}else{state.tpOpt.autoChips=false;const [c,g]=val.split(':');tpOptSetChip(c,g)}"><option value="none" ${chipSelVal === 'none' ? 'selected' : ''}>No Chip</option><option value="auto" ${chipSelVal === 'auto' ? 'selected' : ''}>Compare chip schedules</option>${(() => {
+      + `<label class="tp-field"><span>Chip strategy</span><select class="input" aria-label="Chip strategy" onchange="state.tpOpt.solverChipExplicit=true;const val=this.value;if(val==='none'){state.tpOpt.autoChips=false;tpOptClearChips()}else if(val==='auto'){state.tpOpt.autoChips=true;state.tpOpt.chipPlan={};saveChipPlan();renderPlanner()}else{state.tpOpt.autoChips=false;const [c,g]=val.split(':');tpOptSetChip(c,g)}"><option value="none" ${chipSelVal === 'none' ? 'selected' : ''}>No Chip</option><option value="auto" ${chipSelVal === 'auto' ? 'selected' : ''}>Compare chip schedules</option>${(() => {
           const h1W = gws.slice(0, 10).filter(w => getHalfForGw(w.gw) === 1);
           const h2W = gws.slice(0, 10).filter(w => getHalfForGw(w.gw) === 2);
           const dl19 = getGw19DeadlineLabel();
@@ -3359,10 +3409,11 @@
         })()}</select></label>`
       + `<div class="tp-solver-transfers-status"><span>Already transferred</span><strong>${optEsc(pendingLabel)}</strong></div></div></div>`
       + (constraintsOpen ? `<div class="tp-solver-constraints"><div class="tp-subtabs-inline tp-solver-tabs">${solverTabsArr.map(([k,l])=>`<button type="button" class="${sub===k?'active':''}" onclick="state.tpOpt.solverTab='${k}';renderPlanner()">${l}</button>`).join('')}</div><div class="tp-pane-scroll">${constraintBody}</div></div>` : '')
-      + `<div class="tp-solver-run-row"><button type="button" class="tp90Optimize tp-run-btn tp-solver-primary-action" onclick="tpRunCustomSolver()" ${busy ? 'disabled' : ''}>${busy ? 'SOLVING…' : 'RUN SOLVER'}</button><button type="button" class="tp-solver-legacy-toggle" aria-expanded="${!!o.solverSettingsOpen}" onclick="state.tpOpt.solverSettingsOpen=!state.tpOpt.solverSettingsOpen;renderPlanner()" ${busy?'disabled':''}>${o.solverSettingsOpen ? 'Hide' : 'Show'} existing settings</button></div>`
+      + `<div class="tp-solver-run-row"><button type="button" class="tp90Optimize tp-run-btn tp-solver-primary-action" onclick="tpRunCustomSolver()" ${busy ? 'disabled' : ''}>${busy ? 'SOLVING…' : 'RUN SOLVER'}</button><button type="button" class="tp-solver-legacy-toggle" aria-expanded="${!!o.solverSettingsOpen}" onclick="state.tpOpt.solverSettingsOpen=!state.tpOpt.solverSettingsOpen;renderPlanner()" ${busy?'disabled':''}>${o.solverSettingsOpen ? 'Hide' : 'Show'} squad constraint</button></div>`
       + (o.solverSettingsOpen ? `<div class="tp-solver-legacy">${legacySettings}</div>` : '')
       + (busy ? tpOptimizationPanel() : '')
       + planSummary
+      + strategyInfo
       + compareHtml
       + `</div></div>`;
   }

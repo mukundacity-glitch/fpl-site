@@ -449,3 +449,14 @@ main.shell > .vx-provider-history-notice {
 @media (prefers-reduced-motion: reduce) {
   #planner .tp-solver-focused .tp-solver-workspace * { transition-duration: 0s; }
 }
+
+/* Phase 3: Solver-only strategy evidence and mini-league selection. */
+#planner .tp-solver-focused .tp-solver-league { min-width:0; display:grid; gap:5px; }
+#planner .tp-solver-focused .tp-solver-league select { min-width:0; width:100%; min-height:44px; }
+#planner .tp-solver-focused .tp-solver-mode-result {
+  display:grid; gap:7px; min-width:0; padding:12px;
+  border:1px solid var(--ds-border, #35536A); border-radius:10px;
+  font-size:13px; line-height:1.5; overflow-wrap:anywhere;
+}
+#planner .tp-solver-focused .tp-solver-mode-result p { margin:0; font-size:13px; line-height:1.5; }
+#planner .tp-solver-focused .tp-solver-mode-result small { color:var(--ds-text-muted,var(--muted,#A7BACB)); }
