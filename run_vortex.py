@@ -264,12 +264,227 @@ def _serve_crest(environ, start_response, code: int):
     return [b"" if environ.get("REQUEST_METHOD") == "HEAD" else body]
 
 
+_PREVIEW_WORKSPACE_JS = r'''
+/* VORTEX preview: official workspace and forecast computation have separate lifecycles. */
+(function(){
+'use strict';
+const pendingText='Official squad ready · player forecasts awaiting a verified MY-FPL-DATA edition.';
+const isNumber=v=>typeof v==='number'&&Number.isFinite(v);
+let planFlight=null, optFlight=null, syncFlight=null;
+function currentPlanningGW(){
+  const n=Number(state.catalog?.events?.find(e=>e.is_next)?.id||state.teamMatrix?.gw||state.teamStateGW);
+  if(Number.isInteger(n)&&n>=1&&n<=38)return n;
+  const g=Number(state.gw);
+  return Number.isInteger(g)&&g>=1&&g<38?g+1:null;
+}
+function rosterReady(){
+  return Array.isArray(state.squad)&&state.squad.length===15&&new Set(state.squad.map(p=>+p.id)).size===15;
+}
+function forecastsReady(){
+  const gw=currentPlanningGW(),h=gw?Math.min(10,39-gw):10;
+  return rosterReady()&&state.squad.every(p=>p.forecast_coverage==='complete'&&isNumber(p.next_xpts)&&Array.isArray(p.weeks)&&p.weeks.length>=h&&p.weeks.slice(0,h).every(w=>isNumber(w.xpts)&&isNumber(w.xmins)));
+}
+function officialWorkspace(horizon=11){
+  if(!rosterReady())throw Error('Load your official 15-player squad on Home.');
+  const gw=currentPlanningGW();
+  if(!gw)throw Error('Next gameweek is not yet available.');
+  horizon=Math.min(horizon,39-gw);
+  const teamList=state.catalog?.teams||[], teams=new Map(teamList.map(t=>[+t.id,t]));
+  const matrix=new Map((state.teamMatrix?.teams||[]).map(t=>[+t.id,t.weeks||[]]));
+  const owned=new Map(state.squad.map(p=>[+p.id,p]));
+  const catalog=Array.isArray(state.catalog?.players)?state.catalog.players:[];
+  const srcBy=new Map(catalog.map(p=>[+p.id,p]));
+  const all=new Set([...srcBy.keys(),...owned.keys()]);
+  function row(id){
+    const raw=srcBy.get(id)||{}, saved=owned.get(id)||{}, p={...raw,...saved};
+    const tid=+p.team_id,t=teams.get(tid), short=p.team_short||t?.short_name||raw.team||p.team;
+    const weeks=Array.from({length:horizon},(_,i)=>{
+      const g=gw+i, f=matrix.get(tid)?.find(w=>+w.gw===g);
+      return {gw:g,wi:i,xpts:null,xmins:null,coverage:'pending',fixtures:Array.isArray(f?.fixtures)?f.fixtures:[]};
+    });
+    return {...p,id,team_id:tid,team:t?.name||p.team,team_short:short,
+      selected_by_percent:p.selected_by_percent??p.ownership??null,
+      price_tenths: Number.isInteger(+raw.price_tenths)&&+raw.price_tenths>0?+raw.price_tenths:+p.price_tenths,
+      next_xpts:null,horizon_xpts:null,xmins:null,xmins_confidence:'pending',
+      forecast_coverage:'pending',forecast_at:null,source_ref:null,weeks};
+  }
+  const candidates=[...all].map(row);
+  const by=new Map(candidates.map(p=>[+p.id,p]));
+  const squad=state.squad.map(p=>by.get(+p.id));
+  const L=currentLineup(), ids=a=>(a||[]).map(p=>+((typeof p==='object')?p.id:p));
+  const star=ids(L.starters),bench=ids(L.bench);
+  if(star.length!==11||bench.length!==4||new Set([...star,...bench]).size!==15||
+     ![...star,...bench].every(id=>owned.has(id))||!tpLegalXi(star,squad)||!mpLegal(squad))
+    throw Error('The Home lineup is incomplete. Set a legal XI and bench before opening the workspace.');
+  const cap=+capId(),vice=+viceId();
+  const captain=star.includes(cap)?cap:null, viceCaptain=star.includes(vice)&&vice!==captain?vice:null;
+  if(captain==null||viceCaptain==null)throw Error('Choose your captain and vice-captain on Home.');
+  let ft=Number(plannerWallet().ft);
+  if(!Number.isInteger(ft)||ft<0||ft>5)ft=0;
+  const bank=Number(state.bank);
+  if(!Number.isInteger(bank)||bank<0)throw Error('The squad bank is missing or invalid. Sync Home.');
+  const weeks=Array.from({length:horizon},(_,i)=>({gw:gw+i,wi:i,all_players:squad,
+      starters:star.map(id=>by.get(id)),bench:bench.map(id=>by.get(id)),
+      captain_id:captain,vice_id:viceCaptain,bank,ft_before:Math.min(5,ft+i),
+      ft_after:Math.min(5,ft+i+1),score:null,score_net:null,base_xi:null,
+      bench_points:null,autosub_ev:null,hits:0,transfers:[],active_chip:''}));
+  return {_workspaceOnly:true,gw,horizon,candidates,paths:[{id:'baseline',label:'Official squad · unscored',style:'baseline',
+      objective:'Manual workspace only; no forecast or transfer recommendation.',horizon_score:null,gross_score:null,
+      total_transfers:0,hits:0,bank_final:bank,weeks}],
+      model:{source:{status:state.catalog?.api_status==='live'?'Official roster · forecasts pending':'Saved official roster · forecasts pending',
+        fdr_source:state.teamMatrix?.source||'Official fixtures',advanced_count:0,
+        shared_matrix:state.teamMatrix||null}},forecast_pending:true};
+}
+function shortError(e){
+  const m=String(e?.message||e||'');
+  if(/roster|ROSTER_CHANGED|captured edition/i.test(m))return 'The current roster is not yet present in the verified forecast edition.';
+  if(/502|503|504|timeout|timed out|busy|connection/i.test(m))return 'Forecast service is busy or unavailable. Retry when ready.';
+  return 'Verified forecasts are unavailable. Your squad and drafts are unchanged.';
+}
+function banner(){
+  if(!MP.data?._workspaceOnly)return;
+  const r=document.getElementById('manualplan'), shell=r?.querySelector('.mp-shell')||r;
+  if(!shell)return;
+  let n=shell.querySelector('.vx-plan-workspace-status');
+  if(!n){n=document.createElement('p');n.className='vx-plan-workspace-status mp-source';n.setAttribute('role','status');shell.prepend(n);}
+  n.textContent=(MP.workspaceChecking?'Checking verified forecasts… ':pendingText+' ')+(MP.workspaceMessage||'');
+}
+function installPlan(data){
+  const key=mpKey(),same=MP.key===key&&MP.data?.gw===data.gw&&MP.draft;
+  const prev={data:MP.data,draft:MP.draft,weeks:MP.weeks,key:MP.key,loadedGw:MP.loadedGw};
+  MP.key=key;MP.loadedGw=state.gw;MP.data=data;
+  try{
+    const d=same?MP.draft:mpRestoreDraft(storageJson(key,null));
+    MP.weeks=mpRecalc(d);
+    MP.draft=d;
+    if(!same){MP.undo=[];MP.redo=[];MP.out=0;MP.subId=0;}
+    MP.wi=Math.max(0,Math.min(MP.wi||0,MP.weeks.length-1));
+    MP.error='';
+  }catch(e){
+    if(prev.data&&prev.weeks?.length){Object.assign(MP,prev);throw e;}
+    // Never overwrite the saved draft on a failed replay; open a clean view.
+    MP.draft=mpEmpty();MP.weeks=mpRecalc(MP.draft);
+    MP.error='Saved draft needs review. It has not been overwritten.';
+  }
+  renderManualPlan();banner();
+}
+async function verifyPlan(){
+  if(planFlight)return planFlight;
+  if(!MP.data||MP.key!==mpKey())return false;
+  const key=MP.key, gw=MP.data.gw, horizon=MP.data.horizon;
+  MP.workspaceChecking=true;MP.workspaceMessage='';banner();
+  const token=(async()=>{
+    try{
+      const sales=Object.fromEntries(state.squad.map(p=>[p.id,Math.max(1,Math.round(Number(p.selling_price_tenths??p.price_tenths)||0))]));
+      const purchases=Object.fromEntries(state.squad.filter(p=>Number.isInteger(+p.purchase_price_tenths)&&+p.purchase_price_tenths>0).map(p=>[p.id,+p.purchase_price_tenths]));
+      const d=await api('/api/planner-paths',{method:'POST',headers:{'content-type':'application/json'},
+        body:JSON.stringify({ids:state.squad.map(p=>+p.id),bank:Math.max(0,Math.round(Number(state.bank)||0)),
+          free_transfers:Math.max(0,Math.min(5,Math.round(Number(plannerWallet().ft??1)))),horizon,
+          baseline_only:true,sale_prices:sales,purchase_prices:purchases,
+          unverified_sell_ids:state.squad.filter(p=>p.sale_price_status==='unknown').map(p=>p.id),xmins_overrides:state.overrides}),
+        timeout:60000,retries:0});
+      if(mpKey()!==key||MP.key!==key||MP.data?.gw!==gw)return false;
+      const first=d?.paths?.[0]?.weeks?.[0];
+      if(!first||+d.gw!==gw||!Array.isArray(d.candidates)||!Array.isArray(first.all_players)||
+         first.all_players.length!==15||first.all_players.map(p=>+p.id).sort((a,b)=>a-b).join(',')!==state.squad.map(p=>+p.id).sort((a,b)=>a-b).join(',')||
+         !isNumber(first.score))throw Error('Verified baseline not available');
+      installPlan(d);
+      return true;
+    }catch(e){
+      if(MP.key===key){MP.workspaceMessage=shortError(e);if(!MP.data?._workspaceOnly)MP.error=MP.workspaceMessage;}
+      return false;
+    }finally{
+      if(MP.key===key){MP.workspaceChecking=false;renderManualPlan();banner();}
+    }
+  })();
+  planFlight=token;
+  try{return await token}finally{if(planFlight===token)planFlight=null;}
+}
+const origRenderPlan=renderManualPlan;
+renderManualPlan=function(){const ret=origRenderPlan.apply(this,arguments);banner();return ret;};
+const origLoadPlan=mpLoad;
+mpLoad=async function(force=false){
+  if(!rosterReady())return origLoadPlan.apply(this,arguments);
+  const key=mpKey();
+  try{
+    if(!MP.data||MP.key!==key||MP.loadedGw!==state.gw){
+      if(!state.catalog?.players?.length){
+        try{state.catalog=await api('/api/catalog',{timeout:12000,retries:0});}catch(e){}
+      }
+      if(mpKey()!==key)return;
+      installPlan(officialWorkspace());
+    }else renderManualPlan();
+  }catch(e){MP.error=String(e.message||e);MP.loading=false;renderManualPlan();return;}
+  // Do not make an expensive solve a prerequisite to opening a manual draft.
+  if(force||forecastsReady())void verifyPlan();
+};
+mpPlanRefresh=async function(){
+  if(MP.workspaceChecking)return;
+  if(typeof mpCloseActionMenu==='function')mpCloseActionMenu();
+  await mpLoad(false);
+  if(MP.data)await verifyPlan();
+};
+function verifiedPlanner(){
+  const t=state.teamPlanner, base=t?.data?.paths?.[0]?.weeks?.[0];
+  return !!(t&&!t._bbInstantPreview&&!t.data?._workspaceOnly&&!state.tpError&&base&&
+    isNumber(base.score)&&Array.isArray(base.all_players)&&base.all_players.length===15&&
+    base.all_players.map(p=>+p.id).sort((a,b)=>a-b).join(',')===state.squad.map(p=>+p.id).sort((a,b)=>a-b).join(','));
+}
+window.vxPreviewCheckOptimize=async function(){
+  if(optFlight)return optFlight;
+  const task=(async()=>{
+    state.tpError='';state._optEmptyResolved=false;
+    try{await tpLoad(true);}catch(e){state.tpError=shortError(e);}
+  })();
+  optFlight=task;renderPlanner();
+  try{await task;}finally{if(optFlight===task)optFlight=null;renderPlanner();}
+};
+window.vxPreviewSyncOfficial=async function(){
+  if(syncFlight)return syncFlight;
+  const mid=String(state.managerId||'');
+  if(!mid){showTab('pitch');return;}
+  const task=syncManager(true,mid);
+  syncFlight=task;renderPlanner();
+  try{await task;}finally{if(syncFlight===task)syncFlight=null;renderPlanner();}
+};
+window.vxPreviewRenderOptimize=function(root,host){
+  if(!root?.classList.contains('active')||!rosterReady()||verifiedPlanner())return false;
+  // A verified squad may proceed to the existing planner. For pending
+  // projections do not let its old heuristic instant preview invent scores.
+  if(forecastsReady()&&!state.tpError&&!optFlight)return false;
+  const gw=currentPlanningGW(),L=currentLineup(), star=(L.starters||[]), bench=(L.bench||[]);
+  const ft=Number(plannerWallet().ft),bank=Number(state.bank);
+  const table=(label,players)=>'<section class="card"><h3>'+label+'</h3><table style="width:100%;border-spacing:0"><thead><tr><th style="text-align:left">Player</th><th>Price</th><th>xPts</th></tr></thead><tbody>'+players.map(p=>{
+    const price=Number(p.price_tenths);return '<tr><td style="padding:5px 0"><b>'+esc(p.name)+'</b><small style="display:block">'+esc(p.team_short||p.team||'')+' · '+esc(p.position||'')+(+p.id===+capId()?' · C':+p.id===+viceId()?' · VC':'')+'</small></td><td style="text-align:center">'+(Number.isFinite(price)?money(price):'—')+'</td><td style="text-align:center">—</td></tr>';
+  }).join('')+'</tbody></table></section>';
+  const tab=state.tpTab||'planner',busy=!!(optFlight||state.tpWorkspaceLoading||state.tpRun);
+  const tabs=[['planner','PLANNER'],['projections','PROJECTIONS'],['solver','SOLVER'],['edit','EDIT']];
+  const right=tab==='edit'?'Your official squad, bank and saved free transfers are shared with Home. Sync again or edit the lineup on Home.':
+    tab==='solver'?'The solver requires a fully verified canonical forecast. No new route, transfer, captain or chip recommendation can be calculated from the incomplete edition.':
+    tab==='projections'?'Player xPts and expected minutes are unavailable until the verified forecast matches the official roster.':
+    'Your current squad and manual Plan are ready. The forecast engine has not produced a new recommendation.';
+  host.innerHTML='<div class="tpShell tp90 tp-pro-shell"><div class="tp-state-banner" role="status"><span>'+esc(pendingText)+'</span></div><div class="tp-pro-grid"><section class="tp-left-pane"><div class="tp-left-topbox"><div class="tp-metrics-bar"><div class="tp-kpis"><div class="tp-kpi"><span>GW</span><b>'+esc(gw||'—')+'</b></div><div class="tp-kpi"><span>GW PTS</span><b>—</b></div><div class="tp-kpi"><span>ITB</span><b>'+(Number.isFinite(bank)?money(bank):'—')+'</b></div><div class="tp-kpi"><span>FT</span><b>'+(Number.isInteger(ft)?ft:'—')+'</b></div></div></div></div>'+table('Starting XI',star)+table('Bench',bench)+'</section><section class="tp-right-pane"><div class="tp-right-topbar"><nav class="tp-main-tabs" role="tablist" aria-label="Optimize panels">'+tabs.map(([k,l])=>'<button type="button" role="tab" aria-selected="'+(tab===k)+'" class="'+(tab===k?'active':'')+'" onclick="state.tpTab=\''+k+'\';renderPlanner()">'+l+'</button>').join('')+'</nav></div><div class="tp-right-body"><div class="tp-card"><h3>Forecast data status</h3><p>'+esc(right)+'</p><p role="status">'+esc(busy?'Checking verified forecast…':state.tpError?shortError(state.tpError):'Forecast validation pending.')+'</p><div class="row"><button class="btn primary" onclick="vxPreviewCheckOptimize()" '+(busy?'disabled':'')+'>Check forecasts</button><button class="btn" onclick="vxPreviewSyncOfficial()" '+(syncFlight?'disabled':'')+'>Sync official squad</button><button class="btn" onclick="showTab(\'manualplan\')">Open Plan</button><button class="btn" onclick="showTab(\'pitch\')">Edit on Home</button></div></div></div></section></div></div>';
+  return true;
+};
+window.vxPreviewOfficialWorkspace=officialWorkspace;
+window.vxPreviewForecastsReady=forecastsReady;
+})();
+'''
+
+
 def _inject_upgrade_layer(html_bytes: bytes) -> bytes:
     text = html_bytes.decode("utf-8", errors="replace")
     text = text.replace('<meta name="theme-color" content="#061426">', '<meta name="theme-color" content="#0B101D">')
     text = text.replace('<meta name="theme-color" content="#0B0F17">', '<meta name="theme-color" content="#0B101D">')
     if "</head>" in text and "/design-system.css" not in text:
         text = text.replace("</head>", _HEAD_INJECT + "</head>", 1)
+    # The official roster sync is lightweight even when a saved squad exists;
+    # existing enrichment still verifies the model asynchronously.
+    sync_anchor = "let rosterOnly=state.squad.length!==15;"
+    if text.count(sync_anchor) == 1:
+        text = text.replace(sync_anchor, "let rosterOnly=true;", 1)
+    if "</body>" in text and "VORTEX preview: official workspace" not in text:
+        text = text.replace("</body>", "<script>" + _PREVIEW_WORKSPACE_JS + "</script></body>", 1)
     return text.encode("utf-8")
 
 
@@ -434,27 +649,30 @@ def wrapped_app(environ, start_response):
 
 
 def _preview_lazy_asset(path, raw):
-    """Do not precompute hidden analytics in AI Studio's constrained preview."""
+    """Keep the official workspace available without hidden forecast jobs."""
     edits = {
-        "/enhancements.js": (
-            b"    scheduleBackgroundPrefetch();",
-            b"    /* Preview: load analytics only when their views are opened. */",
-        ),
-        "/optimize_tab.js": (
-            b"  async function optEnsureSquadAndStart() {",
-            b"  async function optEnsureSquadAndStart() {\n    if (!document.querySelector('#planner.active')) return;",
-        ),
+        "/enhancements.js": [
+            (b"    scheduleBackgroundPrefetch();",
+             b"    /* Preview: load analytics only when their views are opened. */"),
+        ],
+        "/optimize_tab.js": [
+            (b"  async function optEnsureSquadAndStart() {",
+             b"  async function optEnsureSquadAndStart() {\n    if (!document.querySelector('#planner.active')) return;"),
+            (b"    const host = ensureWorkspaceHost(root);",
+             b"    const host = ensureWorkspaceHost(root);\n    if (typeof window.vxPreviewRenderOptimize === 'function' && window.vxPreviewRenderOptimize(root, host)) return;"),
+        ],
+        "/fix-bb-optimize.js": [
+            (b"  window.vxBbEnsureInstantPlanner = function () {",
+             b"  window.vxBbEnsureInstantPlanner = function () {\n    if (typeof window.vxPreviewForecastsReady === 'function' && !window.vxPreviewForecastsReady()) return false;"),
+        ],
     }
-    change = edits.get(path)
-    if change is None:
-        return raw
-    before, after = change
-    if raw.count(before) != 1:
-        _preview_log("asset_guard_unmatched", route=path)
-        return raw
-    _preview_log("asset_guard_applied", route=path)
-    return raw.replace(before, after, 1)
-
+    for before, after in edits.get(path, ()):
+        if raw.count(before) != 1:
+            _preview_log("asset_guard_unmatched", route=path)
+            continue
+        raw = raw.replace(before, after, 1)
+        _preview_log("asset_guard_applied", route=path)
+    return raw
 
 def _preview_resources():
     """Best-effort runtime metrics: no request data, environment values or credentials."""

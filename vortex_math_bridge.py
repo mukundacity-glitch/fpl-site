@@ -64,6 +64,7 @@ _HEAD_SHA_CACHE = {'sha': None, 'checked_at': 0.0}
 _INPUTS_BY_SHA = {}
 _SCENARIOS_BY_SHA = {}
 _CANDIDATE_MEM_CACHE = None
+_CANDIDATE_FAILURE = None  # short-lived roster-mismatch diagnostic, never a forecast
 _TEAM_MEM_CACHE = None
 _TEAM_ROWS_MEM_CACHE = None
 RULED_OUT_STATUS = frozenset({'i', 's', 'u'})
@@ -770,7 +771,9 @@ def _retain_team(edition, *, reason):
 def _boot_sig(bootstrap, fixtures):
     clubs = tuple(sorted((t.get('id'), t.get('code')) for t in bootstrap.get('teams', ())))
     fxs = tuple((f.get('id'), f.get('event'), f.get('kickoff_time'), bool(f.get('started')), bool(f.get('finished'))) for f in fixtures)
-    return (clubs, len(bootstrap.get('elements', ())), fxs)
+    players = tuple(sorted((p.get('id'), p.get('code'), p.get('team'), p.get('element_type'))
+                           for p in bootstrap.get('elements', ())))
+    return (clubs, players, fxs)
 
 
 def _team_sig(bootstrap, fixtures):
@@ -798,6 +801,19 @@ def _team_edition_from_candidate(candidate):
         object.__setattr__(edition, 'stale_diagnostic', candidate.stale_diagnostic)
         return edition
     return None
+
+
+def _remember_edition_failure(errors, exc):
+    """Retain only the first diagnostic, never the failed edition's frame graph."""
+    # Each traceback can retain the complete decompressed forecast document.
+    # The caller only raises errors[0]; all subsequent attempts need no object.
+    code = exc.code if isinstance(exc, EditionUnavailable) else type(exc).__name__
+    print("[VORTEX DATA] edition_attempt_failed " + code, flush=True)
+    if not errors:
+        exc.__traceback__ = None
+        exc.__cause__ = None
+        exc.__context__ = None
+        errors.append(exc)
 
 
 def current_team_edition(bootstrap, fixtures, *, now=None, fetch=_get):
@@ -835,7 +851,7 @@ def current_team_edition(bootstrap, fixtures, *, now=None, fetch=_get):
                 _TEAM_MEM_CACHE = (data.get('source_ref'), _team_sig(bootstrap, fixtures), time.monotonic(), edition)
             return edition
         except (OSError, KeyError, ValueError, TypeError, OverflowError, ImportError, EditionUnavailable) as exc:
-            errors.append(exc)
+            _remember_edition_failure(errors, exc)
         cached = LAST_GOOD_TEAM_INPUTS or load_last_good('team')
         if cached is not None:
             try:
@@ -847,7 +863,7 @@ def current_team_edition(bootstrap, fixtures, *, now=None, fetch=_get):
                     _TEAM_MEM_CACHE = (cached.get('source_ref'), _team_sig(bootstrap, fixtures), time.monotonic(), retained)
                 return retained
             except (OSError, KeyError, ValueError, TypeError, OverflowError, ImportError, EditionUnavailable) as exc:
-                errors.append(exc)
+                _remember_edition_failure(errors, exc)
         if LAST_GOOD_TEAM is not None:
             return _retain_team(LAST_GOOD_TEAM, reason='A refresh failed. The last verified FPL Data team edition is retained with an explicit stale diagnostic.')
         for data in iter_prior_main_inputs(fetch, include_archive=False, skip=attempted):
@@ -862,7 +878,7 @@ def current_team_edition(bootstrap, fixtures, *, now=None, fetch=_get):
                     _TEAM_MEM_CACHE = (data.get('source_ref'), _team_sig(bootstrap, fixtures), time.monotonic(), retained)
                 return retained
             except (OSError, KeyError, ValueError, TypeError, OverflowError, ImportError, EditionUnavailable) as exc:
-                errors.append(exc)
+                _remember_edition_failure(errors, exc)
         if not errors:
             raise EditionUnavailable('Canonical team forecast unavailable')
         exc = errors[0]
@@ -1528,7 +1544,17 @@ def open_candidate(*, forecast, forecast_receipt, source_ref, bootstrap, fixture
 def _check_replay_identity(replay, bootstrap, fixtures, gameweek, source_ref):
     captured = replay['bootstrap']
     fields = ('code','team','element_type')
-    if _identity(bootstrap['elements'], fields) != _identity(captured['elements'], fields):
+    live_ids = _identity(bootstrap['elements'], fields)
+    captured_ids = _identity(captured['elements'], fields)
+    if live_ids != captured_ids:
+        added = live_ids.keys() - captured_ids.keys()
+        removed = captured_ids.keys() - live_ids.keys()
+        changed = {i for i in live_ids.keys() & captured_ids.keys() if live_ids[i] != captured_ids[i]}
+        print("[VORTEX DATA] roster_mismatch " + json.dumps({
+            "added": len(added), "removed": len(removed), "changed": len(changed),
+            "added_ids": sorted(added)[:8], "removed_ids": sorted(removed)[:8],
+            "changed_ids": sorted(changed)[:8],
+        }, separators=(",", ":")), flush=True)
         raise EditionUnavailable('Official player identities changed', code='ROSTER_CHANGED', source_ref=source_ref)
     if _identity(bootstrap['teams'], ('code',)) != _identity(captured['teams'], ('code',)):
         raise EditionUnavailable('Official club identities changed', code='ROSTER_CHANGED', source_ref=source_ref)
@@ -1560,7 +1586,8 @@ def _retain_candidate(edition, bootstrap, *, reason):
 def clear_published_cache():
     """Drop retained editions so the hosted refresh endpoint reloads FPL Data."""
     global LAST_GOOD_CANDIDATE, LAST_GOOD_TEAM, LAST_GOOD_CANDIDATE_INPUTS, LAST_GOOD_TEAM_INPUTS
-    global _CANDIDATE_MEM_CACHE, _TEAM_MEM_CACHE
+    global _CANDIDATE_MEM_CACHE, _TEAM_MEM_CACHE, _CANDIDATE_FAILURE
+    _CANDIDATE_FAILURE = None
     LAST_GOOD_CANDIDATE = None
     LAST_GOOD_TEAM = None
     LAST_GOOD_CANDIDATE_INPUTS = None
@@ -1575,9 +1602,14 @@ def clear_published_cache():
 
 def current_candidate(bootstrap, fixtures, *, now=None, fetch=_get):
     """Open the current FPL Data edition, retaining the last verified edition on a late refresh."""
-    global LAST_GOOD_CANDIDATE, LAST_GOOD_CANDIDATE_INPUTS, _CANDIDATE_MEM_CACHE
+    global LAST_GOOD_CANDIDATE, LAST_GOOD_CANDIDATE_INPUTS, _CANDIDATE_MEM_CACHE, _CANDIDATE_FAILURE
     with _CANDIDATE_LOCK:
         bsig = _boot_sig(bootstrap, fixtures) if (fetch is _get and now is None) else None
+        if bsig is not None and _CANDIDATE_FAILURE is not None:
+            failed_sig, failed_at, failed_ref = _CANDIDATE_FAILURE
+            if failed_sig == bsig and time.monotonic() - failed_at < _FAST_TTL_SECONDS:
+                raise EditionUnavailable('Current official roster differs from the verified forecast edition',
+                                         code='ROSTER_CHANGED', source_ref=failed_ref)
         if fetch is _get and now is None and _CANDIDATE_MEM_CACHE is not None:
             c_sha, c_sig, c_at, c_ed = _CANDIDATE_MEM_CACHE
             if c_sig == bsig and (time.monotonic() - c_at) < _FAST_TTL_SECONDS:
@@ -1601,7 +1633,7 @@ def current_candidate(bootstrap, fixtures, *, now=None, fetch=_get):
                 _CANDIDATE_MEM_CACHE = (inputs.get('source_ref'), bsig, time.monotonic(), edition)
             return edition
         except (OSError, KeyError, ValueError, TypeError, OverflowError, ImportError, EditionUnavailable) as exc:
-            errors.append(exc)
+            _remember_edition_failure(errors, exc)
         cached = LAST_GOOD_CANDIDATE_INPUTS or load_last_good('candidate')
         if cached is not None:
             try:
@@ -1614,9 +1646,10 @@ def current_candidate(bootstrap, fixtures, *, now=None, fetch=_get):
                     _CANDIDATE_MEM_CACHE = (cached.get('source_ref'), bsig, time.monotonic(), retained)
                 return retained
             except (OSError, KeyError, ValueError, TypeError, OverflowError, ImportError, EditionUnavailable) as exc:
-                errors.append(exc)
+                _remember_edition_failure(errors, exc)
         if LAST_GOOD_CANDIDATE is not None:
             return _retain_candidate(LAST_GOOD_CANDIDATE, bootstrap, reason='A refresh failed. The last verified FPL Data edition is retained with an explicit stale diagnostic.')
+        roster_rejections = 0
         for inputs in iter_prior_main_inputs(fetch, include_archive=True, skip=attempted):
             attempted.append(inputs.get('source_ref'))
             try:
@@ -1630,10 +1663,20 @@ def current_candidate(bootstrap, fixtures, *, now=None, fetch=_get):
                     _CANDIDATE_MEM_CACHE = (inputs.get('source_ref'), bsig, time.monotonic(), retained)
                 return retained
             except (OSError, KeyError, ValueError, TypeError, OverflowError, ImportError, EditionUnavailable) as exc:
-                errors.append(exc)
+                _remember_edition_failure(errors, exc)
+                if (isinstance(errors[0], EditionUnavailable) and errors[0].code == 'ROSTER_CHANGED'
+                        and isinstance(exc, EditionUnavailable) and exc.code == 'ROSTER_CHANGED'):
+                    roster_rejections += 1
+                    # Older publications with the same identity mismatch cannot
+                    # help the current roster. Retain strict validation and
+                    # avoid scanning the entire history on every page load.
+                    if roster_rejections >= 2:
+                        break
         if not errors:
             raise EditionUnavailable('FPL Data candidate unavailable')
         exc = errors[0]
         if isinstance(exc, EditionUnavailable):
+            if bsig is not None and exc.code == 'ROSTER_CHANGED':
+                _CANDIDATE_FAILURE = (bsig, time.monotonic(), exc.source_ref)
             raise exc
         raise EditionUnavailable('FPL Data candidate unavailable') from exc
