@@ -6,6 +6,7 @@ PWA upgrade layer from /ui_upgrade/ without modifying vortex_web.py or FDR code.
 from __future__ import annotations
 
 import gzip
+import hmac
 import os
 import secrets
 import socketserver
@@ -19,6 +20,9 @@ from wsgiref.simple_server import WSGIRequestHandler, WSGIServer, make_server
 # VORTEX_PREVIEW_PASSWORD (including short runtime placeholders), generate an
 # ephemeral in-memory secret used solely for loopback middleware authorization.
 _LOCAL_PREVIEW_AUTH = None
+_ON_RENDER = os.environ.get("RENDER","").lower() == "true" or os.environ.get("VORTEX_HOST") == "render"
+if _ON_RENDER and len(os.environ.get("VORTEX_PREVIEW_PASSWORD", "")) < 24:
+    raise RuntimeError("Configure the existing VORTEX_PREVIEW_PASSWORD in Render before serving the site.")
 if len(os.environ.get("VORTEX_PREVIEW_PASSWORD", "")) < 24:
     _ephemeral = secrets.token_urlsafe(32)
     os.environ["VORTEX_PREVIEW_PASSWORD"] = _ephemeral
@@ -37,6 +41,8 @@ for _mod_name in ("numpy", "pandas"):
     try:
         __import__(_mod_name)
     except ImportError:
+        if _ON_RENDER:
+            raise RuntimeError(f"Render runtime missing required numerical dependency: {_mod_name}")
         if _mod_name not in sys.modules:
             sys.modules[_mod_name] = types.ModuleType(_mod_name)
 
@@ -47,6 +53,7 @@ ASSETS_CHIPS_DIR = Path(__file__).resolve().parent / "assets" / "chips"
 LOGO_FILE = Path(__file__).resolve().parent / "public" / "assets" / "aistudio" / "logo_988005b6.png"
 
 _STATIC_FILES = {
+    "/premium-readability.css": (UI_DIR / "premium-readability.css", "text/css; charset=utf-8", "no-cache"),
     "/design-system.css": (UI_DIR / "design-system.css", "text/css; charset=utf-8", "no-cache"),
     "/home-redesign.css": (UI_DIR / "home-redesign.css", "text/css; charset=utf-8", "no-cache"),
     "/home-fix-1.css": (UI_DIR / "home-fix-1.css", "text/css; charset=utf-8", "no-cache"),
@@ -282,7 +289,7 @@ function rosterReady(){
 }
 function forecastsReady(){
   const gw=currentPlanningGW(),h=gw?Math.min(10,39-gw):10;
-  return rosterReady()&&state.squad.every(p=>p.forecast_coverage==='complete'&&isNumber(p.next_xpts)&&Array.isArray(p.weeks)&&p.weeks.length>=h&&p.weeks.slice(0,h).every(w=>isNumber(w.xpts)&&isNumber(w.xmins)));
+  return rosterReady()&&state.squad.every(p=>p.forecast_coverage==='complete'&&isNumber(p.next_xpts)&&Array.isArray(p.weeks)&&p.weeks.length>=h&&p.weeks.slice(0,h).every((w,i)=>+w.gw===gw+i&&isNumber(w.xpts)&&isNumber(w.xmins)));
 }
 function officialWorkspace(horizon=11){
   if(!rosterReady())throw Error('Load your official 15-player squad on Home.');
@@ -426,7 +433,8 @@ mpPlanRefresh=async function(){
 };
 function verifiedPlanner(){
   const t=state.teamPlanner, base=t?.data?.paths?.[0]?.weeks?.[0];
-  return !!(t&&!t._bbInstantPreview&&!t.data?._workspaceOnly&&!state.tpError&&base&&
+  return !!(t&&!t._bbInstantPreview&&!t.data?._workspaceOnly&&!state.tpError&&base&&+t.data.gw===currentPlanningGW()&&
+    t.draftKey===tpDraftKey()&&
     isNumber(base.score)&&Array.isArray(base.all_players)&&base.all_players.length===15&&
     base.all_players.map(p=>+p.id).sort((a,b)=>a-b).join(',')===state.squad.map(p=>+p.id).sort((a,b)=>a-b).join(','));
 }
@@ -449,9 +457,8 @@ window.vxPreviewSyncOfficial=async function(){
 };
 window.vxPreviewRenderOptimize=function(root,host){
   if(!root?.classList.contains('active')||!rosterReady()||verifiedPlanner())return false;
-  // A verified squad may proceed to the existing planner. For pending
-  // projections do not let its old heuristic instant preview invent scores.
-  if(forecastsReady()&&!state.tpError&&!optFlight)return false;
+  // The existing planner becomes available only after its verified baseline.
+  // Never expose a heuristic replacement for canonical forecasts.
   const gw=currentPlanningGW(),L=currentLineup(), star=(L.starters||[]), bench=(L.bench||[]);
   const ft=Number(plannerWallet().ft),bank=Number(state.bank);
   const table=(label,players)=>'<section class="card"><h3>'+label+'</h3><table style="width:100%;border-spacing:0"><thead><tr><th style="text-align:left">Player</th><th>Price</th><th>xPts</th></tr></thead><tbody>'+players.map(p=>{
@@ -466,6 +473,165 @@ window.vxPreviewRenderOptimize=function(root,host){
   host.innerHTML='<div class="tpShell tp90 tp-pro-shell"><div class="tp-state-banner" role="status"><span>'+esc(pendingText)+'</span></div><div class="tp-pro-grid"><section class="tp-left-pane"><div class="tp-left-topbox"><div class="tp-metrics-bar"><div class="tp-kpis"><div class="tp-kpi"><span>GW</span><b>'+esc(gw||'—')+'</b></div><div class="tp-kpi"><span>GW PTS</span><b>—</b></div><div class="tp-kpi"><span>ITB</span><b>'+(Number.isFinite(bank)?money(bank):'—')+'</b></div><div class="tp-kpi"><span>FT</span><b>'+(Number.isInteger(ft)?ft:'—')+'</b></div></div></div></div>'+table('Starting XI',star)+table('Bench',bench)+'</section><section class="tp-right-pane"><div class="tp-right-topbar"><nav class="tp-main-tabs" role="tablist" aria-label="Optimize panels">'+tabs.map(([k,l])=>'<button type="button" role="tab" aria-selected="'+(tab===k)+'" class="'+(tab===k?'active':'')+'" onclick="state.tpTab=\''+k+'\';renderPlanner()">'+l+'</button>').join('')+'</nav></div><div class="tp-right-body"><div class="tp-card"><h3>Forecast data status</h3><p>'+esc(right)+'</p><p role="status">'+esc(busy?'Checking verified forecast…':state.tpError?shortError(state.tpError):'Forecast validation pending.')+'</p><div class="row"><button class="btn primary" onclick="vxPreviewCheckOptimize()" '+(busy?'disabled':'')+'>Check forecasts</button><button class="btn" onclick="vxPreviewSyncOfficial()" '+(syncFlight?'disabled':'')+'>Sync official squad</button><button class="btn" onclick="showTab(\'manualplan\')">Open Plan</button><button class="btn" onclick="showTab(\'pitch\')">Edit on Home</button></div></div></div></section></div></div>';
   return true;
 };
+/* Official fixtures are independent from forecast publication. Never label an
+   unverified fixture feed as a blank or derive forecast numbers from it. */
+const officialWeeks=new Map(),fixtureBackoff=new Map();
+let fixtureFlight=null, statusFlight=null, statusMemo=null,statusAt=0,enrichFlight=null,recoveryFlight=null;
+const oldFxTeam=mpFxTeam,oldMarketWeek=mpMarketWeek,oldFxEnsure=mpFxEnsure,oldCardForecasts=mpCardForecasts;
+function officialWeekFor(id,g){
+  const rec=officialWeeks.get(+g);
+  if(!rec||Date.now()-rec.loadedAt>900000||!rec.teamIds.has(+id))return null;
+  return {gw:+g,fixtures:rec.byTeam.get(+id)||[],source:'Official FPL'};
+}
+mpFxTeam=function(id,gws){
+  const base=oldFxTeam.apply(this,arguments);
+  if(!MP.data?._workspaceOnly)return base;
+  return {weeks:gws.map(g=>officialWeekFor(id,g))};
+};
+mpMarketWeek=function(p,g){
+  if(!MP.data?._workspaceOnly)return oldMarketWeek.apply(this,arguments);
+  return officialWeekFor(p.team_id,g);
+};
+mpCardForecasts=function(p,w){
+  const result=oldCardForecasts.apply(this,arguments);
+  if(!MP.data?._workspaceOnly)return result;
+  return result.replace(/title="GW(\d+) · Blank"/g,(match,g)=>officialWeekFor(p.team_id,+g)?match:'title="GW'+g+' · Fixtures pending"');
+};
+function redrawOfficialFixtures(){
+  if(!document.querySelector('#manualplan.active')||!MP.data?._workspaceOnly)return;
+  mpRefreshPitchForecasts();mpDrawMarket();
+}
+function parseOfficialWeek(d,g){
+  if(d?.source!=='Official FPL'||d.gameweek!==g||d.stale!==false||
+     !Array.isArray(d.fixtures)||!Array.isArray(d.teams))throw Error('Invalid official fixture feed');
+  const catalog=state.catalog?.teams;
+  if(!Array.isArray(catalog)||catalog.length!==20)throw Error('Official team catalogue pending');
+  const positive=n=>Number.isInteger(n)&&n>0;
+  const teamIds=new Set(catalog.map(t=>t.id)),teams=new Map(),byTeam=new Map(),seen=new Set();
+  if(teamIds.size!==20||!catalog.every(t=>positive(t.id)))throw Error('Invalid official team catalogue');
+  for(const t of d.teams){
+    if(!positive(t.id)||!teamIds.has(t.id)||teams.has(t.id)||typeof t.short_name!=='string'||!t.short_name.trim())throw Error('Invalid fixture team');
+    teams.set(t.id,t.short_name);
+  }
+  function add(id,opp,home,f){
+    const opp_short=teams.get(opp);
+    if(!opp_short)throw Error('Missing opponent identity');
+    if(!byTeam.has(id))byTeam.set(id,[]);
+    byTeam.get(id).push({id:f.id,opp_id:opp,opp_short,home,kickoff_time:f.kickoff_time,fdr:null,xg:null,cs_pct:null});
+  }
+  for(const f of d.fixtures){
+    if(f.event!==g||!positive(f.id)||seen.has(f.id)||!teams.has(f.team_h)||!teams.has(f.team_a)||f.team_h===f.team_a)throw Error('Invalid fixture identity');
+    seen.add(f.id);add(f.team_h,f.team_a,true,f);add(f.team_a,f.team_h,false,f);
+  }
+  return {teamIds,byTeam,loadedAt:Date.now()};
+}
+async function loadOfficialWeeks(){
+  if(fixtureFlight)return fixtureFlight;
+  if(!document.querySelector('#manualplan.active')||!MP.data?._workspaceOnly)return;
+  const start=Number(MP.weeks[MP.wi]?.gw||MP.data.gw),now=Date.now();
+  if(!Number.isInteger(start)||start<1||start>38)return;
+  const wanted=Array.from({length:Math.min(5,39-start)},(_,i)=>start+i).filter(g=>now-(officialWeeks.get(g)?.loadedAt||0)>300000&&now>=(fixtureBackoff.get(g)||0));
+  if(!wanted.length)return;
+  const task=(async()=>{
+    for(const g of wanted){
+      if(!document.querySelector('#manualplan.active')||!MP.data?._workspaceOnly)break;
+      try{
+        const d=await api('/api/home-fixtures?gw='+g,{timeout:12000,retries:0});
+        officialWeeks.set(g,parseOfficialWeek(d,g));fixtureBackoff.delete(g);
+        if(g===wanted[0])redrawOfficialFixtures();
+      }catch(e){fixtureBackoff.set(g,Date.now()+60000);}
+    }
+  })();
+  fixtureFlight=task;
+  try{await task}finally{
+    if(fixtureFlight===task)fixtureFlight=null;
+    redrawOfficialFixtures();
+    if(MP.data?._workspaceOnly&&document.querySelector('#manualplan.active')&&Number(MP.weeks[MP.wi]?.gw||MP.data.gw)!==start)void loadOfficialWeeks();
+  }
+}
+mpFxEnsure=async function(){if(MP.data?._workspaceOnly)return loadOfficialWeeks();return oldFxEnsure.apply(this,arguments);};
+async function publicationStatus(){
+  if(statusFlight)return statusFlight;
+  if(statusMemo&&Date.now()-statusAt<120000)return statusMemo;
+  const task=(async()=>{
+    try{
+      const d=await api('/api/preview-forecast-status',{timeout:15000,retries:0});
+      if(d&&['pending','eligible'].includes(d.status)&&typeof d.code==='string')return d;
+    }catch(e){}
+    return {status:'pending',code:'SOURCE_UNAVAILABLE'};
+  })();
+  statusFlight=task;
+  try{statusMemo=await task;statusAt=Date.now();return statusMemo;}
+  finally{if(statusFlight===task)statusFlight=null;}
+}
+function eligible(s){
+  return s?.status==='eligible'&&s.gameweek===currentPlanningGW()&&
+    s.official_players===s.published_players&&Number.isInteger(s.official_players)&&s.official_players>0&&
+    typeof s.edition==='string'&&/^[0-9a-f]{64}$/.test(s.edition);
+}
+function publicationMessage(s){
+  if(s?.code==='ROSTER_CHANGED')return 'Forecast publication is updating its official player roster ('+s.published_players+'/'+s.official_players+'). Automatic retry is enabled.';
+  if(s?.code==='GAMEWEEK_CHANGED'||s?.code==='STALE_EDITION')return 'Awaiting the current gameweek forecast publication. Automatic retry is enabled.';
+  return 'Forecast source not ready. Your squad and manual plan remain available; automatic retry is enabled.';
+}
+const actualEnrich=enrichOfficialRoster,actualVerifyPlan=verifyPlan,actualOptimize=window.vxPreviewCheckOptimize;
+enrichOfficialRoster=async function(mid,ticket){
+  const status=await publicationStatus();
+  if(!eligible(status)||ticket!==managerSyncSeq||String(state.managerId)!==String(mid)||state.source!=='manager'||!rosterReady())return;
+  if(enrichFlight)return enrichFlight;
+  const task=actualEnrich(mid,ticket);enrichFlight=task;
+  try{return await task;}finally{if(enrichFlight===task)enrichFlight=null;}
+};
+verifyPlan=async function(){
+  if(!MP.data||MP.key!==mpKey())return false;
+  const key=MP.key,gw=MP.data.gw,status=await publicationStatus();
+  if(MP.key!==key||MP.data?.gw!==gw||mpKey()!==key)return false;
+  if(!eligible(status)){MP.workspaceMessage=publicationMessage(status);banner();return false;}
+  return actualVerifyPlan.apply(this,arguments);
+};
+window.vxPreviewCheckOptimize=async function(){
+  const mid=String(state.managerId||''),gw=currentPlanningGW(),status=await publicationStatus();
+  if(mid!==String(state.managerId||'')||gw!==currentPlanningGW())return;
+  if(!eligible(status)){
+    state.tpError=publicationMessage(status);renderPlanner();return;
+  }
+  return actualOptimize.apply(this,arguments);
+};
+// Only a visible workspace retries a compatible edition, and all retries are
+// bounded. The existing backend remains responsible for strict verification.
+const attempts=new Map();
+async function recoveryTick(){
+  if(recoveryFlight||document.visibilityState==='hidden'||!rosterReady()||managerSyncPending||
+     syncFlight||planFlight||optFlight||enrichFlight||state.tpRun||state.tpWorkspaceLoading||MP.workspaceChecking)return;
+  const scope=document.querySelector('#manualplan.active')&&MP.data?._workspaceOnly?'plan':
+    document.querySelector('#planner.active')&&!verifiedPlanner()?'optimize':
+    document.querySelector('#pitch.active')&&state.source==='manager'&&!forecastsReady()?'home':null;
+  if(!scope)return;
+  if(scope==='plan')void loadOfficialWeeks();
+  const mid=String(state.managerId||''),gw=currentPlanningGW(),ids=state.squad.map(p=>+p.id).sort((a,b)=>a-b).join(',');
+  const task=(async()=>{
+    const status=await publicationStatus();
+    if(!eligible(status)||mid!==String(state.managerId||'')||gw!==currentPlanningGW()||
+      ids!==state.squad.map(p=>+p.id).sort((a,b)=>a-b).join(','))return;
+    const active=scope==='plan'?'#manualplan.active':scope==='optimize'?'#planner.active':'#pitch.active';
+    if(!document.querySelector(active))return;
+    const key=[scope,mid,gw,ids,status.edition].join('|'),prev=attempts.get(key);
+    if(prev&&Date.now()<prev.next)return;
+    const failures=(prev?.failures||0)+1;
+    attempts.set(key,{failures,next:Date.now()+Math.min(900000,120000*Math.pow(2,failures-1))});
+    if(attempts.size>48)attempts.delete(attempts.keys().next().value);
+    if(scope==='plan')await verifyPlan();
+    else if(scope==='optimize')await window.vxPreviewCheckOptimize();
+    else await enrichOfficialRoster(mid,managerSyncSeq);
+  })();
+  recoveryFlight=task;
+  try{await task;}catch(e){}finally{if(recoveryFlight===task)recoveryFlight=null;}
+}
+setTimeout(()=>void recoveryTick(),1500);
+setInterval(()=>void recoveryTick(),120000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')void recoveryTick();});
+document.addEventListener('click',e=>{if(e.target instanceof Element&&e.target.closest('[data-tab]'))setTimeout(()=>void recoveryTick(),250);},true);
+
 window.vxPreviewOfficialWorkspace=officialWorkspace;
 window.vxPreviewForecastsReady=forecastsReady;
 })();
@@ -478,6 +644,8 @@ def _inject_upgrade_layer(html_bytes: bytes) -> bytes:
     text = text.replace('<meta name="theme-color" content="#0B0F17">', '<meta name="theme-color" content="#0B101D">')
     if "</head>" in text and "/design-system.css" not in text:
         text = text.replace("</head>", _HEAD_INJECT + "</head>", 1)
+    if "</head>" in text and "/premium-readability.css" not in text:
+        text = text.replace("</head>", '<link rel="stylesheet" href="/premium-readability.css?v=1"></head>', 1)
     # The official roster sync is lightweight even when a saved squad exists;
     # existing enrichment still verifies the model asynchronously.
     sync_anchor = "let rosterOnly=state.squad.length!==15;"
@@ -550,6 +718,119 @@ def _handle_live_refresh(environ, start_response):
     return [b"" if environ.get("REQUEST_METHOD") == "HEAD" else payload]
 
 
+# Lightweight discovery is not forecast validation. The receipt never authorizes
+# recommendations; it merely tells the UI when to try the existing strict reader.
+_PREVIEW_RECEIPT_LOCK = threading.Lock()
+_PREVIEW_RECEIPT_CACHE = {"until": 0.0, "result": None}
+
+
+def _preview_receipt_hint(receipt, boot, *, now):
+    """Return a bounded readiness hint, never player predictions."""
+    from datetime import datetime, timezone, timedelta
+    import re
+    if not isinstance(receipt, dict) or not isinstance(boot, dict):
+        raise ValueError("Invalid receipt or bootstrap")
+    rows = boot.get("elements")
+    events = boot.get("events")
+    if not isinstance(rows, list) or not rows or not isinstance(events, list):
+        raise ValueError("Invalid official bootstrap")
+    ids = [p.get("id") for p in rows]
+    if any(type(n) is not int or n <= 0 for n in ids) or len(set(ids)) != len(ids):
+        raise ValueError("Invalid official player identities")
+    def instant(value):
+        if not isinstance(value, str):
+            raise ValueError("Invalid publication timestamp")
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        if parsed.tzinfo is None:
+            raise ValueError("Missing time zone")
+        return parsed.astimezone(timezone.utc)
+    upcoming = [(instant(e["deadline_time"]), e["id"]) for e in events
+                if e.get("deadline_time") and instant(e["deadline_time"]) > now]
+    if not upcoming:
+        return {"status": "pending", "code": "NO_NEXT_GAMEWEEK"}
+    deadline, gw = min(upcoming)
+    if type(gw) is not int or not 1 <= gw <= 38:
+        raise ValueError("Invalid official gameweek")
+    # The FPL season starts in the second half of the calendar year.
+    season_start = deadline.year if deadline.month >= 7 else deadline.year - 1
+    season = f"{season_start}-{(season_start + 1) % 100:02d}"
+    count = (receipt.get("rows") or {}).get("player_horizon")
+    digest = receipt.get("forecast_sha256")
+    captured = instant(receipt.get("calculated_at"))
+    if (receipt.get("schema_version") != 1 or receipt.get("through_gameweek") != 38
+            or type(count) is not int or count <= 0
+            or not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest)
+            or type(receipt.get("start_gameweek")) is not int):
+        raise ValueError("Invalid publication receipt")
+    result = {"status": "pending", "code": "ROSTER_CHANGED", "gameweek": gw,
+              "published_players": count, "official_players": len(ids),
+              "edition": digest, "calculated_at": captured.isoformat()}
+    if receipt.get("season") != season or receipt.get("start_gameweek") != gw or instant(receipt.get("target_deadline")) != deadline:
+        result["code"] = "GAMEWEEK_CHANGED"
+    elif count != len(ids):
+        pass  # Known mismatch: never download/parse the large edition just to rediscover it.
+    elif not timedelta(minutes=-5) <= now - captured <= timedelta(hours=8) or captured >= deadline:
+        result["code"] = "STALE_EDITION"
+    else:
+        result.update(status="eligible", code="RECEIPT_MATCH")
+    return result
+
+
+def _preview_fetch_receipt():
+    from urllib.request import Request, urlopen
+    from urllib.parse import urlsplit
+    import vortex_math_bridge as vmb
+    url = "https://raw.githubusercontent.com/" + vmb.REPOSITORY + "/main/" + vmb.FORECAST_RECEIPT
+    request = Request(url, headers={"User-Agent": "Vortex-preview-readiness", "Cache-Control": "no-cache"})
+    with urlopen(request, timeout=6) as response:
+        final = urlsplit(response.geturl())
+        if final.scheme != "https" or final.netloc != "raw.githubusercontent.com":
+            raise ValueError("Unexpected forecast receipt redirect")
+        raw = response.read(vmb.MAX_RECEIPT_BYTES + 1)
+    return vmb._json(raw, vmb.MAX_RECEIPT_BYTES)
+
+
+def _preview_forecast_status():
+    from datetime import datetime, timezone
+    now_m = time.monotonic()
+    cached = _PREVIEW_RECEIPT_CACHE["result"]
+    if cached is not None and now_m < _PREVIEW_RECEIPT_CACHE["until"]:
+        return cached
+    if not _PREVIEW_RECEIPT_LOCK.acquire(blocking=False):
+        return {"status": "pending", "code": "CHECK_IN_PROGRESS"}
+    try:
+        cached = _PREVIEW_RECEIPT_CACHE["result"]
+        if cached is not None and time.monotonic() < _PREVIEW_RECEIPT_CACHE["until"]:
+            return cached
+        try:
+            import FPL_VORTEX_9_1_0 as vortex
+            boot = asyncio.run(vortex.bootstrap())
+            stamp = vortex.CACHE_META.get("bootstrap-static/", 0)
+            if not stamp or time.time() - stamp > 1800:
+                result = {"status": "pending", "code": "OFFICIAL_STALE"}
+            else:
+                result = _preview_receipt_hint(_preview_fetch_receipt(), boot, now=datetime.now(timezone.utc))
+        except Exception as exc:
+            # Do not expose network exception strings, headers, or credentials.
+            _preview_log("receipt_check_unavailable", error=type(exc).__name__)
+            result = {"status": "pending", "code": "SOURCE_UNAVAILABLE"}
+        ttl = 30 if result["code"] in {"SOURCE_UNAVAILABLE", "OFFICIAL_STALE"} else 120
+        _PREVIEW_RECEIPT_CACHE.update(until=time.monotonic() + ttl, result=result)
+        _preview_log("receipt_check", **{k: result[k] for k in ("status", "code", "gameweek", "published_players", "official_players") if k in result})
+        return result
+    finally:
+        _PREVIEW_RECEIPT_LOCK.release()
+
+
+def _handle_preview_forecast_status(environ, start_response):
+    payload = json.dumps(_preview_forecast_status(), separators=(",", ":")).encode("utf-8")
+    start_response("200 OK", [("Content-Type", "application/json; charset=utf-8"),
+                              ("Cache-Control", "no-store"),
+                              ("X-Content-Type-Options", "nosniff"),
+                              ("Content-Length", str(len(payload)))])
+    return [b"" if environ.get("REQUEST_METHOD") == "HEAD" else payload]
+
+
 _ROOT_HTML_CACHE = {}
 _ROOT_HTML_LOCK = threading.Lock()
 
@@ -562,6 +843,14 @@ def wrapped_app(environ, start_response):
     method = environ.get("REQUEST_METHOD", "GET")
     path = environ.get("PATH_INFO", "/")
     query = environ.get("QUERY_STRING", "")
+    # Explicitly protect wrapper-owned routes and the cached HTML before
+    # running a network fetch or reading the shared root cache.
+    if _LOCAL_PREVIEW_AUTH is None:
+        password = os.environ.get("VORTEX_PREVIEW_PASSWORD", "")
+        expected = "Basic " + b64encode(("vortex:" + password).encode()).decode()
+        supplied = environ.get("HTTP_AUTHORIZATION", "")
+        if len(password) < 24 or not hmac.compare_digest(supplied.encode(), expected.encode()):
+            return vortex_web.app(environ, start_response)
 
     if path == "/api/refresh" and method in ("GET", "HEAD", "POST"):
         return _handle_live_refresh(environ, start_response)
@@ -591,6 +880,9 @@ def wrapped_app(environ, start_response):
     if _LOCAL_PREVIEW_AUTH:
         environ = dict(environ)
         environ["HTTP_AUTHORIZATION"] = _LOCAL_PREVIEW_AUTH
+
+    if method in ("GET", "HEAD") and path == "/api/preview-forecast-status":
+        return _handle_preview_forecast_status(environ, start_response)
 
     if method in ("GET", "HEAD") and path == "/":
         accept_gz = "gzip" in environ.get("HTTP_ACCEPT_ENCODING", "").lower()
@@ -663,7 +955,7 @@ def _preview_lazy_asset(path, raw):
         ],
         "/fix-bb-optimize.js": [
             (b"  window.vxBbEnsureInstantPlanner = function () {",
-             b"  window.vxBbEnsureInstantPlanner = function () {\n    if (typeof window.vxPreviewForecastsReady === 'function' && !window.vxPreviewForecastsReady()) return false;"),
+             b"  window.vxBbEnsureInstantPlanner = function () {\n    if (typeof window.vxPreviewForecastsReady === 'function') return false;"),
         ],
     }
     for before, after in edits.get(path, ()):
@@ -736,7 +1028,7 @@ def observed_app(environ, start_response):
     route = re.sub(r"/[0-9]+(?=/|$)", "/:id", path)
     route = re.sub(r"/[0-9a-f]{24,}(?=/|$)", "/:job", route)
     # Unknown/dynamic values are not emitted; fixed path families are safe.
-    if path not in _PREVIEW_EXPENSIVE and path not in {"/api/catalog", "/api/health", "/api/home-fixtures", "/api/home-bootstrap", "/api/refresh"}:
+    if path not in _PREVIEW_EXPENSIVE and path not in {"/api/catalog", "/api/health", "/api/home-fixtures", "/api/home-bootstrap", "/api/refresh", "/api/preview-forecast-status"}:
         route = "/api/" + path.split("/")[2] if is_api and len(path.split("/")) > 2 else "/"
         if route not in {"/api/manager-sync", "/api/manager", "/api/entry", "/api/live", "/api/rivals", "/api/mini-leagues", "/api/catalog"}:
             route = "/api/other" if is_api else "/"
@@ -791,6 +1083,7 @@ def _background_prewarm():
             "PATH_INFO": "/",
             "QUERY_STRING": "",
             "HTTP_ACCEPT_ENCODING": "gzip",
+            "HTTP_AUTHORIZATION": _LOCAL_PREVIEW_AUTH or ("Basic " + b64encode(("vortex:" + os.environ.get("VORTEX_PREVIEW_PASSWORD", "")).encode()).decode()),
             "SERVER_NAME": "127.0.0.1",
             "SERVER_PORT": os.environ.get("PORT", "3000"),
             "wsgi.url_scheme": "http",
@@ -813,4 +1106,5 @@ def main():
 
 if __name__ == "__main__":
     main()
+
 

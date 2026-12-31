@@ -1,0 +1,106 @@
+/* FPL VORTEX — web readability and layout contract.
+   Loaded after feature styles. Preserves the current palette, semantic action
+   colours, canonical FDR badges, club graphics and player photography. */
+:root {
+  --vx-readable-body: clamp(14px, .84rem + .10vw, 16px);
+  --vx-readable-label: clamp(12px, .72rem + .10vw, 14px);
+  --vx-readable-title: clamp(17px, .94rem + .30vw, 22px);
+  --vx-readable-kpi: clamp(19px, 1rem + .45vw, 26px);
+  --vx-rhythm: clamp(8px, .8vw, 14px);
+  --vx-readable-secondary: #B5C3D6;
+}
+html[data-theme="light"] { --vx-readable-secondary: #46546B; }
+@media (prefers-color-scheme: light) {
+  html:not([data-theme="dark"]) { --vx-readable-secondary: #46546B; }
+}
+
+/* Page and panel titles are text, never data-colour elements. */
+main .page.active :is(h1,h2,.mp-head h2,.tp-card h3,.hpHead h2,.rv-title,.ml-title) {
+  font-size: var(--vx-readable-title) !important;
+  line-height: 1.27 !important;
+  letter-spacing: -.015em;
+  overflow-wrap: anywhere;
+}
+main .page.active :is(h3,h4,.cardTitle,.sectionTitle,.panelTitle) {
+  font-size: max(15px, var(--vx-readable-label)) !important;
+  line-height: 1.3 !important;
+}
+main .page.active :is(.card,.tp-card,.mp-market,.tp-left-pane,.tp-right-pane,.rv-card,.ml-card) {
+  min-width: 0;
+}
+main .page.active :is(.card,.tp-card,.rv-card,.ml-card) > p:not([class*="fdr"]) {
+  font-size: var(--vx-readable-body) !important;
+  line-height: 1.5 !important;
+}
+main .page.active :is(.muted,.hint,.sub,.caption,.mp-source,.tp-state-banner,.vx-plan-workspace-status):not(.vortex-fdr):not([class*="vfdr"]) {
+  color: var(--vx-readable-secondary) !important;
+  font-size: var(--vx-readable-label) !important;
+  line-height: 1.4 !important;
+  opacity: 1 !important;
+}
+main .page.active :is(.tp-kpi,.kpi,.statCard) :is(b,strong) {
+  font-size: var(--vx-readable-kpi) !important;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.12 !important;
+}
+main .page.active :is(.tp-kpi,.kpi,.statCard) > :is(span,small) {
+  font-size: var(--vx-readable-label) !important;
+  line-height: 1.25 !important;
+}
+/* Comfortable controls, without recolouring Buy/Sell, chips or reset. */
+main .page.active :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),select,textarea) {
+  font-size: max(14px, var(--vx-readable-label)) !important;
+  line-height: 1.3;
+  min-height: 32px;
+  max-width: 100%;
+}
+main .page.active :is(button.btn,.tp-main-tabs button,.mp-view-seg button,.vx-mp-controlsrow button):not(.vortex-fdr) {
+  font-size: max(12px, var(--vx-readable-label)) !important;
+  line-height: 1.25 !important;
+  min-height: 30px;
+}
+:where(button,a,input,select,textarea,summary,[tabindex]):focus-visible {
+  outline: 2px solid var(--ds-border-focus, #38BDF8) !important;
+  outline-offset: 2px !important;
+}
+main .page.active :is(.vx-plan-workspace-status,.tp-state-banner) {
+  padding: 10px 12px !important;
+  border: 1px solid var(--ds-border-control, var(--line));
+  border-radius: 10px;
+  background: var(--ds-surface-elevated, var(--panel2));
+  overflow-wrap: anywhere;
+}
+#manualplan .mp-shell .vx-mp-scroll,
+#planner .tp-pro-shell .tp-right-body,
+#players .vx-ins-scroll,
+#players .vx-fc-scroll,
+#rivals .rv-tablewrap,
+#minileague .ml-tablewrap { min-width: 0; }
+#manualplan .mp-shell .vx-mp-table th:not(.vortex-fdr):not([class*="fdr"]),
+#manualplan .mp-shell .vx-mp-table td:not(.vortex-fdr):not([class*="fdr"]),
+#rivals .rv-squad-table :is(th,td):not([class*="fdr"]),
+#minileague .ml-stat-tbl :is(th,td):not([class*="fdr"]),
+#planner .tp-pro-shell .tp-right-body :is(th,td):not([class*="fdr"]),
+#players .vx-ins-scroll :is(th,td):not([class*="fdr"]) {
+  font-size: max(12px, var(--vx-readable-label)) !important;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3 !important;
+}
+@media (max-width: 767px) {
+  /* Text inputs must remain legible without browser auto-zoom. Keep pitch
+     and two-dimensional data grids in their existing responsive containers. */
+  main .page.active :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),select,textarea) { font-size: 16px !important; }
+  main .page.active :is(.card,.tp-card,.rv-card,.ml-card) > p { font-size: 14px !important; }
+  #planner .tp-pro-shell .tp-pro-grid { grid-template-columns: minmax(0,1fr) !important; }
+  #planner .tp-pro-shell .tp-main-tabs { flex-wrap: wrap; }
+  #planner .tp-pro-shell .tp-right-body,
+  #manualplan .mp-shell .vx-mp-scroll,
+  #players .vx-ins-scroll,#players .vx-fc-scroll {
+    overflow-x: auto; max-width: 100%;
+  }
+  #planner .tp-pro-shell .tp-card .row { flex-wrap: wrap; gap: 8px; }
+  #planner .tp-pro-shell .tp-card .row .btn { min-height: 40px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  main .page.active :is(button,input,select,.card,.tp-card) { transition: none !important; }
+}
