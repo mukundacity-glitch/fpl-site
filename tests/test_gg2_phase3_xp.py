@@ -1,7 +1,8 @@
-import asyncio
 import unittest
 
-import FPL_VORTEX_9_1_0 as app
+import vortex_math_bridge as bridge
+from vortex_math_site import project_window
+from test_published_edition import edition_bytes, NOW, SHA
 import vortex_agent
 
 
@@ -76,12 +77,22 @@ class Phase3XpCompletenessTests(unittest.TestCase):
         self.assertLess(cal_small["xpts"], cal_large["xpts"])
 
     def test_no_double_count_for_reconciled_canonical_and_partial_fields(self):
-        pool, _, _, _ = asyncio.run(app.planner_source_pool(6, {}, []))
-        sample = [p for p in pool if p.get("element_type") == 2 and (p.get("minutes") or 0) > 500][:5]
-        cal = vortex_agent.calibrate_pool(sample, enabled=True)
-        for orig, got in zip(sample, cal):
-            self.assertEqual(got["weeks"][0]["xpts"], orig["weeks"][0]["xpts"])
-            self.assertFalse(got["weeks"][0].get("ev_components"))
+        # Validate the real published-edition -> website projection -> decision
+        # calibration boundary without a live API request or a vacuous empty sample.
+        forecast, receipt, boot, fixtures, _ = edition_bytes()
+        edition = bridge.open_candidate(forecast=forecast, forecast_receipt=receipt,
+            source_ref=SHA, bootstrap=boot, fixtures=fixtures, now=NOW)
+        teams = {t["id"]: t for t in boot["teams"]}
+        window = project_window(edition, 1, 1, 17, 1, teams, live_player=boot["elements"][0])
+        canonical = self._legacy_player(pos=1)
+        canonical.update(window)
+        self.assertEqual(canonical["weeks"][0]["xpts"], 4.2)
+        self.assertTrue(canonical["weeks"][0]["fixtures"][0]["adjustments_in_xpts"])
+        cal = vortex_agent.calibrate_pool([canonical], enabled=True)
+        self.assertEqual(len(cal), 1)
+        self.assertEqual(cal[0]["weeks"][0]["xpts"], canonical["weeks"][0]["xpts"])
+        self.assertEqual(cal[0]["weeks"][0]["fixtures"], canonical["weeks"][0]["fixtures"])
+        self.assertFalse(cal[0]["weeks"][0].get("ev_components"))
 
         # Legacy fixture with pre-supplied defcon_points must not double-add it
         partial = self._legacy_player(pos=2, defcon=140, yc=0, cs_prob=0.35)
@@ -104,3 +115,4 @@ class Phase3XpCompletenessTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
