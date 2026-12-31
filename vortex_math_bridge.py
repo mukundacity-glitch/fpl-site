@@ -677,6 +677,22 @@ def _edition_covers(doc, gameweek):
     return gameweek in weeks or (not weeks and 1 <= gameweek <= 38)
 
 
+def provider_history_pending(receipt):
+    """Verify the producer's optional single-gameweek training deferral."""
+    pending = receipt.get('provider_history_pending')
+    if pending is None:
+        return None
+    start = receipt.get('start_gameweek')
+    if (not isinstance(pending, dict) or type(start) is not int or start < 3
+            or pending.get('policy') != 'defer_single_latest_gameweek'
+            or type(pending.get('gameweek')) is not int or pending['gameweek'] != start - 1
+            or not isinstance(pending.get('match_id'), str) or not pending['match_id']
+            or not isinstance(pending.get('missing'), list) or not pending['missing']
+            or not all(k in ('player_match','shots') for k in pending['missing'])):
+        raise ValueError('Invalid provider history deferral')
+    return pending
+
+
 def _forecast_document(forecast, receipt, source_ref, bootstrap, clock):
     raw = _decompressed(forecast, MAX_FORECAST_JSON_BYTES)
     if receipt['schema_version'] != 1 or receipt['scope'] != 'verified_live_draft_no_consumer_activation' or _digest(raw) != receipt['forecast_sha256']:
@@ -690,6 +706,14 @@ def _forecast_document(forecast, receipt, source_ref, bootstrap, clock):
             or not re.fullmatch(r'[0-9a-f]{40}', receipt['engine_commit'])
             or receipt['rows'] != {k: len(v) for k, v in doc['tables'].items()}):
         raise EditionUnavailable('Forecast metadata disagrees', code='RECEIPT_INVALID', source_ref=source_ref)
+    try:
+        pending = provider_history_pending(receipt)
+    except ValueError as exc:
+        raise EditionUnavailable('Invalid provider history receipt', code='RECEIPT_INVALID', source_ref=source_ref) from exc
+    if (meta.get('provider_history_pending') != pending or (pending is not None and
+            (meta.get('settled_history_gameweeks') != list(range(1, pending['gameweek']))
+             or meta.get('excluded_history_gameweeks') != [pending['gameweek']]))):
+        raise EditionUnavailable('Provider history provenance disagrees', code='RECEIPT_INVALID', source_ref=source_ref)
     start = receipt['start_gameweek']
     events = {e['id']: e for e in bootstrap['events']}
     year = int(events[1]['deadline_time'][:4])

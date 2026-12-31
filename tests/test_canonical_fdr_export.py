@@ -40,6 +40,21 @@ class CanonicalFDRExportTests(unittest.TestCase):
         with self.assertRaises(EditionUnavailable):
             build_export(self.forecast,self.receipt,SHA,self.boot,changed,now=NOW)
 
+    def test_deferred_training_warning_is_preserved_and_must_match_receipt(self):
+        doc=json.loads(gzip.decompress(self.forecast))
+        pending={"gameweek":16,"match_id":"fixture","missing":["shots"],"policy":"defer_single_latest_gameweek"}
+        doc["metadata"]["provider_history_pending"]=pending
+        doc["metadata"]["settled_history_gameweeks"]=list(range(1,16))
+        doc["metadata"]["excluded_history_gameweeks"]=[16]
+        raw=json.dumps(doc,separators=(",",":")).encode()
+        forecast=gzip.compress(raw)
+        receipt=dict(self.receipt,forecast_sha256=hashlib.sha256(raw).hexdigest(),provider_history_pending=pending)
+        payload=build_export(forecast,receipt,SHA,self.boot,self.fixtures,now=NOW)
+        self.assertEqual(payload["provider_history_pending"],pending)
+        with self.assertRaises(EditionUnavailable):
+            build_export(forecast,dict(receipt,provider_history_pending=dict(pending,gameweek=15)),
+                         SHA,self.boot,self.fixtures,now=NOW)
+
     def test_expired_edition_cannot_be_republished_as_fresh(self):
         with self.assertRaises(ValueError):
             build_export(self.forecast,self.receipt,SHA,self.boot,self.fixtures,now=NOW+timedelta(hours=9))

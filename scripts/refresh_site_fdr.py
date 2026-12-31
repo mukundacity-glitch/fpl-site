@@ -9,7 +9,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from vortex_math_bridge import open_team_edition
+from vortex_math_bridge import open_team_edition, provider_history_pending
 from site_fdr import validated_rows, instant
 
 
@@ -59,6 +59,9 @@ def build_export(forecast, receipt, source_ref, boot, fixtures, *, now=None, sup
         rows=rows, coverage={"validated_future_sides":len(expected)},
         hub_inputs={"status":"verified_canonical", "digest":receipt["forecast_sha256"],
                     "fixtures":len(future)})
+    pending = provider_history_pending(receipt)
+    if pending is not None:
+        payload["provider_history_pending"] = pending
     # The calendar is a separate observational feed. Do not relabel older
     # competition events as freshly verified with the new forecast timestamp.
     if isinstance(supplemental, dict):

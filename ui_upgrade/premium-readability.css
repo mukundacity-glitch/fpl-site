@@ -221,3 +221,17 @@ main .page.active .tiny:not(.vortex-fdr *):not(.matrixCell *):not(.mp-pitch *):n
 @media (max-width: 380px) {
   html body .footer #tabsBottom .vx-dock-label { font-size: 10.5px !important; }
 }
+
+/* A nonblocking warning only when a verified forecast explicitly defers
+   the latest provider history. Keep it readable across the shared shell. */
+main.shell > .vx-provider-history-notice {
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--ds-border-control, var(--line));
+  border-radius: 10px;
+  color: var(--vx-readable-secondary);
+  background: var(--ds-surface-elevated, var(--panel2));
+  font-size: var(--vx-readable-body);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}

@@ -291,9 +291,24 @@ async function loadOfficialWeeks(){
   }
 }
 mpFxEnsure=async function(){if(MP.data?._workspaceOnly)return loadOfficialWeeks();return oldFxEnsure.apply(this,arguments);};
+function showProviderHistoryNotice(status){
+  const gw=status?.history_pending_gameweek;
+  const notice=document.getElementById('vx-provider-history-notice');
+  if(status?.status!=='eligible'||!Number.isInteger(gw)||gw<1||gw!==status.gameweek-1){
+    notice?.remove();return;
+  }
+  const shell=document.querySelector('main.shell');
+  if(!shell)return;
+  const node=notice||document.createElement('p');
+  node.id='vx-provider-history-notice';
+  node.className='vx-provider-history-notice';
+  node.setAttribute('role','status');
+  node.textContent='Forecasts updated · GW'+gw+' provider statistics pending. Model uses verified history through GW'+(gw-1)+'.';
+  if(!notice)shell.prepend(node);
+}
 async function publicationStatus(){
   if(statusFlight)return statusFlight;
-  if(statusMemo&&Date.now()-statusAt<120000)return statusMemo;
+  if(statusMemo&&Date.now()-statusAt<120000){showProviderHistoryNotice(statusMemo);return statusMemo;}
   const task=(async()=>{
     try{
       const d=await api('/api/preview-forecast-status',{timeout:15000,retries:0});
@@ -302,7 +317,7 @@ async function publicationStatus(){
     return {status:'pending',code:'SOURCE_UNAVAILABLE'};
   })();
   statusFlight=task;
-  try{statusMemo=await task;statusAt=Date.now();return statusMemo;}
+  try{statusMemo=await task;statusAt=Date.now();showProviderHistoryNotice(statusMemo);return statusMemo;}
   finally{if(statusFlight===task)statusFlight=null;}
 }
 function eligible(s){
@@ -381,7 +396,7 @@ window.vxPreviewForecastsReady=forecastsReady;
 def apply_shell(page: str) -> str:
     """Add the same workspace, readability and lightweight sync to either host."""
     if "</head>" in page and "/premium-readability.css" not in page:
-        page = page.replace("</head>", '<link rel="stylesheet" href="/premium-readability.css?v=3"></head>', 1)
+        page = page.replace("</head>", '<link rel="stylesheet" href="/premium-readability.css?v=4"></head>', 1)
     sync_anchor = "let rosterOnly=state.squad.length!==15;"
     if page.count(sync_anchor) == 1:
         page = page.replace(sync_anchor, "let rosterOnly=true;", 1)
@@ -444,6 +459,10 @@ def _preview_receipt_hint(receipt, boot, *, now):
         result["code"] = "STALE_EDITION"
     else:
         result.update(status="eligible", code="RECEIPT_MATCH")
+    from vortex_math_bridge import provider_history_pending
+    pending = provider_history_pending(receipt)
+    if pending is not None and result["status"] == "eligible":
+        result["history_pending_gameweek"] = pending["gameweek"]
     return result
 
 

@@ -22,6 +22,15 @@ class ForecastContinuity(unittest.TestCase):
         self.receipt["rows"]["player_horizon"]=695
         self.assertEqual(self.hint()["status"],"eligible")
         self.assertNotIn("players",self.hint())
+    def test_verified_deferred_history_notice_does_not_block_forecasts(self):
+        self.receipt["rows"]["player_horizon"]=695
+        self.receipt["provider_history_pending"]={"gameweek":18,"match_id":"fixture",
+            "missing":["shots"],"policy":"defer_single_latest_gameweek"}
+        self.assertEqual(self.hint()["status"],"eligible")
+        self.assertEqual(self.hint()["history_pending_gameweek"],18)
+        self.receipt["provider_history_pending"]["gameweek"]=17
+        with self.assertRaises(ValueError):self.hint()
+
     def test_wrong_gameweek(self):
         self.receipt["start_gameweek"]=18
         self.assertEqual(self.hint()["code"],"GAMEWEEK_CHANGED")
@@ -69,7 +78,7 @@ class ForecastContinuity(unittest.TestCase):
         for local in (False,True):
             markup=web.web_html(local_jobs=local)
             self.assertEqual(markup.count("VORTEX preview: official workspace"),1)
-            self.assertEqual(markup.count("/premium-readability.css?v=3"),1)
+            self.assertEqual(markup.count("/premium-readability.css?v=4"),1)
             self.assertIn("let rosterOnly=true;",markup)
             self.assertIn("recoveryTick",markup)
             result=continuity.apply_shell(markup)
@@ -80,8 +89,8 @@ class ForecastContinuity(unittest.TestCase):
         self.assertIn(b"if (typeof window.vxPreviewForecastsReady === 'function') return false;",patched)
     def test_styles_loaded_after_previous_layer(self):
         html=runner._inject_upgrade_layer(b"<html><head></head><body></body></html>").decode()
-        self.assertIn("/premium-readability.css?v=3",html)
-        self.assertGreater(html.index("/premium-readability.css?v=3"),html.index("/design-system.css"))
+        self.assertIn("/premium-readability.css?v=4",html)
+        self.assertGreater(html.index("/premium-readability.css?v=4"),html.index("/design-system.css"))
         self.assertIn("VORTEX preview: official workspace",html)
 
 if __name__=="__main__":unittest.main()

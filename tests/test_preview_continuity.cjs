@@ -6,9 +6,11 @@ let calls=[],active='#manualplan.active',status={status:'pending',code:'ROSTER_C
 const teams=Array.from({length:20},(_,i)=>({id:i+1,short_name:'T'+(i+1)}));
 const fixture={id:101,event:19,team_h:1,team_a:2,kickoff_time:'2027-01-01T18:30:00Z'};
 const elems={};
+const shell={prepend:n=>{elems[n.id]=n}};
+function makeNode(){return {id:'',className:'',textContent:'',setAttribute(){},remove(){delete elems[this.id]}}}
 let clock=1798680000000;
 class TestDate extends Date { static now(){return clock;} }
-const C={console,Date:TestDate,document:{visibilityState:'visible',querySelector:s=>s===active?{}:null,getElementById:()=>null,addEventListener:()=>{}},
+const C={console,Date:TestDate,document:{visibilityState:'visible',querySelector:s=>s==='main.shell'?shell:s===active?{}:null,getElementById:id=>elems[id]||null,createElement:makeNode,addEventListener:()=>{}},
  state:{squad:Array.from({length:15},(_,i)=>({id:i+1})),catalog:{teams,events:[{id:19,is_next:true}]},managerId:'123',source:'manager',gw:18,bank:9},
  MP:{data:{gw:19,horizon:11,_workspaceOnly:true},weeks:[{gw:19}],wi:0,key:'123',workspaceChecking:false},
  mpKey:()=> '123',renderManualPlan:()=>{},mpLoad:()=>{},mpPlanRefresh:()=>{},
@@ -33,9 +35,14 @@ async function flush(){for(let i=0;i<12;i++)await new Promise(r=>setImmediate(r)
  active='#planner.active';await C.vxPreviewCheckOptimize();assert.equal(solves,0);
  assert.equal(calls.filter(c=>c==='/api/preview-forecast-status').length,1);
  recover();await flush();assert.equal(solves,0);
- clock+=121000;status={status:'eligible',code:'RECEIPT_MATCH',gameweek:19,official_players:695,published_players:695,edition:'a'.repeat(64)};
+ clock+=121000;status={status:'eligible',code:'RECEIPT_MATCH',gameweek:19,official_players:695,published_players:695,edition:'a'.repeat(64),history_pending_gameweek:18};
  recover();await flush();assert.equal(solves,1);
  recover();await flush();assert.equal(solves,1);
  assert.ok(draws>0);
+ assert.match(elems['vx-provider-history-notice'].textContent,/GW18 provider statistics pending.*GW17/);
+ clock+=121000;delete status.history_pending_gameweek;
+ await C.vxPreviewCheckOptimize();
+ assert.equal(elems['vx-provider-history-notice'],undefined);
+
  console.log('PASS: official fixture identity, pending vs blank, no fabricated FDR, mismatch gating, publication recovery, bounded retry');
 })().catch(e=>{console.error(e);process.exitCode=1;});
