@@ -199,6 +199,7 @@ def _serve_static(environ, start_response, path):
                 if not file_path.is_file():
                     return None
                 raw = file_path.read_bytes()
+                raw = _preview_lazy_asset(path, raw)
                 compressible = any(t in content_type for t in ("text/", "javascript", "json", "svg"))
                 gz = gzip.compress(raw, compresslevel=4) if compressible and len(raw) > 1024 else None
                 cached = (raw, gz, content_type, cache_control)
@@ -432,27 +433,140 @@ def wrapped_app(environ, start_response):
     return vortex_web.app(environ, iframe_safe_start_response)
 
 
-def _warm_cache_entry(path: str, query: str = ""):
-    env = {
-        "REQUEST_METHOD": "GET",
-        "PATH_INFO": path,
-        "QUERY_STRING": query,
-        "HTTP_ACCEPT_ENCODING": "gzip",
-        "HTTP_AUTHORIZATION": _LOCAL_PREVIEW_AUTH or ("Basic " + b64encode(("vortex:" + os.environ.get("VORTEX_PREVIEW_PASSWORD", "")).encode()).decode()),
-        "SERVER_NAME": "127.0.0.1",
-        "SERVER_PORT": os.environ.get("PORT", "3000"),
-        "wsgi.url_scheme": "http",
+def _preview_lazy_asset(path, raw):
+    """Do not precompute hidden analytics in AI Studio's constrained preview."""
+    edits = {
+        "/enhancements.js": (
+            b"    scheduleBackgroundPrefetch();",
+            b"    /* Preview: load analytics only when their views are opened. */",
+        ),
+        "/optimize_tab.js": (
+            b"  async function optEnsureSquadAndStart() {",
+            b"  async function optEnsureSquadAndStart() {\n    if (!document.querySelector('#planner.active')) return;",
+        ),
     }
+    change = edits.get(path)
+    if change is None:
+        return raw
+    before, after = change
+    if raw.count(before) != 1:
+        _preview_log("asset_guard_unmatched", route=path)
+        return raw
+    _preview_log("asset_guard_applied", route=path)
+    return raw.replace(before, after, 1)
+
+
+def _preview_resources():
+    """Best-effort runtime metrics: no request data, environment values or credentials."""
+    result = {}
     try:
-        for _ in vortex_web.app(env, lambda _status, _headers, _exc=None: None):
-            pass
-    except Exception:
+        for line in Path("/proc/self/status").read_text().splitlines():
+            if line.startswith(("VmRSS:", "VmHWM:")):
+                key, value = line.split(":", 1)
+                result[key.lower() + "_mb"] = round(int(value.split()[0]) / 1024, 1)
+    except (OSError, ValueError, IndexError):
         pass
+    for name, key in (("memory.current", "cgroup_mb"), ("memory.max", "limit_mb")):
+        try:
+            value = (Path("/sys/fs/cgroup") / name).read_text().strip()
+            if value != "max":
+                result[key] = round(int(value) / (1024 * 1024), 1)
+        except (OSError, ValueError):
+            pass
+    try:
+        events = dict(line.split() for line in Path("/sys/fs/cgroup/memory.events").read_text().splitlines())
+        result["oom_kills"] = int(events.get("oom_kill", "0"))
+    except (OSError, ValueError):
+        pass
+    return result
+
+
+_PREVIEW_EXPENSIVE = frozenset({
+    "/api/players", "/api/player-stats", "/api/player-advanced-stats",
+    "/api/team-matrix", "/api/plan-fixture-matrix", "/api/home-history",
+    "/api/home-competition-fdr", "/api/home-rotation-fdr", "/api/rivals-market",
+    "/api/rivals/rank-ladder", "/api/planner-paths", "/api/planner-jobs",
+    "/api/hub/vortex-math-candidate", "/api/hub/metrics",
+    "/api/squad", "/api/optimize", "/api/transfers", "/api/chips",
+    "/api/chip-strategy", "/api/chip-strategy-recalc", "/api/chip-candidates",
+    "/api/backtest",
+})
+# Team and player editions independently decompress the large canonical
+# publication. Never run multiple heavyweight preview requests at once.
+_PREVIEW_FORECAST_SLOT = threading.BoundedSemaphore(1)
+
+
+def _preview_log(event, **fields):
+    print("[VORTEX PREVIEW] " + json.dumps({"event": event, **fields, **_preview_resources()}, separators=(",", ":")), flush=True)
+
+
+def observed_app(environ, start_response):
+    """Keep liveness independent from the official FPL and forecast providers."""
+    path = environ.get("PATH_INFO", "/")
+    method = environ.get("REQUEST_METHOD", "GET")
+    if path == "/api/preview-health" and method in ("GET", "HEAD"):
+        payload = b'{"ok":true,"service":"vortex-preview","kind":"liveness"}'
+        start_response("200 OK", [("Content-Type", "application/json; charset=utf-8"),
+                                 ("Cache-Control", "no-store"), ("Content-Length", str(len(payload)))])
+        if method != "HEAD":
+            yield payload
+        return
+
+    # Record only route families and completion status, never manager IDs,
+    # query strings, headers, request bodies or authentication data.
+    is_api = path.startswith("/api/")
+    route = re.sub(r"/[0-9]+(?=/|$)", "/:id", path)
+    route = re.sub(r"/[0-9a-f]{24,}(?=/|$)", "/:job", route)
+    # Unknown/dynamic values are not emitted; fixed path families are safe.
+    if path not in _PREVIEW_EXPENSIVE and path not in {"/api/catalog", "/api/health", "/api/home-fixtures", "/api/home-bootstrap", "/api/refresh"}:
+        route = "/api/" + path.split("/")[2] if is_api and len(path.split("/")) > 2 else "/"
+        if route not in {"/api/manager-sync", "/api/manager", "/api/entry", "/api/live", "/api/rivals", "/api/mini-leagues", "/api/catalog"}:
+            route = "/api/other" if is_api else "/"
+    started = time.monotonic()
+    status = "500"
+    heavy = path in _PREVIEW_EXPENSIVE or (
+        bool(re.fullmatch(r"/api/manager/\d+", path))
+        and parse_qs(environ.get("QUERY_STRING", "")).get("roster_only") != ["1"]
+    )
+    acquired = False
+    if heavy:
+        acquired = _PREVIEW_FORECAST_SLOT.acquire(timeout=40)
+        if not acquired:
+            _preview_log("forecast_queue_busy", route=route)
+            payload = b'{"error":"Forecast calculation is busy. Please retry shortly."}'
+            start_response("503 Service Unavailable", [("Content-Type", "application/json; charset=utf-8"),
+                 ("Cache-Control", "no-store"), ("Retry-After", "5"), ("Content-Length", str(len(payload)))])
+            if method != "HEAD":
+                yield payload
+            return
+        _preview_log("request_start", route=route)
+
+    def capture_status(value, headers, exc_info=None):
+        nonlocal status
+        status = value.split(" ", 1)[0]
+        if exc_info is not None:
+            return start_response(value, headers, exc_info)
+        return start_response(value, headers)
+
+    result = None
+    try:
+        result = wrapped_app(environ, capture_status)
+        yield from result
+    finally:
+        if result is not None and hasattr(result, "close"):
+            result.close()
+        elapsed = round(time.monotonic() - started, 2)
+        if acquired:
+            _PREVIEW_FORECAST_SLOT.release()
+        if is_api and (heavy or elapsed >= 3 or status.startswith("5")):
+            _preview_log("request_end", route=route, status=status, seconds=elapsed)
 
 
 def _background_prewarm():
-    from concurrent.futures import ThreadPoolExecutor
-    time.sleep(0.05)
+    # Pre-render only the local HTML shell. Forecast editions, histories and
+    # analytics are loaded by their own routes on demand, not all at boot.
+    # The old eager batch populated many large caches concurrently with the
+    # initial browser requests in this resource-constrained preview.
     try:
         for _ in wrapped_app({
             "REQUEST_METHOD": "GET",
@@ -464,66 +578,18 @@ def _background_prewarm():
             "wsgi.url_scheme": "http",
         }, lambda _s, _h, _e=None: None):
             pass
-    except Exception:
-        pass
-    gws = []
-    try:
-        import FPL_VORTEX_9_1_0 as vortex
-        boot, _ = asyncio.run(_warm_fpl_feeds(vortex))
-        gw = vortex.next_planning_gw(boot)
-        if isinstance(gw, int) and 1 <= gw <= 38:
-            gws.append(gw)
-        for ev in (boot.get("events") or []):
-            if ev.get("is_next") and isinstance(ev.get("id"), int) and ev["id"] not in gws:
-                gws.append(ev["id"])
-    except Exception:
-        pass
-    # Warm lightweight FPL metadata & single shared candidate edition first
-    # so subsequent endpoints hit in-memory caches immediately.
-    first_wave = [
-        ("/api/catalog", ""),
-        ("/api/home-bootstrap", "compact=1"),
-        ("/api/home-fixtures", ""),
-        ("/api/player-stats", ""),
-        ("/api/players", "horizon=8"),
-    ]
-    for ep_path, ep_query in first_wave:
-        _warm_cache_entry(ep_path, ep_query)
-
-    endpoints = [
-        ("/api/home-bootstrap", ""),
-        ("/api/team-matrix", ""),
-        ("/api/team-matrix", "horizon=10"),
-        ("/api/rivals-market", ""),
-        *([] if getattr(vortex_web, "RIVALS_FIX_C_ENABLED", False) else [("/api/rivals/rank-ladder", "")]),
-        ("/api/fantasy-deadlines", ""),
-        ("/api/gw-stats", ""),
-        ("/api/home-history", ""),
-        ("/api/plan-fixture-matrix", ""),
-        ("/api/player-advanced-stats", ""),
-    ]
-    for target_gw in gws:
-        endpoints.extend([
-            ("/api/home-rotation-fdr", f"gw={target_gw}&view=rolling&weeks=6"),
-            ("/api/home-rotation-fdr", f"gw={target_gw}&view=average&weeks=6"),
-            ("/api/home-competition-fdr", f"gw={target_gw}&weeks=6&interactive=1"),
-            ("/api/home-rotation-fdr", f"gw={target_gw}&view=market"),
-            ("/api/home-rotation-fdr", f"gw={target_gw}&view=home"),
-        ])
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        list(pool.map(lambda item: _warm_cache_entry(item[0], item[1]), endpoints))
-
-
-async def _warm_fpl_feeds(vortex):
-    return await asyncio.gather(vortex.bootstrap(), vortex.fixtures())
+        _preview_log("shell_ready")
+    except Exception as exc:
+        _preview_log("shell_error", error=type(exc).__name__)
 
 
 def main():
     port = int(os.environ.get("PORT", "3000"))
     host = "0.0.0.0"
-    threading.Thread(target=_background_prewarm, name="vortex-prewarm", daemon=True).start()
-    with make_server(host, port, wrapped_app, server_class=ThreadingWSGIServer, handler_class=QuietHandler) as httpd:
+    with make_server(host, port, observed_app, server_class=ThreadingWSGIServer, handler_class=QuietHandler) as httpd:
         print(f"FPL VORTEX (vercel-python-preview) running at: http://{host}:{port}", flush=True)
+        _preview_log("server_ready", startup_mode="shell_only")
+        threading.Thread(target=_background_prewarm, name="vortex-prewarm", daemon=True).start()
         httpd.serve_forever()
 
 
