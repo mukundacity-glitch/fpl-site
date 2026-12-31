@@ -33,6 +33,7 @@ import site_competitions
 import site_market
 import home_live_tracker
 import player_advanced_stats
+import vortex_continuity
 from pathlib import Path
 
 # Fast-revert toggle for the isolated Home tab (#pitch) redesign stylesheet.
@@ -145,6 +146,15 @@ vortex._yt_feed_latest = _yt_feed_five
 
 
 _slots = threading.BoundedSemaphore(16)
+_forecast_slots = threading.BoundedSemaphore(1)
+_FORECAST_ROUTES = frozenset({
+    "/api/players", "/api/player-stats", "/api/player-advanced-stats",
+    "/api/team-matrix", "/api/plan-fixture-matrix", "/api/home-history",
+    "/api/home-competition-fdr", "/api/home-rotation-fdr", "/api/rivals-market",
+    "/api/rivals/rank-ladder", "/api/planner-paths", "/api/hub/vortex-math-candidate",
+    "/api/hub/metrics", "/api/squad", "/api/optimize", "/api/transfers", "/api/chips",
+    "/api/chip-strategy", "/api/chip-strategy-recalc", "/api/chip-candidates", "/api/backtest",
+})
 _home_fixture_slot = threading.BoundedSemaphore(6)
 # Historical safety lookups must not occupy interactive analytical request slots.
 _safety_slots = threading.BoundedSemaphore(8)
@@ -931,7 +941,7 @@ function insXp(p,n){return horizonXP(p,n)}
     )
     if '</head>' in page and '/design-system.css' not in page:
         page = page.replace('</head>', ui_head + '</head>', 1)
-    return page
+    return vortex_continuity.apply_shell(page)
 
 
 @lru_cache(maxsize=2)
@@ -1108,6 +1118,10 @@ def app(environ, start_response):
         return err(414, "Request URL too long.")
     if method not in ("GET", "HEAD", "POST"):
         return err(405, "Method not allowed.", [("Allow", "GET, HEAD, POST")])
+    if method in ("GET", "HEAD") and path == "/api/preview-health":
+        return _response(environ, start_response, 200, b'{"ok":true,"service":"vortex-web","kind":"liveness"}')
+    if method in ("GET", "HEAD") and path == "/api/preview-forecast-status":
+        return _response(environ, start_response, 200, json.dumps(vortex_continuity._preview_forecast_status(), separators=(",", ":")).encode())
     local_jobs = environ.get("vortex.local_persistent_worker") is True
     is_planner_job = path == "/api/planner-jobs" or path.startswith("/api/planner-jobs/")
     if path == "/api/player-stats-job" or path.startswith("/api/live-rank/") or (is_planner_job and not local_jobs):
@@ -1177,6 +1191,7 @@ def app(environ, start_response):
             return _response(environ, start_response, 200, _web_html_bytes(local_jobs), "text/html; charset=utf-8")
         _ui_dir = Path(__file__).resolve().parent / "ui_upgrade"
         _ui_map = {
+            "/premium-readability.css": ("premium-readability.css", "text/css; charset=utf-8", "no-cache"),
             "/design-system.css": ("design-system.css", "text/css; charset=utf-8", "no-cache"),
             "/home-redesign.css": ("home-redesign.css", "text/css; charset=utf-8", "no-cache"),
             "/home-fix-1.css": ("home-fix-1.css", "text/css; charset=utf-8", "no-cache"),
@@ -1220,7 +1235,8 @@ def app(environ, start_response):
             _fname, _ctype, _cc = _ui_map[path]
             _fpath = _ui_dir / _fname
             if _fpath.is_file():
-                return _response(environ, start_response, 200, _fpath.read_bytes(), _ctype, cache_control=_cc)
+                raw = vortex_continuity._preview_lazy_asset(path, _fpath.read_bytes())
+                return _response(environ, start_response, 200, raw, _ctype, cache_control=_cc)
         if path in (
             "/1.png",
             "/logo.png",
@@ -1320,7 +1336,11 @@ def app(environ, start_response):
             return _send_precompressed(environ, start_response, 200, raw_bytes, gz_bytes, "application/json; charset=utf-8", cache_control=cc)
         except (OSError, RuntimeError, ValueError, KeyError, TypeError):
             return err(502, "Official fixtures temporarily unavailable.")
-    slots = _safety_slots if path.startswith("/api/home-safety/") and method == "GET" else _slots
+    forecast_route = path in _FORECAST_ROUTES or (
+        bool(re.fullmatch(r"/api/manager/[1-9][0-9]{0,7}", path)) and _qs.get("roster_only") != ["1"]
+    )
+    slots = (_forecast_slots if forecast_route and not local_jobs else
+             _safety_slots if path.startswith("/api/home-safety/") and method == "GET" else _slots)
     if not slots.acquire(timeout=5):
         return err(429, "Hosted preview is busy. Retry shortly.", [("Retry-After", "5")])
     def _cached_ok(body_bytes, content_type="application/json; charset=utf-8", cache_control="private, max-age=30"):
@@ -1801,3 +1821,4 @@ def app(environ, start_response):
         return err(500, "Hosted request failed.")
     finally:
         slots.release()
+

@@ -1,6 +1,6 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const path=require('node:path');
-const src=fs.readFileSync(path.join(__dirname,'../run_vortex.py'),'utf8');
+const src=fs.readFileSync(path.join(__dirname,'../vortex_continuity.py'),'utf8');
 const actual=src.split("_PREVIEW_WORKSPACE_JS = r'''")[1].split("\n'''")[0];
 let calls=[],active='#manualplan.active',status={status:'pending',code:'ROSTER_CHANGED',gameweek:19,official_players:695,published_players:692},recover,draws=0,solves=0;
 const teams=Array.from({length:20},(_,i)=>({id:i+1,short_name:'T'+(i+1)}));

@@ -4,6 +4,9 @@ import unittest
 from unittest.mock import patch
 from pathlib import Path
 import run_vortex as runner
+import vortex_web as web
+import vortex_continuity as continuity
+from base64 import b64encode
 
 class ForecastContinuity(unittest.TestCase):
     def setUp(self):
@@ -46,10 +49,39 @@ class ForecastContinuity(unittest.TestCase):
             body=b"".join(runner.observed_app({"REQUEST_METHOD":"GET","PATH_INFO":"/api/preview-health"},lambda status,headers:statuses.append(status)))
         self.assertTrue(statuses[0].startswith("200"))
         self.assertIn(b"liveness",body)
+    def test_vercel_readiness_is_authenticated_and_no_store(self):
+        payload={"status":"eligible","code":"RECEIPT_MATCH","gameweek":19}
+        env={"REQUEST_METHOD":"GET","PATH_INFO":"/api/preview-forecast-status","QUERY_STRING":"","wsgi.url_scheme":"https"}
+        headers=[]
+        def capture(status, hs):headers.append((status,dict(hs)))
+        with patch.dict(os.environ,{"VORTEX_PREVIEW_PASSWORD":"y"*32,"VERCEL":"0"}),patch.object(continuity,"_preview_forecast_status",return_value=payload) as status:
+            list(web.app(env,capture))
+            self.assertEqual(headers.pop()[0],"401 Unauthorized")
+            status.assert_not_called()
+            env["HTTP_AUTHORIZATION"]="Basic "+b64encode(("vortex:"+"y"*32).encode()).decode()
+            response=b"".join(web.app(env,capture))
+            self.assertIn(b"RECEIPT_MATCH",response)
+            result,hs=headers.pop()
+            self.assertEqual(result,"200 OK")
+            self.assertEqual(hs.get("Cache-Control"),"no-store")
+            status.assert_called_once()
+    def test_same_shell_on_both_hosts(self):
+        for local in (False,True):
+            markup=web.web_html(local_jobs=local)
+            self.assertEqual(markup.count("VORTEX preview: official workspace"),1)
+            self.assertEqual(markup.count("/premium-readability.css?v=2"),1)
+            self.assertIn("let rosterOnly=true;",markup)
+            self.assertIn("recoveryTick",markup)
+            result=continuity.apply_shell(markup)
+            self.assertEqual(result,markup)
+    def test_hosted_asset_disables_instant_heuristic(self):
+        asset=(Path(web.__file__).parent/"ui_upgrade"/"fix-bb-optimize.js").read_bytes()
+        patched=continuity._preview_lazy_asset("/fix-bb-optimize.js",asset)
+        self.assertIn(b"if (typeof window.vxPreviewForecastsReady === 'function') return false;",patched)
     def test_styles_loaded_after_previous_layer(self):
         html=runner._inject_upgrade_layer(b"<html><head></head><body></body></html>").decode()
-        self.assertIn("/premium-readability.css?v=1",html)
-        self.assertGreater(html.index("/premium-readability.css?v=1"),html.index("/design-system.css"))
+        self.assertIn("/premium-readability.css?v=2",html)
+        self.assertGreater(html.index("/premium-readability.css?v=2"),html.index("/design-system.css"))
         self.assertIn("VORTEX preview: official workspace",html)
 
 if __name__=="__main__":unittest.main()
