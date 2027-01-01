@@ -2,7 +2,7 @@
 import unittest
 
 from decision_optimizer import Policy
-from solver_recommendations import build_solver_recommendations
+from solver_recommendations import build_solver_recommendations, build_path_week_rankings
 from test_canonical_decision_integrity import pool
 
 
@@ -44,6 +44,43 @@ class SolverRecommendationTests(unittest.TestCase):
             self.assertEqual(gains, sorted(gains, reverse=True))
         ranks = [r["rank"] for r in sells]
         self.assertEqual(ranks, list(range(1, len(sells) + 1)))
+
+    def test_path_week_rankings_use_selected_squad_bank_ft_and_horizon_offset(self):
+        week = {
+            "wi": 1,
+            "gw": 18,
+            "bank": 2,
+            "ft_before": 1,
+            "all_players": [
+                {"id": p["id"], "selling_price_tenths": p["price_tenths"]}
+                for p in self.players[:15]
+            ],
+        }
+        out = build_path_week_rankings(self.engine, week)
+        squad = tuple(sorted(self.ids))
+        self.assertEqual(out["week_offset"], 1)
+        self.assertEqual(out["gameweek"], 18)
+        self.assertEqual(out["squad_ids"], list(squad))
+        self.assertEqual(out["bank_tenths"], 2)
+        self.assertEqual(out["free_transfers_before"], 1)
+        self.assertTrue(out["buy_rankings"])
+        for row in out["buy_rankings"]:
+            self.assertIn(row["sell_id"], squad)
+            self.assertNotIn(row["buy_id"], squad)
+            self.assertEqual(
+                row["first_week_net_xpts_delta"],
+                round(
+                    self.engine._score(
+                        tuple(sorted(
+                            row["buy_id"] if pid == row["sell_id"] else pid
+                            for pid in squad
+                        )),
+                        1,
+                        "",
+                    ) - self.engine._score(squad, 1, ""),
+                    3,
+                ),
+            )
 
     def test_unknown_sale_prices_are_excluded_from_sell_candidates(self):
         out = self.build(unknown={13})
