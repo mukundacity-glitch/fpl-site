@@ -187,9 +187,13 @@ def build_path_week_rankings(
     }
     unknown = {int(i) for i in unknown_sale_ids} & set(squad)
     wi = max(0, min(int(week.get("wi", 0)), engine.h - 1))
+    ft_before = int(week.get("ft_before") or 0)
+    path_moves = week.get("transfers") or []
+    chip = str(week.get("active_chip") or "").upper()
+    ft_available = ft_before if chip in ("FH", "WC") else max(0, ft_before - len(path_moves))
     buys, sells = _transfer_rankings(
         engine, squad, int(week.get("bank") or 0),
-        int(week.get("ft_before") or 0), prices, None, unknown,
+        ft_available, prices, None, unknown,
         week_offset=wi,
     )
     return {
@@ -197,7 +201,9 @@ def build_path_week_rankings(
         "gameweek": int(week.get("gw") or engine.gws[wi]),
         "squad_ids": list(squad),
         "bank_tenths": int(week.get("bank") or 0),
-        "free_transfers_before": int(week.get("ft_before") or 0),
+        "free_transfers_before": ft_before,
+        "path_transfers_already_counted": len(path_moves),
+        "free_transfers_available_for_candidate": ft_available,
         "buy_rankings": buys,
         "sell_rankings": sells,
     }
