@@ -62,6 +62,22 @@ class SolverRecommendationTests(unittest.TestCase):
         self.assertIsNone(out["expert_comparison"]["source"])
         self.assertIn("not expert-pick consensus", out["rival_comparison"]["note"])
 
+    def test_captaincy_matches_the_displayed_planner_route(self):
+        result = self.engine.search(self.ids, 0, 1, self.sale_prices, used=None)
+        displayed_week = {
+            "gw": 17,
+            "captain_id": 13,
+            "vice_id": 8,
+            "active_chip": None,
+        }
+        out = build_solver_recommendations(
+            self.engine, result, self.ids, 0, 1, self.sale_prices,
+            None, displayed_week=displayed_week,
+        )
+        self.assertEqual(out["captaincy"]["gameweek"], 17)
+        self.assertEqual(out["captaincy"]["captain"]["id"], 13)
+        self.assertEqual(out["captaincy"]["vice_captain"]["id"], 8)
+
     def test_missing_chip_history_withholds_chip_recommendations(self):
         out = self.build(used=None)
         self.assertEqual(out["chip_plan"]["availability"], "unknown")
