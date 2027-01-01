@@ -843,8 +843,6 @@ async def planner_paths(data: dict, report=None) -> dict:
         decision["sale_price_status"]=sale_status
         decision["unverified_sale_ids"]=unknown_sales
         decision["snapshot"]={"source_ref":pool[0]["source_ref"],"forecast_at":pool[0]["forecast_at"],"gameweek":gw,"ids":ids,"bank":bank,"ft":ft,"sale_prices":sale_prices,"used":history}
-        decision["recommendations"]=build_solver_recommendations(
-            engine,result,ids,bank,ft,sale_prices,history,unknown_sale_ids=unknown_sales)
         # Existing layout selects a recommendation tab; do not mislabel a raw score as decision EV.
         specs=[("VORTEX research "+decision["verdict"],result["recommended"],decision["explanation"],"balanced"),
                ("Roll now",result["roll"],"Keep this deadline flexible; optimize later transfers.","safe")]
@@ -869,6 +867,9 @@ async def planner_paths(data: dict, report=None) -> dict:
                 path["rank_eo"]=match.get("rank_eo")
             paths.append(path)
         selected=paths[1]["id"]
+        decision["recommendations"]=build_solver_recommendations(
+            engine,result,ids,bank,ft,sale_prices,history,
+            unknown_sale_ids=unknown_sales,displayed_week=paths[1]["weeks"][0])
         paths[1]["decision"]=decision
         paths[1]["rival_interaction"]=(decision.get("top_plans") or [{}])[0].get("rival_interaction")
     if report:report(97,"Preparing lineups and recommendations")
