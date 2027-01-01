@@ -1,3 +1,16 @@
+# Solver Recommendations — Phase 7 (in progress)
+
+- Target: `mukundacity-glitch/fpl-site`, temporary branch `solver-recommendations-p7`, based on application branch `vercel-python-preview` at `8c3d96133513ff18839d5aebd4282c0aee86a1ff`.
+- Scope: Optimize/Team Planner recommendation payload only. Preserve page structure, graphics, layout, assets, forecast producer, MY-FPL-DATA, and the separate main/data branch.
+- Existing preview research engine already supplies roll/transfer/hit decisions, whole-squad counted-XI scoring, captain/vice, chip-history handling, sensitivity, and mini-league rival overlays.
+- Phase 7 work: expose legal, affordable marginal buy/sell rankings from the existing bounded whole-squad candidate search; add structured action/captaincy/chip rationale; keep expert/elite benchmark explicitly unavailable unless a verified source exists. Do not label mini-league rivals or official ownership as expert picks.
+- Evidence constraints: no fabricated risk probabilities, no claim of calibrated expert consensus, no change to canonical forecasts or underlying scoring equations. Preserve the existing research/shadow-only validation status.
+- Baseline preview app file SHA: `3db2aed7aca3d8a0794ecf4e73ea57a0a65deedc`; decision engine SHA: `b8d81a90ef041512b2c473eb8cf311ce8cfd66a1`.
+- Status: audit complete; implementation and regression tests pending.
+- Next step: add the pure recommendation projection module and deterministic unit tests, integrate it into `planner_paths`, then run the existing preview CI/test gates. Do not merge or deploy until checks pass.
+
+---
+
 # Local forecast compatibility review · 2026-12-26
 
 This local branch is based on vercel-python-preview at 917070c. No push or deployment was requested. Keep the separate main-based EV solver changes on their own branch.
