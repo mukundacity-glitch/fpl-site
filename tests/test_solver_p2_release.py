@@ -11,6 +11,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -27,7 +28,7 @@ class SolverPhase2Release(unittest.TestCase):
         subprocess.run(['node','tests/test_solver_p2_ui.js'],cwd=ROOT,check=True,timeout=90)
 
     def test_solver_math_replay(self):
-        subprocess.run(['python','scripts/solver_ui_baseline.py','docs/SOLVER_P1_BASELINE.json'],
+        subprocess.run([sys.executable,'scripts/solver_ui_baseline.py','docs/SOLVER_P1_BASELINE.json'],
                        cwd=ROOT,check=True,timeout=120,stdout=subprocess.DEVNULL)
 
     def test_responsive_browser(self):
@@ -63,7 +64,8 @@ class SolverPhase2Release(unittest.TestCase):
                 for theme in ('light','dark'):
                     # App CSS and actual renderer markup; the upstream adapter fixture
                     # deliberately does not use a live manager or external photos.
-                    html=f'<!doctype html><html data-theme="{theme}"><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>{"\n".join(css)}</style></head><body><main class="shell"><section id="planner" class="page active"><div class="tp-workspace-host">{body}</div></section></main></body></html>'
+                    css_text="\n".join(css)
+                    html=f'<!doctype html><html data-theme="{theme}"><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>{css_text}</style></head><body><main class="shell"><section id="planner" class="page active"><div class="tp-workspace-host">{body}</div></section></main></body></html>'
                     page.set_content(html,wait_until='domcontentloaded')
                     for width in (320,375,768,1024,1440,1920):
                         page.set_viewport_size({'width':width,'height':900})
