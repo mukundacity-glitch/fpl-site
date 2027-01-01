@@ -156,8 +156,11 @@ def reconcile_constraints(spec, records, ids, gw):
     pairs={(r["out_id"],r["in_id"]) for r in records}
     done_sells={o for o,_ in pairs}-set(ids)
     remaining=[]; fulfilled=0
-    for r in spec.get("forced_moves") or []:
-        if isinstance(r,dict) and r.get("gw")==gw and (r.get("out_id"),r.get("in_id")) in pairs:
+    scheduled=spec.get("forced_moves") or []
+    if not isinstance(scheduled,list) or len(scheduled)>150:
+        raise ValueError("Invalid scheduled transfers.")
+    for r in scheduled:
+        if isinstance(r,dict) and all(type(r.get(k)) is int for k in ("gw","out_id","in_id")) and r["gw"]==gw and (r["out_id"],r["in_id"]) in pairs:
             fulfilled+=1
         else:remaining.append(r)
     sells=ids_set(spec.get("force_sell_ids"),"force sell player")
@@ -167,7 +170,7 @@ def reconcile_constraints(spec, records, ids, gw):
 async def official_snapshot(app, manager_id, expected_gw):
     """Raw official deadline snapshot; no forecast or private login required."""
     import asyncio
-    mid=integer(manager_id,"manager ID")
+    mid=integer(manager_id,"manager ID",1,99999999)
     boot=await app.bootstrap(); target=app.next_planning_gw(boot)
     if expected_gw!=target:raise ValueError("Gameweek changed. Refresh the squad and completed transfers before solving.")
     entry,picks_result,hist,trans=await asyncio.gather(

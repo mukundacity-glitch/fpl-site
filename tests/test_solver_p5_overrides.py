@@ -42,6 +42,8 @@ class OverrideTests(unittest.TestCase):
             so.merge_completed([], [self.record(),self.record()],17)
         with self.assertRaisesRegex(ValueError,"current planning"):
             so.merge_completed([], [dict(self.record(),gw=18)],17)
+        with self.assertRaisesRegex(ValueError,"Invalid scheduled"):
+            so.reconcile_constraints({"forced_moves":1},ledger,ids,17)
 
     def test_atomic_official_funding_and_hits(self):
         s,p=_build_fixture_pool();ids=[x["id"] for x in s];sales={x["id"]:x["price_tenths"] for x in s}
@@ -128,11 +130,11 @@ class OverrideTests(unittest.TestCase):
                 if not self.stale:self.stamp(f"entry/{m}/event/16/picks/")
                 return {"picks":[{"element":i,"purchase_price":50} for i in range(1,16)],
                         "entry_history":{"event":16,"bank":10,"event_transfers":0,"event_transfers_cost":0}},16
-        a=Adapter();a.stale=False
-        snap=asyncio.run(so.official_snapshot(a,99,17));self.assertEqual(snap["ids"],self.ids);self.assertEqual(snap["bank"],10)
-        a.stale=True;a.CACHE_META["entry/99/event/16/picks/"]=time.time()-1000
+        a=Adapter();a.stale=False;mid=12000000
+        snap=asyncio.run(so.official_snapshot(a,mid,17));self.assertEqual(snap["ids"],self.ids);self.assertEqual(snap["bank"],10)
+        a.stale=True;a.CACHE_META[f"entry/{mid}/event/16/picks/"]=time.time()-1000
         with self.assertRaisesRegex(ValueError,"stale"):
-            asyncio.run(so.official_snapshot(a,99,17))
+            asyncio.run(so.official_snapshot(a,mid,17))
 
     def test_ui_contract(self):
         p=subprocess.run(["node",str(Path(__file__).with_name("test_solver_p5_ui.js"))],capture_output=True,text=True,timeout=60)
