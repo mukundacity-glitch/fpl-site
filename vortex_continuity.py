@@ -90,12 +90,9 @@ function shortError(e){
   return 'Verified forecasts are unavailable. Your squad and drafts are unchanged.';
 }
 function banner(){
-  if(!MP.data?._workspaceOnly)return;
-  const r=document.getElementById('manualplan'), shell=r?.querySelector('.mp-shell')||r;
-  if(!shell)return;
-  let n=shell.querySelector('.vx-plan-workspace-status');
-  if(!n){n=document.createElement('p');n.className='vx-plan-workspace-status mp-source';n.setAttribute('role','status');shell.prepend(n);}
-  n.textContent=(MP.workspaceChecking?'Checking verified forecasts… ':pendingText+' ')+(MP.workspaceMessage||'');
+  const r=document.getElementById('manualplan');
+  if(!r)return;
+  r.querySelectorAll('.vx-plan-workspace-status').forEach(n=>n.remove());
 }
 function installPlan(data){
   const key=mpKey(),same=MP.key===key&&MP.data?.gw===data.gw&&MP.draft;

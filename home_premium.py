@@ -158,6 +158,7 @@ function vxRefreshActiveTabAfterSync(){
   else if(typeof renderPlanner==='function')renderPlanner();
  }
  if(document.querySelector('#rivals.active')&&typeof rvOpen==='function')rvOpen();
+ else if(typeof window.rvBackgroundPopulate==='function')void window.rvBackgroundPopulate(false);
  if(document.querySelector('#minileague.active')&&typeof mlOpen==='function')mlOpen();
  if(document.querySelector('#chips.active')&&typeof renderChips==='function')renderChips();
  if(document.querySelector('#players.active')&&typeof renderPlayers==='function')renderPlayers();
@@ -176,13 +177,17 @@ function vxHomeSaveManager(input,forceLoad=false){
  if(!/^\d+$/.test(raw)||!Number.isSafeInteger(mid)||mid<=0){input.value=String(state.managerId||'');toast('Enter a valid Manager ID');return false}
  const id=String(mid);input.value=id;
  const sameId=id===String(state.managerId||'');
- if(!forceLoad&&sameId&&(managerSyncPending||(state.squad.length===15&&String(state.entry?.id||'')===id&&vxHomeManagerSaved(id))))return true;
+ if(!forceLoad&&sameId&&(managerSyncPending||(state.squad.length===15&&String(state.entry?.id||'')===id&&vxHomeManagerSaved(id)))){
+  try{if(typeof window.rvSyncForManager==='function')window.rvSyncForManager(id,false)}catch(_){}
+  return true;
+ }
  vxStoreManager(id);
  if(!sameId){
   vxTabSyncAttempted.clear();
   if(typeof MP!=='undefined'){MP.data=null;MP.weeks=[];MP.key='';MP.syncAttemptedFor='';MP.syncError='';}
   if(typeof ML!=='undefined'){ML.owner=null;ML.dir=null;ML.league=null;ML.data=null;}
  }
+ try{if(typeof window.rvSyncForManager==='function')window.rvSyncForManager(id,forceLoad||!sameId)}catch(_){}
  void syncManager(false,id);
  return true;
 }
@@ -224,7 +229,7 @@ async function vxHomeHardRefresh(btn){
  vxHardRefreshing=true;
  const b=btn||document.querySelector('#pitch .vxHomeRefreshBtn');
  if(b){b.classList.add('is-refreshing');b.setAttribute('aria-busy','true');b.disabled=true}
- try{if(typeof window.rvAbortBackground==='function')window.rvAbortBackground()}catch(_){}
+ try{if(typeof window.rvAbortBackground==='function')window.rvAbortBackground(true)}catch(_){}
  try{
   if(typeof localStorage!=='undefined'){
    const drop=[];

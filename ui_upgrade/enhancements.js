@@ -9705,6 +9705,7 @@
     if (typeof window.showTab === 'function' && !window.showTab._vxForecastWrapped) {
       const origShow = window.showTab;
       const wrappedShow = function () {
+        const prevActiveId = getActiveTabId();
         insightsStatsState.filterOpen = false;
         forecastState.filtersOpen = false;
         forecastState.customOpen = false;
@@ -9716,7 +9717,7 @@
         if (td && td.open) { try { td.close(); } catch (_) {} }
         const out = origShow.apply(this, arguments);
         const activeId = getActiveTabId();
-        if (activeId !== 'rivals' && typeof window.rvAbortBackground === 'function') {
+        if (prevActiveId === 'rivals' && activeId !== 'rivals' && typeof window.rvAbortBackground === 'function') {
           window.rvAbortBackground();
         }
         syncPlayerForecastControls(activeId);

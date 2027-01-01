@@ -1492,15 +1492,65 @@ JS = r'''
 const RV_KEY='vortex_rivals_v1';
 const RV_VALID=v=>/^[1-9][0-9]{0,7}$/.test(String(v));
 const RV_REFRESH_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>';
-const RV={ids:[],ladderIds:new Set(),ladderMeta:new Map(),data:new Map(),errors:new Map(),gwCache:new Map(),seasonCache:new Map(),seasonBusy:new Set(),drillId:null,drillGw:null,viewMode:'manager',templateLimit:null,templateCache:new Map(),templateBusy:false,templateError:'',journeyMode:'rank',squadSort:{key:'slot',dir:1},compareIds:[],ladder:null,ladderBusy:false,market:null,marketBusy:false,marketError:'',busy:false,updated:null,editingOwn:false,abortCtrl:null};
+const RV={ids:[],ladderIds:new Set(),ladderMeta:new Map(),data:new Map(),errors:new Map(),gwCache:new Map(),seasonCache:new Map(),seasonBusy:new Set(),drillId:null,drillGw:null,viewMode:'manager',templateLimit:null,templateCache:new Map(),templateBusy:false,templateError:'',journeyMode:'rank',squadSort:{key:'slot',dir:1},compareIds:[],ladder:null,ladderBusy:false,market:null,marketBusy:false,marketError:'',busy:false,bgBusy:false,bgOwn:null,bgPromise:null,updated:null,editingOwn:false,abortCtrl:null,bgAbortCtrl:null};
 function rvIsActive(){return Boolean($('#rivals')?.classList.contains('active'))}
-function rvAbortBackground(){try{RV.abortCtrl?.abort()}catch(_){}RV.abortCtrl=null;RV.busy=false;RV.marketBusy=false;RV.ladderBusy=false;RV.seasonBusy.clear()}
+function rvAbortBackground(includeBg=false){try{RV.abortCtrl?.abort()}catch(_){}RV.abortCtrl=null;RV.busy=false;RV.marketBusy=false;RV.ladderBusy=false;RV.seasonBusy.clear();if(includeBg){try{RV.bgAbortCtrl?.abort()}catch(_){}RV.bgAbortCtrl=null;RV.bgBusy=false;RV.bgPromise=null}}
 window.rvAbortBackground=rvAbortBackground;
 function rvSignal(){if(!RV.abortCtrl||RV.abortCtrl.signal.aborted)RV.abortCtrl=new AbortController();return RV.abortCtrl.signal}
+function rvBgSignal(){if(!RV.bgAbortCtrl||RV.bgAbortCtrl.signal.aborted)RV.bgAbortCtrl=new AbortController();return RV.bgAbortCtrl.signal}
 
 const RV_BY_MGR_KEY='vortex_rivals_by_mgr_v1';
 const RV_ALL_KEY='vortex_rivals_all_v1';
+const RV_CACHE_KEY='vortex_rivals_cache_v1';
 function rvFxC(){return Boolean(window.VX_RIVALS_FIX_C)}
+function rvSaveCache(){
+ try{
+  const own=rvOwn();
+  const keepIds=new Set([own,...(RV.ids||[])].filter(RV_VALID));
+  const dataObj={};
+  RV.data.forEach((v,k)=>{if(keepIds.has(k)&&v&&typeof v==='object')dataObj[k]=v});
+  const seasonObj={};
+  RV.seasonCache.forEach((v,k)=>{if(keepIds.has(k)&&v&&typeof v==='object')seasonObj[k]=v});
+  const payload={own:own||null,updated:RV.updated||Date.now(),data:dataObj,market:RV.market||null,season:seasonObj};
+  try{localStorage.setItem(RV_CACHE_KEY,JSON.stringify(payload))}
+  catch(_){
+   const compact={own:own||null,updated:RV.updated||Date.now(),data:own&&dataObj[own]?{[own]:dataObj[own]}:{},market:null,season:own&&seasonObj[own]?{[own]:seasonObj[own]}:{}};
+   try{localStorage.setItem(RV_CACHE_KEY,JSON.stringify(compact))}catch(__){}
+  }
+ }catch(_){}
+}
+function rvLoadCache(){
+ try{
+  const raw=localStorage.getItem(RV_CACHE_KEY);
+  if(!raw)return;
+  const cached=JSON.parse(raw);
+  if(!cached||typeof cached!=='object')return;
+  const own=rvOwn();
+  const validSet=new Set([own,...(RV.ids||[])].filter(RV_VALID));
+  if(cached.data&&typeof cached.data==='object'){
+   Object.entries(cached.data).forEach(([k,v])=>{
+    const sk=String(k||'');
+    if(RV_VALID(sk)&&validSet.has(sk)&&v&&typeof v==='object'&&!RV.data.has(sk)){
+     RV.data.set(sk,v);
+    }
+   });
+  }
+  if(cached.season&&typeof cached.season==='object'){
+   Object.entries(cached.season).forEach(([k,v])=>{
+    const sk=String(k||'');
+    if(RV_VALID(sk)&&validSet.has(sk)&&v&&typeof v==='object'&&!RV.seasonCache.has(sk)){
+     RV.seasonCache.set(sk,v);
+    }
+   });
+  }
+  if(!RV.market&&cached.market&&Array.isArray(cached.market.players)){
+   RV.market=cached.market;
+  }
+  if(!RV.updated&&Number.isFinite(cached.updated)){
+   RV.updated=cached.updated;
+  }
+ }catch(_){}
+}
 function rvReadCookieList(name){
  try{
   const m=document.cookie.match(new RegExp('(?:^|;\\s*)'+name+'=([^;]+)'));
@@ -1595,6 +1645,11 @@ function rvInstallHomeIdHook(){
    rvWriteMgrMap(map);
    RV.ids=merged;
    rvPersistAll(merged,nextOwn,false);
+   const ownChanged=prevOwn!==nextOwn;
+   if(ownChanged||!RV.drillId||(!RV.ids.includes(RV.drillId)&&!RV.ladderIds.has(RV.drillId))){RV.drillId=nextOwn;RV.drillGw=null;RV.viewMode='manager';}
+   rvLoadCache();
+   if(rvIsActive())rvDraw();
+   void rvSyncForManager(nextOwn,ownChanged);
   }
   return res;
  };
@@ -1602,17 +1657,20 @@ function rvInstallHomeIdHook(){
  window.vxStoreManager=wrapped;
 }
 try{rvInstallHomeIdHook()}catch(_){}
-try{rvLoadIds()}catch(_){}
-setTimeout(()=>{rvInstallHomeIdHook();rvLoadIds()},0);
-window.addEventListener('DOMContentLoaded',()=>{rvInstallHomeIdHook();rvLoadIds()});
+try{rvLoadIds();rvLoadCache()}catch(_){}
+setTimeout(()=>{rvInstallHomeIdHook();rvLoadIds();rvLoadCache();if(rvOwn())void rvBackgroundPopulate(false)},60);
+window.addEventListener('DOMContentLoaded',()=>{rvInstallHomeIdHook();rvLoadIds();rvLoadCache();if(rvOwn())void rvBackgroundPopulate(false)});
 window.addEventListener('storage',e=>{
- if(e.key==='vortex_manager'||e.key===RV_KEY||e.key===RV_BY_MGR_KEY||e.key===RV_ALL_KEY){
+ if(e.key==='vortex_manager'||e.key===RV_KEY||e.key===RV_BY_MGR_KEY||e.key===RV_ALL_KEY||e.key===RV_CACHE_KEY){
   rvLoadIds();
+  rvLoadCache();
+  if(rvOwn())void rvBackgroundPopulate(false);
   if(rvIsActive())rvDraw();
  }
 });
 function rvOwn(){
- const raw=state.managerId||(typeof vxReadManager==='function'?vxReadManager():(()=>{try{return localStorage.getItem('vortex_manager')||''}catch(_){return ''}})());
+ const stored=(typeof vxReadManager==='function'?vxReadManager():(()=>{try{return localStorage.getItem('vortex_manager')||''}catch(_){return ''}})())||'';
+ const raw=RV_VALID(String(stored).trim())?stored:(state.managerId||'');
  const id=String(raw||'').trim();
  return RV_VALID(id)?id:null;
 }
@@ -1688,6 +1746,7 @@ function rvOpen(){
  const own=rvOwn();
  if(own&&!state.managerId)state.managerId=own;
  rvLoadIds();
+ rvLoadCache();
  RV.compareIds=RV.compareIds.filter(x=>RV.ids.includes(x)||x===own);
  RV.drillId=rvActiveDrillId();
  rvEnsurePlayersAndMatrix();
@@ -1726,7 +1785,7 @@ function rvRemove(id){
  if(!RV.ladderIds.has(id)){RV.data.delete(id);RV.errors.delete(id);}
  RV.compareIds=RV.compareIds.filter(x=>x!==id);
  if(RV.drillId===id){RV.drillId=rvOwn()||RV.ids[0]||null;RV.drillGw=null}
- rvSave();rvDraw();
+ rvSave();rvSaveCache();rvDraw();
 }
 function rvDrillSelect(id,scroll=true){
  const s=String(id||'');
@@ -1799,10 +1858,86 @@ function rvDrillResetToOwn(){
  RV.drillId=own;RV.drillGw=null;rvDraw();rvLoadSeasonInsights(own);
 }
 
+function rvSyncForManager(idOverride=null,force=false){
+ const nextId=String(idOverride||'').trim();
+ if(RV_VALID(nextId)){
+  if(!state.managerId)state.managerId=nextId;
+  if(RV.drillId!==nextId&&!RV.ids.includes(RV.drillId)&&!RV.ladderIds.has(RV.drillId)){RV.drillId=nextId;RV.drillGw=null;RV.viewMode='manager';}
+  if(!RV.drillId){RV.drillId=nextId;RV.drillGw=null;RV.viewMode='manager';}
+ }
+ rvLoadIds();
+ rvLoadCache();
+ return rvBackgroundPopulate(force,RV_VALID(nextId)?nextId:null);
+}
+window.rvSyncForManager=rvSyncForManager;
+
+async function rvBackgroundPopulate(force=false,idOverride=null){
+ rvLoadIds();
+ rvLoadCache();
+ const own=RV_VALID(idOverride)?String(idOverride).trim():rvOwn();
+ const ids=[...new Set([own,...RV.ids].filter(Boolean))];
+ if(!ids.length)return;
+ if(!RV.drillId||(!RV.ids.includes(RV.drillId)&&RV.drillId!==own&&!RV.ladderIds.has(RV.drillId))){RV.drillId=own||RV.ids[0]||null;}
+ if(RV.bgBusy){
+  if(RV.bgOwn===own&&RV.bgPromise&&(!force||(Date.now()-(RV.bgStartedAt||0)<800)))return RV.bgPromise;
+  try{RV.bgAbortCtrl?.abort()}catch(_){}
+  RV.bgAbortCtrl=null;
+ }
+ const targets=force?ids:ids.filter(id=>!RV.data.has(id)||!RV.updated||(Date.now()-RV.updated)>90000);
+ const needMarket=force||!RV.market||Date.now()-(RV.marketAttempt||0)>90000;
+ const activeDrill=rvActiveDrillId();
+ const needSeason=RV_VALID(activeDrill)&&(force||!RV.seasonCache.has(activeDrill));
+ if(!targets.length&&!needMarket&&!needSeason){
+  if(rvIsActive())rvDraw();
+  return;
+ }
+ const sig=rvBgSignal();
+ RV.bgBusy=true;RV.bgOwn=own;RV.bgStartedAt=Date.now();
+ const task=(async()=>{
+  try{
+   for(let i=0;i<targets.length;i+=2){
+    if(sig.aborted)break;
+    await Promise.all(targets.slice(i,i+2).map(async id=>{
+     try{
+      const d=await api('/api/rivals/'+id+(force?'?refresh=1':''),{timeout:45000,retries:0,cache:force?'no-store':'default',signal:sig});
+      if(sig.aborted)return;
+      if(String(d.id)!==id)throw Error('Manager ID mismatch');
+      if(RV.ids.includes(id)||id===rvOwn()){RV.data.set(id,d);RV.errors.delete(id);}
+     }catch(_){}
+    }));
+    if(!sig.aborted){rvSaveCache();if(rvIsActive())rvDraw();}
+   }
+   if(!sig.aborted&&targets.length)RV.updated=Date.now();
+   if(!sig.aborted&&needMarket&&!RV.marketBusy){
+    RV.marketAttempt=Date.now();
+    try{
+     const m=await api('/api/rivals-market'+(force?'?refresh=1':''),{timeout:30000,retries:0,cache:force?'no-store':'default',signal:sig});
+     if(!sig.aborted&&Array.isArray(m?.players)){RV.market=m;RV.marketError='';}
+    }catch(_){}
+   }
+   const drill=rvActiveDrillId();
+   if(!sig.aborted&&RV_VALID(drill)&&(force||!RV.seasonCache.has(drill))&&!RV.seasonBusy.has(drill)){
+    try{
+     const s=await api('/api/rivals/'+drill+'/season-insights'+(force?'?refresh=1':''),{timeout:45000,retries:0,cache:force?'no-store':'default',signal:sig});
+     if(!sig.aborted&&String(s?.id)===drill)RV.seasonCache.set(drill,s);
+    }catch(_){}
+   }
+   if(!sig.aborted){rvSaveCache();if(rvIsActive())rvDraw();}
+  }finally{
+   if(RV.bgPromise===task){RV.bgBusy=false;RV.bgPromise=null;}
+  }
+ })();
+ RV.bgPromise=task;
+ return task;
+}
+window.rvBackgroundPopulate=rvBackgroundPopulate;
+
 async function rvRefresh(force=false){
  if(RV.busy||!rvIsActive())return;
  const ids=[...new Set([rvOwn(),...RV.ids].filter(Boolean))];
  if(!ids.length){rvLadderLoad(force);return}
+ if(!force&&RV.bgBusy&&RV.bgPromise){try{await RV.bgPromise}catch(_){}}
+ if(!rvIsActive())return;
  const targets=force?ids:ids.filter(id=>!RV.data.has(id)||!RV.updated||(Date.now()-RV.updated)>90000);
  if(!targets.length){
   const activeId=rvActiveDrillId();
@@ -1827,10 +1962,11 @@ async function rvRefresh(force=false){
      if(RV.ids.includes(id)||id===rvOwn())RV.errors.set(id,'Refresh failed · '+(e.message||'retry'));
     }
    }));
-   if(rvIsActive()&&!sig.aborted)rvDraw();
+   if(rvIsActive()&&!sig.aborted){rvSaveCache();rvDraw();}
   }
   if(!sig.aborted){
    RV.updated=Date.now();
+   rvSaveCache();
    if(force&&typeof toast==='function')toast('Rival Tracker refreshed');
   }
  }finally{
@@ -1851,7 +1987,7 @@ async function rvMarketLoad(force=false){
  RV.marketBusy=true;RV.marketAttempt=Date.now();
  try{
   const d=await api('/api/rivals-market'+(force?'?refresh=1':''),{timeout:30000,retries:0,cache:force?'no-store':'default',signal:sig});
-  if(!sig.aborted&&Array.isArray(d?.players)){RV.market=d;RV.marketError=''}
+  if(!sig.aborted&&Array.isArray(d?.players)){RV.market=d;RV.marketError='';rvSaveCache();}
  }catch(e){if(!sig.aborted&&rvIsActive())RV.marketError=e.message||'Market unavailable'}
  finally{RV.marketBusy=false;if(rvIsActive()&&!sig.aborted){rvDraw();if(document.getElementById('rvCompareDlg')?.open)rvOpenCompare()}}
 }
@@ -1875,7 +2011,7 @@ async function rvLoadSeasonInsights(id,force=false){
  RV.seasonBusy.add(s);rvDraw();
  try{
   const d=await api('/api/rivals/'+s+'/season-insights'+(force?'?refresh=1':''),{timeout:45000,retries:0,cache:force?'no-store':'default',signal:sig});
-  if(!sig.aborted&&String(d?.id)===s)RV.seasonCache.set(s,d);
+  if(!sig.aborted&&String(d?.id)===s){RV.seasonCache.set(s,d);rvSaveCache();}
  }catch(_){}
  finally{RV.seasonBusy.delete(s);if(rvIsActive()&&!sig.aborted)rvDraw()}
 }

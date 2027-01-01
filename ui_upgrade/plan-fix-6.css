@@ -59,7 +59,7 @@
 
   #manualplan#manualplan#manualplan#manualplan .mp-week-controls {
     min-height: 32px !important;
-    padding: 2px 8px !important;
+    padding: 1px 8px !important;
   }
 
   #manualplan#manualplan#manualplan#manualplan .mp-kpis {
@@ -207,3 +207,121 @@
     gap: 4px !important;
   }
 }
+
+/* Plan Tab Chip Buttons: larger chip footprint with code + green tick / red cross below image, zero row-height growth */
+#manualplan#manualplan#manualplan#manualplan .mp-chip-controls {
+  gap: 4px !important;
+}
+
+#manualplan#manualplan#manualplan#manualplan .mp-chip-btn {
+  width: auto !important;
+  min-width: 38px !important;
+  height: 29px !important;
+  min-height: 29px !important;
+  padding: 0 4px !important;
+  border-radius: 7px !important;
+  display: inline-flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 0 !important;
+  line-height: 1 !important;
+  box-sizing: border-box !important;
+}
+
+#manualplan#manualplan#manualplan#manualplan .mp-chip-btn.is-avail:not(.primary) {
+  border-color: rgba(52, 211, 153, 0.55) !important;
+}
+
+#manualplan#manualplan#manualplan#manualplan .mp-chip-btn.is-used {
+  border-color: rgba(248, 113, 113, 0.5) !important;
+  opacity: 1 !important;
+  filter: none !important;
+}
+
+#manualplan#manualplan#manualplan#manualplan .mp-chip-btn .mp-chip-icon,
+#manualplan#manualplan#manualplan#manualplan .mp-chip-btn.is-used .mp-chip-icon {
+  width: 17px !important;
+  height: 17px !important;
+  object-fit: contain !important;
+  display: block !important;
+  flex: none !important;
+}
+
+#manualplan#manualplan#manualplan#manualplan .mp-chip-btn .mp-chip-meta {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 2px !important;
+  line-height: 1 !important;
+  margin: 0 !important;
+  pointer-events: none !important;
+}
+
+#manualplan#manualplan#manualplan#manualplan .mp-chip-btn .mp-chip-code {
+  font-size: 8.5px !important;
+  font-weight: 850 !important;
+  letter-spacing: 0.02em !important;
+  line-height: 1 !important;
+  color: var(--pl-text, #f1f5f9) !important;
+}
+
+#manualplan#manualplan#manualplan#manualplan .mp-chip-btn.primary .mp-chip-code {
+  color: var(--pl-accent-ink, #ffffff) !important;
+}
+
+#manualplan#manualplan#manualplan#manualplan .mp-chip-btn .mp-chip-mark {
+  font-size: 8.5px !important;
+  font-weight: 900 !important;
+  line-height: 1 !important;
+  padding: 0 3px !important;
+  border-radius: 3px !important;
+}
+
+#manualplan#manualplan#manualplan#manualplan .mp-chip-btn .mp-chip-mark.is-avail {
+  background: rgba(16, 185, 129, 0.24) !important;
+  color: #34d399 !important;
+}
+
+#manualplan#manualplan#manualplan#manualplan .mp-chip-btn.primary .mp-chip-mark.is-avail {
+  background: rgba(16, 185, 129, 0.32) !important;
+  color: #a7f3d0 !important;
+}
+
+#manualplan#manualplan#manualplan#manualplan .mp-chip-btn .mp-chip-mark.is-used {
+  background: rgba(248, 113, 113, 0.2) !important;
+  color: #f87171 !important;
+}
+
+html[data-theme="light"] #manualplan#manualplan#manualplan#manualplan .mp-chip-btn.is-avail:not(.primary) {
+  background: #F5F1FA !important;
+  border-color: #36B480 !important;
+}
+
+html[data-theme="light"] #manualplan#manualplan#manualplan#manualplan .mp-chip-btn.is-used {
+  background: #F8FAFC !important;
+  border-color: #D75668 !important;
+}
+
+html[data-theme="light"] #manualplan#manualplan#manualplan#manualplan .mp-chip-btn:not(.primary) .mp-chip-code {
+  color: #32043A !important;
+}
+
+html[data-theme="light"] #manualplan#manualplan#manualplan#manualplan .mp-chip-btn .mp-chip-mark.is-avail {
+  background: #75FA9A !important;
+  color: #096B2B !important;
+}
+
+html[data-theme="light"] #manualplan#manualplan#manualplan#manualplan .mp-chip-btn .mp-chip-mark.is-used {
+  background: #FFE4E6 !important;
+  color: #C8102E !important;
+}
+
+@media (min-width: 1021px) {
+  #manualplan#manualplan#manualplan#manualplan .mp-chip-btn {
+    min-width: 44px !important;
+    padding: 0 5px !important;
+  }
+}
+
+
