@@ -6922,6 +6922,70 @@ html[data-theme="light"] .vx-act-pricebox {
   font-weight: 850;
 }
 
+.vx-act-buyedit {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+
+.vx-act-buyedit label {
+  font-size: 11.5px;
+  color: var(--ds-text-muted);
+  font-weight: 600;
+}
+
+.vx-act-buyrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+.vx-act-pound {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ds-text-muted);
+}
+
+.vx-act-buyinput {
+  width: 62px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0 5px;
+  border-radius: 7px;
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  background: rgba(15, 23, 42, 0.85);
+  color: #F8FAFC;
+  font-size: 14px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+html[data-theme="light"] .vx-act-buyinput {
+  background: #FFFFFF;
+  color: #0F172A;
+  border-color: #0284C7;
+}
+
+.vx-act-buysave {
+  height: 28px;
+  min-height: 28px;
+  padding: 0 9px;
+  border-radius: 7px;
+  border: 0;
+  background: #10B981;
+  color: #052E16;
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.vx-act-buysave:hover {
+  background: #34D399;
+}
+
 .vx-act-pricegrid .is-current span,
 .vx-act-pricegrid .is-current strong {
   color: #F5B942;

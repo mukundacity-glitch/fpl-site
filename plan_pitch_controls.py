@@ -35,7 +35,7 @@ def apply(page):
     once(".mp-xp,.mp-arm{", ".mp-arm{")
     once(
         "function mpBuy(id){let out=MP.out,w=MP.weeks[MP.wi];if(!out)return;let p=MP.data.candidates.find(x=>x.id===id);if(!p)return;if(mpChange(d=>{let s=mpStep(d);s.actions.push({out,in:id});if(s.xi)s.xi=s.xi.map(x=>x===out?id:x);if(s.bench)s.bench=s.bench.map(x=>x===out?id:x);if(s.cap===out)s.cap=id;if(s.vice===out)s.vice=id})){MP.out=0;MP.pos='ALL';MP.page=0;MP.withinBudget=false;renderManualPlan();document.querySelector('#manualplan .mp-pitch')?.scrollIntoView({block:'nearest',behavior:'smooth'});toast('Transfer added to local draft')}}",
-        "function mpBuy(id){let out=MP.out,w=MP.weeks[MP.wi];if(!out)return;let p=MP.data.candidates.find(x=>x.id===id);if(!p)return;let prev={out:MP.out,pos:MP.pos,team:MP.team,page:MP.page,withinBudget:MP.withinBudget};MP.out=0;MP.pos='ALL';MP.team='ALL';MP.page=0;MP.withinBudget=false;if(mpChange(d=>{let s=mpStep(d);(s.actions||(s.actions=[])).push({out,in:id});if(s.switches)mpRemapSwitches(s,x=>x===out?id:x);if(s.xi)s.xi=s.xi.map(x=>x===out?id:x);if(s.bench)s.bench=s.bench.map(x=>x===out?id:x);if(s.cap===out)s.cap=id;if(s.vice===out)s.vice=id})){document.querySelector('#manualplan .mp-pitch')?.scrollIntoView({block:'nearest',behavior:'smooth'});toast('Transfer added to '+(mpActiveDraftName()||'draft'))}else{Object.assign(MP,prev);renderManualPlan()}}",
+        "function mpBuy(id){const w=MP.weeks[MP.wi];if(!w)return;const p=MP.data.candidates.find(x=>x.id===id);if(!p)return;const pending=Array.isArray(w.pendingOuts)?w.pendingOuts:[];const activeOut=MP.out?w.players.find(x=>x.id===MP.out):null;let out=0;if(activeOut&&activeOut.position===p.position){out=activeOut.id}else{const matchId=pending.find(oid=>w.players.find(x=>x.id===oid)?.position===p.position);if(matchId)out=matchId;else if(activeOut)out=activeOut.id}if(!out)return;const prev={out:MP.out,pos:MP.pos,team:MP.team,page:MP.page,withinBudget:MP.withinBudget};const rem=pending.filter(x=>x!==out);if(rem.length){const nextId=rem[0],nextPl=w.players.find(x=>x.id===nextId);MP.out=nextId;MP.pos=nextPl?nextPl.position:'ALL';MP.page=0}else{MP.out=0;MP.pos='ALL';MP.team='ALL';MP.page=0;MP.withinBudget=false}if(mpChange(d=>{const s=mpStep(d);if(Array.isArray(s.outs))s.outs=s.outs.filter(x=>x!==out);(s.actions||(s.actions=[])).push({out,in:id});if(s.switches)mpRemapSwitches(s,x=>x===out?id:x);if(s.xi)s.xi=s.xi.map(x=>x===out?id:x);if(s.bench)s.bench=s.bench.map(x=>x===out?id:x);if(s.cap===out)s.cap=id;if(s.vice===out)s.vice=id})){document.querySelector('#manualplan .mp-pitch')?.scrollIntoView({block:'nearest',behavior:'smooth'});const nw=MP.weeks[MP.wi];toast(nw&&nw.bank<0?('Transfer added · Over budget ('+mpMoney(nw.bank)+')'):('Transfer added to '+(mpActiveDraftName()||'draft')))}else{Object.assign(MP,prev);renderManualPlan()}}",
     )
     once(
         "if(w.vice===out)s.vice=inp})){closeModal()}",
@@ -50,8 +50,8 @@ def apply(page):
         "<small>COSTS</small>",
     )
     once(
-        "<small>Bank</small>",
-        "<small>BANK</small>",
+        '<div><b class="${w.bank<0?\'mp-danger\':\'mp-positive\'}">${money(w.bank)}</b><small>Bank</small></div>',
+        '<div class="mp-bank-kpi">${MP.editingBank?`<form class="mp-bank-form" onsubmit="event.preventDefault();mpCommitBank(this.querySelector(\'input\').value)"><span class="mp-bank-pound">£</span><input type="number" step="0.1" min="-50" max="200" class="mp-bank-input" aria-label="Starting bank in £m" value="${esc(((Number(w.bank)||0)/10).toFixed(1))}" onkeydown="if(event.key===\'Escape\'){event.preventDefault();mpCancelBank()}" onblur="mpBankBlur(this)"><button type="submit" class="mp-bank-save">Save</button></form>`:`<button type="button" class="mp-bank-btn ${w.bank<0?\'mp-danger\':\'mp-positive\'}" onclick="mpStartBankEdit()" title="Click to manually edit Bank (£m)"><span>${mpMoney(w.bank)}</span><small class="mp-bank-edit-ico" aria-hidden="true">✎</small></button>`}<small>BANK</small></div>',
     )
     once(
         "<small>Net xPts</small>",
@@ -112,7 +112,7 @@ def apply(page):
         '<div class="mp-controls mp-search-row"><input class="input mp-search" placeholder="Search players..." value="${esc(MP.q)}" oninput="mpFilter(\'q\',this.value)"><button type="button" class="btn mp-reset-btn" onclick="mpResetMarketFilters()">Reset</button></div>'
         '<div class="mp-controls mp-filter-bar"><div class="mp-pos-seg">${[\'ALL\',\'GK\',\'DEF\',\'MID\',\'FWD\'].map(p=>`<button type="button" class="btn ${MP.pos===p?\'primary\':\'\'}" ${out&&p!==out.position?\'disabled\':\'\'} onclick="MP.pos=\'${p}\';MP.page=0;renderManualPlan()">${p===\'ALL\'?\'All\':p}</button>`).join(\'\')}</div>${mpTeamSelect()}<label class="mp-budgettoggle ${out?\'is-active\':\'\'}" title="Filter to players affordable with bank + sale value"><input type="checkbox" ${MP.withinBudget?\'checked\':\'\'} ${!out?\'disabled\':\'\'} onchange="mpFilter(\'withinBudget\',this.checked)"> Within budget</label></div>'
         '<div class="mp-filters"><label><span>Max Ownership: <b class="mp-filter-val">${MP.maxOwn}%</b></span><input type="range" min="0" max="100" value="${MP.maxOwn}" oninput="this.previousElementSibling.querySelector(\'b\').textContent=this.value+\'%\';mpFilter(\'maxOwn\',+this.value)"></label><label><span>Max Price: <b class="mp-filter-val">${money(MP.maxPrice)}</b></span><input type="range" min="40" max="165" value="${Math.min(165,MP.maxPrice)}" oninput="this.previousElementSibling.querySelector(\'b\').textContent=money(+this.value);mpFilter(\'maxPrice\',+this.value>=165?200:+this.value)"></label></div>'
-        '<p class="mp-notice">${out?`<span>Pick replacement for <b>${esc(out.name)}</b> (${esc(out.position)}) · Budget <b class="${mpAvailable(w,out)<0?\'mp-danger\':\'mp-positive\'}">${money(mpAvailable(w,out))}</b></span>`:MP.tab===\'market\'?\'Live VORTEX price-change watch ranked by transfer velocity.\':MP.tab===\'injuries\'?\'Flagged, doubtful, injured and suspended FPL players.\':\'\'}</p>'
+        '<p class="mp-notice">${out?`<span>Pick replacement for <b>${esc(out.name)}</b> (${esc(out.position)}) · Budget <b class="${mpAvailable(w,out)<0?\'mp-danger\':\'mp-positive\'}">${mpMoney(mpAvailable(w,out))}</b></span>`:MP.tab===\'market\'?\'Live VORTEX price-change watch ranked by transfer velocity.\':MP.tab===\'injuries\'?\'Flagged, doubtful, injured and suspended FPL players.\':\'\'}</p>'
     )
     page = page[:mkt_start] + new_mkt_controls + page[mkt_end:]
 
@@ -124,6 +124,10 @@ def apply(page):
     if old_market.count(marker) != 1:
         raise RuntimeError("Plan candidate filter anchor changed")
     filter_head = old_market.split(marker)[0]
+    filter_head = filter_head.replace(
+        "for(const player of w.players)if(player.id!==MP.out)clubs.set(player.team_id,(clubs.get(player.team_id)||0)+1);",
+        "const pendingSet=new Set(w.pendingOuts||[]);for(const player of w.players)if(player.id!==MP.out&&!pendingSet.has(player.id))clubs.set(player.team_id,(clubs.get(player.team_id)||0)+1);",
+    )
     filter_head = filter_head.replace(
         "if(MP.tab==='injuries')arr=arr.filter(p=>p.status&&p.status!=='a');",
         "if(MP.team!=='ALL')arr=arr.filter(p=>+p.team_id===+MP.team);if(MP.tab==='injuries')arr=arr.filter(p=>(p.status&&p.status!=='a')||(p.chance!=null&&+p.chance<100)||!!(p.news&&p.news.trim()));",
@@ -170,7 +174,8 @@ CSS = r'''
 #manualplan .mp-pitchslot:hover .mp-quick,#manualplan .mp-pitchslot:focus-within .mp-quick{opacity:1;pointer-events:auto}
 #manualplan .mp-quick:hover{transform:scale(1.08)}
 #manualplan .mp-quick:focus-visible{outline:2px solid #fff;outline-offset:2px}
-@media(hover:none){#manualplan .mp-quick{display:none}}
+@media(hover:none){#manualplan .mp-quick{opacity:.92;pointer-events:auto}}
+#manualplan .mp-vacant-price{font-size:10px;font-weight:800;color:#10b981;line-height:1.1}
 #mpPopover.mp-pitch-pop{width:min(1160px,calc(100vw - 16px))!important;max-width:calc(100vw - 16px);max-height:calc(100dvh - 16px);overflow-y:auto;overscroll-behavior:contain;padding:clamp(12px,2vw,30px);border-radius:18px;font-size:clamp(17px,1.9vw,28px)}
 #mpPopover.mp-pitch-pop .mp-pophead{gap:12px;flex-wrap:wrap;padding-bottom:14px}
 #mpPopover.mp-pitch-pop .mp-pophead b{font-size:clamp(22px,2.8vw,42px)!important;min-width:0;overflow-wrap:anywhere}
@@ -214,24 +219,65 @@ CSS = r'''
 JS = r'''
 // Reuse original Plan pitch, imagery and swap/transfer logic.
 const mpOriginalCard=mpCard,mpOriginalPlayer=mpPlayer,mpOriginalCancelReplace=mpCancelReplace,mpOriginalPitchTap=mpPitchTap;
-mpCancelReplace=function(){
- const prevOut=MP.out;
- window._vxMpLastCanceled=prevOut?{id:prevOut,at:Date.now()}:null;
+MP.editingBank=false;
+function mpSellOut(id){
+ const w=MP.weeks[MP.wi],p=w?.players.find(x=>x.id===id);
+ if(!p)return;
+ if(Array.isArray(w.pendingOuts)&&w.pendingOuts.includes(id))return mpRestoreOut(id);
+ MP.subId=0;MP.editingBank=false;
+ MP.out=id;MP.pos=p.position;MP.q='';MP.page=0;MP.withinBudget=false;MP.maxPrice=200;MP.maxOwn=100;
+ closeModal();
+ if(mpChange(d=>{
+   const s=mpStep(d);
+   const outs=s.outs||(s.outs=[]);
+   if(!outs.includes(id))outs.push(id);
+ })){
+   const sp=p.selling_price_tenths??p.price_tenths;
+   toast('Sold '+p.name+' (+'+mpMoney(sp)+' to Bank)');
+ }
+}
+function mpRestoreOut(id){
+ const tid=id||MP.out;
+ window._vxMpLastCanceled=tid?{id:tid,at:Date.now()}:null;
+ const w=MP.weeks[MP.wi];
+ const pending=Array.isArray(w?.pendingOuts)?w.pendingOuts:[];
+ if(tid&&pending.includes(tid)){
+   const prev={out:MP.out,pos:MP.pos,page:MP.page,withinBudget:MP.withinBudget};
+   const rem=pending.filter(x=>x!==tid);
+   if(rem.length){
+     const nextId=rem.includes(MP.out)&&MP.out!==tid?MP.out:rem[0];
+     const nextPl=w.players.find(x=>x.id===nextId);
+     MP.out=nextId;MP.pos=nextPl?nextPl.position:'ALL';MP.page=0;
+   }else{
+     MP.out=0;MP.pos='ALL';MP.page=0;MP.withinBudget=false;
+   }
+   if(!mpChange(d=>{
+     const s=d.steps?.[w.gw];
+     if(s&&Array.isArray(s.outs))s.outs=s.outs.filter(x=>x!==tid);
+   })){
+     Object.assign(MP,prev);renderManualPlan();
+   }
+   return;
+ }
  if(typeof mpOriginalCancelReplace==='function')mpOriginalCancelReplace();
-};
+}
+mpReplace=mpSellOut;
+mpCancelReplace=function(){mpRestoreOut(MP.out)};
 mpPitchTap=function(id){
  if(window._vxMpLastCanceled&&window._vxMpLastCanceled.id===id&&(Date.now()-window._vxMpLastCanceled.at)<450)return;
  return mpOriginalPitchTap(id);
 };
 mpCard=function(p,w,bench=-1){
  const slotLbl=bench>=0?'<small class="mp-slot">'+(bench===0?'GKP':String(bench))+'</small>':'';
- if(MP.out===p.id){
-  return '<div class="mp-pitchslot is-vacant" onclick="event.preventDefault();event.stopPropagation();mpCancelReplace()">'+slotLbl+'<button type="button" class="mp-person mp-vacant" data-mp-vacant="'+p.id+'" onclick="event.preventDefault();event.stopPropagation();mpCancelReplace()" ondblclick="event.preventDefault();event.stopPropagation();mpCancelReplace()" aria-label="Cancel transfer and restore '+esc(p.name)+'"><small>'+(bench>=0?'BENCH '+(bench===0?'GKP':bench):esc(p.position))+'</small><strong>＋</strong><span>'+esc(p.name)+'</span><small>Click to restore</small></button></div>';
+ const isPendingOut=Array.isArray(w?.pendingOuts)&&w.pendingOuts.includes(p.id);
+ if(isPendingOut||MP.out===p.id){
+  const sp=p.selling_price_tenths??p.price_tenths;
+  return '<div class="mp-pitchslot is-vacant" onclick="event.preventDefault();event.stopPropagation();mpRestoreOut('+p.id+')">'+slotLbl+'<button type="button" class="mp-person mp-vacant" data-mp-vacant="'+p.id+'" onclick="event.preventDefault();event.stopPropagation();mpRestoreOut('+p.id+')" ondblclick="event.preventDefault();event.stopPropagation();mpRestoreOut('+p.id+')" aria-label="Cancel transfer and restore '+esc(p.name)+'"><small>'+(bench>=0?'BENCH '+(bench===0?'GKP':bench):esc(p.position))+'</small><strong>＋</strong><span>'+esc(p.name)+'</span><small class="mp-vacant-price">+'+esc(mpMoney(sp))+'</small><small>Click to restore</small></button></div>';
  }
  const card=mpOriginalCard(p,w,bench);
  if(MP.subId)return '<div class="mp-pitchslot">'+slotLbl+card+'</div>';
  return '<div class="mp-pitchslot">'+slotLbl+card+
- '<button type="button" class="mp-quick mp-quick-out" aria-label="Substitute or transfer out '+esc(p.name)+'" title="Substitute '+esc(p.name)+' (highlight '+esc(p.position)+' replacements)" onclick="event.stopPropagation();mpReplace('+p.id+')">×</button>'+
+ '<button type="button" class="mp-quick mp-quick-out" aria-label="Sell or transfer out '+esc(p.name)+'" title="Sell '+esc(p.name)+' (+'+esc(mpMoney(p.selling_price_tenths??p.price_tenths))+' to Bank)" onclick="event.stopPropagation();mpSellOut('+p.id+')">×</button>'+
  '<button type="button" class="mp-quick mp-quick-switch" aria-label="Switch '+esc(p.name)+'" title="Swap '+esc(p.name)+' with pitch or bench" onclick="event.stopPropagation();mpSwapMenu('+p.id+')">⇄</button></div>'
 };
 mpPlayer=function(id,pitch=false){
@@ -837,7 +883,8 @@ function mpStoreKey(){
  return 'vortex_manual_drafts_v2:'+String(state.managerId||'manual')+':'+state.squad.map(p=>p.id).sort((a,b)=>a-b).join('-');
 }
 function mpDefaultDraftObj(id,name,baseDraft){
- return {id,name,gw:MP.data.gw,steps:baseDraft?.steps||{},ft:baseDraft?.ft??plannerWallet().ft,bank:state.bank,savedAt:baseDraft?.savedAt||0};
+ const manual=Boolean(baseDraft?.manualBank)&&Number.isInteger(Number(baseDraft?.bank));
+ return {id,name,gw:MP.data.gw,steps:baseDraft?.steps||{},ft:baseDraft?.ft??plannerWallet().ft,bank:manual?Number(baseDraft.bank):state.bank,manualBank:manual,purchases:baseDraft?.purchases||{},sales:baseDraft?.sales||{},savedAt:baseDraft?.savedAt||0};
 }
 function mpEnsureStore(forceReload=false){
  const sk=mpStoreKey();
@@ -861,7 +908,8 @@ function mpEnsureStore(forceReload=false){
      if(!cur||cur.gw!==MP.data.gw){
        raw.drafts[id]=mpDefaultDraftObj(id,cur?.name||label,null);
      }else{
-       raw.drafts[id]={...cur,id,name:cur.name||label,bank:state.bank};
+       const manual=Boolean(cur.manualBank)&&Number.isInteger(Number(cur.bank));
+       raw.drafts[id]={purchases:{},sales:{},...cur,id,name:cur.name||label,bank:manual?Number(cur.bank):state.bank,manualBank:manual};
      }
    }
    if(!raw.drafts[raw.activeId])raw.activeId='d1';
@@ -880,9 +928,10 @@ mpSave=function(){
      const store=mpEnsureStore();
      const id=MP.activeDraftId||store.activeId||'d1';
      const prevName=store.drafts[id]?.name||('Draft '+id.slice(1));
+     const manual=Boolean(MP.draft?.manualBank)&&Number.isInteger(Number(MP.draft?.bank));
      MP.lastSavedAt=Date.now();
      store.activeId=id;
-     store.drafts[id]={...tpClone(MP.draft),id,name:prevName,gw:MP.data.gw,bank:state.bank,savedAt:MP.lastSavedAt};
+     store.drafts[id]={...tpClone(MP.draft),id,name:prevName,gw:MP.data.gw,bank:manual?Number(MP.draft.bank):state.bank,manualBank:manual,savedAt:MP.lastSavedAt};
      localStorage.setItem(MP.storeKey,JSON.stringify(store));
    }
    localStorage.setItem(MP.key,JSON.stringify(MP.draft));
@@ -896,8 +945,14 @@ mpRestoreDraft=function(saved){
  MP.activeDraftId=id;
  const chosen=store.drafts[id];
  MP.lastSavedAt=chosen?.savedAt||0;
- if(chosen&&chosen.gw===MP.data.gw)return {...tpClone(chosen),bank:state.bank};
- if(saved?.gw===MP.data.gw)return {...saved,bank:state.bank};
+ if(chosen&&chosen.gw===MP.data.gw){
+   const manual=Boolean(chosen.manualBank)&&Number.isInteger(Number(chosen.bank));
+   return {purchases:{},sales:{},...tpClone(chosen),bank:manual?Number(chosen.bank):state.bank,manualBank:manual};
+ }
+ if(saved?.gw===MP.data.gw){
+   const manual=Boolean(saved.manualBank)&&Number.isInteger(Number(saved.bank));
+   return {purchases:{},sales:{},...saved,bank:manual?Number(saved.bank):state.bank,manualBank:manual};
+ }
  return mpEmpty();
 };
 
@@ -990,7 +1045,7 @@ function mpOpenCompare(){
      <div class="mp-cmp-cardhead"><strong>${esc(s.name)}</strong><div class="mp-cmp-badges">${isBest?'<span class="mp-cmp-badge best">Best xP</span>':''}${isActive?'<span class="mp-cmp-badge active">Active</span>':''}</div></div>
      <div class="mp-cmp-big">${mpFmt(s.totalNet)} <small style="font-size:14px;font-weight:700;color:var(--muted)">xP</small></div>
      <div class="mp-cmp-delta ${delta==null?'':delta>=0?'up':'dn'}">${delta==null?'—':(delta>=0?'+':'')+delta.toFixed(1)+' xP vs Hold'}</div>
-     <div class="mp-cmp-meta"><div>Moves: <b>${s.moves}</b></div><div>Hits: <b>${s.hits?'-'+s.hits+' pts':'0 pts'}</b></div><div>End Bank: <b>${money(s.endBank)}</b></div><div>End FT: <b>${s.endFt} FT</b></div></div>
+     <div class="mp-cmp-meta"><div>Moves: <b>${s.moves}</b></div><div>Hits: <b>${s.hits?'-'+s.hits+' pts':'0 pts'}</b></div><div>End Bank: <b class="${s.endBank<0?'mp-danger':''}">${mpMoney(s.endBank)}</b></div><div>End FT: <b>${s.endFt} FT</b></div></div>
      <div style="font-size:12px;color:var(--muted)">Chips: <b style="color:var(--text)">${s.chips.length?esc(s.chips.join(', ')):'None'}</b></div>
      <div class="mp-cmp-diff">
        <div class="out">OUT: ${s.outNames.length?esc(s.outNames.join(', ')):'No changes vs Home'}</div>
@@ -1005,25 +1060,90 @@ function mpOpenCompare(){
    if(!wk)return '<td>—</td>';
    const cap=wk.players.find(p=>p.id===wk.cap)?.name||'—';
    const moves=wk.moves.length?wk.moves.map(m=>esc(m.out)+' → '+esc(m.in)).join('; '):'Roll';
-   return `<td><div class="mp-cmp-cell-xp">${mpFmt(wk.net)} xP ${wk.chip?'<span class="mp-cmp-badge best">'+esc(wk.chip)+'</span>':''}</div><div class="mp-cmp-cell-sub">C: ${esc(cap)} · ${money(wk.bank)} · ${wk.remainingFt} FT${wk.hits?' · −'+4*wk.hits+' hit':''}</div><div class="mp-cmp-cell-sub">${moves}</div></td>`;
+   return `<td><div class="mp-cmp-cell-xp">${mpFmt(wk.net)} xP ${wk.chip?'<span class="mp-cmp-badge best">'+esc(wk.chip)+'</span>':''}</div><div class="mp-cmp-cell-sub">C: ${esc(cap)} · <span class="${wk.bank<0?'mp-danger':''}">${mpMoney(wk.bank)}</span> · ${wk.remainingFt} FT${wk.hits?' · −'+4*wk.hits+' hit':''}</div><div class="mp-cmp-cell-sub">${moves}</div></td>`;
  }).join('')}</tr>`).join('')}
  </tbody></table></div>`;
  dialog.showModal();
 }
 
+function mpSetPurchasePrice(id,raw){
+ const val=Number(String(raw??'').trim().replace(/[£mM,\s]/g,''));
+ const buy=Math.round(val*10);
+ if(!Number.isFinite(val)||!Number.isInteger(buy)||buy<30||buy>250){
+  toast('Enter a valid purchase price in £m (e.g. 7.5)');
+  return false;
+ }
+ const w=MP.weeks[MP.wi];
+ const p=w?.players.find(x=>+x.id===+id)||MP.data?.candidates?.find(x=>+x.id===+id);
+ const ok=mpChange(d=>{
+  (d.purchases||(d.purchases={}))[id]=buy;
+  if(d.sales)delete d.sales[id];
+  for(const st of Object.values(d.steps||{})){
+   if(st.sales)delete st.sales[id];
+  }
+ });
+ if(ok&&p){
+  const sp=mpComputeSell(buy,p.price_tenths);
+  toast('Purchase price saved: '+mpMoney(buy)+' (Sell '+mpMoney(sp)+')');
+ }
+ return ok;
+}
+function mpStartBankEdit(){
+ if(MP.loading||!MP.weeks.length)return;
+ MP.editingBank=true;
+ renderManualPlan();
+ requestAnimationFrame(()=>{
+  const inp=document.querySelector('#manualplan .mp-bank-input');
+  if(inp){inp.focus();inp.select()}
+ });
+}
+function mpCancelBank(){
+ if(!MP.editingBank)return;
+ MP.editingBank=false;
+ renderManualPlan();
+}
+function mpBankBlur(inp){
+ setTimeout(()=>{
+  if(!MP.editingBank)return;
+  const form=document.querySelector('#manualplan .mp-bank-form');
+  if(!form||!form.contains(document.activeElement))mpCommitBank(inp?.value);
+ },120);
+}
+function mpCommitBank(raw){
+ if(MP.loading||!MP.weeks.length)return;
+ const cleaned=String(raw??'').trim().replace(/[£mM,\s]/g,'');
+ const val=Number(cleaned);
+ const targetTenths=Math.round(val*10);
+ if(cleaned===''||!Number.isFinite(val)||!Number.isInteger(targetTenths)||targetTenths<-500||targetTenths>2000){
+  toast('Enter a valid bank amount in £m (e.g. 1.0)');
+  return;
+ }
+ const w=MP.weeks[MP.wi];
+ const curShown=Number(w?.bank??MP.draft?.bank??0);
+ const delta=targetTenths-curShown;
+ MP.editingBank=false;
+ if(delta===0&&MP.draft?.manualBank){renderManualPlan();return;}
+ if(mpChange(d=>{
+  d.bank=Math.round((Number(d.bank)||0)+delta);
+  d.manualBank=true;
+ })){
+  toast('Bank set to '+mpMoney(targetTenths)+' for calculations');
+ }
+}
+
 mpConfirmSave=function(){
  if(MP.subId)return toast('Finish or cancel the substitution first');
- if(MP.out)return toast('Choose a replacement or cancel the pending removal first');
- if(MP.weeks.some(w=>!w.valid))return toast('Draft saved locally — fix negative bank before deadline');
+ if((MP.weeks[MP.wi]?.pendingOuts||[]).length||MP.out)return toast('Choose replacements for open slots (or tap vacant cards to restore) first');
  if(mpSave()){
    renderManualPlan();
-   toast('Saved "'+mpActiveDraftName()+'" on this device');
+   if(MP.weeks.some(w=>!w.valid))toast('Saved "'+mpActiveDraftName()+'" locally (negative bank)');
+   else toast('Saved "'+mpActiveDraftName()+'" on this device');
  }
 };
 
 function mpSaveNextWeek(){
  if(MP.subId)return toast('Finish or cancel the substitution first');
- if(MP.out)return toast('Choose a replacement or cancel the pending removal first');
+ if((MP.weeks[MP.wi]?.pendingOuts||[]).length||MP.out)return toast('Choose replacements for open slots (or tap vacant cards to restore) first');
  if(!MP.weeks.length)return;
  const w=MP.weeks[MP.wi];
  if(!w.valid)return toast('Fix negative bank in GW'+w.gw+' before saving next week');
@@ -1078,14 +1198,19 @@ function mpResetGw(){
 
 function mpResetAll(){
  if(MP.loading||!MP.weeks.length)return;
- MP.out=0;MP.subId=0;MP.pos='ALL';MP.team='ALL';MP.q='';MP.page=0;MP.withinBudget=false;
- const baseFt=mpEmpty().ft;
+ MP.out=0;MP.subId=0;MP.editingBank=false;MP.pos='ALL';MP.team='ALL';MP.q='';MP.page=0;MP.withinBudget=false;
+ const baseWallet=mpEmpty();
+ const baseFt=baseWallet.ft;
  const store=mpEnsureStore();
- if(mpChange(d=>{d.steps={};d.ft=baseFt})){
+ if(mpChange(d=>{d.steps={};d.ft=baseFt;d.bank=baseWallet.bank;d.manualBank=false;d.purchases={};d.sales={}})){
   for(const id of ['d1','d2','d3']){
    if(id!==MP.activeDraftId&&store.drafts[id]){
     store.drafts[id].steps={};
     store.drafts[id].ft=baseFt;
+    store.drafts[id].bank=baseWallet.bank;
+    store.drafts[id].manualBank=false;
+    store.drafts[id].purchases={};
+    store.drafts[id].sales={};
     store.drafts[id].savedAt=0;
    }
   }
@@ -1097,11 +1222,12 @@ function mpResetAll(){
 function mpRemoveAllDrafts(){
  if(MP.loading||!MP.weeks.length)return;
  const store=mpEnsureStore();
- const baseFt=mpEmpty().ft;
- MP.out=0;MP.subId=0;MP.pos='ALL';MP.team='ALL';MP.page=0;MP.withinBudget=false;
+ const baseWallet=mpEmpty();
+ const baseFt=baseWallet.ft;
+ MP.out=0;MP.subId=0;MP.editingBank=false;MP.pos='ALL';MP.team='ALL';MP.page=0;MP.withinBudget=false;
  for(const id of ['d1','d2','d3']){
   const cur=store.drafts[id];
-  if(cur)store.drafts[id]=mpDefaultDraftObj(id,cur.name||('Draft '+id.slice(1)),{steps:{},ft:baseFt,savedAt:0});
+  if(cur)store.drafts[id]=mpDefaultDraftObj(id,cur.name||('Draft '+id.slice(1)),{steps:{},ft:baseFt,bank:baseWallet.bank,manualBank:false,purchases:{},sales:{},savedAt:0});
  }
  const reset=tpClone(store.drafts[MP.activeDraftId||'d1']);
  try{
@@ -1226,7 +1352,7 @@ mpOpen=function(){
  if(mid&&!state.managerId){state.managerId=mid;if(typeof vxStoreManager==='function')vxStoreManager(mid);}
  if(MP.syncAttemptedFor&&MP.syncAttemptedFor!==mid){MP.syncAttemptedFor='';MP.syncError='';}
  const curBank=Math.max(0,Math.round(Number(state.bank)||0));
- if(MP.key!==mpKey()||MP.loadedGw!==state.gw||(MP.draft&&Number(MP.draft.bank)!==curBank)){
+ if(MP.key!==mpKey()||MP.loadedGw!==state.gw||(MP.draft&&!MP.draft.manualBank&&Number(MP.draft.bank)!==curBank)){
    MP.data=null;MP.weeks=[];MP.wi=0;MP.error='';MP.out=0;MP.subId=0;MP.store=null;
  }
  if(!state.teamMatrix)ensureTeamMatrix().then(()=>{if(document.querySelector('#manualplan.active'))renderManualPlan()}).catch(()=>{});

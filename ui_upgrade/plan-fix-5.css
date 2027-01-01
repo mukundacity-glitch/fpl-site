@@ -434,7 +434,8 @@ html[data-theme="light"] #manualplan#manualplan#manualplan .mp-topbar {
   border-right: 0 !important;
 }
 
-#manualplan#manualplan#manualplan .mp-kpis b {
+#manualplan#manualplan#manualplan .mp-kpis b,
+#manualplan#manualplan#manualplan .mp-kpis .mp-bank-btn {
   font-family: var(--pl-font) !important;
   font-size: clamp(18px, 1.45vw, 22px) !important;
   font-weight: 700 !important;
@@ -442,6 +443,104 @@ html[data-theme="light"] #manualplan#manualplan#manualplan .mp-topbar {
   color: var(--pl-text) !important;
   line-height: 1.15 !important;
   letter-spacing: -0.02em !important;
+}
+
+#manualplan#manualplan#manualplan .mp-kpis .mp-bank-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 4px !important;
+  background: transparent !important;
+  border: 1px dashed transparent !important;
+  border-radius: 6px !important;
+  padding: 1px 6px !important;
+  cursor: pointer !important;
+  transition: border-color 0.14s, background 0.14s !important;
+}
+
+#manualplan#manualplan#manualplan .mp-kpis .mp-bank-btn:hover {
+  border-color: rgba(56, 189, 248, 0.55) !important;
+  background: rgba(56, 189, 248, 0.08) !important;
+}
+
+#manualplan#manualplan#manualplan .mp-kpis .mp-bank-edit-ico {
+  font-size: 11px !important;
+  opacity: 0.72 !important;
+  text-transform: none !important;
+  letter-spacing: 0 !important;
+}
+
+#manualplan#manualplan#manualplan .mp-kpis b.mp-danger,
+#manualplan#manualplan#manualplan .mp-kpis .mp-bank-btn.mp-danger,
+#manualplan#manualplan#manualplan .mp-kpis .mp-bank-btn.mp-danger > span,
+#manualplan#manualplan#manualplan .mp-danger {
+  color: #EF4444 !important;
+}
+
+html[data-theme="light"] #manualplan#manualplan#manualplan :is(.mp-kpis b.mp-danger, .mp-kpis .mp-bank-btn.mp-danger, .mp-kpis .mp-bank-btn.mp-danger > span, .mp-danger) {
+  color: #DC2626 !important;
+}
+
+#manualplan#manualplan#manualplan .mp-kpis .mp-bank-form {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 3px !important;
+}
+
+#manualplan#manualplan#manualplan .mp-kpis .mp-bank-pound {
+  font-size: 13px !important;
+  font-weight: 700 !important;
+  color: var(--pl-text-muted) !important;
+}
+
+#manualplan#manualplan#manualplan .mp-kpis .mp-bank-input {
+  width: 60px !important;
+  height: 26px !important;
+  min-height: 26px !important;
+  padding: 0 5px !important;
+  border-radius: 6px !important;
+  border: 1px solid #38BDF8 !important;
+  background: var(--pl-surface-raised) !important;
+  color: var(--pl-text) !important;
+  font-family: var(--pl-font) !important;
+  font-size: 14px !important;
+  font-weight: 700 !important;
+  font-variant-numeric: tabular-nums !important;
+  text-align: center !important;
+}
+
+#manualplan#manualplan#manualplan .mp-kpis .mp-bank-save {
+  height: 26px !important;
+  min-height: 26px !important;
+  padding: 0 7px !important;
+  border-radius: 6px !important;
+  border: 0 !important;
+  background: #10B981 !important;
+  color: #052E16 !important;
+  font-size: 11px !important;
+  font-weight: 800 !important;
+  cursor: pointer !important;
+}
+
+#manualplan#manualplan#manualplan .vx-mp-actpill.is-restore {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 3px 8px !important;
+  border-radius: 6px !important;
+  border: 1px solid rgba(56, 189, 248, 0.55) !important;
+  background: rgba(56, 189, 248, 0.14) !important;
+  color: #38BDF8 !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  cursor: pointer !important;
+}
+
+html[data-theme="light"] #manualplan#manualplan#manualplan .vx-mp-actpill.is-restore {
+  color: #0369A1 !important;
+  border-color: rgba(3, 105, 161, 0.4) !important;
+  background: rgba(14, 165, 233, 0.12) !important;
 }
 
 #manualplan#manualplan#manualplan .mp-kpis small {

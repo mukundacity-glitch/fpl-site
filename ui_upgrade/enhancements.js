@@ -714,6 +714,12 @@
     return typeof window.money === 'function' ? window.money(t) : ('£' + ((+t || 0) / 10).toFixed(1) + 'm');
   }
 
+  function vxPlanMoney(t) {
+    if (typeof window.mpMoney === 'function') return window.mpMoney(t);
+    const v = Number(t) || 0;
+    return `${v < 0 ? '-' : ''}£${(Math.abs(v) / 10).toFixed(1)}m`;
+  }
+
   function vxVerdictCode(p) {
     if (!p || !p.verdict) return 'START';
     if (typeof p.verdict === 'object') return String(p.verdict.code || 'START');
@@ -1830,6 +1836,9 @@
       if (ctx === 'plan' && hasPlan) {
         const w = mp.weeks[mp.wi];
         const p = w.players.find(x => +x.id === pid);
+        const sqMatch = (st?.squad || []).find(x => +x.id === pid);
+        const draftBuy = mp.draft?.purchases?.[pid];
+        const draftSale = mp.draft?.sales?.[pid];
         const isStar = w.star.includes(pid);
         const isBench = w.bench.includes(pid);
         const benchIdx = w.bench.indexOf(pid);
@@ -1841,7 +1850,7 @@
           player: p,
           canSwap: legalSwaps.length > 0,
           swapTargets: legalSwaps,
-          canTransfer: typeof window.mpReplace === 'function',
+          canTransfer: typeof window.mpSellOut === 'function' || typeof window.mpReplace === 'function',
           isStarter: isStar,
           isBench,
           isCap: +w.cap === pid,
@@ -1849,8 +1858,9 @@
           canBenchUp: isBench && p.position !== 'GK' && benchIdx > 1,
           canBenchDown: isBench && p.position !== 'GK' && benchIdx >= 1 && benchIdx < w.bench.length - 1,
           canEditSale: typeof window.mpEditSale === 'function',
-          purchasePrice: p.purchase_price_tenths ?? null,
-          sellPrice: p.selling_price_tenths ?? p.price_tenths ?? null,
+          canEditPurchase: typeof window.mpSetPurchasePrice === 'function',
+          purchasePrice: draftBuy ?? p.purchase_price_tenths ?? sqMatch?.purchase_price_tenths ?? null,
+          sellPrice: draftSale ?? p.selling_price_tenths ?? sqMatch?.selling_price_tenths ?? p.price_tenths ?? null,
         };
       }
       if (ctx === 'home' && hasHome) {
@@ -2327,20 +2337,37 @@
 
             ${middlePanelHtml}
 
-            <div class="vx-act-pricebox">
-              <div class="vx-act-pricegrid">
-                ${showOwnedPrices ? `
-                  <div><span>Purchase</span><strong>${vxEsc(buyTxt)}</strong></div>
-                  <div class="is-current"><span>Current</span><strong>${vxEsc(curTxt)}</strong></div>
-                  <div><span>Sell</span><strong>${vxEsc(sellTxt)}</strong></div>
-                ` : `
-                  <div><span>Total Pts</span><strong>${fmtNum(p.total_points, 0)}</strong></div>
-                  <div class="is-current"><span>Current</span><strong>${vxEsc(curTxt)}</strong></div>
-                  <div><span>Form</span><strong>${fmtNum(p.form, 1)}</strong></div>
-                `}
-              </div>
-              ${showOwnedPrices ? `<p class="vx-act-pricenote">A price drop will affect your selling value</p>` : ''}
-            </div>
+            ${(() => {
+              const isEditablePlanPurchase = caps.mode === 'plan' && caps.inSquad && caps.canEditPurchase;
+              const buyInputVal = caps.purchasePrice != null
+                ? (Number(caps.purchasePrice) / 10).toFixed(1)
+                : (p.price_tenths != null ? (Number(p.price_tenths) / 10).toFixed(1) : '');
+              return `
+                <div class="vx-act-pricebox">
+                  <div class="vx-act-pricegrid">
+                    ${showOwnedPrices ? `
+                      ${isEditablePlanPurchase ? `
+                        <div class="vx-act-buyedit">
+                          <label for="vxActPurchaseInput">Purchase</label>
+                          <div class="vx-act-buyrow">
+                            <span class="vx-act-pound">£</span>
+                            <input id="vxActPurchaseInput" class="vx-act-buyinput" type="number" step="0.1" min="3.0" max="25.0" value="${vxEsc(buyInputVal)}" aria-label="Manual purchase price in £m">
+                            <button type="button" class="vx-act-buysave" data-vx-act="save-purchase">Save</button>
+                          </div>
+                        </div>
+                      ` : `<div><span>Purchase</span><strong>${vxEsc(buyTxt)}</strong></div>`}
+                      <div class="is-current"><span>Current</span><strong>${vxEsc(curTxt)}</strong></div>
+                      <div><span>Sell</span><strong id="vxActSellVal">${vxEsc(sellTxt)}</strong></div>
+                    ` : `
+                      <div><span>Total Pts</span><strong>${fmtNum(p.total_points, 0)}</strong></div>
+                      <div class="is-current"><span>Current</span><strong>${vxEsc(curTxt)}</strong></div>
+                      <div><span>Form</span><strong>${fmtNum(p.form, 1)}</strong></div>
+                    `}
+                  </div>
+                  ${showOwnedPrices ? `<p class="vx-act-pricenote">${isEditablePlanPurchase ? 'Edit purchase price (£m) and save to recalculate selling value & bank across Plan' : 'A price drop will affect your selling value'}</p>` : ''}
+                </div>
+              `;
+            })()}
           </div>
         `;
 
@@ -2366,10 +2393,35 @@
             else if (caps.mode === 'chip' && typeof window.applyStrategySwitch === 'function') window.applyStrategySwitch(id, targetId);
           });
         });
+        const buyInput = card.querySelector('#vxActPurchaseInput');
+        const sellValEl = card.querySelector('#vxActSellVal');
+        if (buyInput) {
+          const commitPurchase = () => {
+            if (typeof window.mpSetPurchasePrice === 'function' && window.mpSetPurchasePrice(id, buyInput.value)) {
+              render();
+            }
+          };
+          buyInput.addEventListener('input', () => {
+            const b = Math.round(Number(buyInput.value) * 10);
+            const c = Number(p.price_tenths);
+            if (sellValEl && Number.isFinite(b) && b > 0 && Number.isFinite(c) && c > 0) {
+              const sp = c <= b ? c : b + Math.floor((c - b) / 2);
+              sellValEl.textContent = (sp / 10).toFixed(1);
+            }
+          });
+          buyInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              commitPurchase();
+            }
+          });
+          card.querySelector('[data-vx-act="save-purchase"]')?.addEventListener('click', commitPurchase);
+        }
         card.querySelector('[data-vx-act="transfer"]')?.addEventListener('click', () => {
           closeOverlayById('vxPlayerActionOverlay');
-          if (caps.mode === 'plan' && typeof window.mpReplace === 'function') {
-            window.mpReplace(id);
+          const sellFn = window.mpSellOut || window.mpReplace;
+          if (caps.mode === 'plan' && typeof sellFn === 'function') {
+            sellFn(id);
             if (window.innerWidth <= 1020) {
               setTimeout(() => document.getElementById('mpMarket')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
             }
@@ -5380,28 +5432,36 @@
       const prevColsOpen = Boolean(marketEl.querySelector('#vxMpColsDrop')?.open);
 
       marketEl.classList.add('vx-mp-upgraded');
-      const out = w.players.find(p => +p.id === +mp.out) || null;
+      const pendingOuts = Array.isArray(w.pendingOuts) ? w.pendingOuts.map(Number) : [];
+      const pendingSet = new Set(pendingOuts);
+      const pendingPlayers = pendingOuts.map(oid => w.players.find(x => +x.id === oid)).filter(Boolean);
+      const pendingPositions = new Set(pendingPlayers.map(x => x.position));
+      const out = w.players.find(p => +p.id === +mp.out) || pendingPlayers[0] || null;
       if (out) ui.pendingBuyId = 0;
       marketEl.classList.toggle('mp-replace-mode', Boolean(out));
 
       const prevOutId = +(marketEl.dataset.vxOutId || 0);
       const enteringReplace = Boolean(out && +out.id !== prevOutId);
       marketEl.dataset.vxOutId = out ? String(+out.id) : '0';
-      if (out) mp.pos = out.position;
       if (enteringReplace) {
+        mp.pos = out.position;
         mp.team = 'ALL';
         mp.page = 0;
+      } else if (out && pendingPositions.size <= 1) {
+        mp.pos = out.position;
       }
       if (!['discover', 'prices', 'avail'].includes(ui.activeTab)) {
         ui.activeTab = 'discover';
       }
       mp.tab = ui.activeTab === 'prices' ? 'market' : ui.activeTab === 'avail' ? 'injuries' : 'players';
 
-      const owned = new Set(w.players.map(p => +p.id));
-      const sold = new Set((w.moves || []).map(m => +m.out_id));
+      const owned = new Set(w.players.filter(p => !pendingSet.has(+p.id)).map(p => +p.id));
+      const sold = new Set((w.moves || []).map(m => +m.out_id).concat(pendingOuts));
       const clubs = new Map();
       for (const pl of w.players) {
-        if (+pl.id !== +mp.out) clubs.set(+pl.team_id, (clubs.get(+pl.team_id) || 0) + 1);
+        if (+pl.id !== +mp.out && !pendingSet.has(+pl.id)) {
+          clubs.set(+pl.team_id, (clubs.get(+pl.team_id) || 0) + 1);
+        }
       }
 
       const statsIdx = buildStatsIndex();
@@ -5470,10 +5530,10 @@
       }
       const teamsList = [...teamsMap.values()].sort((a, b) => a.name.localeCompare(b.name));
 
-      const activePos = out ? out.position : (mp.pos || 'ALL');
+      const activePos = (out && pendingPositions.size <= 1) ? out.position : (mp.pos || 'ALL');
       const q = String(mp.q || '').trim().toLowerCase();
       const availBudget = out
-        ? (typeof window.mpAvailable === 'function' ? window.mpAvailable(w, out) : (w.bank + (out.selling_price_tenths ?? out.price_tenths ?? 0)))
+        ? (typeof window.mpAvailable === 'function' ? window.mpAvailable(w, out) : w.bank)
         : null;
       const gws3 = (mp.weeks || []).slice(w.i, w.i + 3).map(x => x.gw);
       const gws5 = (mp.weeks || []).slice(w.i, w.i + 5).map(x => x.gw);
@@ -5487,25 +5547,28 @@
       };
 
       const renderActionCell = (p, isListArrow = false, isCompact = false) => {
-        const isCurrent = (out && +p.id === +out.id) || owned.has(+p.id);
-        if (isCurrent) {
-          const isTarget = out && +p.id === +out.id;
-          const label = isCompact ? (isTarget ? 'Current' : 'Squad') : (isTarget ? 'Current' : 'In squad');
-          return `<span class="vx-mp-actpill is-current" title="${isTarget ? 'Currently selected player' : 'In your squad'}">${label}</span>`;
+        const pid = +p.id;
+        if (pendingSet.has(pid)) {
+          return `<button type="button" class="vx-mp-actpill is-restore" data-vx-mp-restore="${pid}" title="Restore ${vxEsc(p.name)} to squad">${isCompact ? 'Undo' : 'Restore'}</button>`;
         }
-        const overPrice = out && availBudget !== null && p.price_tenths > availBudget;
+        const isCurrent = owned.has(pid);
+        if (isCurrent) {
+          return `<span class="vx-mp-actpill is-current" title="In your squad">${isCompact ? 'Squad' : 'In squad'}</span>`;
+        }
         const clubConflict = (clubs.get(+p.team_id) || 0) >= 3;
-        const alreadySold = sold.has(+p.id);
-        const isUnavailable = (out && (overPrice || clubConflict || alreadySold)) || (!out && clubConflict);
+        const alreadySold = sold.has(pid);
+        const noOpenSlot = pendingPositions.size > 0 && !pendingPositions.has(p.position);
+        const isUnavailable = clubConflict || (Boolean(out) && alreadySold) || noOpenSlot;
         if (isUnavailable) {
-          const tip = alreadySold ? 'Already transferred out' : clubConflict ? `Max 3 from ${p.team_short || 'club'}` : 'Exceeds budget';
+          const tip = alreadySold ? 'Already transferred out' : clubConflict ? `Max 3 from ${p.team_short || 'club'}` : `Only open slots: ${[...pendingPositions].join(', ')}`;
           return `<span class="vx-mp-actpill is-unavail" title="${vxEsc(tip)}">${isCompact ? 'N/A' : 'Unavailable'}</span>`;
         }
         if (isListArrow && !out) {
-          return `<button type="button" class="vx-mp-acticon is-arrow" data-vx-mp-prof="${+p.id}" title="View ${vxEsc(p.name)} details" aria-label="View ${vxEsc(p.name)} details">›</button>`;
+          return `<button type="button" class="vx-mp-acticon is-arrow" data-vx-mp-prof="${pid}" title="View ${vxEsc(p.name)} details" aria-label="View ${vxEsc(p.name)} details">›</button>`;
         }
-        const armed = ui.pendingBuyId === +p.id;
-        return `<button type="button" class="vx-mp-addbtn ${armed ? 'is-armed' : ''}" data-vx-mp-buy="${+p.id}" title="${out ? `Replace ${vxEsc(out.name)} with ${vxEsc(p.name)}` : `Select ${vxEsc(p.name)} to bring in`}" aria-label="${out ? `Replace ${vxEsc(out.name)} with ${vxEsc(p.name)}` : `Select ${vxEsc(p.name)}`}">${armed ? '✓' : '+'}</button>`;
+        const targetOut = (out && out.position === p.position ? out : pendingPlayers.find(x => x.position === p.position)) || null;
+        const armed = ui.pendingBuyId === pid;
+        return `<button type="button" class="vx-mp-addbtn ${armed ? 'is-armed' : ''}" data-vx-mp-buy="${pid}" title="${targetOut ? `Replace ${vxEsc(targetOut.name)} with ${vxEsc(p.name)}` : `Select ${vxEsc(p.name)} to bring in`}" aria-label="${targetOut ? `Replace ${vxEsc(targetOut.name)} with ${vxEsc(p.name)}` : `Select ${vxEsc(p.name)}`}">${armed ? '✓' : '+'}</button>`;
       };
 
       // Shared header (Discover | Price Watch | Availability | Search | Reset)
@@ -5534,7 +5597,9 @@
         <div class="vx-mp-posseg" role="group" aria-label="Position filter">
           ${['ALL', 'GK', 'DEF', 'MID', 'FWD'].map(pk => {
             const label = pk === 'ALL' ? 'All' : pk;
-            const dis = Boolean(out && pk !== out.position);
+            const dis = pendingPositions.size > 1
+              ? (pk !== 'ALL' && !pendingPositions.has(pk))
+              : Boolean(out && pk !== out.position);
             return `<button type="button" class="vx-mp-posbtn ${activePos === pk ? 'is-on' : ''}" data-vx-mp-pos="${pk}" ${dis ? 'disabled title="Locked to transfer position"' : ''}>${label}</button>`;
           }).join('')}
         </div>
@@ -5637,18 +5702,23 @@
           name: 'Name',
         };
 
-        const ctxLeft = out
+        const ctxLeft = pendingPlayers.length > 1
           ? `<div class="vx-mp-ctxreplace">
-              <span>Replacing <strong>${vxEsc(out.name)}</strong> · Budget <b class="${availBudget < 0 ? 'mp-danger' : 'mp-positive'}">${vxEsc(vxMoney(availBudget))}</b></span>
-              <button type="button" class="vx-mp-ctxcancel" id="vxMpCancelOut" title="Cancel replacement">✕</button>
+              <span><strong>${pendingPlayers.length} open slots</strong> (${pendingPlayers.map(x => vxEsc(x.name)).join(', ')}) · Bank <b class="${w.bank < 0 ? 'mp-danger' : 'mp-positive'}">${vxEsc(vxPlanMoney(w.bank))}</b></span>
             </div>
             <label class="vx-mp-checkinline"><input type="checkbox" id="vxMpWithinBudget" ${mp.withinBudget ? 'checked' : ''}> Within budget</label>`
-          : pendingCand
+          : out
             ? `<div class="vx-mp-ctxreplace">
-                <span>Tap a <b>${vxEsc(pendingCand.position)}</b> on pitch to replace with <strong>${vxEsc(pendingCand.name)}</strong></span>
-                <button type="button" class="vx-mp-ctxcancel" id="vxMpCancelPending" title="Cancel selection">✕</button>
-              </div>`
-            : `<span class="vx-mp-ctxhint">Click a pitch player or <b>+</b> to replace</span>`;
+                <span>Replacing <strong>${vxEsc(out.name)}</strong> · Budget <b class="${availBudget < 0 ? 'mp-danger' : 'mp-positive'}">${vxEsc(vxPlanMoney(availBudget))}</b></span>
+                <button type="button" class="vx-mp-ctxcancel" id="vxMpCancelOut" title="Restore ${vxEsc(out.name)}">✕</button>
+              </div>
+              <label class="vx-mp-checkinline"><input type="checkbox" id="vxMpWithinBudget" ${mp.withinBudget ? 'checked' : ''}> Within budget</label>`
+            : pendingCand
+              ? `<div class="vx-mp-ctxreplace">
+                  <span>Tap a <b>${vxEsc(pendingCand.position)}</b> on pitch to replace with <strong>${vxEsc(pendingCand.name)}</strong></span>
+                  <button type="button" class="vx-mp-ctxcancel" id="vxMpCancelPending" title="Cancel selection">✕</button>
+                </div>`
+              : `<span class="vx-mp-ctxhint">Click a pitch player or <b>+</b> to replace</span>`;
 
         subcontrolsHtml = `
           <div class="vx-mp-filterrow">
@@ -5706,11 +5776,11 @@
         });
 
         const cardsHtml = shown.map((p, idx) => {
-          const isCurrent = Boolean((out && +p.id === +out.id) || (out && owned.has(+p.id)));
-          const overPrice = out && availBudget !== null && p.price_tenths > availBudget;
+          const isCurrent = Boolean(owned.has(+p.id));
           const clubConflict = (clubs.get(+p.team_id) || 0) >= 3 && !owned.has(+p.id);
-          const alreadySold = out && sold.has(+p.id);
-          const isBlocked = Boolean(!isCurrent && ((out && (overPrice || clubConflict || alreadySold)) || (!out && clubConflict)));
+          const alreadySold = Boolean(out && sold.has(+p.id) && !pendingSet.has(+p.id));
+          const noOpenSlot = pendingPositions.size > 0 && !pendingPositions.has(p.position) && !pendingSet.has(+p.id);
+          const isBlocked = Boolean(!isCurrent && !pendingSet.has(+p.id) && (clubConflict || alreadySold || noOpenSlot));
           const priceTxt = p.price_tenths != null ? `£${(Number(p.price_tenths) / 10).toFixed(1)}m` : '—';
           const ownVal = num(p.selected_by_percent ?? p.ownership);
           const ownTxt = ownVal !== null ? `${ownVal.toFixed(1)}%` : '—';
@@ -5843,7 +5913,7 @@
             <div class="vx-mp-ctxrow is-active">
               <div class="vx-mp-ctxleft">
                 <div class="vx-mp-ctxreplace">
-                  <span>Replacing <strong>${vxEsc(out.name)}</strong> · Budget <b class="${availBudget < 0 ? 'mp-danger' : 'mp-positive'}">${vxEsc(vxMoney(availBudget))}</b></span>
+                  <span>${pendingPlayers.length > 1 ? `<strong>${pendingPlayers.length} open slots</strong> · Bank <b class="${w.bank < 0 ? 'mp-danger' : 'mp-positive'}">${vxEsc(vxPlanMoney(w.bank))}</b>` : `Replacing <strong>${vxEsc(out.name)}</strong> · Budget <b class="${availBudget < 0 ? 'mp-danger' : 'mp-positive'}">${vxEsc(vxPlanMoney(availBudget))}</b>`}</span>
                   <button type="button" class="vx-mp-ctxcancel" id="vxMpCancelOut" title="Cancel replacement">✕</button>
                 </div>
               </div>
@@ -6018,7 +6088,7 @@
             <div class="vx-mp-ctxrow is-active">
               <div class="vx-mp-ctxleft">
                 <div class="vx-mp-ctxreplace">
-                  <span>Replacing <strong>${vxEsc(out.name)}</strong> · Budget <b class="${availBudget < 0 ? 'mp-danger' : 'mp-positive'}">${vxEsc(vxMoney(availBudget))}</b></span>
+                  <span>${pendingPlayers.length > 1 ? `<strong>${pendingPlayers.length} open slots</strong> · Bank <b class="${w.bank < 0 ? 'mp-danger' : 'mp-positive'}">${vxEsc(vxPlanMoney(w.bank))}</b>` : `Replacing <strong>${vxEsc(out.name)}</strong> · Budget <b class="${availBudget < 0 ? 'mp-danger' : 'mp-positive'}">${vxEsc(vxPlanMoney(availBudget))}</b>`}</span>
                   <button type="button" class="vx-mp-ctxcancel" id="vxMpCancelOut">✕</button>
                 </div>
               </div>
@@ -6241,7 +6311,7 @@
       // Wire shared Pos & Team filters
       marketEl.querySelectorAll('[data-vx-mp-pos]').forEach(btn => {
         btn.addEventListener('click', () => {
-          if (out) return;
+          if (out && pendingPositions.size <= 1) return;
           mp.pos = btn.dataset.vxMpPos || 'ALL';
           mp.page = 0;
           renderUpgradedMarket();
@@ -6398,14 +6468,27 @@
         }
       });
 
-      // Wire '+' Replace buttons & Player Profile clicks
+      // Wire '+' Replace buttons, Restore pills & Player Profile clicks
+      marketEl.querySelectorAll('[data-vx-mp-restore]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const pid = +btn.dataset.vxMpRestore;
+          if (pid && typeof window.mpRestoreOut === 'function') window.mpRestoreOut(pid);
+        });
+      });
+
       marketEl.querySelectorAll('[data-vx-mp-buy]').forEach(btn => {
         btn.addEventListener('click', (e) => {
           e.preventDefault();
           e.stopPropagation();
           const pid = +btn.dataset.vxMpBuy;
           if (!pid) return;
-          if (out) {
+          const cand = enriched.find(x => +x.id === pid);
+          const matchOut = (out && cand && out.position === cand.position)
+            ? out
+            : (cand ? pendingPlayers.find(x => x.position === cand.position) : null);
+          if (matchOut) {
             if (owned.has(pid)) {
               if (typeof window.toast === 'function') window.toast('Already in your GW squad');
               return;
@@ -6414,17 +6497,20 @@
               if (typeof window.toast === 'function') window.toast('Already transferred out this GW');
               return;
             }
-            const cand = enriched.find(x => +x.id === pid);
             if (cand && (clubs.get(+cand.team_id) || 0) >= 3) {
               if (typeof window.toast === 'function') window.toast(`Max 3 players from ${cand.team_short || 'club'}`);
               return;
             }
+            mp.out = +matchOut.id;
             if (typeof window.mpBuy === 'function') window.mpBuy(pid);
+            return;
+          }
+          if (pendingPlayers.length > 0 && cand) {
+            if (typeof window.toast === 'function') window.toast(`Pick a ${[...pendingPositions].join(' or ')} replacement first, or click pitch player`);
             return;
           }
           // Reverse flow: '+' clicked before choosing a pitch player
           ui.pendingBuyId = ui.pendingBuyId === pid ? 0 : pid;
-          const cand = enriched.find(x => +x.id === pid);
           if (ui.pendingBuyId && cand && typeof window.toast === 'function') {
             window.toast(`Click a ${cand.position} on the pitch to replace with ${cand.name}`);
           }
