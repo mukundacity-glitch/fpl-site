@@ -83,10 +83,10 @@
     }
   }
 
-  function activeStartingFT() {
+  function activeStartingFT(solverOnly=false) {
     if (!isManualFtOverride()) {
       const rem = Number(window.state?.freeTransfersRemaining);
-      if (Number.isInteger(rem) && rem >= 0 && rem <= 5) return rem;
+      if ((!solverOnly || window.state?.freeTransfersRemaining != null && window.state?.freeTransfersRemaining !== "") && Number.isInteger(rem) && rem >= 0 && rem <= 5) return rem;
     }
     if (typeof plannerWallet === 'function') {
       const w = plannerWallet();
@@ -396,6 +396,7 @@
     if (!Array.isArray(cfg.force_sells)) cfg.force_sells = [];
     if (!Array.isArray(cfg.avoid_teams)) cfg.avoid_teams = [];
     if (!Array.isArray(cfg.forced_moves)) cfg.forced_moves = [];
+    if (!Array.isArray(cfg.target_buys)) cfg.target_buys = [];
     if (cfg.transfer_depth == null) cfg.transfer_depth = cfg.horizon || 10;
     if (cfg.hit_value == null) cfg.hit_value = 4;
     if (cfg.gamma == null) cfg.gamma = 0.90;
@@ -1492,13 +1493,81 @@
     toast('RESET TO CURRENT TEAM');
   };
 
+  function solverStartGW() {
+    const v=Number(state.source==='manager' && state.teamStateGW ? state.teamStateGW : state.teamPlanner?.data?.paths?.find(p=>p.id==='baseline')?.weeks?.[0]?.gw);
+    return Number.isInteger(v)&&v>=1&&v<=38?v:0;
+  }
+
+  function completedLedger() {
+    const o=optState(), gw=solverStartGW();
+    // User records belong to the opening account, gameweek and (for a draft)
+    // exact opening roster. A new deadline cannot replay an old ledger.
+    const ctx=[state.source==='manager'?String(state.managerId):'draft',gw,
+      state.source==='manager'?'official':(state.squad||[]).map(p=>+p.id).sort((a,b)=>a-b).join(',')].join(':');
+    if (o.completedContext!==ctx) {
+      o.completedContext=ctx;o.completedMoves=[];o.doneOut=0;o.doneIn=0;
+      try {
+        const saved=JSON.parse(localStorage.getItem('vortex_solver_completed_v1')||'null');
+        if(gw&&saved?.context===ctx&&Array.isArray(saved.rows))o.completedMoves=saved.rows;
+      } catch (_) {}
+      o.doneSell='';o.doneBuy='';
+    }
+    return o.completedMoves || (o.completedMoves=[]);
+  }
+
+  function saveCompletedLedger() {
+    const rows=completedLedger();
+    try {localStorage.setItem('vortex_solver_completed_v1',JSON.stringify({context:optState().completedContext,rows}));}catch(_){}
+  }
+
+  function solverOpeningPlayers() {
+    const rows=completedLedger(), roster=(state.squad||[]).slice();
+    // Local preview only; the server independently verifies actual costs and
+    // all official pending records. The source squad is never mutated.
+    for (const m of rows) {
+      const at=roster.findIndex(p=>+p.id===m.out_id);
+      const incoming=tpPlayerById(m.in_id);
+      if (at>=0&&incoming&&!roster.some(p=>+p.id===m.in_id))roster[at]=incoming;
+    }
+    const result=state.teamPlanner?.data?.team_state;
+    const base=state.teamPlanner?.data?.paths?.find(p=>p.id==='baseline')?.weeks?.[0]?.all_players;
+    // Only use a completed result snapshot when its actual reported rows
+    // still match the ledger and the account/gameweek context.
+    if (result&&base&&result.gw===solverStartGW()&&optState().lastCompletedContext===optState().completedContext
+      && optState().lastCompletedSignature===JSON.stringify(rows))return base;
+    return roster;
+  }
+
+  window.tpOptToggleTargetBuy = function(id) {
+    const cfg=optSolverCfg(),pid=+id;
+    const idx=cfg.target_buys.indexOf(pid);
+    if(idx>=0)cfg.target_buys.splice(idx,1);
+    else{cfg.target_buys.push(pid);cfg.bans=cfg.bans.filter(x=>+x!==pid);cfg.force_sells=cfg.force_sells.filter(x=>+x!==pid);}
+    saveSolverCfg();renderPlanner();
+  };
+
+  window.tpOptAddCompleted = function() {
+    const o=optState(),rows=completedLedger(),gw=solverStartGW();
+    const out=solverOpeningPlayers().find(p=>+p.id===+o.doneOut),inp=tpPlayerById(+o.doneIn);
+    const tenths=v=>/^\d+(?:\.\d)?$/.test(String(v).trim())?Math.round(Number(v)*10):0;
+    const sell=tenths(o.doneSell),buy=tenths(o.doneBuy);
+    if(!gw||!out||!inp||+out.id===+inp.id||+out.element_type!==+inp.element_type||sell<=0||buy<=0)
+      return toast('Select matching positions and enter both actual transaction prices (£m, one decimal).');
+    if(solverOpeningPlayers().some(p=>+p.id===+inp.id))return toast('Incoming player is already in the opening squad.');
+    rows.push({gw,out_id:+out.id,in_id:+inp.id,sell_tenths:sell,buy_tenths:buy});
+    o.doneOut=0;o.doneIn=0;o.doneSell='';o.doneBuy='';saveCompletedLedger();renderPlanner();
+  };
+  window.tpOptRemoveCompleted = function(index) {
+    completedLedger().splice(index,1);saveCompletedLedger();renderPlanner();
+  };
+
   window.tpOptToggleForceSell = function (id) {
     const cfg = optSolverCfg();
     const pid = +id;
     const idx = cfg.force_sells.indexOf(pid);
     if (idx >= 0) cfg.force_sells.splice(idx, 1);
     else cfg.force_sells.push(pid);
-    if (idx < 0) cfg.locks = cfg.locks.filter(x => +x !== pid);
+    if (idx < 0) {cfg.locks = cfg.locks.filter(x => +x !== pid);cfg.target_buys=cfg.target_buys.filter(x=>+x!==pid);}
     saveSolverCfg();
     renderPlanner();
   };
@@ -1519,7 +1588,7 @@
     const pid = +id;
     const idx = cfg.bans.indexOf(pid);
     if (idx >= 0) cfg.bans.splice(idx, 1);
-    else cfg.bans.push(pid);
+    else {cfg.bans.push(pid);cfg.target_buys=cfg.target_buys.filter(x=>+x!==pid);}
     saveSolverCfg();
     renderPlanner();
   };
@@ -1545,11 +1614,15 @@
     if (!gw || !outId || !inId || outId === inId) {
       return toast('Select a GW, outgoing player, and replacement');
     }
-    const outP = (eff?.all_players || []).find(p => +p.id === outId);
+    const outP = tpPlayerById(outId) || (eff?.all_players || []).find(p => +p.id === outId);
     const inP = (state.teamPlanner?.data?.candidates || []).find(p => +p.id === inId);
     if (!outP || !inP || +outP.element_type !== +inP.element_type) {
       return toast('Forced move requires matching positions');
     }
+    if (cfg.locks.includes(outId)||cfg.bans.includes(inId)||cfg.avoid_teams.includes(+inP.team_id))
+      return toast('Scheduled move conflicts with hold or exclusion constraints.');
+    if ((cfg.forced_moves||[]).some(m=>+m.gw===gw&&+m.out_id!==outId&&(+m.in_id===inId||+m.out_id===inId||+m.in_id===outId)))
+      return toast('Same-week transfers must have distinct incoming and outgoing players.');
     cfg.forced_moves = (cfg.forced_moves || []).filter(m => !(+m.gw === gw && +m.out_id === outId));
     cfg.forced_moves.push({
       gw,
@@ -2304,11 +2377,21 @@
       planning_manager_id: solverManagerId(),
       planning_league_id: o.solverLeagueDirectory?.mid === solverManagerId() && o.solverLeagueDirectory?.leagues.some(l => l.id === o.solverLeagueId) ? o.solverLeagueId : null,
     } : {};
+    const completed=startTab==='solver'?completedLedger():[];
+    const managerState=startTab==='solver'&&state.source==='manager'&&solverManagerId();
+    const startGw=solverStartGW();
+    if(startTab==='solver'&&managerState&&!startGw)return toast('Refresh the official squad before solving.');
+    const ledgerContext=startTab==='solver'&&startGw&&(managerState||completed.length) ? {
+      solver_team_state:{kind:managerState?'official':'manual',gw:startGw,
+        ...(managerState?{manager_id:solverManagerId()}:{}),completed_moves:completed.map(m=>({...m})),
+        ...(managerState&&isManualFtOverride()?{remaining_ft:activeStartingFT(true)}: {})}
+    } : {};
+    const completedSignature=JSON.stringify(completed),completedContext=o.completedContext;
     await tpFetch({
-      ...strategy,
+      ...strategy,...ledgerContext,
       ids: state.squad.map(p => Math.round(Number(p.id))).filter(n => Number.isInteger(n) && n > 0),
       bank: Math.max(0, Math.min(2000, Math.round(Number(state.bank) || 0))),
-      free_transfers: Math.max(0, Math.min(5, Math.round(Number(activeStartingFT()) ?? 1))),
+      free_transfers: Math.max(0, Math.min(5, Math.round(Number(activeStartingFT(startTab==='solver')) ?? 1))),
       horizon,
       baseline_only: false,
       sale_prices: sales,
@@ -2335,11 +2418,13 @@
         avoid_team_ids: (cfg.avoid_teams || []).map(Number).filter(n => n > 0),
         force_sell_ids: (cfg.force_sells || []).map(Number).filter(n => n > 0),
         forced_moves: (cfg.forced_moves || []).map(m => ({ gw: +m.gw, out_id: +m.out_id, in_id: +m.in_id })),
+        ...(startTab==='solver'&&cfg.target_buys.length?{target_buy_ids:cfg.target_buys.map(Number)}:{}),
         chip_plan: chipPlanClean,
       },
     }, '10-GW SOLVE COMPLETE');
     const t = state.teamPlanner;
     if (t) {
+      if(t.data?.team_state&&!state.tpError){o.lastCompletedContext=completedContext;o.lastCompletedSignature=completedSignature;}
       state.tpTab = startTab === 'solver' ? 'solver' : 'planner';
       renderPlanner();
     }
@@ -3306,9 +3391,13 @@
     const locks = new Set((cfg.locks || []).map(Number));
     const bans = new Set((cfg.bans || []).map(Number));
     const sells = new Set((cfg.force_sells || []).map(Number));
+    const targets = new Set(cfg.target_buys.map(Number));
     const avoidTeams = new Set((cfg.avoid_teams || []).map(Number));
-    const gws = tpPath()?.weeks || [];
-    const sq = s?.all_players || [];
+    const gwStart=solverStartGW();
+    const requested=solverRequestWindow(cfg,o,'solver').horizon;
+    const gws=gwStart?Array.from({length:Math.min(requested,39-gwStart)},(_,i)=>({gw:gwStart+i})):(tpPath()?.weeks||[]);
+    const sq = solverOpeningPlayers();
+    const completed=completedLedger();
 
     const curChipEntries = Object.entries(o.chipPlan || {}).filter(([, g]) => +g > 0);
     const chipSelVal = curChipEntries.length ? `${curChipEntries[0][0]}:${curChipEntries[0][1]}` : (!o.solverChipExplicit || o.autoChips ? 'auto' : 'none');
@@ -3318,19 +3407,23 @@
     const banChips = (cfg.bans || []).map(id => tpPlayerById(id)).filter(Boolean)
       .map(p => `<button type="button" class="tp-tag is-ban" onclick="tpOptToggleBan(${p.id})">${imgTag(p, 'tp-micro-pic')}<span>${optStatusIcon(p)}${optEsc(p.name)}</span><b>✕</b></button>`).join('');
 
-    const forceGwVal = +(o.forceGw || gws[t.wi]?.gw || gws[0]?.gw || 0);
-    const forceOutP = sq.find(p => +p.id === +o.forceOutId) || sq[0];
+    const forceGwVal = gws.some(w=>w.gw===+o.forceGw) ? +o.forceGw : +(gws[t.wi]?.gw || gws[0]?.gw || 0);
+    // Replay only the user's earlier scheduled moves to populate later
+    // outgoing choices, never a previous optimizer recommendation.
+    let futureSq=sq.slice();
+    for(const move of [...cfg.forced_moves].sort((a,b)=>a.gw-b.gw))if(+move.gw<forceGwVal){
+      const idx=futureSq.findIndex(p=>+p.id===+move.out_id);const inp=tpPlayerById(move.in_id);
+      if(idx>=0&&inp)futureSq[idx]=inp;
+    }
+    const forceOutP = futureSq.find(p => +p.id === +o.forceOutId) || futureSq[0];
     const forceOutIdEff = forceOutP ? +forceOutP.id : 0;
-    const ownedSet = new Set(sq.map(p => +p.id));
+    const ownedSet = new Set(futureSq.map(p => +p.id));
     const forceInChoices = forceOutP
-      ? cands.filter(p => +p.element_type === +forceOutP.element_type && !ownedSet.has(+p.id)).slice(0, 80)
+      ? cands.filter(p => +p.element_type === +forceOutP.element_type && !ownedSet.has(+p.id))
       : [];
 
     let matrixTeams = state.teamMatrix?.teams || [];
-    if (constraintsOpen && sub === 'avoid_team' && !matrixTeams.length && !state._optMatrixRequested) {
-      state._optMatrixRequested = true;
-      ensureTeamMatrix().then(() => renderPlanner()).catch(() => {});
-    }
+    if(!matrixTeams.length)matrixTeams=[...new Map(cands.filter(p=>+p.team_id>0).map(p=>[+p.team_id,{id:+p.team_id,short_name:p.team_short||p.team,code:p.team_code}])).values()].sort((a,b)=>String(a.short_name).localeCompare(String(b.short_name)));
 
     const isBb = !!(window.VX_UI_FIX_BB && typeof window.vxBbRenderSolverChips === 'function');
     const chipCount = activeChipCount();
@@ -3339,10 +3432,27 @@
       constraintBody = `<div class="tp-solver-subbody"><input id="tpBanSearch" class="input" placeholder="Search player to exclude from solve…" value="${optEsc(cfg.banQ || '')}" oninput="state.tpSolverCfg.banQ=this.value;clearTimeout(window._tpBanTimer);window._tpBanTimer=setTimeout(()=>renderPlanner(),90)">`
         + (banList.length ? `<div class="tp-ban-results">${banList.map(p => `<button type="button" class="tp-ban-cand" onclick="state.tpSolverCfg.banQ='';tpOptToggleBan(${p.id})">${imgTag(p, 'tp-micro-pic')}<span><b>${optStatusIcon(p)}${optEsc(p.name)}</b><small>${optEsc(p.team_short)} · ${money(p.price_tenths)}</small></span><em>＋ Exclude</em></button>`).join('')}</div>` : '')
         + `<div class="tp-tag-list">${banChips || '<span class="tiny">No players excluded yet. Search above to block targets.</span>'}</div></div>`;
+    } else if (sub === 'target') {
+      const q=String(o.targetQ||'').toLowerCase().trim();
+      const options=q?cands.filter(p=>!targets.has(+p.id)&&[p.name,p.team_short].join(' ').toLowerCase().includes(q)).slice(0,12):[];
+      const tags=[...targets].map(id=>{const p=tpPlayerById(id);return `<button type="button" class="tp-tag" onclick="tpOptToggleTargetBuy(${id})">${optEsc(p?.name||'Player '+id)} ✕</button>`}).join('');
+      constraintBody=`<div class="tp-solver-subbody"><p class="tiny">Require these players in the permanent squad by the end of the selected horizon. The solver chooses affordable timing.</p><input class="input" aria-label="Search target buy" placeholder="Search target buy…" value="${optEsc(o.targetQ||'')}" oninput="state.tpOpt.targetQ=this.value;clearTimeout(window._tpBuyTimer);window._tpBuyTimer=setTimeout(()=>renderPlanner(),90)">`
+        + options.map(p=>`<button type="button" class="tp-ban-cand" onclick="tpOptToggleTargetBuy(${p.id})">${imgTag(p,'tp-micro-pic')}<span>${optEsc(p.name)} · ${money(p.price_tenths)}</span><em>＋ Target</em></button>`).join('')
+        + `<div class="tp-tag-list">${tags||'<span class="tiny">No target buys selected.</span>'}</div></div>`;
+    } else if (sub === 'completed') {
+      const out=sq.find(p=>+p.id===+o.doneOut)||null;
+      const choices=out?cands.filter(p=>+p.element_type===+out.element_type&&!sq.some(x=>+x.id===+p.id)):[];
+      constraintBody=`<div class="tp-solver-subbody tp-force-box"><p class="tiny">Record ordinary transfers already made for GW${gwStart||'—'} using actual FPL transaction prices. Start from the public deadline squad (or an unchanged manual opening squad). Do not enter moves already included in a manually edited squad. Official visible records are matched automatically; private pending moves cannot be verified.</p>
+        <div class="tp-force-grid"><label class="tp-field"><span>Sold</span><select class="input" aria-label="Completed outgoing player" onchange="state.tpOpt.doneOut=+this.value;state.tpOpt.doneIn=0;renderPlanner()"><option value="0">Choose sold player…</option>${sq.map(p=>`<option value="${p.id}" ${+p.id===+o.doneOut?'selected':''}>${optEsc(p.name)}</option>`).join('')}</select></label>
+        <label class="tp-field"><span>Bought</span><select class="input" aria-label="Completed incoming player" onchange="state.tpOpt.doneIn=+this.value"><option value="0">Choose bought player…</option>${choices.map(p=>`<option value="${p.id}" ${+p.id===+o.doneIn?'selected':''}>${optEsc(p.name)}</option>`).join('')}</select></label>
+        <label class="tp-field"><span>Actual sale (£m)</span><input type="number" class="input" min="0.1" step="0.1" value="${optEsc(o.doneSell||'')}" oninput="state.tpOpt.doneSell=this.value"></label>
+        <label class="tp-field"><span>Actual purchase (£m)</span><input type="number" class="input" min="0.1" step="0.1" value="${optEsc(o.doneBuy||'')}" oninput="state.tpOpt.doneBuy=this.value"></label>
+        <button type="button" class="btn primary" onclick="tpOptAddCompleted()">Record completed transfer</button></div>
+        <div class="tp-fm-list">${completed.map((m,i)=>`<div class="tp-fm-row"><span>${optEsc(tpPlayerById(m.out_id)?.name||m.out_id)} → ${optEsc(tpPlayerById(m.in_id)?.name||m.in_id)} · ${money(m.sell_tenths)} / ${money(m.buy_tenths)}</span><button type="button" class="tp-btn-xs" aria-label="Remove completed transfer" onclick="tpOptRemoveCompleted(${i})">✕</button></div>`).join('')||'<span class="tiny">No user-reported completed transfers.</span>'}</div></div>`;
     } else if (sub === 'hold') {
       constraintBody = `<div class="tp-solver-subbody"><p class="tiny">Lock squad players to prevent the solver from selling them (${locks.size} held).</p><div class="tp-lock-grid">${sq.map(p => `<button type="button" class="tp-lock-pill ${locks.has(+p.id) ? 'active' : ''}" onclick="tpOptToggleLock(${p.id})">${imgTag(p, 'tp-micro-pic')}<span>${optStatusIcon(p)}${optEsc(p.name)}</span></button>`).join('')}</div></div>`;
     } else if (sub === 'sell') {
-      constraintBody = `<div class="tp-solver-subbody"><p class="tiny">Flag squad players the solver must transfer out (${sells.size} flagged).</p><div class="tp-lock-grid">${sq.map(p => `<button type="button" class="tp-lock-pill is-sell ${sells.has(+p.id) ? 'active' : ''}" onclick="tpOptToggleForceSell(${p.id})">${imgTag(p, 'tp-micro-pic')}<span>${optStatusIcon(p)}${optEsc(p.name)}</span></button>`).join('')}</div></div>`;
+      constraintBody = `<div class="tp-solver-subbody"><p class="tiny">Require these squad players to be permanently sold by the end of the selected horizon (${sells.size} flagged).</p><div class="tp-lock-grid">${sq.map(p => `<button type="button" class="tp-lock-pill is-sell ${sells.has(+p.id) ? 'active' : ''}" onclick="tpOptToggleForceSell(${p.id})">${imgTag(p, 'tp-micro-pic')}<span>${optStatusIcon(p)}${optEsc(p.name)}</span></button>`).join('')}</div></div>`;
     } else if (sub === 'avoid_team') {
       constraintBody = `<div class="tp-solver-subbody"><p class="tiny">Block incoming targets from selected clubs (${avoidTeams.size} avoided).</p><div class="tp-team-pill-grid">${matrixTeams.map(tm => `<button type="button" class="tp-team-pill ${avoidTeams.has(+tm.id) ? 'active' : ''}" onclick="tpOptToggleAvoidTeam(${tm.id})">${teamBadge(tm)}<span>${optEsc(tm.short_name)}</span></button>`).join('') || '<span class="tiny">Loading clubs…</span>'}</div></div>`;
     } else if (isBb && sub === 'chips') {
@@ -3355,18 +3465,18 @@
       }).join('');
       constraintBody = `<div class="tp-solver-subbody tp-force-box"><h4>Force a Move</h4>`
         + `<div class="tp-force-grid">`
-        + `<label class="tp-field"><span>Out</span><select class="input" onchange="state.tpOpt.forceOutId=+this.value;state.tpOpt.forceInId=0;renderPlanner()">${sq.map(p => `<option value="${p.id}" ${+p.id === forceOutIdEff ? 'selected' : ''}>${optEsc(p.name)} (${p.position} · ${money(p.price_tenths)})</option>`).join('')}</select></label>`
+        + `<label class="tp-field"><span>Out</span><select class="input" onchange="state.tpOpt.forceOutId=+this.value;state.tpOpt.forceInId=0;renderPlanner()">${futureSq.map(p => `<option value="${p.id}" ${+p.id === forceOutIdEff ? 'selected' : ''}>${optEsc(p.name)} (${p.position} · ${money(p.price_tenths)})</option>`).join('')}</select></label>`
         + `<label class="tp-field"><span>In</span><select class="input" onchange="state.tpOpt.forceInId=+this.value"><option value="0">Choose replacement…</option>${forceInChoices.map(p => `<option value="${p.id}" ${+p.id === +o.forceInId ? 'selected' : ''}>${optEsc(p.name)} (${optEsc(p.team_short)} · ${money(p.price_tenths)} · ${(+p.horizon_xpts || 0).toFixed(1)} xP)</option>`).join('')}</select></label>`
-        + `<label class="tp-field"><span>GW</span><select class="input" onchange="state.tpOpt.forceGw=+this.value">${gws.map(w => `<option value="${w.gw}" ${+w.gw === forceGwVal ? 'selected' : ''}>GW ${w.gw}</option>`).join('')}</select></label>`
+        + `<label class="tp-field"><span>GW</span><select class="input" onchange="state.tpOpt.forceGw=+this.value;state.tpOpt.forceOutId=0;state.tpOpt.forceInId=0;renderPlanner()">${gws.map(w => `<option value="${w.gw}" ${+w.gw === forceGwVal ? 'selected' : ''}>GW ${w.gw}</option>`).join('')}</select></label>`
         + `<button type="button" class="btn primary tp-add-move-btn" onclick="state.tpOpt.forceOutId=${forceOutIdEff};state.tpOpt.forceGw=${forceGwVal};tpOptAddForcedMove()">+ Add move</button>`
         + `</div><div class="tp-fm-list">${fmRows || '<span class="tiny">No forced transfers scheduled.</span>'}</div></div>`;
     }
 
-    const totalConstraints = locks.size + bans.size + sells.size + avoidTeams.size + (cfg.forced_moves || []).length;
+    const totalConstraints = locks.size + bans.size + sells.size + targets.size + avoidTeams.size + (cfg.forced_moves || []).length + completed.length;
     const compareHtml = renderComparePlansGraphic();
     const solverTabsArr = isBb
-      ? [['exclusions', `Exclusions (${bans.size})`], ['hold', `Hold (${locks.size})`], ['sell', `Sell (${sells.size})`], ['avoid_team', `Avoid Team (${avoidTeams.size})`], ['chips', `Chips${chipCount ? ` (${chipCount})` : (o.autoChips ? ' (Auto)' : '')}`], ['more', `More (${(cfg.forced_moves || []).length})`]]
-      : [['exclusions', `Exclusions (${bans.size})`], ['hold', `Hold (${locks.size})`], ['sell', `Sell (${sells.size})`], ['avoid_team', `Avoid Team (${avoidTeams.size})`], ['more', `More (${(cfg.forced_moves || []).length})`]];
+      ? [['exclusions', `Exclusions (${bans.size})`], ['hold', `Hold (${locks.size})`], ['sell', `Sell (${sells.size})`], ['target', `Buy (${targets.size})`], ['completed', `Completed (${completed.length})`], ['avoid_team', `Avoid Team (${avoidTeams.size})`], ['chips', `Chips${chipCount ? ` (${chipCount})` : (o.autoChips ? ' (Auto)' : '')}`], ['more', `Schedule (${(cfg.forced_moves || []).length})`]]
+      : [['exclusions', `Exclusions (${bans.size})`], ['hold', `Hold (${locks.size})`], ['sell', `Sell (${sells.size})`], ['target', `Buy (${targets.size})`], ['completed', `Completed (${completed.length})`], ['avoid_team', `Avoid Team (${avoidTeams.size})`], ['more', `Schedule (${(cfg.forced_moves || []).length})`]];
 
     const modes = ['Template', 'Normal', 'Aggressive'];
     const chosenMode = modes.includes(o.planModePreview) ? o.planModePreview : 'Normal';
@@ -3380,9 +3490,11 @@
     const windowCfg = solverRequestWindow(cfg, o, 'solver');
     const limit = solverHorizonLimit();
     const shownHorizon = Math.min(limit, windowCfg.horizon);
-    const completedCount = state.pendingTransfersCount;
-    const pendingLabel = state.source === 'manager' && state.teamStateStatus && state.teamStateStatus !== 'stale' && Number.isInteger(completedCount) && completedCount >= 0
-      ? String(completedCount) + ' recorded' : 'Not confirmed';
+    const syncedLedger=t.data?.team_state;
+    const freshLedger=syncedLedger?.gw===gwStart&&o.lastCompletedContext===o.completedContext&&o.lastCompletedSignature===JSON.stringify(completed);
+    const pendingLabel=freshLedger?`${syncedLedger.completed_count} reconciled · ${syncedLedger.remaining_ft} FT · ${money(syncedLedger.bank)} bank`
+      : completed.length?`${completed.length} reported · reconcile on solve`:'Private moves unconfirmed';
+    const ledgerNote=freshLedger?`<p class="tiny">${syncedLedger.official_count} official · ${syncedLedger.reported_count} user-reported. Prior hits: ${syncedLedger.opening_ft_estimated?'estimated ':''}${syncedLedger.completed_hits*4} pts (not charged again in recommendations). ${syncedLedger.fulfilled_schedules||syncedLedger.fulfilled_sells?'Completed records also satisfy '+((syncedLedger.fulfilled_schedules||0)+(syncedLedger.fulfilled_sells||0))+' planned constraints.':''}${syncedLedger.pending_private_unverified?' Unpublished transfers may not be visible.':''}</p>`:'';
     const selectedPlan = (t.data?.paths || []).find(p => p.id === t.data?.recommended_path_id && p.id !== 'baseline');
     const lastStrategy = t.data?.strategy;
     const strategyInfo = lastStrategy ? `<section class="tp-solver-mode-result" aria-label="Strategy evidence"><strong>${optEsc(lastStrategy.mode)} · ${lastStrategy.status==='active'?'Verified observations':'Conservative fallback'}</strong><p>${optEsc(lastStrategy.objective || '')}</p><p>${optEsc(lastStrategy.note || '')}</p>${lastStrategy.math_status ? `<p>${lastStrategy.math_status.robustness==='sensitive'?'Alternatives are close under changing planning assumptions. ':''}${lastStrategy.math_status.appearance==='partial'?'Some appearance information is unavailable. ':''}${lastStrategy.math_status.joint_evidence==='published_joint_uncalibrated'?'Published outcome evidence is limited; no verified win probability.':'Joint outcome confidence unavailable.'}</p>` : ''}${lastStrategy.status==='active' ? `<small>${lastStrategy.published_gw ? 'Published GW'+optEsc(lastStrategy.published_gw)+' · ' : ''}${optEsc(lastStrategy.sample)} ${lastStrategy.mode==='Aggressive'?'player ownership records':'manager squads'}${lastStrategy.strata ? ' · '+optEsc(lastStrategy.strata)+' rank strata' : ''}${lastStrategy.observed_at ? ' · '+optEsc(new Date(lastStrategy.observed_at*1000).toLocaleString()) : ''}</small>` : ''}${lastStrategy.mode==='Normal' && lastStrategy.status==='active' ? `<p>${optEsc(lastStrategy.league_name)} · Rank ${optEsc(lastStrategy.own_rank)} · ${lastStrategy.leader_gap>0?optEsc(lastStrategy.leader_gap)+' points behind leader':optEsc(Math.abs(lastStrategy.leader_gap))+' points ahead of nearest sampled rival'} · ${optEsc(lastStrategy.recent_transfers)} recent observed rival transfers</p>${(lastStrategy.rivals||[]).map(x=>`<p>Rank ${optEsc(x.rank)}: ${Number(x.expected_swing)>=0?'+':''}${optEsc(x.expected_swing)} xPts vs fixed published squad · ${optEsc(x.observed_recent_transfers)} observed moves${x.recent_buys?.length?' · Bought '+optEsc(x.recent_buys.join(', ')):''}${x.recent_sells?.length?' · Sold '+optEsc(x.recent_sells.join(', ')):''}</p>`).join('')}` : ''}${lastStrategy.recommendation?.hits ? `<p>${lastStrategy.recommendation.manual_constraints?'User-forced constraints; ':''}${lastStrategy.recommendation.net_vs_no_hit==null?'Net advantage versus no-hit unavailable':optEsc(lastStrategy.recommendation.net_vs_no_hit)+' net xPts vs best found zero-hit route'}</p>` : ''}${lastStrategy.recommendation?.chips ? `<p>${lastStrategy.recommendation.net_vs_no_chip==null?'No comparable chip-free route':optEsc(lastStrategy.recommendation.net_vs_no_chip)+' net xPts vs best found chip-free route'}</p>` : ''}${(lastStrategy.incoming||[]).length ? `<p>${(lastStrategy.incoming||[]).map(x=>optEsc(x.name)+' '+optEsc(x.ownership_percent)+'% '+(lastStrategy.mode==='Aggressive'?(x.differential?'differential':'overall owned'):'sample owned')).join(' · ')}</p>` : ''}</section>` : '';
@@ -3408,7 +3520,7 @@
           }).join('')).join('')}</optgroup>` : '';
           return renderGrp(`First Set · Expires GW19 (${dl19})`, h1W) + renderGrp('Second Set · GW20+ Fresh Set', h2W);
         })()}</select></label>`
-      + `<div class="tp-solver-transfers-status"><span>Already transferred</span><strong>${optEsc(pendingLabel)}</strong></div></div></div>`
+      + `<div class="tp-solver-transfers-status"><span>Already transferred</span><strong>${optEsc(pendingLabel)}</strong></div></div>${ledgerNote}</div>`
       + (constraintsOpen ? `<div class="tp-solver-constraints"><div class="tp-subtabs-inline tp-solver-tabs">${solverTabsArr.map(([k,l])=>`<button type="button" class="${sub===k?'active':''}" onclick="state.tpOpt.solverTab='${k}';renderPlanner()">${l}</button>`).join('')}</div><div class="tp-pane-scroll">${constraintBody}</div></div>` : '')
       + `<div class="tp-solver-run-row"><button type="button" class="tp90Optimize tp-run-btn tp-solver-primary-action" onclick="tpRunCustomSolver()" ${busy ? 'disabled' : ''}>${busy ? 'SOLVING…' : 'RUN SOLVER'}</button><button type="button" class="tp-solver-legacy-toggle" aria-expanded="${!!o.solverSettingsOpen}" onclick="state.tpOpt.solverSettingsOpen=!state.tpOpt.solverSettingsOpen;renderPlanner()" ${busy?'disabled':''}>${o.solverSettingsOpen ? 'Hide' : 'Show'} squad constraint</button></div>`
       + (o.solverSettingsOpen ? `<div class="tp-solver-legacy">${legacySettings}</div>` : '')

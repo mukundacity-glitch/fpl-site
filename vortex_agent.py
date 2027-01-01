@@ -2631,6 +2631,8 @@ def plan_multi_gw_transfers(
     cancel_check=None,
     max_time_s: float = 4.8,
     chip_time_limit_s: float = 0.45,
+    target_buy_ids: set[int] | None = None,
+    block_opening_free_chip: bool = False,
 ) -> dict[str, Any]:
     """Multi-period rolling-horizon transfer optimizer implementing Layer A + Layer B:
 
@@ -2665,6 +2667,15 @@ def plan_multi_gw_transfers(
     locked_ids = {int(x) for x in (locked_ids or ())}
     avoid_team_ids = {int(x) for x in (avoid_team_ids or ())}
     force_sell_ids = {int(x) for x in (force_sell_ids or ())}
+    from solver_math import POLICIES
+    strict_overrides = rank_mode in POLICIES
+    target_buy_ids = {int(x) for x in (target_buy_ids or ())} if strict_overrides else set()
+    if strict_overrides and (force_sell_ids & locked_ids or target_buy_ids & (force_sell_ids | banned_ids)
+              or not target_buy_ids <= pby.keys() or not force_sell_ids <= set(current_ids)):
+        return {"error":"Conflicting or unavailable user constraints."}
+    hard_goals = strict_overrides and bool(force_sell_ids or target_buy_ids)
+    def goals_met(ids):
+        return not (force_sell_ids & set(ids)) and target_buy_ids <= set(ids)
     hit_cost = max(0.0, min(12.0, float(hit_cost)))
     top_k = max(1, min(8, int(top_k or 1)))
     if top_k > 1:
@@ -2692,6 +2703,8 @@ def plan_multi_gw_transfers(
                 chip_by_gw[gwi] = ncode
         except (TypeError, ValueError):
             continue
+    if block_opening_free_chip and chip_by_gw.get(pool[0]["weeks"][0]["gw"]) in ("WC","FH"):
+        return {"error":"Opening free-transfer chip is unavailable after completed transfers."}
     bb_horizon = bench_boost_in_horizon(chip_by_gw)
 
     if eo_map is None:
@@ -2742,7 +2755,7 @@ def plan_multi_gw_transfers(
         elig = [
             p for p in pool
             if int(p["element_type"]) == pos
-            and float(p.get("xmins") or 0.0) >= min_xmins
+            and (float(p.get("xmins") or 0.0) >= min_xmins or int(p["id"]) in target_buy_ids)
             and int(p["id"]) not in banned_ids
             and int(p.get("team_id") or 0) not in avoid_team_ids
         ]
@@ -2755,7 +2768,7 @@ def plan_multi_gw_transfers(
         by_v = sorted(elig, key=lambda p: (decayed_rem_vals[int(p["id"])][0] / max(38, int(p["price_tenths"]))), reverse=True)
         seen_c: set[int] = set()
         merged: list[dict[str, Any]] = []
-        for p in by_h[:28] + by_short[:8] + by_v[:10]:
+        for p in [p for p in elig if int(p["id"]) in target_buy_ids] + by_h[:28] + by_short[:8] + by_v[:10]:
             pid = int(p["id"])
             if pid not in seen_c:
                 seen_c.add(pid)
@@ -2943,7 +2956,8 @@ def plan_multi_gw_transfers(
         active_chip = chip_by_gw.get(gw_num, "")
         chip_free_transfers = active_chip in ("WC", "FH")
         req_moves = forced_by_gw.get(gw_num, [])
-        if time.monotonic() >= search_deadline and wi > 0 and not req_moves:
+        must_search = hard_goals and not all(goals_met(st[3]) for st in states)
+        if time.monotonic() >= search_deadline and wi > 0 and not req_moves and not must_search:
             timed_out = True
             disc = float(gamma) ** wi
             rolled_states: list[tuple[Any, ...]] = []
@@ -2970,7 +2984,9 @@ def plan_multi_gw_transfers(
         nxt = []
         lu_cache: dict[tuple[tuple[int, ...], str], tuple[float, float]] = {}
         disc = float(gamma) ** wi
-        active_transfers_allowed = (wi < search_horizon) or chip_free_transfers or bool(req_moves)
+        active_transfers_allowed = (wi < search_horizon) or chip_free_transfers or bool(req_moves) or must_search
+        future_out = {m["out"] for g,rows in forced_by_gw.items() if g>gw_num for m in rows} if strict_overrides else set()
+        future_in = {m["in"] for g,rows in forced_by_gw.items() if g>gw_num for m in rows} if strict_overrides else set()
 
         for state_idx, (d_obj, r_cum, _, ids_t, bnk, ft, sale_t, sold_hist, moves, gw0_sig) in enumerate(states):
             if cancel_check and (state_idx & 15) == 0 and cancel_check():
@@ -2990,7 +3006,19 @@ def plan_multi_gw_transfers(
                 f_ids = ids[:]
                 f_bank = bnk
                 f_sale = dict(sale_map)
-                for fm in req_moves:
+                if strict_overrides:
+                    outs=[m["out"] for m in req_moves]; ins=[m["in"] for m in req_moves]
+                    if (len(set(outs))!=len(outs) or len(set(ins))!=len(ins) or set(outs)&set(ins)
+                            or any(o not in ids or i in ids or p_pos_map[o]!=p_pos_map[i] for o,i in zip(outs,ins))):
+                        continue
+                    subs=dict(zip(outs,ins))
+                    f_ids=[subs.get(i,i) for i in ids]
+                    f_bank=bnk+sum(sale_map[o] for o in outs)-sum(int(pby[i]["price_tenths"]) for i in ins)
+                    if f_bank<0:continue
+                    for o,i in zip(outs,ins):
+                        f_sale.pop(o,None);f_sale[i]=int(pby[i]["price_tenths"])
+                    forced_applied=list(req_moves)
+                for fm in ([] if strict_overrides else req_moves):
                     oi, ii = fm["out"], fm["in"]
                     if oi in f_ids and ii not in f_ids and p_pos_map.get(oi) == p_pos_map.get(ii):
                         op, ip = pby[oi], pby[ii]
@@ -3040,7 +3068,7 @@ def plan_multi_gw_transfers(
                 by_pos_singles: dict[int, list[tuple[float, int, list[int], int, list[dict[str, int]]]]] = {1: [], 2: [], 3: [], 4: []}
                 allow_multi = bool(ft >= 2 or max_hits >= 1 or chip_free_transfers)
                 for out_id in ids:
-                    if out_id in locked_ids:
+                    if out_id in locked_ids or out_id in future_out:
                         continue
                     outp = pby[out_id]
                     out_sale = sale_map.get(out_id, int(outp["price_tenths"]))
@@ -3048,17 +3076,18 @@ def plan_multi_gw_transfers(
                     sell_bonus = 24.0 if out_id in force_sell_ids else 0.0
                     for inp in top_by_pos[pos_out]:
                         in_id = int(inp["id"])
-                        if in_id in owned:
+                        if in_id in owned or in_id in future_in:
                             continue
                         nb = bnk + out_sale - int(inp["price_tenths"])
-                        gain = decayed_rem_vals[in_id][wi] - decayed_rem_vals[out_id][wi] + sell_bonus
+                        buy_bonus = 100.0 if in_id in target_buy_ids else 0.0
+                        gain = decayed_rem_vals[in_id][wi] - decayed_rem_vals[out_id][wi] + sell_bonus + buy_bonus
                         if p_pos_map[out_id] == 1:
                             backup_id = identify_backup_gk_id(ids, pby, wi)
                             starter_id = identify_starting_gk_id(ids, pby, wi)
                             if backup_id == out_id and starter_id is not None and not bb_horizon and active_chip != "BB":
                                 gain = bench_weighted_gk_horizon_gain(
                                     out_id, in_id, pby[starter_id], pby, wi, horizon, gamma, adj_week_vals,
-                                ) + sell_bonus
+                                ) + sell_bonus + buy_bonus
                         if nb < 0:
                             if allow_multi and gain > 0.0 and -nb <= 75:
                                 ob_row = (gain, -nb, out_id, in_id, pos_out)
@@ -3070,7 +3099,7 @@ def plan_multi_gw_transfers(
                         new_ids = [in_id if x == out_id else x for x in ids]
                         if not legal_start and not squad_ok(new_ids):
                             continue
-                        if not backup_gk_transfer_allowed(ids, out_id, in_id, pby, wi, active_chip, bb_horizon):
+                        if not (strict_overrides and (out_id in force_sell_ids or in_id in target_buy_ids)) and not backup_gk_transfer_allowed(ids, out_id, in_id, pby, wi, active_chip, bb_horizon):
                             continue
                         freed = out_sale - int(inp["price_tenths"])
                         row_s = (gain, freed, new_ids, nb, [{"out": out_id, "in": in_id}])
@@ -3085,6 +3114,10 @@ def plan_multi_gw_transfers(
                 singles.sort(key=lambda x: x[0], reverse=True)
                 for _, _, ni, nb, mv in singles[:18]:
                     options.append((ni, nb, mv))
+                if hard_goals:
+                    for pid in force_sell_ids | target_buy_ids:
+                        row=next((r for r in singles if r[4][0]["out"]==pid or r[4][0]["in"]==pid),None)
+                        if row is not None:options.append((row[2],row[3],row[4]))
                 # Ensure top moves in every position (including defenders/forwards) are represented.
                 for pos_s in (1, 2, 3, 4):
                     if by_pos_singles[pos_s]:
@@ -3285,13 +3318,17 @@ def plan_multi_gw_transfers(
 
             seen_opt: set[tuple[tuple[int, ...], int]] = set()
             for ni, nb, mv in options:
-                if any(m["out"] in locked_ids or m["in"] in banned_ids for m in mv):
+                if any(m["out"] in locked_ids or m["in"] in banned_ids or
+                        (strict_overrides and pby[m["in"]]["team_id"] in avoid_team_ids) for m in mv):
+                    continue
+                if strict_overrides and not req_moves and any(m["out"] in future_out or m["in"] in future_in for m in mv):
                     continue
                 if len(mv) > len(set(pre_ids) - set(ni)):
                     continue  # No same-week transfer chains or buying back an outgoing player.
                 if mv and not chip_free_transfers:
                     if any(
-                        not backup_gk_transfer_allowed(ids, int(mm["out"]), int(mm["in"]), pby, wi, active_chip, bb_horizon)
+                        not (strict_overrides and (req_moves or mm["out"] in force_sell_ids or mm["in"] in target_buy_ids))
+                        and not backup_gk_transfer_allowed(ids, int(mm["out"]), int(mm["in"]), pby, wi, active_chip, bb_horizon)
                         for mm in mv
                     ):
                         continue
@@ -3347,7 +3384,7 @@ def plan_multi_gw_transfers(
 
                 # Penalize retaining any player flagged in force_sell_ids after transfer window opens.
                 sell_pen = 0.0
-                if force_sell_ids:
+                if force_sell_ids and not strict_overrides:
                     still_held = len(force_sell_ids.intersection(skey))
                     if still_held:
                         sell_pen = still_held * (16.0 if wi >= min(1, search_horizon - 1) else 8.0) * disc
@@ -3401,7 +3438,11 @@ def plan_multi_gw_transfers(
                 if wi == horizon - 1 and not ev_mode:
                     nd_obj += (gamma ** horizon) * 0.55 * cumulative_ft_value(nft)
 
+                if hard_goals and wi==horizon-1 and not goals_met(next_skey):
+                    continue
                 heur = nd_obj
+                if hard_goals:
+                    heur -= 100.0*(len(force_sell_ids & set(next_skey))+len(target_buy_ids-set(next_skey)))
                 if wi < horizon - 1:
                     heur += 0.35 * _top_xi_proxy(list(next_skey), wi + 1)
                 cur_gw0 = gw0_sig if gw0_sig is not None else tuple(sorted((int(mm["out"]), int(mm["in"])) for mm in mv))
@@ -3448,8 +3489,10 @@ def plan_multi_gw_transfers(
         if on_week is not None:
             on_week(wi + 1)
 
+    if hard_goals:
+        states=[st for st in states if goals_met(st[3])]
     if not states:
-        return {"error": "No valid transfer path found."}
+        return {"error": "No legal route found satisfying all requested player constraints within the bounded search." if strict_overrides and (hard_goals or forced_by_gw) else "No valid transfer path found."}
 
     # Re-score surviving schedules with the very same counted XI and chip
     # rules used for replay. Cache repeated squads shared between paths.
@@ -3719,6 +3762,8 @@ def plan_with_auto_chips(
     top_k: int = 3,
     max_bench_value: int | None = None,
     cancel_check=None,
+    target_buy_ids: set[int] | None = None,
+    block_opening_free_chip: bool = False,
 ) -> dict[str, Any]:
     """Outer-loop solver jointly evaluating No-Chip vs legal optimal half-season chips.
 
@@ -3769,6 +3814,8 @@ def plan_with_auto_chips(
     total_wall_time_s = 0.0
     any_timed_out = False
     for idx_c, cmap in enumerate(candidate_maps):
+        if block_opening_free_chip and any(c.removesuffix("_2") in ("WC","FH") and g==pool[0]["weeks"][0]["gw"] for c,g in cmap.items()):
+            continue
         if cancel_check and cancel_check():
             raise PlannerCancelledError("Analysis cancelled")
         res = plan_multi_gw_transfers(
@@ -3782,6 +3829,7 @@ def plan_with_auto_chips(
             ev_mode=True, top_k=max(3, top_k),
             disruption_prob=disruption_prob, ft_value=ft_value, bank_value=bank_value,
             max_bench_value=max_bench_value, cancel_check=cancel_check,
+            target_buy_ids=target_buy_ids,block_opening_free_chip=block_opening_free_chip,
         )
         total_paths_evaluated += int(res.get("paths_evaluated") or 0)
         total_wall_time_s += float(res.get("wall_time_s") or 0.0)

@@ -1,0 +1,37 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {buildContext}=require('./test_gg2_phase4.js');
+(async()=>{
+ const {ctx,state,hostEl,fetchedBodies}=buildContext();
+ ctx.vxBbEnsureInstantPlanner();state.tpTab='solver';ctx.renderPlanner();
+ ctx.tpToggleSolverConstraints();
+ assert.match(hostEl.innerHTML,/Buy \(0\)/);
+ assert.match(hostEl.innerHTML,/Completed \(0\)/);
+ const sold=state.squad.find(p=>state.teamPlanner.data.candidates.some(x=>x.element_type===p.element_type&&!state.squad.some(y=>y.id===x.id)));
+ const buy=state.teamPlanner.data.candidates.find(x=>x.element_type===sold.element_type&&!state.squad.some(y=>y.id===x.id));
+ ctx.tpOptToggleTargetBuy(buy.id);
+ state.tpOpt.solverTab='completed';ctx.renderPlanner();
+ assert.match(hostEl.innerHTML,/Actual sale/);
+ state.tpOpt.doneOut=sold.id;state.tpOpt.doneIn=buy.id;state.tpOpt.doneSell='5.0';state.tpOpt.doneBuy='5.5';ctx.tpOptAddCompleted();
+ assert.match(hostEl.innerHTML,/Completed \(1\)/);
+ if(process.argv[2]==='--fixture'){process.stdout.write(hostEl.innerHTML);return;}
+ const old=JSON.stringify(state.squad);
+ await ctx.tpRunCustomSolver();
+ let r=fetchedBodies.at(-1);
+ assert.equal(r.solver_team_state.completed_moves.length,1);
+ assert.equal(r.solver_team_state.completed_moves[0].sell_tenths,50);
+ assert.equal(r.solver_team_state.completed_moves[0].buy_tenths,55);
+ assert.deepEqual(Array.from(r.custom_solver.target_buy_ids),[buy.id]);
+ assert.equal(JSON.stringify(state.squad),old);
+ state.tpTab='planner';await ctx.tpRunCustomSolver();
+ assert.equal(fetchedBodies.at(-1).solver_team_state,undefined);
+ assert.equal(fetchedBodies.at(-1).custom_solver.target_buy_ids,undefined);
+ state.tpTab='solver';state.source='manager';state.managerId='999';state.teamStateGW=17;ctx.renderPlanner();
+ await ctx.tpRunCustomSolver();
+ r=fetchedBodies.at(-1);
+ assert.equal(r.solver_team_state.kind,'official');
+ assert.equal(r.solver_team_state.completed_moves.length,0);
+ state.teamStateGW=18;ctx.renderPlanner();
+ assert.match(hostEl.innerHTML,/Completed \(0\)/);
+ console.log('P5 controls, actual costs, payload scope, and account/deadline isolation passed');
+})().catch(e=>{console.error(e);process.exit(1)});
