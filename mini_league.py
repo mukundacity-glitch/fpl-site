@@ -3794,35 +3794,34 @@ function mlRdTeamMetaHtml(tm,gw){
  const safe=tm.safety_score;
  const marg=tm.safety_margin;
  const safeState=marg==null?'':(marg>=0?' is-pos':' is-neg');
- const netVal=Number(tm.gw_net);
- const netState=!Number.isFinite(netVal)?'':(netVal>0?' is-pos':netVal<0?' is-neg':'');
- const histTxt=tm.seasons!=null?('<button type="button" class="ml-link-btn ml-rd-val-link" onclick="mlOpenHistoryModal('+tm.id+')">'+tm.seasons+' Seasons</button>'+(tm.last3_avg!=null?'<div class="ml-rd-val-sub">Last 3 Avg.: '+mlFmtNum(tm.last3_avg)+'</div>':'')):'—';
- const trDisplay=tm.chip&&tm.chip.startsWith('WC')?('Wildcard '+(tm.chip==='WC2'?'2':'1')):tm.chip&&tm.chip.startsWith('FH')?'Free Hit':(tm.transfers_count>0?(tm.transfers_count+' ('+(tm.hits?'-'+tm.hits:'0')+')'):('0 (Saved: '+(tm.saved_ft??'—')+')'+(tm.hits?(' (-'+tm.hits+')'):'')));
- const valTxt=tm.value_m!=null?('<span class="ml-rd-val-main">'+tm.value_m.toFixed(1)+'m</span> <div class="ml-rd-val-sub">('+(tm.squad_value_m!=null?tm.squad_value_m.toFixed(1):'—')+'m + '+(tm.bank_m!=null?tm.bank_m.toFixed(1):'0.0')+'m bank)</div>'):'—';
- const gwRank=tm.gw_rank?('<div class="ml-rd-val-sub">GW: '+mlFmtNum(tm.gw_rank)+'</div>'):'';
+ const scoreTxt=mlFmtNum(tm.gw_net)+(safe!=null?('/'+safe+' ('+mlSigned(marg)+')'):'');
+ const scoreTitle='GW Net: '+mlFmtNum(tm.gw_net)+(safe!=null?(' · Rank Safety: '+safe+' ('+mlSigned(marg)+')'):'');
+ const trDisplay=tm.chip&&tm.chip.startsWith('WC')?('WC'+(tm.chip==='WC2'?'2':'1')):tm.chip&&tm.chip.startsWith('FH')?'FH':(tm.transfers_count>0?(tm.transfers_count+(tm.hits?(' (-'+tm.hits+')'):'')):('0'+(tm.saved_ft!=null?(' (FT '+tm.saved_ft+')'):'')+(tm.hits?(' (-'+tm.hits+')'):'')));
+ const valTxt=tm.value_m!=null?('£'+tm.value_m.toFixed(1)+'m'):'—';
+ const valTitle=tm.value_m!=null?((tm.squad_value_m!=null?tm.squad_value_m.toFixed(1):'—')+'m squad + '+(tm.bank_m!=null?tm.bank_m.toFixed(1):'0.0')+'m bank'):'';
+ const gwRank=tm.gw_rank?(' <span class="ml-rd-val-sub">(GW '+mlFmtCompact(tm.gw_rank)+')</span>'):'';
  const rcVal=Number(tm.rank_change||0);
  const rcInd=rcVal>0?'<span class="ml-rd-rank-arr is-up" title="Rank improved"> ▲</span>':rcVal<0?'<span class="ml-rd-rank-arr is-down" title="Rank dropped"> ▼</span>':'';
- const denom=mlPlayersLeftDenom(tm.chip);
- const toStartN=Number(tm.to_start??0);
- const item=(lbl,val,extraCls='')=>'<div class="ml-rd-kv-item'+(extraCls?' '+extraCls:'')+'"><span class="ml-rd-k">'+lbl+'</span><div class="ml-rd-v">'+val+'</div></div>';
- const chipValHtml='<div class="ml-rd-chip-row">'+(tm.chip?mlChipBadgeHtml(tm.chip,tm.id,gw):'<span class="ml-rd-val-main">None</span>')+(usedHtml?'<div class="ml-rd-used-line"><span class="ml-rd-used-lbl">Used:</span><span class="ml-rd-chips-wrap">'+usedHtml+'</span></div>':'')+'</div>';
+ const seasonBtn=tm.seasons!=null?('<button type="button" class="ml-link-btn ml-rd-val-link ml-rd-season-btn" onclick="mlOpenHistoryModal('+tm.id+')" title="'+(tm.last3_avg!=null?('Last 3 Avg: '+mlFmtNum(tm.last3_avg)):'View past seasons')+'">Season -'+tm.seasons+'</button>'):'';
+ const chipHtml='<span class="ml-rd-chips-inline">'+(tm.chip?mlChipBadgeHtml(tm.chip,tm.id,gw):'<span class="ml-rd-chip-none">None</span>')+(usedHtml?'<span class="ml-rd-used-sep">·</span><span class="ml-rd-chips-wrap" title="Used chips">'+usedHtml+'</span>':'')+'</span>';
+ const kv=(lbl,valHtml,extraCls='')=>'<div class="ml-rd-kv-line'+(extraCls?' '+extraCls:'')+'"><span class="ml-rd-kl">'+lbl+'</span><span class="ml-rd-vl">'+valHtml+'</span></div>';
  return '<div class="ml-rd-summary">'+
-  '<div class="ml-rd-meta-col ml-rd-meta-col-1">'+
-   item('Manager','<button type="button" class="ml-mgr-name-btn ml-rd-val-main" onclick="mlOpenManagerPopup('+tm.id+')" title="'+esc(tm.manager||'—')+'">'+esc(tm.manager||'—')+'</button>')+
-   item('Total Points','<span class="ml-rd-val-lg">'+mlFmtNum(tm.total_points)+'</span>')+
-   item('Transfers Made','<button type="button" class="ml-link-btn ml-rd-val-link" onclick="mlOpenTransfersModal('+tm.id+')">'+esc(trDisplay)+'</button>')+
-   item('Chip Used',chipValHtml)+
+  '<div class="ml-rd-meta-head">'+
+   '<div class="ml-rd-meta-mgr">'+
+    '<span class="ml-rd-kl">Manager:</span>'+
+    '<span class="ml-rd-mgr-team" title="'+esc(tm.team||'Team')+'">'+esc(tm.team||'Team')+'</span>'+
+    '<button type="button" class="ml-mgr-name-btn ml-rd-mgr-nm" onclick="mlOpenManagerPopup('+tm.id+')" title="'+esc(tm.manager||'—')+'">('+esc(tm.manager||'—')+')</button>'+
+    (seasonBtn?('<span class="ml-rd-mgr-sep">·</span>'+seasonBtn):'')+
+   '</div>'+
+   '<span class="ml-rd-score-pill'+safeState+'" title="'+esc(scoreTitle)+'">'+esc(scoreTxt)+'</span>'+
   '</div>'+
-  '<div class="ml-rd-meta-col ml-rd-meta-col-2">'+
-   item('Past Seasons',histTxt)+
-   item('This Week\'s Points','<div class="ml-rd-val-sub">Expected Final Points: '+mlFmtNum(tm.expected_final_points)+'</div>')+
-   item('Live Overall Rank','<div><button type="button" class="ml-link-btn ml-rd-val-link'+(rcVal>0?' is-up':rcVal<0?' is-down':'')+'" onclick="mlOpenRankHistoryModal('+tm.id+')">'+mlFmtNum(tm.live_rank)+'</button>'+rcInd+'</div>'+gwRank)+
-   item('Team Value (Squad + Bank)',valTxt,'is-wrap-k')+
-  '</div>'+
-  '<div class="ml-rd-kpi-col">'+
-   '<div class="ml-rd-kpi-box ml-rd-kpi-net'+netState+'"><small>This Week\'s Net Points</small><b>'+mlFmtNum(tm.gw_net)+'</b></div>'+
-   '<div class="ml-rd-kpi-box ml-rd-kpi-safe'+safeState+'"><small>Rank Safety</small><b>'+(safe!=null?safe+' ('+mlSigned(marg)+')':'—')+'</b></div>'+
-   '<button type="button" class="ml-rd-kpi-left" onclick="mlOpenPlayersLeftModal('+tm.id+')" title="View players still to play"><small>Yet To Play</small><b>'+toStartN+'/'+denom+'</b></button>'+
+  '<div class="ml-rd-meta-grid">'+
+   kv('Tot Pts:','<b>'+mlFmtNum(tm.total_points)+'</b>')+
+   kv('Exp Pts:','<b>'+(tm.expected_final_points!=null?mlFmtNum(tm.expected_final_points):'—')+'</b>')+
+   kv('Transfer:','<button type="button" class="ml-link-btn ml-rd-val-link" onclick="mlOpenTransfersModal('+tm.id+')" title="Click for transfer details">'+esc(trDisplay)+'</button>')+
+   kv('Ovr Rank:','<button type="button" class="ml-link-btn ml-rd-val-link'+(rcVal>0?' is-up':rcVal<0?' is-down':'')+'" onclick="mlOpenRankHistoryModal('+tm.id+')">'+mlFmtNum(tm.live_rank)+'</button>'+rcInd+gwRank)+
+   kv('Chips:',chipHtml)+
+   kv('Value:','<span title="'+esc(valTitle)+'">'+esc(valTxt)+'</span>')+
   '</div>'+
  '</div>';
 }
@@ -4391,7 +4390,7 @@ function mlWorkspaceHtml(){
     '<button type="button" class="ml-rd-diff-toggle'+(ML.diffOnly?' is-on':'')+'" onclick="ML.diffOnly=!ML.diffOnly;mlDraw()" title="Filter squad tables to differential players not owned by the other manager">'+(ML.diffOnly?'Showing Differentials ('+diffCount+')':'Show Differentials Only ('+diffCount+')')+'</button>'+
    '</div>';
   }
-  const rdCol4='<div class="ml-rd-col ml-rd-col-4">'+mlRdLiveUpdatesHtml(ws)+mlRdFixturesHtml(ws)+'</div>';
+  const rdLowerHtml='<div class="ml-rd-lower-grid">'+mlRdLiveUpdatesHtml(ws)+mlRdFixturesHtml(ws)+'</div>';
   let rdMidHtml='';
   if(ML.rightTab==='opponent'){
    rdMidHtml=rdCol2+rdCol3;
@@ -4402,7 +4401,7 @@ function mlWorkspaceHtml(){
   }else{
    rdMidHtml='<div class="ml-rd-col-span2">'+mlExtraTabHtml(ws,ML.rightTab)+'</div>';
   }
-  return '<div class="ml-panel ml-rd-panel"><div class="ml-ws'+wsCls+'">'+topBar+h2hStripHtml+'<div class="ml-rd-grid-wrap"><div class="ml-rd-grid'+(ML.rightTab==='opponent'?'':' is-tab')+'">'+rdCol1+rdMidHtml+rdCol4+'</div></div></div></div>';
+  return '<div class="ml-panel ml-rd-panel"><div class="ml-ws'+wsCls+'">'+topBar+h2hStripHtml+'<div class="ml-rd-grid-wrap"><div class="ml-rd-grid'+(ML.rightTab==='opponent'?'':' is-tab')+'">'+rdCol1+rdMidHtml+'</div></div>'+rdLowerHtml+'</div></div>';
  }
  if(mlxy){
   const mobTeamMeta=tm=>{
