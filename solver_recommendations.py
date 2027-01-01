@@ -68,7 +68,7 @@ def _captaincy(
         "captain": captain,
         "vice_captain": vice,
         "active_chip": (displayed_week or {}).get("active_chip") or chip or None,
-        "method": "existing counted-XI selection using canonical xPts and supplied appearance inputs",
+        "method": "captain/vice selected by the same scorer as the displayed Planner route",
         "vice_fallback_status": "vice appearance is not independently calibrated as a joint conditional probability",
     }
 
