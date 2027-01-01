@@ -1,6 +1,6 @@
 /* VORTEX release cache: public static art only. Never persist private manager
    responses, current forecasts, error bodies or HTML behind authentication. */
-const CACHE_NAME = 'fpl-vortex-static-v18';
+const CACHE_NAME = 'fpl-vortex-static-v19';
 const STATIC_ASSETS = new Set(['/manifest.webmanifest','/assets/aistudio/logo_988005b6.png','/icons/maskable-icon.svg','/1.png','/logo.png','/logo-icon.png']);
 self.addEventListener('install', event => { event.waitUntil(self.skipWaiting()); });
 self.addEventListener('activate', event => {

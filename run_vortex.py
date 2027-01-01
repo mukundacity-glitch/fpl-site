@@ -54,7 +54,13 @@ from vortex_continuity import (
 
 UI_DIR = Path(__file__).resolve().parent / "ui_upgrade"
 ASSETS_CHIPS_DIR = Path(__file__).resolve().parent / "assets" / "chips"
-LOGO_FILE = Path(__file__).resolve().parent / "public" / "assets" / "aistudio" / "logo_988005b6.png"
+# The approved logo is 1.png (2172x724); serve it unchanged. The aistudio
+# 1_f8d802d1.png copy is byte-identical and is kept only as a bundle fallback.
+LOGO_FILE = Path(__file__).resolve().parent / "1.png"
+if not LOGO_FILE.is_file():
+    LOGO_FILE = Path(__file__).resolve().parent / "public" / "assets" / "aistudio" / "1_f8d802d1.png"
+if not LOGO_FILE.is_file():
+    LOGO_FILE = Path(__file__).resolve().parent / "public" / "assets" / "aistudio" / "logo_988005b6.png"
 
 _STATIC_FILES = {
     "/premium-readability.css": (UI_DIR / "premium-readability.css", "text/css; charset=utf-8", "no-cache"),
@@ -97,8 +103,10 @@ _STATIC_FILES = {
     "/manifest.json": (UI_DIR / "manifest.webmanifest", "application/manifest+json; charset=utf-8", "public, max-age=3600"),
     "/sw.js": (UI_DIR / "sw.js", "application/javascript; charset=utf-8", "no-cache"),
     "/icons/maskable-icon.svg": (UI_DIR / "maskable-icon.svg", "image/svg+xml; charset=utf-8", "public, max-age=86400"),
-    "/assets/aistudio/logo_988005b6.png": (LOGO_FILE, "image/png", "public, max-age=86400"),
-    "/public/assets/aistudio/logo_988005b6.png": (LOGO_FILE, "image/png", "public, max-age=86400"),
+    "/assets/aistudio/logo_988005b6.png": (LOGO_FILE, "image/png", "no-cache"),
+    "/public/assets/aistudio/logo_988005b6.png": (LOGO_FILE, "image/png", "no-cache"),
+    "/assets/aistudio/1_f8d802d1.png": (LOGO_FILE, "image/png", "no-cache"),
+    "/public/assets/aistudio/1_f8d802d1.png": (LOGO_FILE, "image/png", "no-cache"),
     "/assets/chips/WC-144.png": (ASSETS_CHIPS_DIR / ("WC-144.png" if (ASSETS_CHIPS_DIR / "WC-144.png").is_file() else "WC.png"), "image/png", "public, max-age=86400"),
     "/assets/chips/BB-144.png": (ASSETS_CHIPS_DIR / ("BB-144.png" if (ASSETS_CHIPS_DIR / "BB-144.png").is_file() else "BB.png"), "image/png", "public, max-age=86400"),
     "/assets/chips/TC-144.png": (ASSETS_CHIPS_DIR / ("TC-144.png" if (ASSETS_CHIPS_DIR / "TC-144.png").is_file() else "TC.png"), "image/png", "public, max-age=86400"),
