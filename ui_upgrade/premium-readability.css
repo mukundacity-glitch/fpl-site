@@ -475,7 +475,13 @@ main.shell > .vx-provider-history-notice {
 #planner .tp-solver-focused .tp-solver-constraints :is(.tp-field,.input) {
   min-width:0; max-width:100%; width:100%;
 }
-#planner .tp-solver-focused .tp-solver-constraints .input { min-height:44px; }
+#planner .tp-solver-focused .tp-solver-constraints .tp-force-grid .input {
+  height:48px !important; min-height:48px !important; max-height:none !important;
+  box-sizing:border-box !important;
+}
+#planner .tp-solver-focused .tp-solver-constraints .tp-force-grid .btn {
+  min-height:44px !important; max-width:100%;
+}
 #planner .tp-solver-focused .tp-solver-constraints .tp-fm-row {
   display:flex; flex-wrap:wrap; align-items:center; gap:8px; min-width:0; overflow-wrap:anywhere;
 }
