@@ -82,6 +82,31 @@ class SolverRecommendationTests(unittest.TestCase):
                 ),
             )
 
+    def test_path_week_ft_subtracts_transfers_already_in_selected_route(self):
+        sold_id = next(i for i in self.ids if self.engine.pos[i] == 4)
+        bought = self.players[-1]
+        route_ids = (set(self.ids) - {sold_id}) | {bought["id"]}
+        week = {
+            "wi": 1,
+            "gw": 18,
+            "bank": 100,
+            "ft_before": 1,
+            "active_chip": None,
+            "transfers": [{"out_id": sold_id, "in_id": bought["id"]}],
+            "all_players": [
+                {"id": p["id"], "selling_price_tenths": p["price_tenths"]}
+                for p in self.players
+                if p["id"] in route_ids
+            ],
+        }
+        out = build_path_week_rankings(self.engine, week)
+        self.assertEqual(out["free_transfers_before"], 1)
+        self.assertEqual(out["path_transfers_already_counted"], 1)
+        self.assertEqual(out["free_transfers_available_for_candidate"], 0)
+        self.assertTrue(out["buy_rankings"])
+        self.assertTrue(all(row["hits"] == 1 for row in out["buy_rankings"]))
+        self.assertTrue(all(row["hit_cost_points"] == 4 for row in out["buy_rankings"]))
+
     def test_unknown_sale_prices_are_excluded_from_sell_candidates(self):
         out = self.build(unknown={13})
         self.assertNotIn(13, {r["sell_id"] for r in out["buy_rankings"]})
