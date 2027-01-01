@@ -82,6 +82,7 @@ def _transfer_rankings(
     used: Any,
     unknown_sale_ids: set[int],
     limit_per_sell: int = 8,
+    week_offset: int = 0,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     history = chip_history(used)
     marks, last_fh = history if history is not None else (frozenset(), 0)
@@ -89,12 +90,13 @@ def _transfer_rankings(
         (i, int(sale_prices.get(i, engine.cost[i]))) for i in ids
     ))
     initial = State(ids, bank, ft, opening_prices, marks, last_fh)
-    baseline_week = float(engine._score(ids, 0, ""))
+    week_offset = max(0, min(int(week_offset), engine.h - 1))
+    baseline_week = float(engine._score(ids, week_offset, ""))
     by_sell: dict[int, list[dict[str, Any]]] = defaultdict(list)
 
     # _targets is the Policy engine's bounded whole-squad marginal shortlist.
     # _transition then enforces exact price, squad, club, hit and keeper rules.
-    for gain, out_id, in_id, next_ids in engine._targets(ids, 0):
+    for gain, out_id, in_id, next_ids in engine._targets(ids, week_offset):
         if out_id in unknown_sale_ids or out_id not in ids or in_id in ids:
             continue
         if not engine.legal(next_ids):
@@ -105,7 +107,7 @@ def _transfer_rankings(
             continue
         if bank + sale_value < buy_price:
             continue
-        child = engine._transition(initial, 0, ((out_id, in_id),))
+        child = engine._transition(initial, week_offset, ((out_id, in_id),))
         if child is None or not child.moves:
             continue
         first = child.moves[0]
@@ -165,6 +167,40 @@ def _transfer_rankings(
     for rank, row in enumerate(sell_rankings, 1):
         row["rank"] = rank
     return buy_rankings, sell_rankings
+
+
+
+def build_path_week_rankings(
+    engine: Any,
+    week: dict[str, Any],
+    unknown_sale_ids: list[int] | tuple[int, ...] | set[int] = (),
+) -> dict[str, Any]:
+    """Rank replacements against one replayed path-week state, not the opening squad."""
+    players = week.get("all_players") or []
+    squad = tuple(sorted(int(row["id"]) for row in players))
+    if len(squad) != 15 or not engine.legal(squad):
+        raise ValueError("Path-week rankings require a legal 15-player route squad.")
+    prices = {
+        int(row["id"]): int(row["selling_price_tenths"])
+        for row in players
+        if type(row.get("selling_price_tenths")) is int
+    }
+    unknown = {int(i) for i in unknown_sale_ids} & set(squad)
+    wi = max(0, min(int(week.get("wi", 0)), engine.h - 1))
+    buys, sells = _transfer_rankings(
+        engine, squad, int(week.get("bank") or 0),
+        int(week.get("ft_before") or 0), prices, None, unknown,
+        week_offset=wi,
+    )
+    return {
+        "week_offset": wi,
+        "gameweek": int(week.get("gw") or engine.gws[wi]),
+        "squad_ids": list(squad),
+        "bank_tenths": int(week.get("bank") or 0),
+        "free_transfers_before": int(week.get("ft_before") or 0),
+        "buy_rankings": buys,
+        "sell_rankings": sells,
+    }
 
 
 def build_solver_recommendations(
