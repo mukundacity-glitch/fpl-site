@@ -1026,6 +1026,7 @@ async def planner_paths(data: dict, report=None, cancel_check=None) -> dict:
     if mode is not None and mode not in solver_modes.MODES:
         raise ValueError("Unknown Solver planning mode")
     strategy = None
+    initial_auto_request = bool(spec.get("auto_chips"))
     team_context = data.get("solver_team_state") if mode is not None else None
     snapshot = None
     ledger_status = None
@@ -1138,15 +1139,24 @@ async def planner_paths(data: dict, report=None, cancel_check=None) -> dict:
         c_avoid_teams = {int(x) for x in (custom_spec.get("avoid_team_ids") or []) if str(x).isdigit()}
         c_force_sell = {int(x) for x in (custom_spec.get("force_sell_ids") or []) if str(x).isdigit()}
         c_forced_moves = [m for m in (custom_spec.get("forced_moves") or []) if isinstance(m, dict)]
-        raw_cp = custom_spec.get("chip_plan") if isinstance(custom_spec.get("chip_plan"), dict) else {}
-        c_chip_plan = {}
-        for k, v in raw_cp.items():
-            ku = str(k or "").upper()
-            base_c = ku.removesuffix("_2")
-            if base_c in ("WC", "FH", "BB", "TC") and str(v).isdigit() and int(v) > 0:
-                gv = int(v)
-                norm_k = f"{base_c}_2" if gv >= 20 and base_c in c_chip_plan and c_chip_plan[base_c] <= 19 else ku
-                c_chip_plan[norm_k] = gv
+        if strategy is not None:
+            import solver_chips
+            chip_context, confirmed_active_chip = solver_chips.history_context(data.get("used"),gw)
+            raw_cp=custom_spec.get("chip_plan",{})
+            c_chip_plan=solver_chips.legal_schedule(
+                raw_cp, list(range(gw,gw+horizon)),chip_context,
+                opening_blocked=bool(ledger_status and ledger_status["completed_count"]),
+                forced_moves=c_forced_moves,active=confirmed_active_chip)
+        else:
+            raw_cp = custom_spec.get("chip_plan") if isinstance(custom_spec.get("chip_plan"), dict) else {}
+            c_chip_plan = {}
+            for k, v in raw_cp.items():
+                ku = str(k or "").upper()
+                base_c = ku.removesuffix("_2")
+                if base_c in ("WC", "FH", "BB", "TC") and str(v).isdigit() and int(v) > 0:
+                    gv = int(v)
+                    norm_k = f"{base_c}_2" if gv >= 20 and base_c in c_chip_plan and c_chip_plan[base_c] <= 19 else ku
+                    c_chip_plan[norm_k] = gv
         raw_mbv = custom_spec.get("max_bench_value")
         c_max_bench = int(raw_mbv) if str(raw_mbv).isdigit() and int(raw_mbv) > 0 else None
         c_kwargs = {
@@ -1239,7 +1249,7 @@ async def planner_paths(data: dict, report=None, cancel_check=None) -> dict:
     if any(m.get("out_id") in unknown_sales for m in (c_kwargs.get("forced_moves") or [])):
         raise ValueError("Enter a verified selling price before forcing that transfer.")
     history = data.get("used")
-    if c_chip_plan:
+    if c_chip_plan and strategy is None:
         if c_kwargs.get("block_opening_free_chip") and any(
                 c.removesuffix("_2") in ("WC","FH") and g==gw for c,g in c_chip_plan.items()):
             raise ValueError("Opening Wildcard/Free Hit after completed transfers cannot be reconciled safely. Choose a later week or refresh the real post-chip squad.")
@@ -1480,6 +1490,13 @@ async def planner_paths(data: dict, report=None, cancel_check=None) -> dict:
         "timed_out": bool(ev_res.get("timed_out", False)),
         "explanation": objective_desc,
     }
+    if strategy is not None and (initial_auto_request or c_chip_plan):
+        if ev_res.get("chip_analysis"):
+            ev_decision["chip_analysis"]=ev_res["chip_analysis"]
+        elif initial_auto_request and not c_chip_plan and not c_auto_chips:
+            ev_decision["chip_status"]="history_missing" if history is None else "strategy_unavailable"
+        if c_chip_plan and confirmed_active_chip:
+            ev_decision["chip_status"]="confirmed_active"
     if strategy is not None:
         from functools import partial
         strategy_result=solver_modes.public_strategy(strategy,top_rec,eval_pool,horizon,

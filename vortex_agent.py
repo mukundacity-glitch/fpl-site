@@ -2705,6 +2705,8 @@ def plan_multi_gw_transfers(
             continue
     if block_opening_free_chip and chip_by_gw.get(pool[0]["weeks"][0]["gw"]) in ("WC","FH"):
         return {"error":"Opening free-transfer chip is unavailable after completed transfers."}
+    if strict_overrides and any(chip_by_gw.get(g)=="FH" for g in forced_by_gw):
+        return {"error":"A Free Hit cannot fulfil a scheduled permanent transfer."}
     bb_horizon = bench_boost_in_horizon(chip_by_gw)
 
     if eo_map is None:
@@ -2957,7 +2959,8 @@ def plan_multi_gw_transfers(
         chip_free_transfers = active_chip in ("WC", "FH")
         req_moves = forced_by_gw.get(gw_num, [])
         must_search = hard_goals and not all(goals_met(st[3]) for st in states)
-        if time.monotonic() >= search_deadline and wi > 0 and not req_moves and not must_search:
+        if (time.monotonic() >= search_deadline and wi > 0 and not req_moves
+                and not must_search and not (strict_overrides and chip_free_transfers)):
             timed_out = True
             disc = float(gamma) ** wi
             rolled_states: list[tuple[Any, ...]] = []
@@ -3276,9 +3279,17 @@ def plan_multi_gw_transfers(
                         and int(p.get("team_id") or 0) not in avoid_team_ids
                     ]
                     milp_req = locked_ids.intersection(ids)
-                    # The draft solver depends on the budget, locked IDs and week,
-                    # not on the transfer sequence used to reach this state.
-                    draft_key = (milp_budget, tuple(sorted(milp_req)))
+                    # In Solver mode, the retained owned player's opportunity
+                    # cost is its sale value, not its market repurchase price.
+                    # Also preserve players needed by future permanent moves.
+                    if strict_overrides:
+                        import solver_chips
+                        milp_req = (locked_ids | future_out).intersection(ids)
+                        milp_pool = solver_chips._legal_draft_pool(
+                            pool, ids, sale_map, milp_req, banned_ids, avoid_team_ids, future_in)
+                        draft_key = (milp_budget, tuple(sorted(milp_req)), tuple(sorted(sale_map.items())))
+                    else:
+                        draft_key = (milp_budget, tuple(sorted(milp_req)))
                     if draft_key not in chip_cache:
                         chip_cache[draft_key] = solve_milp_squad(
                             milp_pool, milp_weeks, budget=milp_budget,
@@ -3778,10 +3789,23 @@ def plan_with_auto_chips(
         raise PlannerCancelledError("Analysis cancelled")
     from solver_math import POLICIES
     if rank_mode in POLICIES:
-        from functools import partial
-        chip_lineup = partial(counted_xi_eval, canonical_policy=True)
-    else:
-        chip_lineup = counted_xi_eval
+        # Phase 6 is exclusive to the explicit Solver planning modes. The
+        # legacy chip lab and other callers retain their previous behaviour.
+        import sys
+        import solver_chips
+        return solver_chips.plan(
+            sys.modules[__name__], pool, current_ids, bank, horizon=horizon,
+            used=used, sale_prices=sale_prices, top_k=top_k, on_week=on_week,
+            ft_start=ft_start, max_hits=max_hits, banned_ids=banned_ids,
+            locked_ids=locked_ids, min_xmins=min_xmins, rank_mode=rank_mode,
+            eo_map=eo_map, gamma=gamma, search_horizon=search_horizon,
+            hit_cost=hit_cost, avoid_team_ids=avoid_team_ids,
+            force_sell_ids=force_sell_ids, forced_moves=forced_moves,
+            disruption_prob=disruption_prob, ft_value=ft_value, bank_value=bank_value,
+            max_bench_value=max_bench_value, cancel_check=cancel_check,
+            target_buy_ids=target_buy_ids, block_opening_free_chip=block_opening_free_chip,
+        )
+    chip_lineup = counted_xi_eval
     joint = solve_joint_chip_sequence(
         pool, current_ids, bank, horizon=horizon, used=used, ft_start=ft_start,
         sale_prices=sale_prices, eo_map=eo_map, rank_mode=rank_mode, lineup_fn=chip_lineup,

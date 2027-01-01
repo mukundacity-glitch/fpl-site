@@ -111,3 +111,7 @@ Website forecasts now open the SHA-256-verified `MY-FPL-DATA` edition (`current-
 ## 2026-12-25 — Multi-plan solver GK, churn, and plan-card ranking
 
 The `main` multi-plan EV solver now keeps a nailed starting keeper and cheap bench keeper unless Bench Boost is in the horizon, the starter is unavailable, or a backup-keeper downgrade funds an outfield move. Bench-keeper EV is weighted by starter non-appearance, with an opportunity-cost penalty above £4.0m. Recent buys and buy-backs carry a continuity penalty unless availability changes. Plan cards sort by displayed horizon score, with Plan 1 as the highest score and later deltas measured from Plan 1. UI, draft saving, EV parameters, and approved styling stay unchanged.
+
+## Solver Phase 6 continuation
+
+The explicit Optimize → Solver chip schedule policy and reproducible audit are documented in [SOLVER_P6_CHIPS.md](docs/SOLVER_P6_CHIPS.md). The original design and unrelated workflows remain unchanged; verify hosting separately.

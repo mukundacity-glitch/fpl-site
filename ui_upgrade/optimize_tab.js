@@ -2362,7 +2362,9 @@
       if (bp > 0) purchases[p.id] = bp;
     });
     const chipPlanClean = {};
-    for (const [rawCode, rawGw] of Object.entries(o.chipPlan || {})) {
+    const chipEntries = Object.entries(o.chipPlan || {});
+    if (startTab === 'solver') chipEntries.sort((a,b) => Number(a[1])-Number(b[1]));
+    for (const [rawCode, rawGw] of chipEntries) {
       const base = chipBaseCode(rawCode);
       const gv = +rawGw || 0;
       if (CHIP_LABELS[base] && gv > 0) {
@@ -3242,6 +3244,13 @@
     if (d.chip_status?.startsWith('manual')) bits.push('Manual chip selection');
     const later = (d.chip_events || []).filter(e => e.gw !== first.gw);
     if (later.length) bits.push('Later · ' + later.map(e => chipNames[e.chip] + ' GW' + e.gw).join(', '));
+    if (d.chip_status === 'strategy_unavailable') bits.push('Automatic chips withheld: strategy evidence unavailable');
+    if (d.chip_status === 'confirmed_active') bits.push('Already active chip included');
+    if (d.chip_analysis && d.chip_status === 'auto') {
+      const reserved = (d.chip_analysis.windows || []).some(w => w.status === 'reserved');
+      if (reserved) bits.push('Uncompared future chips reserved');
+      if (!d.chip_events?.length) bits.push('No defensible chip plan selected');
+    }
     if (d.chip_events?.length && d.chip_status === 'auto') bits.push('Chip comparison covers this horizon only');
     return bits.map(v => optEsc(String(v))).join(' · ');
   }
@@ -3509,7 +3518,7 @@
       + `<p id="vxSolverModeNote" class="tp-solver-mode-note">${optEsc(modeNotes[chosenMode])}</p>`
       + leagueControl
       + `<div class="tp-solver-control-row tp-solver-secondary-row"><button type="button" class="tp-solver-constraint-toggle" aria-expanded="${constraintsOpen}" onclick="tpToggleSolverConstraints()" ${busy ? 'disabled' : ''}><span>Player constraints</span><strong>${totalConstraints || 'None'} <span aria-hidden="true">⌄</span></strong></button>`
-      + `<label class="tp-field"><span>Chip strategy</span><select class="input" aria-label="Chip strategy" onchange="state.tpOpt.solverChipExplicit=true;const val=this.value;if(val==='none'){state.tpOpt.autoChips=false;tpOptClearChips()}else if(val==='auto'){state.tpOpt.autoChips=true;state.tpOpt.chipPlan={};saveChipPlan();renderPlanner()}else{state.tpOpt.autoChips=false;const [c,g]=val.split(':');tpOptSetChip(c,g)}"><option value="none" ${chipSelVal === 'none' ? 'selected' : ''}>No Chip</option><option value="auto" ${chipSelVal === 'auto' ? 'selected' : ''}>Compare chip schedules</option>${(() => {
+      + `<label class="tp-field"><span>Chip strategy</span><select class="input" aria-label="Chip strategy" onchange="state.tpOpt.solverChipExplicit=true;const val=this.value;if(val==='none'){state.tpOpt.autoChips=false;tpOptClearChips()}else if(val==='auto'){state.tpOpt.autoChips=true;state.tpOpt.chipPlan={};saveChipPlan();renderPlanner()}else{state.tpOpt.autoChips=false;const [c,g]=val.split(':');tpOptSetChip(c,g)}"><option value="none" ${chipSelVal === 'none' ? 'selected' : ''}>No Chip</option><option value="auto" ${chipSelVal === 'auto' ? 'selected' : ''}>Auto · Compare chip plans</option>${(() => {
           const h1W = gws.slice(0, 10).filter(w => getHalfForGw(w.gw) === 1);
           const h2W = gws.slice(0, 10).filter(w => getHalfForGw(w.gw) === 2);
           const dl19 = getGw19DeadlineLabel();
