@@ -152,6 +152,36 @@ class ValidationGateAndForecastCacheTests(unittest.TestCase):
             self.assertTrue(s4.startswith("200"))
             self.assertEqual(calls[0], 3)
 
+    def test_cached_forecast_routes_bypass_preview_slot(self):
+        import run_vortex
+
+        self.assertNotIn("/api/player-advanced-stats", web._FORECAST_ROUTES)
+        self.assertNotIn("/api/player-advanced-stats", run_vortex._PREVIEW_EXPENSIVE)
+        self.assertNotIn("/api/planner-jobs", run_vortex._PREVIEW_EXPENSIVE)
+
+        web._api_cache_put(
+            ("/api/team-matrix", "horizon=10"),
+            300.0,
+            b'{"gw":19,"teams":[]}',
+            None,
+            "application/json; charset=utf-8",
+            "private, max-age=30",
+        )
+        # Hold the single preview serialization slot to simulate an active solve.
+        self.assertTrue(run_vortex._PREVIEW_FORECAST_SLOT.acquire(blocking=False))
+        try:
+            env = _auth_env("/api/team-matrix", query="horizon=10")
+            captured = {}
+
+            def sr(status, headers, exc_info=None):
+                captured["status"] = status
+
+            body = b"".join(run_vortex.observed_app(env, sr))
+            self.assertTrue(captured["status"].startswith("200"))
+            self.assertEqual(json.loads(body), {"gw": 19, "teams": []})
+        finally:
+            run_vortex._PREVIEW_FORECAST_SLOT.release()
+
 
 if __name__ == "__main__":
     unittest.main()

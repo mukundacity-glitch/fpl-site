@@ -148,7 +148,7 @@ vortex._yt_feed_latest = _yt_feed_five
 _slots = threading.BoundedSemaphore(16)
 _forecast_slots = threading.BoundedSemaphore(1)
 _FORECAST_ROUTES = frozenset({
-    "/api/players", "/api/player-stats", "/api/player-advanced-stats",
+    "/api/players", "/api/player-stats",
     "/api/team-matrix", "/api/plan-fixture-matrix", "/api/home-history",
     "/api/home-competition-fdr", "/api/home-rotation-fdr", "/api/rivals-market",
     "/api/rivals/rank-ladder", "/api/planner-paths", "/api/hub/vortex-math-candidate",

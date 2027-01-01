@@ -483,17 +483,18 @@ def _preview_resources():
 
 
 _PREVIEW_EXPENSIVE = frozenset({
-    "/api/players", "/api/player-stats", "/api/player-advanced-stats",
+    "/api/players", "/api/player-stats",
     "/api/team-matrix", "/api/plan-fixture-matrix", "/api/home-history",
     "/api/home-competition-fdr", "/api/home-rotation-fdr", "/api/rivals-market",
-    "/api/rivals/rank-ladder", "/api/planner-paths", "/api/planner-jobs",
+    "/api/rivals/rank-ladder", "/api/planner-paths",
     "/api/hub/vortex-math-candidate", "/api/hub/metrics",
     "/api/squad", "/api/optimize", "/api/transfers", "/api/chips",
     "/api/chip-strategy", "/api/chip-strategy-recalc", "/api/chip-candidates",
     "/api/backtest",
 })
 # Team and player editions independently decompress the large canonical
-# publication. Never run multiple heavyweight preview requests at once.
+# publication. Never run multiple heavyweight uncached preview requests at once,
+# but let already-cached responses and background job launches bypass the queue.
 _PREVIEW_FORECAST_SLOT = threading.BoundedSemaphore(1)
 
 
@@ -519,16 +520,24 @@ def observed_app(environ, start_response):
     route = re.sub(r"/[0-9]+(?=/|$)", "/:id", path)
     route = re.sub(r"/[0-9a-f]{24,}(?=/|$)", "/:job", route)
     # Unknown/dynamic values are not emitted; fixed path families are safe.
-    if path not in _PREVIEW_EXPENSIVE and path not in {"/api/catalog", "/api/health", "/api/home-fixtures", "/api/home-bootstrap", "/api/refresh", "/api/preview-forecast-status"}:
+    if path not in _PREVIEW_EXPENSIVE and path not in {"/api/catalog", "/api/health", "/api/home-fixtures", "/api/home-bootstrap", "/api/refresh", "/api/preview-forecast-status", "/api/planner-jobs", "/api/player-advanced-stats"}:
         route = "/api/" + path.split("/")[2] if is_api and len(path.split("/")) > 2 else "/"
         if route not in {"/api/manager-sync", "/api/manager", "/api/entry", "/api/live", "/api/rivals", "/api/mini-leagues", "/api/catalog"}:
             route = "/api/other" if is_api else "/"
     started = time.monotonic()
     status = "500"
+    query = environ.get("QUERY_STRING", "")
+    qs = parse_qs(query, keep_blank_values=True) if query else {}
     heavy = path in _PREVIEW_EXPENSIVE or (
         bool(re.fullmatch(r"/api/manager/\d+", path))
-        and parse_qs(environ.get("QUERY_STRING", "")).get("roster_only") != ["1"]
+        and qs.get("roster_only") != ["1"]
     )
+    if heavy and method in ("GET", "HEAD") and qs.get("refresh") != ["1"]:
+        try:
+            if vortex_web._api_cache_get((path, query)) is not None:
+                heavy = False
+        except Exception:
+            pass
     acquired = False
     if heavy:
         acquired = _PREVIEW_FORECAST_SLOT.acquire(timeout=40)
