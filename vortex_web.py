@@ -211,8 +211,8 @@ def _api_cache_put(key, ttl, raw, compressed, content_type, cache_control):
         _api_cache[key] = entry
 
 _CACHEABLE_TTL = {
-    "/api/players": 300.0,
-    "/api/player-stats": 300.0,
+    "/api/players": 30.0,
+    "/api/player-stats": 30.0,
     "/api/player-advanced-stats": 300.0,
     "/api/team-matrix": 300.0,
     "/api/plan-fixture-matrix": 300.0,
@@ -1167,6 +1167,9 @@ def app(environ, start_response):
         return _response(environ, start_response, 200, b'{"ok":true,"service":"vortex-web","kind":"liveness"}')
     if method in ("GET", "HEAD") and path == "/api/preview-forecast-status":
         return _response(environ, start_response, 200, json.dumps(vortex_continuity._preview_forecast_status(), separators=(",", ":")).encode())
+    if method in ("GET", "HEAD") and path == "/api/validation-gate":
+        import validation_gate
+        return _response(environ, start_response, 200, json.dumps(validation_gate.evaluate_validation_gate(), separators=(",", ":")).encode())
     local_jobs = environ.get("vortex.local_persistent_worker") is True
     is_planner_job = path == "/api/planner-jobs" or path.startswith("/api/planner-jobs/")
     if path == "/api/player-stats-job" or path.startswith("/api/live-rank/") or (is_planner_job and not local_jobs):
