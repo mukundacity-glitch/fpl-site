@@ -2430,6 +2430,9 @@ const ML={
  pitchSelf:false,pitchOpp:false,
  selfSubTab:'important',oppSubTab:'important',rightTab:'opponent',
  stViewMode:'standard',
+ stSavedOnly:false,
+ diffOnly:false,
+ feedFilter:'all',
  savedRivals:new Set((()=>{try{return JSON.parse(localStorage.getItem('vx_ml_saved_rivals')||'[]')}catch(_){return []}})()),
  selectedMonth:null,
  stSortKey:null,stSortDir:'desc',
@@ -3754,6 +3757,18 @@ async function mlInviteRival(mid){
  }catch(_){}
  if(typeof toast==='function')toast('Invite link ready in address bar');
 }
+function mlRdImpBar(imp){
+ const v=Number(imp)||0;
+ const abs=Math.min(100,Math.abs(v));
+ const filled=abs<=0?0:Math.max(1,Math.min(5,Math.round(abs/20)));
+ const cls=v>=0?'pos':'neg';
+ let segs='';
+ for(let i=0;i<5;i++){
+  segs+='<i class="ml-rd-seg'+(i<filled?(' is-on '+cls):'')+'"></i>';
+ }
+ const sign=v>0?'':(v<0?'':'');
+ return '<div class="ml-rd-imp-cell" title="League impact: '+mlSigned(v)+'%"><span class="ml-rd-segs" aria-hidden="true">'+segs+'</span><span class="ml-rd-imp-val '+cls+'">'+sign+v+'%</span></div>';
+}
 function mlRdTeamMetaHtml(tm,gw){
  if(!tm)return '<div class="ml-empty-opp">Unavailable.</div>';
  const usedChips=(tm.used_chips||[]).filter(c=>c.gw<=Number(gw||38));
@@ -3765,28 +3780,26 @@ function mlRdTeamMetaHtml(tm,gw){
  const netState=!Number.isFinite(netVal)?'':(netVal>0?' is-pos':netVal<0?' is-neg':'');
  const histTxt=tm.seasons!=null?('<button type="button" class="ml-link-btn ml-rd-val-link" onclick="mlOpenHistoryModal('+tm.id+')">'+tm.seasons+' Seasons</button>'+(tm.last3_avg!=null?'<div class="ml-rd-val-sub">Last 3 Avg.: '+mlFmtNum(tm.last3_avg)+'</div>':'')):'—';
  const trDisplay=tm.chip&&tm.chip.startsWith('WC')?('Wildcard '+(tm.chip==='WC2'?'2':'1')):tm.chip&&tm.chip.startsWith('FH')?'Free Hit':(tm.transfers_count>0?(tm.transfers_count+' ('+(tm.hits?'-'+tm.hits:'0')+')'):('0 (Saved: '+(tm.saved_ft??'—')+')'+(tm.hits?(' (-'+tm.hits+')'):'')));
- const valTxt=tm.value_m!=null?('<span class="ml-rd-val-main">'+tm.value_m.toFixed(1)+'m</span> <span class="ml-rd-val-sub">('+(tm.squad_value_m!=null?tm.squad_value_m.toFixed(1):'—')+'m + '+(tm.bank_m!=null?tm.bank_m.toFixed(1):'0.0')+'m bank)</span>'):'—';
+ const valTxt=tm.value_m!=null?('<span class="ml-rd-val-main">'+tm.value_m.toFixed(1)+'m</span> <div class="ml-rd-val-sub">('+(tm.squad_value_m!=null?tm.squad_value_m.toFixed(1):'—')+'m + '+(tm.bank_m!=null?tm.bank_m.toFixed(1):'0.0')+'m bank)</div>'):'—';
  const gwRank=tm.gw_rank?('<div class="ml-rd-val-sub">GW: '+mlFmtNum(tm.gw_rank)+'</div>'):'';
  const rcVal=Number(tm.rank_change||0);
  const rcInd=rcVal>0?'<span class="ml-rd-rank-arr is-up" title="Rank improved"> ▲</span>':rcVal<0?'<span class="ml-rd-rank-arr is-down" title="Rank dropped"> ▼</span>':'';
  const denom=mlPlayersLeftDenom(tm.chip);
  const toStartN=Number(tm.to_start??0);
- const row=(lbl,val,extraCls='')=>'<div class="ml-rd-kv-row'+(extraCls?' '+extraCls:'')+'"><span class="ml-rd-k">'+lbl+'</span><div class="ml-rd-v">'+val+'</div></div>';
- const chipValHtml='<div class="ml-rd-chip-row">'+(tm.chip?mlChipBadgeHtml(tm.chip,tm.id,gw):'<span class="ml-rd-val-main">None</span>')+(usedHtml?'<span class="ml-rd-used-lbl">Used:</span><span class="ml-rd-chips-wrap">'+usedHtml+'</span>':'')+'</div>';
+ const item=(lbl,val,extraCls='')=>'<div class="ml-rd-kv-item'+(extraCls?' '+extraCls:'')+'"><span class="ml-rd-k">'+lbl+'</span><div class="ml-rd-v">'+val+'</div></div>';
+ const chipValHtml='<div class="ml-rd-chip-row">'+(tm.chip?mlChipBadgeHtml(tm.chip,tm.id,gw):'<span class="ml-rd-val-main">None</span>')+(usedHtml?'<div class="ml-rd-used-line"><span class="ml-rd-used-lbl">Used:</span><span class="ml-rd-chips-wrap">'+usedHtml+'</span></div>':'')+'</div>';
  return '<div class="ml-rd-summary">'+
-  '<div class="ml-rd-meta-col">'+
-   '<div class="ml-rd-big-pair">'+
-    '<div class="ml-rd-big-card"><span class="ml-rd-k">Total Points</span><div class="ml-rd-big-num">'+mlFmtNum(tm.total_points)+'</div></div>'+
-    '<div class="ml-rd-big-card"><span class="ml-rd-k">This Week\'s Points</span><div class="ml-rd-big-num">'+mlFmtNum(tm.gw_net)+'</div><div class="ml-rd-val-sub">Expected Final Points: '+mlFmtNum(tm.expected_final_points)+'</div></div>'+
-   '</div>'+
-   '<div class="ml-rd-meta-rows">'+
-    row('Manager','<button type="button" class="ml-mgr-name-btn ml-rd-val-main" onclick="mlOpenManagerPopup('+tm.id+')" title="'+esc(tm.manager||'—')+'">'+esc(tm.manager||'—')+'</button>')+
-    row('Past Seasons',histTxt)+
-    row('Transfers Made','<button type="button" class="ml-link-btn ml-rd-val-link" onclick="mlOpenTransfersModal('+tm.id+')">'+esc(trDisplay)+'</button>')+
-    row('Live Overall Rank','<div><button type="button" class="ml-link-btn ml-rd-val-link'+(rcVal>0?' is-up':rcVal<0?' is-down':'')+'" onclick="mlOpenRankHistoryModal('+tm.id+')">'+mlFmtNum(tm.live_rank)+'</button>'+rcInd+'</div>'+gwRank)+
-    row('Chip Used',chipValHtml)+
-    row('Team Value (Squad + Bank)',valTxt,'is-wrap-k')+
-   '</div>'+
+  '<div class="ml-rd-meta-col ml-rd-meta-col-1">'+
+   item('Manager','<button type="button" class="ml-mgr-name-btn ml-rd-val-main" onclick="mlOpenManagerPopup('+tm.id+')" title="'+esc(tm.manager||'—')+'">'+esc(tm.manager||'—')+'</button>')+
+   item('Total Points','<span class="ml-rd-val-lg">'+mlFmtNum(tm.total_points)+'</span>')+
+   item('Transfers Made','<button type="button" class="ml-link-btn ml-rd-val-link" onclick="mlOpenTransfersModal('+tm.id+')">'+esc(trDisplay)+'</button>')+
+   item('Chip Used',chipValHtml)+
+  '</div>'+
+  '<div class="ml-rd-meta-col ml-rd-meta-col-2">'+
+   item('Past Seasons',histTxt)+
+   item('This Week\'s Points','<div class="ml-rd-val-sub">Expected Final Points: '+mlFmtNum(tm.expected_final_points)+'</div>')+
+   item('Live Overall Rank','<div><button type="button" class="ml-link-btn ml-rd-val-link'+(rcVal>0?' is-up':rcVal<0?' is-down':'')+'" onclick="mlOpenRankHistoryModal('+tm.id+')">'+mlFmtNum(tm.live_rank)+'</button>'+rcInd+'</div>'+gwRank)+
+   item('Team Value (Squad + Bank)',valTxt,'is-wrap-k')+
   '</div>'+
   '<div class="ml-rd-kpi-col">'+
    '<div class="ml-rd-kpi-box ml-rd-kpi-net'+netState+'"><small>This Week\'s Net Points</small><b>'+mlFmtNum(tm.gw_net)+'</b></div>'+
@@ -3795,47 +3808,54 @@ function mlRdTeamMetaHtml(tm,gw){
   '</div>'+
  '</div>';
 }
-function mlRdRosterTableHtml(players,tm){
+function mlRdRosterTableHtml(players,tm,peerPlayers=null){
  if(!players||!players.length)return '<div class="ml-empty-opp">Squad unavailable for this gameweek.</div>';
  const tmId=tm?.id!=null?Number(tm.id):null;
  const tmArg=tmId!=null?String(tmId):'null';
+ const peerIds=Array.isArray(peerPlayers)&&peerPlayers.length?new Set(peerPlayers.map(x=>Number(x.id))):null;
  let sumCounted=0;
- const starters=players.filter(p=>p.is_starter!==false&&Number(p.slot||0)<=11);
- const bench=players.filter(p=>!(p.is_starter!==false&&Number(p.slot||0)<=11));
+ for(const p of players){
+  const mult=Number(p.mult||0);
+  if(mult>0)sumCounted+=(p.contribution!=null?Number(p.contribution):(Number(p.pts||0)*mult));
+ }
+ const listFiltered=(peerIds&&ML.diffOnly)?players.filter(p=>!peerIds.has(Number(p.id))):players;
+ const starters=listFiltered.filter(p=>p.is_starter!==false&&Number(p.slot||0)<=11);
+ const bench=listFiltered.filter(p=>!(p.is_starter!==false&&Number(p.slot||0)<=11));
  const renderRow=(p,isBenchRow)=>{
   const mult=Number(p.mult||0);
   const counted=mult>0;
   const rawPts=Number(p.pts||0);
   const contrib=p.contribution!=null?Number(p.contribution):(rawPts*mult);
-  if(counted)sumCounted+=contrib;
   const ptsCell=counted
    ?(mult>1?'<b title="'+mlFmtNum(rawPts)+' × '+mult+' = '+mlFmtNum(contrib)+' pts">'+mlFmtNum(contrib)+'</b>':mlFmtNum(contrib))
-   :'<span class="ml-bench-pts" title="Bench (not counted)">('+mlFmtNum(rawPts)+')</span>';
+   :'<span class="ml-bench-pts" title="Bench (not counted)">'+mlFmtNum(rawPts)+'</span>';
   const arm=p.armband?'<span class="ml-arm-tag" title="'+(p.armband==='C'?'Captain':'Vice-Captain')+'">'+esc(p.armband)+'</span>':'';
+  const isDiff=peerIds&&!peerIds.has(Number(p.id));
+  const diffPill=isDiff?'<span class="ml-rd-diff-tag" title="Differential vs comparison squad">Diff</span>':'';
   const nameCls=p.imp_pct<0?'ml-pname ml-pname-btn is-threat':'ml-pname ml-pname-btn';
   const nameBtn='<button type="button" class="'+nameCls+'" title="'+esc(p.name)+' — click for point breakdown" onclick="event.stopPropagation();mlOpenPlayerBreakdown('+Number(p.id)+','+tmArg+')">'+esc(p.name)+'</button>';
   const oppTitle=p.opp_full||p.opp||'—';
   const stHtml=p.live_state==='playing'?'<span class="ml-status-live">'+esc(p.status)+'</span>':p.status==='FT'?'<span class="ml-status-ft">FT</span>':'<span class="ml-status-ko">'+esc(p.status||'—')+'</span>';
   const benchPill=isBenchRow?'<span class="ml-rd-bench-badge">Bench</span>':'';
-  return '<tr class="'+(isBenchRow?'is-bench':'is-starter')+'">'+
-   '<td class="ml-c-player"><div class="ml-pcell">'+mlBadgeHtml(p)+nameBtn+arm+benchPill+'</div></td>'+
+  return '<tr class="'+(isBenchRow?'is-bench':'is-starter')+(isDiff?' is-diff':'')+'">'+
+   '<td class="ml-c-player"><div class="ml-pcell">'+mlBadgeHtml(p)+nameBtn+arm+diffPill+benchPill+'</div></td>'+
    '<td class="ml-c-opp"><span class="ml-opp-pill vortex-fdr '+mlFdrClass(p.fdr)+'" title="'+esc(oppTitle)+'">'+esc(p.opp||'—')+'</span></td>'+
    '<td class="ml-c-ko">'+stHtml+'</td>'+
    '<td class="num ml-c-pts ml-rd-pts-cell">'+ptsCell+'</td>'+
-   '<td class="ml-c-imp">'+mlImpBar(p.imp_pct)+'</td>'+
+   '<td class="ml-c-imp">'+mlRdImpBar(p.imp_pct)+'</td>'+
   '</tr>';
  };
  const starterRows=starters.map(p=>renderRow(p,false)).join('');
- const benchDivider=bench.length?'<tr class="ml-rd-sec-row is-bench-sep"><td colspan="5"><div class="ml-rd-sec-bar"><span>Bench</span></div></td></tr>':'';
+ const benchDivider=bench.length?'<tr class="ml-rd-sec-row is-bench-sep"><td colspan="5"><div class="ml-rd-sec-bar"><span>BENCH</span></div></td></tr>':'';
  const benchRows=bench.map(p=>renderRow(p,true)).join('');
+ const emptyDiff=ML.diffOnly&&!starters.length&&!bench.length?'<tr><td colspan="5" class="ml-empty-opp">No differential players — identical 15-man squads.</td></tr>':'';
  const hits=Number(tm?.hits||0);
  const totalNet=tm?.gw_net!=null?Number(tm.gw_net):(sumCounted-hits);
  const hitRow=hits>0?'<tr class="ml-tfoot-hit"><td colspan="3">Hit</td><td class="num">-'+mlFmtNum(hits)+'</td><td></td></tr>':'';
  const tfoot='<tfoot>'+hitRow+'<tr class="ml-tfoot-tot"><td colspan="3">Total Points</td><td class="num">'+mlFmtNum(totalNet)+'</td><td></td></tr></tfoot>';
- return '<div class="ml-rd-sec-hdr"><span>Starting 11</span></div>'+
-  '<div class="ml-tbl-wrap"><table class="ml-tbl ml-roster-tbl ml-rd-roster-tbl">'+
+ return '<div class="ml-tbl-wrap"><table class="ml-tbl ml-roster-tbl ml-rd-roster-tbl">'+
   '<thead><tr><th class="ml-c-player">Player</th><th class="ml-c-opp">Next Opponent</th><th class="ml-c-ko">Kick-off</th><th class="num ml-c-pts">Points</th><th class="ml-c-imp">Impact</th></tr></thead>'+
-  '<tbody>'+starterRows+benchDivider+benchRows+'</tbody>'+tfoot+'</table></div>';
+  '<tbody>'+starterRows+benchDivider+benchRows+emptyDiff+'</tbody>'+tfoot+'</table></div>';
 }
 function mlRdExtrasTableHtml(rows,mode='important'){
  if(!rows||!rows.length)return '<div class="ml-empty-opp">'+(mode==='suggest'?'No transfer suggestions available for this budget.':'No notable non-owned players found.')+'</div>';
@@ -3851,7 +3871,7 @@ function mlRdExtrasTableHtml(rows,mode='important'){
   return '<tr><td class="ml-c-player"><div class="ml-pcell">'+mlBadgeHtml(r)+nb('ml-pname is-threat')+'</div></td>'+
    '<td class="ml-c-opp"><span class="ml-opp-pill vortex-fdr '+mlFdrClass(r.fdr)+'" title="'+esc(oppTitle)+'">'+esc(r.opp||'—')+'</span></td>'+
    '<td class="ml-c-ko">'+stHtml+'</td><td class="num ml-c-pts ml-rd-pts-cell">'+mlFmtNum(r.pts)+'</td>'+
-   '<td class="ml-c-imp">'+mlImpBar(r.imp_pct)+'</td></tr>';
+   '<td class="ml-c-imp">'+mlRdImpBar(r.imp_pct)+'</td></tr>';
  }).join('');
  const head=mode==='suggest'
   ?'<tr><th class="ml-c-player">Player</th><th class="ml-c-opp">Next Opponent</th><th class="ml-c-ko">Price</th><th class="num ml-c-pts">xPts</th></tr>'
@@ -3879,7 +3899,9 @@ function mlRdLiveUpdatesHtml(ws){
  const lDiff=Number(feed.players_left_diff);
  const pCls=Number.isFinite(pDiff)?(pDiff>0?'is-pos':pDiff<0?'is-neg':''):'';
  const lCls=Number.isFinite(lDiff)?(lDiff>0?'is-pos':lDiff<0?'is-neg':''):'';
- const evs=feed.events||[];
+ const allEvs=feed.events||[];
+ const fKey=ML.feedFilter||'all';
+ const evs=fKey==='pos'?allEvs.filter(e=>Number(e.impact||0)>0):fKey==='neg'?allEvs.filter(e=>Number(e.impact||0)<0):allEvs;
  const rowsHtml=evs.length?evs.map(ev=>{
   const gwNum=ev.gw||ws?.gw||'';
   const timeLbl=ev.time?esc(ev.time):('GW '+esc(gwNum));
@@ -3899,14 +3921,15 @@ function mlRdLiveUpdatesHtml(ws){
    '</div>'+
    '<div class="ml-rd-ev-imp '+impCls+'"><span>'+mlSigned(ev.impact)+' pts</span>'+indHtml+'</div>'+
   '</div>';
- }).join(''):'<div class="ml-empty-opp">No live match events yet for GW '+esc(ws?.gw||'')+'.</div>';
+ }).join(''):'<div class="ml-empty-opp">'+(allEvs.length?'No events match the active filter.':'No live match events yet for GW '+esc(ws?.gw||'')+'.')+'</div>';
+ const fBtn=(k,lbl)=>'<button type="button" class="ml-rd-mini-pill'+(fKey===k?' is-on':'')+'" onclick="ML.feedFilter=\''+k+'\';mlDraw()">'+lbl+'</button>';
  return '<div class="ml-card ml-rd-card ml-rd-feed-card">'+
-  '<div class="ml-cardhead ml-rd-cardhead"><span class="ml-cardhead-title is-emerald">Live Updates</span></div>'+
+  '<div class="ml-cardhead ml-rd-cardhead"><span class="ml-cardhead-title is-emerald">Live Updates</span><div class="ml-rd-head-actions ml-rd-feed-filters">'+fBtn('all','All')+fBtn('pos','Gains')+fBtn('neg','Threats')+'</div></div>'+
   '<div class="ml-rd-feed-summary">'+
    '<div class="ml-rd-feed-subttl">You vs. Rest of League (This Week)</div>'+
    '<div class="ml-rd-feed-kpis">'+
-    '<div class="ml-rd-feed-kpi"><span class="ml-rd-feed-klbl">Points</span><b class="ml-rd-feed-kval '+pCls+'">'+mlSigned(feed.points_diff)+'</b></div>'+
-    '<div class="ml-rd-feed-kpi"><span class="ml-rd-feed-klbl">Players left</span><b class="ml-rd-feed-kval '+lCls+'">'+mlSigned(feed.players_left_diff)+'</b></div>'+
+    '<div class="ml-rd-feed-kpi"><span class="ml-rd-feed-klbl">Points:</span><b class="ml-rd-feed-kval '+pCls+'">'+mlSigned(feed.points_diff)+'</b></div>'+
+    '<div class="ml-rd-feed-kpi"><span class="ml-rd-feed-klbl">Players left:</span><b class="ml-rd-feed-kval '+lCls+'">'+mlSigned(feed.players_left_diff)+'</b></div>'+
    '</div>'+
   '</div>'+
   '<div class="ml-rd-ev-list">'+rowsHtml+'</div>'+
@@ -4215,6 +4238,8 @@ function mlWorkspaceHtml(){
  const railCol='<div class="ml-col-rail">'+feedHtml+'</div>';
  if(mlrd){
   const isCompact=ML.stViewMode==='compact';
+  const savedCount=ML.savedRivals.size;
+  const rdStList=ML.stSavedOnly?stRows.filter(r=>Number(r.id)===Number(ws?.my_id)||ML.savedRivals.has(Number(r.id))):stRows;
   const rdStCols='<thead><tr>'+
    stSortTh('rank','Rank',false,'ml-col-rk')+
    stSortTh('team','Team &amp; Captain',false,'ml-col-tm')+
@@ -4225,7 +4250,7 @@ function mlWorkspaceHtml(){
    stSortTh('month','This Month',true,'ml-col-mo')+
    stSortTh('total','Total Points',true,'ml-col-tot')+
   '</tr></thead>';
-  const rdStRows=stRows.map(r=>{
+  const rdStRows=rdStList.length?rdStList.map(r=>{
    const isSelf=Number(r.id)===Number(ws?.my_id);
    const isAct=Number(r.id)===Number(ML.opponentId);
    const cls=(isSelf?'is-self ':'')+(isAct?'is-active':'');
@@ -4236,13 +4261,17 @@ function mlWorkspaceHtml(){
    const toStartCell=r.to_start!=null?'<button type="button" class="ml-st-num-btn" onclick="event.stopPropagation();mlOpenPlayersLeftModal('+r.id+')" title="View players yet to play">'+r.to_start+'</button>':'<span class="ml-rd-dash">—</span>';
    const gwPts=r.gw_net??r.event_total;
    const moVal=r.month_total??rTm?.month_total??null;
+   const curRk=r.rank!=null?Number(r.rank):null,prevRk=r.last_rank!=null?Number(r.last_rank):null;
+   const rkDelta=(curRk!=null&&prevRk!=null&&prevRk>0&&curRk!==prevRk)?(curRk<prevRk?('<span class="ml-rd-rk-mv is-up" title="Up from #'+prevRk+'">▲'+(prevRk-curRk)+'</span>'):('<span class="ml-rd-rk-mv is-down" title="Down from #'+prevRk+'">▼'+(curRk-prevRk)+'</span>')):'';
    const capLine=(r.captain_name&&r.captain_name!=='—')
-    ?(capId?'<button type="button" class="ml-st-cap ml-st-cap-btn" onclick="event.stopPropagation();mlStandingsCapClick('+Number(capId)+','+Number(r.id)+')" title="'+esc(r.captain_name)+' — click for point breakdown">C: '+esc(r.captain_name)+'</button>':'<span class="ml-st-cap">C: '+esc(r.captain_name)+'</span>')
+    ?(capId?'<button type="button" class="ml-st-cap ml-st-cap-btn" onclick="event.stopPropagation();mlStandingsCapClick('+Number(capId)+','+Number(r.id)+')" title="'+esc(r.captain_name)+' — click for point breakdown">'+esc(r.captain_name)+'</button>':'<span class="ml-st-cap">'+esc(r.captain_name)+'</span>')
     :'';
    return '<tr class="'+cls.trim()+'" onclick="mlStandingsRowClick('+r.id+')">'+
-    '<td class="ml-st-rank ml-col-rk">'+mlFmtNum(r.rank)+'</td>'+
+    '<td class="ml-st-rank ml-col-rk"><div class="ml-rd-rk-wrap"><b>'+mlFmtNum(r.rank)+'</b>'+rkDelta+'</div></td>'+
     '<td class="ml-st-team ml-col-tm"><div class="ml-st-line1"><span class="ml-st-tname" title="'+esc(r.team)+'">'+esc(r.team)+'</span></div>'+
-     '<div class="ml-st-subline"><button type="button" class="ml-st-mgr-btn" onclick="event.stopPropagation();mlOpenManagerPopup('+r.id+')" title="'+esc(r.manager)+'">'+esc(r.manager)+'</button>'+capLine+'</div></td>'+
+     '<div class="ml-st-subline"><button type="button" class="ml-st-mgr-btn" onclick="event.stopPropagation();mlOpenManagerPopup('+r.id+')" title="'+esc(r.manager)+'">('+esc(r.manager)+')</button></div>'+
+     (capLine?'<div class="ml-st-capline">'+capLine+'</div>':'')+
+    '</td>'+
     '<td class="ml-rd-chip-cell ml-col-chip">'+chipBadge+'</td>'+
     '<td class="num ml-col-ip">'+inPlayCell+'</td>'+
     '<td class="num ml-col-ts">'+toStartCell+'</td>'+
@@ -4250,17 +4279,21 @@ function mlWorkspaceHtml(){
     '<td class="num ml-st-mocell ml-col-mo">'+(moVal!=null?mlFmtNum(moVal):'—')+'</td>'+
     '<td class="num ml-st-totcell ml-col-tot"><b>'+mlFmtNum(r.total)+'</b></td>'+
    '</tr>';
-  }).join('');
+  }).join(''):'<tr><td colspan="8" class="ml-empty-opp">No bookmarked rivals on this standings page. Click ☆ on any rival to save them.</td></tr>';
   const rdStandingsCard='<div class="ml-card ml-rd-card ml-rd-standings-card'+(isCompact?' is-compact':'')+'">'+
    '<div class="ml-cardhead ml-rd-cardhead">'+
     '<span class="ml-cardhead-title is-emerald">League Standings</span>'+
-    '<div class="ml-rd-head-actions"><button type="button" class="ml-rd-outline-btn" onclick="mlToggleStView()" title="Toggle row density">'+(isCompact?'Compact View':'Standard View')+' <span aria-hidden="true">⌄</span></button></div>'+
+    '<div class="ml-rd-head-actions">'+
+     '<button type="button" class="ml-rd-outline-btn ml-rd-saved-btn'+(ML.stSavedOnly?' is-on':'')+'" onclick="ML.stSavedOnly=!ML.stSavedOnly;mlDraw()" title="Filter standings to you and starred rivals">★ '+(ML.stSavedOnly?'Saved':'All')+(savedCount?' ('+savedCount+')':'')+'</button>'+
+     '<button type="button" class="ml-rd-outline-btn" onclick="mlToggleStView()" title="Toggle row density">'+(isCompact?'Compact View':'Standard View')+' <span aria-hidden="true">⌄</span></button>'+
+    '</div>'+
    '</div>'+
    '<div class="ml-tbl-wrap ml-standings-wrap"><table class="ml-tbl ml-standings ml-rd-standings-tbl">'+rdStCols+'<tbody>'+rdStRows+'</tbody></table></div>'+
    pagerHtml+
   '</div>';
   const rdCol1='<div class="ml-rd-col ml-rd-col-1">'+rdStandingsCard+'</div>';
-  const rdMyBody=ML.pitchSelf?mlPitchViewHtml(my):(mlRdRosterTableHtml(my?.players,my)+mlRdSubPanelHtml(ws,my,false));
+  const peerOppPlayers=ML.rightTab==='opponent'&&opp?.players?.length?opp.players:null;
+  const rdMyBody=ML.pitchSelf?mlPitchViewHtml(my):(mlRdRosterTableHtml(my?.players,my,peerOppPlayers)+mlRdSubPanelHtml(ws,my,false));
   const rdCol2='<div class="ml-rd-col ml-rd-col-2"><div class="ml-card ml-rd-card ml-rd-mgr-card">'+
    '<div class="ml-cardhead ml-rd-cardhead">'+
     '<span class="ml-cardhead-title is-emerald">'+esc(my?.team||'My Team')+'</span>'+
@@ -4277,7 +4310,7 @@ function mlWorkspaceHtml(){
     rdCol3='<div class="ml-rd-col ml-rd-col-3"><div class="ml-card ml-rd-card ml-rd-mgr-card"><div class="ml-cardhead ml-rd-cardhead"><span class="ml-cardhead-title is-blue">Loading team…</span></div><div class="ml-empty-opp">Fetching selected manager squad and stats…</div></div></div>';
    }else{
     const isSaved=ML.savedRivals.has(Number(opp?.id));
-    const rdOppBody=ML.pitchOpp?mlPitchViewHtml(opp):(mlRdRosterTableHtml(opp?.players,opp)+mlRdSubPanelHtml(ws,opp,true));
+    const rdOppBody=ML.pitchOpp?mlPitchViewHtml(opp):(mlRdRosterTableHtml(opp?.players,opp,my?.players||null)+mlRdSubPanelHtml(ws,opp,true));
     rdCol3='<div class="ml-rd-col ml-rd-col-3"><div class="ml-card ml-rd-card ml-rd-mgr-card">'+
      '<div class="ml-cardhead ml-rd-cardhead">'+
       '<span class="ml-cardhead-title is-blue">'+esc(opp?.team||'Selected Team')+'</span>'+
@@ -4292,6 +4325,30 @@ function mlWorkspaceHtml(){
     '</div></div>';
    }
   }
+  let h2hStripHtml='';
+  if(ML.rightTab==='opponent'&&my&&opp){
+   const myNet=Number(my.gw_net),oppNet=Number(opp.gw_net);
+   const h2hDelta=(Number.isFinite(myNet)&&Number.isFinite(oppNet))?(myNet-oppNet):null;
+   const dCls=h2hDelta==null?'':(h2hDelta>0?'is-pos':h2hDelta<0?'is-neg':'is-even');
+   const dLabel=h2hDelta==null?'—':(h2hDelta>0?('+'+h2hDelta+' pts ahead'):h2hDelta<0?(h2hDelta+' pts behind'):'All Square');
+   const mySet=new Set((my.players||[]).map(p=>Number(p.id)));
+   const oppSet=new Set((opp.players||[]).map(p=>Number(p.id)));
+   const diffCount=(my.players||[]).filter(p=>!oppSet.has(Number(p.id))).length;
+   const sharedCount=(my.players||[]).filter(p=>oppSet.has(Number(p.id))).length;
+   const myCap=(my.players||[]).find(p=>p.armband==='C');
+   const oppCap=(opp.players||[]).find(p=>p.armband==='C');
+   const sameCap=myCap&&oppCap&&Number(myCap.id)===Number(oppCap.id);
+   const totGap=(my.total_points!=null&&opp.total_points!=null)?(Number(my.total_points)-Number(opp.total_points)):null;
+   h2hStripHtml='<div class="ml-rd-h2h-strip">'+
+    '<div class="ml-rd-h2h-metrics">'+
+     '<span class="ml-rd-h2h-pill '+dCls+'">GW H2H: <b>'+esc(dLabel)+'</b></span>'+
+     (totGap!=null?'<span class="ml-rd-h2h-pill '+(totGap>=0?'is-pos':'is-neg')+'">Overall Gap: <b>'+mlSigned(totGap)+' pts</b></span>':'')+
+     '<span class="ml-rd-h2h-pill">Shared: <b>'+sharedCount+'/15</b> · Diffs: <b>'+diffCount+'</b></span>'+
+     (myCap&&oppCap?'<span class="ml-rd-h2h-pill '+(sameCap?'':'is-split')+'">Captains: <b>'+esc(myCap.name)+'</b> vs <b>'+esc(oppCap.name)+'</b>'+(sameCap?' (Matched)':' (Split)')+'</span>':'')+
+    '</div>'+
+    '<button type="button" class="ml-rd-diff-toggle'+(ML.diffOnly?' is-on':'')+'" onclick="ML.diffOnly=!ML.diffOnly;mlDraw()" title="Filter squad tables to differential players not owned by the other manager">'+(ML.diffOnly?'Showing Differentials ('+diffCount+')':'Show Differentials Only ('+diffCount+')')+'</button>'+
+   '</div>';
+  }
   const rdCol4='<div class="ml-rd-col ml-rd-col-4">'+mlRdLiveUpdatesHtml(ws)+mlRdFixturesHtml(ws)+'</div>';
   let rdMidHtml='';
   if(ML.rightTab==='opponent'){
@@ -4303,7 +4360,7 @@ function mlWorkspaceHtml(){
   }else{
    rdMidHtml='<div class="ml-rd-col-span2">'+mlExtraTabHtml(ws,ML.rightTab)+'</div>';
   }
-  return '<div class="ml-panel ml-rd-panel"><div class="ml-ws'+wsCls+'">'+topBar+'<div class="ml-rd-grid-wrap"><div class="ml-rd-grid'+(ML.rightTab==='opponent'?'':' is-tab')+'">'+rdCol1+rdMidHtml+rdCol4+'</div></div></div></div>';
+  return '<div class="ml-panel ml-rd-panel"><div class="ml-ws'+wsCls+'">'+topBar+h2hStripHtml+'<div class="ml-rd-grid-wrap"><div class="ml-rd-grid'+(ML.rightTab==='opponent'?'':' is-tab')+'">'+rdCol1+rdMidHtml+rdCol4+'</div></div></div></div>';
  }
  if(mlxy){
   const mobTeamMeta=tm=>{
