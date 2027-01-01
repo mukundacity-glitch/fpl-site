@@ -294,7 +294,7 @@ mpFxEnsure=async function(){if(MP.data?._workspaceOnly)return loadOfficialWeeks(
 function showProviderHistoryNotice(status){
   const gw=status?.history_pending_gameweek;
   const notice=document.getElementById('vx-provider-history-notice');
-  if(status?.status!=='eligible'||!Number.isInteger(gw)||gw<1||gw!==status.gameweek-1){
+  if((status?.status!=='eligible'&&!(status?.code==='STALE_EDITION'&&status?.stale_usable===true))||!Number.isInteger(gw)||gw<1||gw!==status.gameweek-1){
     notice?.remove();return;
   }
   const shell=document.querySelector('main.shell');
@@ -321,7 +321,7 @@ async function publicationStatus(){
   finally{if(statusFlight===task)statusFlight=null;}
 }
 function eligible(s){
-  return s?.status==='eligible'&&s.gameweek===currentPlanningGW()&&
+  return (s?.status==='eligible'||(s?.code==='STALE_EDITION'&&s?.stale_usable===true))&&s.gameweek===currentPlanningGW()&&
     s.official_players===s.published_players&&Number.isInteger(s.official_players)&&s.official_players>0&&
     typeof s.edition==='string'&&/^[0-9a-f]{64}$/.test(s.edition);
 }
@@ -457,11 +457,12 @@ def _preview_receipt_hint(receipt, boot, *, now):
         pass  # Known mismatch: never download/parse the large edition just to rediscover it.
     elif not timedelta(minutes=-5) <= now - captured <= timedelta(hours=8) or captured >= deadline:
         result["code"] = "STALE_EDITION"
+        result["stale_usable"] = bool(captured < deadline and captured <= now + timedelta(minutes=5))
     else:
         result.update(status="eligible", code="RECEIPT_MATCH")
     from vortex_math_bridge import provider_history_pending
     pending = provider_history_pending(receipt)
-    if pending is not None and result["status"] == "eligible":
+    if pending is not None and (result["status"] == "eligible" or result.get("stale_usable")):
         result["history_pending_gameweek"] = pending["gameweek"]
     return result
 

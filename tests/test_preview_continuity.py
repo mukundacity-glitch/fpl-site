@@ -36,9 +36,14 @@ class ForecastContinuity(unittest.TestCase):
         self.assertEqual(self.hint()["code"],"GAMEWEEK_CHANGED")
     def test_expired_or_future(self):
         self.receipt["rows"]["player_horizon"]=695
-        for timestamp in ["2026-12-30T01:00:00Z","2026-12-30T23:00:00Z"]:
-            self.receipt["calculated_at"]=timestamp
-            self.assertEqual(self.hint()["code"],"STALE_EDITION")
+        self.receipt["calculated_at"]="2026-12-30T01:00:00Z"
+        expired=self.hint()
+        self.assertEqual(expired["code"],"STALE_EDITION")
+        self.assertIs(expired["stale_usable"],True)
+        self.receipt["calculated_at"]="2026-12-30T23:00:00Z"
+        future=self.hint()
+        self.assertEqual(future["code"],"STALE_EDITION")
+        self.assertIs(future["stale_usable"],False)
     def test_duplicate_id(self):
         self.boot["elements"].append({"id":1})
         with self.assertRaises(ValueError):self.hint()

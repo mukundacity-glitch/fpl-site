@@ -757,6 +757,16 @@
     return [...set].sort();
   }
 
+  function vxApiJson(url, opt = {}) {
+    if (typeof window.api === 'function') {
+      return window.api(url, { timeout: 60000, retries: 2, ...opt });
+    }
+    return fetch(url, opt.cache ? { cache: opt.cache } : undefined).then((r) => {
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return r.json();
+    });
+  }
+
   async function vxEnsureDb(root, force = false) {
     const st = _vxState();
     const vs = _vxStatsObj();
@@ -786,24 +796,22 @@
     }
     let db = null;
     if (force) {
-      const res = await fetch('/api/player-stats?refresh=1', { cache: 'no-store' });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const json = await res.json();
-      db = json.players || [];
+      const json = typeof window.vxFetchPlayerStats === 'function'
+        ? await window.vxFetchPlayerStats(true)
+        : await vxApiJson('/api/player-stats?refresh=1', { cache: 'no-store' });
+      db = json?.players || [];
       if (vs && db.length) {
         vs.rows = db;
         vs.meta = json;
-        vs.updated = Date.now();
+        vs.updated = Date.now() / 1000;
       }
     } else {
       if (typeof window.ensurePlayerDb === 'function') {
         db = await window.ensurePlayerDb(false).catch(() => null);
       }
       if (!Array.isArray(db) || !db.length) {
-        const res = await fetch('/api/players?horizon=8');
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const json = await res.json();
-        db = json.players || [];
+        const json = await vxApiJson('/api/players?horizon=8');
+        db = json?.players || [];
       }
     }
     if (db.length) {
@@ -1442,14 +1450,16 @@
         return Promise.resolve(vs.rows);
       }
       if (statsFetchPromise) return statsFetchPromise;
-      statsFetchPromise = fetch('/api/player-stats')
-        .then(r => (r.ok ? r.json() : null))
+      const req = typeof window.vxFetchPlayerStats === 'function'
+        ? window.vxFetchPlayerStats(false)
+        : vxApiJson('/api/player-stats');
+      statsFetchPromise = Promise.resolve(req)
         .then(d => {
           const rows = Array.isArray(d?.players) ? d.players : [];
           if (rows.length && vs) {
             vs.rows = rows;
             vs.meta = d;
-            vs.updated = Date.now();
+            vs.updated = Date.now() / 1000;
           }
           if (rows.length) {
             window._vxCompactDb = rows;
@@ -7066,8 +7076,7 @@
     if (insightsStatsState.matrix38 || insightsStatsState.matrix38Promise) {
       return insightsStatsState.matrix38Promise || Promise.resolve(insightsStatsState.matrix38);
     }
-    insightsStatsState.matrix38Promise = fetch('/api/team-matrix?horizon=38&start_gw=1')
-      .then((r) => (r.ok ? r.json() : null))
+    insightsStatsState.matrix38Promise = vxApiJson('/api/team-matrix?horizon=38&start_gw=1')
       .then((d) => {
         if (d && Array.isArray(d.teams)) {
           insightsStatsState.matrix38 = d;
@@ -7086,8 +7095,11 @@
     if (!rangeKey || rangeKey === 'default') {
       if (!forecastState.rangeRows['default11'] && forecastState.rangeLoading !== 'default11') {
         forecastState.rangeLoading = 'default11';
-        fetch('/api/players?horizon=11')
-          .then((r) => (r.ok ? r.json() : null))
+        const waitStats = window._vxPlayerStatsPromise
+          ? Promise.resolve(window._vxPlayerStatsPromise).catch(() => null)
+          : Promise.resolve(null);
+        waitStats
+          .then(() => vxApiJson('/api/players?horizon=11'))
           .then((d) => {
             if (d && Array.isArray(d.players)) {
               forecastState.rangeRows['default11'] = d.players;
@@ -7105,8 +7117,7 @@
     if (!parsed || forecastState.rangeRows[rangeKey] || forecastState.rangeLoading === rangeKey) return;
     forecastState.rangeLoading = rangeKey;
     scheduleInsightsRender();
-    fetch(`/api/players?horizon=${parsed.len}&start_gw=${parsed.start}`)
-      .then((r) => (r.ok ? r.json() : null))
+    vxApiJson(`/api/players?horizon=${parsed.len}&start_gw=${parsed.start}`)
       .then((d) => {
         if (d && Array.isArray(d.players)) {
           forecastState.rangeRows[rangeKey] = d.players;
@@ -7182,18 +7193,22 @@
     if (!force && insightsStatsState.advPromise) return insightsStatsState.advPromise;
     insightsStatsState.advAttempted = true;
     const url = force ? '/api/player-advanced-stats?refresh=1' : '/api/player-advanced-stats';
-    insightsStatsState.advPromise = fetch(url, force ? { cache: 'no-store' } : undefined)
-      .then((r) => (r.ok ? r.json() : null))
+    insightsStatsState.advPromise = vxApiJson(url, force ? { cache: 'no-store' } : {})
       .then((d) => {
         if (d && (d.players || d.teams)) {
           insightsStatsState.advData = d;
           if (!forecastState.open && document.querySelector('#players.active')) {
             scheduleInsightsRender();
           }
+        } else {
+          insightsStatsState.advAttempted = false;
         }
         return insightsStatsState.advData;
       })
-      .catch(() => null)
+      .catch(() => {
+        insightsStatsState.advAttempted = false;
+        return null;
+      })
       .finally(() => {
         insightsStatsState.advPromise = null;
       });
@@ -7331,8 +7346,7 @@
         fetches.push(window.vxFetchPlayerStats(force));
       } else if (force) {
         fetches.push(
-          fetch('/api/player-stats?refresh=1', { cache: 'no-store' })
-            .then((r) => (r.ok ? r.json() : Promise.reject(new Error('Failed to refresh players'))))
+          vxApiJson('/api/player-stats?refresh=1', { cache: 'no-store' })
             .then((d) => {
               if (Array.isArray(d?.players)) {
                 if (vs) {
@@ -7352,8 +7366,7 @@
         fetches.push(window.ensurePlayerDb(false));
       } else {
         fetches.push(
-          fetch('/api/players?horizon=8')
-            .then((r) => (r.ok ? r.json() : Promise.reject(new Error('Failed to load players'))))
+          vxApiJson('/api/players?horizon=8')
             .then((d) => {
               if (Array.isArray(d?.players)) {
                 window._vxCompactDb = d.players;
@@ -7369,11 +7382,13 @@
       const after = getForecastSourceRows();
       if (!after.length) {
         forecastState.error = 'Forecast data currently unavailable';
+        forecastState.attempted = false;
       } else if (force && typeof window.toast === 'function') {
         window.toast('8-GW forecast data refreshed');
       }
     } catch (err) {
       forecastState.error = err?.message || 'Unable to load 8-GW forecasts';
+      forecastState.attempted = false;
       if (force && typeof window.toast === 'function') window.toast(forecastState.error);
     } finally {
       forecastState.loading = false;
@@ -8680,7 +8695,7 @@
         ? window.vxFetchPlayerStats(force)
         : (typeof window.ensurePlayerDb === 'function'
             ? window.ensurePlayerDb(force)
-            : fetch('/api/player-stats').then((r) => (r.ok ? r.json() : null)));
+            : vxApiJson('/api/player-stats'));
       insStatsPromise = Promise.resolve(p)
         .then(async (res) => {
           if (res && Array.isArray(res.players) && res.players.length) {
@@ -8698,8 +8713,7 @@
             window._vxCompactDb = res;
             if (st) st.playerDb = res;
           } else if (!insGetPlayerRows().length) {
-            const direct = await fetch('/api/player-stats', { cache: force ? 'no-store' : 'default' })
-              .then((r) => (r.ok ? r.json() : null))
+            const direct = await vxApiJson('/api/player-stats', force ? { cache: 'no-store' } : {})
               .catch(() => null);
             if (Array.isArray(direct?.players) && direct.players.length) {
               if (vs) {
@@ -8716,10 +8730,12 @@
           }
           if (!insGetPlayerRows().length) {
             insightsStatsState.statsError = 'Player statistics feed is currently unavailable.';
+            insightsStatsState.statsAttempted = false;
           }
         })
         .catch((err) => {
           insightsStatsState.statsError = err?.message || 'Player statistics feed is currently unavailable.';
+          insightsStatsState.statsAttempted = false;
         })
         .finally(() => {
           insStatsPromise = null;
@@ -8733,9 +8749,9 @@
       insightsStatsState.teamError = '';
       const tmPromise = typeof window.ensureTeamMatrix === 'function'
         ? window.ensureTeamMatrix(force)
-        : fetch('/api/team-matrix?horizon=10').then((r) => (r.ok ? r.json() : null));
+        : vxApiJson('/api/team-matrix?horizon=10');
       const catPromise = (!st?.catalog?.teams?.length)
-        ? fetch('/api/catalog').then((r) => (r.ok ? r.json() : null)).catch(() => null)
+        ? vxApiJson('/api/catalog').catch(() => null)
         : Promise.resolve(null);
       insTeamPromise = Promise.all([tmPromise, catPromise])
         .then(([tm, cat]) => {
@@ -8743,11 +8759,13 @@
           if (cat?.teams?.length && st && !st.catalog) st.catalog = cat;
           if (!insGetTeamRows().length && !tm?.teams?.length) {
             insightsStatsState.teamError = 'Team fixture matrix is currently unavailable.';
+            insightsStatsState.teamAttempted = false;
           }
         })
         .catch((err) => {
           if (!insGetTeamRows().length) {
             insightsStatsState.teamError = err?.message || 'Team fixture matrix is currently unavailable.';
+            insightsStatsState.teamAttempted = false;
           }
         })
         .finally(() => {

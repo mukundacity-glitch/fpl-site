@@ -43,6 +43,16 @@ async function flush(){for(let i=0;i<12;i++)await new Promise(r=>setImmediate(r)
  clock+=121000;delete status.history_pending_gameweek;
  await C.vxPreviewCheckOptimize();
  assert.equal(elems['vx-provider-history-notice'],undefined);
+ status={status:'pending',code:'STALE_EDITION',stale_usable:false,gameweek:19,official_players:695,published_players:695,edition:'b'.repeat(64)};
+ clock+=121000;
+ await C.vxPreviewCheckOptimize();
+ assert.equal(solves,2);
+ status={status:'pending',code:'STALE_EDITION',stale_usable:true,gameweek:19,official_players:695,published_players:695,edition:'b'.repeat(64)};
+ clock+=121000;
+ await C.vxPreviewCheckOptimize();
+ assert.equal(solves,3);
+ await C.enrichOfficialRoster('123',1);
+ assert.ok(calls.includes('enrich'));
 
  console.log('PASS: official fixture identity, pending vs blank, no fabricated FDR, mismatch gating, publication recovery, bounded retry');
 })().catch(e=>{console.error(e);process.exitCode=1;});

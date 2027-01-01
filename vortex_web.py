@@ -1384,7 +1384,8 @@ def app(environ, start_response):
     )
     slots = (_forecast_slots if forecast_route and not local_jobs else
              _safety_slots if path.startswith("/api/home-safety/") and method == "GET" else _slots)
-    if not slots.acquire(timeout=5):
+    slot_timeout = 35 if slots is _forecast_slots else 5
+    if not slots.acquire(timeout=slot_timeout):
         return err(429, "Hosted preview is busy. Retry shortly.", [("Retry-After", "5")])
     def _cached_ok(body_bytes, content_type="application/json; charset=utf-8", cache_control="private, max-age=30"):
         gz_bytes = gzip.compress(body_bytes, compresslevel=3) if len(body_bytes) > 4096 and ("json" in content_type or "text/" in content_type) else None
