@@ -93,6 +93,8 @@ MINILEAGUE_FIX_XY_ENABLED = True
 # Fast-revert toggle for Mini-Leagues desktop/web view fix (ui_upgrade/minileague-fix-bb.css — >= 1024px only).
 # Set to False ("revert bb") to revert Mini-Leagues desktop fix instantly without touching mobile or any other tab.
 MINILEAGUE_FIX_BB_ENABLED = True
+# Fast-revert toggle for Mini-Leagues Premium Light redesign (ui_upgrade/minileague-redesign.css — #minileague only).
+MINILEAGUE_REDESIGN_ENABLED = True
 # Fast-revert toggle for "TASK ZZ" (ui_upgrade/ui-zz.css — remove 5 unused Analytics & Tools tabs + heading parity).
 # Set to False ("revert ZZ") to revert ZZ instantly without touching XY or any other tab.
 UI_ZZ_ENABLED = True
@@ -978,6 +980,8 @@ function insXp(p,n){return horizonXP(p,n)}
         + f'<script>window.VX_FIXTURES_PL_LIGHT={"true" if FIXTURES_PL_LIGHT_ENABLED else "false"};</script>'
         + ('<link rel="stylesheet" href="/pages-pl-light.css?v=1">' if PAGES_PL_LIGHT_ENABLED else '')
         + f'<script>window.VX_PAGES_PL_LIGHT={"true" if PAGES_PL_LIGHT_ENABLED else "false"};</script>'
+        + ('<link rel="stylesheet" href="/minileague-redesign.css?v=1">' if MINILEAGUE_REDESIGN_ENABLED else '')
+        + f'<script>window.VX_MINILEAGUE_REDESIGN={"true" if MINILEAGUE_REDESIGN_ENABLED else "false"};</script>'
         + '<script src="/enhancements.js?v=42" defer></script>'
         '<script src="/optimize_tab.js?v=13" defer></script>'
         + ('<script src="/test-bb-rank.js?v=3" defer></script>' if UI_TEST_BB_ENABLED else '')
@@ -1269,6 +1273,7 @@ def app(environ, start_response):
             "/home-pl-light.css": ("home-pl-light.css", "text/css; charset=utf-8", "no-cache"),
             "/fixtures-pl-light.css": ("fixtures-pl-light.css", "text/css; charset=utf-8", "no-cache"),
             "/pages-pl-light.css": ("pages-pl-light.css", "text/css; charset=utf-8", "no-cache"),
+            "/minileague-redesign.css": ("minileague-redesign.css", "text/css; charset=utf-8", "no-cache"),
             "/enhancements.js": ("enhancements.js", "application/javascript; charset=utf-8", "no-cache"),
             "/optimize_tab.js": ("optimize_tab.js", "application/javascript; charset=utf-8", "no-cache"),
             "/test-bb-rank.js": ("test-bb-rank.js", "application/javascript; charset=utf-8", "no-cache"),
