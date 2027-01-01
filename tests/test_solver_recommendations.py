@@ -53,10 +53,14 @@ class SolverRecommendationTests(unittest.TestCase):
         self.assertIn("UNKNOWN_SELLING_PRICES", codes)
 
     def test_captaincy_is_legal_and_expert_comparison_is_not_fabricated(self):
-        out = self.build()
+        result = self.engine.search(self.ids, 0, 1, self.sale_prices, used=None)
+        out = build_solver_recommendations(
+            self.engine, result, self.ids, 0, 1, self.sale_prices, None,
+        )
         cap = out["captaincy"]
-        self.assertIn(cap["captain"]["id"], self.ids)
-        self.assertIn(cap["vice_captain"]["id"], self.ids)
+        selected_ids = set(result["recommended"]["moves"][0]["squad_ids"])
+        self.assertIn(cap["captain"]["id"], selected_ids)
+        self.assertIn(cap["vice_captain"]["id"], selected_ids)
         self.assertNotEqual(cap["captain"]["id"], cap["vice_captain"]["id"])
         self.assertEqual(out["expert_comparison"]["status"], "unavailable")
         self.assertIsNone(out["expert_comparison"]["source"])
