@@ -3904,7 +3904,10 @@ function mlRdLiveUpdatesHtml(ws){
   '<div class="ml-cardhead ml-rd-cardhead"><span class="ml-cardhead-title is-emerald">Live Updates</span></div>'+
   '<div class="ml-rd-feed-summary">'+
    '<div class="ml-rd-feed-subttl">You vs. Rest of League (This Week)</div>'+
-   '<div class="ml-rd-feed-kpis"><span>Points: <b class="'+pCls+'">'+mlSigned(feed.points_diff)+'</b></span><span>Players left: <b class="'+lCls+'">'+mlSigned(feed.players_left_diff)+'</b></span></div>'+
+   '<div class="ml-rd-feed-kpis">'+
+    '<div class="ml-rd-feed-kpi"><span class="ml-rd-feed-klbl">Points</span><b class="ml-rd-feed-kval '+pCls+'">'+mlSigned(feed.points_diff)+'</b></div>'+
+    '<div class="ml-rd-feed-kpi"><span class="ml-rd-feed-klbl">Players left</span><b class="ml-rd-feed-kval '+lCls+'">'+mlSigned(feed.players_left_diff)+'</b></div>'+
+   '</div>'+
   '</div>'+
   '<div class="ml-rd-ev-list">'+rowsHtml+'</div>'+
  '</div>';
@@ -4300,7 +4303,7 @@ function mlWorkspaceHtml(){
   }else{
    rdMidHtml='<div class="ml-rd-col-span2">'+mlExtraTabHtml(ws,ML.rightTab)+'</div>';
   }
-  return '<div class="ml-panel ml-rd-panel"><div class="ml-ws'+wsCls+'">'+topBar+'<div class="ml-rd-grid'+(ML.rightTab==='opponent'?'':' is-tab')+'">'+rdCol1+rdMidHtml+rdCol4+'</div></div></div>';
+  return '<div class="ml-panel ml-rd-panel"><div class="ml-ws'+wsCls+'">'+topBar+'<div class="ml-rd-grid-wrap"><div class="ml-rd-grid'+(ML.rightTab==='opponent'?'':' is-tab')+'">'+rdCol1+rdMidHtml+rdCol4+'</div></div></div></div>';
  }
  if(mlxy){
   const mobTeamMeta=tm=>{
