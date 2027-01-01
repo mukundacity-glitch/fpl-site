@@ -35,7 +35,7 @@ def apply(page):
     once(".mp-xp,.mp-arm{", ".mp-arm{")
     once(
         "function mpBuy(id){let out=MP.out,w=MP.weeks[MP.wi];if(!out)return;let p=MP.data.candidates.find(x=>x.id===id);if(!p)return;if(mpChange(d=>{let s=mpStep(d);s.actions.push({out,in:id});if(s.xi)s.xi=s.xi.map(x=>x===out?id:x);if(s.bench)s.bench=s.bench.map(x=>x===out?id:x);if(s.cap===out)s.cap=id;if(s.vice===out)s.vice=id})){MP.out=0;MP.pos='ALL';MP.page=0;MP.withinBudget=false;renderManualPlan();document.querySelector('#manualplan .mp-pitch')?.scrollIntoView({block:'nearest',behavior:'smooth'});toast('Transfer added to local draft')}}",
-        "function mpBuy(id){const w=MP.weeks[MP.wi];if(!w)return;const p=MP.data.candidates.find(x=>x.id===id);if(!p)return;const pending=Array.isArray(w.pendingOuts)?w.pendingOuts:[];const activeOut=MP.out?w.players.find(x=>x.id===MP.out):null;let out=0;if(activeOut&&activeOut.position===p.position){out=activeOut.id}else{const matchId=pending.find(oid=>w.players.find(x=>x.id===oid)?.position===p.position);if(matchId)out=matchId;else if(activeOut)out=activeOut.id}if(!out)return;const prev={out:MP.out,pos:MP.pos,team:MP.team,page:MP.page,withinBudget:MP.withinBudget};const rem=pending.filter(x=>x!==out);if(rem.length){const nextId=rem[0],nextPl=w.players.find(x=>x.id===nextId);MP.out=nextId;MP.pos=nextPl?nextPl.position:'ALL';MP.page=0}else{MP.out=0;MP.pos='ALL';MP.team='ALL';MP.page=0;MP.withinBudget=false}if(mpChange(d=>{const s=mpStep(d);if(Array.isArray(s.outs))s.outs=s.outs.filter(x=>x!==out);(s.actions||(s.actions=[])).push({out,in:id});if(s.switches)mpRemapSwitches(s,x=>x===out?id:x);if(s.xi)s.xi=s.xi.map(x=>x===out?id:x);if(s.bench)s.bench=s.bench.map(x=>x===out?id:x);if(s.cap===out)s.cap=id;if(s.vice===out)s.vice=id})){document.querySelector('#manualplan .mp-pitch')?.scrollIntoView({block:'nearest',behavior:'smooth'});const nw=MP.weeks[MP.wi];toast(nw&&nw.bank<0?('Transfer added · Over budget ('+mpMoney(nw.bank)+')'):('Transfer added to '+(mpActiveDraftName()||'draft')))}else{Object.assign(MP,prev);renderManualPlan()}}",
+        "function mpBuy(id){const w=MP.weeks[MP.wi];if(!w)return;const p=MP.data.candidates.find(x=>x.id===id);if(!p)return;const pending=Array.isArray(w.pendingOuts)?w.pendingOuts:[];const activeOut=MP.out?w.players.find(x=>x.id===MP.out):null;let out=0;if(activeOut&&activeOut.position===p.position){out=activeOut.id}else{const matchId=pending.find(oid=>w.players.find(x=>x.id===oid)?.position===p.position);if(matchId)out=matchId;else if(activeOut)out=activeOut.id}if(!out)return;const prev={out:MP.out,pos:MP.pos,team:MP.team,page:MP.page,withinBudget:MP.withinBudget};const rem=pending.filter(x=>x!==out);if(rem.length){const nextId=rem[0],nextPl=w.players.find(x=>x.id===nextId);MP.out=nextId;MP.pos=nextPl?nextPl.position:'ALL';MP.page=0}else{MP.out=0;MP.pos='ALL';MP.team='ALL';MP.page=0;MP.withinBudget=false}if(mpChange(d=>{const s=mpStep(d);if(Array.isArray(s.outs))s.outs=s.outs.filter(x=>x!==out);const acts=s.actions||(s.actions=[]);const prevIdx=acts.findIndex(a=>a.in===out);if(prevIdx>=0){const origOut=acts[prevIdx].out;if(origOut===id)acts.splice(prevIdx,1);else acts[prevIdx]={out:origOut,in:id}}else{acts.push({out,in:id})}const remap=x=>x===out?id:x;if(s.switches)mpRemapSwitches(s,remap);if(s.xi)s.xi=s.xi.map(remap);if(s.bench)s.bench=s.bench.map(remap);if(s.cap===out)s.cap=id;if(s.vice===out)s.vice=id;if(prevIdx>=0){for(const [g,st] of Object.entries(d.steps||{})){if(+g<=w.gw)continue;if(st.switches)mpRemapSwitches(st,remap);if(st.xi)st.xi=st.xi.map(remap);if(st.bench)st.bench=st.bench.map(remap);if(st.cap===out)st.cap=id;if(st.vice===out)st.vice=id}}})){document.querySelector('#manualplan .mp-pitch')?.scrollIntoView({block:'nearest',behavior:'smooth'});toast('Transfer added to '+(mpActiveDraftName()||'draft'))}else{Object.assign(MP,prev);renderManualPlan()}}",
     )
     once(
         "if(w.vice===out)s.vice=inp})){closeModal()}",
@@ -50,7 +50,7 @@ def apply(page):
         "<small>COSTS</small>",
     )
     once(
-        '<div><b class="${w.bank<0?\'mp-danger\':\'mp-positive\'}">${money(w.bank)}</b><small>Bank</small></div>',
+        '<div><b class="${w.bank<0?\'mp-danger\':\'mp-positive\'}">${mpMoney(w.bank)}</b><small>Bank</small></div>',
         '<div class="mp-bank-kpi">${MP.editingBank?`<form class="mp-bank-form" onsubmit="event.preventDefault();mpCommitBank(this.querySelector(\'input\').value)"><span class="mp-bank-pound">£</span><input type="number" step="0.1" min="-50" max="200" class="mp-bank-input" aria-label="Starting bank in £m" value="${esc(((Number(w.bank)||0)/10).toFixed(1))}" onkeydown="if(event.key===\'Escape\'){event.preventDefault();mpCancelBank()}" onblur="mpBankBlur(this)"><button type="submit" class="mp-bank-save">Save</button></form>`:`<button type="button" class="mp-bank-btn ${w.bank<0?\'mp-danger\':\'mp-positive\'}" onclick="mpStartBankEdit()" title="Click to manually edit Bank (£m)"><span>${mpMoney(w.bank)}</span><small class="mp-bank-edit-ico" aria-hidden="true">✎</small></button>`}<small>BANK</small></div>',
     )
     once(
@@ -224,6 +224,7 @@ function mpSellOut(id){
  const w=MP.weeks[MP.wi],p=w?.players.find(x=>x.id===id);
  if(!p)return;
  if(Array.isArray(w.pendingOuts)&&w.pendingOuts.includes(id))return mpRestoreOut(id);
+ if(Array.isArray(w.carriedOuts)&&w.carriedOuts.includes(id))return;
  MP.subId=0;MP.editingBank=false;
  MP.out=id;MP.pos=p.position;MP.q='';MP.page=0;MP.withinBudget=false;MP.maxPrice=200;MP.maxOwn=100;
  closeModal();
@@ -232,7 +233,9 @@ function mpSellOut(id){
    const outs=s.outs||(s.outs=[]);
    if(!outs.includes(id))outs.push(id);
  })){
-   const sp=p.selling_price_tenths??p.price_tenths;
+   const nw=MP.weeks[MP.wi];
+   const sameGwBuy=Array.isArray(w.moves)?w.moves.find(m=>m.in_id===id):null;
+   const sp=nw?.pendingOutPrices?.[id]??sameGwBuy?.in_price??p.selling_price_tenths??p.price_tenths;
    toast('Sold '+p.name+' (+'+mpMoney(sp)+' to Bank)');
  }
 }
@@ -270,14 +273,15 @@ mpPitchTap=function(id){
 mpCard=function(p,w,bench=-1){
  const slotLbl=bench>=0?'<small class="mp-slot">'+(bench===0?'GKP':String(bench))+'</small>':'';
  const isPendingOut=Array.isArray(w?.pendingOuts)&&w.pendingOuts.includes(p.id);
+ const sameGwBuy=Array.isArray(w?.moves)?w.moves.find(m=>m.in_id===p.id):null;
+ const curSp=w?.pendingOutPrices?.[p.id]??sameGwBuy?.in_price??p.selling_price_tenths??p.price_tenths;
  if(isPendingOut||MP.out===p.id){
-  const sp=p.selling_price_tenths??p.price_tenths;
-  return '<div class="mp-pitchslot is-vacant" onclick="event.preventDefault();event.stopPropagation();mpRestoreOut('+p.id+')">'+slotLbl+'<button type="button" class="mp-person mp-vacant" data-mp-vacant="'+p.id+'" onclick="event.preventDefault();event.stopPropagation();mpRestoreOut('+p.id+')" ondblclick="event.preventDefault();event.stopPropagation();mpRestoreOut('+p.id+')" aria-label="Cancel transfer and restore '+esc(p.name)+'"><small>'+(bench>=0?'BENCH '+(bench===0?'GKP':bench):esc(p.position))+'</small><strong>＋</strong><span>'+esc(p.name)+'</span><small class="mp-vacant-price">+'+esc(mpMoney(sp))+'</small><small>Click to restore</small></button></div>';
+  return '<div class="mp-pitchslot is-vacant" onclick="event.preventDefault();event.stopPropagation();mpRestoreOut('+p.id+')">'+slotLbl+'<button type="button" class="mp-person mp-vacant" data-mp-vacant="'+p.id+'" onclick="event.preventDefault();event.stopPropagation();mpRestoreOut('+p.id+')" ondblclick="event.preventDefault();event.stopPropagation();mpRestoreOut('+p.id+')" aria-label="Cancel transfer and restore '+esc(p.name)+'"><small>'+(bench>=0?'BENCH '+(bench===0?'GKP':bench):esc(p.position))+'</small><strong>＋</strong><span>'+esc(p.name)+'</span><small class="mp-vacant-price">+'+esc(mpMoney(curSp))+'</small><small>Click to restore</small></button></div>';
  }
  const card=mpOriginalCard(p,w,bench);
  if(MP.subId)return '<div class="mp-pitchslot">'+slotLbl+card+'</div>';
  return '<div class="mp-pitchslot">'+slotLbl+card+
- '<button type="button" class="mp-quick mp-quick-out" aria-label="Sell or transfer out '+esc(p.name)+'" title="Sell '+esc(p.name)+' (+'+esc(mpMoney(p.selling_price_tenths??p.price_tenths))+' to Bank)" onclick="event.stopPropagation();mpSellOut('+p.id+')">×</button>'+
+ '<button type="button" class="mp-quick mp-quick-out" aria-label="Sell or transfer out '+esc(p.name)+'" title="Sell '+esc(p.name)+' (+'+esc(mpMoney(curSp))+' to Bank)" onclick="event.stopPropagation();mpSellOut('+p.id+')">×</button>'+
  '<button type="button" class="mp-quick mp-quick-switch" aria-label="Switch '+esc(p.name)+'" title="Swap '+esc(p.name)+' with pitch or bench" onclick="event.stopPropagation();mpSwapMenu('+p.id+')">⇄</button></div>'
 };
 mpPlayer=function(id,pitch=false){
@@ -322,6 +326,7 @@ function mpUndoTransfer(outId){
  if(mpChange(d=>{
     const s=d.steps[w.gw];if(!s)throw Error('Transfer no longer exists');
     s.actions=(s.actions||[]).filter((_,i)=>!removed.has(i));
+    if(Array.isArray(s.outs))s.outs=s.outs.filter(x=>!ids.has(x)&&x!==outId);
     for(const [g,step] of Object.entries(d.steps)){
       if(+g<w.gw)continue;
       for(const a of step.actions||[]){
@@ -784,7 +789,7 @@ function mpRenderMarketRows(root,w,out,owned,arr){
  const head=$('#mpMarketHead');if(head)head.innerHTML=mpMarketHeader(w,out);
  const ncols=MP.tab==='market'?6:MP.tab==='injuries'?5:7;
  root.innerHTML=arr.slice(MP.page*pageSize,MP.page*pageSize+pageSize).map(p=>{
-   const row='<tr data-mp-market-id="'+p.id+'" '+(out?'data-mp-buy="'+p.id+'"':'')+' class="'+(out&&p.price_tenths>mpAvailable(w,out)?'mp-overprice':'')+(owned.has(p.id)?' mp-owned-row':'')+'">'+mpMarketIdentity(p,w,out);
+   const row='<tr data-mp-market-id="'+p.id+'" '+(out?'data-mp-buy="'+p.id+'"':'')+' class="'+(owned.has(p.id)?'mp-owned-row':'')+'">'+mpMarketIdentity(p,w,out);
    if(MP.tab==='market')return row+mpPriceCells(p,w)+'</tr>';
    if(MP.tab==='injuries')return row+'<td class="mp-injury-news">'+esc(p.news||p.status||'Flagged')+'</td><td>'+mpMarketFixtureStrip(p,w)+'</td><td class="mp-market-own">'+esc(p.selected_by_percent??'—')+'%</td><td class="mp-market-xp">'+mpFmt(mpMarketXp(p,w.gw))+'</td></tr>';
    return row+'<td>'+mpMarketFixtureStrip(p,w)+'</td><td class="mp-market-price">'+money(p.price_tenths)+'</td><td class="mp-market-own">'+esc(p.selected_by_percent??'—')+'%</td><td class="mp-market-xp">'+mpFmt(mpMarketXp(p,w.gw))+'</td><td class="mp-market-pts">'+(mpNum(p.total_points)??'—')+'</td><td class="mp-market-pts">'+mpFmt(mpMarket5Total(p,w))+'</td></tr>';
@@ -882,9 +887,9 @@ ACTION_JS = r'''
 function mpStoreKey(){
  return 'vortex_manual_drafts_v2:'+String(state.managerId||'manual')+':'+state.squad.map(p=>p.id).sort((a,b)=>a-b).join('-');
 }
-function mpDefaultDraftObj(id,name,baseDraft){
+function mpDefaultDraftObj(id,name,baseDraft,sharedPurchases){
  const manual=Boolean(baseDraft?.manualBank)&&Number.isInteger(Number(baseDraft?.bank));
- return {id,name,gw:MP.data.gw,steps:baseDraft?.steps||{},ft:baseDraft?.ft??plannerWallet().ft,bank:manual?Number(baseDraft.bank):state.bank,manualBank:manual,purchases:baseDraft?.purchases||{},sales:baseDraft?.sales||{},savedAt:baseDraft?.savedAt||0};
+ return {id,name,gw:MP.data.gw,steps:baseDraft?.steps||{},ft:baseDraft?.ft??plannerWallet().ft,bank:manual?Number(baseDraft.bank):state.bank,manualBank:manual,purchases:{...(sharedPurchases||{}),...(baseDraft?.purchases||{})},sales:baseDraft?.sales||{},savedAt:baseDraft?.savedAt||0};
 }
 function mpEnsureStore(forceReload=false){
  const sk=mpStoreKey();
@@ -892,24 +897,33 @@ function mpEnsureStore(forceReload=false){
  let raw=storageJson(sk,null);
  const legacy=storageJson(mpKey(),null);
  const defaults={d1:'Draft 1',d2:'Draft 2',d3:'Draft 3'};
+ let sharedPurchases={};
+ if(legacy&&legacy.gw===MP.data.gw&&legacy.purchases)Object.assign(sharedPurchases,legacy.purchases);
+ if(raw&&raw.purchases)Object.assign(sharedPurchases,raw.purchases);
  if(!raw||!raw.drafts){
    const d1Base=legacy&&legacy.gw===MP.data.gw?legacy:null;
    raw={
      activeId:'d1',
+     purchases:sharedPurchases,
      drafts:{
-       d1:mpDefaultDraftObj('d1',defaults.d1,d1Base),
-       d2:mpDefaultDraftObj('d2',defaults.d2,null),
-       d3:mpDefaultDraftObj('d3',defaults.d3,null),
+       d1:mpDefaultDraftObj('d1',defaults.d1,d1Base,sharedPurchases),
+       d2:mpDefaultDraftObj('d2',defaults.d2,null,sharedPurchases),
+       d3:mpDefaultDraftObj('d3',defaults.d3,null,sharedPurchases),
      }
    };
  }else{
+   for(const id of Object.keys(defaults)){
+     const cur=raw.drafts[id];
+     if(cur&&cur.gw===MP.data.gw&&cur.purchases)Object.assign(sharedPurchases,cur.purchases);
+   }
+   raw.purchases=sharedPurchases;
    for(const [id,label] of Object.entries(defaults)){
      const cur=raw.drafts[id];
      if(!cur||cur.gw!==MP.data.gw){
-       raw.drafts[id]=mpDefaultDraftObj(id,cur?.name||label,null);
+       raw.drafts[id]=mpDefaultDraftObj(id,cur?.name||label,null,sharedPurchases);
      }else{
        const manual=Boolean(cur.manualBank)&&Number.isInteger(Number(cur.bank));
-       raw.drafts[id]={purchases:{},sales:{},...cur,id,name:cur.name||label,bank:manual?Number(cur.bank):state.bank,manualBank:manual};
+       raw.drafts[id]={sales:{},...cur,id,name:cur.name||label,bank:manual?Number(cur.bank):state.bank,manualBank:manual,purchases:{...sharedPurchases,...(cur.purchases||{})}};
      }
    }
    if(!raw.drafts[raw.activeId])raw.activeId='d1';
@@ -929,9 +943,15 @@ mpSave=function(){
      const id=MP.activeDraftId||store.activeId||'d1';
      const prevName=store.drafts[id]?.name||('Draft '+id.slice(1));
      const manual=Boolean(MP.draft?.manualBank)&&Number.isInteger(Number(MP.draft?.bank));
+     const shared={...(store.purchases||{}),...(MP.draft?.purchases||{})};
+     store.purchases=shared;
      MP.lastSavedAt=Date.now();
      store.activeId=id;
-     store.drafts[id]={...tpClone(MP.draft),id,name:prevName,gw:MP.data.gw,bank:manual?Number(MP.draft.bank):state.bank,manualBank:manual,savedAt:MP.lastSavedAt};
+     for(const did of ['d1','d2','d3']){
+       if(store.drafts[did])store.drafts[did].purchases={...shared};
+     }
+     store.drafts[id]={...tpClone(MP.draft),id,name:prevName,gw:MP.data.gw,bank:manual?Number(MP.draft.bank):state.bank,manualBank:manual,purchases:{...shared},savedAt:MP.lastSavedAt};
+     if(MP.draft)MP.draft.purchases={...shared};
      localStorage.setItem(MP.storeKey,JSON.stringify(store));
    }
    localStorage.setItem(MP.key,JSON.stringify(MP.draft));
@@ -945,15 +965,16 @@ mpRestoreDraft=function(saved){
  MP.activeDraftId=id;
  const chosen=store.drafts[id];
  MP.lastSavedAt=chosen?.savedAt||0;
+ const shared={...(store.purchases||{})};
  if(chosen&&chosen.gw===MP.data.gw){
    const manual=Boolean(chosen.manualBank)&&Number.isInteger(Number(chosen.bank));
-   return {purchases:{},sales:{},...tpClone(chosen),bank:manual?Number(chosen.bank):state.bank,manualBank:manual};
+   return {sales:{},...tpClone(chosen),purchases:{...shared,...(chosen.purchases||{})},bank:manual?Number(chosen.bank):state.bank,manualBank:manual};
  }
  if(saved?.gw===MP.data.gw){
    const manual=Boolean(saved.manualBank)&&Number.isInteger(Number(saved.bank));
-   return {purchases:{},sales:{},...saved,bank:manual?Number(saved.bank):state.bank,manualBank:manual};
+   return {sales:{},...saved,purchases:{...shared,...(saved.purchases||{})},bank:manual?Number(saved.bank):state.bank,manualBank:manual};
  }
- return mpEmpty();
+ return {...mpEmpty(),purchases:{...shared}};
 };
 
 function mpSelectDraft(id){
@@ -964,6 +985,7 @@ function mpSelectDraft(id){
  MP.activeDraftId=id;
  store.activeId=id;
  const next=tpClone(store.drafts[id]);
+ next.purchases={...(store.purchases||{}),...(next.purchases||{})};
  try{
    const weeks=mpRecalc(next);
    MP.draft=next;MP.weeks=weeks;MP.undo=[];MP.redo=[];MP.out=0;MP.subId=0;MP.pos='ALL';MP.team='ALL';MP.page=0;
@@ -973,7 +995,7 @@ function mpSelectDraft(id){
    renderManualPlan();
    toast('Switched to '+(next.name||id));
  }catch(e){
-   const reset=mpDefaultDraftObj(id,store.drafts[id].name,null);
+   const reset=mpDefaultDraftObj(id,store.drafts[id].name,null,store.purchases);
    MP.draft=reset;MP.weeks=mpRecalc(reset);MP.undo=[];MP.redo=[];MP.out=0;MP.subId=0;
    mpSave();renderManualPlan();
  }
@@ -1002,8 +1024,9 @@ function mpCancelRename(){MP.renamingId='';renderManualPlan()}
 function mpDraftSummary(id){
  const store=mpEnsureStore(),d=store.drafts[id];
  if(!d)return null;
+ const dWithPurchases={...d,purchases:{...(store.purchases||{}),...(d.purchases||{})}};
  let weeks=null,err='';
- try{weeks=mpRecalc(d)}catch(e){err=e.message}
+ try{weeks=mpRecalc(dWithPurchases)}catch(e){err=e.message}
  if(!weeks)return {id,name:d.name,err,totalNet:null};
  const totalNet=weeks.every(w=>w.net!=null)?weeks.reduce((s,w)=>s+w.net,0):null;
  const hits=weeks.reduce((s,w)=>s+4*(w.hits||0),0);
@@ -1032,7 +1055,8 @@ function mpOpenCompare(){
  }
  const ids=['d1','d2','d3'];
  const summaries=ids.map(mpDraftSummary).filter(Boolean);
- const baseWeeks=mpRecalc(mpEmpty());
+ const baseDraft={...mpEmpty(),purchases:{...(mpEnsureStore().purchases||{})}};
+ const baseWeeks=mpRecalc(baseDraft);
  const holdTotal=baseWeeks.every(w=>w.net!=null)?baseWeeks.reduce((s,w)=>s+w.net,0):null;
  const bestNet=Math.max(...summaries.map(s=>s.totalNet??-Infinity));
  const gws=MP.weeks.map(w=>w.gw);
@@ -1067,12 +1091,17 @@ function mpOpenCompare(){
 }
 
 function mpSetPurchasePrice(id,raw){
- const val=Number(String(raw??'').trim().replace(/[£mM,\s]/g,''));
+ const cleaned=String(raw??'').trim().replace(/[£mM,\s]/g,'');
+ const val=Number(cleaned);
  const buy=Math.round(val*10);
- if(!Number.isFinite(val)||!Number.isInteger(buy)||buy<30||buy>250){
+ if(cleaned===''||!Number.isFinite(val)||!Number.isInteger(buy)||buy<1||buy>300){
   toast('Enter a valid purchase price in £m (e.g. 7.5)');
   return false;
  }
+ const store=mpEnsureStore();
+ const prevBuy=mpNum(MP.draft?.purchases?.[id]??store.purchases?.[id]);
+ const hasSaleOverride=MP.draft?.sales?.[id]!=null||Object.values(MP.draft?.steps||{}).some(st=>st?.sales?.[id]!=null);
+ if(prevBuy===buy&&!hasSaleOverride)return true;
  const w=MP.weeks[MP.wi];
  const p=w?.players.find(x=>+x.id===+id)||MP.data?.candidates?.find(x=>+x.id===+id);
  const ok=mpChange(d=>{
@@ -1082,9 +1111,22 @@ function mpSetPurchasePrice(id,raw){
    if(st.sales)delete st.sales[id];
   }
  });
- if(ok&&p){
-  const sp=mpComputeSell(buy,p.price_tenths);
-  toast('Purchase price saved: '+mpMoney(buy)+' (Sell '+mpMoney(sp)+')');
+ if(ok){
+  (store.purchases||(store.purchases={}))[id]=buy;
+  for(const did of ['d1','d2','d3']){
+   const dr=store.drafts[did];
+   if(!dr)continue;
+   (dr.purchases||(dr.purchases={}))[id]=buy;
+   if(dr.sales)delete dr.sales[id];
+   for(const st of Object.values(dr.steps||{})){
+    if(st.sales)delete st.sales[id];
+   }
+  }
+  try{localStorage.setItem(MP.storeKey,JSON.stringify(store))}catch(_){}
+  if(p){
+   const sp=mpComputeSell(buy,p.price_tenths);
+   toast('Purchase price saved: '+mpMoney(buy)+' (Sell '+mpMoney(sp)+')');
+  }
  }
  return ok;
 }
@@ -1136,8 +1178,7 @@ mpConfirmSave=function(){
  if((MP.weeks[MP.wi]?.pendingOuts||[]).length||MP.out)return toast('Choose replacements for open slots (or tap vacant cards to restore) first');
  if(mpSave()){
    renderManualPlan();
-   if(MP.weeks.some(w=>!w.valid))toast('Saved "'+mpActiveDraftName()+'" locally (negative bank)');
-   else toast('Saved "'+mpActiveDraftName()+'" on this device');
+   toast('Saved "'+mpActiveDraftName()+'" on this device');
  }
 };
 
@@ -1146,7 +1187,6 @@ function mpSaveNextWeek(){
  if((MP.weeks[MP.wi]?.pendingOuts||[]).length||MP.out)return toast('Choose replacements for open slots (or tap vacant cards to restore) first');
  if(!MP.weeks.length)return;
  const w=MP.weeks[MP.wi];
- if(!w.valid)return toast('Fix negative bank in GW'+w.gw+' before saving next week');
  if(!mpSave())return;
  // If targeting a future GW beyond Home's active GW, also store upcoming planner snapshot cleanly.
  try{
@@ -1203,6 +1243,7 @@ function mpResetAll(){
  const baseFt=baseWallet.ft;
  const store=mpEnsureStore();
  if(mpChange(d=>{d.steps={};d.ft=baseFt;d.bank=baseWallet.bank;d.manualBank=false;d.purchases={};d.sales={}})){
+  store.purchases={};
   for(const id of ['d1','d2','d3']){
    if(id!==MP.activeDraftId&&store.drafts[id]){
     store.drafts[id].steps={};
@@ -1225,6 +1266,7 @@ function mpRemoveAllDrafts(){
  const baseWallet=mpEmpty();
  const baseFt=baseWallet.ft;
  MP.out=0;MP.subId=0;MP.editingBank=false;MP.pos='ALL';MP.team='ALL';MP.page=0;MP.withinBudget=false;
+ store.purchases={};
  for(const id of ['d1','d2','d3']){
   const cur=store.drafts[id];
   if(cur)store.drafts[id]=mpDefaultDraftObj(id,cur.name||('Draft '+id.slice(1)),{steps:{},ft:baseFt,bank:baseWallet.bank,manualBank:false,purchases:{},sales:{},savedAt:0});

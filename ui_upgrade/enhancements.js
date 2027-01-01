@@ -717,7 +717,7 @@
   function vxPlanMoney(t) {
     if (typeof window.mpMoney === 'function') return window.mpMoney(t);
     const v = Number(t) || 0;
-    return `${v < 0 ? '-' : ''}£${(Math.abs(v) / 10).toFixed(1)}m`;
+    return v < 0 ? `-${(Math.abs(v) / 10).toFixed(1)}M` : `£${(v / 10).toFixed(1)}m`;
   }
 
   function vxVerdictCode(p) {
@@ -1837,7 +1837,7 @@
         const w = mp.weeks[mp.wi];
         const p = w.players.find(x => +x.id === pid);
         const sqMatch = (st?.squad || []).find(x => +x.id === pid);
-        const draftBuy = mp.draft?.purchases?.[pid];
+        const draftBuy = mp.draft?.purchases?.[pid] ?? mp.store?.purchases?.[pid];
         const draftSale = mp.draft?.sales?.[pid];
         const isStar = w.star.includes(pid);
         const isBench = w.bench.includes(pid);
@@ -2351,7 +2351,7 @@
                           <label for="vxActPurchaseInput">Purchase</label>
                           <div class="vx-act-buyrow">
                             <span class="vx-act-pound">£</span>
-                            <input id="vxActPurchaseInput" class="vx-act-buyinput" type="number" step="0.1" min="3.0" max="25.0" value="${vxEsc(buyInputVal)}" aria-label="Manual purchase price in £m">
+                            <input id="vxActPurchaseInput" class="vx-act-buyinput" type="number" step="0.1" min="0.1" max="30.0" value="${vxEsc(buyInputVal)}" aria-label="Manual purchase price in £m">
                             <button type="button" class="vx-act-buysave" data-vx-act="save-purchase">Save</button>
                           </div>
                         </div>
@@ -2396,9 +2396,17 @@
         const buyInput = card.querySelector('#vxActPurchaseInput');
         const sellValEl = card.querySelector('#vxActSellVal');
         if (buyInput) {
-          const commitPurchase = () => {
+          const commitPurchase = (rerenderModal = true) => {
             if (typeof window.mpSetPurchasePrice === 'function' && window.mpSetPurchasePrice(id, buyInput.value)) {
-              render();
+              if (rerenderModal) {
+                render();
+              } else {
+                const updatedCaps = getSquadCapabilities(id, ctx);
+                const nextSell = updatedCaps?.sellPrice ?? p.price_tenths;
+                if (sellValEl && nextSell != null) sellValEl.textContent = (Number(nextSell) / 10).toFixed(1);
+                const sellBtn = card.querySelector('[data-vx-act="edit-sale"]');
+                if (sellBtn && nextSell != null) sellBtn.textContent = `✎ Sell ${vxMoney(nextSell)}`;
+              }
             }
           };
           buyInput.addEventListener('input', () => {
@@ -2409,13 +2417,14 @@
               sellValEl.textContent = (sp / 10).toFixed(1);
             }
           });
+          buyInput.addEventListener('change', () => commitPurchase(false));
           buyInput.addEventListener('keydown', (e) => {
             if (e.key === 'Enter') {
               e.preventDefault();
-              commitPurchase();
+              commitPurchase(true);
             }
           });
-          card.querySelector('[data-vx-act="save-purchase"]')?.addEventListener('click', commitPurchase);
+          card.querySelector('[data-vx-act="save-purchase"]')?.addEventListener('click', () => commitPurchase(true));
         }
         card.querySelector('[data-vx-act="transfer"]')?.addEventListener('click', () => {
           closeOverlayById('vxPlayerActionOverlay');
@@ -5457,6 +5466,16 @@
 
       const owned = new Set(w.players.filter(p => !pendingSet.has(+p.id)).map(p => +p.id));
       const sold = new Set((w.moves || []).map(m => +m.out_id).concat(pendingOuts));
+      const stepActions = Array.isArray(mp.draft?.steps?.[w.gw]?.actions) ? mp.draft.steps[w.gw].actions : [];
+      const replaceOriginIds = new Set();
+      if (out) {
+        const mOut = stepActions.find(a => +a.in === +out.id);
+        if (mOut) replaceOriginIds.add(+mOut.out);
+      }
+      for (const oid of pendingOuts) {
+        const mOut = stepActions.find(a => +a.in === +oid);
+        if (mOut) replaceOriginIds.add(+mOut.out);
+      }
       const clubs = new Map();
       for (const pl of w.players) {
         if (+pl.id !== +mp.out && !pendingSet.has(+pl.id)) {
@@ -5556,7 +5575,7 @@
           return `<span class="vx-mp-actpill is-current" title="In your squad">${isCompact ? 'Squad' : 'In squad'}</span>`;
         }
         const clubConflict = (clubs.get(+p.team_id) || 0) >= 3;
-        const alreadySold = sold.has(pid);
+        const alreadySold = sold.has(pid) && !replaceOriginIds.has(pid);
         const noOpenSlot = pendingPositions.size > 0 && !pendingPositions.has(p.position);
         const isUnavailable = clubConflict || (Boolean(out) && alreadySold) || noOpenSlot;
         if (isUnavailable) {
@@ -5778,7 +5797,7 @@
         const cardsHtml = shown.map((p, idx) => {
           const isCurrent = Boolean(owned.has(+p.id));
           const clubConflict = (clubs.get(+p.team_id) || 0) >= 3 && !owned.has(+p.id);
-          const alreadySold = Boolean(out && sold.has(+p.id) && !pendingSet.has(+p.id));
+          const alreadySold = Boolean(out && sold.has(+p.id) && !pendingSet.has(+p.id) && !replaceOriginIds.has(+p.id));
           const noOpenSlot = pendingPositions.size > 0 && !pendingPositions.has(p.position) && !pendingSet.has(+p.id);
           const isBlocked = Boolean(!isCurrent && !pendingSet.has(+p.id) && (clubConflict || alreadySold || noOpenSlot));
           const priceTxt = p.price_tenths != null ? `£${(Number(p.price_tenths) / 10).toFixed(1)}m` : '—';
@@ -6493,7 +6512,7 @@
               if (typeof window.toast === 'function') window.toast('Already in your GW squad');
               return;
             }
-            if (sold.has(pid)) {
+            if (sold.has(pid) && !replaceOriginIds.has(pid)) {
               if (typeof window.toast === 'function') window.toast('Already transferred out this GW');
               return;
             }
