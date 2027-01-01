@@ -6,8 +6,8 @@
 - Phase 7 work: expose legal, affordable marginal buy/sell rankings from the existing bounded whole-squad candidate search; add structured action/captaincy/chip rationale; keep expert/elite benchmark explicitly unavailable unless a verified source exists. Do not label mini-league rivals or official ownership as expert picks.
 - Evidence constraints: no fabricated risk probabilities, no claim of calibrated expert consensus, no change to canonical forecasts or underlying scoring equations. Preserve the existing research/shadow-only validation status.
 - Baseline preview app file SHA: `3db2aed7aca3d8a0794ecf4e73ea57a0a65deedc`; decision engine SHA: `b8d81a90ef041512b2c473eb8cf311ce8cfd66a1`.
-- Status: audit complete; implementation and regression tests pending.
-- Next step: add the pure recommendation projection module and deterministic unit tests, integrate it into `planner_paths`, then run the existing preview CI/test gates. Do not merge or deploy until checks pass.
+- Status: recommendation projection module `solver_recommendations.py` and focused tests `tests/test_solver_recommendations.py` added in commits `195a2220` and `d42ba800`. The helper reuses `Policy._targets` and `_transition` for affordable/legal buy-sell pairs, adds captaincy/chip/explanation payloads, and explicitly withholds expert consensus without a verified feed. App integration and execution checks remain pending.
+- Next step: integrate the recommendation payload into `planner_paths` and let the existing candidate list sort by marginal counted-squad gain for the selected outgoing player; then run focused and full preview CI/test gates. Do not merge or deploy until checks pass.
 
 ---
 
