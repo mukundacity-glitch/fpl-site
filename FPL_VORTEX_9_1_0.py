@@ -57,6 +57,7 @@ from vortex_math._core.player import _f, _clamp
 import vortex_agent
 import solver_modes
 import solver_math
+import solver_overrides
 from team_state import free_transfers_at_deadline, resolve_free_transfers, step_ft, apply_selling_values, pending_transfers
 from decision_optimizer import Policy, sensitivity_search, score_squad, chip_history, resolve_sale_price, week_appearance, selling_price
 XPTS_MODEL = SOURCE_NAME
@@ -837,9 +838,13 @@ def resolve_squad_sale_prices(pool_by_id, ids, supplied=None, purchases=None, ve
     return sale_prices, status, unknown
 
 
-def transfer_plan(pool: list[dict], current_ids: list[int], bank: int, horizon: int = 6, ft_start: int = 1, max_hits: int = 1, beam_width: int = 45, sale_prices: dict[int, int] | None = None, banned_ids: set[int] | None = None, min_xmins: int = 55, on_week=None, rank_mode: str = "balanced", eo_map: dict[int, float] | None = None, gamma: float = 0.90, search_horizon: int | None = None, locked_ids: set[int] | None = None, hit_cost: float = 4.0, avoid_team_ids: set[int] | None = None, force_sell_ids: set[int] | None = None, forced_moves: list[dict] | None = None, chip_plan: dict[str, int] | None = None, ev_mode: bool = False, top_k: int = 1, disruption_prob: float = 0.15, ft_value: float = 1.75, bank_value: float = 0.10, max_bench_value: int | None = None, cancel_check=None) -> dict:
+def transfer_plan(pool: list[dict], current_ids: list[int], bank: int, horizon: int = 6, ft_start: int = 1, max_hits: int = 1, beam_width: int = 45, sale_prices: dict[int, int] | None = None, banned_ids: set[int] | None = None, min_xmins: int = 55, on_week=None, rank_mode: str = "balanced", eo_map: dict[int, float] | None = None, gamma: float = 0.90, search_horizon: int | None = None, locked_ids: set[int] | None = None, hit_cost: float = 4.0, avoid_team_ids: set[int] | None = None, force_sell_ids: set[int] | None = None, forced_moves: list[dict] | None = None, chip_plan: dict[str, int] | None = None, ev_mode: bool = False, top_k: int = 1, disruption_prob: float = 0.15, ft_value: float = 1.75, bank_value: float = 0.10, max_bench_value: int | None = None, cancel_check=None, target_buy_ids=None, block_opening_free_chip=False) -> dict:
     """Multi-period stochastic-aware transfer optimizer consuming canonical MY-FPL-DATA forecasts."""
-    pool=decision_pool(pool,range(horizon),required=current_ids)
+    required=set(current_ids)
+    if rank_mode in solver_math.POLICIES:
+        required.update(target_buy_ids or ())
+        required.update(m["in_id"] for m in (forced_moves or []))
+    pool=decision_pool(pool,range(horizon),required=required)
     if eo_map is None:
         with _RANK_LOCK:
             samples = dict(RANK_SAMPLES)
@@ -852,7 +857,7 @@ def transfer_plan(pool: list[dict], current_ids: list[int], bank: int, horizon: 
         hit_cost=hit_cost, avoid_team_ids=avoid_team_ids, force_sell_ids=force_sell_ids,
         forced_moves=forced_moves, chip_plan=chip_plan, ev_mode=ev_mode, top_k=top_k,
         disruption_prob=disruption_prob, ft_value=ft_value, bank_value=bank_value,
-        max_bench_value=max_bench_value, cancel_check=cancel_check,
+        max_bench_value=max_bench_value, cancel_check=cancel_check, target_buy_ids=target_buy_ids, block_opening_free_chip=block_opening_free_chip,
     )
 
 
@@ -1021,6 +1026,23 @@ async def planner_paths(data: dict, report=None, cancel_check=None) -> dict:
     if mode is not None and mode not in solver_modes.MODES:
         raise ValueError("Unknown Solver planning mode")
     strategy = None
+    team_context = data.get("solver_team_state") if mode is not None else None
+    snapshot = None
+    ledger_status = None
+    if team_context is not None:
+        import sys
+        if not isinstance(team_context,dict) or team_context.get("kind") not in ("official","manual"):
+            raise ValueError("Invalid Solver team-state context.")
+        expected_gw=solver_overrides.integer(team_context.get("gw"),"planning gameweek",1,38)
+        if start_gw is not None and start_gw!=expected_gw:
+            raise ValueError("Gameweek changed; refresh before solving.")
+        if team_context["kind"]=="official":
+            if report:report(5,"Reconciling official squad and completed transfers")
+            snapshot=await solver_overrides.official_snapshot(sys.modules[__name__],team_context.get("manager_id"),expected_gw)
+            ids=snapshot["ids"][:];bank=snapshot["bank"];ft=snapshot["opening_ft"]
+            data={**data,"used":snapshot["history"].get("chips")}
+            unknown_sales=set()
+        start_gw=expected_gw
     include_history=bool((not data.get("baseline_only")) and (mode is not None or spec.get("solver_mode")=="ev" or spec.get("auto_chips") or spec.get("forced_moves") or spec.get("force_sell_ids") or spec.get("chip_plan") or float(spec.get("hit_value") or 4)!=4))
     if mode is not None:
         pool,gw,horizon,source_info=await planner_source_pool(horizon,overrides,ids,start_gw,include_history=False,solver_only=True)
@@ -1035,7 +1057,12 @@ async def planner_paths(data: dict, report=None, cancel_check=None) -> dict:
     supplied=data.get("sale_prices") or {}
     purchases=data.get("purchase_prices") or {}
     sale_status="provided_or_manually_assumed"
-    if supplied or purchases or data.get("sale_prices_verified") is True:
+    if snapshot is not None:
+        sale_prices,unknown_sales=solver_overrides.snapshot_sales(pool,snapshot)
+        locked_ids={int(x) for x in (data.get("locked_ids") or []) if str(x).isdigit()}
+        locked_ids|=unknown_sales
+        sale_status="official_snapshot"
+    elif supplied or purchases or data.get("sale_prices_verified") is True:
         sale_prices, sale_status, resolved_unknown = resolve_squad_sale_prices(
             pby, ids, supplied, purchases, data.get("sale_prices_verified") is True)
         unknown_sales |= set(resolved_unknown)
@@ -1048,7 +1075,29 @@ async def planner_paths(data: dict, report=None, cancel_check=None) -> dict:
         sale_prices={i:int(pby[i]["price_tenths"]) for i in ids}
     if any(not 0<=v<=pby[i]["price_tenths"] for i,v in sale_prices.items()):
         raise ValueError("Invalid or stale selling price; refresh your squad.")
+    if team_context is not None:
+        if gw!=team_context["gw"]:
+            raise ValueError("Gameweek changed; refresh before solving.")
+        records=solver_overrides.merge_completed(snapshot["transfers"] if snapshot else [],
+                                               team_context.get("completed_moves",[]),gw)
+        user_locks={int(x) for x in (data.get("locked_ids") or []) if str(x).isdigit()}
+        ids,bank,ft,sale_prices,unknown_sales,ledger_status=solver_overrides.apply_completed(
+            pool,ids,bank,ft,sale_prices,unknown_sales,records,gw,
+            remaining_override=team_context.get("remaining_ft"))
+        locked_ids=user_locks|unknown_sales
+        spec,fulfilled_schedules,fulfilled_sells=solver_overrides.reconcile_constraints(spec,records,ids,gw)
+        ledger_status["fulfilled_schedules"]=fulfilled_schedules
+        ledger_status["fulfilled_sells"]=fulfilled_sells
+        ledger_status["source"]="official_deadline" if snapshot else "manual_baseline"
+        ledger_status["opening_ft_estimated"]=bool(snapshot and snapshot["estimated"])
+        ledger_status["pending_private_unverified"]=snapshot is not None
+        # A manual report of remaining FT is explicitly user-supplied.
+        if ledger_status["remaining_ft_user_reported"]:
+            ledger_status["opening_ft_estimated"]=True
     if mode is not None:
+        constraint_spec=solver_overrides.normalize_constraints(pool,ids,locked_ids,banned_user_ids,spec,
+                                                              set(range(gw,gw+horizon)))
+        spec={**spec,**{k:sorted(v) if isinstance(v,set) else v for k,v in constraint_spec.items()}}
         if report:
             report(10, "Validating strategy observations")
         import sys
@@ -1109,6 +1158,9 @@ async def planner_paths(data: dict, report=None, cancel_check=None) -> dict:
             "chip_plan": c_chip_plan or None,
             "max_bench_value": c_max_bench,
         }
+        if strategy is not None:
+            c_kwargs["target_buy_ids"]=set(custom_spec.get("target_buy_ids") or [])
+            c_kwargs["block_opening_free_chip"]=bool(ledger_status and ledger_status["completed_count"])
     if data.get("baseline_only"):
         base["mc_gw1"]=None;base["horizon_std"]=None
         return {"ok":True,"solver_revision":"vortex-counted-v2","gw":gw,"horizon":horizon,"recommended_path_id":"baseline",
@@ -1188,6 +1240,9 @@ async def planner_paths(data: dict, report=None, cancel_check=None) -> dict:
         raise ValueError("Enter a verified selling price before forcing that transfer.")
     history = data.get("used")
     if c_chip_plan:
+        if c_kwargs.get("block_opening_free_chip") and any(
+                c.removesuffix("_2") in ("WC","FH") and g==gw for c,g in c_chip_plan.items()):
+            raise ValueError("Opening Wildcard/Free Hit after completed transfers cannot be reconciled safely. Choose a later week or refresh the real post-chip squad.")
         marks, last = chip_history(history) if history is not None else (set(), 0)
         events = list(c_chip_plan.values())
         valid_weeks = {w["gw"] for w in pool[0]["weeks"][:horizon]}
@@ -1237,7 +1292,7 @@ async def planner_paths(data: dict, report=None, cancel_check=None) -> dict:
 
     if c_auto_chips:
         ev_res = vortex_agent.plan_with_auto_chips(
-            decision_pool(eval_pool, range(horizon), required=ids),
+            decision_pool(eval_pool, range(horizon), required=set(ids)|set(c_kwargs.get("target_buy_ids") or ())|{m["in_id"] for m in (c_kwargs.get("forced_moves") or [])} if strategy is not None else ids),
             ids, bank, horizon=horizon, ft_start=ft, max_hits=c_hits,
             used=data.get("used"), sale_prices=sale_prices,
             banned_ids=(banned_user_ids or None), locked_ids=(locked_ids or None),
@@ -1247,6 +1302,8 @@ async def planner_paths(data: dict, report=None, cancel_check=None) -> dict:
             avoid_team_ids=c_kwargs.get("avoid_team_ids"),
             force_sell_ids=c_kwargs.get("force_sell_ids"),
             forced_moves=c_kwargs.get("forced_moves"),
+            target_buy_ids=c_kwargs.get("target_buy_ids"),
+            block_opening_free_chip=c_kwargs.get("block_opening_free_chip",False),
             disruption_prob=c_disruption, ft_value=c_ft_val, bank_value=c_bank_val,
             top_k=3, max_bench_value=c_kwargs.get("max_bench_value"),
             cancel_check=cancel_check,
@@ -1272,7 +1329,7 @@ async def planner_paths(data: dict, report=None, cancel_check=None) -> dict:
         )
     if ev_res.get("error"):
         raise ValueError(ev_res["error"])
-    if strategy is not None and c_hits and not (c_kwargs.get("forced_moves") or c_kwargs.get("force_sell_ids")):
+    if strategy is not None and c_hits and not (c_kwargs.get("forced_moves") or c_kwargs.get("force_sell_ids") or c_kwargs.get("target_buy_ids")):
         comparisons = list(ev_res.get("top_plans") or [ev_res])
         comparisons.extend(p for p in (ev_res.get("best_no_hit"), ev_res.get("best_no_chip")) if p)
         if not any(p.get("moves") and not any(w.get("hits") for w in p["moves"]) for p in comparisons):
@@ -1287,7 +1344,7 @@ async def planner_paths(data: dict, report=None, cancel_check=None) -> dict:
             if not safe_result.get("error"):
                 ev_res["top_plans"] = list(ev_res.get("top_plans") or [ev_res.copy()]) + (safe_result.get("top_plans") or [safe_result])
     eligible = (solver_modes.plan_gates(ev_res, strategy, bool(c_chip_plan),
-                bool(c_kwargs.get("forced_moves") or c_kwargs.get("force_sell_ids")))
+                bool(c_kwargs.get("forced_moves") or c_kwargs.get("force_sell_ids") or c_kwargs.get("target_buy_ids")))
                 if strategy is not None else ev_res.get("top_plans") or [ev_res])
     raw_plans = vortex_agent.include_roll(eligible, 3)
     plan_style = "safe" if c_rmode == "protect" or c_rmode in ("template_p3", "normal_lead_p3") else ("upside" if c_rmode in ("chase", "aggressive_p3") else "balanced")
@@ -1440,6 +1497,7 @@ async def planner_paths(data: dict, report=None, cancel_check=None) -> dict:
         strategy_result=None
     return {
         **({"strategy": strategy_result} if strategy_result is not None else {}),
+        **({"team_state": ledger_status} if ledger_status is not None else {}),
         "ok": True,
         "solver_revision": "vortex-counted-v2",
         "solver_mode": "ev",

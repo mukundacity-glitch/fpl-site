@@ -460,3 +460,29 @@ main.shell > .vx-provider-history-notice {
 }
 #planner .tp-solver-focused .tp-solver-mode-result p { margin:0; font-size:13px; line-height:1.5; }
 #planner .tp-solver-focused .tp-solver-mode-result small { color:var(--ds-text-muted,var(--muted,#A7BACB)); }
+
+/* Phase 5: optional constraints only; keep all fields usable in a narrow panel. */
+#planner .tp-solver-focused .tp-solver-constraints .tp-solver-tabs {
+  display:flex; flex-wrap:wrap; gap:6px; min-width:0; max-width:100%;
+}
+#planner .tp-solver-focused .tp-solver-constraints .tp-solver-tabs button {
+  min-height:40px; max-width:100%; white-space:normal; overflow-wrap:anywhere;
+}
+#planner .tp-solver-focused .tp-solver-constraints .tp-force-grid {
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));
+  gap:10px; min-width:0;
+}
+#planner .tp-solver-focused .tp-solver-constraints :is(.tp-field,.input) {
+  min-width:0; max-width:100%; width:100%;
+}
+#planner .tp-solver-focused .tp-solver-constraints .tp-force-grid .input {
+  height:48px !important; min-height:48px !important; max-height:none !important;
+  box-sizing:border-box !important;
+}
+#planner .tp-solver-focused .tp-solver-constraints .tp-force-grid .btn {
+  min-height:44px !important; max-width:100%;
+}
+#planner .tp-solver-focused .tp-solver-constraints .tp-fm-row {
+  display:flex; flex-wrap:wrap; align-items:center; gap:8px; min-width:0; overflow-wrap:anywhere;
+}
+#planner .tp-solver-focused .tp-solver-constraints .tp-fm-row > span { min-width:0; flex:1; }
