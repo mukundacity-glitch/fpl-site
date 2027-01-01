@@ -4894,9 +4894,10 @@
       }
       if (ui.statsPromise || ui.statsAttempted) return;
       ui.statsAttempted = true;
-      ui.statsPromise = (typeof window.vxFetchPlayerStats === 'function'
+      const req = typeof window.vxFetchPlayerStats === 'function'
         ? window.vxFetchPlayerStats(false)
-        : fetch('/api/player-stats').then(r => (r.ok ? r.json() : null)))
+        : vxApiJson('/api/player-stats');
+      ui.statsPromise = Promise.resolve(req)
         .then(d => {
           const rows = Array.isArray(d?.players) ? d.players : [];
           if (rows.length && vs) {
@@ -4908,36 +4909,47 @@
             window._vxCompactDb = rows;
             const st = getSt();
             if (st && (!st.playerDb || !st.playerDb.length)) st.playerDb = rows;
+            if (st && d?.matrix && !st.teamMatrix?.teams?.length) st.teamMatrix = d.matrix;
             if (document.querySelector('#manualplan.active')) renderUpgradedMarket();
+          } else {
+            ui.statsAttempted = false;
           }
         })
-        .catch(() => {})
+        .catch(() => { ui.statsAttempted = false; })
         .finally(() => { ui.statsPromise = null; });
     }
 
     function ensureAdvancedStats() {
       if (ui.advStats || ui.advPromise || ui.advAttempted) return;
       ui.advAttempted = true;
-      ui.advPromise = fetch('/api/player-advanced-stats')
-        .then(r => (r.ok ? r.json() : null))
+      ui.advPromise = vxApiJson('/api/player-advanced-stats')
         .then(d => {
           if (d && d.players && typeof d.players === 'object') {
             ui.advStats = d.players;
             if (document.querySelector('#manualplan.active')) renderUpgradedMarket();
+          } else {
+            ui.advAttempted = false;
           }
         })
-        .catch(() => {})
+        .catch(() => { ui.advAttempted = false; })
         .finally(() => { ui.advPromise = null; });
     }
 
     function getNextGwXpts(p, w, allowFallback = false) {
+      const gw = Number(w?.gw);
       if (typeof window.mpMarketXp === 'function') {
-        const x = window.mpMarketXp(p, w.gw);
+        const x = window.mpMarketXp(p, gw);
         if (x !== null && Number.isFinite(x)) return x;
       }
-      const wk = (p?.weeks || []).find(x => +x.gw === +w.gw);
-      if (wk) return num(wk.xpts);
-      return allowFallback ? num(p?.next_xpts ?? p?.ep_next) : null;
+      const wk = (p?.weeks || []).find(x => +x.gw === gw);
+      if (wk) {
+        const v = num(wk.xpts);
+        if (v !== null) return v;
+      }
+      if (allowFallback && (+gw === +(getMP()?.data?.gw || gw))) {
+        return num(p?.next_xpts);
+      }
+      return null;
     }
 
     function getAvgGwXpts(p, gws) {
@@ -4956,19 +4968,20 @@
     }
 
     function getMarketWeek(p, gw, st) {
+      const hasFdr = (wk) => Array.isArray(wk?.fixtures) && (!wk.fixtures.length || wk.fixtures.some(f => num(f?.fdr) !== null));
       let week = null;
       if (typeof window.mpMarketWeek === 'function') {
         try { week = window.mpMarketWeek(p, gw); } catch (_e) {}
       }
+      if (week && hasFdr(week)) return week;
+      const tmWeek = st?.teamMatrix?.teams?.find(t => +t.id === +p.team_id)?.weeks?.find(x => +x.gw === +gw) || null;
+      if (tmWeek && hasFdr(tmWeek)) return tmWeek;
+      const pWeek = (p?.weeks || []).find(x => +x.gw === +gw) || null;
+      if (pWeek && hasFdr(pWeek)) return pWeek;
       if (!week && typeof window.sharedFixtureWeek === 'function') {
         try { week = window.sharedFixtureWeek(p, gw); } catch (_e) {}
       }
-      if (!week) {
-        week = st?.teamMatrix?.teams?.find(t => +t.id === +p.team_id)?.weeks?.find(x => +x.gw === +gw)
-          || (p?.weeks || []).find(x => +x.gw === +gw)
-          || null;
-      }
-      return week;
+      return week || tmWeek || pWeek || null;
     }
 
     function getFdrBadgeClass(fdr) {
@@ -5064,7 +5077,6 @@
 
     function renderCompactFx3(p, gws3, st) {
       if (!gws3.length) return '<span class="vx-mp-fxempty">—</span>';
-      const label = gws3.length === 1 ? `GW${gws3[0]}` : `GW${gws3[0]}–${gws3[gws3.length - 1]}`;
       const chips = gws3.map(gw => {
         const wk = getMarketWeek(p, gw, st);
         const fs = wk?.fixtures || [];
@@ -5076,10 +5088,7 @@
           return `<span class="vx-mp-d-fxchip ${getFdrBadgeClass(f.fdr)}" title="GW${vxEsc(gw)} · ${vxEsc(String(f.opp_short || '').toUpperCase())} (${f.home ? 'H' : 'A'}) · FDR ${vxEsc(fdrTxt)}">${vxEsc(shortCode)}</span>`;
         }).join('');
       }).join('');
-      return `<div class="vx-mp-d-fxwrap">
-        <span class="vx-mp-d-fxgw">${vxEsc(label)}</span>
-        <div class="vx-mp-d-fxrow">${chips}</div>
-      </div>`;
+      return `<div class="vx-mp-d-fxwrap"><div class="vx-mp-d-fxrow">${chips}</div></div>`;
     }
 
     function getPriceMoveInfo(p) {
@@ -5397,13 +5406,44 @@
 
       const statsIdx = buildStatsIndex();
       const advMap = ui.advStats || {};
+      const mergeWeeks = (cWeeks, sWeeks) => {
+        const cwList = Array.isArray(cWeeks) ? cWeeks : [];
+        const swList = Array.isArray(sWeeks) ? sWeeks : [];
+        if (!cwList.length) return swList;
+        if (!swList.length) return cwList;
+        const swByGw = new Map(swList.map(w => [+w.gw, w]));
+        return cwList.map(cw => {
+          const sw = swByGw.get(+cw.gw);
+          if (!sw) return cw;
+          const cwHasFdr = Array.isArray(cw.fixtures) && cw.fixtures.some(f => f && f.fdr != null);
+          const swHasFdr = Array.isArray(sw.fixtures) && sw.fixtures.some(f => f && f.fdr != null);
+          return {
+            ...sw,
+            ...cw,
+            xpts: cw.xpts != null ? cw.xpts : sw.xpts,
+            xmins: cw.xmins != null ? cw.xmins : sw.xmins,
+            coverage: cw.xpts != null ? cw.coverage : (sw.coverage || cw.coverage),
+            fixtures: cwHasFdr ? cw.fixtures : (swHasFdr ? sw.fixtures : (cw.fixtures?.length ? cw.fixtures : sw.fixtures)),
+          };
+        });
+      };
+
       let enriched;
       if (ui._enrCand === mp.data.candidates && ui._enrIdx === statsIdx && ui._enrAdv === advMap && ui._enrList) {
         enriched = ui._enrList;
       } else {
         enriched = mp.data.candidates.map(c => {
           const s = statsIdx.get(+c.id);
-          const merged = s ? { ...s, ...c, weeks: c.weeks?.length ? c.weeks : s.weeks } : { ...c };
+          const merged = s ? {
+            ...s,
+            ...c,
+            next_xpts: c.next_xpts != null ? c.next_xpts : s.next_xpts,
+            horizon_xpts: c.horizon_xpts != null ? c.horizon_xpts : s.horizon_xpts,
+            xmins: c.xmins != null ? c.xmins : s.xmins,
+            selected_by_percent: c.selected_by_percent ?? c.ownership ?? s.selected_by_percent ?? s.ownership ?? null,
+            total_points: c.total_points != null ? c.total_points : s.total_points,
+            weeks: mergeWeeks(c.weeks, s.weeks),
+          } : { ...c };
           merged._adv = advMap[String(+c.id)] || null;
           return merged;
         });
@@ -5659,8 +5699,9 @@
           </div>
         `;
 
-        const xpGws3 = [0, 1, 2].map(i => {
-          const g = gws3[i] ?? (Number(w.gw) + i);
+        const xpGwsNext3 = [1, 2, 3].map(offset => {
+          const wkObj = (mp.weeks || [])[w.i + offset];
+          const g = wkObj?.gw ?? (Number(w.gw) + offset);
           return (Number.isFinite(g) && g >= 1 && g <= 38) ? g : null;
         });
 
@@ -5671,15 +5712,16 @@
           const alreadySold = out && sold.has(+p.id);
           const isBlocked = Boolean(!isCurrent && ((out && (overPrice || clubConflict || alreadySold)) || (!out && clubConflict)));
           const priceTxt = p.price_tenths != null ? `£${(Number(p.price_tenths) / 10).toFixed(1)}m` : '—';
-          const ownVal = num(p.selected_by_percent);
+          const ownVal = num(p.selected_by_percent ?? p.ownership);
           const ownTxt = ownVal !== null ? `${ownVal.toFixed(1)}%` : '—';
           const xpVal = ui.xpMode === 'avg5' ? getAvgGwXpts(p, gws5) : getNextGwXpts(p, w, true);
-          const xpTxt = xpVal !== null ? `${xpVal.toFixed(1)} xP` : '— xP';
+          const xpTxt = xpVal !== null && Number.isFinite(xpVal) ? xpVal.toFixed(1) : '—';
+          const xpCls = xpVal !== null && xpVal >= 5 ? 'is-hi' : xpVal !== null && xpVal >= 3.5 ? 'is-mid' : '';
           const totPts = num(p.total_points);
-          const totTxt = totPts !== null ? `${Math.round(totPts)} pts` : '— pts';
-          const xpCells3 = xpGws3.map((g, gi) => {
+          const totTxt = totPts !== null ? String(Math.round(totPts)) : '—';
+          const xpCells3 = xpGwsNext3.map(g => {
             if (!g) return `<div class="vx-mp-d-xpcell"><strong>—</strong></div>`;
-            const v = getNextGwXpts(p, { gw: g }, gi === 0);
+            const v = getNextGwXpts(p, { gw: g }, false);
             const txt = v !== null && Number.isFinite(v) ? v.toFixed(1) : '—';
             const cls = v !== null && v >= 5 ? 'is-hi' : v !== null && v >= 3.5 ? 'is-mid' : '';
             return `<div class="vx-mp-d-xpcell ${cls}" title="GW${g} projected xP: ${txt}"><strong>${vxEsc(txt)}</strong></div>`;
@@ -5694,16 +5736,20 @@
                   <div class="vx-mp-d-psub">${clubLogoMarkup(p)}<span>${vxEsc(formatPosShort(p.position))}</span></div>
                 </div>
               </div>
+              <div class="vx-mp-d-own" title="Ownership: ${vxEsc(ownTxt)}">
+                <strong>${vxEsc(ownTxt)}</strong>
+              </div>
               <div class="vx-mp-d-price">
                 <strong>${vxEsc(priceTxt)}</strong>
-                <span>Own: ${vxEsc(ownTxt)}</span>
               </div>
               <div class="vx-mp-d-fx">
                 ${renderCompactFx3(p, gws3, st)}
               </div>
-              <div class="vx-mp-d-xp">
+              <div class="vx-mp-d-pts" title="Season total points: ${vxEsc(totTxt)}">
+                <strong>${vxEsc(totTxt)}</strong>
+              </div>
+              <div class="vx-mp-d-xp ${xpCls}" title="${ui.xpMode === 'avg5' ? '5-GW average xP' : `GW${w.gw} projected xP`}: ${vxEsc(xpTxt)}">
                 <strong>${vxEsc(xpTxt)}</strong>
-                <span>${vxEsc(totTxt)}</span>
               </div>
               ${xpCells3}
               <div class="vx-mp-d-l6wrap">
@@ -5717,13 +5763,15 @@
         }).join('') || `<div class="vx-mp-empty">No matching players. Try clearing search or resetting filters.</div>`;
 
         const fxHeadLabel = gws3.length === 1 ? `GW${gws3[0]}` : (gws3.length ? `GW${gws3[0]}–${gws3[gws3.length - 1]}` : 'Fixtures');
-        const xpHeadLabel = ui.xpMode === 'avg5' ? '5GW xP' : `GW${w.gw} xP`;
-        const xpHead3 = xpGws3.map(g => `<span class="vx-mp-d-xph" title="${g ? `GW${g} projected xP` : 'No gameweek'}">${g ? `GW${g} xP` : '—'}</span>`).join('');
+        const xpHeadLabel = ui.xpMode === 'avg5' ? '5GW' : `GW${w.gw}`;
+        const xpHead3 = xpGwsNext3.map(g => `<span class="vx-mp-d-xph" title="${g ? `GW${g} projected xP` : 'No gameweek'}">${g ? `GW${g}` : '—'}</span>`).join('');
         const discoverHeadHtml = shown.length ? `
           <div class="vx-mp-d-colhead" aria-hidden="true">
             <span>Player</span>
+            <span>Own %</span>
             <span>Price</span>
             <span>${vxEsc(fxHeadLabel)}</span>
+            <span>Tot Pts</span>
             <span>${vxEsc(xpHeadLabel)}</span>
             ${xpHead3}
             <span>Last 6</span>

@@ -136,6 +136,8 @@ async function verifyPlan(){
       if(!first||+d.gw!==gw||!Array.isArray(d.candidates)||!Array.isArray(first.all_players)||
          first.all_players.length!==15||first.all_players.map(p=>+p.id).sort((a,b)=>a-b).join(',')!==state.squad.map(p=>+p.id).sort((a,b)=>a-b).join(',')||
          !isNumber(first.score))throw Error('Verified baseline not available');
+      const shared=d?.model?.source?.shared_matrix;
+      if(shared?.teams?.length&&(!state.teamMatrix?.teams?.length||+state.teamMatrix.gw!==+d.gw))state.teamMatrix=shared;
       installPlan(d);
       return true;
     }catch(e){
@@ -165,6 +167,7 @@ mpLoad=async function(force=false){
   }catch(e){MP.error=String(e.message||e);MP.loading=false;renderManualPlan();return;}
   // Do not make an expensive solve a prerequisite to opening a manual draft.
   if(force||forecastsReady())void verifyPlan();
+  else void publicationStatus().then(s=>{if(eligible(s)&&document.querySelector('#manualplan.active')&&MP.data?._workspaceOnly&&!planFlight)void verifyPlan();});
 };
 mpPlanRefresh=async function(){
   if(MP.workspaceChecking)return;
@@ -231,6 +234,8 @@ mpFxTeam=function(id,gws){
 };
 mpMarketWeek=function(p,g){
   if(!MP.data?._workspaceOnly)return oldMarketWeek.apply(this,arguments);
+  const canonical=state.teamMatrix?.teams?.length?oldMarketWeek.apply(this,arguments):null;
+  if(canonical?.fixtures?.some(f=>f&&f.fdr!=null))return canonical;
   return officialWeekFor(p.team_id,g);
 };
 mpCardForecasts=function(p,w){
@@ -274,14 +279,14 @@ async function loadOfficialWeeks(){
   const wanted=Array.from({length:Math.min(5,39-start)},(_,i)=>start+i).filter(g=>now-(officialWeeks.get(g)?.loadedAt||0)>300000&&now>=(fixtureBackoff.get(g)||0));
   if(!wanted.length)return;
   const task=(async()=>{
-    for(const g of wanted){
-      if(!document.querySelector('#manualplan.active')||!MP.data?._workspaceOnly)break;
+    await Promise.all(wanted.map(async g=>{
+      if(!document.querySelector('#manualplan.active')||!MP.data?._workspaceOnly)return;
       try{
         const d=await api('/api/home-fixtures?gw='+g,{timeout:12000,retries:0});
         officialWeeks.set(g,parseOfficialWeek(d,g));fixtureBackoff.delete(g);
         if(g===wanted[0])redrawOfficialFixtures();
       }catch(e){fixtureBackoff.set(g,Date.now()+60000);}
-    }
+    }));
   })();
   fixtureFlight=task;
   try{await task}finally{
@@ -290,7 +295,13 @@ async function loadOfficialWeeks(){
     if(MP.data?._workspaceOnly&&document.querySelector('#manualplan.active')&&Number(MP.weeks[MP.wi]?.gw||MP.data.gw)!==start)void loadOfficialWeeks();
   }
 }
-mpFxEnsure=async function(){if(MP.data?._workspaceOnly)return loadOfficialWeeks();return oldFxEnsure.apply(this,arguments);};
+mpFxEnsure=async function(){
+  if(MP.data?._workspaceOnly){
+    if(state.teamMatrix?.teams?.length&&+state.teamMatrix.gw===+(MP.data.gw||0)){redrawOfficialFixtures();return;}
+    return loadOfficialWeeks();
+  }
+  return oldFxEnsure.apply(this,arguments);
+};
 function showProviderHistoryNotice(status){
   const gw=status?.history_pending_gameweek;
   const notice=document.getElementById('vx-provider-history-notice');
@@ -336,7 +347,10 @@ enrichOfficialRoster=async function(mid,ticket){
   if(!eligible(status)||ticket!==managerSyncSeq||String(state.managerId)!==String(mid)||state.source!=='manager'||!rosterReady())return;
   if(enrichFlight)return enrichFlight;
   const task=actualEnrich(mid,ticket);enrichFlight=task;
-  try{return await task;}finally{if(enrichFlight===task)enrichFlight=null;}
+  try{return await task;}finally{
+    if(enrichFlight===task)enrichFlight=null;
+    if(document.querySelector('#manualplan.active')&&MP.data?._workspaceOnly&&!planFlight)void verifyPlan();
+  }
 };
 verifyPlan=async function(){
   if(!MP.data||MP.key!==mpKey())return false;

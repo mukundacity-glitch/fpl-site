@@ -502,12 +502,22 @@ function mpFxRedraw(){}
 async function mpFxEnsure(force=false){
  if(!MP.data||!MP.weeks.length||!document.querySelector('#manualplan.active'))return;
  mpFxReset();if(mpFxView.pending||(!force&&(mpFxView.data||mpFxView.error)))return;
- const key=mpFxView.key;mpFxView.pending=true;mpFxView.error='';
+ const key=mpFxView.key;
+ if(!force&&state.teamMatrix?.teams?.length&&+state.teamMatrix.gw===+key){
+  mpFxView.data=state.teamMatrix;mpRefreshPitchForecasts();mpDrawMarket();return;
+ }
+ mpFxView.pending=true;mpFxView.error='';
  try{
-   const data=await api('/api/plan-fixture-matrix',{timeout:45000,retries:0});
+   if(!force&&typeof ensureTeamMatrix==='function'){
+    const tm=await ensureTeamMatrix(false).catch(()=>null);
+    if(mpFxView.key!==key)return;
+    if(tm?.teams?.length&&+tm.gw===+key){mpFxView.data=tm;return;}
+   }
+   const data=await api('/api/plan-fixture-matrix'+(force?'?refresh=1':''),{timeout:45000,retries:1});
    if(mpFxView.key!==key)return;
-   if(!Array.isArray(data.teams)||!data.teams.length||+data.gw!==+key||data.source!=='VORTEX canonical FDR')throw Error('Fixture source or gameweek changed; refresh Plan.');
-   mpFxView.data=data
+   if(!Array.isArray(data.teams)||!data.teams.length||+data.gw!==+key||!data.source)throw Error('Fixture source or gameweek changed; refresh Plan.');
+   mpFxView.data=data;
+   if(!state.teamMatrix?.teams?.length)state.teamMatrix=data;
  }catch(e){if(mpFxView.key===key)mpFxView.error='Season fixtures unavailable; loaded Home data retained.'}
  finally{if(mpFxView.key===key){mpFxView.pending=false;mpRefreshPitchForecasts();mpDrawMarket()}}
 }
@@ -545,7 +555,7 @@ renderManualPlan=function(){
  mpFxEnsure()
 };
 const mpLoadBeforeRange=mpLoad;
-mpLoad=async function(){mpFxView.data=null;mpFxView.error='';await mpLoadBeforeRange();mpFxEnsure()};
+mpLoad=async function(force=false){mpFxView.data=null;mpFxView.error='';await mpLoadBeforeRange(force);mpFxEnsure(force)};
 window.addEventListener('resize',()=>{if(document.querySelector('#manualplan.active')){mpAlignMarket();if(typeof requestAnimationFrame==='function')requestAnimationFrame(mpAlignMarket)}});
 '''
 
