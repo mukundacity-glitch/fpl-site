@@ -25,24 +25,35 @@ def _player(engine: Any, player_id: int) -> dict[str, Any]:
     }
 
 
-def _captaincy(engine: Any, selected_plan: dict[str, Any], ids: tuple[int, ...]) -> dict[str, Any]:
+def _captaincy(
+    engine: Any,
+    selected_plan: dict[str, Any],
+    ids: tuple[int, ...],
+    displayed_week: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     moves = selected_plan.get("moves") or []
     first = moves[0] if moves else {}
-    squad_ids = tuple(first.get("squad_ids") or ids)
-    if not engine.legal(squad_ids):
-        squad_ids = ids
     chip = first.get("active_chip") or ""
-    lineup = select_counted_lineup(
-        squad_ids,
-        engine.pos,
-        {i: engine.x[i][0] for i in squad_ids},
-        {i: engine.m[i][0] for i in squad_ids},
-        chip=chip,
-        appear={i: engine.a[i][0] for i in squad_ids},
-        zero={i: engine.z[i][0] for i in squad_ids},
-        sixty={i: engine.s60[i][0] for i in squad_ids},
-    )
-    captain_id, vice_id = int(lineup["captain"]), int(lineup["vice"])
+    if displayed_week:
+        captain_id = int(displayed_week.get("captain_id") or 0)
+        vice_id = int(displayed_week.get("vice_id") or 0)
+    else:
+        squad_ids = tuple(first.get("squad_ids") or ids)
+        if not engine.legal(squad_ids):
+            squad_ids = ids
+        lineup = select_counted_lineup(
+            squad_ids,
+            engine.pos,
+            {i: engine.x[i][0] for i in squad_ids},
+            {i: engine.m[i][0] for i in squad_ids},
+            chip=chip,
+            appear={i: engine.a[i][0] for i in squad_ids},
+            zero={i: engine.z[i][0] for i in squad_ids},
+            sixty={i: engine.s60[i][0] for i in squad_ids},
+        )
+        captain_id, vice_id = int(lineup["captain"]), int(lineup["vice"])
+    if captain_id not in engine.p or vice_id not in engine.p or captain_id == vice_id:
+        raise ValueError("Selected route has invalid captain/vice identifiers.")
     captain, vice = _player(engine, captain_id), _player(engine, vice_id)
     captain.update({
         "xpts": round(float(engine.x[captain_id][0]), 3),
@@ -53,10 +64,10 @@ def _captaincy(engine: Any, selected_plan: dict[str, Any], ids: tuple[int, ...])
         "appearance_probability": round(float(engine.a[vice_id][0]), 4),
     })
     return {
-        "gameweek": int(first.get("gw", engine.gws[0])),
+        "gameweek": int((displayed_week or {}).get("gw", first.get("gw", engine.gws[0]))),
         "captain": captain,
         "vice_captain": vice,
-        "active_chip": chip or None,
+        "active_chip": (displayed_week or {}).get("active_chip") or chip or None,
         "method": "existing counted-XI selection using canonical xPts and supplied appearance inputs",
         "vice_fallback_status": "vice appearance is not independently calibrated as a joint conditional probability",
     }
@@ -165,6 +176,7 @@ def build_solver_recommendations(
     sale_prices: dict[int, int],
     used: Any,
     unknown_sale_ids: list[int] | tuple[int, ...] | set[int] = (),
+    displayed_week: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Return structured Solver advice without introducing a second scoring model."""
     squad = tuple(sorted(int(i) for i in ids))
@@ -184,7 +196,7 @@ def build_solver_recommendations(
         engine, squad, int(bank), int(ft), sale_prices or {}, used,
         {int(i) for i in unknown_sale_ids},
     )
-    captaincy = _captaincy(engine, selected, squad)
+    captaincy = _captaincy(engine, selected, squad, displayed_week=displayed_week)
     chip_events = [
         {"gameweek": int(row["gw"]), "chip": row["active_chip"]}
         for row in selected_moves if row.get("active_chip")
