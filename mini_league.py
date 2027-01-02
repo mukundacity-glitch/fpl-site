@@ -116,7 +116,7 @@ async def standings(mid,kind,lid,page,window):
     raw=block["results"]
     start=number(league.get("start_event")) or membership.get("start_event")
     rows=[]
-    for x in raw[window*WINDOW:(window+1)*WINDOW]:
+    for x in raw:
         if not valid_id(x.get("entry")):
             continue
         rank,last=number(x.get("rank")),number(x.get("last_rank"))
@@ -128,6 +128,19 @@ async def standings(mid,kind,lid,page,window):
     event=next((x for x in boot.get("events",[]) if x.get("id")==gw),{})
     live_ok=False
     stamp=None
+    # A full official page is at most 50. Live picks are extra requests, so
+    # detail is capped, but every official row stays on the page.
+    enrich_cap=20
+    enrich_ids=[]
+    for row in rows:
+        if row["id"]==mid and row["id"] not in enrich_ids:
+            enrich_ids.append(row["id"])
+    for row in rows:
+        if len(enrich_ids)>=enrich_cap:
+            break
+        if row["id"] not in enrich_ids:
+            enrich_ids.append(row["id"])
+    enrich_ids=set(enrich_ids)
     if gw:
         live,fx=await vx._live_inputs(gw)
         stamp=vx.CACHE_META.get(f"event/{gw}/live/")
@@ -137,6 +150,8 @@ async def standings(mid,kind,lid,page,window):
         pmap,tmap=vx.maps(boot)
         sem=asyncio.Semaphore(4)
         async def enrich(row):
+            if row["id"] not in enrich_ids:
+                return row
             async with sem:
                 try:
                     picks,hist=await asyncio.gather(vx.manager_picks(row["id"],gw),vx.manager_history(row["id"]))
@@ -147,7 +162,7 @@ async def standings(mid,kind,lid,page,window):
                     return row
         rows=await asyncio.gather(*(enrich(x) for x in rows))
     # Only a complete league can receive a whole-league provisional ranking.
-    ranked=kind=="classic" and page==1 and window==0 and not block.get("has_next") and len(raw)==len(rows) and bool(rows) and all(type(x.get("live_total")) is int for x in rows)
+    ranked=kind=="classic" and page==1 and not block.get("has_next") and len(raw)==len(rows) and bool(rows) and all(type(x.get("live_total")) is int for x in rows)
     if ranked:
         for x in rows:
             x["live_rank"]=1+sum(y["live_total"]>x["live_total"] for y in rows)
@@ -163,7 +178,7 @@ async def standings(mid,kind,lid,page,window):
     return {"matches":matches,"league":{**membership,"name":league.get("name") or membership["name"],"start_event":start},
             "gw":gw,"page":page,"window":window,"page_count":len(raw),"has_next":bool(block.get("has_next")),
             "rows":rows,"live_rank_complete":ranked,"live_available":live_ok,"live_source_time":stamp,
-            "standings_source_time":vx.CACHE_META.get(key),"final":bool(event.get("finished") and event.get("data_checked"))}
+            "live_detail_cap":enrich_cap,"standings_source_time":vx.CACHE_META.get(key),"final":bool(event.get("finished") and event.get("data_checked"))}
 
 
 def apply(page):
@@ -199,7 +214,7 @@ def apply(page):
         " · current price and ownership. Click any column to sort.": "",
         "Official FPL price-change predictor · scheduled 00:00 UK daily · estimates are not guarantees. Dashboard refreshes every 30 minutes.": "Price forecasts · estimates",
         "Published overall rank, logarithmic scale, best rank at top. Current page only; not historic mini-league rank.": "Overall rank · log scale · displayed managers",
-        "*FT is next-GW opening allowance reconstructed from published history. Data is enriched in batches of 10; unavailable data stays blank.": "*FT = reconstructed next-GW allowance.",
+        "*FT is next-GW opening allowance reconstructed from published history. Data is enriched in batches of 10; unavailable data stays blank.": "*FT = reconstructed next-GW allowance. Official rank and points are shown for every manager on the page.",
     }
     for old,new in notes.items():
         page=page.replace(old,new)
@@ -311,6 +326,30 @@ html[data-theme=light] #rivals .ml-launch-btn{background:#087d46;color:#fff;bord
 .vx-chip-mark[data-chip="WC"]{background:#87511d;border-color:#ffc981}
 .chipGlyph .vx-chip-mark{margin:0}
 
+/* Identity columns stay readable. Official pages scroll sideways instead of
+   clipping the rank or league name under the page edge. */
+#minileague .ml-scroll{overflow-x:auto;max-width:100%;-webkit-overflow-scrolling:touch;border:1px solid var(--line);border-radius:10px}
+#minileague .ml-directory{table-layout:auto}
+#minileague .ml-directory th:first-child,#minileague .ml-directory td:first-child{width:auto;min-width:168px;text-align:left;color:var(--text)!important;background:var(--panel);position:sticky;left:0;z-index:2}
+#minileague .ml-directory thead th:first-child{z-index:3;background:#183b55;color:#f8fafc!important}
+#minileague .ml-directory tbody tr:nth-child(even) td:first-child{background:var(--panel2)}
+#minileague .ml-link{color:var(--text)!important;font-size:15px!important;font-weight:850;line-height:1.35!important;text-decoration:underline;text-underline-offset:2px;background:transparent!important;white-space:normal!important;overflow:visible!important}
+#minileague .ml-standings{min-width:720px}
+#minileague .ml-standings .ml-c-position{position:sticky;left:0;z-index:2;min-width:76px;width:76px;background:var(--panel);color:var(--text)!important;box-shadow:2px 0 0 var(--line);text-align:center;white-space:nowrap!important;font-variant-numeric:tabular-nums;font-size:15px!important}
+#minileague .ml-standings .ml-c-name{position:sticky;left:76px;z-index:2;min-width:180px;background:var(--panel);color:var(--text)!important;box-shadow:2px 0 0 var(--line);text-align:left}
+#minileague .ml-standings thead .ml-c-position,#minileague .ml-standings thead .ml-c-name{z-index:4;background:#183b55;color:#f8fafc!important}
+#minileague .ml-standings tbody tr:nth-child(even) .ml-c-position,#minileague .ml-standings tbody tr:nth-child(even) .ml-c-name{background:var(--panel2)}
+#minileague .ml-standings tr.ml-own .ml-c-position,#minileague .ml-standings tr.ml-own .ml-c-name{background:#143747;color:#f8fafc!important}
+html[data-theme=light] #minileague .ml-link,html[data-theme=light] #minileague .ml-directory td:first-child,html[data-theme=light] #minileague .ml-standings .ml-c-position,html[data-theme=light] #minileague .ml-standings .ml-c-name{color:#0f172a!important}
+html[data-theme=light] #minileague thead th,html[data-theme=light] #minileague .ml-standings thead .ml-c-position,html[data-theme=light] #minileague .ml-standings thead .ml-c-name,html[data-theme=light] #minileague .ml-directory thead th:first-child{background:#0f3a4a!important;color:#f8fafc!important}
+html[data-theme=light] #minileague .ml-standings tr.ml-own .ml-c-position,html[data-theme=light] #minileague .ml-standings tr.ml-own .ml-c-name{background:#d9f5ea!important;color:#064e3b!important}
+#minileague .ml-table.ml-reflow td.ml-c-position,#minileague .ml-table.ml-reflow td.ml-name,#minileague .ml-table.ml-reflow td.ml-c-name{grid-column:1/-1;position:static;left:auto;min-width:0!important;width:auto!important;box-shadow:none;font-size:16px!important;color:var(--text)!important;background:transparent!important;text-align:left!important}
+html[data-theme=light] #minileague .ml-table.ml-reflow td.ml-c-position,html[data-theme=light] #minileague .ml-table.ml-reflow td.ml-c-name{color:#0f172a!important}
+html body #minileague table.ml-directory td .ml-link:not(#teamMatrix *):not(.matrixCell):not(.vortex-fdr):not(.fdrStrip *):not(#pitch .iconBtn){font-size:15px!important;line-height:1.35!important;color:var(--text)!important;-webkit-text-fill-color:var(--text)!important}
+html[data-theme=light] body #minileague table.ml-directory td .ml-link:not(#teamMatrix *):not(.fdrStrip *){color:#0f172a!important;-webkit-text-fill-color:#0f172a!important}
+html body #minileague .ml-standings .ml-c-position:not(#teamMatrix *){font-size:15px!important;color:var(--text)!important;-webkit-text-fill-color:var(--text)!important}
+html[data-theme=light] body #minileague .ml-standings .ml-c-position:not(#teamMatrix *),html[data-theme=light] body #minileague .ml-standings .ml-c-name:not(#teamMatrix *){color:#0f172a!important;-webkit-text-fill-color:#0f172a!important}
+
 '''
 
 JS=r'''
@@ -336,10 +375,9 @@ function mlSelect(id,kind){
 }
 function mlStep(n){
  if(ML.busy||!ML.data)return;
- const d=ML.data;
- if(n<0){if(ML.window>0)ML.window--;else if(ML.page>1){ML.page--;ML.window=4}else return}
- else{if((ML.window+1)*10<d.page_count)ML.window++;else if(d.has_next){ML.page++;ML.window=0}else return}
- ML.data=null;mlLoad()
+ if(n<0){if(ML.page<=1)return;ML.page--}
+ else{if(!ML.data.has_next)return;ML.page++}
+ ML.window=0;ML.data=null;mlLoad()
 }
 function mlJump(v){const n=Number(v);if(ML.busy||!Number.isInteger(n)||n<1||n>1000000)return;ML.page=n;ML.window=0;ML.data=null;mlLoad()}
 async function mlLoad(){
@@ -360,8 +398,11 @@ function mlGroup(v){ML.group=v;mlDraw()}
 function mlChange(n){return '<span class="'+(n>0?'ml-pos':n<0?'ml-neg':'')+'">'+rvDiff(n)+'</span>'}
 function mlCell(label,html,cls=''){return '<td class="'+cls+'" data-label="'+esc(label)+'">'+html+'</td>'}
 function mlDirectoryTable(){
- const q=ML.query.toLowerCase(),items=(ML.dir?.leagues||[]).filter(x=>(ML.group==='all'||ML.group===x.kind||(ML.group==='private'&&x.type==='x'))&&x.name.toLowerCase().includes(q));
- return '<div class="ml-tools"><input aria-label="Search leagues" placeholder="SEARCH LEAGUES" value="'+esc(ML.query)+'" oninput="mlSearch(this.value)"><select aria-label="League type" onchange="mlGroup(this.value)">'+[['all','ALL LEAGUES'],['private','PRIVATE LEAGUES'],['classic','CLASSIC'],['h2h','HEAD-TO-HEAD']].map(([v,n])=>'<option value="'+v+'" '+(ML.group===v?'selected':'')+'>'+n+'</option>').join('')+'</select></div><table class="ml-directory"><thead><tr><th>LEAGUE</th><th>TYPE</th><th>RANK</th><th>SIZE</th></tr></thead><tbody>'+items.map(x=>'<tr><td><button class="ml-link" onclick="mlSelect('+x.id+',\''+x.kind+'\')">'+esc(x.name)+'</button></td><td>'+(x.kind==='h2h'?'H2H':x.type==='x'?'PRIVATE':'CLASSIC')+'</td><td>'+rvNum(x.rank)+' <small>'+mlChange(x.movement)+'</small></td><td>'+rvNum(x.size)+'</td></tr>').join('')+'</tbody></table>'+(items.length?'':'<p class="ml-sub">No matching public league memberships.</p>');
+ const q=ML.query.toLowerCase();
+ const items=(ML.dir?.leagues||[]).filter(x=>(ML.group==='all'||ML.group===x.kind||(ML.group==='private'&&x.type==='x'))&&x.name.toLowerCase().includes(q));
+ const order=x=>x.type==='x'?0:x.kind==='h2h'?1:2;
+ items.sort((a,b)=>order(a)-order(b)||String(a.name).localeCompare(String(b.name)));
+ return '<div class="ml-tools"><input aria-label="Search leagues" placeholder="SEARCH LEAGUES" value="'+esc(ML.query)+'" oninput="mlSearch(this.value)"><select aria-label="League type" onchange="mlGroup(this.value)">'+[['all','ALL LEAGUES'],['private','PRIVATE LEAGUES'],['classic','CLASSIC'],['h2h','HEAD-TO-HEAD']].map(([v,n])=>'<option value="'+v+'" '+(ML.group===v?'selected':'')+'>'+n+'</option>').join('')+'</select></div><div class="ml-scroll"><table class="ml-directory"><thead><tr><th>LEAGUE</th><th>TYPE</th><th>RANK</th><th>SIZE</th></tr></thead><tbody>'+items.map(x=>'<tr><td><button class="ml-link" onclick="mlSelect('+x.id+',\''+x.kind+'\')">'+esc(x.name)+'</button></td><td>'+(x.kind==='h2h'?'H2H':x.type==='x'?'PRIVATE':'PUBLIC')+'</td><td>'+rvNum(x.rank)+' <small>'+mlChange(x.movement)+'</small></td><td>'+rvNum(x.size)+'</td></tr>').join('')+'</tbody></table></div>'+(items.length?'':'<p class="ml-sub">No leagues match that search.</p>');
 }
 function mlManager(r){
  const d=ML.data,g=d?.gw;
@@ -381,15 +422,15 @@ function mlFitTables(){
  const root=$('#minileague');if(!root?.classList.contains('active'))return;
  root.querySelectorAll('.ml-table').forEach(t=>{
    t.classList.remove('ml-reflow');
-   const parent=t.parentElement,style=getComputedStyle(parent),available=parent.clientWidth-parseFloat(style.paddingLeft||0)-parseFloat(style.paddingRight||0);
-   // Auto table sizing respects the intrinsic width of names and numbers.
-   // If every selected column cannot fit, reflow the same data into cards.
-   if(available<1080||t.getBoundingClientRect().width>available+1||t.scrollWidth>available+1)t.classList.add('ml-reflow');
+   const scroller=t.closest('.ml-scroll')||t.parentElement;
+   const available=scroller.clientWidth;
+   // Phones use cards. Every wider width keeps a real table with sticky rank and team.
+   if(available>0&&available<560)t.classList.add('ml-reflow');
  })
 }
 function mlStandings(rows){
  const h2h=ML.league.kind==='h2h',cols=ML_COLS.filter(([k])=>ML.columns.includes(k)&&!(h2h&&k==='rank'));if(h2h)cols.splice(1,0,['record','W / D / L']);
- return '<table class="ml-table ml-standings"><thead><tr><th class="ml-c-position">RANK</th><th class="ml-c-name">TEAM / MANAGER</th>'+cols.map(([k,n])=>'<th class="'+mlColClass(k)+'" title="'+esc(n)+'">'+(k==='total'&&h2h?'H2H PTS':ML_LABELS[k]||n)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr class="'+(String(r.id)===String(ML.owner)?'ml-own':'')+'">'+mlCell('RANK',rvNum(r.rank)+'<br><small>'+mlChange(r.movement)+'</small>','ml-c-position')+mlCell('TEAM / MANAGER',mlManager(r),'ml-name ml-c-name')+cols.map(([k,n])=>mlCell(k==='total'&&h2h?'H2H PTS':n,mlColumn(r,k),mlColClass(k))).join('')+'</tr>').join('')+'</tbody></table>'
+ return '<div class="ml-scroll"><table class="ml-table ml-standings"><thead><tr><th class="ml-c-position">RANK</th><th class="ml-c-name">TEAM / MANAGER</th>'+cols.map(([k,n])=>'<th class="'+mlColClass(k)+'" title="'+esc(n)+'">'+(k==='total'&&h2h?'H2H PTS':ML_LABELS[k]||n)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr class="'+(String(r.id)===String(ML.owner)?'ml-own':'')+'">'+mlCell('RANK',rvNum(r.rank)+'<br><small>'+mlChange(r.movement)+'</small>','ml-c-position')+mlCell('TEAM / MANAGER',mlManager(r),'ml-name ml-c-name')+cols.map(([k,n])=>mlCell(k==='total'&&h2h?'H2H PTS':n,mlColumn(r,k),mlColClass(k))).join('')+'</tr>').join('')+'</tbody></table></div>'
 }
 function mlStats(rows){
  const chips=['bboost','freehit','3xc','wildcard'];
@@ -418,16 +459,19 @@ function mlDraw(){
  const err=ML.error?'<p role="alert" class="ml-sub">'+esc(ML.error)+'</p>':'';
  let body='';
  if(!ML.owner)body='<p>Set your manager ID in Home first.</p>';
- else if(!league)body='<div class="ml-tools"><button class="btn" onclick="mlDirectory()" '+(ML.busy?'disabled':'')+'>REFRESH LEAGUES</button></div><h3>'+esc(ML.dir?.team||'YOUR LEAGUES')+'</h3><p class="ml-sub">'+rvNum(ML.dir?.leagues?.length)+' public memberships · classic and head-to-head</p>'+ (ML.dir?mlDirectoryTable():'');
+ else if(!league){
+  const all=ML.dir?.leagues||[],priv=all.filter(x=>x.type==='x').length,h2h=all.filter(x=>x.kind==='h2h').length;
+  body='<div class="ml-tools"><button class="btn" onclick="mlDirectory()" '+(ML.busy?'disabled':'')+'>REFRESH LEAGUES</button></div><h3>'+esc(ML.dir?.team||'YOUR LEAGUES')+'</h3><p class="ml-sub">'+(ML.dir?rvNum(all.length)+' leagues on your official FPL entry · '+rvNum(priv)+' private · '+rvNum(h2h)+' head-to-head · private leagues first':'')+'</p>'+ (ML.dir?mlDirectoryTable():'');
+ }
  else{
   const official='https://fantasy.premierleague.com/leagues/'+league.id+'/standings/'+(league.kind==='h2h'?'h':'c');
   body='<h3>'+esc(league.name)+'</h3><div class="ml-summary"><div class="ml-kpi">YOUR OFFICIAL RANK<b>'+rvNum(league.rank)+'</b></div><div class="ml-kpi">MEMBERS<b>'+rvNum(league.size)+'</b></div><div class="ml-kpi">GAMEWEEK<b>'+rvNum(d?.gw)+'</b></div></div><div class="ml-tools">'+[['standings','STANDINGS'],['gw','GW STATS'],['season','SEASON STATS'],['history','HISTORY']].map(([v,n])=>'<button class="btn '+(ML.view===v?'ml-active':'')+'" onclick="mlView(\''+v+'\')">'+n+'</button>').join('')+'<a href="'+official+'" target="_blank" rel="noopener noreferrer">OFFICIAL FPL</a></div>'+
    '<div class="ml-tools"><input aria-label="Search displayed managers" placeholder="SEARCH DISPLAYED MANAGERS" value="'+esc(ML.query)+'" oninput="mlSearch(this.value)"><button class="btn" onclick="ML.showCols=!ML.showCols;mlDraw()">COLUMNS</button><button class="btn" '+(ML.busy?'disabled':'')+' onclick="mlLoad()">REFRESH</button></div>'+
    (ML.showCols?'<div class="ml-columns">'+ML_COLS.map(([k,n])=>'<label><input type="checkbox" '+(ML.columns.includes(k)?'checked':'')+' onchange="mlToggleColumn(\''+k+'\')"> '+n+'</label>').join('')+'</div>':'')+
-   '<p class="ml-sub">'+(d?(d.live_available?(d.final?'Final gameweek data':'Provisional live GW points'):'Live feed unavailable; official standings retained')+' · '+(d.live_rank_complete?'Full league live ranks':'Official ranks; live rank only when entire league is loaded'):'')+'</p>'+
+   '<p class="ml-sub">'+(d?(d.rows.length+' managers on this official page'+(d.has_next?' · more pages follow':''))+' · '+(d.live_available?(d.final?'Final gameweek data':'Provisional live GW points'):'Live feed unavailable; official standings retained')+' · '+(d.live_rank_complete?'Full league live ranks':'Official ranks shown for every manager'+(d.live_detail_cap&&d.rows.length>d.live_detail_cap?'; live squad detail for '+d.live_detail_cap+' including you':'')):'')+'</p>'+
    (d?(ML.view==='standings'?mlStandings(rows):ML.view==='history'?mlHistory(rows):mlStats(rows)):'')+
-   '<div class="ml-tools"><button class="btn" '+(ML.busy||(!d||ML.page===1&&ML.window===0)?'disabled':'')+' onclick="mlStep(-1)">PREVIOUS</button><span>PAGE '+ML.page+' · BLOCK '+(ML.window+1)+'</span><button class="btn" '+(ML.busy||(!d||!d.has_next&&(ML.window+1)*10>=d.page_count)?'disabled':'')+' onclick="mlStep(1)">NEXT</button><label>PAGE <input aria-label="Jump to league page" type="number" min="1" max="1000000" value="'+ML.page+'" onchange="mlJump(this.value)" style="width:85px"></label>'+(league.rank?'<button class="btn" onclick="mlJump('+Math.ceil(league.rank/50)+')">MY RANK PAGE</button>':'')+'</div>'+
-   '<p class="ml-sub">*FT is next-GW opening allowance reconstructed from published history. Data is enriched in batches of 10; unavailable data stays blank.</p>';
+   '<div class="ml-tools"><button class="btn" '+(ML.busy||!d||ML.page<=1?'disabled':'')+' onclick="mlStep(-1)">PREVIOUS</button><span>PAGE '+ML.page+' · '+rvNum(d?.rows?.length)+' MANAGERS</span><button class="btn" '+(ML.busy||!d?.has_next?'disabled':'')+' onclick="mlStep(1)">NEXT</button><label>PAGE <input aria-label="Jump to league page" type="number" min="1" max="1000000" value="'+ML.page+'" onchange="mlJump(this.value)" style="width:85px"></label>'+(league.rank?'<button class="btn" onclick="mlJump('+Math.ceil(league.rank/50)+')">MY RANK PAGE</button>':'')+'</div>'+
+   '<p class="ml-sub">*FT is next-GW opening allowance reconstructed from published history. Official rank and points are shown for every manager on the page. Live squad detail is limited so one slow feed cannot hide the table.</p>';
  }
  root.innerHTML='<div class="ml-panel"><div class="ml-heading"><h2>MINI LEAGUE INTELLIGENCE</h2><button class="btn" onclick="mlBack()">'+(league?'ALL LEAGUES':'RIVAL TRACKER')+'</button></div>'+err+(ML.busy?'<p class="ml-sub" role="status">Loading official FPL data…</p>':'')+body+'</div>';
  mlFitTables();

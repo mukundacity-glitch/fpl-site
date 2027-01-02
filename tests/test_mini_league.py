@@ -39,7 +39,26 @@ class MiniLeagueTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 asyncio.run(standings(1,"classic",7,1,0))
 
-    def test_route_auth_and_html(self):
+    def test_standings_returns_every_official_row(self):
+        entry={"id":1,"name":"Mine","player_first_name":"A","player_last_name":"B",
+               "leagues":{"classic":[{"id":7,"name":"Mini","entry_rank":3,"entry_last_rank":5,"rank_count":25,"league_type":"x","start_event":1}],"h2h":[]}}
+        results=[{"entry":i,"rank":i,"last_rank":i,"entry_name":f"Team {i}","player_name":"Manager","total":100-i,"event_total":2} for i in range(1,26)]
+        payload={"league":{"id":7,"name":"Mini","start_event":1},"standings":{"has_next":False,"results":results}}
+        with patch("mini_league.vx.manager_entry",new=AsyncMock(return_value=entry)), \
+             patch("mini_league.vx.bootstrap",new=AsyncMock(return_value={"events":[]})), \
+             patch("mini_league.vx.fpl_get",new=AsyncMock(return_value=payload)):
+            # Window 3 used to hide every row outside 21-30. The official page must stay whole.
+            out=asyncio.run(standings(1,"classic",7,1,3))
+        self.assertEqual(len(out["rows"]),25)
+        self.assertEqual([r["id"] for r in out["rows"][:2]],[1,2])
+        self.assertEqual(out["rows"][-1]["team"],"Team 25")
+        self.assertFalse(out["has_next"])
+        self.assertEqual(out["live_detail_cap"],20)
+
+    def test_directory_markup_keeps_identity_column(self):
+        page=web_html()
+        for x in ("ml-scroll","private leagues first","min-width:76px","Official rank and points are shown for every manager"):
+            self.assertIn(x,page)
         page=web_html()
         for x in ('id="minileague"','MINI LEAGUE','function mlStandings','function mlHistory','ml-launch-btn'):
             self.assertIn(x,page)

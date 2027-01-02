@@ -1,3 +1,11 @@
+# Mini League table — full page and readable rank column
+
+- Target: `mukundacity-glitch/fpl-site` only. Work from `audit/page-title-contract`. Do not touch `main`, MY-FPL-DATA, billing, or historical data.
+- Confirmed defects: standings kept only 10 of each official page, so the rest of a mini-league looked unloaded. The rank and league-name column was squeezed (6% / 46px) and league names inherited a 12px button size, so the first column was hard to read, especially in light mode.
+- Repair: every official row on the page is returned. Private leagues are listed first. Rank and league name stay sticky, 15px, and high contrast (`#f8fafc` on dark, `#0f172a` on white). Widths under 560px use cards where rank and team each take a full row. Live squad detail stays capped at 20 managers so a slow feed cannot hide the table. Official rank and points are shown for everyone. No forecast formula, FDR scale, or storage key changed.
+- Not in this change: Planner/Optimize unification, new simulations, or MY-FPL-DATA edits. Those need a separate validated math release. This page can only list leagues the public FPL entry returns.
+- Next step: review before any production promotion.
+
 # Page-title contract — audit repair in progress
 
 - Target: `mukundacity-glitch/fpl-site` only. Feature branch from `vercel-python-preview` at `91083ee9f7aebcdbc3d23a9a1701e67ed1ba2d2a`. Do not touch `main`, MY-FPL-DATA, billing, protection, or historical data.
@@ -62,37 +70,13 @@ Commit, push, open the PR, and watch CI until all checks pass.
 
 ## Auto log
 <!-- AUTO -->
-Updated: 2027-01-02 16:15 UTC on `audit/page-title-contract`
+Updated: 2027-01-02 16:27 UTC on `fix/mini-league-full-table`
 
 Files in this commit:
-- VORTEX_DESIGN.md
-- docs/audit/2027-01-02/fixtures-dark-1440.png
-- docs/audit/2027-01-02/fixtures-dark-375.png
-- docs/audit/2027-01-02/fixtures-light-1440.png
-- docs/audit/2027-01-02/fixtures-light-375.png
-- docs/audit/2027-01-02/home-dark-1024.png
-- docs/audit/2027-01-02/home-dark-1440.png
-- docs/audit/2027-01-02/home-dark-1920.png
-- docs/audit/2027-01-02/home-dark-320.png
-- docs/audit/2027-01-02/home-dark-375.png
-- docs/audit/2027-01-02/home-dark-768.png
-- docs/audit/2027-01-02/home-light-1024.png
-- docs/audit/2027-01-02/home-light-1440.png
-- docs/audit/2027-01-02/home-light-1920.png
-- docs/audit/2027-01-02/home-light-320.png
-- docs/audit/2027-01-02/home-light-375.png
-- docs/audit/2027-01-02/home-light-768.png
-- docs/audit/2027-01-02/metrics.json
-- docs/audit/2027-01-02/minileague-dark-1440.png
-- docs/audit/2027-01-02/minileague-dark-375.png
-- docs/audit/2027-01-02/minileague-light-1440.png
-- docs/audit/2027-01-02/minileague-light-375.png
-- tests/test_vortex_web.py
-- ui_upgrade/design-system.css
-- ui_upgrade/enhancements.js
-- ui_upgrade/player-insights.js
-- vortex_web.py
+- mini_league.py
+- tests/test_mini_league.py
 
 Previous commits:
+- 44c5b91 Restore the Mini League heading as the shared page-title contract.
 - 91083ee Complete Phase 7 solver recommendations
 <!-- /AUTO -->
