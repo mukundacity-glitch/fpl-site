@@ -90,6 +90,7 @@ class HybridAndRivalTests(unittest.TestCase):
 
     def test_leading_and_chasing_change_rival_weights(self):
         self.assertEqual(normalize_posture("Leading"), "protective")
+        self.assertEqual(normalize_posture("safe"), "protective")
         self.assertEqual(normalize_posture("Chasing"), "aggressive")
         pool_by_id = {p["id"]: dict(p, selected_by_percent=20 if p["id"] < 8 else 4) for p in self.players}
         rival = {"id": 9, "name": "Leader", "squad": list(self.ids), "ft": 1, "bank": 0,

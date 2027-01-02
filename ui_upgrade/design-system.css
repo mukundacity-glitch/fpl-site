@@ -2234,3 +2234,44 @@ html body header.top .vxBrandTagline:not(#teamMatrix) {
   }
 }
 
+/* Planner / Optimize / market: same readable surface in both themes.
+   Does not recolor FDR cells or change scores. */
+#planner .tp90Posture {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0 4px;
+}
+#planner .tp90Posture .btn {
+  min-height: 40px;
+  flex: 1 1 96px;
+}
+#planner .tp90Market,
+#planner .tp90Control,
+#planner .tp90Paths,
+#rivals .rv-panel,
+#manualplan .mp-main,
+#manualplan .mp-market {
+  min-width: 0;
+  max-width: 100%;
+}
+html[data-theme="light"] #planner .tp90,
+html[data-theme="light"] #planner .tp90Market,
+html[data-theme="light"] #planner .tp90Control,
+html[data-theme="light"] #planner .tp90Paths,
+html[data-theme="light"] #rivals .rv-panel,
+html[data-theme="light"] #manualplan .mp-main {
+  color: #0f172a;
+}
+html[data-theme="light"] #planner .tp90Market small,
+html[data-theme="light"] #planner .tiny,
+html[data-theme="light"] #rivals .rv-panel .tiny {
+  color: #334155;
+}
+html[data-theme="light"] #planner .tp90Posture .btn.ml-active {
+  background: #067647 !important;
+  color: #ffffff !important;
+  border-color: #065f34 !important;
+}
+
+

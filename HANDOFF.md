@@ -1,3 +1,12 @@
+# Planner postures and transfer check — same math, clearer controls
+
+- Target: `mukundacity-glitch/fpl-site` only. Branch `fix/mini-league-full-table`. Do not edit MY-FPL-DATA, `main`, billing, or Vercel settings.
+- SAFE / BALANCED / AGGRESSIVE on Optimize call the existing search postures (`protective`, `balanced`, `aggressive`). `safe` is an alias of `protective`. No weights, xPts, FDR, or solver equations changed. Copy states they do not guarantee rank.
+- Transfer activity now marks popular names already in the squad and says a transfer count is not a buy signal. Official counts only.
+- Light mode text on Planner, Rival Tracker and Plan uses `#0f172a` / `#334155`. Stylesheet cache key is `design-system.css?v=12`.
+- Stitch and Cursor plugins were not available. No Lighthouse score is claimed. Production promotion is a GitHub merge of this branch into `vercel-python-preview`, not a billing or Vercel dashboard change.
+- Next step: run the unit suite, push, and merge the GitHub pull request if the suite passes.
+
 # Mini League table — full page and readable rank column
 
 - Target: `mukundacity-glitch/fpl-site` only. Work from `audit/page-title-contract`. Do not touch `main`, MY-FPL-DATA, billing, or historical data.
@@ -70,13 +79,18 @@ Commit, push, open the PR, and watch CI until all checks pass.
 
 ## Auto log
 <!-- AUTO -->
-Updated: 2027-01-02 16:27 UTC on `fix/mini-league-full-table`
+Updated: 2027-01-02 16:34 UTC on `fix/mini-league-full-table`
 
 Files in this commit:
-- mini_league.py
-- tests/test_mini_league.py
+- FPL_VORTEX_9_1_0.py
+- decision_hybrid.py
+- tests/test_owner_decision_requirements.py
+- tests/test_vortex_web.py
+- ui_upgrade/design-system.css
+- vortex_web.py
 
 Previous commits:
+- 5fad593 Show every official mini-league row and keep the rank column readable.
 - 44c5b91 Restore the Mini League heading as the shared page-title contract.
 - 91083ee Complete Phase 7 solver recommendations
 <!-- /AUTO -->
