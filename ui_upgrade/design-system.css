@@ -2273,5 +2273,66 @@ html[data-theme="light"] #planner .tp90Posture .btn.ml-active {
   color: #ffffff !important;
   border-color: #065f34 !important;
 }
+#planner .tp90Three {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid #21445b;
+  border-radius: 12px;
+  background: #081725;
+  min-width: 0;
+}
+#planner .tp90Three h3 { margin: 0 0 4px; font-size: 16px; }
+#planner .tp90ThreeGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+#planner .tp90Gw {
+  min-width: 0;
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px solid #21445b;
+  background: #071421;
+}
+#planner .tp90Gw p { margin: 6px 0 4px; overflow-wrap: anywhere; }
+#planner .tp90Act {
+  display: inline-block;
+  margin-left: 6px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .04em;
+  color: #67f4c0;
+}
+#planner .tp90Market ol {
+  margin: 4px 0 8px;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 6px;
+}
+#planner .tp90Market li {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #071421;
+  border: 1px solid #17394e;
+  overflow-wrap: anywhere;
+}
+#planner .tp90Market li small { display: block; margin-top: 3px; color: #a7bacb; }
+#planner .tp90Flag { color: #fecaca; font-weight: 800; }
+@media (max-width: 720px) {
+  #planner .tp90ThreeGrid { grid-template-columns: 1fr; }
+}
+html[data-theme="light"] #planner .tp90Three,
+html[data-theme="light"] #planner .tp90Gw,
+html[data-theme="light"] #planner .tp90Market li {
+  background: #ffffff;
+  border-color: #d5e0ea;
+  color: #0f172a;
+}
+html[data-theme="light"] #planner .tp90Act { color: #067647; }
+html[data-theme="light"] #planner .tp90Market li small { color: #334155; }
+html[data-theme="light"] #planner .tp90Flag { color: #9f1239; }
+
 
 
