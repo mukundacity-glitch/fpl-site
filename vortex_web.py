@@ -1455,7 +1455,7 @@ def app(environ, start_response):
         if _hit is not None:
             _c_raw, _c_gz, _c_type, _c_cc = _hit
             return _send_precompressed(environ, start_response, 200, _c_raw, _c_gz, _c_type, cache_control=_c_cc)
-    if _cache_ttl is not None and not _is_refresh:
+    if _cache_key is None and _cache_ttl is not None and method in ("GET", "HEAD") and not _is_refresh:
         _cache_key = (path, query)
         _hit = _api_cache_get(_cache_key)
         if _hit is not None:

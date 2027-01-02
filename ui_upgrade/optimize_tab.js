@@ -745,6 +745,126 @@
     }
   }
 
+  function buildLegalStarterDraft(players) {
+    const quotas = { 1: 2, 2: 5, 3: 5, 4: 3 };
+    const clubMax = 3;
+    const budgetMax = 1000;
+    const chosen = [];
+    const chosenIds = new Set();
+    const clubCounts = {};
+    const byPos = { 1: [], 2: [], 3: [], 4: [] };
+
+    const rankScore = (p) => {
+      const avail = p.status === 'a' ? 1000 : (p.status === 'd' ? 100 : 0);
+      const own = Number(p.selected_by_percent ?? p.ownership ?? 0) || 0;
+      const pts = Number(p.total_points || 0) || 0;
+      const ep = Number(p.ep_next || 0) || 0;
+      return avail + own * 2.5 + pts * 0.25 + ep * 3.0;
+    };
+
+    for (const p of (players || [])) {
+      const pos = Number(p.element_type || (p.position === 'GK' ? 1 : p.position === 'DEF' ? 2 : p.position === 'MID' ? 3 : 4));
+      const cost = Number(p.price_tenths || p.now_cost || 0);
+      if (byPos[pos] && Number.isInteger(+p.id) && +p.id > 0 && cost > 0) {
+        byPos[pos].push({ ...p, _pos: pos, _cost: cost, _tid: Number(p.team_id || p.team || 0), _score: rankScore(p) });
+      }
+    }
+    const minCostByPos = {};
+    for (const pos of [1, 2, 3, 4]) {
+      byPos[pos].sort((a, b) => b._score - a._score);
+      const cheapest = [...byPos[pos]].sort((a, b) => a._cost - b._cost);
+      minCostByPos[pos] = cheapest;
+    }
+
+    const remReserve = (remQuotas) => {
+      let res = 0;
+      for (const pos of [1, 2, 3, 4]) {
+        const need = remQuotas[pos] || 0;
+        const pool = minCostByPos[pos] || [];
+        for (let i = 0, took = 0; i < pool.length && took < need; i++) {
+          if (!chosenIds.has(pool[i].id)) {
+            res += pool[i]._cost;
+            took++;
+          }
+        }
+      }
+      return res;
+    };
+
+    const rem = { ...quotas };
+    let spent = 0;
+    for (const pos of [1, 4, 3, 2]) {
+      while (rem[pos] > 0) {
+        rem[pos]--;
+        const reserve = remReserve(rem);
+        let picked = byPos[pos].find(c => !chosenIds.has(c.id) && (clubCounts[c._tid] || 0) < clubMax && spent + c._cost + reserve <= budgetMax);
+        if (!picked) {
+          picked = minCostByPos[pos].find(c => !chosenIds.has(c.id) && (clubCounts[c._tid] || 0) < clubMax && spent + c._cost <= budgetMax);
+        }
+        if (!picked) {
+          picked = minCostByPos[pos].find(c => !chosenIds.has(c.id) && (clubCounts[c._tid] || 0) < clubMax);
+        }
+        if (!picked) break;
+        chosen.push(picked);
+        chosenIds.add(picked.id);
+        clubCounts[picked._tid] = (clubCounts[picked._tid] || 0) + 1;
+        spent += picked._cost;
+      }
+    }
+    if (chosen.length !== 15) return { ids: [], names: [], players: [], bank: 0 };
+    return {
+      ids: chosen.map(p => +p.id),
+      names: chosen.map(p => p.name),
+      players: chosen,
+      bank: Math.max(0, budgetMax - spent),
+    };
+  }
+
+  function applyLocalCatalogStarterSquad(ids, catalogPlayers) {
+    const byId = new Map((catalogPlayers || []).map(p => [+p.id, p]));
+    const picked = ids.map(id => byId.get(+id)).filter(Boolean);
+    if (picked.length !== 15) return false;
+    const norm = picked.map(p => ({
+      ...p,
+      id: +p.id,
+      team_id: +(p.team_id || 0),
+      team_short: p.team_short || p.team || '',
+      price_tenths: +(p.price_tenths || p.now_cost || 45),
+      position: p.position || ({ 1: 'GK', 2: 'DEF', 3: 'MID', 4: 'FWD' }[+p.element_type] || 'MID'),
+    }));
+    const gks = norm.filter(p => p.position === 'GK');
+    const defs = norm.filter(p => p.position === 'DEF');
+    const mids = norm.filter(p => p.position === 'MID');
+    const fwds = norm.filter(p => p.position === 'FWD');
+    const starters = [
+      ...gks.slice(0, 1),
+      ...defs.slice(0, 4),
+      ...mids.slice(0, 4),
+      ...fwds.slice(0, 2),
+    ];
+    if (starters.length !== 11) return false;
+    const stIds = new Set(starters.map(p => p.id));
+    const bench = [
+      ...gks.filter(p => !stIds.has(p.id)),
+      ...norm.filter(p => p.position !== 'GK' && !stIds.has(p.id)),
+    ].slice(0, 4);
+    if (bench.length !== 4) return false;
+    const sortedCap = [...starters].sort((a, b) => (+b.selected_by_percent || 0) - (+a.selected_by_percent || 0));
+    const cap = sortedCap[0]?.id || starters[0].id;
+    const vice = sortedCap.find(p => p.id !== cap)?.id || starters[1].id;
+    const totalCost = norm.reduce((s, p) => s + (+p.price_tenths || 0), 0);
+    state.squad = norm;
+    state.lineup = { starters, bench, captain_id: cap, vice_id: vice };
+    state.captainId = cap;
+    state.viceId = vice;
+    state.manualStarterIds = starters.map(p => p.id);
+    state.manualBenchIds = bench.map(p => p.id);
+    state.bank = Math.max(0, 1000 - totalCost);
+    state.source = state.source || 'draft';
+    if (!state.gw && state.catalog?.gw) state.gw = state.catalog.gw;
+    return true;
+  }
+
   async function optEnsureSquadAndStart() {
     if (state._optAutoBooting || state.tpRun || state.tpWorkspaceLoading) return;
     state._optAutoBooting = true;
@@ -769,10 +889,25 @@
           }
           if (state.catalog?.default_draft?.length) {
             state.draft = [...state.catalog.default_draft];
+          } else if (Array.isArray(state.catalog?.players) && state.catalog.players.length >= 15) {
+            const starter = buildLegalStarterDraft(state.catalog.players);
+            if (starter.ids.length === 15) {
+              state.draftIds = starter.ids;
+              state.draft = starter.names;
+              try {
+                if (typeof localStorage !== 'undefined') {
+                  localStorage.setItem('vortex_v4_draft_ids', JSON.stringify(state.draftIds));
+                  localStorage.setItem('vortex_v4_draft', JSON.stringify(state.draft));
+                }
+              } catch (_) {}
+            }
           }
         }
         if ((state.draftIds?.length || state.draft?.length) && typeof loadDraft === 'function') {
           await loadDraft().catch(() => {});
+        }
+        if ((state.squad || []).length !== 15 && state.draftIds?.length === 15 && Array.isArray(state.catalog?.players)) {
+          applyLocalCatalogStarterSquad(state.draftIds, state.catalog.players);
         }
       }
       if ((state.squad || []).length === 15) {
@@ -780,7 +915,11 @@
         state.tp90Entered = true;
         state.tpError = '';
         state._optEmptyResolved = false;
-        await tpLoad(true);
+        if (typeof window.vxPreviewCheckOptimize === 'function') {
+          await window.vxPreviewCheckOptimize();
+        } else {
+          await tpLoad(true);
+        }
       } else {
         state._optEmptyResolved = true;
         state.tpError = 'UNABLE TO RESOLVE A 15-PLAYER SQUAD YET. TAP RETRY.';
@@ -810,7 +949,15 @@
       if (!state._optAutoBooting) await optEnsureSquadAndStart();
       return;
     }
-    if (typeof origTpLoad === 'function') return await origTpLoad(baselineOnly);
+    const sentIds = (state.squad || []).map(p => +p.id).sort((a, b) => a - b).join(',');
+    if (typeof origTpLoad === 'function') {
+      const res = await origTpLoad(baselineOnly);
+      const nowIds = (state.squad || []).map(p => +p.id).sort((a, b) => a - b).join(',');
+      if (sentIds !== nowIds) {
+        state.teamPlanner = null;
+      }
+      return res;
+    }
   };
 
   window.tpOptimizationPanel = function () {
@@ -903,16 +1050,18 @@
   // Match Home tab card layout, graphics, and canonical VORTEX FDR chips while preserving compact Optimize pitch dimensions
   window.tpCard = function (p, benchIndex = -1) {
     const t = state.teamPlanner;
-    const eff = tpEffective();
+    const eff = t && typeof tpEffective === 'function' ? tpEffective() : null;
     const wi = t?.wi || 0;
     const w = (p.weeks || [])[wi] || {};
-    const arm = +p.id === +eff?.captain_id ? 'C' : (+p.id === +eff?.vice_id ? 'V' : '');
+    const fallbackCap = typeof capId === 'function' ? capId() : state.captainId;
+    const fallbackVice = typeof viceId === 'function' ? viceId() : state.viceId;
+    const arm = +p.id === +(eff ? eff.captain_id : fallbackCap) ? 'C' : (+p.id === +(eff ? eff.vice_id : fallbackVice) ? 'V' : '');
     if (t?.replaceOutId === p.id) {
       const inner = `<button type="button" class="mp-person mp-vacant" onclick="tpCancelReplace()"><small>${benchIndex >= 0 ? (benchIndex === 0 ? 'GK' : 'B' + benchIndex) : optEsc(p.position)}</small><strong>+</strong><span>REPLACE ${optEsc(p.name || '')}</span><small>CANCEL</small></button>`;
       return benchIndex >= 0 ? `<div class="mp-pitchslot">${inner}</div>` : inner;
     }
     const xp = mpNum(w.xpts);
-    const xpText = xp === null ? '0.0' : xp.toFixed(1);
+    const xpText = xp === null ? (t ? '0.0' : '—') : xp.toFixed(1);
     const risk = p.xmins != null && +p.xmins < 65 ? ' is-risk' : '';
     const outCls = (p.status && p.status !== 'a') ? ' is-out' : '';
     const fs = w.fixtures || [];
@@ -1812,7 +1961,8 @@
 
     let crowdAudio = null;
     function startSync() {
-      if (!crowdAudio) { crowdAudio = new Audio('/assets/solver-crowd.ogg'); crowdAudio.loop = true; crowdAudio.volume = 0.08; } crowdAudio.muted = muted; crowdAudio.play().catch(() => {});
+      if (!crowdAudio && typeof Audio !== 'undefined') { crowdAudio = new Audio('/assets/solver-crowd.ogg'); crowdAudio.loop = true; crowdAudio.volume = 0.08; }
+      if (crowdAudio) { crowdAudio.muted = muted; if (typeof crowdAudio.play === 'function') crowdAudio.play().catch(() => {}); }
       clearTimeout(stopTimer);
       clearInterval(timer);
       const token = ++runToken;

@@ -97,5 +97,51 @@ class ForecastContinuity(unittest.TestCase):
         self.assertIn("/premium-readability.css?v=4",html)
         self.assertGreater(html.index("/premium-readability.css?v=4"),html.index("/design-system.css"))
         self.assertIn("VORTEX preview: official workspace",html)
+    def test_baseline_planner_cache_key_isolates_distinct_squads(self):
+        import io, json
+        web.clear_api_cache()
+        def make_req(ids):
+            raw=json.dumps({"ids":ids,"bank":10,"free_transfers":1,"horizon":10,"baseline_only":True}).encode()
+            return {"REQUEST_METHOD":"POST","PATH_INFO":"/api/planner-paths","QUERY_STRING":"",
+                    "CONTENT_TYPE":"application/json","CONTENT_LENGTH":str(len(raw)),
+                    "HTTP_HOST":"127.0.0.1:3000","HTTP_ORIGIN":"http://127.0.0.1:3000",
+                    "wsgi.url_scheme":"http","wsgi.input":io.BytesIO(raw)}
+        class FakeHandler:
+            def __init__(self,body):
+                self._body=body
+                self.code=200
+                self.content_type="application/json; charset=utf-8"
+                self.wfile=io.BytesIO()
+            def do_POST(self):
+                req=json.loads(self._body.decode())
+                self.wfile.write(json.dumps({"echo_ids":req["ids"]}).encode())
+        captured=[]
+        def fake_new(cls):
+            return FakeHandler(b"")
+        with patch.dict(os.environ,{"VERCEL":"1"}),patch.object(web,"_Request") as req_cls:
+            def spawn(_cls):
+                inst=FakeHandler(b"")
+                captured.append(inst)
+                return inst
+            # Wire wfile/rfile attributes set by web.app
+            class Proxy:
+                def __new__(cls):
+                    obj=object.__new__(Proxy)
+                    return obj
+                def do_POST(self):
+                    data=json.loads(self.rfile.read().decode())
+                    self.code=200
+                    self.content_type="application/json; charset=utf-8"
+                    self.wfile.write(json.dumps({"echo_ids":data["ids"]}).encode())
+            with patch.object(web,"_Request",Proxy):
+                hs=[]
+                r1=b"".join(web.app(make_req([1,2,3]),lambda s,h:hs.append(s)))
+                r2=b"".join(web.app(make_req([4,5,6]),lambda s,h:hs.append(s)))
+                r3=b"".join(web.app(make_req([1,2,3]),lambda s,h:hs.append(s)))
+                self.assertEqual(json.loads(r1)["echo_ids"],[1,2,3])
+                self.assertEqual(json.loads(r2)["echo_ids"],[4,5,6])
+                self.assertEqual(json.loads(r3)["echo_ids"],[1,2,3])
+                self.assertNotIn(("/api/planner-paths",""),web._api_cache)
+        web.clear_api_cache()
 
 if __name__=="__main__":unittest.main()

@@ -222,18 +222,46 @@ window.vxPreviewRenderOptimize=function(root,host){
   if(!root?.classList.contains('active')||!rosterReady()||verifiedPlanner())return false;
   // The existing planner becomes available only after its verified baseline.
   // Never expose a heuristic replacement for canonical forecasts.
-  const gw=currentPlanningGW(),L=currentLineup(), star=(L.starters||[]), bench=(L.bench||[]);
-  const ft=Number(plannerWallet().ft),bank=Number(state.bank);
-  const table=(label,players)=>'<section class="card"><h3>'+label+'</h3><table style="width:100%;border-spacing:0"><thead><tr><th style="text-align:left">Player</th><th>Price</th><th>xPts</th></tr></thead><tbody>'+players.map(p=>{
+  if(!optFlight&&!recoveryFlight&&!syncFlight&&!state.tpRun&&!state.tpWorkspaceLoading&&!managerSyncPending){
+    setTimeout(()=>{if(document.querySelector('#planner.active')&&!verifiedPlanner())void recoveryTick();},0);
+  }
+  const gw=currentPlanningGW()||Number(state.gw)||1,L=currentLineup(),star=(L.starters||[]),bench=(L.bench||[]);
+  const ftRaw=Number(plannerWallet().ft),ft=Number.isInteger(ftRaw)&&ftRaw>=0&&ftRaw<=5?ftRaw:1,bank=Number(state.bank);
+  let ws=null,wk=null;
+  try{ws=officialWorkspace(6);wk=ws?.paths?.[0]?.weeks?.[0]||null;}catch(_e){}
+  if(!wk){
+    const cId=typeof capId==='function'?capId():state.captainId,vId=typeof viceId==='function'?viceId():state.viceId;
+    wk={gw,wi:0,all_players:state.squad||[],starters:star,bench,captain_id:cId,vice_id:vId,bank,ft_before:ft,ft_after:Math.min(5,ft+1)};
+  }
+  const pitchView=state.tpOpt?.pitchView==='list'?'list':'pitch';
+  const gwCount=Math.max(1,Math.min(6,39-gw));
+  const gwStrip=Array.from({length:gwCount},(_,i)=>'<button type="button" role="tab" aria-selected="'+(i===0)+'" class="tp-gw-pill '+(i===0?'active':'')+'" disabled><span class="tp-gw-lbl">GW '+(gw+i)+'</span><span class="tp-gw-xpts">—</span></button>').join('');
+  const leftTop='<div class="tp-left-topbox"><div class="tp-gw-topbar is-bb-no-chips"><div class="tp-gw-navwrap">'
+    +'<button type="button" class="tp-gw-arrow" disabled aria-label="Previous Gameweek">‹</button>'
+    +'<div class="tp-gw-strip" role="tablist" aria-label="Gameweek Preview">'+gwStrip+'</div>'
+    +'<button type="button" class="tp-gw-arrow" disabled aria-label="Next Gameweek">›</button>'
+    +'</div></div><div class="tp-metrics-bar"><div class="tp-kpis">'
+    +'<div class="tp-kpi"><span>GW PTS</span><b>—</b></div><div class="tp-kpi-div" aria-hidden="true"></div>'
+    +'<div class="tp-kpi"><span>TOTAL</span><b>—</b></div><div class="tp-kpi-div" aria-hidden="true"></div>'
+    +'<div class="tp-kpi"><span>ITB</span><b>'+(Number.isFinite(bank)?money(bank):'—')+'</b></div><div class="tp-kpi-div" aria-hidden="true"></div>'
+    +'<div class="tp-kpi"><span>FT</span><b>'+ft+'</b></div>'
+    +'</div><div class="tp-left-tools"><div class="tp-seg tp-view-seg">'
+    +'<button type="button" class="'+(pitchView==='pitch'?'active':'')+'" onclick="state.tpOpt=state.tpOpt||{};state.tpOpt.pitchView=\'pitch\';renderPlanner()">PITCH</button>'
+    +'<button type="button" class="'+(pitchView==='list'?'active':'')+'" onclick="state.tpOpt=state.tpOpt||{};state.tpOpt.pitchView=\'list\';renderPlanner()">LIST</button>'
+    +'</div></div></div></div>';
+  const fallbackTable=(label,players)=>'<section class="card"><h3>'+label+'</h3><table style="width:100%;border-spacing:0"><thead><tr><th style="text-align:left">Player</th><th>Price</th><th>xPts</th></tr></thead><tbody>'+players.map(p=>{
     const price=Number(p.price_tenths);return '<tr><td style="padding:5px 0"><b>'+esc(p.name)+'</b><small style="display:block">'+esc(p.team_short||p.team||'')+' · '+esc(p.position||'')+(+p.id===+capId()?' · C':+p.id===+viceId()?' · VC':'')+'</small></td><td style="text-align:center">'+(Number.isFinite(price)?money(price):'—')+'</td><td style="text-align:center">—</td></tr>';
   }).join('')+'</tbody></table></section>';
-  const tab=state.tpTab||'planner',busy=!!(optFlight||state.tpWorkspaceLoading||state.tpRun);
+  const leftBody=(pitchView==='list'&&typeof tpListView==='function')?tpListView(wk):
+    (typeof tpPitch==='function')?tpPitch(wk):(fallbackTable('Starting XI',star)+fallbackTable('Bench',bench));
+  const tab=state.tpTab||'planner',busy=!!(optFlight||recoveryFlight||state.tpWorkspaceLoading||state.tpRun);
   const tabs=[['planner','PLANNER'],['projections','PROJECTIONS'],['solver','SOLVER'],['edit','EDIT']];
   const right=tab==='edit'?'Your official squad, bank and saved free transfers are shared with Home. Sync again or edit the lineup on Home.':
-    tab==='solver'?'The solver requires a fully verified canonical forecast. No new route, transfer, captain or chip recommendation can be calculated from the incomplete edition.':
-    tab==='projections'?'Player xPts and expected minutes are unavailable until the verified forecast matches the official roster.':
-    'Your current squad and manual Plan are ready. The forecast engine has not produced a new recommendation.';
-  host.innerHTML='<div class="tpShell tp90 tp-pro-shell"><div class="tp-state-banner" role="status"><span>'+esc(pendingText)+'</span></div><div class="tp-pro-grid"><section class="tp-left-pane"><div class="tp-left-topbox"><div class="tp-metrics-bar"><div class="tp-kpis"><div class="tp-kpi"><span>GW</span><b>'+esc(gw||'—')+'</b></div><div class="tp-kpi"><span>GW PTS</span><b>—</b></div><div class="tp-kpi"><span>ITB</span><b>'+(Number.isFinite(bank)?money(bank):'—')+'</b></div><div class="tp-kpi"><span>FT</span><b>'+(Number.isInteger(ft)?ft:'—')+'</b></div></div></div></div>'+table('Starting XI',star)+table('Bench',bench)+'</section><section class="tp-right-pane"><div class="tp-right-topbar"><nav class="tp-main-tabs" role="tablist" aria-label="Optimize panels">'+tabs.map(([k,l])=>'<button type="button" role="tab" aria-selected="'+(tab===k)+'" class="'+(tab===k?'active':'')+'" onclick="state.tpTab=\''+k+'\';renderPlanner()">'+l+'</button>').join('')+'</nav></div><div class="tp-right-body"><div class="tp-card"><h3>Forecast data status</h3><p>'+esc(right)+'</p><p role="status">'+esc(busy?'Checking verified forecast…':state.tpError?shortError(state.tpError):'Forecast validation pending.')+'</p><div class="row"><button class="btn primary" onclick="vxPreviewCheckOptimize()" '+(busy?'disabled':'')+'>Check forecasts</button><button class="btn" onclick="vxPreviewSyncOfficial()" '+(syncFlight?'disabled':'')+'>Sync official squad</button><button class="btn" onclick="showTab(\'manualplan\')">Open Plan</button><button class="btn" onclick="showTab(\'pitch\')">Edit on Home</button></div></div></div></section></div></div>';
+    tab==='solver'?'The solver requires a verified canonical forecast for the active gameweek before optimizing multi-GW transfer paths.':
+    tab==='projections'?'Player xPts and expected minutes appear automatically as soon as the verified forecast matches your squad.':
+    'Your 15-player squad is ready on the pitch. Loading canonical 10-GW projections and transfer advisor.';
+  const prov=state.source==='manager'&&state.managerId?('synced #'+state.managerId):'starter draft';
+  host.innerHTML='<div class="tpShell tp90 tp-pro-shell"><div class="tp-pro-grid"><section class="tp-left-pane">'+leftTop+'<div class="tp-pitch-stage">'+leftBody+'</div></section><section class="tp-right-pane"><div class="tp-right-topbar"><nav class="tp-main-tabs" role="tablist" aria-label="Optimize panels">'+tabs.map(([k,l])=>'<button type="button" role="tab" aria-selected="'+(tab===k)+'" class="'+(tab===k?'active':'')+'" onclick="state.tpTab=\''+k+'\';renderPlanner()">'+l+'</button>').join('')+'</nav></div><div class="tp-right-decision-bar"><div class="tp-rdb-items"><span class="tp-rdb-item"><span>GW</span><b>'+esc(gw||'—')+'</b></span><span class="tp-rdb-item"><span>FT</span><b>'+ft+'</b></span><span class="tp-rdb-item"><span>Bank</span><b>'+(Number.isFinite(bank)?money(bank):'—')+'</b></span></div><span class="tp-rdb-prov">'+esc(prov)+'</span></div><div class="tp-right-body"><div class="tp-card"><h3>'+(busy?'Loading 10-GW Forecasts…':'Optimize Workspace Ready')+'</h3><p>'+esc(right)+'</p><p role="status">'+esc(busy?'Verifying canonical forecasts for GW'+gw+'…':state.tpError?shortError(state.tpError):pendingText)+'</p><div class="row"><button type="button" class="btn primary" onclick="vxPreviewCheckOptimize()" '+(busy?'disabled':'')+'>'+(busy?'Loading…':'Check forecasts')+'</button><button type="button" class="btn" onclick="vxPreviewSyncOfficial()" '+(syncFlight?'disabled':'')+'>Sync official squad</button><button type="button" class="btn" onclick="showTab(\'manualplan\')">Open Plan</button><button type="button" class="btn" onclick="showTab(\'pitch\')">Edit on Home</button></div></div></div></section></div></div>';
   return true;
 };
 /* Official fixtures are independent from forecast publication. Never label an
@@ -446,12 +474,20 @@ async function recoveryTick(){
     else await enrichOfficialRoster(mid,managerSyncSeq);
   })();
   recoveryFlight=task;
-  try{await task;}catch(e){}finally{if(recoveryFlight===task)recoveryFlight=null;}
+  try{await task;}catch(e){}finally{
+    if(recoveryFlight===task){
+      recoveryFlight=null;
+      if(document.querySelector('#planner.active')&&rosterReady()&&!verifiedPlanner()&&!optFlight&&!state.tpRun&&!state.tpWorkspaceLoading&&!managerSyncPending){
+        const curKey=[scope,String(state.managerId||''),currentPlanningGW(),state.squad.map(p=>+p.id).sort((a,b)=>a-b).join(','),statusMemo?.edition||''].join('|');
+        if(!attempts.has(curKey))setTimeout(()=>{if(document.querySelector('#planner.active')&&rosterReady()&&!verifiedPlanner())void recoveryTick();},50);
+      }
+    }
+  }
 }
 setTimeout(()=>void recoveryTick(),1500);
 setInterval(()=>void recoveryTick(),120000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')void recoveryTick();});
-document.addEventListener('click',e=>{if(e.target instanceof Element&&e.target.closest('[data-tab]'))setTimeout(()=>void recoveryTick(),250);},true);
+document.addEventListener('click',e=>{if(e.target instanceof Element&&e.target.closest('[data-tab],[data-vx-tab]'))setTimeout(()=>void recoveryTick(),250);},true);
 
 window.vxPreviewOfficialWorkspace=officialWorkspace;
 window.vxPreviewForecastsReady=forecastsReady;
