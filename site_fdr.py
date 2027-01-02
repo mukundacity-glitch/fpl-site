@@ -7,6 +7,7 @@ import os
 import re
 import time
 from threading import Lock
+from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -17,6 +18,8 @@ MAX_AGE = timedelta(hours=12)
 CANONICAL_MAX_AGE = timedelta(hours=8)
 SOURCE = "VORTEX canonical FDR"
 FEED_URL = "https://raw.githubusercontent.com/mukundacity-glitch/fpl-site/main/data/fdr/forecasts.json"
+_GITHUB_TOKEN_ENV_VARS = ("GITHUB_DATA_TOKEN", "FPL_DATA_READ_TOKEN", "GITHUB_TOKEN")
+_ALLOWED_GITHUB_HOSTS = frozenset({"api.github.com", "raw.githubusercontent.com"})
 
 class FDRUnavailable(RuntimeError):
     """A fixture cannot be scored without the fresh canonical model."""
@@ -26,9 +29,30 @@ _last_feed = None
 _retry_at = 0.0
 
 
+def _github_auth_headers(url):
+    parsed = urlsplit(str(url))
+    if parsed.scheme == "https" and parsed.hostname in _ALLOWED_GITHUB_HOSTS:
+        for env_name in _GITHUB_TOKEN_ENV_VARS:
+            token = (os.environ.get(env_name) or "").strip()
+            if token:
+                return {"Authorization": f"Bearer {token}"}
+    return {}
+
+
 def _download_feed(url=FEED_URL):
-    request = Request(url, headers={"Accept": "application/vnd.github.raw+json", "User-Agent": "VORTEX-FDR-site", "Cache-Control": "no-cache"})
+    headers = {
+        "Accept": "application/vnd.github.raw+json",
+        "User-Agent": "VORTEX-FDR-site",
+        "Cache-Control": "no-cache",
+    }
+    headers.update(_github_auth_headers(url))
+    request = Request(url, headers=headers)
     with urlopen(request, timeout=8) as response:
+        final_url = response.geturl() if hasattr(response, "geturl") else url
+        if isinstance(final_url, str) and final_url and final_url != url:
+            final_parsed = urlsplit(final_url)
+            if final_parsed.scheme != "https" or final_parsed.hostname not in _ALLOWED_GITHUB_HOSTS:
+                raise ValueError("Unexpected response redirect")
         data = response.read(2_000_001)
     if len(data) > 2_000_000:
         raise ValueError("Forecast feed exceeds size limit")

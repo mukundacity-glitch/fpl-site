@@ -21,6 +21,7 @@ import re
 from tempfile import TemporaryDirectory
 import threading
 import time
+from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
 REPOSITORY = 'mukundacity-glitch/MY-FPL-DATA'
@@ -176,9 +177,27 @@ def _decompressed(raw, limit):
     return decoded
 
 
+_GITHUB_TOKEN_ENV_VARS = ('GITHUB_DATA_TOKEN', 'FPL_DATA_READ_TOKEN', 'GITHUB_TOKEN')
+_ALLOWED_GITHUB_HOSTS = frozenset({'api.github.com', 'raw.githubusercontent.com'})
+
+
+def _github_auth_headers(url):
+    parsed = urlsplit(str(url))
+    if parsed.scheme == 'https' and parsed.hostname in _ALLOWED_GITHUB_HOSTS:
+        for env_name in _GITHUB_TOKEN_ENV_VARS:
+            token = (os.environ.get(env_name) or '').strip()
+            if token:
+                return {'Authorization': f'Bearer {token}'}
+    return {}
+
+
 def _get(url, limit):
-    request = Request(url, headers={'User-Agent': 'Vortex-FPL-Data-candidate',
-                                    'Accept': 'application/vnd.github+json' if url.startswith('https://api.github.com/') else 'application/octet-stream'})
+    headers = {
+        'User-Agent': 'Vortex-FPL-Data-candidate',
+        'Accept': 'application/vnd.github+json' if url.startswith('https://api.github.com/') else 'application/octet-stream',
+    }
+    headers.update(_github_auth_headers(url))
+    request = Request(url, headers=headers)
     last_error = None
     for attempt in range(3):
         try:
