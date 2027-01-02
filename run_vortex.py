@@ -21,9 +21,10 @@ from wsgiref.simple_server import WSGIRequestHandler, WSGIServer, make_server
 # ephemeral in-memory secret used solely for loopback middleware authorization.
 _LOCAL_PREVIEW_AUTH = None
 _ON_RENDER = os.environ.get("RENDER","").lower() == "true" or os.environ.get("VORTEX_HOST") == "render"
-if _ON_RENDER and len(os.environ.get("VORTEX_PREVIEW_PASSWORD", "")) < 24:
+_PUBLIC_MODE_BOOT = os.environ.get("VORTEX_PUBLIC_MODE", "").strip().lower() in ("1", "true", "yes")
+if _ON_RENDER and not _PUBLIC_MODE_BOOT and len(os.environ.get("VORTEX_PREVIEW_PASSWORD", "")) < 24:
     raise RuntimeError("Configure the existing VORTEX_PREVIEW_PASSWORD in Render before serving the site.")
-if len(os.environ.get("VORTEX_PREVIEW_PASSWORD", "")) < 24:
+if not _PUBLIC_MODE_BOOT and len(os.environ.get("VORTEX_PREVIEW_PASSWORD", "")) < 24:
     _ephemeral = secrets.token_urlsafe(32)
     os.environ["VORTEX_PREVIEW_PASSWORD"] = _ephemeral
     _LOCAL_PREVIEW_AUTH = "Basic " + b64encode(f"vortex:{_ephemeral}".encode()).decode()
@@ -365,26 +366,53 @@ def wrapped_app(environ, start_response):
     query = environ.get("QUERY_STRING", "")
     # Explicitly protect wrapper-owned routes and the cached HTML before
     # running a network fetch or reading the shared root cache.
-    if _LOCAL_PREVIEW_AUTH is None:
+    public_mode = vortex_web.is_public_mode()
+    if _LOCAL_PREVIEW_AUTH is None and not public_mode:
         password = os.environ.get("VORTEX_PREVIEW_PASSWORD", "")
         expected = "Basic " + b64encode(("vortex:" + password).encode()).decode()
         supplied = environ.get("HTTP_AUTHORIZATION", "")
         if len(password) < 24 or not hmac.compare_digest(supplied.encode(), expected.encode()):
             return vortex_web.app(environ, start_response)
 
+    allowed_rate, retry_after = vortex_web.check_rate_limit(environ, path, method)
+    if not allowed_rate:
+        return vortex_web._error(
+            environ,
+            start_response,
+            429,
+            "Too many requests. Please slow down and retry shortly.",
+            [("Retry-After", str(retry_after))],
+        )
+
     if path == "/api/refresh" and method in ("GET", "HEAD", "POST"):
+        if public_mode:
+            if not vortex_web._is_same_origin_post(environ):
+                return vortex_web._error(environ, start_response, 403, "Cross-origin request rejected.")
+            ok_refresh, cooldown_left = vortex_web.claim_refresh_slot()
+            if not ok_refresh:
+                return vortex_web._error(
+                    environ,
+                    start_response,
+                    429,
+                    "Refresh cooldown active. Please retry shortly.",
+                    [("Retry-After", str(cooldown_left))],
+                )
         return _handle_live_refresh(environ, start_response)
 
     if path == "/api/home-fixtures" and method in ("GET", "HEAD"):
         params = parse_qs(query, keep_blank_values=True)
         if params.get("refresh") == ["1"]:
-            import FPL_VORTEX_9_1_0 as vortex
-            vortex.CACHE.pop("bootstrap-static/", None)
-            vortex.CACHE.pop("fixtures/", None)
-            vortex.CACHE_META.pop("bootstrap-static/", None)
-            vortex.CACHE_META.pop("fixtures/", None)
-            vortex._FPL_RETRY_AFTER.pop("bootstrap-static/", None)
-            vortex._FPL_RETRY_AFTER.pop("fixtures/", None)
+            allow_bust = True
+            if public_mode:
+                allow_bust, _ = vortex_web.claim_refresh_slot()
+            if allow_bust:
+                import FPL_VORTEX_9_1_0 as vortex
+                vortex.CACHE.pop("bootstrap-static/", None)
+                vortex.CACHE.pop("fixtures/", None)
+                vortex.CACHE_META.pop("bootstrap-static/", None)
+                vortex.CACHE_META.pop("fixtures/", None)
+                vortex._FPL_RETRY_AFTER.pop("bootstrap-static/", None)
+                vortex._FPL_RETRY_AFTER.pop("fixtures/", None)
 
     if method in ("GET", "HEAD"):
         if path in _STATIC_FILES:

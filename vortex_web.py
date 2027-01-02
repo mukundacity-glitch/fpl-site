@@ -268,6 +268,85 @@ def bust_live_caches(clear_history=True, min_age=0.0):
             _history_cached_at = 0.0
 
 
+def is_public_mode():
+    return os.environ.get("VORTEX_PUBLIC_MODE", "").strip().lower() in ("1", "true", "yes")
+
+
+_RATE_LOCK = threading.Lock()
+_RATE_BUCKETS = {}
+_RATE_MAX_CLIENTS = 4096
+_RATE_LIMITS = {
+    "compute": (15, 60.0),
+    "refresh": (4, 60.0),
+    "api": (120, 60.0),
+}
+_REFRESH_COOLDOWN_SEC = 20.0
+_last_global_refresh = 0.0
+
+
+def _client_ip(environ):
+    if os.environ.get("VERCEL") == "1":
+        for hdr in ("HTTP_X_VERCEL_FORWARDED_FOR", "HTTP_X_REAL_IP"):
+            val = (environ.get(hdr) or "").split(",")[0].strip()
+            if val:
+                return val[:64]
+    xff = (environ.get("HTTP_X_FORWARDED_FOR") or "").strip()
+    if xff:
+        parts = [p.strip() for p in xff.split(",") if p.strip()]
+        if parts:
+            if os.environ.get("K_SERVICE") or os.environ.get("RENDER") or os.environ.get("VORTEX_TRUST_PROXY") == "1":
+                return parts[-1][:64]
+            return parts[0][:64]
+    return (environ.get("REMOTE_ADDR") or "unknown").strip()[:64] or "unknown"
+
+
+def check_rate_limit(environ, path, method):
+    rate_on = is_public_mode() or os.environ.get("VORTEX_RATE_LIMIT", "").strip().lower() in ("1", "true", "yes")
+    if not rate_on or not path.startswith("/api/") or path == "/api/preview-health":
+        return True, 0
+    if path == "/api/refresh":
+        kind = "refresh"
+    elif method == "POST" and (path in _POST or path == "/api/planner-jobs"):
+        kind = "compute"
+    else:
+        kind = "api"
+    limit, window = _RATE_LIMITS[kind]
+    ip = _client_ip(environ)
+    key = (kind, ip)
+    now = time.monotonic()
+    with _RATE_LOCK:
+        cutoff = now - window
+        hits = [t for t in _RATE_BUCKETS.get(key, ()) if t > cutoff]
+        if len(hits) >= limit:
+            retry_after = max(1, math.ceil(window - (now - hits[0])))
+            _RATE_BUCKETS[key] = hits
+            return False, retry_after
+        if key not in _RATE_BUCKETS and len(_RATE_BUCKETS) >= _RATE_MAX_CLIENTS:
+            for k in list(_RATE_BUCKETS):
+                _, w = _RATE_LIMITS[k[0]]
+                kept = [t for t in _RATE_BUCKETS[k] if t > now - w]
+                if kept:
+                    _RATE_BUCKETS[k] = kept
+                else:
+                    del _RATE_BUCKETS[k]
+            if len(_RATE_BUCKETS) >= _RATE_MAX_CLIENTS:
+                _RATE_BUCKETS.pop(next(iter(_RATE_BUCKETS)), None)
+        hits.append(now)
+        _RATE_BUCKETS[key] = hits
+        return True, 0
+
+
+def claim_refresh_slot():
+    global _last_global_refresh
+    now = time.monotonic()
+    with _RATE_LOCK:
+        remaining = _REFRESH_COOLDOWN_SEC - (now - _last_global_refresh)
+        if _last_global_refresh > 0.0 and remaining > 0.0:
+            return False, max(1, math.ceil(remaining))
+        _last_global_refresh = now
+        return True, 0
+
+
 _CLIENT_FIXTURE_KEYS = frozenset({
     "gw", "opp", "opp_short", "home", "fdr", "xg",
     "cs_pct", "cs_probability", "clean_sheet_probability", "win_probability",
@@ -1152,7 +1231,8 @@ def app(environ, start_response):
     vercel_hosted = (os.environ.get("VERCEL") == "1"
                      and os.environ.get("VERCEL_ENV") in ("preview", "production")
                      and os.environ.get("VERCEL_PROJECT_ID") in vercel_projects)
-    if not vercel_hosted:
+    public_mode = is_public_mode()
+    if not vercel_hosted and not public_mode:
         password = os.environ.get("VORTEX_PREVIEW_PASSWORD", "")
         if len(password) < 24:
             return err(503, "Preview access is not configured.")
@@ -1170,6 +1250,9 @@ def app(environ, start_response):
         return err(405, "Method not allowed.", [("Allow", "GET, HEAD, POST")])
     if method in ("GET", "HEAD") and path == "/api/preview-health":
         return _response(environ, start_response, 200, b'{"ok":true,"service":"vortex-web","kind":"liveness"}')
+    allowed_rate, retry_after = check_rate_limit(environ, path, method)
+    if not allowed_rate:
+        return err(429, "Too many requests. Please slow down and retry shortly.", [("Retry-After", str(retry_after))])
     if method in ("GET", "HEAD") and path == "/api/preview-forecast-status":
         return _response(environ, start_response, 200, json.dumps(vortex_continuity._preview_forecast_status(), separators=(",", ":")).encode())
     if method in ("GET", "HEAD") and path == "/api/validation-gate":
@@ -1180,8 +1263,12 @@ def app(environ, start_response):
     if path == "/api/player-stats-job" or path.startswith("/api/live-rank/") or (is_planner_job and not local_jobs):
         return err(503, "This endpoint requires a persistent worker or is disabled in hosted mode.")
     if path == "/api/refresh" and method in ("GET", "HEAD", "POST"):
-        if method == "POST" and not _is_same_origin_post(environ):
+        if (method == "POST" or public_mode) and not _is_same_origin_post(environ):
             return err(403, "Cross-origin request rejected.")
+        if public_mode:
+            ok_refresh, cooldown_left = claim_refresh_slot()
+            if not ok_refresh:
+                return err(429, "Refresh cooldown active. Please retry shortly.", [("Retry-After", str(cooldown_left))])
         try:
             bust_live_caches(clear_history=True)
             async def _refresh_feeds():
@@ -1351,6 +1438,10 @@ def app(environ, start_response):
             _cache_ttl = 60.0
     _qs = parse_qs(query, keep_blank_values=True) if query else {}
     _is_refresh = _qs.get("refresh") == ["1"]
+    if _is_refresh and public_mode and path.startswith("/api/"):
+        _allow_refresh, _ = claim_refresh_slot()
+        if not _allow_refresh:
+            _is_refresh = False
     if _is_refresh and path.startswith("/api/") and path != "/api/home-fixtures":
         bust_live_caches(clear_history=(path == "/api/home-history"), min_age=3.0)
     _cache_key = None
@@ -1373,7 +1464,7 @@ def app(environ, start_response):
     if path == "/api/home-fixtures" and method in ("GET", "HEAD"):
         try:
             qs = parse_qs(query, keep_blank_values=True)
-            if qs.get("refresh") == ["1"]:
+            if _is_refresh:
                 for ck in ("bootstrap-static/", "fixtures/"):
                     vortex.CACHE.pop(ck, None)
                     vortex.CACHE_META.pop(ck, None)
