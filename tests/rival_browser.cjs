@@ -1263,6 +1263,60 @@ const {execFileSync}=require('node:child_process');
     }),'All eleven players fit in the pitch at '+width);
   }
   console.log('Production stylesheet: compact navigation and distinct pitch safety/share overlays passed.');
+  await page.setViewportSize({width:1440,height:900});
+  await page.evaluate(()=>{
+    const positions=['GK','DEF','DEF','DEF','DEF','DEF','MID','MID','MID','MID','MID','FWD','FWD','FWD','GK'];
+    state.squad=positions.map((position,i)=>({id:i+1,name:'Opt '+(i+1),position,team:'Test',verdict:'START',element_type:position==='GK'?1:position==='DEF'?2:position==='MID'?3:4,team_id:(i%6)+1,team_short:'TST',price_tenths:50,selling_price_tenths:50,xmins:80,status:'a',chance:100,news:'',weeks:[{gw:20,xpts:4,fixtures:[]}] }));
+    state.bank=10;
+    state.entry={summary_overall_rank:18000,summary_overall_points:400};
+    state.managerId='123';
+    state.tp90Entered=false;
+    state.tpRun=null;
+    state.teamPlanner=null;
+    state.chipPlan=null;
+  });
+  await page.evaluate(()=>showTab('planner'));
+  assert.equal(await page.locator('#planner h2').first().textContent(),'Optimize the next ten.');
+  assert(await page.locator('#planner').getByText('Not a rank model.',{exact:false}).isVisible());
+  const week=(transfers)=>({gw:20,score_net:40,hits:0,ft_before:1,ft_after:2,bank:10,transfers,all_players:[],starters:[],bench:[],captain_id:5,vice_id:6});
+  await page.evaluate(()=>{
+    const positions=['GK','DEF','DEF','DEF','DEF','DEF','MID','MID','MID','MID','MID','FWD','FWD','FWD','GK'];
+    const players=positions.map((position,i)=>({id:i+1,name:'Opt '+(i+1),position,element_type:position==='GK'?1:position==='DEF'?2:position==='MID'?3:4,team_id:(i%6)+1,team_short:'TST',price_tenths:50,selling_price_tenths:50,xmins:80,has_temporary_code:true,weeks:[{gw:20,xpts:4,fixtures:[{opp_short:'BOU',home:true}]}]}));
+    const starters=players.slice(0,11),bench=players.slice(11);
+    const blank={gw:20,score_net:40,hits:0,ft_before:1,ft_after:2,bank:10,transfers:[],all_players:players,starters,bench,captain_id:5,vice_id:6};
+    const moved={...blank,gw:21,transfers:[{out:'Opt 2',in:'New 21',out_id:2,in_id:21}]};
+    const board=[
+      {gw:20,action:'ROLL',transfers:[],free_transfers_before:1,hits:0,hit_cost:0,score_net:40,delta_vs_hold:0},
+      {gw:21,action:'TRANSFER',transfers:moved.transfers,free_transfers_before:2,hits:0,hit_cost:0,score_net:46,delta_vs_hold:6},
+      {gw:22,action:'ROLL',transfers:[],free_transfers_before:2,hits:0,hit_cost:0,score_net:20,delta_vs_hold:0}
+    ];
+    const path={id:'suggested',label:'Suggested',total_transfers:1,hits:0,delta_baseline:6,weeks:[blank,{...moved},{...blank,gw:22}],three_gameweeks:board};
+    state.tp90Entered=true;
+    if(typeof MP!=='undefined')MP.draft={gw:20,steps:{},ft:1,bank:10};
+    state.teamPlanner={draftKey:tpDraftKey(),selected:'suggested',wi:0,manual:{},undo:[],redo:[],visible:8,replaceOutId:0,data:{gw:20,recommended_path_id:'suggested',paths:[path],candidates:[],model:{source:{status:'test',fdr_source:'test',advanced_count:1,forecast_at:'2027-01-02T12:00:00Z'},method:'existing search',limits:'bounded'}}};
+    renderPlanner();
+  });
+  assert(await page.locator('#planner').getByText('Next three gameweeks',{exact:true}).isVisible());
+  assert(await page.locator('#planner').getByText('Not a rank forecast',{exact:false}).isVisible());
+  assert(await page.locator('#planner').getByText(/published places outside 5,000/).isVisible());
+  assert(await page.locator('#planner').getByText('Top 5K, Top 10K and winning a mini-league are not separate optimizers',{exact:false}).isVisible());
+  await page.getByRole('button',{name:'Use this route in Plan',exact:true}).click();
+  assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem(planStorageKey())).steps['21'].actions),[{out:2,in:21}]);
+  assert.equal(await page.evaluate(()=>planRoutePrevious().moves[0].moves[0].out_id),2);
+  for(const width of [375,1440]){
+    await page.setViewportSize({width,height:900});
+    await page.evaluate(()=>renderPlanner());
+    assert(await page.locator('#planner').evaluate(e=>e.scrollWidth<=e.clientWidth+2),'Optimize overflow at '+width);
+    const title=await page.locator('#planner .tp90Head h2').evaluate(e=>parseFloat(getComputedStyle(e).fontSize));
+    assert(title>=22,'Optimize title too small at '+width+' '+title);
+  }
+  for(const id of ['press','prices','injuries','solver','chips','settings']){
+    await page.evaluate(id=>showTab(id),id);
+    const size=await page.locator('#'+id+' .sectionHead h2').evaluate(e=>parseFloat(getComputedStyle(e).fontSize));
+    assert(size>=22,id+' heading '+size);
+    assert(await page.locator('#'+id).evaluate(e=>e.scrollWidth<=e.clientWidth+2),id+' overflow');
+  }
+  console.log('Optimize shared route, 5,000 rank gap and More page headings passed.');
   console.log('Compact Reset layout and actual published squad restoration passed.');
   console.log('Chip history navigation, points and read-only squad checks passed.');
   console.log('Gameweek navigation and official fixtures passed.');

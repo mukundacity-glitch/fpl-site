@@ -2334,5 +2334,31 @@ html[data-theme="light"] #planner .tp90Act { color: #067647; }
 html[data-theme="light"] #planner .tp90Market li small { color: #334155; }
 html[data-theme="light"] #planner .tp90Flag { color: #9f1239; }
 
+#planner .tp90Share{margin:10px 0;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--panel);min-width:0}
+#planner .tp90Share h3{margin:0 0 6px}
+#planner .tp90Share .btn{min-height:40px}
+html[data-theme="light"] #planner .tp90Share{color:#0f172a;background:#f8fafc}
+html body #ownership > .sectionHead > h2,
+html body #press .sectionHead > h2,
+html body #prices .sectionHead > h2,
+html body #injuries .sectionHead > h2,
+html body #solver .sectionHead > h2,
+html body #chips .sectionHead > h2,
+html body #settings .sectionHead > h2,
+html body #insights .sectionHead > h2 {
+  font-family: var(--vx-page-title-font) !important;
+  font-size: clamp(22px, 2.6vw, 32px) !important;
+  font-weight: var(--vx-page-title-weight) !important;
+  line-height: var(--vx-page-title-lh) !important;
+  letter-spacing: 0 !important;
+  color: var(--vx-page-title-color) !important;
+  -webkit-text-fill-color: var(--vx-page-title-color) !important;
+  text-align: left !important;
+  margin: 0 !important;
+}
+@media (max-width: 420px) {
+  #planner .tp90Head h2 { font-size: clamp(22px, 7vw, 28px) !important; }
+}
+
 
 
