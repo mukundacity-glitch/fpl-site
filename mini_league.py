@@ -328,7 +328,7 @@ html[data-theme=light] #rivals .ml-launch-btn{background:#087d46;color:#fff;bord
 
 /* Identity columns stay readable. Official pages scroll sideways instead of
    clipping the rank or league name under the page edge. */
-#minileague .ml-scroll{overflow-x:auto;max-width:100%;-webkit-overflow-scrolling:touch;border:1px solid var(--line);border-radius:10px}
+#minileague .ml-scroll{overflow-x:auto;max-width:100%;min-width:0;contain:inline-size;-webkit-overflow-scrolling:touch;border:1px solid var(--line);border-radius:10px}
 #minileague .ml-directory{table-layout:auto}
 #minileague .ml-directory th:first-child,#minileague .ml-directory td:first-child{width:auto;min-width:168px;text-align:left;color:var(--text)!important;background:var(--panel);position:sticky;left:0;z-index:2}
 #minileague .ml-directory thead th:first-child{z-index:3;background:#183b55;color:#f8fafc!important}
