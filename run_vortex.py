@@ -626,6 +626,7 @@ def _background_prewarm():
     if os.environ.get("VORTEX_DISABLE_PREWARM") == "1":
         return
     try:
+        import FPL_VORTEX_9_1_0 as vortex
         boot = asyncio.run(vortex.bootstrap())
         fx = asyncio.run(vortex.fixtures())
         try:
