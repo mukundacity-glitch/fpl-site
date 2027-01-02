@@ -8,6 +8,7 @@
   const ladderPending = new Set();
   let subMode = 'post';
   let isPointerHoveringChart = false;
+  let pendingHoverRender = false;
 
   const fmtInt = (n) => (Number.isFinite(Number(n)) ? Math.round(Number(n)).toLocaleString('en-US') : '—');
   const fmtSignedPts = (n) => {
@@ -152,15 +153,24 @@
       Number(state.homeHit?.cost ?? state.homeHit ?? gwHist?.event_transfers_cost ?? 0) || 0
     );
 
+    const useLiveScores = !state.liveGw || Number(state.liveGw) === Number(gw);
     const anyLive =
       Object.values(liveMap).some((x) => {
         const s = x?.stats || {};
         return (+s.minutes || 0) > 0 || (+s.total_points || 0) !== 0;
       }) ||
-      Object.values(state.liveFixtures || {}).some((f) => f.started || f.finished || f.finished_provisional);
+      Object.values(state.liveFixtures || {}).some((f) => f.started || f.finished || f.finished_provisional) ||
+      (useLiveScores &&
+        Object.values(state.liveScores || {}).some((s) => (+s?.minutes || 0) > 0 || (+s?.points || 0) !== 0));
 
     const playerPts = (p) => {
       if (!p) return 0;
+      if (useLiveScores && state.liveScores?.[p.id] != null) {
+        const sc = state.liveScores[p.id];
+        if (sc && sc.points != null && Number.isFinite(Number(sc.points))) {
+          return Number(sc.points);
+        }
+      }
       const st = liveMap[p.id]?.stats;
       if (!st) return 0;
       const actualBonus = +st.bonus || 0;
@@ -400,6 +410,10 @@
       if (dot && last) {
         dot.setAttribute('cx', last.x);
         dot.setAttribute('cy', last.y);
+      }
+      if (pendingHoverRender) {
+        pendingHoverRender = false;
+        scheduleRender();
       }
     };
 
@@ -930,7 +944,10 @@
         : [];
     const curEv = bootEvents.find((e) => Number(e.id) === gw);
     const mostCapId = Number(curEv?.most_captained || 0);
-    if (mostCapId && state?.liveMap?.[mostCapId]?.stats) {
+    const useLiveScoresCap = !state?.liveGw || Number(state.liveGw) === gw;
+    if (mostCapId && useLiveScoresCap && state?.liveScores?.[mostCapId]?.points != null) {
+      mostCapPts = Number(state.liveScores[mostCapId].points) * 2;
+    } else if (mostCapId && state?.liveMap?.[mostCapId]?.stats) {
       const st = state.liveMap[mostCapId].stats;
       const actualBonus = +st.bonus || 0;
       const pb = actualBonus > 0 ? 0 : +(state.pBonus?.[mostCapId] || 0);
@@ -1042,9 +1059,14 @@
       moveModel.valid ? `${moveModel.loLabel}:${moveModel.hiLabel}:${moveModel.curRank}` : 'wait',
     ]);
 
-    if (mount._vxKey === nextKey || (isPointerHoveringChart && mount.querySelector('#vxTestBbCard'))) {
+    if (mount._vxKey === nextKey) {
       return;
     }
+    if (isPointerHoveringChart && mount.querySelector('#vxTestBbCard')) {
+      pendingHoverRender = true;
+      return;
+    }
+    pendingHoverRender = false;
     mount._vxKey = nextKey;
 
     mount.innerHTML = `<section id="vxTestBbCard" class="is-${tone}" aria-label="Live gameweek rank tracker">
@@ -1173,6 +1195,9 @@
     scheduleRender();
   }
   window.addEventListener('vx:safety-updated', () => {
-    try { renderTestBbCard(); } catch (_) {}
+    try { renderTestBb(); } catch (_) {}
+  });
+  window.addEventListener('vortex:live-updated', () => {
+    try { renderTestBb(); } catch (_) {}
   });
 })();

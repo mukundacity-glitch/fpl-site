@@ -1094,7 +1094,7 @@ def _validate_payload(data):
 
 
 async def home_fixture_feed(gameweek=None):
-    boot, games = await asyncio.gather(vortex.bootstrap(), vortex.fixtures())
+    boot, games = await asyncio.gather(vortex.bootstrap(), vortex.fixtures(ttl=12))
     current_week = vortex.current_or_next_gw(boot)
     if gameweek is None:
         gameweek = current_week
@@ -1874,7 +1874,8 @@ def app(environ, start_response):
                 data["free_transfers_reason"] = ft_meta.get("reason")
             response_body = json.dumps(data, ensure_ascii=False).encode()
         if request.code == 200 and _cache_key is not None and (method in ("GET", "HEAD") or (method == "POST" and path == "/api/planner-paths")):
-            return _cached_ok(response_body, request.content_type)
+            cc = "no-store" if path == "/api/gw-stats" else "private, max-age=30"
+            return _cached_ok(response_body, request.content_type, cache_control=cc)
         return _response(environ, start_response, request.code, response_body, request.content_type)
     except Exception:
         return err(500, "Hosted request failed.")

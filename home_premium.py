@@ -384,18 +384,19 @@ function vxDashRetry(){vxDashHistory.delete(String(state.managerId||'')+':'+vxDa
 function vxDashFixtureKey(){return vxDashWeek??(state.squad.length&&state.gw?Number(state.gw):'current')}
 function vxDashLoadMatches(force=false){
  const key=vxDashFixtureKey(),hit=vxDashFixtureCache.get(key);
+ const ttlFor=entry=>(entry?.data?.fixtures?.some(f=>f.started&&!f.finished)||(state.liveStarted&&(key==='current'||Number(key)===Number(state.gw))))?12000:45000;
  if(!force&&typeof key==='number'){
   const cur=vxDashFixtureCache.get('current');
-  if(cur&&!cur.error&&cur.data?.gameweek===key&&Date.now()-cur.at<45000){
+  if(cur&&!cur.error&&cur.data?.gameweek===key&&Date.now()-cur.at<ttlFor(cur)){
    vxDashFixtureCache.set(key,cur);vxDashDrawMatches();return;
   }
  }
- if(vxDashFixturePending.has(key)||(!force&&hit&&Date.now()-hit.at<45000))return;
+ if(vxDashFixturePending.has(key)||(!force&&hit&&Date.now()-hit.at<ttlFor(hit)))return;
  vxDashFixturePending.add(key);vxDashDrawMatches();
  const nextKnown=[...vxDashFixtureCache.values()].some(entry=>entry.data?.next_gameweek===key&&Date.now()-entry.at<120000);
  if(nextKnown)vxLoadHomeMarket(key,force);
  const suffix=key==='current'?(force?'?refresh=1':''):('?gw='+key+(force?'&refresh=1':''));
- api('/api/home-fixtures'+suffix,{timeout:18000,retries:1,cache:force?'reload':'default'}).then(d=>{
+ api('/api/home-fixtures'+suffix,{timeout:18000,retries:1,cache:force?'reload':'no-store'}).then(d=>{
    if(d.source!=='Official FPL'||!Number.isInteger(d.gameweek)||(key!=='current'&&key!==d.gameweek)||
       !Array.isArray(d.fixtures)||!Array.isArray(d.teams)||d.fixtures.some(f=>f.event!==d.gameweek))throw Error('Invalid fixtures');
    const entry={data:d,at:Date.now(),error:false};
@@ -817,27 +818,39 @@ function vxRenderInsightCards(players,teams,events){
 async function vxFetchInsights(force){
  if(HOME.busy||(!force&&!document.querySelector('#fixtureinsights.active')))return;
  const hasCards=!!(document.getElementById('homeTop')||document.getElementById('homeTr')||document.getElementById('homePrice')||document.getElementById('homeHistory')||document.getElementById('homeInjuries'));
- if(!force&&HOME.data&&HOME.tm&&(!hasCards||HOME.gs)&&Date.now()-HOME.at<1800000)return;
+ const liveNow=!!(state.liveStarted||Object.values(state.liveFixtures||{}).some(f=>f&&f.started&&!f.finished));
+ const bootTtl=liveNow?180000:1800000;
+ const gsTtl=liveNow?15000:120000;
+ const now=Date.now();
+ const needBoot=!!force||!HOME.data||!HOME.tm||(now-(HOME.at||0)>=bootTtl);
+ const needGs=hasCards&&(!!force||!HOME.gs||(now-(HOME.gsAt||0)>=gsTtl));
+ if(!needBoot&&!needGs)return;
  HOME.busy=true;
- const matrix=ensureTeamMatrix(!!force).then(data=>{
+ const matrix=needBoot?ensureTeamMatrix(!!force).then(data=>{
    HOME.tm=data;if(document.getElementById('teamMatrix'))renderTeamMatrix();homeRender();
- }).catch(error=>{HOME.err=error.message});
+ }).catch(error=>{HOME.err=error.message}):Promise.resolve();
  try{
-   const boot=await api('/api/home-bootstrap?compact=1'+(force?'&refresh=1':''),{timeout:15000,retries:1,cache:force?'no-store':'default'});
-   if(!Array.isArray(boot.elements)||!Array.isArray(boot.teams)||!Array.isArray(boot.events))throw Error('Official FPL data unavailable.');
-   HOME.data=boot;
-   const event=boot.events.find(e=>e.is_current)??[...boot.events].reverse().find(e=>e.finished);
-   HOME.gwLive=event?.id??0;
-   homeRender();
-   if(HOME.gwLive&&hasCards){
-     const stats=await api('/api/gw-stats?gw='+HOME.gwLive+(force?'&refresh=1':''),{timeout:15000,retries:1,cache:force?'no-store':'default'});
-     if(stats?.stats){HOME.gs=stats;homeRender()}
+   if(needBoot){
+     const boot=await api('/api/home-bootstrap?compact=1'+(force?'&refresh=1':''),{timeout:15000,retries:1,cache:force?'reload':'no-store'});
+     if(!Array.isArray(boot.elements)||!Array.isArray(boot.teams)||!Array.isArray(boot.events))throw Error('Official FPL data unavailable.');
+     HOME.data=boot;
+     const event=boot.events.find(e=>e.is_current)??[...boot.events].reverse().find(e=>e.finished);
+     HOME.gwLive=event?.id??0;
+     HOME.at=Date.now();
+     homeRender();
+   }
+   if(HOME.gwLive&&needGs){
+     const stats=await api('/api/gw-stats?gw='+HOME.gwLive+(force?'&refresh=1':''),{timeout:15000,retries:1,cache:force?'reload':'no-store'});
+     if(stats?.stats){HOME.gs=stats;HOME.gsAt=Date.now();homeRender()}
    }
    await matrix;
-   if(HOME.tm&&(!hasCards||HOME.gs)){HOME.at=Date.now();HOME.err=''}
+   if(HOME.tm&&(!hasCards||HOME.gs)){HOME.err=''}
  }catch(error){HOME.err=error.message||'Official FPL data unavailable.'}
- finally{HOME.busy=false;homeRender();if(document.getElementById('homeHistory'))void vxFetchHistory(force)}
+ finally{HOME.busy=false;homeRender();if(needBoot&&document.getElementById('homeHistory'))void vxFetchHistory(force)}
 }
+window.addEventListener('vortex:live-updated',()=>{
+ if(document.visibilityState==='visible'&&document.querySelector('#fixtureinsights.active'))void vxFetchInsights(false);
+});
 
 function vxHomeMarketBoard(g,teams){
  const board=vxHomeMarketCache.get(g)?.data;
@@ -963,6 +976,9 @@ function vxObserveHomeVideo(){
 setInterval(()=>{
  if(document.visibilityState==='visible'&&document.querySelector('#pitch.active'))vxDashLoadMatches()
 },15000);
+window.addEventListener('vortex:live-updated',()=>{
+ if(document.visibilityState==='visible'&&document.querySelector('#pitch.active'))vxDashLoadMatches()
+});
 function vxHomeOpenProfile(id,trigger){
  const g=vxDashSelected(),current=Number(state.gw);
  let player;
@@ -1102,7 +1118,7 @@ function vxRenderSpotlight(){
  const root=document.getElementById('vxHomeSpotlight');if(!root)return;
  const {starters,bench,cap,vice,gw,past}=vxStudioActiveLineup();
  const all=[...starters,...bench];
- if(!all.length){root.innerHTML='<div class="vxSpotEmpty">Sync Manager ID to inspect players</div>';return}
+ if(!all.length){const empty='<div class="vxSpotEmpty">Sync Manager ID to inspect players</div>';if(root._vxMarkup!==empty){root.innerHTML=empty;root._vxMarkup=empty}return}
  const p=all.find(x=>+x.id===+vxSpotPlayerId)||all.find(x=>+x.id===+cap)||starters[0]||all[0];
  vxSpotPlayerId=+p.id;
  const role=+p.id===+cap?'C':+p.id===+vice?'V':'';
@@ -1159,7 +1175,13 @@ function vxRenderSpotlight(){
    extraStats='<div class="vxSpotExtra"><small>xG/90</small><b>'+esc(fmtDec(xg90))+'</b></div><div class="vxSpotExtra"><small>xA/90</small><b>'+esc(fmtDec(xa90))+'</b></div>';
   }
  }
- root.innerHTML='<div class="vxSpotStage"><div class="vxSpotNav"><button type="button" class="vxSpotStep" onclick="vxStudioStepSpot(-1)" aria-label="Previous player">‹</button><button type="button" class="vxSpotStep" onclick="vxStudioStepSpot(1)" aria-label="Next player">›</button></div><span class="vxSpotPos">'+esc(p.position||'MID')+'</span><button type="button" class="vxSpotImgBtn" onclick="vxHomeOpenProfile('+Number(p.id)+',this)" aria-label="Open player profile">'+imgTag(p,'vxSpotPhoto')+'</button><span class="vxSpotBadge">'+badgeTag(p)+'</span></div><div class="vxSpotBody"><button type="button" class="vxSpotName" onclick="vxHomeOpenProfile('+Number(p.id)+',this)"><span>'+stInline+esc(p.name||'Player')+'</span>'+(role?'<b class="vxSpotRole">'+role+'</b>':'')+'</button><div class="vxSpotStats"><div><small>Fixture</small><b'+(window.VX_HOME_FIX_3?' class="vxSpotFx"':'')+'>'+fxHtml+'</b></div><div><small>Price</small><b>'+esc(p.price_tenths?money(p.price_tenths):'—')+'</b></div><div><small>Picked</small><b>'+esc(ownVal)+'</b></div><div><small>'+ptsLbl+'</small><b>'+esc(ptsVal)+'</b></div>'+extraStats+'</div></div>';
+ const markup='<div class="vxSpotStage"><div class="vxSpotNav"><button type="button" class="vxSpotStep" onclick="vxStudioStepSpot(-1)" aria-label="Previous player">‹</button><button type="button" class="vxSpotStep" onclick="vxStudioStepSpot(1)" aria-label="Next player">›</button></div><span class="vxSpotPos">'+esc(p.position||'MID')+'</span><button type="button" class="vxSpotImgBtn" onclick="vxHomeOpenProfile('+Number(p.id)+',this)" aria-label="Open player profile">'+imgTag(p,'vxSpotPhoto')+'</button><span class="vxSpotBadge">'+badgeTag(p)+'</span></div><div class="vxSpotBody"><button type="button" class="vxSpotName" onclick="vxHomeOpenProfile('+Number(p.id)+',this)"><span>'+stInline+esc(p.name||'Player')+'</span>'+(role?'<b class="vxSpotRole">'+role+'</b>':'')+'</button><div class="vxSpotStats"><div><small>Fixture</small><b'+(window.VX_HOME_FIX_3?' class="vxSpotFx"':'')+'>'+fxHtml+'</b></div><div><small>Price</small><b>'+esc(p.price_tenths?money(p.price_tenths):'—')+'</b></div><div><small>Picked</small><b>'+esc(ownVal)+'</b></div><div><small>'+ptsLbl+'</small><b>'+esc(ptsVal)+'</b></div>'+extraStats+'</div></div>';
+ if(root._vxMarkup!==markup){
+  const activeEl=document.activeElement;
+  const fSel=root.contains(activeEl)?(activeEl.classList.contains('vxSpotName')?'.vxSpotName':activeEl.classList.contains('vxSpotImgBtn')?'.vxSpotImgBtn':''):'';
+  root.innerHTML=markup;root._vxMarkup=markup;
+  if(fSel)root.querySelector(fSel)?.focus({preventScroll:true});
+ }
 }
 let vxStudioMatrixWait=false;
 function vxRenderNextFive(){
