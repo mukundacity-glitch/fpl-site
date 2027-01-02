@@ -57,7 +57,7 @@ class MiniLeagueTests(unittest.TestCase):
 
     def test_directory_markup_keeps_identity_column(self):
         page=web_html()
-        for x in ("ml-scroll","private leagues first","min-width:76px","Official rank and points are shown for every manager","available<1080"):
+        for x in ("ml-scroll","private leagues first","min-width:76px","Official rank and points are shown for every manager","available<1080","ml-reflow td.ml-c-position"):
             self.assertIn(x,page)
         self.assertNotIn("#minileague .ml-standings{min-width:720px}", page)
         page=web_html()

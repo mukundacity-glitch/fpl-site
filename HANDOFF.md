@@ -1,4 +1,15 @@
+# Shared Plan route, readable league cards, More page titles
+
+- Target: `mukundacity-glitch/fpl-site` only. Branch `fix/shared-plan-optimize` from `origin/vercel-python-preview` at `cbd4a19`. Do not edit MY-FPL-DATA, `main`, billing, or forecast equations.
+- Plan and Optimize now share one draft. Plan transfers are sent with the existing search so Optimize prefers not to reverse them. "Use this route in Plan" writes the selected route's named transfers into the Plan draft. Same forecasts, squad rules and scoring. Not a new model.
+- Published overall rank, when FPL already loaded it, shows the gap to 5,000 as a count of places. That is not a probability and not a separate Top 5K optimizer. No rank-tier EO field for 5,000 exists in the feed, so no new weight was invented. MY-FPL-DATA was not changed.
+- Mini League cards under 1080px keep rank and team on their own full-width rows, with a solid rank band. The scroller is constrained to the page width so a wide card cannot stretch the page. The 1080px fit check is unchanged.
+- Ownership, Press, Prices, Injuries, Solver, Chips, Settings and Squad Brief headings use the shared title family at 22–32px. Stylesheet cache key is `design-system.css?v=14`.
+- Stitch and Cursor plugins were not available. No Lighthouse score is claimed. No forecast formula changed.
+- Next step: run the unit suite and the Rival Tracker browser check, then open a pull request into `vercel-python-preview`.
+
 # League fit, three-gameweek board, official transfer facts
+
 
 - Target: `mukundacity-glitch/fpl-site` only. Branch `fix/planner-horizon-and-league-fit` from `origin/vercel-python-preview` at `40a563e`. Do not edit MY-FPL-DATA, `main`, billing, protection, or historical data.
 - League table: PR #105 merged a fit check that kept a wide table below 1080px, so the Rival Tracker browser test failed at 1024px with every column on. The table uses cards again when the scroller is under 1080px or the table is wider than the scroller. The 720px minimum width on standings is gone. Rank stays 76px when the table itself fits.
@@ -90,19 +101,15 @@ Commit, push, open the PR, and watch CI until all checks pass.
 
 ## Auto log
 <!-- AUTO -->
-Updated: 2027-01-02 16:42 UTC on `fix/planner-horizon-and-league-fit`
+Updated: 2027-01-02 17:03 UTC on `fix/shared-plan-optimize`
 
 Files in this commit:
-- .github/workflows/preview-checks.yml
-- FPL_VORTEX_9_1_0.py
 - mini_league.py
-- tests/test_mini_league.py
-- tests/test_three_gameweek.py
-- tests/test_vortex_web.py
-- ui_upgrade/design-system.css
-- vortex_web.py
 
 Previous commits:
+- 96c9c03 Share the Plan route with Optimize and keep league cards readable.
+- cbd4a19 Merge pull request #106 from mukundacity-glitch/fix/planner-horizon-and-league-fit
+- eeb6255 Keep league tables on the page and label the scored three-week route.
 - 40a563e Merge pull request #105 from mukundacity-glitch/fix/mini-league-full-table
 - 712fb8f Expose the existing planner postures and squad-aware transfer counts.
 - 5fad593 Show every official mini-league row and keep the rank column readable.

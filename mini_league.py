@@ -328,7 +328,7 @@ html[data-theme=light] #rivals .ml-launch-btn{background:#087d46;color:#fff;bord
 
 /* Identity columns stay readable. Official pages scroll sideways instead of
    clipping the rank or league name under the page edge. */
-#minileague .ml-scroll{overflow-x:auto;max-width:100%;-webkit-overflow-scrolling:touch;border:1px solid var(--line);border-radius:10px}
+#minileague .ml-scroll{overflow-x:auto;max-width:100%;min-width:0;contain:inline-size;-webkit-overflow-scrolling:touch;border:1px solid var(--line);border-radius:10px}
 #minileague .ml-directory{table-layout:auto}
 #minileague .ml-directory th:first-child,#minileague .ml-directory td:first-child{width:auto;min-width:168px;text-align:left;color:var(--text)!important;background:var(--panel);position:sticky;left:0;z-index:2}
 #minileague .ml-directory thead th:first-child{z-index:3;background:#183b55;color:#f8fafc!important}
@@ -348,6 +348,11 @@ html body #minileague table.ml-directory td .ml-link:not(#teamMatrix *):not(.mat
 html[data-theme=light] body #minileague table.ml-directory td .ml-link:not(#teamMatrix *):not(.fdrStrip *){color:#0f172a!important;-webkit-text-fill-color:#0f172a!important}
 html body #minileague .ml-standings .ml-c-position:not(#teamMatrix *){font-size:15px!important;color:var(--text)!important;-webkit-text-fill-color:var(--text)!important}
 html[data-theme=light] body #minileague .ml-standings .ml-c-position:not(#teamMatrix *),html[data-theme=light] body #minileague .ml-standings .ml-c-name:not(#teamMatrix *){color:#0f172a!important;-webkit-text-fill-color:#0f172a!important}
+html body #minileague table.ml-table.ml-reflow td.ml-c-position:not(#teamMatrix *):not(#pitch *){grid-column:1/-1;position:static;left:auto;min-width:0!important;width:auto!important;box-shadow:none;font-size:18px!important;font-weight:950!important;line-height:1.2!important;text-align:left!important;background:#143747!important;color:#f8fafc!important;-webkit-text-fill-color:#f8fafc!important}
+html body #minileague table.ml-table.ml-reflow td.ml-c-name:not(#teamMatrix *):not(#pitch *){grid-column:1/-1;position:static;left:auto;min-width:0!important;width:auto!important;box-shadow:none;font-size:16px!important;font-weight:900!important;line-height:1.3!important;text-align:left!important;background:#102333!important;color:#f8fafc!important;-webkit-text-fill-color:#f8fafc!important}
+html[data-theme=light] body #minileague table.ml-table.ml-reflow td.ml-c-position:not(#teamMatrix *):not(#pitch *){background:#0f3a4a!important;color:#f8fafc!important;-webkit-text-fill-color:#f8fafc!important}
+html[data-theme=light] body #minileague table.ml-table.ml-reflow td.ml-c-name:not(#teamMatrix *):not(#pitch *){background:#e7eef6!important;color:#0f172a!important;-webkit-text-fill-color:#0f172a!important}
+html body #minileague table.ml-directory.ml-reflow td:first-child:not(#teamMatrix *):not(#pitch *){grid-column:1/-1;position:static;left:auto;min-width:0!important;width:auto!important;font-size:16px!important;font-weight:900!important}
 
 '''
 
