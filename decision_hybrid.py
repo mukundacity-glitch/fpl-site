@@ -52,7 +52,7 @@ def cvar(values, alpha=0.2, weights=None):
 
 def normalize_posture(value):
     key = str(value or "balanced").strip().lower()
-    if key in ("protect", "protective", "leading", "lead"):
+    if key in ("protect", "protective", "leading", "lead", "safe"):
         return "protective"
     if key in ("chase", "chasing", "aggressive"):
         return "aggressive"

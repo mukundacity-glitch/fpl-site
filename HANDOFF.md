@@ -1,3 +1,32 @@
+# Planner postures and transfer check — same math, clearer controls
+
+- Target: `mukundacity-glitch/fpl-site` only. Branch `fix/mini-league-full-table`. Do not edit MY-FPL-DATA, `main`, billing, or Vercel settings.
+- SAFE / BALANCED / AGGRESSIVE on Optimize call the existing search postures (`protective`, `balanced`, `aggressive`). `safe` is an alias of `protective`. No weights, xPts, FDR, or solver equations changed. Copy states they do not guarantee rank.
+- Transfer activity now marks popular names already in the squad and says a transfer count is not a buy signal. Official counts only.
+- Light mode text on Planner, Rival Tracker and Plan uses `#0f172a` / `#334155`. Stylesheet cache key is `design-system.css?v=12`.
+- Stitch and Cursor plugins were not available. No Lighthouse score is claimed. Production promotion is a GitHub merge of this branch into `vercel-python-preview`, not a billing or Vercel dashboard change.
+- Next step: run the unit suite, push, and merge the GitHub pull request if the suite passes.
+
+# Mini League table — full page and readable rank column
+
+- Target: `mukundacity-glitch/fpl-site` only. Work from `audit/page-title-contract`. Do not touch `main`, MY-FPL-DATA, billing, or historical data.
+- Confirmed defects: standings kept only 10 of each official page, so the rest of a mini-league looked unloaded. The rank and league-name column was squeezed (6% / 46px) and league names inherited a 12px button size, so the first column was hard to read, especially in light mode.
+- Repair: every official row on the page is returned. Private leagues are listed first. Rank and league name stay sticky, 15px, and high contrast (`#f8fafc` on dark, `#0f172a` on white). Widths under 560px use cards where rank and team each take a full row. Live squad detail stays capped at 20 managers so a slow feed cannot hide the table. Official rank and points are shown for everyone. No forecast formula, FDR scale, or storage key changed.
+- Not in this change: Planner/Optimize unification, new simulations, or MY-FPL-DATA edits. Those need a separate validated math release. This page can only list leagues the public FPL entry returns.
+- Next step: review before any production promotion.
+
+# Page-title contract — audit repair in progress
+
+- Target: `mukundacity-glitch/fpl-site` only. Feature branch from `vercel-python-preview` at `91083ee9f7aebcdbc3d23a9a1701e67ed1ba2d2a`. Do not touch `main`, MY-FPL-DATA, billing, protection, or historical data.
+- Confirmed defect: `ui_upgrade/design-system.css` forced `.sectionHead h2` to 12px and every `h2` to `clamp(18px, 2vw, 26px) !important`, and painted headings with body text. That overrode the Mini League page title (`clamp(29px, 3.5vw, 43px)`, weight 950, line-height 1.15, mint `#67f4c0`, flex space-between).
+- Repair: a final page-title contract restores that Mini League heading and applies it to the primary title of Fixtures, Rival Tracker, Players, Plan, Optimize and Player Insights. Home's gameweek title and the 80px top tagline share the same family, weight, color and line-height; their sizes stay inside the existing header and stepper so 320px does not overflow. Desktop left rail gets an "FPL VORTEX" header on the same contract, capped at 29px so it fits the 232px rail. Light mode uses `#067647` / `#8a5a00` because the dark mint and gold fail contrast on `#f4f7fb`.
+- Versioned `/design-system.css` and `/enhancements.js` responses now cache for 24h. The HTML shell stays `Cache-Control: no-store`. No forecast formulas, FDR scales, or storage keys changed.
+- Next step: review the pull request into `vercel-python-preview`. Do not merge until the owner approves. Re-run preview CI on the PR head. This branch is not a production promotion.
+- Local evidence: `python -m unittest discover -s tests` — 214 tests, 22 skipped, 0 failures. Hosted JavaScript parsed with `node --check`. Chromium at 320/375/768/1024/1440/1920 in light and dark showed no page errors and no horizontal overflow. Computed Mini League title at 1440 dark: 43px, weight 950, line-height 49.45px, color #67f4c0. Light titles use #067647. Screenshots: `docs/audit/2027-01-02/`.
+- Not claimed: Lighthouse LCP/INP/CLS on Vercel, a click-through of every control with a saved squad, or a new forecast model. Stitch was not available. MY-FPL-DATA was not modified.
+
+---
+
 # Solver Recommendations — Phase 7 (implementation validated; awaiting review)
 
 - Target: `mukundacity-glitch/fpl-site`, temporary branch `solver-recommendations-p7`, based on application branch `vercel-python-preview` at `8c3d96133513ff18839d5aebd4282c0aee86a1ff`.
@@ -50,13 +79,18 @@ Commit, push, open the PR, and watch CI until all checks pass.
 
 ## Auto log
 <!-- AUTO -->
-Updated: 2026-12-26 11:03 UTC on `codex/preview-forecast-compatibility`
+Updated: 2027-01-02 16:34 UTC on `fix/mini-league-full-table`
 
 Files in this commit:
-- tests/test_reconciled_edition.py
-- vortex_math_bridge.py
-- vortex_math_site.py
+- FPL_VORTEX_9_1_0.py
+- decision_hybrid.py
+- tests/test_owner_decision_requirements.py
+- tests/test_vortex_web.py
+- ui_upgrade/design-system.css
+- vortex_web.py
 
 Previous commits:
-- 917070c Fix Insights loading and dashboard performance (#92)
+- 5fad593 Show every official mini-league row and keep the rank column readable.
+- 44c5b91 Restore the Mini League heading as the shared page-title contract.
+- 91083ee Complete Phase 7 solver recommendations
 <!-- /AUTO -->

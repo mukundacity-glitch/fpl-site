@@ -1392,15 +1392,15 @@ body {
    (Strictly excludes all FDR ratings, matrix cells & strips)
    ========================================================================== */
 
-:is(h1, h2, h3, h4, .vxBrandTagline, #vxDashGw, .sectionHead h2, .card > h2, .vxDashPanelHead h3, .vxHomeBench, .vxDashFixtureGroup, .vxHomeHeadline small):not(#teamMatrix *):not(#vxInsightsFdr *):not(.matrix *):not(.vortex-fdr *):not(.fdrStrip *):not([class*="fdr" i]) {
+:is(h1, h2, h3, h4, .vxBrandTagline, .sectionHead h2, .card > h2, .vxDashPanelHead h3, .vxHomeBench, .vxDashFixtureGroup, .vxHomeHeadline small):not(.matrixCell):not(.matrix *):not(.vortex-fdr *):not(.fdrStrip *):not([class*="fdr" i]) {
   background: none !important;
   -webkit-text-fill-color: currentColor !important;
   color: var(--ds-text) !important;
   letter-spacing: 0.04em;
 }
-:is(h1, .vxBrandTagline):not(#teamMatrix *):not(.vortex-fdr *) { color: var(--ds-cyan) !important; -webkit-text-fill-color: var(--ds-cyan) !important; }
-:is(h2, #vxDashGw, .sectionHead h2, .card > h2):not(#teamMatrix *):not(.vortex-fdr *) { color: var(--ds-text) !important; }
-:is(h3, .vxDashPanelHead h3):not(#teamMatrix *):not(.vortex-fdr *) { color: var(--ds-cyan) !important; -webkit-text-fill-color: var(--ds-cyan) !important; }
+:is(h1, .vxBrandTagline):not(.matrixCell):not(.vortex-fdr *) { color: var(--ds-cyan) !important; -webkit-text-fill-color: var(--ds-cyan) !important; }
+:is(h2, .sectionHead h2, .card > h2):not(.matrixCell):not(.vortex-fdr *) { color: var(--ds-text) !important; }
+:is(h3, .vxDashPanelHead h3):not(.matrixCell):not(.vortex-fdr *) { color: var(--ds-cyan) !important; -webkit-text-fill-color: var(--ds-cyan) !important; }
 
 /* ==========================================================================
    FIX 3: VIEW-TOGGLE TOOLBAR PLACEMENT (after Manager ID above pitch)
@@ -1953,7 +1953,7 @@ main.shell {
 /* ==========================================================================
    Premium type, control and row scale. FDR colour cells keep their fills.
    ========================================================================== */
-html, body, button, input, select, textarea, label, .tab, .tiny, .tag, .btn,
+button, input, select, textarea, label, .tab, .tiny, .tag, .btn,
 .livepill, .miniK span, .chipBtn small, .sectionHead h2, .sourceLine, .benchLabel,
 .trHead, .trRow, .dbRow, .candName, .candMeta, .verdict, .strategyCandMeta,
 .vx-person small, .mp-name, .mp-fx, th, td {
@@ -1983,7 +1983,7 @@ h3 { font-size: clamp(16px, 1.6vw, 20px) !important; line-height: 1.3; }
 
 /* Final readable scale: beat earlier !important micro-type, keep FDR fills. */
 body :is(button, input, select, textarea, label, small, .tab, .tiny, .tag, .btn, .iconBtn,
-  .livepill, .miniK span, .chipBtn, .chipBtn small, .sectionHead h2, .sourceLine, .benchLabel,
+  .livepill, .miniK span, .chipBtn, .chipBtn small, .sourceLine, .benchLabel,
   .moreItem, .moreBtn, #moreBtn, .vxHomeHeadline small, .brand small, .brandText small,
   .footer .tab, .footer #moreBtn, #pitch .iconBtn, #pitch .vxHomeHeadline small):not(.matrixCell):not(.vortex-fdr):not(.fdrStrip *):not(#teamMatrix .matrixCell *) {
   font-size: 12px !important;
@@ -2075,3 +2075,203 @@ html[data-theme="light"] #fixtureinsights .rolling-grid .blank {
   background: #e2e8f0 !important;
   color: #0f172a !important;
 }
+
+/* ==========================================================================
+   PAGE TITLE CONTRACT
+   Source: Mini League heading in mini_league.py
+     #minileague h2 { font-size: clamp(29px, 3.5vw, 43px); color: #67f4c0;
+       font-weight: 950; margin: 0; line-height: 1.15 }
+     .ml-heading { display:flex; align-items:center; justify-content:space-between;
+       gap:10px; flex-wrap:wrap }
+   Earlier rules forced every h2 to 18-26px and .sectionHead h2 to 12px,
+   and painted Mini League titles with body text instead of mint.
+   This block is last so it wins. FDR cells are not targeted.
+   The Home gameweek title shares the same family, weight, color and
+   line-height, but its size stays inside the stepper so 320px does not
+   overflow. The fixed 80px top bar uses the same type at 12px.
+   ========================================================================== */
+:root {
+  --vx-page-title-size: clamp(29px, 3.5vw, 43px);
+  --vx-page-title-weight: 950;
+  --vx-page-title-lh: 1.15;
+  --vx-page-title-color: #67f4c0;
+  --vx-page-title-track: 0;
+  --vx-page-title-gap: 10px;
+  --vx-page-title-font: Inter, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+}
+html[data-theme="light"] {
+  /* #67f4c0 on #f4f7fb is about 1.4:1. Green-700 keeps the mint hue above 4.5:1. */
+  --vx-page-title-color: #067647;
+}
+html[data-theme="light"] #minileague {
+  --ml-green: var(--vx-page-title-color);
+  --ml-gold: #8a5a00;
+}
+
+#minileague .ml-heading > h2,
+#vxInsightsTitle,
+#rivals .ml-launch > h2,
+#players .vx-heading h2,
+#planner .tp90Hero h2,
+#planner .tp90Head h2,
+#manualplan .mp-head h2,
+#manualplan .mp-intro h2,
+html body #playerinsights .vx-page-title,
+html body .vx-page-title:not(#teamMatrix) {
+  font-family: var(--vx-page-title-font) !important;
+  font-size: var(--vx-page-title-size) !important;
+  font-weight: var(--vx-page-title-weight) !important;
+  line-height: var(--vx-page-title-lh) !important;
+  letter-spacing: var(--vx-page-title-track) !important;
+  color: var(--vx-page-title-color) !important;
+  -webkit-text-fill-color: var(--vx-page-title-color) !important;
+  margin: 0 !important;
+  text-align: left !important;
+  text-transform: none !important;
+  background: none !important;
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+}
+
+html body .page .sectionHead > h2:not(#teamMatrix *),
+html body .page .card > h2:not(#teamMatrix *) {
+  font-family: var(--vx-page-title-font) !important;
+  font-weight: var(--vx-page-title-weight) !important;
+  line-height: var(--vx-page-title-lh) !important;
+  letter-spacing: var(--vx-page-title-track) !important;
+  color: var(--vx-page-title-color) !important;
+  -webkit-text-fill-color: var(--vx-page-title-color) !important;
+  text-align: left !important;
+  margin: 0 !important;
+}
+
+#minileague .ml-heading,
+#rivals .ml-launch,
+#players .vx-heading,
+#manualplan .mp-head,
+#fixtureinsights .vxInsightHead,
+.tp90Hero,
+.tp90Head,
+.vx-page-head,
+.page .sectionHead {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: var(--vx-page-title-gap) !important;
+  flex-wrap: wrap !important;
+  min-width: 0;
+}
+
+#minileague h3 {
+  color: var(--ml-gold, #ffcf69) !important;
+  -webkit-text-fill-color: var(--ml-gold, #ffcf69) !important;
+  font-family: var(--vx-page-title-font) !important;
+  font-size: clamp(20px, 2vw, 28px) !important;
+  font-weight: var(--vx-page-title-weight) !important;
+  line-height: var(--vx-page-title-lh) !important;
+  margin: 5px 0 !important;
+  text-transform: uppercase !important;
+  text-align: left !important;
+}
+
+#pitch #vxDashGw {
+  font-family: var(--vx-page-title-font) !important;
+  font-size: clamp(18px, 3.2vw, 43px) !important;
+  font-weight: var(--vx-page-title-weight) !important;
+  line-height: var(--vx-page-title-lh) !important;
+  letter-spacing: var(--vx-page-title-track) !important;
+  color: var(--vx-page-title-color) !important;
+  -webkit-text-fill-color: var(--vx-page-title-color) !important;
+  margin: 0 !important;
+  text-align: left !important;
+  text-transform: none !important;
+  background: none !important;
+  white-space: nowrap !important;
+}
+
+html body header.top .vxBrandTagline:not(#teamMatrix) {
+  font-family: var(--vx-page-title-font) !important;
+  font-size: 12px !important;
+  font-weight: var(--vx-page-title-weight) !important;
+  line-height: var(--vx-page-title-lh) !important;
+  letter-spacing: var(--vx-page-title-track) !important;
+  color: var(--vx-page-title-color) !important;
+  -webkit-text-fill-color: var(--vx-page-title-color) !important;
+  text-align: left !important;
+}
+
+.vx-rail-heading { display: none; }
+@media (min-width: 1100px) {
+  html body nav.footer .vx-rail-heading {
+    display: block;
+    order: 0;
+    margin: 0 0 12px;
+    padding: 2px 4px 0;
+    max-width: 100%;
+    font-family: var(--vx-page-title-font) !important;
+    font-size: clamp(22px, 1.5vw, 29px) !important;
+    font-weight: var(--vx-page-title-weight) !important;
+    line-height: var(--vx-page-title-lh) !important;
+    letter-spacing: var(--vx-page-title-track) !important;
+    color: var(--vx-page-title-color) !important;
+    -webkit-text-fill-color: var(--vx-page-title-color) !important;
+    text-align: left !important;
+    overflow-wrap: anywhere;
+  }
+}
+@media (max-width: 380px) {
+  #pitch #vxDashGw { font-size: clamp(16px, 4.8vw, 18px) !important; }
+  #minileague .ml-heading > h2,
+  #vxInsightsTitle,
+  #rivals .ml-launch > h2,
+  #players .vx-heading h2,
+  #planner .tp90Hero h2,
+  #planner .tp90Head h2,
+  #manualplan .mp-head h2,
+  #manualplan .mp-intro h2,
+  .vx-page-title {
+    font-size: clamp(24px, 8vw, 32px) !important;
+  }
+}
+
+/* Planner / Optimize / market: same readable surface in both themes.
+   Does not recolor FDR cells or change scores. */
+#planner .tp90Posture {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0 4px;
+}
+#planner .tp90Posture .btn {
+  min-height: 40px;
+  flex: 1 1 96px;
+}
+#planner .tp90Market,
+#planner .tp90Control,
+#planner .tp90Paths,
+#rivals .rv-panel,
+#manualplan .mp-main,
+#manualplan .mp-market {
+  min-width: 0;
+  max-width: 100%;
+}
+html[data-theme="light"] #planner .tp90,
+html[data-theme="light"] #planner .tp90Market,
+html[data-theme="light"] #planner .tp90Control,
+html[data-theme="light"] #planner .tp90Paths,
+html[data-theme="light"] #rivals .rv-panel,
+html[data-theme="light"] #manualplan .mp-main {
+  color: #0f172a;
+}
+html[data-theme="light"] #planner .tp90Market small,
+html[data-theme="light"] #planner .tiny,
+html[data-theme="light"] #rivals .rv-panel .tiny {
+  color: #334155;
+}
+html[data-theme="light"] #planner .tp90Posture .btn.ml-active {
+  background: #067647 !important;
+  color: #ffffff !important;
+  border-color: #065f34 !important;
+}
+
+

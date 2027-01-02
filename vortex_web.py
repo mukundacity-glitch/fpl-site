@@ -394,7 +394,7 @@ function openPlayerInsights(id){
    });
  };
  const css=document.querySelector('link[href="/player-insights.css?v=1"]')?Promise.resolve():load('link','/player-insights.css?v=1');
- vxInsightsAssets=css.then(()=>load('script','/player-insights.js?v=1')).then(()=>{
+ vxInsightsAssets=css.then(()=>load('script','/player-insights.js?v=2')).then(()=>{
    root.replaceChildren();
    window.vxSyncPlayerInsights(document.querySelector('.page.active')?.id);
  }).catch(()=>{
@@ -602,9 +602,9 @@ function insXp(p,n){return horizonXP(p,n)}
         '<meta name="twitter:description" content="Fantasy Premier League fixture difficulty ratings, projected goals, clean-sheet odds, and squad planning tools.">'
         '<link rel="preconnect" href="https://fonts.googleapis.com">'
         '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
-        '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" media="print" onload="this.media=&quot;all&quot;">'
-        '<link rel="stylesheet" href="/design-system.css?v=10">'
-        '<script src="/enhancements.js?v=8" defer></script>'
+        '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" media="print" onload="this.media=&quot;all&quot;">'
+        '<link rel="stylesheet" href="/design-system.css?v=12">'
+        '<script src="/enhancements.js?v=9" defer></script>'
     )
     if '</head>' in page and '/design-system.css' not in page:
         page = page.replace('</head>', ui_head + '</head>', 1)
@@ -802,6 +802,8 @@ def app(environ, start_response):
         }
         if path in _ui_map:
             _fname, _ctype, _cc = _ui_map[path]
+            if parse_qs(query).get("v"):
+                _cc = "private, max-age=86400"
             _fpath = _ui_dir / _fname
             if _fpath.is_file():
                 return _response(environ, start_response, 200, _fpath.read_bytes(), _ctype, cache_control=_cc)

@@ -1,0 +1,23 @@
+{
+  "measured_at": "2027-01-02",
+  "method": "Local authenticated shell, Chromium, official FPL responses as returned during the run. Not a Vercel Lighthouse run.",
+  "horizontal_overflow_px": {
+    "dark": {"320": 0, "375": 0, "768": 0, "1024": 0, "1440": 0, "1920": 0},
+    "light": {"320": 0, "375": 0, "768": 0, "1024": 0, "1440": 0, "1920": 0}
+  },
+  "page_errors": [],
+  "root_font_size": "16px",
+  "dark_1440": {
+    "mini_league_h2": {"fontSize": "43px", "fontWeight": "950", "lineHeight": "49.45px", "color": "#67f4c0"},
+    "mini_league_h3": {"fontSize": "28px", "fontWeight": "950", "color": "#ffcf69"},
+    "tagline": {"fontSize": "12px", "fontWeight": "950", "color": "#67f4c0"},
+    "rail": {"fontSize": "22px", "fontWeight": "950", "lineHeight": "25.3px", "color": "#67f4c0", "display": "block"},
+    "gameweek_title": {"fontSize": "43px", "color": "#67f4c0"}
+  },
+  "light_title_color": "#067647",
+  "notes": [
+    "Home gameweek title matches the Mini League type and reaches 43px from 1440px up. Below 380px it is capped at 16-18px so the stepper does not overflow.",
+    "Top tagline uses the same family, weight, color and line-height at 12px because the header lockup is 68-80px.",
+    "Desktop rail header uses the same contract, capped at 29px for the 232px rail."
+  ]
+}
