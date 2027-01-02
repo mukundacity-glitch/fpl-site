@@ -2078,6 +2078,9 @@ html[data-theme="light"] #planner .tp-proj-controls.tp-proj-bar {
 #planner .tp-mx-pill { font-size: 11px !important; line-height: 1.2; }
 #planner .tp-right-topbar [role="tab"], #planner .tp-mx-footer button { font-size: 12px !important; }
 #planner .tp-card { border-radius: 12px; }
+#planner .tp-gw-pill:not(.active) { box-sizing: border-box; background: rgba(148,163,184,.09) !important; border-color: rgba(148,163,184,.22) !important; box-shadow: inset 0 1px 0 rgba(255,255,255,.12); }
+#planner .tp-gw-pill:not(.active):nth-child(even) { background: rgba(148,163,184,.14) !important; }
+#planner .tp-gw-pill:not(.active):hover { background: rgba(148,163,184,.22) !important; }
 /* Forecast-pending squad tables stay inside the left pane. */
 #planner .tp-left-pane > .card > table { width: 100% !important; min-width: 0 !important; max-width: 100% !important; table-layout: fixed !important; border-collapse: collapse; }
 #planner .tp-left-pane > .card > table thead, #planner .tp-left-pane > .card > table thead tr, #planner .tp-left-pane > .card > table thead th { background: #ede9f8 !important; color: #493278 !important; }
@@ -2099,3 +2102,28 @@ html[data-theme="light"] #planner .tp-proj-controls.tp-proj-bar {
 #planner .tp-solver-focused .tp-pitch-stage { flex: 0 0 auto; }
 #planner .tp-solver-focused .tpPitch, #planner .tp-solver-focused .tpPitch .mp-pitch { flex: 0 0 auto !important; height: auto !important; }
 #planner .tp-solver-focused .tpPitch .mp-field { flex: 0 0 auto !important; min-height: 360px !important; }
+/* Compact horizon, metrics and full XI in the forecast-ready view. */
+#planner .tp-gw-strip { grid-template-columns: repeat(6, minmax(0, 1fr)) !important; gap: 3px !important; }
+#planner .tp-gw-pill { position: relative; flex-direction: column !important; gap: 1px !important; padding: 4px 1px !important; min-height: 36px !important; border-radius: 8px !important; line-height: 1.1 !important; }
+#planner .tp-gw-lbl { font-size: 10px !important; }
+#planner .tp-gw-xpts { font-size: 8px; font-weight: 600; letter-spacing: 0; opacity: .85; }
+#planner .tp-gw-mini-badge { position: absolute; top: 0; right: 0; font-size: 7px !important; padding: 0 1px !important; }
+#planner .tp-metrics-bar .tp-kpis { display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+#planner .tp-metrics-bar .tp-kpi-div { display: none !important; }
+#planner .tp-metrics-bar .tp-kpi { display: flex !important; flex-direction: column !important; align-items: flex-start !important; gap: 1px; min-width: 0; padding: 5px 6px !important; border: 1px solid rgba(124,58,237,.12); border-radius: 8px; background: linear-gradient(135deg, #f2eaff, #eef9f4); }
+#planner .tp-metrics-bar .tp-kpi span { font-size: 9px !important; font-weight: 700; color: #665486; }
+#planner .tp-metrics-bar .tp-kpi b { font-size: 14px !important; line-height: 1.15; color: #38256e; }
+#planner .tp-left-pane { align-self: start; height: auto !important; }
+#planner .tp-pitch-stage { flex: 0 0 auto !important; height: auto !important; }
+#planner .tpPitch, #planner .tpPitch .mp-pitch { flex: 0 0 auto !important; height: auto !important; }
+#planner .tpPitch .mp-field { flex: 0 0 auto !important; min-height: 360px !important; }
+#planner .tp-metrics-bar .tp-ft-trigger { display: flex !important; flex-direction: column !important; align-items: flex-start !important; gap: 1px; width: 100%; min-width: 0; padding: 0 !important; border: 0 !important; background: transparent !important; }
+/* Keep the same selector height but make the two lines readable. */
+#planner .tp-gw-pill { height: 36px !important; min-height: 36px !important; padding: 2px 0 !important; gap: 0 !important; }
+#planner .tp-gw-lbl { font-size: 12px !important; line-height: 1.1 !important; letter-spacing: 0 !important; }
+#planner .tp-gw-xpts { font-size: 11px !important; line-height: 1.1 !important; font-weight: 700; opacity: 1; }
+#planner .tp-horizon-slider::before { content: 'Net xPts'; flex: 0 0 auto; font-size: 10px; font-weight: 700; }
+/* Compact Solver action */
+#planner .tp-solver-primary-action { display: block !important; width: auto !important; min-width: 0 !important; margin: 10px 0 0 auto !important; padding: 9px 18px !important; border: 0 !important; border-radius: 10px !important; background: linear-gradient(135deg,#7044d4,#bc3b86) !important; color: #fff !important; font-weight: 800 !important; box-shadow: 0 5px 14px rgba(112,68,212,.25); justify-self: end; align-self: flex-end; cursor: pointer; }
+#planner .tp-solver-primary-action:focus-visible { outline: 3px solid #39a9e8; outline-offset: 2px; }
+#planner .tp-solver-primary-action:disabled { opacity: .6; cursor: wait; }

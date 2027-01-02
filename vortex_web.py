@@ -1292,6 +1292,7 @@ def app(environ, start_response):
             if _fpath.is_file():
                 raw = vortex_continuity._preview_lazy_asset(path, _fpath.read_bytes())
                 return _response(environ, start_response, 200, raw, _ctype, cache_control=_cc)
+        if path == "/assets/solver-crowd.ogg": return _response(environ, start_response, 200, (Path(__file__).resolve().parent / "WWS_FootballAustriavs.Sweden.ogg").read_bytes(), "audio/ogg", cache_control="public, max-age=86400")
         if path in (
             "/1.png",
             "/logo.png",

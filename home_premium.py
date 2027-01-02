@@ -313,10 +313,10 @@ function vxHomeChipCloseControl(squad,view,g,current){
  target.prepend(close);
 }
 function vxHomeChipBar(g){
- const labels={used:'Used',unused:'Avail',unknown:'—'},cutoff=vxHomeChipCutoff(g);
+ const labels={used:'Used',unused:'Not used',unknown:'Unknown'},cutoff=vxHomeChipCutoff(g);
  return '<div class="chipbar homeChipbar vxHomeChipStrip" role="group" aria-label="Chip history for gameweek '+Number(g)+'">'+['WC','BB','FH','TC'].map(c=>{
   const status=vxHomeChipStatus(c,cutoff),url=VX_CHIP_IMAGES[c],label=labels[status],event=vxHomeChipTarget(c,g),shortStat=status==='used'?(event?'GW'+event:'Used'):status==='unused'?'✓':'—',tip=c+' · '+(status==='used'?'Used':status==='unused'?'Available':'Unknown')+(event?' · View GW'+event:'');
-  return '<button type="button" class="homeChip '+status+'" data-chip="'+c+'" data-chip-status="'+status+'" title="'+tip+'" aria-label="'+tip+'"'+(event?' data-chip-gw="'+event+'" onclick="vxHomeChipJump(this.dataset.chip)"':' disabled')+'><img class="vxHomeChipImage" src="'+url+'" alt="" width="144" height="144" decoding="async"><b class="vxHomeChipCode">'+c+'</b><small data-full="'+label+'">'+shortStat+'</small></button>'
+  return '<button type="button" class="homeChip '+status+'" data-chip="'+c+'" data-chip-status="'+status+'" title="'+tip+'" aria-label="'+tip+'"'+(event?' data-chip-gw="'+event+'" onclick="vxHomeChipJump(this.dataset.chip)"':' disabled')+'><img class="vxHomeChipImage" src="'+url+'" alt="" width="144" height="144" decoding="async"><b class="vxHomeChipCode">'+c+'</b><small data-full="'+label+'">'+(status==='used'&&event?label+' GW'+event:label)+'</small></button>'
  }).join('')+'</div>';
 }
 

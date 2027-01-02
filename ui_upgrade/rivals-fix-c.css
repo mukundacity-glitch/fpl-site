@@ -311,8 +311,8 @@ html[data-theme="light"] #rvTrDlg {
 }
 
 #rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-fc-gw-combo .rv-chip-pill {
-  min-width: 30px !important;
-  width: 30px !important;
+    min-width: 46px !important;
+    width: 46px !important;
   height: 36px !important;
   padding: 2px 2px 1px !important;
   gap: 1px !important;
@@ -333,7 +333,7 @@ html[data-theme="light"] #rvTrDlg {
 }
 
 #rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-fc-gw-combo .rv-chip-sub {
-  font-size: 6.5px !important;
+    font-size: 7px !important; white-space: nowrap !important;
   line-height: 1 !important;
   font-weight: 800 !important;
   letter-spacing: 0.02em !important;
@@ -395,19 +395,19 @@ html[data-theme="light"] #rvTrDlg {
   text-overflow: ellipsis !important;
 }
 
-#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table thead th:nth-child(1)  { width: 15.4% !important; padding-left: 7px !important; text-align: center !important; }
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table thead th:nth-child(1)  { width: 12.4% !important; padding-left: 7px !important; text-align: center !important; }
 #rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table thead th:nth-child(2)  { width: 4.4% !important;  text-align: center !important; }
-#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table thead th:nth-child(3)  { width: 10.8% !important; text-align: center !important; }
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table thead th:nth-child(3)  { width: 21% !important; text-align: center !important; }
 #rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table thead th:nth-child(4)  { width: 4.8% !important;  text-align: center !important; }
 #rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table thead th:nth-child(5)  { width: 7.0% !important;  text-align: center !important; }
 #rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table thead th:nth-child(6)  { width: 6.0% !important;  text-align: center !important; }
 #rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table thead th:nth-child(7)  { width: 4.6% !important;  text-align: center !important; }
 #rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table thead th:nth-child(8)  { width: 4.4% !important;  text-align: center !important; }
-#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table thead th:nth-child(9)  { width: 14.6% !important; text-align: center !important; }
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table thead th:nth-child(9)  { width: 10.6% !important; text-align: center !important; }
 #rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table thead th:nth-child(10) { width: 6.6% !important;  text-align: center !important; }
-#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table thead th:nth-child(11) { width: 8.6% !important;  text-align: center !important; }
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table thead th:nth-child(11) { width: 7.6% !important;  text-align: center !important; }
 #rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table thead th:nth-child(12) { width: 6.8% !important;  text-align: center !important; }
-#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table thead th:nth-child(13) { width: 6.0% !important;  padding-right: 6px !important; text-align: center !important; }
+#rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table thead th:nth-child(13) { width: 4.0% !important;  padding-right: 6px !important; text-align: center !important; }
 
 /* GWxx compact rank-movement box (fits strictly inside existing 34px row height) */
 #rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table tbody td.rv-gw-cell {
@@ -651,8 +651,8 @@ html[data-theme="dark"] #rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-se
 }
 
 #rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table .rv-chip-pill {
-  width: 24px !important;
-  min-width: 24px !important;
+    width: 46px !important;
+    min-width: 46px !important;
   height: 29px !important;
   padding: 1px !important;
   gap: 1px !important;
@@ -664,7 +664,7 @@ html[data-theme="dark"] #rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-se
 }
 
 #rivals#rivals#rivals#rivals#rivals#rivals#rivals .rv-watch-table .rv-chip-sub {
-  font-size: 6px !important;
+    font-size: 7px !important; white-space: nowrap !important;
   line-height: 1 !important;
 }
 

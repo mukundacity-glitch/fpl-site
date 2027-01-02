@@ -2068,7 +2068,7 @@ function rvChipButtonsHtml(d,managerId,stopProp=false){
  return rvChipStateList(d).map(c=>{
   const played=!!c.played;
   const cls='rv-chip-pill '+(c.available?'rv-chip-avail':(played?'rv-chip-used':'rv-chip-locked'));
-  const sub=played?'USED':(c.state==='locked'&&c.window?'GW'+c.window[0]:'');
+  const sub=c.code+' '+(played?'Used':((Array.isArray(d?.chip_states)&&d.chip_states.length)||Array.isArray(d?.chips)?'Not used':'Unknown'));
   return '<button type="button" class="'+cls+'" data-code="'+c.code+'" onclick="'+(stopProp?'event.stopPropagation();':'')+'rvChipOpen('+Number(managerId)+','+Number(c.targetGw)+',\''+c.code+'\','+c.played+')" title="'+esc(rvChipTip(c))+'" aria-label="'+esc(rvChipTip(c))+'"><img class="rv-chip-img" src="/assets/chips/'+c.code+'.png" alt="'+c.code+'" loading="lazy">'+(sub?'<span class="rv-chip-sub">'+esc(sub)+'</span>':'')+'</button>';
  }).join('');
 }

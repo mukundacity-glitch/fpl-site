@@ -714,7 +714,7 @@
 
   function ensureGwWindow(wi, total) {
     const o = optState();
-    const win = Math.min(4, Math.max(1, total));
+        const win = Math.min(6, Math.max(1, total));
     const maxStart = Math.max(0, total - win);
     let ws = Number.isFinite(+o.gwWinStart) ? +o.gwWinStart : 0;
     if (wi < ws) ws = wi;
@@ -1810,11 +1810,13 @@
       return idx;
     }
 
+    let crowdAudio = null;
     function startSync() {
+      if (!crowdAudio) { crowdAudio = new Audio('/assets/solver-crowd.ogg'); crowdAudio.loop = true; crowdAudio.volume = 0.08; } crowdAudio.muted = muted; crowdAudio.play().catch(() => {});
       clearTimeout(stopTimer);
       clearInterval(timer);
       const token = ++runToken;
-      const track = SOLVER_TRACKS[pickRandomTrackIdx()];
+      const track = { name: 'Stadium Anthem', stepMs: 300, cutoff: 1900, chords: [[130.81,164.81,196,261.63],[98,146.83,196,246.94],[110,164.81,220,261.63],[87.31,130.81,174.61,220]], arp: [392,392,440,523.25,493.88,440,392,293.66,329.63,392,440,523.25,440,392,349.23,329.63], padWave: 'triangle', arpWave: 'sawtooth' };
       const ac = ensureGraph(track);
       if (!ac) return;
       playing = true;
@@ -1822,7 +1824,7 @@
       const now = ac.currentTime;
       masterGain.gain.cancelScheduledValues(now);
       masterGain.gain.setValueAtTime(0.0001, now);
-      masterGain.gain.linearRampToValueAtTime(0.22, now + 0.85);
+      masterGain.gain.linearRampToValueAtTime(0.10, now + 0.85);
 
       let step = 0;
       const beatSec = track.stepMs / 1000;
@@ -1842,8 +1844,8 @@
           });
         }
         // Gentle lo-fi melodic bell/arp every step with soft spacing
-        if (step % 2 === 0 || step % 7 === 0) {
-          const arpHz = track.arp[step % track.arp.length];
+        if (step % 2 === 0) {
+          const arpHz = track.arp[Math.floor(step / 2) % track.arp.length];
           const dur = step % 2 === 0 ? beatSec * 1.9 : beatSec * 1.25;
           const vel = step % 4 === 0 ? 0.055 : 0.036;
           playVoice(arpHz, t0, dur, track.arpWave, vel, 0.35);
@@ -1856,6 +1858,7 @@
     }
 
     function fadeOut(ms = 800) {
+      if (crowdAudio) { crowdAudio.pause(); try { crowdAudio.currentTime = 0; } catch (_) {} }
       if (!playing) return;
       const token = runToken;
       clearInterval(timer);
@@ -1882,6 +1885,7 @@
     }
 
     function stopNow() {
+      if (crowdAudio) { crowdAudio.pause(); try { crowdAudio.currentTime = 0; } catch (_) {} }
       runToken++;
       clearInterval(timer);
       clearTimeout(stopTimer);
@@ -1899,6 +1903,7 @@
 
     function toggleMute() {
       muted = !muted;
+      if (crowdAudio) crowdAudio.muted = muted;
       if (ctx && muteGain) {
         const now = ctx.currentTime;
         muteGain.gain.cancelScheduledValues(now);
@@ -1934,8 +1939,8 @@
       if (!btn) return;
       const isMuted = vxSolverAudio.isMuted();
       btn.setAttribute('aria-pressed', isMuted ? 'true' : 'false');
-      btn.setAttribute('aria-label', isMuted ? 'Unmute solver music' : 'Mute solver music');
-      btn.title = isMuted ? 'Unmute music' : 'Mute music';
+      btn.setAttribute('aria-label', isMuted ? 'Unmute stadium sound' : 'Mute stadium sound');
+      btn.title = isMuted ? 'Unmute stadium sound' : 'Mute stadium sound';
       btn.classList.toggle('is-muted', isMuted);
       btn.innerHTML = isMuted ? MUTE_SVG_OFF : MUTE_SVG_ON;
     }
@@ -1969,6 +1974,7 @@
         + `<div class="vx-solver-pct" aria-live="polite">1%</div>`
         + `<div class="vx-solver-bar-track"><div class="vx-solver-bar-fill"></div></div>`
         + `<button type="button" class="vx-solver-cancel btn">Cancel Solve</button>`
++ '<div style="font-size:11px;opacity:.85;margin-top:8px">Stadium sound: <a style="color:inherit;text-decoration:underline" href="https://commons.wikimedia.org/wiki/File:WWS_FootballAustriavs.Sweden.ogg" target="_blank" rel="noopener noreferrer">Work With Sounds / Torsten Nilsson</a> · <a style="color:inherit;text-decoration:underline" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></div>'
         + `</div>`
         + `</div>`
         + `</div>`;
@@ -3244,7 +3250,7 @@
     if (d.chip_status?.startsWith('manual')) bits.push('Manual chip selection');
     const later = (d.chip_events || []).filter(e => e.gw !== first.gw);
     if (later.length) bits.push('Later · ' + later.map(e => chipNames[e.chip] + ' GW' + e.gw).join(', '));
-    if (d.chip_status === 'strategy_unavailable') bits.push('Automatic chips withheld: strategy evidence unavailable');
+    if (d.chip_status === 'strategy_unavailable') bits.push('Automatic chips withheld: fresh strategy evidence unavailable. Rerun when fresh data is available, or select hypothetical chips manually');
     if (d.chip_status === 'confirmed_active') bits.push('Already active chip included');
     if (d.chip_analysis && d.chip_status === 'auto') {
       const reserved = (d.chip_analysis.windows || []).some(w => w.status === 'reserved');
@@ -3920,6 +3926,7 @@
           const moves = (ew.transfers || []).length;
           return `<button type="button" role="tab" aria-selected="${i === t.wi}" class="tp-gw-pill ${i === t.wi ? 'active' : ''}" onclick="tpGoWeek(${i})" title="GW ${ew.gw}: ${(+ew.score_net || 0).toFixed(1)} XPTS${moves ? ` · ${moves} TRANSFER${moves > 1 ? 'S' : ''}` : ''}">`
             + `<span class="tp-gw-lbl">GW ${ew.gw}</span>`
+            + `<span class="tp-gw-xpts">${ew.score_net != null && Number.isFinite(+ew.score_net) ? (+ew.score_net).toFixed(1) : '—'}</span>`
             + `${chip ? `<span class="tp-gw-mini-badge">${chip}</span>` : (moves ? `<span class="tp-gw-mini-badge is-mv">${moves}T</span>` : '')}`
             + `</button>`;
         }).join('')
