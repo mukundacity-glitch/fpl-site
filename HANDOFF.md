@@ -1,3 +1,15 @@
+# Page-title contract — audit repair in progress
+
+- Target: `mukundacity-glitch/fpl-site` only. Feature branch from `vercel-python-preview` at `91083ee9f7aebcdbc3d23a9a1701e67ed1ba2d2a`. Do not touch `main`, MY-FPL-DATA, billing, protection, or historical data.
+- Confirmed defect: `ui_upgrade/design-system.css` forced `.sectionHead h2` to 12px and every `h2` to `clamp(18px, 2vw, 26px) !important`, and painted headings with body text. That overrode the Mini League page title (`clamp(29px, 3.5vw, 43px)`, weight 950, line-height 1.15, mint `#67f4c0`, flex space-between).
+- Repair: a final page-title contract restores that Mini League heading and applies it to the primary title of Fixtures, Rival Tracker, Players, Plan, Optimize and Player Insights. Home's gameweek title and the 80px top tagline share the same family, weight, color and line-height; their sizes stay inside the existing header and stepper so 320px does not overflow. Desktop left rail gets an "FPL VORTEX" header on the same contract, capped at 29px so it fits the 232px rail. Light mode uses `#067647` / `#8a5a00` because the dark mint and gold fail contrast on `#f4f7fb`.
+- Versioned `/design-system.css` and `/enhancements.js` responses now cache for 24h. The HTML shell stays `Cache-Control: no-store`. No forecast formulas, FDR scales, or storage keys changed.
+- Next step: review the pull request into `vercel-python-preview`. Do not merge until the owner approves. Re-run preview CI on the PR head. This branch is not a production promotion.
+- Local evidence: `python -m unittest discover -s tests` — 214 tests, 22 skipped, 0 failures. Hosted JavaScript parsed with `node --check`. Chromium at 320/375/768/1024/1440/1920 in light and dark showed no page errors and no horizontal overflow. Computed Mini League title at 1440 dark: 43px, weight 950, line-height 49.45px, color #67f4c0. Light titles use #067647. Screenshots: `docs/audit/2027-01-02/`.
+- Not claimed: Lighthouse LCP/INP/CLS on Vercel, a click-through of every control with a saved squad, or a new forecast model. Stitch was not available. MY-FPL-DATA was not modified.
+
+---
+
 # Solver Recommendations — Phase 7 (implementation validated; awaiting review)
 
 - Target: `mukundacity-glitch/fpl-site`, temporary branch `solver-recommendations-p7`, based on application branch `vercel-python-preview` at `8c3d96133513ff18839d5aebd4282c0aee86a1ff`.
@@ -50,13 +62,37 @@ Commit, push, open the PR, and watch CI until all checks pass.
 
 ## Auto log
 <!-- AUTO -->
-Updated: 2026-12-26 11:03 UTC on `codex/preview-forecast-compatibility`
+Updated: 2027-01-02 16:15 UTC on `audit/page-title-contract`
 
 Files in this commit:
-- tests/test_reconciled_edition.py
-- vortex_math_bridge.py
-- vortex_math_site.py
+- VORTEX_DESIGN.md
+- docs/audit/2027-01-02/fixtures-dark-1440.png
+- docs/audit/2027-01-02/fixtures-dark-375.png
+- docs/audit/2027-01-02/fixtures-light-1440.png
+- docs/audit/2027-01-02/fixtures-light-375.png
+- docs/audit/2027-01-02/home-dark-1024.png
+- docs/audit/2027-01-02/home-dark-1440.png
+- docs/audit/2027-01-02/home-dark-1920.png
+- docs/audit/2027-01-02/home-dark-320.png
+- docs/audit/2027-01-02/home-dark-375.png
+- docs/audit/2027-01-02/home-dark-768.png
+- docs/audit/2027-01-02/home-light-1024.png
+- docs/audit/2027-01-02/home-light-1440.png
+- docs/audit/2027-01-02/home-light-1920.png
+- docs/audit/2027-01-02/home-light-320.png
+- docs/audit/2027-01-02/home-light-375.png
+- docs/audit/2027-01-02/home-light-768.png
+- docs/audit/2027-01-02/metrics.json
+- docs/audit/2027-01-02/minileague-dark-1440.png
+- docs/audit/2027-01-02/minileague-dark-375.png
+- docs/audit/2027-01-02/minileague-light-1440.png
+- docs/audit/2027-01-02/minileague-light-375.png
+- tests/test_vortex_web.py
+- ui_upgrade/design-system.css
+- ui_upgrade/enhancements.js
+- ui_upgrade/player-insights.js
+- vortex_web.py
 
 Previous commits:
-- 917070c Fix Insights loading and dashboard performance (#92)
+- 91083ee Complete Phase 7 solver recommendations
 <!-- /AUTO -->

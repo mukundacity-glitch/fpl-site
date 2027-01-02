@@ -316,8 +316,18 @@
     document.body.prepend(a);
   }
 
+  function addRailHeading() {
+    const footer = document.querySelector('nav.footer');
+    if (!footer || footer.querySelector('.vx-rail-heading')) return;
+    const heading = document.createElement('p');
+    heading.className = 'vx-rail-heading';
+    heading.textContent = 'FPL VORTEX';
+    footer.prepend(heading);
+  }
+
   function init() {
     addSkipLink();
+    addRailHeading();
     document.getElementById('ds-pulse-panel')?.remove();
     upgradeBottomDock();
     injectNavSymbols();

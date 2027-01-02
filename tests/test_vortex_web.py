@@ -265,6 +265,37 @@ const api=async()=>{calls++;return new Promise(r=>{release=r})};
         self.assertEqual(result["headers"]["Cache-Control"], "no-store")
         self.assertNotIn("Access-Control-Allow-Origin", result["headers"])
 
+    def test_page_title_contract_and_versioned_asset_cache(self):
+        from vortex_web import web_html
+        css = Path("ui_upgrade/design-system.css").read_text(encoding="utf-8")
+        crush = css.split("Final readable scale", 1)[1].split("min-height: 40px", 1)[0]
+        self.assertNotIn(".sectionHead h2", crush)
+        self.assertIn("--vx-page-title-size: clamp(29px, 3.5vw, 43px)", css)
+        self.assertIn("--vx-page-title-weight: 950", css)
+        self.assertIn("--vx-page-title-lh: 1.15", css)
+        self.assertIn("--vx-page-title-color: #67f4c0", css)
+        self.assertIn("--vx-page-title-color: #067647", css)
+        self.assertLess(
+            css.index("h2 { font-size: clamp(18px, 2vw, 26px)"),
+            css.rindex("#minileague .ml-heading > h2"),
+        )
+        self.assertIn("vx-rail-heading", Path("ui_upgrade/enhancements.js").read_text(encoding="utf-8"))
+        self.assertIn("Player Insights", Path("ui_upgrade/player-insights.js").read_text(encoding="utf-8"))
+        page = web_html()
+        self.assertIn("/design-system.css?v=11", page)
+        self.assertIn("/enhancements.js?v=9", page)
+        self.assertIn("/player-insights.js?v=2", page)
+        self.assertIn("Inter:wght@400;500;600;700;800;900", page)
+        plain = self.request("/design-system.css")
+        versioned = self.request("/design-system.css", query="v=11")
+        self.assertEqual(plain["status"], 200)
+        self.assertEqual(plain["headers"]["Cache-Control"], "private, max-age=300")
+        self.assertEqual(versioned["headers"]["Cache-Control"], "private, max-age=86400")
+        self.assertIn(b"--vx-page-title-size", versioned["body"])
+        self.assertEqual(self.request("/enhancements.js", query="v=9")["headers"]["Cache-Control"], "private, max-age=86400")
+        self.assertEqual(self.request("/")["headers"]["Cache-Control"], "no-store")
+
+
 
     def test_saved_manager_auto_restores_before_catalog_and_draft(self):
         import shutil

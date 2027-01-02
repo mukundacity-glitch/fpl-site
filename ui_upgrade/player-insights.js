@@ -281,9 +281,25 @@
       .join('');
   }
 
+  function ensureInsightsPageTitle(root) {
+    if (!root) return;
+    let head = root.querySelector(':scope > .vx-page-head');
+    if (!head) {
+      head = document.createElement('header');
+      head.className = 'vx-page-head';
+      const title = document.createElement('h2');
+      title.className = 'vx-page-title';
+      title.id = 'vxPlayerInsightsTitle';
+      title.textContent = 'Player Insights';
+      head.appendChild(title);
+    }
+    if (root.firstElementChild !== head) root.prepend(head);
+  }
+
   function renderPlayerForecastPanel() {
     const root = document.getElementById('playerinsights');
     if (!root || !root.classList.contains('active')) return;
+    ensureInsightsPageTitle(root);
     if (!forecastState.open) {
       syncPlayerForecastVisibility();
       return;
@@ -294,7 +310,9 @@
       panel = document.createElement('section');
       panel.id = 'vxForecastPanel';
       panel.setAttribute('aria-label', 'Player Forecast 8-Gameweek Table');
-      root.prepend(panel);
+      const title = root.querySelector(':scope > .vx-page-head');
+      if (title) title.after(panel);
+      else root.prepend(panel);
     }
     panel.hidden = false;
     syncPlayerForecastVisibility();
@@ -1015,6 +1033,7 @@
   function renderInsightsStatsPanel() {
     const root = document.getElementById('playerinsights');
     if (!root || !root.classList.contains('active')) return;
+    ensureInsightsPageTitle(root);
     if (forecastState.open) {
       syncPlayerForecastVisibility();
       return;
@@ -1031,7 +1050,7 @@
       root.appendChild(wrap);
     } else {
       Array.from(root.children).forEach((child) => {
-        if (child !== wrap && child.id !== 'vxForecastPanel') child.remove();
+        if (child !== wrap && child.id !== 'vxForecastPanel' && !child.classList.contains('vx-page-head')) child.remove();
       });
     }
     wrap.hidden = false;
