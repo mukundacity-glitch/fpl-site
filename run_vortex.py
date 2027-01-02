@@ -595,6 +595,25 @@ def _background_prewarm():
         _preview_log("shell_ready")
     except Exception as exc:
         _preview_log("shell_error", error=type(exc).__name__)
+    if os.environ.get("VORTEX_DISABLE_PREWARM") == "1":
+        return
+    try:
+        boot = asyncio.run(vortex.bootstrap())
+        fx = asyncio.run(vortex.fixtures())
+        try:
+            _preview_forecast_status()
+        except Exception:
+            pass
+        if boot and fx and _PREVIEW_FORECAST_SLOT.acquire(timeout=15):
+            try:
+                vortex.current_candidate(boot, fx)
+                vortex.current_team_edition(boot, fx)
+                asyncio.run(vortex.team_matrix(10))
+            finally:
+                _PREVIEW_FORECAST_SLOT.release()
+            _preview_log("forecasts_prewarmed")
+    except Exception as exc:
+        _preview_log("forecast_prewarm_error", error=type(exc).__name__)
 
 
 def main():

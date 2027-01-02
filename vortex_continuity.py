@@ -43,18 +43,31 @@ function officialWorkspace(horizon=11){
   const catalog=Array.isArray(state.catalog?.players)?state.catalog.players:[];
   const srcBy=new Map(catalog.map(p=>[+p.id,p]));
   const all=new Set([...srcBy.keys(),...owned.keys()]);
+  const dbBy=new Map();
+  const ingestDb=arr=>{if(Array.isArray(arr))for(const x of arr)if(x&&x.forecast_coverage==='complete'&&Array.isArray(x.weeks))dbBy.set(+x.id,x);};
+  if(typeof vxStats==='object')ingestDb(vxStats?.rows);
+  if(typeof window==='object')ingestDb(window._vxCompactDb);
+  ingestDb(state.playerDb);
   function row(id){
-    const raw=srcBy.get(id)||{}, saved=owned.get(id)||{}, p={...raw,...saved};
+    const raw=srcBy.get(id)||{}, dbp=dbBy.get(id)||{}, saved=owned.get(id)||{}, p={...raw,...dbp,...saved};
     const tid=+p.team_id,t=teams.get(tid), short=p.team_short||t?.short_name||raw.team||p.team;
+    const hasWeek=(src)=>src?.forecast_coverage==='complete'&&Array.isArray(src.weeks)&&src.weeks.some(w=>+w.gw===gw&&isNumber(w.xpts)&&isNumber(w.xmins));
+    const vSrc=hasWeek(saved)?saved:hasWeek(dbp)?dbp:null;
     const weeks=Array.from({length:horizon},(_,i)=>{
       const g=gw+i, f=matrix.get(tid)?.find(w=>+w.gw===g);
-      return {gw:g,wi:i,xpts:null,xmins:null,coverage:'pending',fixtures:Array.isArray(f?.fixtures)?f.fixtures:[]};
+      const vw=vSrc?.weeks?.find(w=>+w.gw===g);
+      const hasV=!!(vw&&isNumber(vw.xpts)&&isNumber(vw.xmins));
+      const fxList=Array.isArray(f?.fixtures)&&f.fixtures.length?f.fixtures:(hasV&&Array.isArray(vw.fixtures)?vw.fixtures:[]);
+      return {gw:g,wi:i,xpts:hasV?vw.xpts:null,xmins:hasV?vw.xmins:null,coverage:hasV?'complete':'pending',fixtures:fxList};
     });
+    const w0=weeks[0], allV=!!vSrc&&weeks.every(w=>w.coverage==='complete');
+    const hx=allV?weeks.reduce((a,b)=>a+b.xpts,0):(isNumber(vSrc?.horizon_xpts)&&weeks.length<=(vSrc.weeks?.length||0)?vSrc.horizon_xpts:null);
     return {...p,id,team_id:tid,team:t?.name||p.team,team_short:short,
       selected_by_percent:p.selected_by_percent??p.ownership??null,
       price_tenths: Number.isInteger(+raw.price_tenths)&&+raw.price_tenths>0?+raw.price_tenths:+p.price_tenths,
-      next_xpts:null,horizon_xpts:null,xmins:null,xmins_confidence:'pending',
-      forecast_coverage:'pending',forecast_at:null,source_ref:null,weeks};
+      next_xpts:w0?.coverage==='complete'?w0.xpts:null,horizon_xpts:hx,
+      xmins:w0?.coverage==='complete'?w0.xmins:null,xmins_confidence:w0?.coverage==='complete'?(vSrc.xmins_confidence||'verified'):'pending',
+      forecast_coverage:w0?.coverage==='complete'?'complete':'pending',forecast_at:vSrc?.forecast_at||null,source_ref:vSrc?.source_ref||null,weeks};
   }
   const candidates=[...all].map(row);
   const by=new Map(candidates.map(p=>[+p.id,p]));
@@ -119,6 +132,7 @@ async function verifyPlan(){
   const key=MP.key, gw=MP.data.gw, horizon=MP.data.horizon;
   MP.workspaceChecking=true;MP.workspaceMessage='';banner();
   const token=(async()=>{
+    let ok=false;
     try{
       const sales=Object.fromEntries(state.squad.map(p=>[p.id,Math.max(1,Math.round(Number(p.selling_price_tenths??p.price_tenths)||0))]));
       const purchases=Object.fromEntries(state.squad.filter(p=>Number.isInteger(+p.purchase_price_tenths)&&+p.purchase_price_tenths>0).map(p=>[p.id,+p.purchase_price_tenths]));
@@ -135,13 +149,19 @@ async function verifyPlan(){
          !isNumber(first.score))throw Error('Verified baseline not available');
       const shared=d?.model?.source?.shared_matrix;
       if(shared?.teams?.length&&(!state.teamMatrix?.teams?.length||+state.teamMatrix.gw!==+d.gw))state.teamMatrix=shared;
+      MP.workspaceChecking=false;
       installPlan(d);
+      ok=true;
       return true;
     }catch(e){
       if(MP.key===key){MP.workspaceMessage=shortError(e);if(!MP.data?._workspaceOnly)MP.error=MP.workspaceMessage;}
       return false;
     }finally{
-      if(MP.key===key){MP.workspaceChecking=false;renderManualPlan();banner();}
+      if(MP.key===key){
+        MP.workspaceChecking=false;
+        if(!ok||MP.data?._workspaceOnly)renderManualPlan();
+        else banner();
+      }
     }
   })();
   planFlight=token;
@@ -162,15 +182,17 @@ mpLoad=async function(force=false){
       installPlan(officialWorkspace());
     }else renderManualPlan();
   }catch(e){MP.error=String(e.message||e);MP.loading=false;renderManualPlan();return;}
+  if(!force&&!MP.data?._workspaceOnly)return;
+  if(force)clearTransientStatusMemo();
   // Do not make an expensive solve a prerequisite to opening a manual draft.
-  if(force||forecastsReady())void verifyPlan();
-  else void publicationStatus().then(s=>{if(eligible(s)&&document.querySelector('#manualplan.active')&&MP.data?._workspaceOnly&&!planFlight)void verifyPlan();});
+  if(force||forecastsReady()||eligible(statusMemo))void verifyPlan(force);
+  else void publicationStatus(force).then(s=>{if(eligible(s)&&MP.data&&(MP.data._workspaceOnly||force)&&!planFlight)void verifyPlan(force);});
 };
 mpPlanRefresh=async function(){
   if(MP.workspaceChecking)return;
   if(typeof mpCloseActionMenu==='function')mpCloseActionMenu();
-  await mpLoad(false);
-  if(MP.data)await verifyPlan();
+  await mpLoad(true);
+  if(MP.data)await verifyPlan(true);
 };
 function verifiedPlanner(){
   const t=state.teamPlanner, base=t?.data?.paths?.[0]?.weeks?.[0];
@@ -314,9 +336,12 @@ function showProviderHistoryNotice(status){
   node.textContent='Forecasts updated · GW'+gw+' provider statistics pending. Model uses verified history through GW'+(gw-1)+'.';
   if(!notice)shell.prepend(node);
 }
-async function publicationStatus(){
+const memoTtl=s=>!s||s.code==='CHECK_IN_PROGRESS'?0:(s.code==='SOURCE_UNAVAILABLE'||s.code==='OFFICIAL_STALE')?10000:120000;
+function clearTransientStatusMemo(){if(statusMemo&&!eligible(statusMemo)){statusMemo=null;statusAt=0;}}
+async function publicationStatus(force=false){
+  if(force)clearTransientStatusMemo();
   if(statusFlight)return statusFlight;
-  if(statusMemo&&Date.now()-statusAt<120000){showProviderHistoryNotice(statusMemo);return statusMemo;}
+  if(statusMemo&&Date.now()-statusAt<memoTtl(statusMemo)){showProviderHistoryNotice(statusMemo);return statusMemo;}
   const task=(async()=>{
     try{
       const d=await api('/api/preview-forecast-status',{timeout:15000,retries:0});
@@ -325,8 +350,12 @@ async function publicationStatus(){
     return {status:'pending',code:'SOURCE_UNAVAILABLE'};
   })();
   statusFlight=task;
-  try{statusMemo=await task;statusAt=Date.now();showProviderHistoryNotice(statusMemo);return statusMemo;}
-  finally{if(statusFlight===task)statusFlight=null;}
+  try{
+    const res=await task;
+    if(res?.code!=='CHECK_IN_PROGRESS'){statusMemo=res;statusAt=Date.now();}
+    showProviderHistoryNotice(res);
+    return res;
+  }finally{if(statusFlight===task)statusFlight=null;}
 }
 function eligible(s){
   return (s?.status==='eligible'||(s?.code==='STALE_EDITION'&&s?.stale_usable===true))&&s.gameweek===currentPlanningGW()&&
@@ -338,6 +367,24 @@ function publicationMessage(s){
   if(s?.code==='GAMEWEEK_CHANGED'||s?.code==='STALE_EDITION')return 'Awaiting the current gameweek forecast publication. Automatic retry is enabled.';
   return 'Forecast source not ready. Your squad and manual plan remain available; automatic retry is enabled.';
 }
+let warmTimer=null;
+function scheduleBackgroundPlanWarm(){
+  if(warmTimer||!rosterReady()||!forecastsReady()||planFlight||optFlight||managerSyncPending)return;
+  if(MP.data&&!MP.data._workspaceOnly&&MP.key===mpKey()&&MP.loadedGw===state.gw)return;
+  warmTimer=setTimeout(async()=>{
+    warmTimer=null;
+    if(document.visibilityState==='hidden'||!rosterReady()||!forecastsReady()||planFlight||optFlight||managerSyncPending)return;
+    const key=mpKey();
+    if(MP.data&&!MP.data._workspaceOnly&&MP.key===key&&MP.loadedGw===state.gw)return;
+    if(!state.catalog?.players?.length)return;
+    const s=await publicationStatus();
+    if(!eligible(s)||planFlight||optFlight)return;
+    if(!MP.data||MP.key!==key||MP.loadedGw!==state.gw){
+      try{installPlan(officialWorkspace());}catch(e){return;}
+    }
+    if(MP.data?._workspaceOnly&&MP.key===key)void verifyPlan();
+  },400);
+}
 const actualEnrich=enrichOfficialRoster,actualVerifyPlan=verifyPlan,actualOptimize=window.vxPreviewCheckOptimize;
 enrichOfficialRoster=async function(mid,ticket){
   const status=await publicationStatus();
@@ -346,12 +393,16 @@ enrichOfficialRoster=async function(mid,ticket){
   const task=actualEnrich(mid,ticket);enrichFlight=task;
   try{return await task;}finally{
     if(enrichFlight===task)enrichFlight=null;
+    if(MP.data?._workspaceOnly&&MP.key===mpKey()&&forecastsReady()){
+      try{installPlan(officialWorkspace());}catch(e){}
+    }
     if(document.querySelector('#manualplan.active')&&MP.data?._workspaceOnly&&!planFlight)void verifyPlan();
+    else scheduleBackgroundPlanWarm();
   }
 };
-verifyPlan=async function(){
+verifyPlan=async function(force=false){
   if(!MP.data||MP.key!==mpKey())return false;
-  const key=MP.key,gw=MP.data.gw,status=await publicationStatus();
+  const key=MP.key,gw=MP.data.gw,status=await publicationStatus(Boolean(force));
   if(MP.key!==key||MP.data?.gw!==gw||mpKey()!==key)return false;
   if(!eligible(status)){MP.workspaceMessage=publicationMessage(status);banner();return false;}
   return actualVerifyPlan.apply(this,arguments);
@@ -373,7 +424,10 @@ async function recoveryTick(){
   const scope=document.querySelector('#manualplan.active')&&MP.data?._workspaceOnly?'plan':
     document.querySelector('#planner.active')&&!verifiedPlanner()?'optimize':
     document.querySelector('#pitch.active')&&state.source==='manager'&&!forecastsReady()?'home':null;
-  if(!scope)return;
+  if(!scope){
+    if(forecastsReady()&&(!MP.data||MP.data._workspaceOnly))scheduleBackgroundPlanWarm();
+    return;
+  }
   if(scope==='plan')void loadOfficialWeeks();
   const mid=String(state.managerId||''),gw=currentPlanningGW(),ids=state.squad.map(p=>+p.id).sort((a,b)=>a-b).join(',');
   const task=(async()=>{
@@ -498,7 +552,7 @@ def _preview_forecast_status():
     cached = _PREVIEW_RECEIPT_CACHE["result"]
     if cached is not None and now_m < _PREVIEW_RECEIPT_CACHE["until"]:
         return cached
-    if not _PREVIEW_RECEIPT_LOCK.acquire(blocking=False):
+    if not _PREVIEW_RECEIPT_LOCK.acquire(timeout=6.0):
         return {"status": "pending", "code": "CHECK_IN_PROGRESS"}
     try:
         cached = _PREVIEW_RECEIPT_CACHE["result"]

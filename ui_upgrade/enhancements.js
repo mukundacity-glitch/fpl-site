@@ -5428,8 +5428,12 @@
       const w = mp?.weeks?.[mp?.wi];
       if (!marketEl || !mp?.data?.candidates || !w) return;
 
-      ensureFullStats();
-      ensureAdvancedStats();
+      if (!mp.data._workspaceOnly && !mp.workspaceChecking) {
+        ensureFullStats();
+        ensureAdvancedStats();
+      } else if (!mp.workspaceChecking) {
+        ensureAdvancedStats();
+      }
       const st = getSt();
 
       const activeEl = document.activeElement;

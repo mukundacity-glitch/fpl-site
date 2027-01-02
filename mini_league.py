@@ -3931,14 +3931,13 @@ function mlRdRosterTableHtml(players,tm,peerPlayers=null){
    :'<span class="ml-bench-pts" title="Bench (not counted)">'+mlFmtNum(rawPts)+'</span>';
   const arm=p.armband?'<span class="ml-arm-tag" title="'+(p.armband==='C'?'Captain':'Vice-Captain')+'">'+esc(p.armband)+'</span>':'';
   const isDiff=peerIds&&!peerIds.has(Number(p.id));
-  const diffPill=isDiff?'<span class="ml-rd-diff-tag" title="Differential vs comparison squad">Diff</span>':'';
+  const diffPill=(isDiff&&!isBenchRow)?'<span class="ml-rd-diff-tag" title="Differential vs comparison squad">Diff</span>':'';
   const nameCls=p.imp_pct<0?'ml-pname ml-pname-btn is-threat':'ml-pname ml-pname-btn';
   const nameBtn='<button type="button" class="'+nameCls+'" title="'+esc(p.name)+' — click for point breakdown" onclick="event.stopPropagation();mlOpenPlayerBreakdown('+Number(p.id)+','+tmArg+')">'+esc(p.name)+'</button>';
   const oppTitle=p.opp_full||p.opp||'—';
   const stHtml=p.live_state==='playing'?'<span class="ml-status-live">'+esc(p.status)+'</span>':p.status==='FT'?'<span class="ml-status-ft">FT</span>':'<span class="ml-status-ko">'+esc(p.status||'—')+'</span>';
-  const benchPill=isBenchRow?'<span class="ml-rd-bench-badge">Bench</span>':'';
   return '<tr class="'+(isBenchRow?'is-bench':'is-starter')+(isDiff?' is-diff':'')+'">'+
-   '<td class="ml-c-player"><div class="ml-pcell">'+mlBadgeHtml(p)+nameBtn+arm+diffPill+benchPill+'</div></td>'+
+   '<td class="ml-c-player"><div class="ml-pcell">'+mlBadgeHtml(p)+nameBtn+arm+diffPill+'</div></td>'+
    '<td class="ml-c-opp"><span class="ml-opp-pill vortex-fdr '+mlFdrClass(p.fdr)+'" title="'+esc(oppTitle)+'">'+esc(p.opp||'—')+'</span></td>'+
    '<td class="ml-c-ko">'+stHtml+'</td>'+
    '<td class="num ml-c-pts ml-rd-pts-cell">'+ptsCell+'</td>'+

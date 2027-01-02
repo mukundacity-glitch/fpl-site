@@ -5,6 +5,7 @@ job polling, so a second invocation never needs the first invocation's memory.
 """
 import gzip
 from functools import lru_cache
+import hashlib
 import hmac
 import io
 import json
@@ -1198,6 +1199,7 @@ def app(environ, start_response):
         except Exception as exc:
             return err(502, f"Live FPL refresh failed: {type(exc).__name__}")
     body = b""
+    parsed_post = None
     if method == "POST":
         if path not in _POST and not (local_jobs and (path == "/api/planner-jobs" or re.fullmatch(r"/api/planner-jobs/[0-9a-f]{32}/cancel", path))):
             return err(404, "Unknown route.")
@@ -1210,7 +1212,7 @@ def app(environ, start_response):
             if not 0 < length <= _MAX_BODY:
                 return err(413, "Invalid request size.")
             body = environ["wsgi.input"].read(length)
-            _validate_payload(json.loads(body, parse_constant=lambda x: (_ for _ in ()).throw(ValueError(x))))
+            parsed_post = _validate_payload(json.loads(body, parse_constant=lambda x: (_ for _ in ()).throw(ValueError(x))))
         except (ValueError, TypeError, KeyError, UnicodeError, RecursionError):
             return err(400, "Invalid JSON request.")
     # Local persistent workers return a fast acknowledgement and short status
@@ -1351,6 +1353,16 @@ def app(environ, start_response):
     if _is_refresh and path.startswith("/api/") and path != "/api/home-fixtures":
         bust_live_caches(clear_history=(path == "/api/home-history"), min_age=3.0)
     _cache_key = None
+    if method == "POST" and path == "/api/planner-paths" and isinstance(parsed_post, dict) and parsed_post.get("baseline_only") is True and not _is_refresh:
+        _cache_ttl = 60.0
+        _cache_key = (
+            "POST:/api/planner-paths:baseline",
+            hashlib.sha256(json.dumps(parsed_post, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest(),
+        )
+        _hit = _api_cache_get(_cache_key)
+        if _hit is not None:
+            _c_raw, _c_gz, _c_type, _c_cc = _hit
+            return _send_precompressed(environ, start_response, 200, _c_raw, _c_gz, _c_type, cache_control=_c_cc)
     if _cache_ttl is not None and not _is_refresh:
         _cache_key = (path, query)
         _hit = _api_cache_get(_cache_key)
@@ -1860,7 +1872,7 @@ def app(environ, start_response):
                 data["free_transfers_estimated"] = bool(ft_meta.get("estimated"))
                 data["free_transfers_reason"] = ft_meta.get("reason")
             response_body = json.dumps(data, ensure_ascii=False).encode()
-        if method in ("GET", "HEAD") and request.code == 200 and _cache_key is not None:
+        if request.code == 200 and _cache_key is not None and (method in ("GET", "HEAD") or (method == "POST" and path == "/api/planner-paths")):
             return _cached_ok(response_body, request.content_type)
         return _response(environ, start_response, request.code, response_body, request.content_type)
     except Exception:

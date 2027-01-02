@@ -1408,7 +1408,7 @@ mpOpen=function(){
    }
  }
  renderManualPlan();
- if(!MP.data&&!MP.loading&&state.squad.length===15)mpLoad();
+ if((!MP.data||MP.data._workspaceOnly)&&!MP.loading&&state.squad.length===15)mpLoad();
 };
 
 function mpConnectManager(inputEl){
