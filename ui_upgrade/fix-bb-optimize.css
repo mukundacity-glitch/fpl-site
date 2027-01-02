@@ -2069,3 +2069,33 @@ html[data-theme="light"] #planner .tp-proj-controls.tp-proj-bar {
   font-weight: 800 !important;
 }
 
+/* Optimize readability: retain the Vortex palette and compact pitch. */
+#planner .tp-solver-pane { font-size: 13px; line-height: 1.45; }
+#planner .tp-solver-pane h3 { font-size: 16px; letter-spacing: -.01em; }
+#planner .tp-solver-pane .tp-field > span, #planner .tp-solver-mode-note, #planner .tp-solver-engine-status, #planner .tp-solver-result-empty { font-size: 12px !important; line-height: 1.4; }
+#planner .tp-solver-pane select, #planner .tp-solver-pane input, #planner .tp-solver-pane button { font-size: 12px !important; }
+#planner .tp-mx-table thead th { font-size: 11px !important; }
+#planner .tp-mx-pill { font-size: 11px !important; line-height: 1.2; }
+#planner .tp-right-topbar [role="tab"], #planner .tp-mx-footer button { font-size: 12px !important; }
+#planner .tp-card { border-radius: 12px; }
+/* Forecast-pending squad tables stay inside the left pane. */
+#planner .tp-left-pane > .card > table { width: 100% !important; min-width: 0 !important; max-width: 100% !important; table-layout: fixed !important; border-collapse: collapse; }
+#planner .tp-left-pane > .card > table thead, #planner .tp-left-pane > .card > table thead tr, #planner .tp-left-pane > .card > table thead th { background: #ede9f8 !important; color: #493278 !important; }
+#planner .tp-left-pane > .card > table th, #planner .tp-left-pane > .card > table td { min-width: 0 !important; padding: 5px 6px !important; font-size: 11px !important; }
+#planner .tp-left-pane > .card > table th:first-child, #planner .tp-left-pane > .card > table td:first-child { width: 60% !important; }
+#planner .tp-left-pane > .card > table th:not(:first-child), #planner .tp-left-pane > .card > table td:not(:first-child) { width: 20% !important; text-align: right; }
+/* Compact forecast-pending metrics; details remain in the status panel. */
+#planner .tpShell:has(.tp-left-pane > .card > table) > .tp-state-banner { display: none !important; }
+#planner .tp-left-pane:has(> .card > table) .tp-metrics-bar { padding: 0 !important; background: transparent !important; border: 0 !important; box-shadow: none !important; }
+#planner .tp-left-pane:has(> .card > table) .tp-kpis { display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; width: 100%; }
+#planner .tp-left-pane:has(> .card > table) .tp-kpi { display: flex !important; flex-direction: column !important; align-items: flex-start !important; justify-content: center; min-width: 0 !important; padding: 7px 8px !important; border: 1px solid rgba(113, 81, 198, .22); border-radius: 10px; background: linear-gradient(135deg, rgba(126, 85, 223, .12), rgba(32, 186, 169, .08)); box-shadow: 0 2px 8px rgba(61, 38, 110, .06); }
+#planner .tp-left-pane:has(> .card > table) .tp-kpi span { font-size: 10px !important; font-weight: 700; letter-spacing: .03em; line-height: 1.2; }
+#planner .tp-left-pane:has(> .card > table) .tp-kpi b { font-size: 14px !important; font-weight: 700; line-height: 1.2; white-space: nowrap; }
+#planner .tp-left-pane:has(> .card > table) .tp-kpi { background: linear-gradient(135deg, #f2eaff, #e1f9f4) !important; border: 1px solid #dbd0f3 !important; box-shadow: 0 2px 8px rgba(61, 38, 110, .08) !important; }
+#planner .tp-left-pane:has(> .card > table) .tp-kpi span { color: #665486 !important; }
+#planner .tp-left-pane:has(> .card > table) .tp-kpi b { color: #38256e !important; font-weight: 700 !important; }
+/* Keep the Solver pitch independent of result-panel height. */
+#planner .tp-solver-focused .tp-left-pane { align-self: start; height: auto !important; }
+#planner .tp-solver-focused .tp-pitch-stage { flex: 0 0 auto; }
+#planner .tp-solver-focused .tpPitch, #planner .tp-solver-focused .tpPitch .mp-pitch { flex: 0 0 auto !important; height: auto !important; }
+#planner .tp-solver-focused .tpPitch .mp-field { flex: 0 0 auto !important; min-height: 360px !important; }

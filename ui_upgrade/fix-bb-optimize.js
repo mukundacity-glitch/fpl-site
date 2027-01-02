@@ -974,13 +974,13 @@
         verdictTag = 'HOLD / ROLL';
         verdictCls = 'is-roll';
         heroTitle = `GW${curGw}: ROLL FT (${ft} → ${Math.min(5, ft + 1)} FT) · TOP UPGRADE ${bestImmediate.outP.name} → ${bestImmediate.inP.name} (+${bestImmediate.gainXp.toFixed(1)} 5-GW XP)`;
-        heroSub = `Top move yields only +${bestImmediate.gainXp.toFixed(1)} xPts over 5 GWs; saving ${ft}→${Math.min(5, ft + 1)} FT keeps flexibility. Click Run Full Solve for 10-GW tree.`;
+        heroSub = `Top player projection difference: +${bestImmediate.gainXp.toFixed(1)} over 5 GWs; not team gain. Run solver to compare lineups, hits and roll value.`;
       } else {
-        verdictTag = ft === 0 ? 'BEST -4 MOVE' : 'BEST MOVE NOW';
+        verdictTag = ft === 0 ? 'POSSIBLE -4 MOVE' : 'PLAYER xPTS LEAD';
         verdictCls = ft === 0 ? 'is-hit' : '';
         heroTitle = `GW${curGw}: ${bestImmediate.outP.name} → ${bestImmediate.inP.name} (+${bestImmediate.gainXp.toFixed(1)} 5-GW XP)`;
         const tags = buildReasoningTags(bestImmediate);
-        heroSub = `${tags.join(' · ')} · Leaves ${fmtMoney(bestImmediate.newBank)} ITB`;
+        heroSub = `${tags.join(' · ')} · Leaves £${fmtMoney(bestImmediate.newBank)} ITB · Individual 5-GW difference, not team gain. Run solver for lineup and hit effects.`;
         canApplyImmediate = true;
       }
     } else {

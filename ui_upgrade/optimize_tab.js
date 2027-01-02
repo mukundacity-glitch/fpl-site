@@ -3039,7 +3039,7 @@
       + `<div class="tp-lower-body">${subBody}</div>`
       + `</div>`;
 
-    return `<div class="tp-planner-pane">${o.expandLower ? '' : matrixCard}${lowerCard}</div>`;
+    return `<div class="tp-planner-pane">${o.expandLower ? '' : matrixCard}${lowerCard}${!o.expandLower && (t?.data?.paths || []).some(p => p.is_top_plan) ? '<p class="tiny">Last solve is hypothetical. Re-run after squad, forecast or control changes; objective and net xPts differ.</p>' + renderComparePlansGraphic(true) : ''}</div>`;
   }
 
   function renderProjectionsTab() {
@@ -3255,7 +3255,7 @@
     return bits.map(v => optEsc(String(v))).join(' · ');
   }
 
-  function renderComparePlansGraphic() {
+  function renderComparePlansGraphic(fromPlanner = false) {
     const t = state.teamPlanner;
     const o = optState();
     const paths = t?.data?.paths || [];
@@ -3269,7 +3269,7 @@
     const nextLetter = String.fromCharCode(66 + savedDrafts.length);
     const defaultSlotName = `DRAFT ${nextLetter}`;
     const defaultSlotLabel = `Draft ${nextLetter}`;
-    const automatedMath = state.tpTab === 'solver' && !!t?.data?.strategy?.math_status;
+    const automatedMath = (state.tpTab === 'solver' || fromPlanner) && !!t?.data?.strategy?.math_status;
     const bestScore = automatedMath ? (comparePlans[0].horizon_score ?? 0) : (comparePlans[0].decayed_objective ?? comparePlans[0].horizon_score ?? 0);
     const totalWeeks = Math.max(...comparePlans.map(p => (p.weeks || []).length), 0);
     const activeWi = t?.wi || 0;
@@ -3530,6 +3530,7 @@
           return renderGrp(`First Set · Expires GW19 (${dl19})`, h1W) + renderGrp('Second Set · GW20+ Fresh Set', h2W);
         })()}</select></label>`
       + `<div class="tp-solver-transfers-status"><span>Already transferred</span><strong>${optEsc(pendingLabel)}</strong></div></div>${ledgerNote}</div>`
+          + (curChipEntries.length > 1 ? '<p class="tp-solver-mode-note">Manual schedule: ' + optEsc(curChipEntries.map(([c, gw]) => c + ' GW' + gw).join(' · ')) + '. Edit in Player constraints → Chips.</p>' : '')
       + (constraintsOpen ? `<div class="tp-solver-constraints"><div class="tp-subtabs-inline tp-solver-tabs">${solverTabsArr.map(([k,l])=>`<button type="button" class="${sub===k?'active':''}" onclick="state.tpOpt.solverTab='${k}';renderPlanner()">${l}</button>`).join('')}</div><div class="tp-pane-scroll">${constraintBody}</div></div>` : '')
       + `<div class="tp-solver-run-row"><button type="button" class="tp90Optimize tp-run-btn tp-solver-primary-action" onclick="tpRunCustomSolver()" ${busy ? 'disabled' : ''}>${busy ? 'SOLVING…' : 'RUN SOLVER'}</button><button type="button" class="tp-solver-legacy-toggle" aria-expanded="${!!o.solverSettingsOpen}" onclick="state.tpOpt.solverSettingsOpen=!state.tpOpt.solverSettingsOpen;renderPlanner()" ${busy?'disabled':''}>${o.solverSettingsOpen ? 'Hide' : 'Show'} squad constraint</button></div>`
       + (o.solverSettingsOpen ? `<div class="tp-solver-legacy">${legacySettings}</div>` : '')
@@ -3927,6 +3928,7 @@
       + `</div>`
       + (isBb ? '' : `<div class="tp-gw-sep" aria-hidden="true"></div>` + renderChipsDropdown(cascadedWeeks))
       + `</div>`
+      + (cascadedWeeks.length > 1 ? `<div class="tp-horizon-slider" style="display:flex;align-items:center;gap:8px;padding:8px 10px;margin:6px 0;border-radius:10px;background:rgba(124,58,237,.08);font-size:12px"><span style="font-weight:700;white-space:nowrap">GW ${cascadedWeeks[0].gw}</span><input type="range" min="0" max="${cascadedWeeks.length - 1}" step="1" value="${t.wi || 0}" aria-label="Select gameweek" aria-valuetext="Gameweek ${cascadedWeeks[t.wi]?.gw ?? ''}" onchange="tpGoWeek(this.value);document.querySelector('#planner .tp-horizon-slider input')?.focus({preventScroll:true})" style="flex:1;min-width:0;accent-color:#7c3aed"><span style="font-weight:700;white-space:nowrap">GW ${cascadedWeeks[cascadedWeeks.length - 1].gw}</span></div>` : '')
       + `<div class="tp-metrics-bar">`
       + `<div class="tp-kpis">`
       + `<div class="tp-kpi"><span>GW PTS</span><b>${(+v?.score_net || 0).toFixed(1)}</b></div>`
