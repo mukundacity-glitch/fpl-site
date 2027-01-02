@@ -911,24 +911,52 @@ def _player_live_breakdown(pid, element_type, team_id, live_by_id, finfo, fx_by_
             })
             tot += eff_bonus
         detail_rows = []
-        if int(element_type or 3) in (2, 3, 4):
+        et_int = int(element_type or 3)
+        gl_item = st_map.get("goals_scored") or {}
+        gl_val = int(gl_item.get("value") or 0)
+        gl_pts = int(gl_item.get("points") or 0)
+        if gl_pts != 0 or gl_val > 0:
+            detail_rows.append({"label": f"{gl_val} goal{'' if gl_val == 1 else 's'}", "pts": gl_pts})
+        as_item = st_map.get("assists") or {}
+        as_val = int(as_item.get("value") or 0)
+        as_pts = int(as_item.get("points") or 0)
+        if as_pts != 0 or as_val > 0:
+            detail_rows.append({"label": f"{as_val} assist{'' if as_val == 1 else 's'}", "pts": as_pts})
+        min_item = st_map.get("minutes") or {}
+        min_val = int(min_item.get("value") or 0)
+        min_pts = int(min_item.get("points") or 0)
+        if et_int in (2, 3, 4):
             dc_item = st_map.get("defensive_contribution") or {}
             dc_val = int(dc_item.get("value") or 0)
             dc_pts = int(dc_item.get("points") or 0)
-            if dc_val > 0 or dc_pts != 0:
+            if dc_val > 0 or dc_pts != 0 or min_val > 0:
                 detail_rows.append({"label": f"{dc_val} def. contribution{'' if dc_val == 1 else 's'}", "pts": dc_pts})
         for ident, label, _fmt in spec:
-            if ident in ("defensive_contribution", "minutes"):
+            if ident in ("goals_scored", "assists", "defensive_contribution", "minutes"):
                 continue
             item = st_map.get(ident)
             pts = int((item or {}).get("points") or 0)
             val = int((item or {}).get("value") or 0)
             if pts != 0:
-                lbl_txt = f"{label} ({val})" if (val > 1 or (ident in ("saves", "goals_conceded", "goals_scored", "assists") and val > 0)) else f"{label}"
+                if ident == "clean_sheets":
+                    lbl_txt = "Clean sheet"
+                elif ident == "saves":
+                    lbl_txt = f"{val} save{'' if val == 1 else 's'}"
+                elif ident == "penalties_saved":
+                    lbl_txt = f"{val} pen. saved" if val > 1 else "Penalty saved"
+                elif ident == "goals_conceded":
+                    lbl_txt = f"{val} goal{'' if val == 1 else 's'} conceded"
+                elif ident == "penalties_missed":
+                    lbl_txt = f"{val} pen. missed" if val > 1 else "Missed penalty"
+                elif ident == "own_goals":
+                    lbl_txt = f"{val} own goal{'' if val == 1 else 's'}"
+                elif ident == "yellow_cards":
+                    lbl_txt = f"{val} yellow card{'' if val == 1 else 's'}"
+                elif ident == "red_cards":
+                    lbl_txt = f"{val} red card{'' if val == 1 else 's'}"
+                else:
+                    lbl_txt = f"{label} ({val})" if val > 1 else f"{label}"
                 detail_rows.append({"label": lbl_txt, "pts": pts})
-        min_item = st_map.get("minutes") or {}
-        min_val = int(min_item.get("value") or 0)
-        min_pts = int(min_item.get("points") or 0)
         if min_val > 0 or min_pts != 0:
             detail_rows.append({"label": f"Played {min_val} min", "pts": min_pts})
         if eff_bonus != 0 or started or bps_val > 0:
@@ -1352,7 +1380,10 @@ def _phase_points(rich_history, start_gw, stop_gw):
     return pts if seen else None
 
 
-def _compute_stats_and_feed(my_id, teams_by_id, pmap, tmap, scores, live, fx, gw, league_eo_pct):
+def _compute_stats_and_feed(
+    my_id, teams_by_id, pmap, tmap, scores, live, fx, gw, league_eo_pct,
+    owned_league_pct_map=None, starts_league_pct_map=None, live_by_id=None, finfo=None,
+):
     """Build exact Stats tab comparison (Overview, Used Chips, Captains) + compact Matchday Brief."""
     my_team = teams_by_id.get(my_id)
     rest = [t for tid, t in teams_by_id.items() if tid != my_id]
@@ -1475,6 +1506,11 @@ def _compute_stats_and_feed(my_id, teams_by_id, pmap, tmap, scores, live, fx, gw
             imp = round(tot_pts * (my_m - r_eo), 1)
             if abs(imp) < 0.05 and my_m == 0:
                 continue
+            try:
+                owned_ov = round(float(raw.get("selected_by_percent") or 0), 1)
+            except Exception:
+                owned_ov = 0.0
+            tid_raw = int(raw.get("team") or 0)
             feed_events.append({
                 "id": pid,
                 "gw": gw,
@@ -1484,12 +1520,26 @@ def _compute_stats_and_feed(my_id, teams_by_id, pmap, tmap, scores, live, fx, gw
                 "player": vis.get("name") or raw.get("web_name") or "Player",
                 "badge_urls": vis.get("badge_urls") or [],
                 "club": tm_name,
+                "team_short": vis.get("team_short") or tm_name,
+                "team_code": (tmap.get(tid_raw) or {}).get("code"),
+                "element_type": raw.get("element_type"),
+                "price_tenths": raw.get("now_cost"),
+                "owned_overall_pct": owned_ov,
+                "starts_effective_pct": round((league_eo_pct or {}).get(pid, 0.0), 1),
+                "starts_league_pct": round((starts_league_pct_map or {}).get(pid, 0.0), 1),
+                "owned_league_pct": round((owned_league_pct_map or {}).get(pid, 0.0), 1),
                 "pts": tot_pts,
                 "pts_text": f"+{tot_pts}" if tot_pts > 0 else str(tot_pts),
                 "detail": ", ".join(parts) if parts else f"{mins} min",
                 "impact": imp,
             })
     feed_events.sort(key=lambda e: (abs(e["impact"]), abs(e["pts"]), e["kickoff"]), reverse=True)
+    top_events = feed_events[:12]
+    if live_by_id:
+        for ev in top_events:
+            pid = int(ev["id"])
+            raw = pmap.get(pid) or {}
+            ev["breakdown"] = _player_live_breakdown(pid, raw.get("element_type"), raw.get("team"), live_by_id, finfo, fx_by_fid, tmap, gw)
 
     return {
         "overview": overview,
@@ -1765,7 +1815,13 @@ async def workspace(mid, category, kind, lid_or_key, page=1, gw=None):
             })
         standings_rows.append(row)
 
-    stats_feed = _compute_stats_and_feed(mid, teams_by_id, pmap, tmap, scores, live, fx_gw, target_gw, eo_pct_map)
+    stats_feed = _compute_stats_and_feed(
+        mid, teams_by_id, pmap, tmap, scores, live, fx_gw, target_gw, eo_pct_map,
+        owned_league_pct_map=owned_league_pct_map,
+        starts_league_pct_map=starts_league_pct_map,
+        live_by_id=live_by_id,
+        finfo=finfo,
+    )
     my_team = teams_by_id.get(mid)
     suggestions = _transfer_suggestions(
         my_team, pmap, tmap, fx_by_team, fdr_map, xpts_map, boot,
@@ -3245,7 +3301,7 @@ function mlFindPlayerRecord(pid,teamMid){
  const sg=(ML.ws?.transfer_suggestions||[]).find(x=>Number(x.id)===numId);
  if(sg)return sg;
  const ev=(ML.ws?.my_feed?.events||[]).find(x=>Number(x.id)===numId);
- if(ev)return {id:numId,name:ev.player,team_short:ev.club,pts:ev.pts};
+ if(ev)return {id:numId,name:ev.player,team_short:ev.team_short||ev.club,team_code:ev.team_code,element_type:ev.element_type,price_tenths:ev.price_tenths,owned_overall_pct:ev.owned_overall_pct,starts_effective_pct:ev.starts_effective_pct,starts_league_pct:ev.starts_league_pct,owned_league_pct:ev.owned_league_pct,breakdown:ev.breakdown,pts:ev.pts};
  return null;
 }
 function mlClientBreakdown(pid,p){
@@ -3283,33 +3339,35 @@ function mlClientBreakdown(pid,p){
    if(pts!==0){rows.push({label:lbl,detail:fmt(Number(it?.value||0)),pts});tot+=pts}
   }
   const detailRows=[];
+  const glIt=map.get('goals_scored');
+  const glVal=Number(glIt?.value||0),glPts=Number(glIt?.points||0);
+  if(glPts!==0||glVal>0)detailRows.push({label:glVal+' goal'+(glVal===1?'':'s'),pts:glPts});
+  const asIt=map.get('assists');
+  const asVal=Number(asIt?.value||0),asPts=Number(asIt?.points||0);
+  if(asPts!==0||asVal>0)detailRows.push({label:asVal+' assist'+(asVal===1?'':'s'),pts:asPts});
+  const minIt=map.get('minutes');
+  const minVal=Number(minIt?.value||0),minPts=Number(minIt?.points||0);
   const dcIt=map.get('defensive_contribution');
   const dcVal=Number(dcIt?.value||0),dcPts=Number(dcIt?.points||0);
-  if(et>=2&&(dcPts!==0||dcVal>0||started)){
+  if(et>=2&&(dcPts!==0||dcVal>0||minVal>0)){
    detailRows.push({label:dcVal+' def. contribution'+(dcVal===1?'':'s'),pts:dcPts});
   }
   const csIt=map.get('clean_sheets');
-  if(Number(csIt?.points||0)!==0)detailRows.push({label:'Clean sheet',pts:Number(csIt?.points||0)});
-  const glIt=map.get('goals_scored');
-  if(Number(glIt?.points||0)!==0)detailRows.push({label:'Goals ('+Number(glIt?.value||0)+')',pts:Number(glIt?.points||0)});
-  const asIt=map.get('assists');
-  if(Number(asIt?.points||0)!==0)detailRows.push({label:'Assists ('+Number(asIt?.value||0)+')',pts:Number(asIt?.points||0)});
+  if(et<=3&&Number(csIt?.points||0)!==0)detailRows.push({label:'Clean sheet',pts:Number(csIt?.points||0)});
   const svIt=map.get('saves');
-  if(Number(svIt?.points||0)!==0)detailRows.push({label:'Saves ('+Number(svIt?.value||0)+')',pts:Number(svIt?.points||0)});
+  if(et===1&&Number(svIt?.points||0)!==0){const svV=Number(svIt?.value||0);detailRows.push({label:svV+' save'+(svV===1?'':'s'),pts:Number(svIt?.points||0)})}
   const psIt=map.get('penalties_saved');
-  if(Number(psIt?.points||0)!==0)detailRows.push({label:'Penalties saved ('+Number(psIt?.value||0)+')',pts:Number(psIt?.points||0)});
-  const pmIt=map.get('penalties_missed');
-  if(Number(pmIt?.points||0)!==0)detailRows.push({label:'Penalties missed ('+Number(pmIt?.value||0)+')',pts:Number(pmIt?.points||0)});
+  if(et===1&&Number(psIt?.points||0)!==0){const psV=Number(psIt?.value||0);detailRows.push({label:psV>1?(psV+' pen. saved'):'Penalty saved',pts:Number(psIt?.points||0)})}
   const gcIt=map.get('goals_conceded');
-  if(Number(gcIt?.points||0)!==0)detailRows.push({label:'Goals conceded ('+Number(gcIt?.value||0)+')',pts:Number(gcIt?.points||0)});
+  if(et<=2&&Number(gcIt?.points||0)!==0){const gcV=Number(gcIt?.value||0);detailRows.push({label:gcV+' goal'+(gcV===1?'':'s')+' conceded',pts:Number(gcIt?.points||0)})}
+  const pmIt=map.get('penalties_missed');
+  if(Number(pmIt?.points||0)!==0){const pmV=Number(pmIt?.value||0);detailRows.push({label:pmV>1?(pmV+' pen. missed'):'Missed penalty',pts:Number(pmIt?.points||0)})}
   const ogIt=map.get('own_goals');
-  if(Number(ogIt?.points||0)!==0)detailRows.push({label:'Own goals ('+Number(ogIt?.value||0)+')',pts:Number(ogIt?.points||0)});
+  if(Number(ogIt?.points||0)!==0){const ogV=Number(ogIt?.value||0);detailRows.push({label:ogV+' own goal'+(ogV===1?'':'s'),pts:Number(ogIt?.points||0)})}
   const ycIt=map.get('yellow_cards');
-  if(Number(ycIt?.points||0)!==0)detailRows.push({label:'Yellow cards ('+Number(ycIt?.value||0)+')',pts:Number(ycIt?.points||0)});
+  if(Number(ycIt?.points||0)!==0){const ycV=Number(ycIt?.value||0);detailRows.push({label:ycV+' yellow card'+(ycV===1?'':'s'),pts:Number(ycIt?.points||0)})}
   const rcIt=map.get('red_cards');
-  if(Number(rcIt?.points||0)!==0)detailRows.push({label:'Red cards ('+Number(rcIt?.value||0)+')',pts:Number(rcIt?.points||0)});
-  const minIt=map.get('minutes');
-  const minVal=Number(minIt?.value||0),minPts=Number(minIt?.points||0);
+  if(Number(rcIt?.points||0)!==0){const rcV=Number(rcIt?.value||0);detailRows.push({label:rcV+' red card'+(rcV===1?'':'s'),pts:Number(rcIt?.points||0)})}
   if(minPts!==0||minVal>0)detailRows.push({label:'Played '+minVal+' min',pts:minPts});
   const apiB=Number(map.get('bonus')?.points||0);
   const provB=Number(fx?.prov_bonus?.[String(pid)]||0);
@@ -3341,8 +3399,9 @@ async function mlOpenPlayerBreakdown(pid,teamMid=null){
  const blocks=(Array.isArray(p.breakdown)&&p.breakdown.length)?p.breakdown:mlClientBreakdown(numId,p);
  const sumTotal=blocks.length?blocks.reduce((a,b)=>a+(Number(b.total)||0),0):(Number(p.pts)||0);
  const isMob=typeof window!=='undefined'&&window.matchMedia&&window.matchMedia('(max-width: 780px)').matches;
+ const isMlRd=Boolean(window.VX_MINILEAGUE_REDESIGN);
  const dlg=mlEnsureDlg('mlPlayerPtsDlg');
- if(isMob){
+ if(isMlRd||isMob){
   const POS_FULL={1:'Goalkeeper',2:'Defender',3:'Midfielder',4:'Forward'};
   const posLbl=POS_FULL[Number(p.element_type||p.type||0)]||'';
   const clubShort=p.team_short||'';
@@ -3370,7 +3429,7 @@ async function mlOpenPlayerBreakdown(pid,teamMid=null){
    ['Price:',priceStr]
   ].map(([k,v])=>'<div class="ml-p2-row"><span class="ml-p2-k">'+k+'</span><span class="ml-p2-v">'+esc(v)+'</span></div>').join('');
   const multRow=(mult>1)?'<div class="ml-p2-mult"><span>'+(mult===3?'Triple Captain (×3):':'Captain (×2):')+'</span><b>'+mlFmtNum(sumTotal*mult)+'</b></div>':'';
-  dlg.className='ml-dialog ml-ppts-dlg is-mob-2box';
+  dlg.className='ml-dialog ml-ppts-dlg is-mob-2box'+(isMlRd?' is-mlrd-p2':'');
   dlg.innerHTML='<div class="ml-p2-head"><div class="ml-p2-ident"><span class="ml-p2-kit">'+mlKitHtml(p)+'</span><span class="ml-p2-title">'+esc(headTitle)+'</span></div><button type="button" class="ml-p2-close" aria-label="Close" onclick="this.closest(\'dialog\').close()">×</button></div>'+
    '<div class="ml-p2-grid">'+
     '<div class="ml-p2-box is-left">'+leftHtml+'<div class="ml-p2-sep"></div><div class="ml-p2-total"><span>Total Points:</span><b>'+mlFmtNum(sumTotal)+'</b></div>'+multRow+'</div>'+

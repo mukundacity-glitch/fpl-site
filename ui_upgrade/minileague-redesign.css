@@ -2723,3 +2723,172 @@ html[data-theme="dark"] body:has(#minileague#minileague#minileague#minileague#mi
   font-size: 13px !important;
   color: #5C3D66 !important;
 }
+
+/* ==========================================================================
+   10. Mini-Leagues Two-Half-Column Player Breakdown Popup (.is-mlrd-p2)
+   ========================================================================== */
+html dialog.ml-dialog.ml-ppts-dlg.is-mob-2box.is-mlrd-p2 {
+  width: min(468px, calc(100vw - 24px)) !important;
+  max-width: calc(100vw - 24px) !important;
+  padding: 0 !important;
+  border-radius: 14px !important;
+  border: 1px solid #D9CEE4 !important;
+  background: linear-gradient(155deg, #FFFFFF 0%, #FAF7FC 60%, #F4EDF8 100%) !important;
+  color: #32043A !important;
+  box-shadow: 0 20px 48px rgba(50, 4, 58, 0.22) !important;
+  overflow: hidden !important;
+  font-family: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important;
+}
+
+html dialog.ml-dialog.ml-ppts-dlg.is-mob-2box.is-mlrd-p2::backdrop {
+  background: rgba(36, 8, 44, 0.48) !important;
+  backdrop-filter: blur(3px) !important;
+}
+
+html dialog.ml-dialog.ml-ppts-dlg.is-mob-2box.is-mlrd-p2 .ml-p2-head {
+  padding: 9px 12px !important;
+  background: linear-gradient(135deg, #32043A 0%, #4A2B8F 58%, #5C38AB 100%) !important;
+  color: #FFFFFF !important;
+  -webkit-text-fill-color: #FFFFFF !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.18) !important;
+}
+
+html dialog.ml-dialog.ml-ppts-dlg.is-mob-2box.is-mlrd-p2 .ml-p2-kit {
+  width: 22px !important;
+  height: 26px !important;
+}
+
+html dialog.ml-dialog.ml-ppts-dlg.is-mob-2box.is-mlrd-p2 .ml-p2-kit img {
+  width: 22px !important;
+  height: 26px !important;
+}
+
+html dialog.ml-dialog.ml-ppts-dlg.is-mob-2box.is-mlrd-p2 .ml-p2-title {
+  font-size: 13.5px !important;
+  font-weight: 800 !important;
+  letter-spacing: -0.01em !important;
+  color: #FFFFFF !important;
+  -webkit-text-fill-color: #FFFFFF !important;
+}
+
+html dialog.ml-dialog.ml-ppts-dlg.is-mob-2box.is-mlrd-p2 .ml-p2-close {
+  width: 24px !important;
+  height: 24px !important;
+  min-width: 24px !important;
+  min-height: 24px !important;
+  background: rgba(255, 255, 255, 0.94) !important;
+  color: #32043A !important;
+  -webkit-text-fill-color: #32043A !important;
+  font-size: 15px !important;
+  font-weight: 900 !important;
+  box-shadow: 0 2px 6px rgba(20, 4, 30, 0.22) !important;
+}
+
+html dialog.ml-dialog.ml-ppts-dlg.is-mob-2box.is-mlrd-p2 .ml-p2-close:hover {
+  background: #FFFFFF !important;
+}
+
+html dialog.ml-dialog.ml-ppts-dlg.is-mob-2box.is-mlrd-p2 .ml-p2-grid {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 10px !important;
+  padding: 10px 12px 12px !important;
+  align-items: stretch !important;
+}
+
+html dialog.ml-dialog.ml-ppts-dlg.is-mob-2box.is-mlrd-p2 .ml-p2-box {
+  border-radius: 10px !important;
+  padding: 9px 11px !important;
+  border: 1px solid #E2D6EB !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.88), 0 2px 8px rgba(50, 4, 58, 0.04) !important;
+  gap: 5px !important;
+}
+
+html dialog.ml-dialog.ml-ppts-dlg.is-mob-2box.is-mlrd-p2 .ml-p2-box.is-left {
+  background: linear-gradient(180deg, #FCFBFD 0%, #F5EFFB 100%) !important;
+  border-top: 2.5px solid #5C38AB !important;
+}
+
+html dialog.ml-dialog.ml-ppts-dlg.is-mob-2box.is-mlrd-p2 .ml-p2-box.is-right {
+  background: linear-gradient(180deg, #FFFFFF 0%, #F8F3FA 100%) !important;
+  border-top: 2.5px solid #8E68B8 !important;
+  justify-content: center !important;
+}
+
+html dialog.ml-dialog.ml-ppts-dlg.is-mob-2box.is-mlrd-p2 .ml-p2-fx {
+  font-size: 13px !important;
+  font-weight: 800 !important;
+  color: #32043A !important;
+  letter-spacing: -0.01em !important;
+}
+
+html dialog.ml-dialog.ml-ppts-dlg.is-mob-2box.is-mlrd-p2 .ml-p2-fx small {
+  font-size: 9.5px !important;
+  font-weight: 800 !important;
+  padding: 1px 6px !important;
+  border-radius: 999px !important;
+  background: #EFE9FC !important;
+  color: #5C38AB !important;
+  letter-spacing: 0.03em !important;
+}
+
+html dialog.ml-dialog.ml-ppts-dlg.is-mob-2box.is-mlrd-p2 .ml-p2-sep {
+  background: #E4DCEB !important;
+  margin: 3px 0 !important;
+}
+
+html dialog.ml-dialog.ml-ppts-dlg.is-mob-2box.is-mlrd-p2 .ml-p2-block + .ml-p2-block {
+  margin-top: 6px !important;
+  padding-top: 6px !important;
+  border-top: 1px dashed #D9CEE4 !important;
+}
+
+html dialog.ml-dialog.ml-ppts-dlg.is-mob-2box.is-mlrd-p2 .ml-p2-row {
+  font-size: 12.5px !important;
+  line-height: 1.38 !important;
+  color: #4B2E54 !important;
+  padding: 1px 0 !important;
+}
+
+html dialog.ml-dialog.ml-ppts-dlg.is-mob-2box.is-mlrd-p2 .ml-p2-k {
+  color: #4B2E54 !important;
+  font-weight: 500 !important;
+}
+
+html dialog.ml-dialog.ml-ppts-dlg.is-mob-2box.is-mlrd-p2 .ml-p2-v {
+  font-weight: 700 !important;
+  color: #32043A !important;
+}
+
+html dialog.ml-dialog.ml-ppts-dlg.is-mob-2box.is-mlrd-p2 .ml-p2-v.is-pos {
+  color: #087D60 !important;
+}
+
+html dialog.ml-dialog.ml-ppts-dlg.is-mob-2box.is-mlrd-p2 .ml-p2-v.is-neg {
+  color: #BE2340 !important;
+}
+
+html dialog.ml-dialog.ml-ppts-dlg.is-mob-2box.is-mlrd-p2 .ml-p2-empty {
+  font-size: 12px !important;
+  color: #6B5577 !important;
+}
+
+html dialog.ml-dialog.ml-ppts-dlg.is-mob-2box.is-mlrd-p2 .ml-p2-total {
+  font-size: 13px !important;
+  font-weight: 800 !important;
+  color: #32043A !important;
+  padding-top: 2px !important;
+}
+
+html dialog.ml-dialog.ml-ppts-dlg.is-mob-2box.is-mlrd-p2 .ml-p2-mult {
+  font-size: 12px !important;
+  font-weight: 800 !important;
+  color: #087D60 !important;
+}
+
+@media (max-width: 400px) {
+  html dialog.ml-dialog.ml-ppts-dlg.is-mob-2box.is-mlrd-p2 .ml-p2-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+
