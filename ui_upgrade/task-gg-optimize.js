@@ -2280,7 +2280,7 @@
 
   // =====================================================================
   // SWEET FLUTE AMBIENT SYNTH + CENTERED SPINNING LOGO OVERLAY
-  // Reuses existing #vxSolverOverlay styles and /assets/aistudio/logo_988005b6.png
+  // Reuses existing #vxSolverOverlay styles and /1.png
   // =====================================================================
   const ggFluteAudio = (() => {
     let ctx = null;
@@ -2497,7 +2497,7 @@
         + `<span class="vx-solver-ring is-r3"></span>`
         + `<span class="vx-solver-ring is-r2"></span>`
         + `<span class="vx-solver-ring is-r1"></span>`
-        + `<div class="vx-solver-emblem"><img src="/assets/aistudio/logo_988005b6.png" onerror="this.onerror=null;this.src='/logo.png'" alt="FPL VORTEX"></div>`
+        + `<div class="vx-solver-emblem"><img src="/1.png" onerror="this.onerror=null;this.src='/logo.png'" alt="FPL VORTEX"></div>`
         + `</div>`
         + `<div class="vx-solver-progress-box">`
         + `<div class="vx-solver-pct" aria-live="polite">1%</div>`

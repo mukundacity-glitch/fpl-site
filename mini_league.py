@@ -4567,7 +4567,7 @@ function mlDraw(){
  const rightCol='<div class="ml-col ml-col-right">'+
   '<div class="ml-group"><h3 class="ml-subheading" data-ml-group="overall">'+ML_ICON_TREND+'<span>GLOBAL RANK BENCHMARKS</span></h3><div class="ml-btn-list">'+ML_TIER_ITEMS.map(([k,label])=>mlLeagueBtn('tier',k,label,k,'classic',k==='top_1000')).join('')+'</div></div>'+
  '</div>';
- const hero='<div class="ml-hero"><div class="ml-hero-eyebrow">WELCOME TO THE ELITE TIER</div><div class="ml-hero-title-row"><div class="ml-hero-brand"><img class="ml-hero-logo" src="/assets/aistudio/logo_988005b6.png" alt="FPL VORTEX" width="2172" height="724" decoding="async"></div>'+ML_HERO_CROWN+'</div><p class="ml-hero-sub">Mini-League Intelligence &amp; Comparative Rank Analytics</p></div>';
+ const hero='<div class="ml-hero"><div class="ml-hero-eyebrow">WELCOME TO THE ELITE TIER</div><div class="ml-hero-title-row"><div class="ml-hero-brand"><img class="ml-hero-logo" src="/1.png" alt="FPL VORTEX" width="2172" height="724" decoding="async"></div>'+ML_HERO_CROWN+'</div><p class="ml-hero-sub">Mini-League Intelligence &amp; Comparative Rank Analytics</p></div>';
  root.innerHTML='<div class="ml-panel ml-landing">'+hero+'<div class="ml-columns-layout">'+leftCol+rightCol+'</div></div>';
 }
 '''

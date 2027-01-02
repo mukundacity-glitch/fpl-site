@@ -576,7 +576,7 @@ def apply_shared_theme_toggle(page):
 def apply_header_branding(page):
     """Use the HD logo as the sole wordmark, with a compact lockup and no duplicate channel text."""
     old = '<div class="brand"><img class="brandLogo" src="/logo.png" alt="FPL VORTEX logo"><div class="brandText"><h1 class="wordmark">FPL VORTEX</h1><small>LIVE SQUAD INTELLIGENCE</small></div></div>'
-    new = '<div class="brand vxBrand"><div class="vxBrandLockup"><img class="brandLogo" src="/assets/aistudio/logo_988005b6.png" alt="FPL VORTEX" width="2172" height="724" decoding="async" fetchpriority="high"></div></div>'
+    new = '<div class="brand vxBrand"><div class="vxBrandLockup"><img class="brandLogo" src="/1.png" alt="FPL VORTEX" width="2172" height="724" decoding="async" fetchpriority="high"></div></div>'
     page = _replace_once(page, old, new)
     page = _replace_once(page, '<button id="installBtn"', '<div id="vxDeadline" class="vxDeadline" aria-label="Official FPL deadline"><small id="vxDeadlineTitle">FPL DEADLINE</small><div id="vxDeadlineClock">—</div></div><button id="installBtn"')
     css = """
@@ -1300,11 +1300,14 @@ def app(environ, start_response):
             "/assets/aistudio/1_f8d802d1.png",
         ):
             _root = Path(__file__).resolve().parent
-            _logo_path = _root / "public" / "assets" / "aistudio" / "logo_988005b6.png"
+            # The approved logo is 1.png, served unchanged; the aistudio
+            # 1_f8d802d1.png copy is byte-identical, logo_988005b6.png is a
+            # last-resort fallback so the header is never broken.
+            _logo_path = _root / "1.png"
             if not _logo_path.is_file():
                 _logo_path = _root / "public" / "assets" / "aistudio" / "1_f8d802d1.png"
             if not _logo_path.is_file():
-                _logo_path = _root / "1.png"
+                _logo_path = _root / "public" / "assets" / "aistudio" / "logo_988005b6.png"
             return _response(environ, start_response, 200, _logo_path.read_bytes(), "image/png", cache_control="public, max-age=3600")
         _chip_paths = set(home_premium.home_chip_images().values()) | {f"/assets/chips/{c}.png" for c in ("WC", "BB", "TC", "FH")}
         if path in _chip_paths and method in ("GET", "HEAD"):

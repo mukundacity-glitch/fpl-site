@@ -818,7 +818,7 @@
     const mid = optHomeManagerId();
     if (run) {
       return `<div class="card tpRun">`
-        + `<div class="tpOrb" aria-hidden="true"><img src="/assets/aistudio/logo_988005b6.png" alt="FPL VORTEX"></div>`
+        + `<div class="tpOrb" aria-hidden="true"><img src="/1.png" alt="FPL VORTEX"></div>`
         + `<h2>VORTEX Is Analyzing</h2>`
         + `<p class="tiny">EVALUATING 10-GW TRANSFER PATHS${mid ? ` FOR MANAGER #${optEsc(mid)}` : ''}…</p>`
         + `<p id="tpStage" role="status"></p>`
@@ -829,7 +829,7 @@
       return window.vxBbLoadingShell(mid);
     }
     return `<div class="card tpRun">`
-      + `<div class="tpOrb" aria-hidden="true"><img src="/assets/aistudio/logo_988005b6.png" alt="FPL VORTEX"></div>`
+      + `<div class="tpOrb" aria-hidden="true"><img src="/1.png" alt="FPL VORTEX"></div>`
       + `<h2>Loading Optimize Workspace</h2>`
       + `<p class="tiny">${mid ? `USING HOME MANAGER ID #${optEsc(mid)} · ` : ''}PREPARING SOCCER PITCH &amp; 10-GW PROJECTIONS…</p>`
       + `</div>`;
@@ -847,7 +847,7 @@
     if (window.VX_UI_FIX_BB && typeof window.vxBbLoadingShell === 'function') {
       return window.vxBbLoadingShell(mid);
     }
-    return `<div class="tp-init-shell"><div class="card tpRun"><div class="tpOrb" aria-hidden="true"><img src="/assets/aistudio/logo_988005b6.png" alt="FPL VORTEX"></div><h2>Loading Optimize Workspace</h2><p class="tiny">${mid ? `USING HOME MANAGER ID #${optEsc(mid)} · ` : ''}LOADING SOCCER PITCH &amp; 10-GW DATA…</p></div></div>`;
+    return `<div class="tp-init-shell"><div class="card tpRun"><div class="tpOrb" aria-hidden="true"><img src="/1.png" alt="FPL VORTEX"></div><h2>Loading Optimize Workspace</h2><p class="tiny">${mid ? `USING HOME MANAGER ID #${optEsc(mid)} · ` : ''}LOADING SOCCER PITCH &amp; 10-GW DATA…</p></div></div>`;
   };
 
   // Load baseline current-team 10-GW projections immediately on entering Optimize; user adds Drafts (B, C...) or runs Solver on demand
@@ -1648,7 +1648,7 @@
      VORTEX SOLVER — 5-Track Web Audio Ambient Engine & Centered Orbit Overlay
      Strictly scoped to #planner Solve/Run Solve execution.
      -------------------------------------------------------------------------- */
-  const SOLVER_LOGO_SRC = '/assets/aistudio/logo_988005b6.png';
+  const SOLVER_LOGO_SRC = '/1.png';
   const SOLVER_TRACKS = [
     {
       name: 'Midnight Velvet',
@@ -3847,7 +3847,7 @@
       host.innerHTML = `<div class="tp-init-shell">`
         + (state.tpRun
             ? tpOptimizationPanel()
-            : `<div class="card tpRun"><div class="tpOrb" aria-hidden="true"><img src="/assets/aistudio/logo_988005b6.png" alt="FPL VORTEX"></div><h2>Loading Optimize Workspace</h2><p class="tiny">${homeMid ? `USING HOME MANAGER ID #${optEsc(homeMid)} · ` : ''}PREPARING SOCCER PITCH &amp; 10-GW PROJECTIONS…</p></div>`)
+            : `<div class="card tpRun"><div class="tpOrb" aria-hidden="true"><img src="/1.png" alt="FPL VORTEX"></div><h2>Loading Optimize Workspace</h2><p class="tiny">${homeMid ? `USING HOME MANAGER ID #${optEsc(homeMid)} · ` : ''}PREPARING SOCCER PITCH &amp; 10-GW PROJECTIONS…</p></div>`)
         + (state.tpError ? `<div class="tp-state-banner is-error" role="alert"><span>${optEsc(state.tpError)}</span><button type="button" class="btn primary" onclick="state.tpError='';state._optSyncAttemptedMid='';tp90Start(false)">Retry</button></div>` : '')
         + `</div>`;
       if (state.tpRun) tpUpdateProgress(state.tpRun);
