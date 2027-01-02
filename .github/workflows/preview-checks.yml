@@ -10,6 +10,9 @@ on:
       - 'home_pitch_matrix.py'
       - 'home_pitch_matrix.json'
       - 'tests/**'
+      - 'FPL_VORTEX_9_1_0.py'
+      - 'mini_league.py'
+      - 'ui_upgrade/**'
       - '.github/workflows/preview-checks.yml'
   pull_request:
     branches: [main, vercel-python-preview]
@@ -26,6 +29,8 @@ on:
       - 'pyproject.toml'
       - 'tests/**'
       - 'FPL_VORTEX_9_1_0.py'
+      - 'mini_league.py'
+      - 'ui_upgrade/**'
       - 'site_fdr.py'
       - '.github/workflows/preview-checks.yml'
 permissions:

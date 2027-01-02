@@ -1,3 +1,14 @@
+# League fit, three-gameweek board, official transfer facts
+
+- Target: `mukundacity-glitch/fpl-site` only. Branch `fix/planner-horizon-and-league-fit` from `origin/vercel-python-preview` at `40a563e`. Do not edit MY-FPL-DATA, `main`, billing, protection, or historical data.
+- League table: PR #105 merged a fit check that kept a wide table below 1080px, so the Rival Tracker browser test failed at 1024px with every column on. The table uses cards again when the scroller is under 1080px or the table is wider than the scroller. The 720px minimum width on standings is gone. Rank stays 76px when the table itself fits.
+- Next three gameweeks: `three_gameweek_board` labels ROLL / TRANSFER / HIT from moves the existing route already scored, and copies net xPts versus the hold. No weights, xPts, FDR, or solver equations changed. The screen says this is not a rank forecast. Top 5K, Top 10K and winning a mini-league are not separate optimizers. Published overall rank is shown only when FPL already loaded it.
+- Transfer activity still uses official `transfers_in_event` / `transfers_out_event`. The cards now also show official ownership, season xG / xA / xGI, DEFCON, news, and an Unavailable or Doubt flag from official status and chance of playing. Those season totals are not next-week forecasts and do not replace VORTEX xPts. A transfer count is still not a buy signal.
+- SAFE / BALANCED / AGGRESSIVE are unchanged aliases of the existing postures.
+- Preview checks now also run when `mini_league.py`, `FPL_VORTEX_9_1_0.py`, or `ui_upgrade/**` change. Stylesheet cache key is `design-system.css?v=13`.
+- Stitch and Cursor plugins were not available. No Lighthouse score is claimed. No new forecast formula. GitHub merge into `vercel-python-preview` is not a Vercel billing change. Do not describe production as serving this until a READY deployment is checked.
+- Next step: run the unit suite and Rival Tracker browser check, push, open the pull request, and merge only after the GitHub test job is green.
+
 # Planner postures and transfer check — same math, clearer controls
 
 - Target: `mukundacity-glitch/fpl-site` only. Branch `fix/mini-league-full-table`. Do not edit MY-FPL-DATA, `main`, billing, or Vercel settings.
@@ -79,17 +90,21 @@ Commit, push, open the PR, and watch CI until all checks pass.
 
 ## Auto log
 <!-- AUTO -->
-Updated: 2027-01-02 16:34 UTC on `fix/mini-league-full-table`
+Updated: 2027-01-02 16:42 UTC on `fix/planner-horizon-and-league-fit`
 
 Files in this commit:
+- .github/workflows/preview-checks.yml
 - FPL_VORTEX_9_1_0.py
-- decision_hybrid.py
-- tests/test_owner_decision_requirements.py
+- mini_league.py
+- tests/test_mini_league.py
+- tests/test_three_gameweek.py
 - tests/test_vortex_web.py
 - ui_upgrade/design-system.css
 - vortex_web.py
 
 Previous commits:
+- 40a563e Merge pull request #105 from mukundacity-glitch/fix/mini-league-full-table
+- 712fb8f Expose the existing planner postures and squad-aware transfer counts.
 - 5fad593 Show every official mini-league row and keep the rank column readable.
 - 44c5b91 Restore the Mini League heading as the shared page-title contract.
 - 91083ee Complete Phase 7 solver recommendations

@@ -334,7 +334,6 @@ html[data-theme=light] #rivals .ml-launch-btn{background:#087d46;color:#fff;bord
 #minileague .ml-directory thead th:first-child{z-index:3;background:#183b55;color:#f8fafc!important}
 #minileague .ml-directory tbody tr:nth-child(even) td:first-child{background:var(--panel2)}
 #minileague .ml-link{color:var(--text)!important;font-size:15px!important;font-weight:850;line-height:1.35!important;text-decoration:underline;text-underline-offset:2px;background:transparent!important;white-space:normal!important;overflow:visible!important}
-#minileague .ml-standings{min-width:720px}
 #minileague .ml-standings .ml-c-position{position:sticky;left:0;z-index:2;min-width:76px;width:76px;background:var(--panel);color:var(--text)!important;box-shadow:2px 0 0 var(--line);text-align:center;white-space:nowrap!important;font-variant-numeric:tabular-nums;font-size:15px!important}
 #minileague .ml-standings .ml-c-name{position:sticky;left:76px;z-index:2;min-width:180px;background:var(--panel);color:var(--text)!important;box-shadow:2px 0 0 var(--line);text-align:left}
 #minileague .ml-standings thead .ml-c-position,#minileague .ml-standings thead .ml-c-name{z-index:4;background:#183b55;color:#f8fafc!important}
@@ -423,9 +422,11 @@ function mlFitTables(){
  root.querySelectorAll('.ml-table').forEach(t=>{
    t.classList.remove('ml-reflow');
    const scroller=t.closest('.ml-scroll')||t.parentElement;
-   const available=scroller.clientWidth;
-   // Phones use cards. Every wider width keeps a real table with sticky rank and team.
-   if(available>0&&available<560)t.classList.add('ml-reflow');
+   const style=getComputedStyle(scroller);
+   const available=scroller.clientWidth-parseFloat(style.paddingLeft||0)-parseFloat(style.paddingRight||0);
+   // Keep a real table only when every selected column fits. Otherwise use the
+   // existing card layout so rank and names stay inside the page.
+   if(!(available>0)||available<1080||t.scrollWidth>available+1||t.getBoundingClientRect().width>available+1)t.classList.add('ml-reflow');
  })
 }
 function mlStandings(rows){
