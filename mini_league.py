@@ -4286,9 +4286,9 @@ function mlWorkspaceHtml(){
    stSortTh('rank','#',false,'ml-col-rk')+
    stSortTh('team','Team/Cap',false,'ml-col-tm')+
    '<th class="ml-col-chip">Chips</th>'+
-   stSortTh('in_play','In Play',true,'ml-col-ip')+
-   stSortTh('to_start','To Start',true,'ml-col-ts')+
-   stSortTh('gw','GW'+esc(activeGw)+' #',true,'ml-col-gw')+
+   stSortTh('in_play','In<br>Play',true,'ml-col-ip')+
+   stSortTh('to_start','To<br>Start',true,'ml-col-ts')+
+   stSortTh('gw','GW'+esc(activeGw)+'<br>#',true,'ml-col-gw')+
    rdMoTh+
    stSortTh('total','Total',true,'ml-col-tot')+
   '</tr></thead>';
