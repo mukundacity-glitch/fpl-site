@@ -4030,9 +4030,8 @@ function mlWorkspaceHtml(){
  const navTabsHtml=mlb
   ?('<div class="ml-ws-nav-tabs" role="tablist" aria-label="Workspace views">'+
    [
-    ['opponent','<span class="ml-desk-only">Head-to-Head</span><span class="ml-mob-only">League</span>',''],
+    ['opponent','<span class="ml-rtab-live-dot is-red" aria-hidden="true"></span><span class="ml-desk-only">Live</span><span class="ml-mob-only">League</span>',''],
     ['stats','Stats',''],
-    ['inplay','<span class="ml-rtab-live-dot" aria-hidden="true"></span>Live',''],
     ['race','Title Race','ml-rtab-race'],
     ...(mlrd?[['month','Month','']]:[])
    ].map(([k,l,extra])=>'<button type="button" class="ml-rtab '+extra+(ML.rightTab===k?' is-on':'')+'" onclick="ML.rightTab=\''+k+'\';mlDraw()">'+l+'</button>').join('')+
@@ -4293,20 +4292,6 @@ function mlWorkspaceHtml(){
  const railCol='<div class="ml-col-rail">'+feedHtml+'</div>';
  if(mlrd){
   const rdStList=stRows;
-  const rdPhases=ws?.phases||{};
-  const rdAllPhases=rdPhases.items||[];
-  const rdMonthPhases=rdAllPhases.filter(p=>p.key!=='start_to_date');
-  const rdMonthList=rdMonthPhases.length?rdMonthPhases:rdAllPhases;
-  const rdDefMonthKey=(rdPhases.active?.key&&rdMonthList.some(p=>p.key===rdPhases.active.key))?rdPhases.active.key:((rdPhases.default_key&&rdMonthList.some(p=>p.key===rdPhases.default_key))?rdPhases.default_key:(rdMonthList[0]?.key||'start_to_date'));
-  const rdSelMonthKey=(ML.selectedMonth&&rdMonthList.some(p=>p.key===ML.selectedMonth))?ML.selectedMonth:rdDefMonthKey;
-  const rdMoShort=name=>{
-   const t=String(name||'').trim();
-   return (t==='Start to Date'?'ALL':t.slice(0,3)).toUpperCase();
-  };
-  const rdMoOpts=rdMonthList.map(p=>'<option value="'+esc(p.key)+'" '+(p.key===rdSelMonthKey?'selected':'')+'>'+esc(rdMoShort(p.name))+'</option>').join('');
-  const rdMoOn=ML.stSortKey==='month';
-  const rdMoInd=rdMoOn?(ML.stSortDir==='desc'?'▼':'▲'):'⇅';
-  const rdMoTh='<th class="num ml-col-mo"><div class="ml-rd-mo-th"><select id="mlRdMonthSelect" class="ml-rd-th-month-sel" aria-label="Select month" onclick="event.stopPropagation()" onchange="ML.selectedMonth=this.value;mlDraw()">'+rdMoOpts+'</select><button type="button" class="ml-st-sort-btn ml-rd-mo-sort'+(rdMoOn?' is-on':'')+'" onclick="mlSortStandings(\'month\')" title="Sort by Month points"><span class="ml-st-sort-ind" aria-hidden="true">'+rdMoInd+'</span></button></div></th>';
   const rdStCols='<thead><tr>'+
    stSortTh('rank','#',false,'ml-col-rk')+
    stSortTh('team','Team/Cap',false,'ml-col-tm')+
@@ -4314,7 +4299,6 @@ function mlWorkspaceHtml(){
    stSortTh('in_play','In<br>Play',true,'ml-col-ip')+
    stSortTh('to_start','To<br>Start',true,'ml-col-ts')+
    stSortTh('gw','GW'+esc(activeGw),true,'ml-col-gw')+
-   rdMoTh+
    stSortTh('total','Total',true,'ml-col-tot')+
   '</tr></thead>';
   const rdStRows=rdStList.length?rdStList.map(r=>{
@@ -4327,29 +4311,26 @@ function mlWorkspaceHtml(){
    const inPlayCell=r.in_play!=null?'<button type="button" class="ml-st-num-btn is-live" onclick="event.stopPropagation();mlOpenPlayersInPlayModal('+r.id+')" title="View players in play">'+r.in_play+'</button>':'<span class="ml-rd-dash">—</span>';
    const toStartCell=r.to_start!=null?'<button type="button" class="ml-st-num-btn" onclick="event.stopPropagation();mlOpenPlayersLeftModal('+r.id+')" title="View players to start">'+r.to_start+'</button>':'<span class="ml-rd-dash">—</span>';
    const gwPts=r.gw_net??r.event_total;
-   const moVal=mlRowMonthScore(r,ws);
    const curRk=r.rank!=null?Number(r.rank):null,prevRk=r.last_rank!=null?Number(r.last_rank):null;
    const rkDelta=(curRk!=null&&prevRk!=null&&prevRk>0&&curRk!==prevRk)?(curRk<prevRk?('<span class="ml-rd-rk-mv is-up" title="Up from #'+prevRk+'">▲'+(prevRk-curRk)+'</span>'):('<span class="ml-rd-rk-mv is-down" title="Down from #'+prevRk+'">▼'+(curRk-prevRk)+'</span>')):'';
    const capInline=(r.captain_name&&r.captain_name!=='—')
     ?('<span class="ml-rd-tm-sep" aria-hidden="true">-</span>'+(capId
-      ?'<button type="button" class="ml-st-cap ml-st-cap-btn ml-rd-cap-inline" onclick="event.stopPropagation();mlStandingsCapClick('+Number(capId)+','+Number(r.id)+')" title="'+esc(r.captain_name)+' — click for point breakdown"><span class="ml-st-cap-nm">'+esc(r.captain_name)+'</span><span class="ml-rd-cap-c">C</span></button>'
-      :'<span class="ml-st-cap ml-rd-cap-inline"><span class="ml-st-cap-nm">'+esc(r.captain_name)+'</span><span class="ml-rd-cap-c">C</span></span>'))
+      ?'<button type="button" class="ml-st-cap ml-st-cap-btn ml-rd-cap-inline" onclick="event.stopPropagation();mlStandingsCapClick('+Number(capId)+','+Number(r.id)+')" title="'+esc(r.captain_name)+' — click for point breakdown"><span class="ml-st-cap-nm">'+esc(r.captain_name)+'</span><span class="ml-rd-cap-c">(c)</span></button>'
+      :'<span class="ml-st-cap ml-rd-cap-inline"><span class="ml-st-cap-nm">'+esc(r.captain_name)+'</span><span class="ml-rd-cap-c">(c)</span></span>'))
     :'';
    return '<tr class="'+cls.trim()+'" onclick="mlStandingsRowClick('+r.id+')">'+
     '<td class="ml-st-rank ml-col-rk"><div class="ml-rd-rk-wrap"><b>'+mlFmtNum(r.rank)+'</b>'+rkDelta+'</div></td>'+
-    '<td class="ml-st-team ml-col-tm"><div class="ml-rd-tm-inline">'+
-     '<span class="ml-st-tname" title="'+esc(r.team)+'">'+esc(r.team)+'</span>'+
-     '<button type="button" class="ml-st-mgr-btn" onclick="event.stopPropagation();mlOpenManagerPopup('+r.id+')" title="'+esc(r.manager)+'">('+esc(r.manager)+')</button>'+
-     capInline+
+    '<td class="ml-st-team ml-col-tm"><div class="ml-rd-tm-stack">'+
+     '<div class="ml-rd-tm-line1"><span class="ml-st-tname" title="'+esc(r.team)+'">'+esc(r.team)+'</span>'+capInline+'</div>'+
+     '<div class="ml-rd-tm-line2"><button type="button" class="ml-st-mgr-btn" onclick="event.stopPropagation();mlOpenManagerPopup('+r.id+')" title="'+esc(r.manager)+'">'+esc(r.manager)+'</button></div>'+
     '</div></td>'+
     '<td class="ml-rd-chip-cell ml-col-chip">'+chipBadge+'</td>'+
     '<td class="num ml-col-ip">'+inPlayCell+'</td>'+
     '<td class="num ml-col-ts">'+toStartCell+'</td>'+
     '<td class="num ml-st-gwcell ml-col-gw">'+mlFmtNum(gwPts)+'</td>'+
-    '<td class="num ml-st-mocell ml-col-mo">'+(moVal!=null?mlFmtNum(moVal):'—')+'</td>'+
     '<td class="num ml-st-totcell ml-col-tot"><b>'+mlFmtNum(r.total)+'</b></td>'+
    '</tr>';
-  }).join(''):'<tr><td colspan="8" class="ml-empty-opp">No league rows available.</td></tr>';
+  }).join(''):'<tr><td colspan="7" class="ml-empty-opp">No league rows available.</td></tr>';
   const rdStandingsCard='<div class="ml-card ml-rd-card ml-rd-standings-card">'+
    '<div class="ml-cardhead ml-rd-cardhead">'+
     '<span class="ml-cardhead-title is-emerald">League Table</span>'+
@@ -4416,7 +4397,7 @@ function mlWorkspaceHtml(){
    '</div>';
   }
   const rdAdviceHtml=ML.rightTab==='opponent'?mlXyAdviceHtml(ws):'';
-  const rdLowerHtml='<div class="ml-rd-lower-grid">'+mlRdLiveUpdatesHtml(ws)+mlRdFixturesHtml(ws)+'</div>';
+  const rdLowerHtml=ML.rightTab==='opponent'?('<div class="ml-rd-lower-grid">'+mlRdLiveUpdatesHtml(ws)+mlRdFixturesHtml(ws)+'</div>'):'';
   let rdMidHtml='';
   if(ML.rightTab==='opponent'){
    rdMidHtml=rdCol2+rdCol3;
